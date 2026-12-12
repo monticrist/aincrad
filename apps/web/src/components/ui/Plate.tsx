@@ -1,0 +1,30 @@
+import type { ReactNode } from 'react';
+
+interface PlateProps {
+  title: ReactNode;
+  meta?: ReactNode;
+  tone?: 'default' | 'caution' | 'danger';
+  flush?: boolean;
+  className?: string;
+  headingLevel?: 'h1' | 'h2';
+  children: ReactNode;
+  id?: string;
+}
+
+/** Engraved steel panel: chamfered top corners, header strip with bronze lozenge. */
+export function Plate({ title, meta, tone = 'default', flush, className, headingLevel = 'h2', children, id }: PlateProps) {
+  const H = headingLevel;
+  const headingId = id ? `${id}-title` : undefined;
+  return (
+    <section className={`plate ${className ?? ''}`} data-tone={tone} aria-labelledby={headingId} id={id}>
+      <div className="plate-inner">
+        <header className="plate-head">
+          <span className="plate-lozenge" aria-hidden="true" />
+          <H id={headingId}>{title}</H>
+          {meta !== undefined && <div className="plate-meta">{meta}</div>}
+        </header>
+        <div className="plate-body" data-flush={flush ? '' : undefined}>{children}</div>
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,52 @@
+import { ko } from '@aincrad/shared';
+import { fmt } from '../../lib/format.ts';
+
+export interface HpThresholds {
+  /** use recovery item below this % */
+  potion?: number;
+  /** stop engaging new enemies below this % */
+  disengage?: number;
+  /** attempt retreat below this % */
+  retreat?: number;
+}
+
+const MARK_LABEL = { potion: '회복', disengage: '교전 중지', retreat: '후퇴' } as const;
+
+/**
+ * HP is ivory while healthy, caution below the player's potion/disengage threshold, danger below retreat.
+ * Never green: full HP is not safety.
+ */
+export function HealthBar({ hp, maxHp, thresholds, compact }: { hp: number; maxHp: number; thresholds?: HpThresholds; compact?: boolean }) {
+  const pct = maxHp > 0 ? (hp / maxHp) * 100 : 0;
+  const retreat = thresholds?.retreat ?? 25;
+  const caution = Math.max(thresholds?.potion ?? 0, thresholds?.disengage ?? 0, thresholds ? 0 : 50);
+  const tone = pct <= retreat ? 'danger' : pct <= caution ? 'caution' : 'ok';
+  const marks = thresholds
+    ? (Object.entries(thresholds) as [keyof HpThresholds, number | undefined][]).filter(([, v]) => v !== undefined)
+    : [];
+  return (
+    <div className="hp" data-tone={tone} data-compact={compact ? '' : undefined}>
+      {!compact && (
+        <div className="hp-label">
+          <span>{ko.character.hp}</span>
+          <span className="num"><strong>{fmt(hp)}</strong> / {fmt(maxHp)}</span>
+        </div>
+      )}
+      <div
+        className="hp-track"
+        role="meter"
+        aria-label={ko.character.hp}
+        aria-valuemin={0}
+        aria-valuemax={maxHp}
+        aria-valuenow={hp}
+        aria-valuetext={`${hp} / ${maxHp}`}
+      >
+        <div className="hp-fill" style={{ width: `${pct}%` }} />
+        {marks.map(([k, v]) => (
+          <span key={k} className="hp-mark" style={{ left: `${v}%` }} title={`${MARK_LABEL[k]} ${v}%`} />
+        ))}
+      </div>
+      {compact && <span className="hp-compact-num num">{fmt(hp)}/{fmt(maxHp)}</span>}
+    </div>
+  );
+}

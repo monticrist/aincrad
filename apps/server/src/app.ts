@@ -1,0 +1,80 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import Fastify, { type FastifyInstance } from 'fastify';
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { sql } from 'drizzle-orm';
+import type { Config } from './config.ts';
+import type { Db } from './db/client.ts';
+import { resolveSession } from './auth/sessions.ts';
+import { GameError } from './errors.ts';
+import { authRoutes } from './routes/auth.ts';
+import { gameRoutes } from './routes/game.ts';
+
+export interface AppContext {
+  db: Db;
+  config: Config;
+  /** Injectable clock (tests advance time without sleeping). */
+  now: () => Date;
+}
+
+export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: opts.logger ? { level: 'info', redact: ['req.headers.cookie'] } : false,
+    trustProxy: ctx.config.NODE_ENV === 'production',
+    bodyLimit: 64 * 1024,
+  });
+
+  await app.register(cookie, { secret: ctx.config.SESSION_SECRET });
+  await app.register(rateLimit, { global: true, max: 300, timeWindow: '1 minute' });
+
+  app.decorateRequest('account', null);
+
+  // CSRF defence in depth: SameSite=Lax cookies + JSON-only bodies + Origin check on mutations.
+  const allowedOrigin = new URL(ctx.config.PUBLIC_ORIGIN).origin;
+  app.addHook('onRequest', async (req) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.url.startsWith('/api/')) {
+      const origin = req.headers.origin;
+      if (origin && origin !== allowedOrigin) throw new GameError('origin_mismatch');
+    }
+    if (req.url.startsWith('/api/')) req.account = await resolveSession(ctx.db, req, ctx.now());
+  });
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof GameError) {
+      return reply.code(err.status).send({ error: err.code, message: err.message });
+    }
+    const status = (err as { statusCode?: number }).statusCode ?? 500;
+    if (status === 429) return reply.code(429).send({ error: 'rate_limited', message: 'rate limited' });
+    if (status >= 400 && status < 500) return reply.code(status).send({ error: 'invalid_request', message: 'invalid request' });
+    req.log.error({ err }, 'unhandled error');
+    return reply.code(500).send({ error: 'internal', message: 'internal error' });
+  });
+
+  app.get('/api/health', async (_req, reply) => {
+    try {
+      await ctx.db.execute(sql`select 1`);
+      return { ok: true, time: ctx.now().toISOString() };
+    } catch {
+      return reply.code(503).send({ ok: false });
+    }
+  });
+
+  await authRoutes(app, ctx);
+  await gameRoutes(app, ctx);
+
+  // Production: serve the built SPA from the same origin.
+  const webDist = resolve(process.cwd(), ctx.config.WEB_DIST ?? 'apps/web/dist');
+  if (existsSync(resolve(webDist, 'index.html'))) {
+    await app.register(fastifyStatic, { root: webDist, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'not_found', message: 'not found' });
+      return reply.sendFile('index.html');
+    });
+  } else {
+    app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: 'not_found', message: 'not found' }));
+  }
+
+  return app;
+}

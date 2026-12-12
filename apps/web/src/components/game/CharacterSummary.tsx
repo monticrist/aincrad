@@ -1,0 +1,37 @@
+import { ko, type CharacterView } from '@aincrad/shared';
+import { fmt } from '../../lib/format.ts';
+import { HealthBar } from './HealthBar.tsx';
+import { WeaponGlyph } from './WeaponGlyph.tsx';
+
+export function CharacterSummary({ c }: { c: CharacterView }) {
+  const xpPct = c.xpForNext > 0 ? Math.min(100, (c.xp / c.xpForNext) * 100) : 0;
+  return (
+    <div className="char-summary">
+      <div className="char-id">
+        <WeaponGlyph weapon={c.startingWeapon} />
+        <div>
+          <p className="char-name title-face">{c.name}</p>
+          <p className="faint char-sub">{ko.weapons[c.startingWeapon]} · {ko.character.floorN(c.floor)}</p>
+        </div>
+        <div className="char-level">
+          <span className="faint">{ko.character.level}</span>
+          <strong className="num">{c.level}</strong>
+        </div>
+      </div>
+      <HealthBar hp={c.hp} maxHp={c.maxHp} />
+      <div className="xp">
+        <div className="hp-label">
+          <span>{ko.character.xp}</span>
+          <span className="num">{fmt(c.xp)} / {fmt(c.xpForNext)}</span>
+        </div>
+        <div className="meter" role="meter" aria-label={ko.character.xp} aria-valuemin={0} aria-valuemax={c.xpForNext} aria-valuenow={c.xp}>
+          <div className="meter-fill" style={{ width: `${xpPct}%` }} />
+        </div>
+      </div>
+      <dl className="char-facts">
+        <div><dt>{ko.character.col}</dt><dd className="num">{fmt(c.col)}</dd></div>
+        <div><dt>스킬 슬롯</dt><dd className="num">{c.skills.filter((s) => s.slot !== null).length}/{c.skillSlots}</dd></div>
+      </dl>
+    </div>
+  );
+}

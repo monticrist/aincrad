@@ -1,0 +1,33 @@
+{
+  "name": "aincrad",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AINCRAD - persistent multiplayer idle RPG and tactical raid simulator (non-commercial fan game)",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "concurrently -n server,web -c blue,yellow \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "npm run dev --workspace=@aincrad/server",
+    "dev:web": "npm run dev --workspace=@aincrad/web",
+    "build": "npm run build --workspace=@aincrad/web && npm run build --workspace=@aincrad/server",
+    "start": "npm run start --workspace=@aincrad/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "db:generate": "npm run db:generate --workspace=@aincrad/server",
+    "db:migrate": "npm run db:migrate --workspace=@aincrad/server"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "@playwright/test": "^1.66.0"
+  }
+}

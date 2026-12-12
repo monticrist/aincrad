@@ -1,0 +1,140 @@
+# AINCRAD — Design System
+
+This is the single source of truth for AINCRAD's visual identity. Project skills in `.claude/skills/aincrad-*`
+enforce it and override generic aesthetic advice from any installed design skill when they conflict.
+
+## 1. Direction: "The castle's ledger"
+
+Aincrad is a steel castle floating at night. Its system speaks in plain, exact panels; its people keep ledgers of
+what they have survived. The UI is the adventurer's instrument: **dense, calm, exact, and honest about risk.**
+
+- Subject: a browser idle RPG with permanent death and tactical raids. Two modes: Routine (convenience) and
+  Raid (situational awareness).
+- Audience: players who leave a tab open beside work and glance at it, then sit down for a raid.
+- Primary job: tell the player, within one second, *what my character is doing, how close to death they are,
+  and what is waiting for my decision.*
+
+### Signature (the one bold thing)
+**Engraved plates.** Major panels are steel plates with chamfered top corners and a hairline inner rule, like a
+system window stamped from metal. Panel titles sit on a header strip with a small bronze lozenge. Everything else
+stays quiet: no glow, no glass, no gradient washes. If something must glow, it is because it is dangerous.
+
+### Anti-references
+SaaS admin dashboards, bento grids, marketing heroes, neon "gamer" UIs, glassmorphism, oversized rounded cards,
+identical icon-card grids, eyebrow labels in tracked capitals.
+
+## 2. Color
+
+Dark by use scene (a tab beside other work, often in the evening), not by genre.
+
+| Token | Hex | Use |
+|---|---|---|
+| `--c-night` | `#121A23` | App background (dark slate) |
+| `--c-plate` | `#18222D` | Panel surface |
+| `--c-plate-raised` | `#1F2B38` | Rows on hover, inputs, nested regions (never nested cards) |
+| `--c-navy` | `#1D2E44` | Selected rows, active nav, header strips |
+| `--c-rule` | `#2C3B4B` | Hairline dividers |
+| `--c-rule-strong` | `#43566A` | Panel borders, input borders |
+| `--c-steel` | `#7F9BB5` | Secondary emphasis, focus ring, low-risk |
+| `--c-steel-bright` | `#AFC6DA` | Links, active icons |
+| `--c-ivory` | `#ECE6D6` | Primary text |
+| `--c-ivory-2` | `#BDB7A6` | Secondary text |
+| `--c-ivory-3` | `#918D7F` | Tertiary text, disabled labels (≥4.5:1 on plate) |
+| `--c-bronze` | `#B48A52` | Brand accent: lozenges, primary-button border, selected growth package |
+| `--c-bronze-bright` | `#D2AB71` | Primary-button text/hover |
+
+Semantic colors are **reserved**. Using them decoratively is a bug.
+
+| Token | Hex | Meaning — and only this |
+|---|---|---|
+| `--c-safe` | `#62A56E` | Verified safe state (inside a safe zone), success, positive progression |
+| `--c-low` | `#7F9BB5` | Low-risk activity (steel — deliberately *not* green) |
+| `--c-uncertain` | `#9A94C4` | Risk not knowable from current knowledge |
+| `--c-caution` | `#D9A13B` | High risk, HP below a configured policy threshold, pending decision |
+| `--c-danger` | `#D4493F` | Immediate danger, lethal conditions, severe failure, irreversible action |
+
+HP bars are **ivory** while healthy, **caution** below the player's potion/disengage threshold, **danger** below the
+retreat threshold. They are never green: full HP is not safety.
+
+## 3. Typography
+
+| Role | Family | Notes |
+|---|---|---|
+| UI / body | **Pretendard Variable** (OFL, self-hosted) | Excellent Hangul + Latin metrics; tabular numerals via `font-variant-numeric: tabular-nums` |
+| Names, floor titles, death screen | **Noto Serif KR** 600/700 (OFL, self-hosted via Fontsource) | Restrained fantasy voice; never for body text or numbers |
+
+Scale (rem, 16px base, ratio ≈1.2): `--fs-xs .75` · `--fs-sm .8125` · `--fs-md .9375` (body) · `--fs-lg 1.125` ·
+`--fs-xl 1.375` · `--fs-2xl 1.75` · `--fs-3xl 2.25`. Korean body line-height 1.6; headings 1.25; numbers in tables 1.4.
+`word-break: keep-all` for Korean text so words are not split mid-syllable cluster.
+No all-caps labels. Latin system words (e.g. `LV`, `HP`) appear only as genuine abbreviations.
+
+## 4. Space, shape, depth
+- 4px base: `--sp-1 4` `--sp-2 8` `--sp-3 12` `--sp-4 16` `--sp-5 24` `--sp-6 32` `--sp-7 48`.
+- Radius: `--r-sm 2px` (inputs, chips), `--r-md 4px` (buttons). Plates use chamfers, not radius.
+- Plate: 1px `--c-rule-strong` border, top corners chamfered 8px via `clip-path`, inner hairline 1px `--c-rule`
+  inset 3px on the header strip only.
+- Depth: one shadow, `0 2px 6px rgb(0 0 0 / .35)`, only on floating layers (tooltip, popover, dialog).
+
+## 5. Buttons (hierarchy)
+| Kind | Look | Use |
+|---|---|---|
+| Primary | Bronze 1px border, navy fill, bronze-bright text | The one routine action per view (e.g. "훈련 시작") |
+| Secondary | Rule-strong border, transparent | Alternatives |
+| Quiet | Text only, steel-bright | Inline actions |
+| Danger | Danger border + danger text; fill only on hover/confirm | Irreversible or lethal-risk actions |
+Min hit area 36px desktop, 44px touch. Disabled: ivory-3 text, dashed border, `cursor: not-allowed`, plus a reason
+(tooltip or inline text) — never a silent disabled control.
+
+## 6. Icons
+Lucide (stroke 1.75) for interface glyphs. Sizes: `--icon-sm 14`, `--icon-md 18`, `--icon-lg 24`, `--icon-xl 40`
+(item/skill tiles). Game items/skills get authored SVG glyphs in the same stroke weight inside a 40px engraved
+square tile. Game-icons.net (CC BY 3.0) may be used later with attribution recorded in `docs/UI_REFERENCES.md`.
+No emoji or Unicode glyphs as icons.
+
+## 7. Status indicators
+A status always pairs **color + icon + text**. Color is never the sole carrier.
+
+| Risk level | Token | Icon | Label |
+|---|---|---|---|
+| Safe zone | safe | shield-check | 안전 구역 |
+| Low risk | low | shield | 낮은 위험 |
+| Uncertain | uncertain | shield-question | 위험 불확실 |
+| High risk | caution | shield-alert | 높은 위험 |
+| Immediate danger | danger | skull | 즉각 위험 |
+
+Knowledge states: unknown (hatched plate, no text beyond "미확인"), observed (steel outline), inferred (dashed bronze
+outline + "추정"), verified (solid ivory text + bronze lozenge "확인"). See `aincrad-knowledge-ui`.
+
+## 8. Patterns
+- **Tooltip:** plate-raised, rule-strong border, shadow, max 280px, appears on hover *and* focus; never the only
+  place essential information lives (touch has no hover). Never contains undiscovered data.
+- **Tables:** compact rows 36px, right-aligned tabular numbers, sticky header, zebra off, row hover plate-raised.
+- **Empty states:** one sentence of what will appear here and how to get it, plus the action if one exists.
+- **Loading:** skeleton rows matching final layout for >300ms waits; no spinners in the activity bar.
+- **Error:** name the problem and the recovery ("서버와 연결할 수 없습니다. 자동으로 다시 시도합니다."), keep stale data visible and marked.
+- **Reconnection:** activity bar shows `재연결 중` with steel pulse; data age shown ("12초 전 갱신").
+- **Permission:** controls the viewer cannot use are shown read-only with the reason ("파티장만 변경할 수 있습니다"),
+  not hidden, so members understand the command structure.
+- **Locked features:** future modules show a locked state with what unlocks them; never fake content.
+- **Confirmation:** only for irreversible or unusually dangerous actions. Routine actions never confirm.
+- **Reduced motion:** `prefers-reduced-motion: reduce` removes all non-essential transitions; HP changes still
+  update instantly.
+
+## 9. Layout & responsive
+- App shell: left rail navigation (≥1024px), persistent **Activity Bar** at top of the content column, content max
+  width 1320px. Rail groups: 성장 (캐릭터, 사냥, 스킬, 장비, 인벤토리) · 세계 (월드맵, 퀘스트, 몬스터 도감, 지식 보관소) ·
+  교류 (거래소, 파티, 레이드).
+- 768–1023px: rail collapses to icons + labels on hover/focus; Activity Bar wraps to two rows.
+- <768px: bottom tab bar (현황, 사냥, 스킬, 지식, 더보기), Activity Bar condensed to name · HP · activity · pending badge.
+- Dashboard: two columns (main 2fr: activity, pending decisions, recent progression; side 1fr: character summary,
+  floor, knowledge). Single column on mobile, pending decisions first.
+
+## 10. Modes
+- **Routine:** generous row height, one primary action, progress summaries.
+- **Raid (M4+):** denser grid, battlefield + timeline synchronized, command panel gated by role. See `aincrad-raid-ui`.
+
+## 11. Permanent-death UX rules
+1. Before any non-safe activity: show HP thresholds, emergency behavior, recovery resources, known dangerous
+   capabilities, escape limitations, and the sentence "임계값은 정책이며 생존을 보장하지 않습니다."
+2. No green on any risk that is not zero.
+3. Death screen separates **잃은 것** (character progression) from **남은 것** (knowledge, tactics) explicitly.

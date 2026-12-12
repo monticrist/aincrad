@@ -1,0 +1,78 @@
+/* AINCRAD design tokens — source of truth. Mirrored in docs/DESIGN_TOKENS.md. */
+:root {
+  --c-night: #121a23;
+  --c-plate: #18222d;
+  --c-plate-raised: #1f2b38;
+  --c-navy: #1d2e44;
+  --c-rule: #2c3b4b;
+  --c-rule-strong: #43566a;
+  --c-steel: #7f9bb5;
+  --c-steel-bright: #afc6da;
+  --c-ivory: #ece6d6;
+  --c-ivory-2: #bdb7a6;
+  --c-ivory-3: #918d7f;
+  --c-bronze: #b48a52;
+  --c-bronze-bright: #d2ab71;
+
+  --c-safe: #62a56e;
+  --c-low: #7f9bb5;
+  --c-uncertain: #9a94c4;
+  --c-caution: #d9a13b;
+  --c-danger: #d4493f;
+  --c-safe-wash: rgb(98 165 110 / 0.14);
+  --c-low-wash: rgb(127 155 181 / 0.14);
+  --c-uncertain-wash: rgb(154 148 196 / 0.14);
+  --c-caution-wash: rgb(217 161 59 / 0.14);
+  --c-danger-wash: rgb(212 73 63 / 0.14);
+  --c-bronze-wash: rgb(180 138 82 / 0.12);
+
+  --font-ui: 'Pretendard Variable', Pretendard, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-title: 'Noto Serif KR', 'Pretendard Variable', serif;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+  --fs-3xl: 2.25rem;
+  --lh-body: 1.6;
+  --lh-tight: 1.25;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+
+  --r-sm: 2px;
+  --r-md: 4px;
+  --chamfer: 8px;
+  --shadow-float: 0 2px 6px rgb(0 0 0 / 0.35);
+
+  --icon-sm: 14px;
+  --icon-md: 18px;
+  --icon-lg: 24px;
+  --icon-xl: 40px;
+
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --hit-min: 36px;
+
+  --rail-w: 224px;
+  --content-max: 1320px;
+}
+
+@media (pointer: coarse) {
+  :root { --hit-min: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0ms; --dur-base: 0ms; }
+}

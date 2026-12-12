@@ -1,0 +1,141 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Milestone 1 browser verification: real interactions against an isolated server.
+ * Screenshots land in test-results/screens/<project>/ for design review.
+ */
+
+const shot = async (page: Page, name: string, project: string) => {
+  await page.screenshot({ path: `test-results/screens/${project}/${name}.png`, fullPage: true });
+};
+
+async function noHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow, 'page must not scroll horizontally').toBeLessThanOrEqual(0);
+}
+
+async function devLogin(page: Page, name: string) {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'AINCRAD' })).toBeVisible();
+  await page.getByLabel('개발용 표시 이름').fill(name);
+  await page.getByRole('button', { name: '개발용 로그인' }).click();
+  await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
+}
+
+test('login → character creation → idle training → level-up choice → skills', async ({ page }, info) => {
+  const p = info.project.name;
+  const user = `e2e-${p}-${Date.now()}`;
+
+  // Login screen
+  await page.goto('/');
+  await expect(page.getByText('Google 로그인이 아직 설정되지 않았습니다.')).toBeVisible();
+  await noHorizontalOverflow(page);
+  await shot(page, '01-login', p);
+
+  // Character creation: permadeath is stated up front
+  await devLogin(page, user);
+  await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
+  await expect(page.getByText('HP가 0이 되면 이 캐릭터는 영구히 사망합니다.')).toBeVisible();
+  const submit = page.getByRole('button', { name: '아인크라드에 들어간다' });
+  await expect(submit).toBeDisabled();
+  await page.getByLabel('이름', { exact: true }).fill('잘못된 이름');
+  await expect(page.getByLabel('이름', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+  const charName = `R${Math.floor(Math.random() * 1e6)}`;
+  await page.getByLabel('이름', { exact: true }).fill(charName);
+  await page.getByText('레이피어', { exact: true }).click();
+  await noHorizontalOverflow(page);
+  await shot(page, '02-create', p);
+  await submit.click();
+
+  // Dashboard: activity bar shows identity, HP and safe-zone risk with text (not color only)
+  const bar = page.getByRole('region', { name: '현재 상태' });
+  await expect(bar.getByText(charName)).toBeVisible();
+  await expect(bar.getByText('안전 구역')).toBeVisible();
+  await expect(page.getByRole('heading', { name: '현재 활동' })).toBeVisible();
+  await noHorizontalOverflow(page);
+  await shot(page, '03-dashboard-idle', p);
+
+  // Start idle training (one primary action), then simulate time away
+  await page.getByRole('button', { name: '훈련 시작' }).click();
+  await expect(page.getByText('훈련 · 세검').first()).toBeVisible();
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '개발용: 60분 경과' }).click();
+  await expect(bar.getByText(/대기 중인 성장 선택 \d건/)).toBeVisible();
+  const growth = page.locator('#growth');
+  await expect(growth.getByRole('heading', { name: '성장 선택' })).toBeVisible();
+  await expect(growth.getByRole('button', { name: '이 성장 선택' })).toHaveCount(3);
+  await noHorizontalOverflow(page);
+  await shot(page, '04-dashboard-levelup', p);
+
+  // Options persist across reload (server-side, never regenerated)
+  const optionsBefore = await growth.locator('.levelup-option h3').allTextContents();
+  await page.reload();
+  await expect(growth.locator('.levelup-option h3')).toHaveText(optionsBefore);
+
+  // Choose the first package: exactly one pending decision is consumed
+  const badge = bar.locator('.abar-pending');
+  const n = Number((await badge.textContent())?.match(/(\d+)건/)?.[1] ?? 0);
+  await growth.getByRole('button', { name: '이 성장 선택' }).first().click();
+  if (n > 1) await expect(badge).toHaveText(`대기 중인 성장 선택 ${n - 1}건`);
+  else await expect(badge).toHaveCount(0);
+
+  // Skills page: proficiency grew through use; slot rules are explained, not silent
+  await page.goto('/skills');
+  await expect(page.getByRole('heading', { name: '스킬' })).toBeVisible();
+  const profText = await page.locator('.skill-row').first().locator('.skill-prof-num').textContent();
+  expect(parseFloat(profText ?? '0')).toBeGreaterThan(10);
+  await noHorizontalOverflow(page);
+  await shot(page, '05-skills', p);
+
+  // Character page with FM-style attribute table
+  await page.goto('/character');
+  await expect(page.getByText('소드 스킬 숙련').first()).toBeVisible();
+  await noHorizontalOverflow(page);
+  await shot(page, '06-character', p);
+
+  // Locked module states what unlocks it
+  await page.goto('/raid');
+  await expect(page.getByText('개발 단계 5에서 열립니다.')).toBeVisible();
+  await shot(page, '07-locked-raid', p);
+
+  // Stopping is a routine action: no confirmation dialog
+  await page.goto('/');
+  await page.getByRole('button', { name: '활동 중단' }).click();
+  await expect(page.getByRole('button', { name: '훈련 시작' })).toBeVisible();
+});
+
+test('connection loss shows a reconnection state and recovers', async ({ page }, info) => {
+  await devLogin(page, `e2e-net-${info.project.name}-${Date.now()}`);
+  await page.getByLabel('이름', { exact: true }).fill(`N${Math.floor(Math.random() * 1e6)}`);
+  await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await expect(page.getByRole('heading', { name: '현재 활동' })).toBeVisible();
+
+  await page.route('**/api/**', (route) => route.abort('internetdisconnected'));
+  await page.getByRole('button', { name: '훈련 시작' }).click();
+  if (info.project.name.startsWith('desktop')) {
+    await expect(page.getByRole('status').filter({ hasText: '재연결 중' })).toBeVisible();
+    await shot(page, '08-reconnecting', info.project.name);
+  }
+  await page.unroute('**/api/**');
+  await expect(page.getByRole('button', { name: '훈련 시작' })).toBeEnabled();
+  await page.getByRole('button', { name: '훈련 시작' }).click();
+  await expect(page.getByRole('button', { name: '활동 중단' })).toBeVisible();
+});
+
+test('navigation adapts: rail on desktop, tab bar on mobile', async ({ page }, info) => {
+  await devLogin(page, `e2e-nav-${info.project.name}-${Date.now()}`);
+  await page.getByLabel('이름', { exact: true }).fill(`V${Math.floor(Math.random() * 1e6)}`);
+  await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await expect(page.getByRole('heading', { name: '현재 활동' })).toBeVisible();
+  const mobile = info.project.name === 'mobile-390';
+  await expect(page.getByRole('navigation', { name: '하단 메뉴' })).toBeVisible({ visible: mobile });
+  await expect(page.getByRole('navigation', { name: '주 메뉴' })).toBeVisible({ visible: !mobile });
+  if (!mobile) {
+    // icon-only rail (tablet) must keep accessible names
+    await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '스킬' })).toBeVisible();
+  }
+  if (mobile) {
+    await page.getByRole('navigation', { name: '하단 메뉴' }).getByText('더보기').click();
+    await expect(page.getByRole('main').getByRole('link', { name: /레이드/ })).toBeVisible();
+    await shot(page, '09-mobile-more', info.project.name);
+  }
+});
