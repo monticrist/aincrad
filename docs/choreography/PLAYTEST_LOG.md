@@ -33,5 +33,23 @@ All entries follow real-browser inspection of `/choreography-lab` at normal (`1x
   - Asymmetric movement (approach vs curved retreat duration >= 2.2x): PASS (`05-asymmetric-retreat-airborne.png` & unit test).
   - Offensive & Defensive Switch crossing & slot persistence: PASS (`06-offensive-switch-crossing.png`, `07-defensive-switch-protect.png`).
   - UI & `aincrad-ui-review` gates across 4 viewports (`desktop-1920`, `desktop-1366`, `tablet-768`, `mobile-390`): PASS (0 horizontal overflow, 0 console errors, 0 API requests).
-  - Measured serialized fixture size (uncompressed UTF-8): `397 B`–`1209 B` across all 12 scenarios; frame evaluation cost ~`0.50 ms`.
+- **Measured serialized fixture size (uncompressed UTF-8)**: `397 B`–`1209 B` across all 12 scenarios; frame evaluation cost ~`0.50 ms`.
+
+## Entry 003 — User Playtest Feedback: Switch Teleport Root-Cause Fix & 4-Stage Forward Dash Re-implementation (2026-12-14)
+- **User-Reported Findings**:
+  1. Switch looked like a teleport rather than SAO's physical frontline handover.
+  2. Forward Switch movement gradually accelerated (`p^2.7` feel), lacking the crisp stopping punch of **Hold (정지) → Snap Accel (급가속) → Cruise (유지) → Sharp Brake (정지)**.
+- **Root Causes Diagnosed**:
+  1. **Double-Layer Displacement**: `evaluateFormation()` moved `baseGround` (`slot 3 -> slot 0`) while `evalHunterStroke()` simultaneously applied `contactToward(baseGround, enemyGround, reach)`, compounding two end-loaded curves into a 4-frame ~200 px teleport spike.
+  2. **`coop_chain` Retreat Rewind**: Rewriting `prevFrom.retreatStartMs = outStart` on an already-retreating hunter snapped them back to `reach = 0.96` at the enemy.
+  3. **Glued-to-Enemy Recoil**: Hunter `contactToward` targeted `enemyGround` (including enemy knockback recoil), dragging the attacker +25 px backward alongside the recoiling monster on impact.
+  4. **Defensive Switch Levitation**: `evaluateFormation` lifted a Sword-Skill-preparing ally into an airborne hop during a cover Switch.
+- **Re-implementation (`curves.ts`, `timeline.ts`)**:
+  - Replaced double-layer Switch displacement with **Single Unified World-Space Paths** anchored to `resolvePreSwitchGroundPos()` (0.000 px boundary discontinuity).
+  - Decoupled hunter attack target (`enemyAnchor`, pre-recoil) from visual enemy knockback (`enemyGround`) so impacts create real attacker/target separation.
+  - Implemented \(C^1\)-continuous 4-stage trapezoidal kinematics `switchDashKinematics()` (`hold -> accel -> cruise -> brake`, i.e., **정지 → 급가속 → 유지 → 정지**) driving both world position and matching posture/stride/brake-plant phases.
+  - Kept Sword-Skill-preparing allies **strictly grounded (`elevation = 0`)** during Defensive Switch tactical pullback while preserving their preparation pose & glow.
+- **Quantitative Verification (`tests/choreography-motion.test.mjs`, 16/16 pass)**:
+  - Verified exact 4-stage 60fps velocity profile for incoming Offensive Switch hunter: `0.0 px/f` (Hold) → `0.2 → 2.9 → 6.5 → 10.1 px/f` (Snap Accel) → steady `10.8–11.6 px/f` (Cruise) → `10.0 → 6.7 → 3.4 → 0.0 px/f` (Sharp Brake into impact).
+  - Peak 16 ms displacement across all 3 Switch scenarios: `offensive_switch = 11.69 px`, `coop_chain = 12.21 px`, `defensive_switch_protect = 16.36 px` (strictly `<= 18 px` anti-teleport gate).
 

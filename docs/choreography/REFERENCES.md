@@ -25,8 +25,9 @@ Practical gameplay animation principles researched and applied to SAO Rising's 2
   - Standard game-animation pitfall: cancelling into a generic hit-react clip that snaps from pose 0.
   - Solution: capture the exact evaluated pose at `t_interrupt` (position, lean, crouch, weapon offset/angle, glow) and drive a sharp impulse + smooth recovery/collapse directly from that snapshot.
 - **Multi-Character Choreography (Switch)**:
-  - Overlapping trajectories with slight lateral separation (`±v` in oblique ground coordinates) turn two independent moves into a single readable martial exchange.
-  - Outgoing hunter's airborne retreat visually clears the centerline while incoming hunter surges underneath/past into impact.
+  - **SAO Canon Basis** (SAO Vol. 1, *Hopeful Chant*, and Reki Kawahara's explanation of 《Switch》): melee space against medium monsters is effectively 1-on-1 due to blade interference / friendly fire. Switch exploits an intentional combat break (Sword Skill post-motion + enemy knockback/stagger, or guarding a heavy blow) so the outgoing front-line fighter disengages backward against inertia while the incoming partner bursts past on a separated lateral lane to claim frontline aggro and chain the next Sword Skill (**Offensive Switch**) or intercept an incoming blow to protect a vulnerable/preparing ally (**Defensive Switch**).
+  - **Single-World-Path & 4-Stage Forward Dash Law**: never compound formation-slot displacement on top of attack-reach displacement (which causes teleport spikes); anchor every Switch maneuver to the exact pre-Switch pixel (`resolvePreSwitchGroundPos`), and drive forward Switch dashes with a \(C^1\)-continuous 4-stage trapezoidal velocity profile (**Hold / 정지 → Snap Accel / 급가속 → Constant High-Speed Cruise / 유지 → Sharp Foot-Plant Brake / 정지**).
+  - Overlapping trajectories with lateral separation (`+18 px` outgoing vs `-18 px` incoming) turn two moves into one readable martial exchange even with VFX disabled.
 - **Combat Readability Without VFX**:
   - Silhouette clarity (limb spacing, weapon angle, torso lean, foot width, elevation above grounded shadow) must convey weapon type, preparation, hit reaction, and Switch role even when all trails, sparks, and glow are toggled off.
 

@@ -39,6 +39,86 @@ export function asymmetricApproach(t: number, sharpness = 2.8): number {
   return clamp01(lerp(accel, snap, x * 0.78));
 }
 
+export interface SwitchDashSample {
+  /** Normalized displacement 0..1 */
+  pos: number;
+  /** Normalized speed 0..1 relative to peak cruise velocity */
+  speedNorm: number;
+  /** Explicit 4-beat kinematic stage: Hold -> Snap Accel -> Cruise -> Sharp Brake */
+  stage: 'hold' | 'accel' | 'cruise' | 'brake';
+}
+
+/**
+ * 4-stage trapezoidal dash kinematics for Switch-in advances:
+ *   1. Hold (정지): brief coiled tension at the launch point (v = 0)
+ *   2. Snap Accel (급가속): explosive ramp from 0 to peak cruise speed
+ *   3. Cruise (유지): constant high-speed forward drive across the crossing zone
+ *   4. Brake (정지): decisive foot-plant deceleration to 0 right into impact/guard
+ *
+ * Strictly C1-continuous (no position or velocity jumps -> zero teleport) while
+ * giving crisp anime/martial-arts stopping power and impact punch.
+ */
+export function switchDashKinematics(
+  t: number,
+  options: { holdRatio?: number; accelRatio?: number; brakeRatio?: number } = {},
+): SwitchDashSample {
+  const x = clamp01(t);
+  const tHold = clamp(options.holdRatio ?? 0.14, 0, 0.25);
+  const dAccel = clamp(options.accelRatio ?? 0.15, 0.06, 0.3);
+  const dBrake = clamp(options.brakeRatio ?? 0.16, 0.06, 0.3);
+  const dCruise = Math.max(0.05, 1 - tHold - dAccel - dBrake);
+  const tAccelEnd = tHold + dAccel;
+  const tCruiseEnd = tAccelEnd + dCruise;
+  const vMax = 1 / (0.5 * dAccel + dCruise + 0.5 * dBrake);
+
+  if (x <= tHold) {
+    return { pos: 0, speedNorm: 0, stage: 'hold' };
+  }
+  if (x < tAccelEnd) {
+    const u = (x - tHold) / dAccel;
+    return {
+      pos: clamp01(0.5 * vMax * dAccel * u * u),
+      speedNorm: u,
+      stage: 'accel',
+    };
+  }
+  const pAccelEnd = 0.5 * vMax * dAccel;
+  if (x < tCruiseEnd) {
+    return {
+      pos: clamp01(pAccelEnd + vMax * (x - tAccelEnd)),
+      speedNorm: 1,
+      stage: 'cruise',
+    };
+  }
+  const pCruiseEnd = pAccelEnd + vMax * dCruise;
+  const u = clamp01((x - tCruiseEnd) / Math.max(0.001, 1 - tCruiseEnd));
+  return {
+    pos: clamp01(pCruiseEnd + vMax * (1 - tCruiseEnd) * (u - 0.5 * u * u)),
+    speedNorm: 1 - u,
+    stage: 'brake',
+  };
+}
+
+/** Convenience scalar wrapper for `switchDashKinematics`. */
+export function switchSprintProgress(t: number): number {
+  return switchDashKinematics(t).pos;
+}
+
+/**
+ * Knockback-pushoff horizontal retreat curve for outgoing Switch disengagement:
+ * decisive push-off from the clash, gliding deceleration, weighty inertia-bracing landing.
+ */
+export function switchRetreatX(t: number, agility = 1): number {
+  const x = clamp01(t);
+  const airRatio = clamp(0.82 - (agility - 1) * 0.05, 0.74, 0.86);
+  if (x >= airRatio) {
+    const settle = (x - airRatio) / Math.max(0.01, 1 - airRatio);
+    return lerp(0.94, 1, easeOutPow(settle, 2.0));
+  }
+  const u = x / airRatio;
+  return 0.94 * easeOutPow(u, 1.8);
+}
+
 /**
  * Controlled horizontal disengagement curve: pushes off decisively, glides through air, settles on landing.
  */

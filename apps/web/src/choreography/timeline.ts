@@ -24,6 +24,8 @@ import {
   recoilImpulse,
   smoothstep,
   staggerWave,
+  switchDashKinematics,
+  switchRetreatX,
 } from './curves.ts';
 import { computeAttributeModifiers, DEFAULT_MOTION_ATTRIBUTES, WEAPON_PROFILES } from './profiles.ts';
 import type {
@@ -79,23 +81,32 @@ export interface CompiledStroke {
   /** Explicit cancellation timestamp (`cut`) */
   cancelledAtMs: number | null;
   cutEndMs: number | null;
+  /** If this stroke is the linked incoming strike of an Offensive Switch, its pre-Switch rear slot. */
+  switchInFromSlot?: number | null;
+  /** If an outgoing Switch takes over disengagement from this stroke, stop this stroke's own retreat here. */
+  switchOutCutoffMs?: number | null;
 }
 
 export interface CompiledSwitch {
   seq: number;
   from: number;
   to: number;
+  fromSlotBefore: number;
+  fromSlotAfter: number;
+  toSlotBefore: number;
+  toSlotAfter: number;
   declaredMs: number;
   cover: boolean;
   prepared: boolean;
-  /** When outgoing actor starts curved airborne retreat */
+  /** When outgoing actor starts unified Switch retreat */
   outgoingStartMs: number;
   outgoingEndMs: number;
-  /** When incoming actor starts explosive approach/intercept */
+  /** When incoming actor starts unified Switch advance/intercept (정지 -> 급가속 -> 유지 -> 정지) */
   incomingStartMs: number;
   incomingArriveMs: number;
   incomingSettleMs: number;
   linkedImpactMs: number | null;
+  linkedIncomingActionSeq: number | null;
   interceptImpactMs: number | null;
 }
 
@@ -386,16 +397,52 @@ export function compileChoreography(encounter: AdaptedEncounter, options: Compil
   }
 
   // 3. Compile Switches (Offensive overlapping cross vs Defensive emergency interposition)
+  // Track exact slot ownership sequentially so every Switch carries explicit before/after slots
+  // and unifies movement into ONE world-space path (zero double-displacement / zero teleport).
+  const slotOwners = [...encounter.initialSlots];
   const switches: CompiledSwitch[] = encounter.switches.map((sw: AdaptedSwitch) => {
-    const syncScale = clamp(1 / modifiers.switchSync, 0.74, 1.25);
+    const syncScale = clamp(1 / modifiers.switchSync, 0.78, 1.22);
+    const fromSlotBefore = slotOwners[sw.from] ?? sw.from;
+    const toSlotBefore = slotOwners[sw.to] ?? sw.to;
+    slotOwners[sw.from] = toSlotBefore;
+    slotOwners[sw.to] = fromSlotBefore;
+    const fromSlotAfter = toSlotBefore;
+    const toSlotAfter = fromSlotBefore;
+
     if (sw.cover) {
-      const incomingArriveMs = sw.interceptImpactMs !== null
-        ? Math.min(sw.interceptImpactMs - 35, sw.declaredMs + Math.round(185 * syncScale))
-        : sw.declaredMs + Math.round(190 * syncScale);
+      const outStart = sw.declaredMs + 25;
+      const outDur = Math.round(410 * syncScale);
+      const inStart = sw.declaredMs;
+      const inArrive = sw.interceptImpactMs !== null
+        ? Math.max(inStart + 150, Math.min(sw.interceptImpactMs - 24, inStart + Math.round(235 * syncScale)))
+        : inStart + Math.round(260 * syncScale);
+      const inSettle = Math.max(inArrive + 150, (sw.interceptImpactMs ?? inArrive + 30) + 180);
+
+      // If the protected ally (`sw.from`) has a Sword Skill firing after stepping back to a rear slot,
+      // grant proportional approach runway for the longer rear-to-enemy distance so it never spikes.
+      if (fromSlotAfter >= 3) {
+        for (const st of strokesByHunter[sw.from] ?? []) {
+          if (st.impacts.length > 0 && st.impacts[0]!.atMs > outStart + outDur && st.approachStartMs !== null) {
+            const firstImpact = st.impacts[0]!.atMs;
+            const rearApproachMs = Math.max(185, Math.round(st.motionDef.phases.approachMs * 1.85));
+            const desiredStart = Math.max(outStart + outDur + 5, st.prepStartMs + 110, firstImpact - rearApproachMs);
+            if (desiredStart < st.approachStartMs) {
+              st.approachStartMs = desiredStart;
+              st.activationMs = Math.max(st.prepStartMs + 70, st.approachStartMs - st.motionDef.phases.accelerationMs);
+              if (st.retreatStartMs !== null && st.retreatEndMs !== null) {
+                const newSpan = firstImpact - st.approachStartMs;
+                st.retreatEndMs = Math.max(st.retreatEndMs, st.retreatStartMs + Math.round(newSpan * 2.4));
+              }
+            }
+          }
+        }
+      }
+
+      // Subtle presentation beat for callout legibility without stalling into a snap
       beats.push({
         startMs: sw.declaredMs,
-        endMs: sw.declaredMs + 145,
-        timeScale: 0.52,
+        endMs: sw.declaredMs + 95,
+        timeScale: 0.78,
         localActors: null,
         kind: 'switch_defensive',
       });
@@ -403,44 +450,72 @@ export function compileChoreography(encounter: AdaptedEncounter, options: Compil
         seq: sw.seq,
         from: sw.from,
         to: sw.to,
+        fromSlotBefore,
+        fromSlotAfter,
+        toSlotBefore,
+        toSlotAfter,
         declaredMs: sw.declaredMs,
         cover: true,
         prepared: sw.prepared,
-        outgoingStartMs: sw.declaredMs + 25,
-        outgoingEndMs: sw.declaredMs + Math.round(330 * syncScale),
-        incomingStartMs: sw.declaredMs,
-        incomingArriveMs: Math.max(sw.declaredMs + 85, incomingArriveMs),
-        incomingSettleMs: Math.max(sw.declaredMs + 260, (sw.interceptImpactMs ?? sw.declaredMs + 220) + 180),
+        outgoingStartMs: outStart,
+        outgoingEndMs: outStart + outDur,
+        incomingStartMs: inStart,
+        incomingArriveMs: inArrive,
+        incomingSettleMs: inSettle,
         linkedImpactMs: null,
+        linkedIncomingActionSeq: null,
         interceptImpactMs: sw.interceptImpactMs,
       };
     }
 
-    // Offensive Switch: outgoing airborne retreat overlaps with incoming explosive approach!
-    const outDur = Math.round(410 * syncScale);
+    // Offensive Switch (SAO canon):
+    // 1. Outgoing hunter hands off smoothly from its exact position at `outStart` (usually enemy contact
+    //    right after creating the knockback break) into ONE curved airborne backstep to `fromSlotAfter`.
+    // 2. Incoming hunter launches from `toSlotBefore` along ONE 4-stage dash (정지 -> 급가속 -> 유지 -> 정지)
+    //    crossing past the outgoing hunter on the opposite lateral lane straight into `linkedImpactMs`.
+    const outDur = Math.round(480 * syncScale);
     const outStart = sw.declaredMs + 15;
-    const inStart = sw.declaredMs + Math.round(20 * syncScale);
-    const inArrive = sw.linkedImpactMs !== null
-      ? Math.max(inStart + 95, sw.linkedImpactMs - 15)
-      : inStart + Math.round(210 * syncScale);
-    const inSettle = Math.max(inArrive + 190, sw.declaredMs + Math.round(440 * syncScale));
+    const inStart = sw.declaredMs + 10;
 
-    // Hand off outgoing hunter directly from its opening impact into overlapping curved airborne retreat
-    // instead of stalling in stationary recovery at the frontline.
+    // Hand off outgoing hunter's preceding stroke cleanly at `outStart` WITHOUT rewriting/rewinding its retreatStartMs.
     const fromStrokes = strokesByHunter[sw.from] ?? [];
     const prevFrom = [...fromStrokes].reverse().find(
-      (st) => st.impacts.length > 0 && st.impacts.at(-1)!.atMs <= sw.declaredMs + 40 && (st.retreatEndMs ?? 0) > outStart,
+      (st) => st.prepStartMs < outStart && (st.retreatEndMs ?? 0) > outStart,
     );
     if (prevFrom) {
-      prevFrom.followThroughEndMs = Math.min(prevFrom.followThroughEndMs ?? outStart, outStart);
-      prevFrom.retreatStartMs = outStart;
-      prevFrom.retreatEndMs = outStart + outDur;
+      prevFrom.switchOutCutoffMs = outStart;
+    }
+
+    // Link incoming hunter's Sword Skill stroke (if present) so its approach IS the unified Switch-in dash.
+    const toStrokes = strokesByHunter[sw.to] ?? [];
+    const nextToStroke = sw.linkedImpactMs !== null
+      ? toStrokes.find(
+          (st) => st.impacts.length > 0 && Math.abs(st.impacts[0]!.atMs - sw.linkedImpactMs!) <= 25 && st.impacts[0]!.atMs > sw.declaredMs,
+        )
+      : undefined;
+
+    let inArrive: number;
+    let inSettle: number;
+    let linkedIncomingActionSeq: number | null = null;
+
+    if (nextToStroke && nextToStroke.impacts.length > 0) {
+      const firstImpact = nextToStroke.impacts[0]!.atMs;
+      const unifiedStart = Math.min(firstImpact - 140, inStart);
+      nextToStroke.approachStartMs = Math.max(nextToStroke.prepStartMs + 50, unifiedStart);
+      nextToStroke.activationMs = Math.max(nextToStroke.prepStartMs + 30, nextToStroke.approachStartMs - 25);
+      nextToStroke.switchInFromSlot = toSlotBefore;
+      inArrive = firstImpact;
+      inSettle = firstImpact + 180;
+      linkedIncomingActionSeq = nextToStroke.actionSeq;
+    } else {
+      inArrive = inStart + Math.round(320 * syncScale);
+      inSettle = inArrive + 150;
     }
 
     beats.push({
       startMs: sw.declaredMs,
-      endMs: sw.declaredMs + 190,
-      timeScale: 0.48,
+      endMs: sw.declaredMs + 95,
+      timeScale: 0.78,
       localActors: null,
       kind: 'switch_offensive',
     });
@@ -448,15 +523,20 @@ export function compileChoreography(encounter: AdaptedEncounter, options: Compil
       seq: sw.seq,
       from: sw.from,
       to: sw.to,
+      fromSlotBefore,
+      fromSlotAfter,
+      toSlotBefore,
+      toSlotAfter,
       declaredMs: sw.declaredMs,
       cover: false,
       prepared: sw.prepared,
       outgoingStartMs: outStart,
       outgoingEndMs: outStart + outDur,
-      incomingStartMs: inStart,
+      incomingStartMs: nextToStroke?.approachStartMs ?? inStart,
       incomingArriveMs: inArrive,
       incomingSettleMs: inSettle,
       linkedImpactMs: sw.linkedImpactMs,
+      linkedIncomingActionSeq,
       interceptImpactMs: null,
     };
   });
@@ -1074,8 +1154,8 @@ function evalHunterStroke(
     const vfx = emptyVfx();
     vfx.glowBurst = 1;
     return {
-      phase: p < 0.55 ? 'activation' : 'acceleration',
-      reach: lerp(-0.06, 0.08, p),
+      phase: stroke.switchInFromSlot != null || p < 0.55 ? 'activation' : 'acceleration',
+      reach: stroke.switchInFromSlot != null ? -0.06 : lerp(-0.06, 0.08, p),
       lateralPx: 0,
       elevation: 0,
       posture: lerpPosture(prepEnd.posture, actPosture, p),
@@ -1096,14 +1176,142 @@ function evalHunterStroke(
     const firstAt = impacts[0]!.atMs;
     const span = Math.max(1, firstAt - stroke.approachStartMs);
     const rawP = clamp01((nowMs - stroke.approachStartMs) / span);
-    const reach = asymmetricApproach(rawP, mods.dashSharpness);
+    const isSwitchInDash = stroke.switchInFromSlot !== null && stroke.switchInFromSlot !== undefined;
     const sub0 = def.subStrikes?.[0];
     const startAng = sub0 ? sub0.entryAngle : def.weaponOrientation.entryAngle;
     const contactAng = sub0 ? sub0.contactAngle : def.weaponOrientation.contactAngle;
-    // Weapon swings decisively in the final 45% of approach so blade apex lands right at t === firstAt.
-    const swingT = easeInPow(clamp01((rawP - 0.32) / 0.68), 2.1);
     const isThrust = def.trajectory.kind === 'thrust_linear';
-    const lift = reducedMotion ? 0 : Math.sin(rawP * Math.PI) * def.movementProfile.approachLiftApex;
+
+    // Switch-in Offensive Dash: explicit 4-beat kinematics (정지 -> 급가속 -> 유지 -> 정지)
+    if (isSwitchInDash) {
+      const dash = switchDashKinematics(rawP, { holdRatio: 0.14, accelRatio: 0.15, brakeRatio: 0.16 });
+      // Blade snaps through contact during the final brake-plant stage so arrival & strike lock together!
+      const swingT = dash.stage === 'brake'
+        ? easeOutPow(clamp01((rawP - 0.80) / 0.20), 1.8)
+        : dash.stage === 'cruise'
+          ? clamp01((rawP - 0.68) / 0.16) * 0.22
+          : 0;
+      const lift = reducedMotion
+        ? 0
+        : Math.sin(dash.pos * Math.PI) * Math.max(3.5, def.movementProfile.approachLiftApex);
+
+      // Distinct posture, stride & foot plant per 4-beat stage
+      const stride = Math.sin(rawP * Math.PI * 5);
+      let phase: MotionPhase;
+      let lean: number;
+      let crouch: number;
+      let squash: number;
+      let coatLag: number;
+      let feet: FootPlacement;
+
+      if (dash.stage === 'hold') {
+        phase = 'activation';
+        lean = lerp(def.activationPose.lean, 0.18, rawP / 0.14);
+        crouch = def.activationPose.crouch + 3.2;
+        squash = 0.08;
+        coatLag = -0.18;
+        feet = {
+          leadX: 6.5 * wp.stanceWidth,
+          leadY: -0.5,
+          rearX: -8.5 * wp.stanceWidth,
+          rearY: 0.5,
+          stanceWidth: wp.stanceWidth * 1.18,
+          planted: 'both',
+        };
+      } else if (dash.stage === 'accel') {
+        phase = 'acceleration';
+        lean = lerp(0.18, 0.56, dash.speedNorm);
+        crouch = lerp(def.activationPose.crouch + 3.2, 5.2, dash.speedNorm);
+        squash = -0.09 * dash.speedNorm;
+        coatLag = -0.95 * dash.speedNorm;
+        feet = {
+          leadX: lerp(6.5, 11.5, dash.speedNorm) * wp.stanceWidth,
+          leadY: -1.5,
+          rearX: lerp(-8.5, -12, dash.speedNorm) * wp.stanceWidth,
+          rearY: 0.5,
+          stanceWidth: wp.stanceWidth * 1.38,
+          planted: 'rear',
+        };
+      } else if (dash.stage === 'cruise') {
+        phase = 'approach';
+        lean = 0.5;
+        crouch = 4.6;
+        squash = -0.06;
+        coatLag = -0.92;
+        feet = {
+          leadX: (7.5 + stride * 4.5) * wp.stanceWidth,
+          leadY: stride > 0 ? -2.2 : -0.4,
+          rearX: (-7.5 - stride * 4.5) * wp.stanceWidth,
+          rearY: stride < 0 ? -2.0 : 0.4,
+          stanceWidth: wp.stanceWidth * 1.36,
+          planted: lift > 2.5 ? 'airborne' : stride >= 0 ? 'rear' : 'lead',
+        };
+      } else {
+        // Sharp braking foot-plant right into Sword Skill strike impact!
+        const brakeP = clamp01((rawP - 0.84) / 0.16);
+        phase = 'strike';
+        lean = lerp(0.5, 0.46, brakeP);
+        crouch = lerp(4.6, 5.4, brakeP);
+        squash = lerp(-0.04, 0.07, brakeP);
+        coatLag = lerp(-0.85, -0.3, brakeP);
+        feet = {
+          leadX: 11.5 * wp.stanceWidth,
+          leadY: -0.5,
+          rearX: -9.8 * wp.stanceWidth,
+          rearY: 0.5,
+          stanceWidth: wp.stanceWidth * 1.42,
+          planted: 'both',
+        };
+      }
+
+      const posture: BodyPosture = {
+        lean,
+        crouch,
+        twist: lerp(def.activationPose.twist, sub0 ? sub0.twist : 0.68, swingT),
+        squash,
+        headTilt: -0.04,
+        shoulderShift: lerp(-1.2, 4.4, swingT),
+        guardBrace: 0,
+        coatLag,
+      };
+      const weapon: WeaponState = {
+        offsetX: lerp(def.prepPose.weaponOffsetX, wp.readyWeapon.offsetX + 4, dash.pos),
+        offsetY: lerp(def.prepPose.weaponOffsetY, wp.readyWeapon.offsetY - 1, dash.pos),
+        angle: lerp(startAng, contactAng, swingT),
+        thrustExt: isThrust ? def.trajectory.thrustReach * swingT : (sub0?.thrustExt ?? 0) * swingT,
+        glow: stroke.kind === 'skill' ? 1 : 0,
+        glowColor: def.vfxProfile.glowColor,
+        trailAlpha: reducedMotion ? 0 : dash.stage === 'hold' ? 0.2 : Math.max(0.45, dash.speedNorm * 0.95),
+        arcProgress: swingT,
+      };
+      const vfx = emptyVfx();
+      vfx.slashArc = dash.stage === 'brake';
+      vfx.arcColor = def.vfxProfile.arcColor;
+      vfx.glowBurst = stroke.kind === 'skill' ? 0.9 : 0;
+      vfx.switchCall = 'offensive';
+
+      return {
+        phase,
+        reach: dash.pos,
+        lateralPx: 0,
+        elevation: lift,
+        posture,
+        weapon,
+        feet,
+        prepProgress: stroke.kind === 'skill' ? 1 : 0,
+        prepOutcome: stroke.prepHits.at(-1)?.outcome ?? null,
+        activeSkillId: stroke.kind === 'skill' ? stroke.skillId : null,
+        activeMotionId: def.motionId,
+        vfx,
+        impactMarker: null,
+      };
+    }
+
+    const dash = switchDashKinematics(rawP, { holdRatio: 0.06, accelRatio: 0.16, brakeRatio: 0.16 });
+    const reach = dash.pos;
+    // Weapon swings decisively in the final 45% of approach so blade apex lands right at t === firstAt.
+    const swingT = easeInPow(clamp01((rawP - 0.34) / 0.66), 2.0);
+    const lift = reducedMotion ? 0 : Math.sin(dash.pos * Math.PI) * def.movementProfile.approachLiftApex;
 
     const posture: BodyPosture = {
       lean: lerp(def.activationPose.lean, 0.48, rawP),
@@ -1475,94 +1683,59 @@ function evalHunterStroke(
   return ready;
 }
 
-/** Compute formation slot ownership & overlapping Switch ground interpolation at `nowMs`. */
+/** Compute formation slot ownership, active Switch roles, and Switch overlay at `nowMs`. */
 function evaluateFormation(
   compiled: CompiledChoreography,
   nowMs: number,
-  layout: FieldLayoutLike,
-  reducedMotion: boolean,
+  excludeSwitchSeq = Infinity,
 ): {
+  /** Tactical slot ownership (swaps immediately upon Switch declaration). */
   slots: number[];
-  ground: Point[];
-  lift: number[];
-  switchRole: ({ kind: 'offensive' | 'defensive'; role: 'from' | 'to'; progress: number } | null)[];
+  /** Physical home slot for non-Switch movement (prevents double-displacement). */
+  physicalSlots: number[];
+  activeOutgoing: (CompiledSwitch | null)[];
+  activeUnlinkedIncoming: (CompiledSwitch | null)[];
+  switchRole: ({ kind: 'offensive' | 'defensive'; role: 'from' | 'to'; progress: number; sw: CompiledSwitch } | null)[];
   overlay: ChoreographyFrame['switchOverlay'];
 } {
   const count = compiled.encounter.hunters.length;
-  const owners = [...compiled.encounter.initialSlots];
-  type SlotMove = {
-    fromPt: Point;
-    toPt: Point;
-    startMs: number;
-    endMs: number;
-    outgoing: boolean;
-    cover: boolean;
-  };
-  const moves = new Map<number, SlotMove>();
-  const switchRole: ({ kind: 'offensive' | 'defensive'; role: 'from' | 'to'; progress: number } | null)[] = Array(count).fill(null);
+  const slots = [...compiled.encounter.initialSlots];
+  const physicalSlots = [...compiled.encounter.initialSlots];
+  const activeOutgoing: (CompiledSwitch | null)[] = Array(count).fill(null);
+  const activeUnlinkedIncoming: (CompiledSwitch | null)[] = Array(count).fill(null);
+  const switchRole: ({ kind: 'offensive' | 'defensive'; role: 'from' | 'to'; progress: number; sw: CompiledSwitch } | null)[] = Array(count).fill(null);
   let overlay: ChoreographyFrame['switchOverlay'] = null;
 
-  const evalActor = (i: number, t: number): { pt: Point; lift: number } => {
-    const m = moves.get(i);
-    if (!m) return { pt: layout.hunter(owners[i] ?? i), lift: 0 };
-    const p = reducedMotion ? 1 : clamp01((t - m.startMs) / Math.max(1, m.endMs - m.startMs));
-    if (p <= 0) return { pt: m.fromPt, lift: 0 };
-    if (p >= 1) return { pt: m.toPt, lift: 0 };
-
-    // Outgoing hunter: curved airborne retreat; Incoming hunter: short explosive forward approach
-    const k = m.outgoing
-      ? asymmetricRetreatX(p, compiled.modifiers.retreatAgility)
-      : asymmetricApproach(p, compiled.modifiers.dashSharpness);
-    const pt = lerpPoint(m.fromPt, m.toPt, k);
-
-    // Opposite lateral separation perpendicular to ground diagonal so crossing silhouettes stay distinct!
-    const dx = m.toPt.x - m.fromPt.x;
-    const dy = m.toPt.y - m.fromPt.y;
-    const dist = Math.hypot(dx, dy) || 1;
-    const nx = -dy / dist;
-    const ny = dx / dist;
-    const sep = reducedMotion ? 0 : Math.sin(p * Math.PI) * (m.outgoing ? 14 : -14) * layout.scale;
-    pt.x += nx * sep;
-    pt.y += ny * sep;
-
-    const lift = reducedMotion
-      ? 0
-      : m.outgoing
-        ? asymmetricRetreatLift(p, m.cover ? 12 : 22, compiled.modifiers.retreatAgility)
-        : Math.sin(p * Math.PI) * (m.cover ? 6 : 5);
-    return { pt, lift };
-  };
-
   for (const sw of compiled.switches) {
+    if (sw.seq >= excludeSwitchSeq) break;
     if (nowMs < sw.declaredMs) break;
-    const fromAt = evalActor(sw.from, sw.outgoingStartMs).pt;
-    const toAt = evalActor(sw.to, sw.incomingStartMs).pt;
-    const oldFromSlot = owners[sw.from]!;
-    owners[sw.from] = owners[sw.to]!;
-    owners[sw.to] = oldFromSlot;
 
-    moves.set(sw.from, {
-      fromPt: fromAt,
-      toPt: layout.hunter(owners[sw.from]!),
-      startMs: sw.outgoingStartMs,
-      endMs: sw.outgoingEndMs,
-      outgoing: true,
-      cover: sw.cover,
-    });
-    moves.set(sw.to, {
-      fromPt: toAt,
-      toPt: layout.hunter(owners[sw.to]!),
-      startMs: sw.incomingStartMs,
-      endMs: sw.incomingArriveMs,
-      outgoing: false,
-      cover: sw.cover,
-    });
+    slots[sw.from] = sw.fromSlotAfter;
+    slots[sw.to] = sw.toSlotAfter;
+
+    if (nowMs >= sw.outgoingEndMs) {
+      physicalSlots[sw.from] = sw.fromSlotAfter;
+    } else if (nowMs >= sw.outgoingStartMs) {
+      activeOutgoing[sw.from] = sw;
+    }
+
+    if (sw.linkedIncomingActionSeq !== null) {
+      // Linked Offensive Switch-in stroke interpolates directly from `toSlotBefore` -> `enemyContact`
+      // up to `incomingArriveMs` (firstImpact), then retreats back to `toSlotAfter`.
+      if (nowMs >= sw.incomingArriveMs) {
+        physicalSlots[sw.to] = sw.toSlotAfter;
+      }
+    } else if (nowMs >= sw.incomingArriveMs) {
+      physicalSlots[sw.to] = sw.toSlotAfter;
+    } else if (nowMs >= sw.incomingStartMs) {
+      activeUnlinkedIncoming[sw.to] = sw;
+    }
 
     if (nowMs >= sw.declaredMs && nowMs <= Math.max(sw.outgoingEndMs, sw.incomingSettleMs)) {
       const pFrom = clamp01((nowMs - sw.outgoingStartMs) / Math.max(1, sw.outgoingEndMs - sw.outgoingStartMs));
-      const pTo = clamp01((nowMs - sw.incomingStartMs) / Math.max(1, sw.incomingSettleMs - sw.incomingStartMs));
-      switchRole[sw.from] = { kind: sw.cover ? 'defensive' : 'offensive', role: 'from', progress: pFrom };
-      switchRole[sw.to] = { kind: sw.cover ? 'defensive' : 'offensive', role: 'to', progress: pTo };
+      const pTo = clamp01((nowMs - sw.incomingStartMs) / Math.max(1, sw.incomingArriveMs - sw.incomingStartMs));
+      switchRole[sw.from] = { kind: sw.cover ? 'defensive' : 'offensive', role: 'from', progress: pFrom, sw };
+      switchRole[sw.to] = { kind: sw.cover ? 'defensive' : 'offensive', role: 'to', progress: pTo, sw };
       overlay = {
         kind: sw.cover ? 'defensive' : 'offensive',
         from: sw.from,
@@ -1572,13 +1745,133 @@ function evaluateFormation(
     }
   }
 
-  const res = owners.map((_, i) => evalActor(i, nowMs));
   return {
-    slots: owners,
-    ground: res.map((r) => r.pt),
-    lift: res.map((r) => r.lift),
+    slots,
+    physicalSlots,
+    activeOutgoing,
+    activeUnlinkedIncoming,
     switchRole,
     overlay,
+  };
+}
+
+function findActiveStroke(compiled: CompiledChoreography, actorIndex: number, atMs: number, ignoreSwitchCutoff = false): CompiledStroke | undefined {
+  const strokes = compiled.strokesByHunter[actorIndex] ?? [];
+  return strokes.find((st) => {
+    const baseEnd = st.cutEndMs ?? st.retreatEndMs ?? (st.prepStartMs + 500);
+    const end = ignoreSwitchCutoff || st.switchOutCutoffMs == null ? baseEnd : Math.min(baseEnd, st.switchOutCutoffMs);
+    return atMs >= st.prepStartMs && atMs < end;
+  });
+}
+
+function applyLateralArc(fromPt: Point, toPt: Point, tNorm: number, amplitudePx: number, scale: number): Point {
+  const pt = lerpPoint(fromPt, toPt, tNorm);
+  if (amplitudePx === 0) return pt;
+  const dx = toPt.x - fromPt.x;
+  const dy = toPt.y - fromPt.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const nx = -dy / dist;
+  const ny = dx / dist;
+  const sep = Math.sin(clamp01(tNorm) * Math.PI) * amplitudePx * scale;
+  return { x: pt.x + nx * sep, y: pt.y + ny * sep };
+}
+
+/** Pure enemy ground position helper (used for exact pre-Switch anchor snapshots). */
+function evalEnemyGroundAt(
+  compiled: CompiledChoreography,
+  nowMs: number,
+  layout: FieldLayoutLike,
+  reducedMotion: boolean,
+): Point {
+  const enemyBase = layout.enemy(0);
+  const mainEnemyAction = [...compiled.enemyActions]
+    .filter((ea) => ea.foeIndex === 0)
+    .reverse()
+    .find((ea) => {
+      const start = ea.windStartMs ?? ea.approachStartMs ?? ea.impactMs ?? 0;
+      const end = ea.brokenAtMs !== null ? ea.brokenAtMs + 440 : (ea.retreatEndMs ?? (ea.windEndMs ?? start) + 300);
+      return nowMs >= start && nowMs <= end;
+    });
+
+  let enemyRecoil = 0;
+  for (const list of compiled.strokesByHunter) {
+    for (const st of list) {
+      for (const imp of st.impacts) {
+        if (!imp.missed && nowMs >= imp.atMs && nowMs < imp.atMs + 280) {
+          enemyRecoil = Math.max(enemyRecoil, recoilImpulse(nowMs - imp.atMs, 280) * (st.kind === 'skill' ? 1.15 : 0.65));
+        }
+      }
+    }
+  }
+  if (mainEnemyAction?.brokenAtMs !== null && mainEnemyAction?.brokenAtMs !== undefined && nowMs >= mainEnemyAction.brokenAtMs) {
+    const age = nowMs - mainEnemyAction.brokenAtMs;
+    if (age < 420) enemyRecoil = Math.max(enemyRecoil, recoilImpulse(age, 420) * 1.45);
+  }
+
+  let enemyReach = 0;
+  let enemyTarget = 0;
+  if (mainEnemyAction) {
+    enemyTarget = mainEnemyAction.targetActor;
+    if (mainEnemyAction.brokenAtMs !== null && nowMs >= mainEnemyAction.brokenAtMs) {
+      enemyReach = 0;
+    } else if (
+      mainEnemyAction.windStartMs !== null
+      && nowMs >= mainEnemyAction.windStartMs
+      && nowMs < (mainEnemyAction.approachStartMs ?? mainEnemyAction.brokenAtMs ?? mainEnemyAction.windEndMs ?? mainEnemyAction.windStartMs)
+    ) {
+      const windEnd = mainEnemyAction.windEndMs ?? mainEnemyAction.approachStartMs ?? (mainEnemyAction.windStartMs + 500);
+      const p = clamp01((nowMs - mainEnemyAction.windStartMs) / Math.max(1, windEnd - mainEnemyAction.windStartMs));
+      enemyReach = -0.09 * smoothstep(p);
+    } else if (mainEnemyAction.approachStartMs !== null && mainEnemyAction.impactMs !== null && nowMs < mainEnemyAction.impactMs) {
+      const p = clamp01((nowMs - mainEnemyAction.approachStartMs) / Math.max(1, mainEnemyAction.impactMs - mainEnemyAction.approachStartMs));
+      enemyReach = asymmetricApproach(p, 2.7);
+    } else if (mainEnemyAction.impactMs !== null && mainEnemyAction.retreatEndMs !== null && nowMs < mainEnemyAction.retreatEndMs) {
+      const age = nowMs - mainEnemyAction.impactMs;
+      if (age < 75) enemyReach = 1;
+      else {
+        const p = clamp01((age - 75) / Math.max(1, mainEnemyAction.retreatEndMs - mainEnemyAction.impactMs - 75));
+        enemyReach = 1 - asymmetricRetreatX(p, 1);
+      }
+    }
+  }
+
+  const form = evaluateFormation(compiled, nowMs);
+  const targetSlot = form.physicalSlots[enemyTarget] ?? enemyTarget;
+  return contactToward(enemyBase, layout.hunter(targetSlot), reducedMotion ? 0 : enemyReach, 40, layout.scale);
+}
+
+/**
+ * Resolve a hunter's exact world ground position right before a Switch with `excludeSwitchSeq` starts,
+ * so Switch trajectories ALWAYS begin from the hunter's exact pixel with zero snap/teleport.
+ */
+function resolvePreSwitchGroundPos(
+  compiled: CompiledChoreography,
+  actorIndex: number,
+  atMs: number,
+  layout: FieldLayoutLike,
+  reducedMotion: boolean,
+  excludeSwitchSeq: number,
+): Point {
+  const form = evaluateFormation(compiled, atMs, excludeSwitchSeq);
+  const weapon = compiled.hunterWeapons[actorIndex] ?? 'oneHandedSword';
+  const wp = WEAPON_PROFILES[weapon];
+  const enemyGround = evalEnemyGroundAt(compiled, atMs, layout, reducedMotion);
+  const stroke = findActiveStroke(compiled, actorIndex, atMs, true);
+  const baseSlot = form.physicalSlots[actorIndex] ?? actorIndex;
+  const baseGround = layout.hunter(baseSlot);
+  if (!stroke || reducedMotion) return baseGround;
+
+  const raw = evalHunterStroke(stroke, wp, compiled.modifiers, atMs, actorIndex, reducedMotion);
+  const clearance = stroke.motionDef.movementProfile.clearancePx;
+  const attackGround = contactToward(baseGround, enemyGround, raw.reach, clearance, layout.scale);
+  const adx = enemyGround.x - baseGround.x;
+  const ady = enemyGround.y - baseGround.y;
+  const ad = Math.hypot(adx, ady) || 1;
+  const anx = -ady / ad;
+  const any = adx / ad;
+  return {
+    x: attackGround.x + anx * raw.lateralPx * layout.scale,
+    y: attackGround.y + any * raw.lateralPx * layout.scale,
   };
 }
 
@@ -1615,7 +1908,7 @@ export function sampleChoreographyAt(
   const nowMs = clamp(simTimeMs, 0, compiled.durationMs);
   const { timeScale, hitStopActive, localFrozenActors } = evaluateTimeScaleAt(nowMs, compiled.beats, reducedMotion);
 
-  const form = evaluateFormation(compiled, nowMs, layout, reducedMotion);
+  const form = evaluateFormation(compiled, nowMs);
   const enemyBase = layout.enemy(0);
   const actors: ActorPoseState[] = [];
 
@@ -1684,7 +1977,7 @@ export function sampleChoreographyAt(
       enemySquash = 0.08 * smoothstep(p);
       telegraph = {
         from: enemyBase,
-        to: form.ground[enemyTarget] ?? layout.hunter(0),
+        to: layout.hunter(form.physicalSlots[enemyTarget] ?? enemyTarget),
         progress: p,
         broken: false,
         targetActor: enemyTarget,
@@ -1712,12 +2005,12 @@ export function sampleChoreographyAt(
     }
   }
 
-  const enemyTargetGround = form.ground[enemyTarget] ?? layout.hunter(0);
-  const enemyGround = contactToward(enemyBase, enemyTargetGround, reducedMotion ? 0 : enemyReach, 40, layout.scale);
-  if (!reducedMotion && enemyRecoil > 0) {
-    enemyGround.x += enemyRecoil * 18 * layout.scale;
-    enemyGround.y -= enemyRecoil * 8 * layout.scale;
-  }
+  const enemyTargetGround = layout.hunter(form.physicalSlots[enemyTarget] ?? enemyTarget);
+  const enemyAnchor = contactToward(enemyBase, enemyTargetGround, reducedMotion ? 0 : enemyReach, 40, layout.scale);
+  const enemyGround: Point = {
+    x: enemyAnchor.x + (!reducedMotion && enemyRecoil > 0 ? enemyRecoil * 18 * layout.scale : 0),
+    y: enemyAnchor.y - (!reducedMotion && enemyRecoil > 0 ? enemyRecoil * 8 * layout.scale : 0),
+  };
   const enemyDead = compiled.encounter.enemyDeadAtMs !== null && nowMs >= compiled.encounter.enemyDeadAtMs;
 
   actors.push({
@@ -1784,11 +2077,7 @@ export function sampleChoreographyAt(
     const weapon = compiled.hunterWeapons[i] ?? 'oneHandedSword';
     const wp = WEAPON_PROFILES[weapon];
     const actorSampleMs = localFrozenActors.has(i) ? snapToBeatStart(nowMs, compiled.beats, i) : nowMs;
-    const strokes = compiled.strokesByHunter[i] ?? [];
-    const activeStroke = strokes.find((st) => {
-      const end = st.cutEndMs ?? st.retreatEndMs ?? (st.prepStartMs + 500);
-      return actorSampleMs >= st.prepStartMs && actorSampleMs < end;
-    });
+    const activeStroke = findActiveStroke(compiled, i, actorSampleMs);
 
     const downAt = compiled.encounter.hunterDownAtMs[i];
     const isDown = downAt !== null && downAt !== undefined && nowMs >= downAt;
@@ -1797,42 +2086,43 @@ export function sampleChoreographyAt(
       ? evalHunterStroke(activeStroke, wp, compiled.modifiers, actorSampleMs, i, reducedMotion)
       : makeReadyPose(wp, compiled.modifiers, actorSampleMs, i);
 
-    // Apply Defensive Switch emergency guard brace / Offensive Switch posture accents
     const swRole = form.switchRole[i];
-    if (swRole && !isDown) {
-      if (swRole.kind === 'defensive' && swRole.role === 'to') {
-        // Emergency interposition guardian posture (never invents an attack!)
-        const brace = easeOutPow(clamp01(swRole.progress * 3.2), 2.0) * (1 - clamp01((swRole.progress - 0.8) / 0.2));
+    const swOut = form.activeOutgoing[i];
+    const swUnlinkedIn = form.activeUnlinkedIncoming[i];
+
+    // Check if hunter is executing one of the 3 unified single-path Switch maneuvers
+    const isLinkedSwitchInDash = Boolean(
+      !isDown
+      && activeStroke
+      && activeStroke.switchInFromSlot !== null
+      && activeStroke.switchInFromSlot !== undefined
+      && activeStroke.approachStartMs !== null
+      && activeStroke.impacts.length > 0
+      && actorSampleMs >= activeStroke.approachStartMs
+      && actorSampleMs < activeStroke.impacts[0]!.atMs,
+    );
+
+    // Apply Defensive Switch post-arrival guard hold (between incomingArriveMs and incomingSettleMs)
+    if (swRole && !isDown && swRole.kind === 'defensive' && swRole.role === 'to' && !swUnlinkedIn) {
+      const holdFade = 1 - clamp01((nowMs - (swRole.sw.interceptImpactMs ?? swRole.sw.incomingArriveMs) - 60) / 140);
+      const brace = clamp01(holdFade);
+      if (brace > 0.01) {
         raw.posture = {
           ...raw.posture,
-          lean: lerp(raw.posture.lean, 0.26, brace),
-          crouch: Math.max(raw.posture.crouch, 6.2 * brace),
+          lean: lerp(raw.posture.lean, 0.24, brace),
+          crouch: Math.max(raw.posture.crouch, 6.0 * brace),
           guardBrace: Math.max(raw.posture.guardBrace, brace),
-          coatLag: -0.45 * Math.sin(swRole.progress * Math.PI),
         };
         raw.weapon = {
           ...raw.weapon,
           offsetX: lerp(raw.weapon.offsetX, wp.readyWeapon.offsetX + 5, brace),
           offsetY: lerp(raw.weapon.offsetY, wp.readyWeapon.offsetY - 2, brace),
-          angle: lerp(raw.weapon.angle, -0.32, brace),
+          angle: lerp(raw.weapon.angle, -0.34, brace),
         };
+        raw.feet = { ...raw.feet, planted: 'both', stanceWidth: wp.stanceWidth * 1.32 };
         raw.vfx.guardRing = brace > 0.2;
         raw.vfx.switchCall = 'defensive';
-        if (swRole.progress >= 0.62) {
-          raw.feet = { ...raw.feet, planted: 'both', stanceWidth: wp.stanceWidth * 1.3 };
-        }
-        if (raw.phase === 'ready') raw.phase = swRole.progress < 0.62 ? 'approach' : 'anticipation';
-      } else if (swRole.kind === 'offensive') {
-        raw.vfx.switchCall = 'offensive';
-        if (swRole.role === 'from' && raw.phase === 'ready') {
-          raw.phase = swRole.progress < 0.82 ? 'retreat' : 'landing';
-          raw.posture.lean -= 0.22 * Math.sin(swRole.progress * Math.PI);
-          raw.posture.coatLag = 0.7 * Math.sin(swRole.progress * Math.PI);
-        } else if (swRole.role === 'to' && raw.phase === 'ready') {
-          raw.phase = swRole.progress < 0.35 ? 'anticipation' : 'approach';
-          raw.posture.lean += 0.25 * Math.sin(swRole.progress * Math.PI);
-          raw.posture.crouch += 4.2 * Math.sin(swRole.progress * Math.PI);
-        }
+        if (raw.phase === 'ready') raw.phase = 'anticipation';
       }
     }
 
@@ -1887,34 +2177,192 @@ export function sampleChoreographyAt(
       }
     }
 
-    // Combine formation ground slot + attack reach toward enemy + lateral curve + knockback
-    const baseGround = form.ground[i] ?? layout.hunter(form.slots[i] ?? i);
+    // ---- Resolve Single Unified World-Space Ground Position & Elevation (Zero Double-Displacement!) ----
     const clearance = activeStroke ? activeStroke.motionDef.movementProfile.clearancePx : wp.clearancePx;
-    const attackGround = contactToward(baseGround, enemyGround, reducedMotion || isDown ? 0 : raw.reach, clearance, layout.scale);
-
-    // Add lateral separation perpendicular to attack axis
-    const adx = enemyGround.x - baseGround.x;
-    const ady = enemyGround.y - baseGround.y;
-    const ad = Math.hypot(adx, ady) || 1;
-    const anx = -ady / ad;
-    const any = adx / ad;
-    const groundPos: Point = {
-      x: attackGround.x + (reducedMotion ? 0 : anx * raw.lateralPx * layout.scale - knockOffset * layout.scale),
-      y: attackGround.y + (reducedMotion ? 0 : any * raw.lateralPx * layout.scale + knockOffset * 0.45 * layout.scale),
-    };
-
-    const elevation = reducedMotion || isDown ? 0 : Math.max(raw.elevation, form.lift[i] ?? 0);
-    const rootPos: Point = { x: groundPos.x, y: groundPos.y - elevation * layout.scale };
-
-    // Build trajectory points for inspection/trail rendering when attacking
+    let groundPos: Point;
+    let elevation = 0;
     const trajectoryPoints: Point[] = [];
-    if (raw.reach > 0.05 || raw.phase === 'strike' || raw.phase === 'impact' || raw.phase === 'followThrough') {
-      for (let s = 0; s <= 6; s++) {
-        const frac = s / 6;
-        const p = contactToward(baseGround, enemyGround, frac, clearance, layout.scale);
+
+    if (isLinkedSwitchInDash && activeStroke && activeStroke.approachStartMs !== null) {
+      // CASE S1: Offensive Switch-in Sword Skill dash (정지 -> 급가속 -> 유지 -> 정지)
+      // Single unified world trajectory from exact pre-dash position -> enemyContact on opposite lateral lane.
+      const linkedSw = compiled.switches.find((s) => s.linkedIncomingActionSeq === activeStroke.actionSeq);
+      const startPt = resolvePreSwitchGroundPos(
+        compiled,
+        i,
+        activeStroke.approachStartMs - 0.001,
+        layout,
+        reducedMotion,
+        linkedSw?.seq ?? Infinity,
+      );
+      const toSlotAfter = linkedSw?.toSlotAfter ?? form.slots[i] ?? i;
+      const targetPt = contactToward(layout.hunter(toSlotAfter), enemyAnchor, 1, clearance, layout.scale);
+      const dashPos = reducedMotion ? 1 : raw.reach;
+      // Same positive normal sign as outgoing retreat: since travel vectors are opposite,
+      // outgoing curves to the upper-left lane and incoming curves to the lower-right foreground lane!
+      groundPos = applyLateralArc(startPt, targetPt, dashPos, reducedMotion ? 0 : 22, layout.scale);
+      groundPos.x -= knockOffset * layout.scale;
+      groundPos.y += knockOffset * 0.45 * layout.scale;
+      elevation = reducedMotion ? 0 : raw.elevation;
+
+      for (let s = 0; s <= 8; s++) {
+        const p = applyLateralArc(startPt, targetPt, s / 8, 22, layout.scale);
         trajectoryPoints.push({ x: p.x, y: p.y - 24 * layout.scale });
       }
+    } else if (swOut && !isDown) {
+      // CASE S2: Outgoing Switch disengagement — ONE smooth path from exact pixel at outgoingStartMs -> fromSlotAfter
+      const p = reducedMotion ? 1 : clamp01((nowMs - swOut.outgoingStartMs) / Math.max(1, swOut.outgoingEndMs - swOut.outgoingStartMs));
+      const startPt = resolvePreSwitchGroundPos(compiled, i, swOut.outgoingStartMs - 0.001, layout, reducedMotion, swOut.seq);
+      const isCoverPrep = Boolean(
+        swOut.cover
+        && activeStroke
+        && activeStroke.kind === 'skill'
+        && actorSampleMs < (activeStroke.approachStartMs ?? Infinity),
+      );
+      const slotAfterPt = layout.hunter(swOut.fromSlotAfter);
+      const endPt = isCoverPrep
+        ? contactToward(slotAfterPt, enemyAnchor, reducedMotion ? 0 : raw.reach, clearance, layout.scale)
+        : slotAfterPt;
+
+      if (isCoverPrep) {
+        // Defensive Switch protecting preparing ally: grounded tactical step-back keeping Sword Skill prep intact!
+        const k = smoothstep(p);
+        groundPos = applyLateralArc(startPt, endPt, k, reducedMotion ? 0 : 11, layout.scale);
+        elevation = 0;
+        raw.vfx.switchCall = 'defensive';
+      } else {
+        // Offensive Switch / wounded retreat: knockback push-off curved airborne backstep + inertia-bracing landing
+        const k = switchRetreatX(p, compiled.modifiers.retreatAgility);
+        groundPos = applyLateralArc(startPt, endPt, k, reducedMotion ? 0 : 22, layout.scale);
+        elevation = reducedMotion ? 0 : asymmetricRetreatLift(p, swOut.cover ? 7 : 18, compiled.modifiers.retreatAgility);
+        const squash = reducedMotion ? 0 : landingSquash(p, compiled.modifiers.retreatAgility);
+        const airRatio = clamp(0.82 - (compiled.modifiers.retreatAgility - 1) * 0.05, 0.74, 0.86);
+        raw.phase = p < airRatio ? 'retreat' : p < 0.94 ? 'landing' : 'transition';
+        raw.posture = {
+          ...raw.posture,
+          lean: lerp(0.18, wp.readyPosture.lean, p) - (elevation / 32) * 0.3,
+          crouch: lerp(5.0, wp.readyPosture.crouch, p) + squash * 24,
+          squash,
+          coatLag: elevation > 1.5 ? 0.72 : lerp(0.32, 0, clamp01((p - airRatio) / Math.max(0.01, 1 - airRatio))),
+        };
+        raw.feet = {
+          leadX: lerp(9.5 * wp.stanceWidth, 5.5 * wp.stanceWidth, k) + (elevation > 2 ? 2.5 : 0),
+          leadY: elevation > 2 ? -3.2 : -0.5,
+          rearX: lerp(-8.5 * wp.stanceWidth, -5.5 * wp.stanceWidth, k) - (elevation > 2 ? 2.8 : 0),
+          rearY: elevation > 2 ? -1.4 : 0,
+          stanceWidth: lerp(wp.stanceWidth * 1.28, wp.stanceWidth, k),
+          planted: elevation > 1.5 ? 'airborne' : 'both',
+        };
+        raw.vfx.switchCall = swOut.cover ? 'defensive' : 'offensive';
+      }
+      groundPos.x -= knockOffset * layout.scale;
+      groundPos.y += knockOffset * 0.45 * layout.scale;
+
+      for (let s = 0; s <= 6; s++) {
+        const pt = applyLateralArc(startPt, endPt, s / 6, isCoverPrep ? 12 : 22, layout.scale);
+        trajectoryPoints.push({ x: pt.x, y: pt.y - 20 * layout.scale });
+      }
+    } else if (swUnlinkedIn && !isDown) {
+      // CASE S3: Defensive Switch intercept OR unlinked Offensive Switch-in (정지 -> 급가속 -> 유지 -> 정지)
+      const p = reducedMotion ? 1 : clamp01((nowMs - swUnlinkedIn.incomingStartMs) / Math.max(1, swUnlinkedIn.incomingArriveMs - swUnlinkedIn.incomingStartMs));
+      const startPt = resolvePreSwitchGroundPos(compiled, i, swUnlinkedIn.incomingStartMs - 0.001, layout, reducedMotion, swUnlinkedIn.seq);
+      const endPt = layout.hunter(swUnlinkedIn.toSlotAfter);
+      const dash = switchDashKinematics(p, {
+        holdRatio: swUnlinkedIn.cover ? 0.10 : 0.14,
+        accelRatio: 0.16,
+        brakeRatio: swUnlinkedIn.cover ? 0.22 : 0.16,
+      });
+      groundPos = applyLateralArc(startPt, endPt, reducedMotion ? 1 : dash.pos, reducedMotion ? 0 : 18, layout.scale);
+      groundPos.x -= knockOffset * layout.scale;
+      groundPos.y += knockOffset * 0.45 * layout.scale;
+      elevation = reducedMotion ? 0 : Math.sin(dash.pos * Math.PI) * (swUnlinkedIn.cover ? 2.5 : 4);
+
+      const stride = Math.sin(p * Math.PI * 5);
+      if (dash.stage === 'hold') {
+        raw.phase = 'anticipation';
+        raw.posture = { ...raw.posture, lean: 0.14, crouch: 6.5, squash: 0.08, coatLag: -0.15 };
+        raw.feet = { ...raw.feet, planted: 'both', stanceWidth: wp.stanceWidth * 1.15 };
+      } else if (dash.stage === 'accel') {
+        raw.phase = 'acceleration';
+        raw.posture = { ...raw.posture, lean: lerp(0.14, 0.52, dash.speedNorm), crouch: 5.5, squash: -0.08 * dash.speedNorm, coatLag: -0.88 * dash.speedNorm };
+        raw.feet = { ...raw.feet, leadX: 10.5 * wp.stanceWidth, rearX: -11 * wp.stanceWidth, planted: 'rear', stanceWidth: wp.stanceWidth * 1.35 };
+      } else if (dash.stage === 'cruise') {
+        raw.phase = 'approach';
+        raw.posture = { ...raw.posture, lean: 0.46, crouch: 5.0, squash: -0.05, coatLag: -0.85 };
+        raw.feet = {
+          leadX: (7 + stride * 4.2) * wp.stanceWidth,
+          leadY: stride > 0 ? -1.8 : -0.4,
+          rearX: (-7 - stride * 4.2) * wp.stanceWidth,
+          rearY: stride < 0 ? -1.6 : 0.4,
+          stanceWidth: wp.stanceWidth * 1.32,
+          planted: stride >= 0 ? 'rear' : 'lead',
+        };
+      } else {
+        // Sharp two-foot defensive brake & guard brace (never invents an unauthorized counter-attack!)
+        const brakeP = clamp01((p - (swUnlinkedIn.cover ? 0.78 : 0.84)) / (swUnlinkedIn.cover ? 0.22 : 0.16));
+        raw.phase = 'anticipation';
+        raw.posture = {
+          ...raw.posture,
+          lean: lerp(0.46, swUnlinkedIn.cover ? 0.24 : wp.readyPosture.lean, brakeP),
+          crouch: lerp(5.0, swUnlinkedIn.cover ? 6.4 : 4.2, brakeP),
+          squash: 0.09 * Math.sin(brakeP * Math.PI),
+          guardBrace: swUnlinkedIn.cover ? Math.max(raw.posture.guardBrace, brakeP) : 0,
+          coatLag: lerp(-0.75, 0.1, brakeP),
+        };
+        raw.feet = {
+          leadX: 10.5 * wp.stanceWidth,
+          leadY: -0.5,
+          rearX: -9.0 * wp.stanceWidth,
+          rearY: 0.5,
+          stanceWidth: wp.stanceWidth * 1.35,
+          planted: 'both',
+        };
+      }
+
+      if (swUnlinkedIn.cover) {
+        const brace = dash.stage === 'brake' ? 1 : dash.stage === 'cruise' ? 0.65 : 0.35;
+        raw.posture.guardBrace = Math.max(raw.posture.guardBrace, brace);
+        raw.weapon = {
+          ...raw.weapon,
+          offsetX: lerp(raw.weapon.offsetX, wp.readyWeapon.offsetX + 5, brace),
+          offsetY: lerp(raw.weapon.offsetY, wp.readyWeapon.offsetY - 2, brace),
+          angle: lerp(raw.weapon.angle, -0.34, brace),
+        };
+        raw.vfx.guardRing = dash.stage === 'cruise' || dash.stage === 'brake';
+        raw.vfx.switchCall = 'defensive';
+      } else {
+        raw.vfx.switchCall = 'offensive';
+      }
+
+      for (let s = 0; s <= 6; s++) {
+        const pt = applyLateralArc(startPt, endPt, s / 6, 18, layout.scale);
+        trajectoryPoints.push({ x: pt.x, y: pt.y - 20 * layout.scale });
+      }
+    } else {
+      // CASE Normal: Stationary physical home slot + attack reach toward enemy + lateral curve + knockback
+      const baseGround = layout.hunter(form.physicalSlots[i] ?? i);
+      const attackGround = contactToward(baseGround, enemyAnchor, reducedMotion || isDown ? 0 : raw.reach, clearance, layout.scale);
+      const adx = enemyAnchor.x - baseGround.x;
+      const ady = enemyAnchor.y - baseGround.y;
+      const ad = Math.hypot(adx, ady) || 1;
+      const anx = -ady / ad;
+      const any = adx / ad;
+      groundPos = {
+        x: attackGround.x + (reducedMotion ? 0 : anx * raw.lateralPx * layout.scale - knockOffset * layout.scale),
+        y: attackGround.y + (reducedMotion ? 0 : any * raw.lateralPx * layout.scale + knockOffset * 0.45 * layout.scale),
+      };
+      elevation = reducedMotion || isDown ? 0 : raw.elevation;
+
+      if (raw.reach > 0.05 || raw.phase === 'strike' || raw.phase === 'impact' || raw.phase === 'followThrough') {
+        for (let s = 0; s <= 6; s++) {
+          const frac = s / 6;
+          const p = contactToward(baseGround, enemyAnchor, frac, clearance, layout.scale);
+          trajectoryPoints.push({ x: p.x, y: p.y - 24 * layout.scale });
+        }
+      }
     }
+
+    const rootPos: Point = { x: groundPos.x, y: groundPos.y - elevation * layout.scale };
 
     const impactMarker = raw.impactMarker
       ? {
