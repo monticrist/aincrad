@@ -105,6 +105,6 @@ export const STATUS_DEFINITIONS: Record<StatusId, StatusDefinition> = {
   learning: {"name":"학습력","description":"실제 기술 습득 효율","source":{"kind":"attribute","key":"skillExecution"}},
   selfManagement: {"name":"자기관리","description":"휴식과 회복 관리","source":{"kind":"attribute","key":"concealment"}},
 };
-export const STATUS_IDS: readonly StatusId[] = STATUS_GROUPS.flatMap(g => [...g.ids]);
+export const STATUS_IDS: readonly StatusId[] = STATUS_GROUPS.flatMap<StatusId>(g => [...g.ids]);
 /** Positive historic positioning points continue to contribute; new allocation uses spatial awareness. */
 export function spatialRating(a: Attributes): number { return a.spatialAwareness + Math.max(0,a.positioning-8); }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { FEATURES, FEATURE_IDS, STATUS_IDS, STATUS_DEFINITIONS, type GrowthPackage } from '@aincrad/shared';
+import { FEATURES, FEATURE_IDS, STATUS_IDS, STATUS_DEFINITIONS, type GrowthPackage, type FeatureId } from '@aincrad/shared';
 import { NPC_ADVENTURERS, ITEMS } from '@aincrad/game-data';
-import { adventurer, characterFeatures, compatibleFeatures, chooseFeatureGrowth, preferredTechnique, featureDefersUnsafeCadence, baseDamage, attackIntervalMs, parryRating, guardActionRating, startingAttributes, Rng } from '../src/index.ts';
+import { adventurer, characterFeatures, compatibleFeatures, chooseFeatureGrowth, preferredTechnique, featureDefersUnsafeCadence, baseDamage, attackIntervalMs, parryRating, guardActionRating, startingAttributes, Rng, simulateHunting } from '../src/index.ts';
+import { area, makeState, NO_POLICY } from './hunting-helpers.ts';
 
 describe('status V2 and character features', () => {
   it('has 30 distinct broad statuses and 43 stable feature definitions', () => {
@@ -41,6 +42,29 @@ describe('status V2 and character features', () => {
     expect(attackIntervalMs(weapon,{...a,strength:a.strength+10})).toBeLessThanOrEqual(attackIntervalMs(weapon,a));
     expect(parryRating({...a,reaction:a.reaction+5})).toBeGreaterThan(parryRating(a));
     expect(guardActionRating({...a,judgment:a.judgment+5})).toBeGreaterThan(guardActionRating(a));
+  });
+  it('changes an actual automatic field action for identical stats and respects explicit skill policy', () => {
+    const initial=makeState({prof:600,armorDef:30});
+    const field={...area('f1-west-field'), encounterChance:1, surroundChance:0,
+      spawns:[{monsterId:'ruinKoboldTrooper',weight:1}]};
+    const policy={...NO_POLICY,swordSkills:'aggressive' as const,interrupt:false};
+    const first=(feature:FeatureId,seed:number,p=policy)=>{
+      const result=simulateHunting({...initial,features:[feature]},field,p,1,seed,{traceBouts:1});
+      const event=result.trace.flatMap(b=>b.ev).find(e=>e.k==='act'&&e.a==='skill'&&!e.i);
+      return event?.k==='act' ? event.ss : undefined;
+    };
+    let found=false;
+    for(let seed=1;seed<=32&&!found;seed++){
+      const fast=first('counterattacker',seed), heavy=first('heavyHitter',seed);
+      if(!fast||!heavy||fast===heavy)continue;
+      found=true;
+      expect(fast).toBe('rageSpike');
+      expect(heavy).toBe('vorpalStrike');
+      const pinned={...policy,swordSkillId:'slant'};
+      expect(first('counterattacker',seed,pinned)).toBe('slant');
+      expect(first('heavyHitter',seed,pinned)).toBe('slant');
+    }
+    expect(found).toBe(true);
   });
   it('builds deterministic NPC traits and legal plans without extra growth points', () => {
     for (const npc of NPC_ADVENTURERS) {

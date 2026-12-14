@@ -1807,9 +1807,18 @@ class Pass {
             + (scouting ? H.scouting.evadeBonus : 0) + (t < waitUntil ? H.wait.evadeBonus : 0)
             + (sd.base.evade ?? 0) + (alone(0) ? sd.alone?.evade ?? 0 : 0) + (t < hs[0]!.evadeUntil ? hs[0]!.evadePct : 0);
           const scale = ability?.unblockable ? 0.5 : 1;
-          const roll = this.rng.next();
           // A guard style stepping in on a Switch meets the blow on its shield.
           const sure = covered && !!sd.switchIn?.guard && !ability?.unblockable;
+          const parryChance = clamp(H.parryBase + stance.parry + H.perPointParry * d8(parryRating(a)) - pen + (sd.base.parry ?? 0), 0, 0.5);
+          // A feature changes the order of legal responses, not their success rating.
+          const parryFirst = !scouting && !policy.defenseStyle && !sure && !ability?.unblockable
+            && featurePreference(this.s.features, 'parry') > Math.max(0, featurePreference(this.s.features,'evade'), featurePreference(this.s.features,'guard'));
+          const recordParry = () => {
+            hs[0]!.riposte = !!sd.riposte;
+            this.ev({ t, k: 'mon', res: 'parry', dmg: 0, ab: ability?.id ?? null, h: Math.round(this.s.hp) });
+          };
+          if (parryFirst && this.rng.next() < parryChance) { recordParry(); continue; }
+          const roll = this.rng.next();
           if (!sure && roll < clamp(evade + bonus, 0, 0.6) * scale) {
             if (roll >= clamp(evade, 0, 0.6) * scale) {
               this.r.predictedEvades++;
@@ -1819,11 +1828,7 @@ class Pass {
             continue;
           }
           if (!ability?.unblockable) {
-            if (!sure && this.rng.next() < clamp(H.parryBase + stance.parry + H.perPointParry * d8(parryRating(a)) - pen + (sd.base.parry ?? 0), 0, 0.5)) {
-              hs[0]!.riposte = !!sd.riposte;
-              this.ev({ t, k: 'mon', res: 'parry', dmg: 0, ab: ability?.id ?? null, h: Math.round(this.s.hp) });
-              continue;
-            }
+            if (!sure && !parryFirst && this.rng.next() < parryChance) { recordParry(); continue; }
             const guardChance = H.guardBase + stance.guard + H.perPointGuard * d8(guardActionRating(a)) - pen + (sd.base.guard ?? 0) + (positions[0]!.guardTargeted ?? 0);
             if (sure || this.rng.next() < clamp(guardChance, 0, 0.7)) {
               dmg *= 1 - H.guardReduction;

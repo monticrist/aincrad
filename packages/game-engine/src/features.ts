@@ -39,9 +39,10 @@ export function preferredTechnique<T extends PreferredSkill>(skills: readonly T[
   const min=Math.min(...skills.map(s=>s.startupMs)), max=Math.max(...skills.map(s=>s.startupMs));
   const low=Math.min(...skills.map(s=>s.power)), high=Math.max(...skills.map(s=>s.power));
   const score=(s:T)=>short*(max-s.startupMs)/Math.max(1,max-min)+heavy*(s.power-low)/Math.max(.01,high-low)
-    +(previousId&&s.id!==previousId?variety:0)+(s.id===defaultId?.toString()?0.01:0);
+    +(previousId&&s.id!==previousId?variety:0)+(s.id===defaultId?0.01:0);
   return [...skills].sort((a,b)=>score(b)-score(a))[0];
 }
 export function featureDefersUnsafeCadence(features: readonly FeatureId[] | undefined): boolean {
-  return featurePreference(features,'hold')>featurePreference(features,'heavy')+featurePreference(features,'short')+featurePreference(features,'basic');
+  const hold=featurePreference(features,'hold');
+  return hold>0 && hold>=featurePreference(features,'heavy')+featurePreference(features,'short')+featurePreference(features,'basic');
 }
