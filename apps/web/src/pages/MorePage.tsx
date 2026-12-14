@@ -1,9 +1,11 @@
-import { NavLink } from 'react-router';
+import { LogOut } from 'lucide-react';
+import { NavLink, useOutletContext } from 'react-router';
 import { ko } from '@aincrad/shared';
 import { NAV_GROUPS } from '../components/AppShell.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 
 export function MorePage() {
+  const { logout } = useOutletContext<{ logout: () => Promise<void> }>();
   return (
     <div className="page-grid">
       {NAV_GROUPS.map((g) => (
@@ -21,6 +23,9 @@ export function MorePage() {
           </ul>
         </Plate>
       ))}
+      <button className="more-link more-logout" type="button" onClick={logout}>
+        <LogOut aria-hidden="true" /> {ko.nav.logout}
+      </button>
     </div>
   );
 }

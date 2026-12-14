@@ -7,7 +7,7 @@ function packageValue(deltas: Partial<Record<AttributeKey, number>>): number {
 }
 
 /**
- * Three growth packages from three distinct archetypes. Each has primary +2 and two secondaries +1,
+ * Three growth packages from three distinct archetypes. Each has two +1 attributes,
  * so all three have identical growth value but push the build in different directions.
  */
 export function generateGrowthOptions(rng: Rng): GrowthPackage[] {

@@ -1,0 +1,149 @@
+import { and, eq, gte, sql } from 'drizzle-orm';
+import { QUESTS, getQuest, type QuestDef, type QuestRequirement, type QuestReward } from '@aincrad/game-data';
+import { applyXp, atLeast, maxHpFor } from '@aincrad/game-engine';
+import { ko, type QuestRequirementView, type QuestStepView, type QuestView, type QuestsResponse } from '@aincrad/shared';
+import type { Db, Tx } from '../db/client.ts';
+import { battleParticipants, battles, characterQuests, characters, inventoryItems, worldFloors } from '../db/schema.ts';
+import { GameError } from '../errors.ts';
+import { addEvent, audit } from './events.ts';
+import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
+import { consumeStack } from './inventory.ts';
+import { addObservations, knowledgeMap } from './knowledge.ts';
+
+type CharacterRow = typeof characters.$inferSelect;
+type QuestRow = typeof characterQuests.$inferSelect;
+const Q = ko.quest;
+
+/** Whether a requirement is met now (and how far along it is). Nothing here names undiscovered content. */
+async function check(db: Db | Tx, ch: CharacterRow, row: QuestRow | undefined, req: QuestRequirement, labelKo: string): Promise<QuestRequirementView> {
+  switch (req.kind) {
+    case 'level':
+      return { labelKo, met: ch.level >= req.level, progressKo: null };
+    case 'knowledge': {
+      const k = await knowledgeMap(db, ch.accountId, [req.fragmentId]);
+      return { labelKo, met: atLeast(k.get(req.fragmentId)?.confidence, req.min), progressKo: null };
+    }
+    case 'deliver': {
+      const [inv] = await db.select({ q: inventoryItems.quantity }).from(inventoryItems)
+        .where(and(eq(inventoryItems.characterId, ch.id), eq(inventoryItems.itemId, req.itemId)));
+      const have = inv?.q ?? 0;
+      return { labelKo, met: have >= req.quantity, progressKo: Q.progress(Math.min(have, req.quantity), req.quantity) };
+    }
+    case 'battleWin': {
+      if (!row) return { labelKo, met: false, progressKo: null };
+      const [w] = await db.select({ n: sql<number>`count(*)::int` }).from(battleParticipants)
+        .innerJoin(battles, eq(battles.id, battleParticipants.battleId))
+        .where(and(eq(battleParticipants.characterId, ch.id), eq(battles.encounterId, req.encounterId), eq(battles.status, 'won'), gte(battles.startedAt, row.startedAt)));
+      return { labelKo, met: (w?.n ?? 0) > 0, progressKo: null };
+    }
+  }
+}
+
+export async function floorCleared(db: Db | Tx, floor: number) {
+  const [f] = await db.select({ at: worldFloors.bossDefeatedAt }).from(worldFloors).where(eq(worldFloors.floor, floor));
+  return Boolean(f?.at);
+}
+
+async function questView(db: Db, ch: CharacterRow, q: QuestDef, row: QuestRow | undefined): Promise<QuestView> {
+  const status: QuestView['status'] = !row ? 'available' : row.status === 'done' ? 'done' : 'active';
+  const cur = row && row.status === 'active' ? q.steps.findIndex((s) => s.id === row.step) : row ? q.steps.length : -1;
+  const steps: QuestStepView[] = [];
+  for (const [i, s] of q.steps.entries()) {
+    const state = i < cur ? 'done' : i === cur ? 'current' : 'upcoming';
+    // upcoming steps show their name only; the path ahead is not spelled out
+    if (state === 'upcoming') {
+      steps.push({ id: s.id, nameKo: s.nameKo, textKo: '', state, chosenKo: null, requirement: null, rewardKo: null, branches: null });
+      continue;
+    }
+    const chosen = s.branches && row?.branch ? s.branches.find((b) => b.id === row.branch) : undefined;
+    steps.push({
+      id: s.id, nameKo: s.nameKo, textKo: s.textKo, state,
+      chosenKo: state === 'done' && chosen ? chosen.nameKo : null,
+      requirement: state === 'current' && s.requirement ? await check(db, ch, row, s.requirement, s.requirementKo ?? '') : null,
+      rewardKo: s.rewardKo ?? null,
+      branches: state === 'current' && s.branches
+        ? await Promise.all(s.branches.map(async (b) => ({
+          id: b.id, nameKo: b.nameKo, textKo: b.textKo, rewardKo: b.rewardKo, requirement: await check(db, ch, row, b.requirement, b.requirementKo),
+        })))
+        : null,
+    });
+  }
+  return { id: q.id, floor: q.floor, nameKo: q.nameKo, summaryKo: q.summaryKo, status, unlocksBossRaid: Boolean(q.unlocksBossRaid), steps };
+}
+
+export async function questsResponse(db: Db, accountId: string): Promise<QuestsResponse> {
+  const ch = await findLivingCharacter(db, accountId);
+  if (!ch) throw new GameError('no_character');
+  const rows = await db.select().from(characterQuests).where(eq(characterQuests.characterId, ch.id));
+  const quests = await Promise.all(QUESTS.filter((q) => q.floor <= ch.floor).map((q) => questView(db, ch, q, rows.find((r) => r.questId === q.id))));
+  return { quests, floorCleared: await floorCleared(db, ch.floor) };
+}
+
+export async function hasCompletedBossQuest(db: Db | Tx, characterId: string, floor: number) {
+  const ids = QUESTS.filter((q) => q.floor === floor && q.unlocksBossRaid).map((q) => q.id);
+  const rows = await db.select().from(characterQuests).where(and(eq(characterQuests.characterId, characterId), eq(characterQuests.status, 'done')));
+  return rows.some((r) => ids.includes(r.questId));
+}
+
+export async function acceptQuest(db: Db, accountId: string, questId: string, now: Date) {
+  const q = getQuest(questId);
+  if (!q) throw new GameError('not_found');
+  await db.transaction(async (tx) => {
+    const ch = await lockLivingCharacter(tx, accountId);
+    if (q.floor > ch.floor) throw new GameError('not_found');
+    const inserted = await tx.insert(characterQuests).values({ characterId: ch.id, questId: q.id, step: q.steps[0]!.id, startedAt: now, updatedAt: now })
+      .onConflictDoNothing().returning();
+    if (inserted.length === 0) throw new GameError('quest_done');
+    await addEvent(tx, ch.id, 'quest_accepted', { questId: q.id }, now);
+  });
+}
+
+/** Completes the current step (or the chosen branch) if its requirement holds, grants the reward, moves on. */
+export async function advanceQuest(db: Db, accountId: string, questId: string, branchId: string | undefined, now: Date) {
+  const q = getQuest(questId);
+  if (!q) throw new GameError('not_found');
+  return db.transaction(async (tx) => {
+    let ch = await lockLivingCharacter(tx, accountId);
+    const [row] = await tx.select().from(characterQuests)
+      .where(and(eq(characterQuests.characterId, ch.id), eq(characterQuests.questId, q.id))).for('update');
+    if (!row) throw new GameError('not_found');
+    if (row.status === 'done') throw new GameError('quest_done');
+    const idx = q.steps.findIndex((s) => s.id === row.step);
+    const step = q.steps[idx]!;
+    let req = step.requirement;
+    let label = step.requirementKo ?? '';
+    let reward: QuestReward | undefined = step.reward;
+    let rewardKo = step.rewardKo ?? null;
+    let branch: string | null = row.branch;
+    if (step.branches) {
+      const b = step.branches.find((x) => x.id === branchId);
+      if (!b) throw new GameError('quest_branch');
+      req = b.requirement;
+      label = b.requirementKo;
+      reward = b.reward;
+      rewardKo = b.rewardKo;
+      branch = b.id;
+    }
+    if (req && !(await check(tx, ch, row, req, label)).met) throw new GameError('quest_unmet');
+    if (req?.kind === 'deliver') await consumeStack(tx, ch.id, req.itemId, req.quantity);
+    if (reward) ch = await grant(tx, ch, reward, now);
+    const next = q.steps[idx + 1];
+    await tx.update(characterQuests).set({ step: next?.id ?? step.id, branch, status: next ? 'active' : 'done', updatedAt: now })
+      .where(and(eq(characterQuests.characterId, ch.id), eq(characterQuests.questId, q.id)));
+    await addEvent(tx, ch.id, next ? 'quest_step' : 'quest_done', { questId: q.id, step: step.id, branch }, now);
+    await audit(tx, accountId, 'quest.advance', { questId: q.id, step: step.id, branch });
+    return { rewardKo, completed: !next };
+  });
+}
+
+async function grant(tx: Tx, ch: CharacterRow, r: QuestReward, now: Date): Promise<CharacterRow> {
+  if (r.knowledge) await addObservations(tx, ch.accountId, r.knowledge, 'quest', now);
+  const xp = applyXp(ch.level, ch.xp, r.xp ?? 0);
+  const maxHp = xp.level > ch.level ? maxHpFor(xp.level, ch.attributes) : ch.maxHp;
+  const [updated] = await tx.update(characters).set({
+    level: xp.level, xp: xp.xp, maxHp, hp: xp.level > ch.level ? ch.hp + (maxHp - ch.maxHp) : ch.hp, col: ch.col + (r.col ?? 0), version: ch.version + 1,
+  }).where(eq(characters.id, ch.id)).returning();
+  for (const lv of xp.levelsGained) await addEvent(tx, ch.id, 'level_up', { level: lv }, now);
+  await createPendingChoices(tx, updated!, xp.levelsGained, now);
+  return updated!;
+}

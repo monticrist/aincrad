@@ -15,6 +15,35 @@ export function weaponSkillFor(weapon: WeaponType): WeaponSkillId {
   return WEAPON_SKILLS[weapon].id;
 }
 
+/**
+ * What a technique does besides damage (adaptation A32, original): each weapon's techniques lean one way — swords
+ * control the fight and hand over cleanly, rapiers find weak points, daggers bleed and slip away, maces break guards
+ * and stun, spears strike first and from afar. Fractions: 0.3 = 30 %.
+ */
+export type SwordSkillEffect =
+  /** the monster's next blow comes this much later (pushed back mid-wind-up) */
+  | { kind: 'stagger'; ms: number }
+  /** the monster's defence is lowered for everyone for a while */
+  | { kind: 'armorBreak'; pct: number; ms: number }
+  /** a share of the technique's damage again, spread over `ms` */
+  | { kind: 'bleed'; pct: number; ms: number }
+  /** ignores part of the monster's defence */
+  | { kind: 'pierce'; pct: number }
+  /** better evasion for a while after it lands */
+  | { kind: 'evade'; pct: number; ms: number }
+  /** draws extra hate */
+  | { kind: 'taunt'; hate: number }
+  /** sheds a share of the user's hate */
+  | { kind: 'vanish'; pct: number }
+  /** breaks off even a heavy wind-up that cannot normally be broken */
+  | { kind: 'crush' }
+  /** a Switch called by it shortens the user's post-motion by `ms` */
+  | { kind: 'quickSwitch'; ms: number }
+  /** more damage as the user's first attack of a fight */
+  | { kind: 'opener'; pct: number }
+  /** counter-hits taken during its post-motion are reduced */
+  | { kind: 'guardStance'; pct: number };
+
 export interface SwordSkillDef {
   weaponSkillId: WeaponSkillId;
   id: string;
@@ -22,11 +51,18 @@ export interface SwordSkillDef {
   nameEn: string;
   /** proficiency required (adaptation A08) */
   unlockAt: number;
-  /** behavioural parameters used by hunting and future raid combat */
+  /** behavioural parameters used by hunting and raid combat */
   hits: number;
+  /**
+   * Total damage of the whole technique as a multiple of one basic attack, split evenly over its hits (each hit is
+   * reduced by the target's defence separately, so many light hits suit soft targets and one heavy hit suits armour).
+   * Longer commitments are more efficient per second but leave the user exposed longer (adaptation A28).
+   */
+  power: number;
   startupMs: number;
   postMotionDelayMs: number;
   reach: number;
+  effect: SwordSkillEffect;
   canonRef?: readonly string[];
   canon: boolean;
 }
@@ -43,37 +79,67 @@ export interface SkillDef {
 
 const ss = (
   weaponSkillId: WeaponSkillId, id: string, nameKo: string, nameEn: string, unlockAt: number,
-  hits: number, startupMs: number, postMotionDelayMs: number, reach: number, canon: boolean, canonRef?: string[],
-): SwordSkillDef => ({ weaponSkillId, id, nameKo, nameEn, unlockAt, hits, startupMs, postMotionDelayMs, reach, canon, ...(canonRef ? { canonRef } : {}) });
+  hits: number, power: number, startupMs: number, postMotionDelayMs: number, reach: number, canon: boolean, canonRef?: string[],
+): SwordSkillDef => ({
+  weaponSkillId, id, nameKo, nameEn, unlockAt, hits, power,
+  // All consumers (training, planners, field and tactical snapshots) see the same base timing.
+  startupMs: Math.round(startupMs * 1.5 / 10) * 10,
+  postMotionDelayMs: Math.round(postMotionDelayMs * 1.35 / 10) * 10,
+  reach, effect: EFFECTS[id]!, canon, ...(canonRef ? { canonRef } : {}),
+});
+
+const EFFECTS: Record<string, SwordSkillEffect> = {
+  slant: { kind: 'stagger', ms: 250 },
+  vertical: { kind: 'quickSwitch', ms: 300 },
+  horizontal: { kind: 'taunt', hate: 16 },
+  rageSpike: { kind: 'opener', pct: 0.4 },
+  sonicLeap: { kind: 'stagger', ms: 450 },
+  verticalArc: { kind: 'quickSwitch', ms: 450 },
+  horizontalSquare: { kind: 'armorBreak', pct: 0.2, ms: 4000 },
+  vorpalStrike: { kind: 'pierce', pct: 0.5 },
+  linear: { kind: 'pierce', pct: 0.3 },
+  rapierTwinThrust: { kind: 'evade', pct: 0.1, ms: 1500 },
+  rapierRisingPierce: { kind: 'stagger', ms: 300 },
+  rapierStarSplash: { kind: 'pierce', pct: 0.4 },
+  daggerVitalThrust: { kind: 'bleed', pct: 0.3, ms: 3000 },
+  daggerTwinFang: { kind: 'bleed', pct: 0.4, ms: 3000 },
+  daggerShadowCut: { kind: 'vanish', pct: 0.4 },
+  maceDownswing: { kind: 'armorBreak', pct: 0.25, ms: 4000 },
+  maceShatter: { kind: 'crush' },
+  maceQuake: { kind: 'stagger', ms: 800 },
+  spearLineThrust: { kind: 'guardStance', pct: 0.5 },
+  spearSweep: { kind: 'stagger', ms: 400 },
+  spearCharge: { kind: 'opener', pct: 0.5 },
+};
 
 /** Individual techniques unlock under one weapon skill and never occupy a slot. */
 export const SWORD_SKILLS: readonly SwordSkillDef[] = [
   // oneHandedSword
-  ss('oneHandedSword', 'slant', '슬랜트', 'Slant', 0, 1, 350, 700, 1.6, true, ['C21']),
-  ss('oneHandedSword', 'vertical', '버티컬', 'Vertical', 40, 1, 380, 750, 1.6, true, ['C21']),
-  ss('oneHandedSword', 'horizontal', '호리즌탈', 'Horizontal', 80, 1, 380, 750, 1.8, true, ['C21']),
-  ss('oneHandedSword', 'rageSpike', '레이지 스파이크', 'Rage Spike', 150, 1, 300, 900, 3.0, true, ['C21']),
-  ss('oneHandedSword', 'sonicLeap', '소닉 리프', 'Sonic Leap', 220, 1, 420, 1000, 4.0, true, ['C21']),
-  ss('oneHandedSword', 'verticalArc', '버티컬 아크', 'Vertical Arc', 320, 2, 450, 1100, 1.7, true, ['C21']),
-  ss('oneHandedSword', 'horizontalSquare', '호리즌탈 스퀘어', 'Horizontal Square', 450, 4, 550, 1500, 1.9, true, ['C21']),
-  ss('oneHandedSword', 'vorpalStrike', '보팔 스트라이크', 'Vorpal Strike', 600, 1, 700, 1800, 3.2, true, ['C21']),
+  ss('oneHandedSword', 'slant', '슬랜트', 'Slant', 0, 1, 1.9, 350, 700, 1.6, true, ['C21']),
+  ss('oneHandedSword', 'vertical', '버티컬', 'Vertical', 40, 1, 2.1, 380, 750, 1.6, true, ['C21']),
+  ss('oneHandedSword', 'horizontal', '호리즌탈', 'Horizontal', 80, 1, 2.0, 380, 750, 1.8, true, ['C21']),
+  ss('oneHandedSword', 'rageSpike', '레이지 스파이크', 'Rage Spike', 150, 1, 2.0, 300, 900, 3.0, true, ['C21']),
+  ss('oneHandedSword', 'sonicLeap', '소닉 리프', 'Sonic Leap', 220, 1, 2.4, 420, 1000, 4.0, true, ['C21']),
+  ss('oneHandedSword', 'verticalArc', '버티컬 아크', 'Vertical Arc', 320, 2, 3.0, 450, 1100, 1.7, true, ['C21']),
+  ss('oneHandedSword', 'horizontalSquare', '호리즌탈 스퀘어', 'Horizontal Square', 450, 4, 4.2, 550, 1500, 1.9, true, ['C21']),
+  ss('oneHandedSword', 'vorpalStrike', '보팔 스트라이크', 'Vorpal Strike', 600, 1, 4.6, 700, 1800, 3.2, true, ['C21']),
   // rapier
-  ss('rapier', 'linear', '리니어', 'Linear', 0, 1, 250, 550, 1.9, true, ['C22']),
-  ss('rapier', 'rapierTwinThrust', '쌍섬', 'Twin Thrust', 60, 2, 320, 700, 1.9, false),
-  ss('rapier', 'rapierRisingPierce', '상승 찌르기', 'Rising Pierce', 160, 1, 300, 800, 2.1, false),
-  ss('rapier', 'rapierStarSplash', '스타 스플래시', 'Star Splash', 400, 8, 600, 1600, 2.0, true, ['C22']),
+  ss('rapier', 'linear', '리니어', 'Linear', 0, 1, 1.8, 250, 550, 1.9, true, ['C22']),
+  ss('rapier', 'rapierTwinThrust', '쌍섬', 'Twin Thrust', 60, 2, 2.6, 320, 700, 1.9, false),
+  ss('rapier', 'rapierRisingPierce', '상승 찌르기', 'Rising Pierce', 160, 1, 2.4, 300, 800, 2.1, false),
+  ss('rapier', 'rapierStarSplash', '스타 스플래시', 'Star Splash', 400, 8, 6.0, 600, 1600, 2.0, true, ['C22']),
   // dagger
-  ss('dagger', 'daggerVitalThrust', '급소 찌르기', 'Vital Thrust', 0, 1, 200, 450, 1.1, false),
-  ss('dagger', 'daggerTwinFang', '쌍아 연격', 'Twin Fang', 70, 2, 260, 600, 1.1, false),
-  ss('dagger', 'daggerShadowCut', '그림자 베기', 'Shadow Cut', 180, 1, 220, 700, 1.4, false),
+  ss('dagger', 'daggerVitalThrust', '급소 찌르기', 'Vital Thrust', 0, 1, 1.6, 200, 450, 1.1, false),
+  ss('dagger', 'daggerTwinFang', '쌍아 연격', 'Twin Fang', 70, 2, 2.3, 260, 600, 1.1, false),
+  ss('dagger', 'daggerShadowCut', '그림자 베기', 'Shadow Cut', 180, 1, 2.0, 220, 700, 1.4, false),
   // mace
-  ss('mace', 'maceDownswing', '내려치기', 'Downswing', 0, 1, 450, 850, 1.5, false),
-  ss('mace', 'maceShatter', '파쇄 일격', 'Shatter', 90, 1, 550, 1000, 1.5, false),
-  ss('mace', 'maceQuake', '지축 강타', 'Quake', 240, 1, 800, 1500, 2.4, false),
+  ss('mace', 'maceDownswing', '내려치기', 'Downswing', 0, 1, 2.1, 450, 850, 1.5, false),
+  ss('mace', 'maceShatter', '파쇄 일격', 'Shatter', 90, 1, 2.6, 550, 1000, 1.5, false),
+  ss('mace', 'maceQuake', '지축 강타', 'Quake', 240, 1, 3.6, 800, 1500, 2.4, false),
   // spear
-  ss('spear', 'spearLineThrust', '일직선 찌르기', 'Line Thrust', 0, 1, 380, 750, 3.0, false),
-  ss('spear', 'spearSweep', '회전 쓸기', 'Sweep', 80, 1, 500, 900, 2.6, false),
-  ss('spear', 'spearCharge', '돌진창', 'Charge', 200, 1, 650, 1300, 5.0, false),
+  ss('spear', 'spearLineThrust', '일직선 찌르기', 'Line Thrust', 0, 1, 2.0, 380, 750, 3.0, false),
+  ss('spear', 'spearSweep', '회전 쓸기', 'Sweep', 80, 1, 2.2, 500, 900, 2.6, false),
+  ss('spear', 'spearCharge', '돌진창', 'Charge', 200, 1, 3.0, 650, 1300, 5.0, false),
 ];
 
 export function getSwordSkill(id: string): SwordSkillDef | undefined {

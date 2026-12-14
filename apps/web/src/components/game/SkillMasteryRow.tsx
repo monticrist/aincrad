@@ -1,23 +1,50 @@
+import { useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { ArrowRight, LockKeyhole, X } from 'lucide-react';
+import { fmt } from '../../lib/format.ts';
 import { ko, type SkillView } from '@aincrad/shared';
-import { getSkill, BALANCE } from '@aincrad/game-data';
+import { getSkill, BALANCE } from '@aincrad/game-data/public';
 import { Button } from '../ui/Button.tsx';
+import { SwordMasteryTable } from './MasteryTables.tsx';
 
-export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy }: {
+export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occupied }: {
   skill: SkillView;
   freeSlot: number | null;
   onEquip: (slot: number) => void;
   onUnequip: () => void;
   busy: boolean;
+  occupied: boolean;
 }) {
+  const sheet = useRef<HTMLDialogElement>(null);
+  const [moveId, setMoveId] = useState<string>();
+  const move = skill.swordMastery.find((m) => m.id === moveId) ?? skill.swordMastery[0];
   const def = getSkill(skill.skillId);
   const max = BALANCE.proficiency.max;
   const next = skill.nextSwordSkill ? def?.swordSkills.find((s) => s.id === skill.nextSwordSkill!.id) : null;
   const slotted = skill.slot !== null;
+  const details = move && (
+    <div className="move-detail">
+      <strong>{move.nameKo} · {move.patternKo}</strong>
+      <dl className="facts num">
+        <div><dt>{ko.mastery.rating}</dt><dd>{move.rating} / {BALANCE.familiarity.max}</dd></div>
+        <div><dt>{ko.mastery.uses}</dt><dd>{ko.mastery.count(fmt(move.uses))}</dd></div>
+        <div><dt>{ko.mastery.timing}</dt><dd>{move.startupMs} / {move.postMotionDelayMs} ms</dd></div>
+      </dl>
+      {!slotted || occupied ? (
+        <p className="muted">{!slotted ? ko.skills.needsSlot : ko.skills.inProgress}</p>
+      ) : (
+        <Link className="btn" data-kind="primary" to="/" state={{ training: { skillId: skill.skillId, moveId: move.id } }}>
+          {ko.skills.trainMove(move.nameKo)}<ArrowRight aria-hidden="true" />
+        </Link>
+      )}
+    </div>
+  );
   return (
     <li className="skill-row" data-slotted={slotted ? '' : undefined}>
       <div className="skill-main">
         <div className="skill-name">
           <strong>{def?.nameKo ?? skill.skillId}</strong>
+          {def?.weapon && <span className="skill-slot muted">{ko.mastery.type(ko.weapons[def.weapon])}</span>}
           <span className="skill-slot faint">{slotted ? `${ko.skills.slotted} · ${skill.slot! + 1}` : ko.skills.unslotted}</span>
         </div>
         <div className="skill-prof">
@@ -31,15 +58,29 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy }: {
         </div>
         {def && def.swordSkills.length > 0 && (
           <div className="skill-ss">
-            <span className="faint">{ko.skills.swordSkills}</span>
-            <ul className="chips">
-              {def.swordSkills.map((s) => (
-                <li key={s.id} className="chip" data-on={skill.unlockedSwordSkills.includes(s.id) ? '' : undefined}>
-                  {skill.unlockedSwordSkills.includes(s.id) ? s.nameKo : `${s.nameKo} · ${s.unlockAt}`}
+            <strong>{ko.mastery.swords} · {ko.familiarity.range(BALANCE.familiarity.min, BALANCE.familiarity.max)}</strong>
+            <div className="move-browser">
+              <SwordMasteryTable moves={skill.swordMastery} weapon={def.nameKo} selected={move?.id}
+                onSelect={(item) => {
+                  setMoveId(item.id);
+                  if (window.matchMedia('(max-width: 767px)').matches) sheet.current?.showModal();
+                }} />
+              {details}
+            </div>
+            <dialog className="move-sheet" ref={sheet} aria-label={ko.skills.details}>
+              <button type="button" className="btn" data-kind="quiet" aria-label={ko.skills.close}
+                onClick={() => sheet.current?.close()}><X aria-hidden="true" /></button>
+              {details}
+            </dialog>
+            <span className="skill-next">{next ? ko.skills.next(next.nameKo, next.unlockAt) : ko.skills.allUnlocked}</span>
+            <ul className="unlock-list" aria-label={ko.skills.unlocks}>
+              {def.swordSkills.filter((s) => !skill.unlockedSwordSkills.includes(s.id)).map((s) => (
+                <li key={s.id}>
+                  <LockKeyhole aria-hidden="true" size={14} /> {s.nameKo}
+                  <span className="num">{ko.skills.proficiency} {s.unlockAt}</span>
                 </li>
               ))}
             </ul>
-            <span className="faint skill-next">{next ? ko.skills.next(next.nameKo, next.unlockAt) : ko.skills.allUnlocked}</span>
           </div>
         )}
       </div>

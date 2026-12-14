@@ -1,0 +1,84 @@
+import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
+import { ko, type CharacterView, type SwordMasteryView } from '@aincrad/shared';
+import { fmt } from '../../lib/format.ts';
+import { Plate } from '../ui/Plate.tsx';
+
+const t = ko.mastery;
+const { min, max } = BALANCE.familiarity;
+const range = ko.familiarity.range(min, max);
+
+export function SwordMasteryTable({ moves, weapon, onSelect, selected }: {
+  moves: SwordMasteryView[];
+  weapon?: string;
+  onSelect?: (move: SwordMasteryView) => void;
+  selected?: string;
+}) {
+  return (
+    <table className="mastery-table num" aria-label={[weapon, t.swords].filter(Boolean).join(' ')}>
+      <thead>
+        <tr><th scope="col">{t.sword}</th><th scope="col">{t.uses}</th><th scope="col">{t.rating}</th><th scope="col">{t.power}</th><th scope="col">{t.timing}</th></tr>
+      </thead>
+      <tbody>
+        {moves.map((s) => (
+          <tr key={s.id} data-selected={selected === s.id || undefined}>
+            <th scope="row">
+              {onSelect ? (
+                <button type="button" className="move-select" aria-pressed={selected === s.id} onClick={() => onSelect(s)}>
+                  {s.nameKo}<span>{s.patternKo}</span>
+                </button>
+              ) : <>{s.nameKo}<span>{s.patternKo}</span></>}
+            </th>
+            <td>{t.count(fmt(s.uses))}</td>
+            <td data-practised={s.uses > 0 || undefined}>{s.rating}</td>
+            <td>×{(getSwordSkill(s.id)?.power ?? 1).toFixed(1)}</td>
+            <td>{s.startupMs} / {s.postMotionDelayMs} ms</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function MasteryTables({ c }: { c: CharacterView }) {
+  const weapons = c.skills.filter((s) => getSkill(s.skillId)?.kind === 'weapon');
+  return (
+    <div className="mastery-grid">
+      <Plate id="weapon-training" title={t.weapons} meta={`0~${BALANCE.proficiency.max}`}>
+        <table className="mastery-table num" aria-label={t.weapons}>
+          <thead>
+            <tr><th scope="col">{t.weapon}</th><th scope="col">{t.uses}</th><th scope="col">{ko.skills.proficiency}</th><th scope="col">{t.next}</th></tr>
+          </thead>
+          <tbody>
+            {weapons.map((s) => {
+              const def = getSkill(s.skillId);
+              if (!def?.weapon) return null;
+              const uses = c.familiarity.use.find((f) => f.id === def.weapon)?.seen ?? 0;
+              const unlock = s.nextSwordSkill && getSwordSkill(s.nextSwordSkill.id);
+              return (
+                <tr key={s.skillId}>
+                  <th scope="row">{def.nameKo}<span>{t.type(ko.weapons[def.weapon])}</span></th>
+                  <td>{t.count(fmt(uses))}</td>
+                  <td data-practised={s.proficiency > 0 || undefined}>{s.proficiency.toFixed(1)}</td>
+                  <td>{unlock ? `${unlock.nameKo} · ${unlock.unlockAt}` : ko.skills.allUnlocked}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="field-hint">{t.weaponHint}</p>
+      </Plate>
+      <Plate id="sword-mastery" title={t.swords} meta={range}>
+        {weapons.map((s) => {
+          const name = getSkill(s.skillId)?.nameKo;
+          return (
+            <div key={s.skillId}>
+              <h3 className="attr-group-title">{name}</h3>
+              <SwordMasteryTable moves={s.swordMastery} weapon={name} />
+            </div>
+          );
+        })}
+        <p className="field-hint">{t.swordHint}</p>
+      </Plate>
+    </div>
+  );
+}

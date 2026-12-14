@@ -1,12 +1,14 @@
 import { loadConfig } from './config.ts';
 import { openDb } from './db/client.ts';
 import { seedWorld } from './db/seed.ts';
+import { backfillStarterKits } from './services/inventory.ts';
 import { buildApp } from './app.ts';
 import { startWorker } from './worker.ts';
 
 const config = loadConfig();
 const handle = await openDb(config.DATABASE_URL, { migrate: true });
 await seedWorld(handle.db);
+await backfillStarterKits(handle.db);
 const app = await buildApp({ db: handle.db, config, now: () => new Date() }, { logger: true });
 const stopWorker = startWorker(handle.db, config.WORKER_INTERVAL_MS, app.log);
 

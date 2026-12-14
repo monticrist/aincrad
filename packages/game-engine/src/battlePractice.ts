@@ -1,0 +1,65 @@
+import { BALANCE, getMonster, playerAttack, weaponSkillFor } from '@aincrad/game-data';
+import type { Attributes } from '@aincrad/shared';
+import type { CombatEvent, CombatState } from './combat.ts';
+import { learnAttack, learnRegeneration, type AttackFamiliarity } from './familiarity.ts';
+import { FieldPractice, challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
+import { gainFieldProficiency } from './proficiency.ts';
+import type { HuntSkill } from './hunting.ts';
+
+/** Settle once, from the authoritative complete event stream. Watching a replay grants nothing. */
+export function battlePractice(state: CombatState, events: CombatEvent[], unitId: string, floor: number,
+  initial: Attributes, learned: AttackFamiliarity, slotted?: HuntSkill) {
+  const attributes = { ...initial };
+  let familiarity = structuredClone(learned);
+  const unit = state.units.find((u) => u.id === unitId);
+  const weapon = unit?.weaponType;
+  const growth = fieldGrowthScale(floor, unit?.level ?? floor);
+  if (!weapon) return { attributes, familiarity, skill: undefined }; // prior rules
+  const skill = slotted?.id === weaponSkillFor(weapon) ? { ...slotted } : undefined;
+  const opponents = new Map<string, FieldPractice>();
+  const telegraphs = new Map<string, string>();
+  for (const u of state.units) {
+    const mon = u.monsterId && getMonster(u.monsterId);
+    if (mon) opponents.set(u.id, new FieldPractice(mon));
+  }
+  const cap = fieldLimits(floor).familiarity;
+  for (const e of events) {
+    if (e.k === 'telegraph') telegraphs.set(e.u, e.ability);
+    if (e.k === 'switch' && (e.u === unitId || e.partner === unitId)) opponents.get(e.target)?.add('cooperation');
+    if (e.k === 'prep' && e.u === unitId && e.target && (e.act === 'skill' || e.act === 'attack')) {
+      const opponent = opponents.get(e.target);
+      if (opponent) familiarity = learnAttack(familiarity, {
+        side: 'use', attack: e.pattern ? { weapon, pattern: e.pattern } : playerAttack(weapon, e.skill), swordSkillId: e.skill,
+      }, attributes.observation, challengeFor(opponent.monster) * growth, cap);
+    }
+    if (e.k !== 'hit' && e.k !== 'avoid') continue;
+    if (e.u === unitId && e.k === 'hit') {
+      const p = opponents.get(e.target);
+      p?.hit(e.skill);
+      if (e.res === 'punish') p?.add('judgment');
+      if (p && skill) {
+        const gain = gainFieldProficiency(floor, {
+          current: skill.proficiency, recent: skill.recent, challenge: challengeFor(p.monster) * growth,
+          base: e.skill ? BALANCE.hunting.profPerSwordSkill : BALANCE.hunting.profPerHit,
+          context: `hunt:${p.monster.id}${e.skill ? ':ss' : ''}`,
+          aptitude: 1 + 0.01 * (initial.skillExecution - BALANCE.creation.baseAttribute),
+        });
+        skill.proficiency = gain.proficiency;
+        skill.recent = gain.recent;
+      }
+    }
+    if (e.target !== unitId || e.res === 'miss' || e.res === 'punish') continue;
+    const p = opponents.get(e.u);
+    if (!p) continue;
+    const m = p.monster;
+    if (e.k === 'hit' && e.dmg > 0) {
+      familiarity.regeneration = learnRegeneration(familiarity.regeneration, e.dmg, challengeFor(m) * growth, cap);
+    }
+    const id = e.k === 'hit' ? e.ability : e.res === 'dodge' ? telegraphs.get(e.u) : undefined;
+    const attack = id ? [...m.abilities, ...(m.phases ?? []).flatMap((ph) => ph.abilities ?? [])].find((a) => a.id === id)?.attack : m.attack;
+    if (attack) familiarity = learnAttack(familiarity, { side: 'face', attack }, attributes.observation, challengeFor(m) * growth, cap);
+    p.defend(attack?.pattern, e.res === 'clash' ? 'hit' : e.res, e.k === 'hit' ? e.dmg : 0);
+  }
+  for (const p of opponents.values()) p.apply(attributes, familiarity, floor, unit.level);
+  return { attributes, familiarity, skill };
+}

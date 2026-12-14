@@ -1,0 +1,261 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { FastForward, Pause, Play, Radio } from 'lucide-react';
+import { ko, type BattleEventView, type BattleFrame, type BattleView, type DirectiveCategoryId } from '@aincrad/shared';
+import { useGame } from '../api/GameContext.tsx';
+import { api, ApiFailure } from '../api/client.ts';
+import { BattlePartyStatus, CombatEventLog, CombatTimeline, TacticalBattlefield } from '../components/game/Battle.tsx';
+import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
+import { DirectivePresets } from '../components/game/DirectivePresets.tsx';
+import { Button } from '../components/ui/Button.tsx';
+import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
+import { Plate } from '../components/ui/Plate.tsx';
+import { StatusLine } from '../components/ui/StatusLine.tsx';
+import { fmt } from '../lib/format.ts';
+
+const B = ko.battle;
+const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
+const POLL_MS = 1000;
+/** live playback trails the server by this many ticks so interpolation always has a next frame */
+const LIVE_LAG = 12;
+
+export function BattlePage() {
+  const { id = '' } = useParams();
+  const { me, refresh } = useGame();
+  const [view, setView] = useState<BattleView | null>(null);
+  const [frames, setFrames] = useState<BattleFrame[]>([]);
+  const [events, setEvents] = useState<BattleEventView[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [fetchedAt, setFetchedAt] = useState(0);
+  const [mode, setMode] = useState<'live' | 'replay'>('live');
+  const [playing, setPlaying] = useState(false);
+  const [head, setHead] = useState(0);
+  const [hl, setHl] = useState<string | null>(null);
+  const [busy, setBusy] = useState<DirectiveCategoryId | null>(null);
+  const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const last = useRef(-1);
+  const request = useRef(0);
+  const status = useRef<BattleView['status'] | null>(null);
+
+  const load = useCallback(async () => {
+    const generation = ++request.current;
+    try {
+      const since = Math.max(0, last.current);
+      const v = await api.battle(id, since);
+      if (generation !== request.current) return;
+      setOffline(false);
+      setFetchedAt(Date.now());
+      setFrames((prev) => {
+        const seen = new Set(prev.map((f) => f.t));
+        return [...prev, ...v.frames.filter((f) => !seen.has(f.t))];
+      });
+      // events at or after `since` are re-sent: replace them
+      setEvents((prev) => [...prev.filter((e) => e.t < since), ...v.events]);
+      last.current = v.currentTick;
+      const finished = status.current === 'running' && v.status !== 'running';
+      status.current = v.status;
+      setView(v);
+      if (v.status !== 'running') {
+        setMode((m) => (m === 'live' ? 'replay' : m));
+        if (finished) void refresh();
+      }
+    } catch (e) {
+      if (generation !== request.current) return;
+      const code = e instanceof ApiFailure ? e.code : 'generic';
+      if (code === 'network' || code === 'generic') setOffline(true);
+      else setError(code);
+    }
+  }, [id, refresh]);
+
+  useEffect(() => {
+    last.current = -1;
+    status.current = null;
+    setFrames([]);
+    setEvents([]);
+    void load();
+  }, [load]);
+  useEffect(() => {
+    if (view?.status !== 'running') return;
+    let timer = 0;
+    let stopped = false;
+    const poll = async () => {
+      if (document.visibilityState === 'visible') await load();
+      if (!stopped) timer = window.setTimeout(poll, POLL_MS);
+    };
+    timer = window.setTimeout(poll, POLL_MS);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [view?.status, load]);
+
+  // playback head
+  useEffect(() => {
+    if (!view) return;
+    let raf = 0;
+    let prev = performance.now();
+    const loop = (now: number) => {
+      const dt = now - prev;
+      prev = now;
+      if (mode === 'live') {
+        const est = view.currentTick + (Date.now() - fetchedAt) / view.tickMs - LIVE_LAG;
+        setHead(Math.max(0, Math.min(view.currentTick, est)));
+      } else if (playing) {
+        setHead((h) => {
+          const n = h + dt / view.tickMs;
+          if (n >= view.currentTick) { setPlaying(false); return view.currentTick; }
+          return n;
+        });
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [view, mode, playing, fetchedAt]);
+
+  useEffect(() => {
+    if (view && view.status !== 'running' && mode === 'replay' && head === 0 && !playing) setHead(view.currentTick);
+  }, [view, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (error) {
+    return (
+      <Plate title={B.title} headingLevel="h1">
+        <EmptyState action={<Link to="/party">{ko.party.title}</Link>}>{error === 'not_found' ? B.notFound : errText(error)}</EmptyState>
+      </Plate>
+    );
+  }
+  if (!view) return <Skeleton rows={8} />;
+
+  const running = view.status === 'running';
+  const tick = Math.floor(head);
+  const command = async (category: DirectiveCategoryId, directiveId: string) => {
+    setBusy(category);
+    setMsg(null);
+    try {
+      await api.battleCommand(view.id, category, directiveId);
+      setMsg({ tone: 'success', text: ko.party.applied });
+      await load();
+    } catch (e) {
+      setMsg({ tone: 'danger', text: errText(e instanceof ApiFailure ? e.code : 'generic') });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const readOnly = !running ? B.overReadOnly : !view.isLeader ? B.watchOnly : null;
+  const partyName = (pid: string | null) => view.raid?.parties.find((x) => x.id === pid)?.name ?? null;
+  const age = Math.max(0, Math.round((Date.now() - fetchedAt) / 1000));
+
+  return (
+    <div className="bt">
+      <Plate
+        id="battle-head" title={`${view.encounterNameKo}`} headingLevel="h1"
+        meta={<span className="bt-status" data-status={view.status}>{running && <Radio aria-hidden="true" strokeWidth={1.75} />}{B.outcome[view.status]}</span>}
+      >
+        <div className="bt-bar">
+          {view.raid && <span className="bt-raid">{ko.raid.title} 「{view.raid.nameKo}」 · {view.raid.parties.map((x) => x.name).join(' · ')}{view.raid.isRaidLeader ? ` · ${ko.raid.raidLeader}` : ''}</span>}
+          <span className="muted">{view.areaNameKo} · {B.tickAt(((tick * view.tickMs) / 1000).toFixed(1))} / {B.tickAt(((view.maxTicks * view.tickMs) / 1000).toFixed(0))}</span>
+          {offline ? <StatusLine tone="caution" role="status">{B.reconnecting} · {B.dataAge(age)}</StatusLine> : null}
+          <div className="bt-controls">
+            {mode === 'replay' ? (
+              <>
+                <Button size="sm" icon={playing ? <Pause aria-hidden="true" strokeWidth={1.75} /> : <Play aria-hidden="true" strokeWidth={1.75} />}
+                  onClick={() => { if (!playing && head >= view.currentTick) setHead(0); setPlaying((p) => !p); }}>
+                  {playing ? B.pause : B.play}
+                </Button>
+                {running && <Button size="sm" kind="quiet" onClick={() => { setMode('live'); setPlaying(false); }}>{B.toLive}</Button>}
+              </>
+            ) : (
+              <Button size="sm" kind="quiet" onClick={() => { setMode('replay'); setPlaying(false); }}>{B.replay}</Button>
+            )}
+            {running && me?.devLoginAvailable && (
+              <Button size="sm" kind="quiet" icon={<FastForward aria-hidden="true" strokeWidth={1.75} />}
+                onClick={() => void api.devBattleAdvance(view.id, 60).then(load, load)}>개발용: 60초 경과</Button>
+            )}
+          </div>
+          <label className="bt-scrub">
+            <span className="sr-only">{B.replay}</span>
+            <input type="range" min={0} max={view.currentTick} step={1} value={tick}
+              onChange={(e) => { setMode('replay'); setPlaying(false); setHead(Number(e.target.value)); }} />
+          </label>
+        </div>
+      </Plate>
+
+      {view.report && <BattleReport view={view} />}
+
+      <div className="bt-grid">
+        <div className="bt-main">
+          <Plate id="battle-field" title={B.field} flush>
+            <TacticalBattlefield field={view.field} units={view.units} frames={frames} events={events} tick={head} highlight={hl} onHover={setHl} myPartyId={view.partyId} />
+          </Plate>
+          <Plate id="battle-timeline" title={B.timeline}>
+            <CombatTimeline units={view.units} events={events} tick={tick} highlight={hl} onHover={setHl} />
+          </Plate>
+        </div>
+        <div className="bt-side">
+          <Plate id="battle-party" title={B.party}>
+            <BattlePartyStatus units={view.units} frames={frames} tick={head} highlight={hl} onHover={setHl} partyName={view.raid ? partyName : undefined} />
+          </Plate>
+          <Plate id="battle-directives" title={ko.party.directives}>
+            {msg && <StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine>}
+            {view.raid && <p className="faint">{ko.raid.raidDirectivesLead}</p>}
+            <TacticalDirectives directives={view.directives} readOnlyReason={readOnly} lockReasons={view.lockReasons}
+              onChange={command} busy={busy} tick={view.currentTick} tickMs={view.tickMs} />
+          </Plate>
+          {running && view.isLeader && (
+            <Plate id="battle-presets" title={ko.preset.title}>
+              <DirectivePresets directives={view.directives} lockReasons={view.lockReasons} canSave={false} applyBlocked={null}
+                onApply={async (presetId) => { const r = await api.applyPresetInBattle(view.id, presetId); await load(); return r; }} />
+            </Plate>
+          )}
+          <Plate id="battle-log" title={B.log}>
+            <CombatEventLog units={view.units} events={events} tick={tick} tickMs={view.tickMs} highlight={hl} onHover={setHl} />
+          </Plate>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function BattleReport({ view }: { view: BattleView }) {
+  const r = view.report!;
+  const S = B.stats;
+  return (
+    <Plate id="battle-report" title={B.report} tone={r.outcome === 'lost' ? 'danger' : 'default'}>
+      <div className="br">
+        {r.mine && (
+          r.mine.died ? <StatusLine tone="danger">{B.died}</StatusLine> : (
+            <div className="br-mine">
+              <span className="tac-label">{B.rewards}</span>
+              <span className="num">{B.xp(r.mine.xp)} · {B.col(r.mine.col)}{r.mine.items.map((i) => ` · ${i.nameKo} ×${i.quantity}`).join('')}</span>
+            </div>
+          )
+        )}
+        {r.causes.length === 0 ? <StatusLine tone="success">{B.noCauses}</StatusLine> : (
+          <ul className="br-causes">
+            {r.causes.map((c) => <li key={c}><StatusLine tone="caution">{B.causes[c as keyof typeof B.causes]}</StatusLine></li>)}
+          </ul>
+        )}
+        <div className="br-table-wrap">
+          <table className="br-table">
+            <thead>
+              <tr>
+                <th scope="col">{ko.party.members}</th><th scope="col">{S.dealt}</th><th scope="col">{S.taken}</th><th scope="col">{S.healed}</th>
+                <th scope="col">{S.kills}</th><th scope="col">{S.dodges}</th><th scope="col">{S.counter}</th><th scope="col">{S.cut}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.units.map((u) => (
+                <tr key={u.id}>
+                  <th scope="row">
+                    <span>{u.nameKo}</span> <span className="faint">{u.kind === 'npc' ? ko.party.npc : u.role ? ko.party.roles[u.role] : ''} · {B.unitState[u.state]}</span>
+                    {u.notesKo.length > 0 && <span className="br-notes">{u.notesKo.join(' ')}</span>}
+                  </th>
+                  <td className="num">{fmt(u.dmgDealt)}</td><td className="num">{fmt(u.dmgTaken)}</td><td className="num">{fmt(u.healed)}</td>
+                  <td className="num">{u.kills}</td><td className="num">{u.dodges}</td><td className="num">{u.counterHitsTaken}</td><td className="num">{u.skillsCut}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </Plate>
+  );
+}

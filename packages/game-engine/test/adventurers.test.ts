@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { BALANCE, NPC_ADVENTURERS } from '@aincrad/game-data';
+import { adventurer, attributeTotal, maxHpFor, npcAlly, npcCombatant, Rng, startingAttributes } from '../src/index.ts';
+
+describe('first floor adventurers', () => {
+  it('uses a legal growth budget and the same equipment, HP, skills and timing across modes', () => {
+    const g = BALANCE.growth;
+    for (const n of NPC_ADVENTURERS) {
+      const a = adventurer(n);
+      const initial = startingAttributes(n.weapon, new Rng(n.seed));
+      expect(a).toEqual(adventurer(n));
+      expect(attributeTotal(a.attributes) - attributeTotal(initial)).toBe((n.level - 1) * (g.primaryPoints + g.secondaryCount * g.secondaryPoints));
+      expect(a.hp).toBe(maxHpFor(n.level, a.attributes));
+      expect(a.weapon.type).toBe(n.weapon);
+      expect(a.skills.every((s) => s.unlockAt <= n.proficiency)).toBe(true);
+      const plan = { delayMs: 1500, steps: ['basic', a.skills[0]!.id, 'basic'] };
+      const ally = npcAlly(n, plan);
+      const unit = npcCombatant(n, 'npc', 'team', { x: 2, y: 3 }, plan);
+      expect(ally.maxHp).toBe(unit.maxHp);
+      expect(ally.intervalMs).toBe(unit.intervalMs);
+      expect(ally.atk).toBe(unit.atk);
+      expect(ally.skills.map((s) => s.id)).toEqual(unit.skills.map((s) => s.id));
+      expect(ally.chain).toEqual(unit.npcPlan!.steps);
+      expect(ally.delayMs).toBe(unit.npcPlan!.delayMs);
+      expect(npcAlly(n, null).chain).toEqual(a.plan.steps);
+    }
+  });
+});

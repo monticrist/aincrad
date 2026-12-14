@@ -13,6 +13,7 @@
   },
   "scripts": {
     "dev": "concurrently -n server,web -c blue,yellow \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:lan": "node scripts/dev-lan.mjs",
     "dev:server": "npm run dev --workspace=@aincrad/server",
     "dev:web": "npm run dev --workspace=@aincrad/web",
     "build": "npm run build --workspace=@aincrad/web && npm run build --workspace=@aincrad/server",

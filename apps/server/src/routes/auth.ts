@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { MeResponse } from '@aincrad/shared';
@@ -7,16 +8,23 @@ import { createSession, destroySession, upsertAccount } from '../auth/sessions.t
 import { GameError } from '../errors.ts';
 import { audit } from '../services/events.ts';
 
-const devLoginSchema = z.object({ name: z.string().trim().min(1).max(32) });
+const devLoginSchema = z.object({ name: z.string().trim().min(1).max(32), accessCode: z.string().max(64).optional() });
+
+const digest = (v: string) => createHash('sha256').update(v).digest();
+/** Constant-time comparison of the QA access code. */
+function codeMatches(expected: string, given: string | undefined): boolean {
+  return timingSafeEqual(digest(expected), digest(given ?? ''));
+}
 
 export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
   const { db, config } = ctx;
-  const authLimit = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
+  const authLimit = { config: { rateLimit: { max: ctx.config.AUTH_RATE_MAX, timeWindow: '1 minute' } } };
 
   app.get('/api/me', async (req): Promise<MeResponse> => ({
     account: req.account,
     devLoginAvailable: config.devLoginEnabled,
     googleLoginAvailable: config.googleEnabled,
+    devAccessCodeRequired: config.devLoginEnabled && config.DEV_ACCESS_CODE !== '',
   }));
 
   app.get('/api/auth/google/start', authLimit, async (_req, reply) => {
@@ -58,6 +66,9 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
     app.post('/api/auth/dev-login', authLimit, async (req, reply) => {
       const parsed = devLoginSchema.safeParse(req.body);
       if (!parsed.success) throw new GameError('invalid_request');
+      if (config.DEV_ACCESS_CODE && !codeMatches(config.DEV_ACCESS_CODE, parsed.data.accessCode)) {
+        throw new GameError('access_code_invalid');
+      }
       const accountId = await upsertAccount(db, 'dev', parsed.data.name, parsed.data.name, null);
       await createSession(db, config, reply, accountId);
       await db.transaction((tx) => audit(tx, accountId, 'auth.login', { provider: 'dev' }, req.ip));

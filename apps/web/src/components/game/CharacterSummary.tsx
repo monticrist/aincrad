@@ -1,17 +1,19 @@
 import { ko, type CharacterView } from '@aincrad/shared';
+import { BALANCE } from '@aincrad/game-data/public';
 import { fmt } from '../../lib/format.ts';
 import { HealthBar } from './HealthBar.tsx';
-import { WeaponGlyph } from './WeaponGlyph.tsx';
+import { AdventurerPortrait } from './AdventurerPortrait.tsx';
 
 export function CharacterSummary({ c }: { c: CharacterView }) {
+  const weapon = c.inventory.find((item) => item.equippedSlot === 'weapon')?.weapon?.type;
   const xpPct = c.xpForNext > 0 ? Math.min(100, (c.xp / c.xpForNext) * 100) : 0;
   return (
     <div className="char-summary">
       <div className="char-id">
-        <WeaponGlyph weapon={c.startingWeapon} />
+        <AdventurerPortrait />
         <div>
           <p className="char-name title-face">{c.name}</p>
-          <p className="faint char-sub">{ko.weapons[c.startingWeapon]} · {ko.character.floorN(c.floor)}</p>
+          <p className="faint char-sub">{weapon ? ko.weapons[weapon] : ko.equipment.none} · {ko.character.floorN(c.floor)}</p>
         </div>
         <div className="char-level">
           <span className="faint">{ko.character.level}</span>
@@ -19,7 +21,7 @@ export function CharacterSummary({ c }: { c: CharacterView }) {
         </div>
       </div>
       <HealthBar hp={c.hp} maxHp={c.maxHp} />
-      <div className="xp">
+      {c.level >= BALANCE.xp.maxLevel ? <p className="xp">최고 레벨 달성</p> : <div className="xp">
         <div className="hp-label">
           <span>{ko.character.xp}</span>
           <span className="num">{fmt(c.xp)} / {fmt(c.xpForNext)}</span>
@@ -27,7 +29,7 @@ export function CharacterSummary({ c }: { c: CharacterView }) {
         <div className="meter" role="meter" aria-label={ko.character.xp} aria-valuemin={0} aria-valuemax={c.xpForNext} aria-valuenow={c.xp}>
           <div className="meter-fill" style={{ width: `${xpPct}%` }} />
         </div>
-      </div>
+      </div>}
       <dl className="char-facts">
         <div><dt>{ko.character.col}</dt><dd className="num">{fmt(c.col)}</dd></div>
         <div><dt>스킬 슬롯</dt><dd className="num">{c.skills.filter((s) => s.slot !== null).length}/{c.skillSlots}</dd></div>

@@ -28,7 +28,8 @@ Pretendard for UI, Noto Serif KR only for names/floor titles/death screen. Dense
   `--c-danger` (red) only for genuine danger, lethal conditions, irreversible actions, severe failure;
   `--c-caution` for high risk, threshold breaches, pending decisions; `--c-uncertain` for unknowable risk.
 - Every status = color + icon + text (`RiskBadge`, `StatusLine`). Never color alone.
-- HP bars are never green (`HealthBar`). Show configured thresholds as marks when a policy exists.
+- HP bars (`HealthBar`, canvas bars) use the HP tokens only: `--hp-high` neon green > 50 %, `--hp-mid` orange ≤ 50 %,
+  `--hp-low` red ≤ 25 % (user direction). Show configured thresholds as marks when a policy exists.
 - No gradients as decoration, no glow, no glassmorphism, no oversized rounded cards, no bento grids,
   no marketing hero, no all-caps eyebrow labels, no emoji/Unicode icons (Lucide 1.75 stroke or authored SVG).
 - One primary button per view. Routine actions never confirm; irreversible/lethal ones always do.

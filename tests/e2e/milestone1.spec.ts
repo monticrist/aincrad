@@ -23,6 +23,7 @@ async function devLogin(page: Page, name: string) {
 }
 
 test('login → character creation → idle training → level-up choice → skills', async ({ page }, info) => {
+  test.setTimeout(120_000);
   const p = info.project.name;
   const user = `e2e-${p}-${Date.now()}`;
 
@@ -58,7 +59,13 @@ test('login → character creation → idle training → level-up choice → ski
   // Start idle training (one primary action), then simulate time away
   await page.getByRole('button', { name: '훈련 시작' }).click();
   await expect(page.getByText('훈련 · 세검').first()).toBeVisible();
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '개발용: 60분 경과' }).click();
+  for (let i = 0; i < 3; i++) {
+    // wait for each advance to land, so the pending choices below are final before they are read
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/dev/advance') && r.ok()),
+      page.getByRole('button', { name: '개발용: 60분 경과' }).click(),
+    ]);
+  }
   await expect(bar.getByText(/대기 중인 성장 선택 \d건/)).toBeVisible();
   const growth = page.locator('#growth');
   await expect(growth.getByRole('heading', { name: '성장 선택' })).toBeVisible();
@@ -92,10 +99,11 @@ test('login → character creation → idle training → level-up choice → ski
   await noHorizontalOverflow(page);
   await shot(page, '06-character', p);
 
-  // Locked module states what unlocks it
+  // Every module is open since M5; the raid screen states how a raid is formed
   await page.goto('/raid');
-  await expect(page.getByText('개발 단계 5에서 열립니다.')).toBeVisible();
-  await shot(page, '07-locked-raid', p);
+  await expect(page.getByRole('heading', { name: '레이드', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '레이드 결성' })).toBeDisabled();
+  await shot(page, '07-raid', p);
 
   // Stopping is a routine action: no confirmation dialog
   await page.goto('/');
@@ -130,8 +138,25 @@ test('navigation adapts: rail on desktop, tab bar on mobile', async ({ page }, i
   await expect(page.getByRole('navigation', { name: '하단 메뉴' })).toBeVisible({ visible: mobile });
   await expect(page.getByRole('navigation', { name: '주 메뉴' })).toBeVisible({ visible: !mobile });
   if (!mobile) {
-    // icon-only rail (tablet) must keep accessible names
-    await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '스킬' })).toBeVisible();
+    // The icon-only tablet rail keeps the same names and focus states.
+    const rail = page.getByRole('navigation', { name: '주 메뉴' });
+    const home = rail.getByRole('link', { name: '현황' });
+    const character = rail.getByRole('link', { name: '캐릭터' });
+    await expect(rail.getByRole('link', { name: '스킬' })).toBeVisible();
+    await expect(home).toHaveAttribute('aria-current', 'page');
+    const selected = await home.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await character.hover();
+    await expect(character).toHaveCSS('background-color', 'rgb(255, 240, 213)');
+    await home.focus();
+    await page.keyboard.press('Tab');
+    await expect(character).toBeFocused();
+    await expect(character).toHaveCSS('outline-style', 'solid');
+    await page.keyboard.press('Enter');
+    await expect(character).toHaveAttribute('aria-current', 'page');
+    await expect(character).toHaveCSS('background-color', selected);
+    await expect(home).not.toHaveAttribute('aria-current', 'page');
+    await noHorizontalOverflow(page);
+    await page.screenshot({ path: `test-results/screens/${info.project.name}/silver-menu.png` });
   }
   if (mobile) {
     await page.getByRole('navigation', { name: '하단 메뉴' }).getByText('더보기').click();

@@ -1,0 +1,452 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { FastifyInstance } from 'fastify';
+import { eq, sql } from 'drizzle-orm';
+import { readFileSync } from 'node:fs';
+import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse } from '@aincrad/shared';
+import { makeState } from '../../../packages/game-engine/test/hunting-helpers.ts';
+import { buildApp } from '../src/app.ts';
+import { loadConfig } from '../src/config.ts';
+import { openDb } from '../src/db/client.ts';
+import { settleOverdue } from '../src/services/activity.ts';
+import { seedWorld } from '../src/db/seed.ts';
+import { activities, characters, inventoryItems } from '../src/db/schema.ts';
+
+const config = loadConfig({
+  NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
+} as NodeJS.ProcessEnv);
+
+const SAFE: HuntingPolicy = { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'balanced' };
+const RECKLESS: HuntingPolicy = { potionAt: 0, disengageAt: 0, retreatAt: 0, crystalAt: null, swordSkills: 'aggressive' };
+
+let t = new Date('2026-12-01T00:00:00Z').getTime();
+const advance = (minutes: number) => { t += minutes * 60_000; };
+
+let app: FastifyInstance;
+let handle: Awaited<ReturnType<typeof openDb>>;
+
+beforeAll(async () => {
+  handle = await openDb('pglite://memory');
+  await seedWorld(handle.db);
+  app = await buildApp({ db: handle.db, config, now: () => new Date(t) });
+});
+afterAll(async () => { await app.close(); await handle.close(); });
+
+async function player(name: string, weapon = 'oneHandedSword') {
+  const res = await app.inject({ method: 'POST', url: '/api/auth/dev-login', payload: { name } });
+  const cookie = `aincrad_session=${res.cookies.find((x) => x.name === 'aincrad_session')!.value}`;
+  const get = (url: string) => app.inject({ method: 'GET', url, headers: { cookie } });
+  const post = (url: string, payload: unknown = {}) => app.inject({ method: 'POST', url, payload: payload as object, headers: { cookie } });
+  const create = (n: string) => post('/api/characters', { name: n, startingWeapon: weapon });
+  expect((await create(name.replace(/[^A-Za-z0-9]/g, '').slice(0, 16))).statusCode).toBe(201);
+  const dash = async () => (await get('/api/dashboard')).json() as DashboardResponse;
+  const areas = async () => ((await get('/api/hunting/areas')).json() as { areas: HuntingAreaView[] }).areas;
+  return { get, post, create, dash, areas };
+}
+
+describe('starter kit, shop and equipment', () => {
+  it('converts legacy HP proportionally once and leaves existing practice and XP intact', async () => {
+    const p = await player('legacyhp');
+    const ch = (await p.dash()).character!;
+    const hp = ch.maxHp;
+    await handle.db.update(characters).set({ level: 5, xp: 23, maxHp: hp + 100, hp: (hp + 100) / 2 }).where(eq(characters.id, ch.id));
+    const migration = readFileSync(new URL('../drizzle/0007_endurance_hp.sql', import.meta.url), 'utf8');
+    for (let n = 0; n < 2; n++) {
+      await handle.db.execute(sql.raw(migration));
+      const updated = (await p.dash()).character!;
+      expect(updated).toMatchObject({ level: 5, xp: 23, maxHp: hp, hp: hp / 2, attributes: ch.attributes, practice: ch.practice });
+    }
+  });
+
+  it('new characters start with an equipped weapon, armor and potions', async () => {
+    const p = await player('kit1');
+    const d = await p.dash();
+    const inv = d.character!.inventory;
+    expect(inv.find((i) => i.equippedSlot === 'weapon')?.itemId).toBe('smallSword');
+    expect(inv.find((i) => i.equippedSlot === 'armor')?.itemId).toBe('clothTunic');
+    expect(inv.find((i) => i.itemId === 'healingPotion')?.quantity).toBe(3);
+    expect(d.character!.huntingPolicy.disengageAt).toBeGreaterThan(0);
+  });
+
+  it('buys atomically and never lets Col go negative, even concurrently', async () => {
+    const p = await player('shop1');
+    const col0 = (await p.dash()).character!.col;
+    const ok = await p.post('/api/shop/buy', { itemId: 'healingPotion', quantity: 2 });
+    expect(ok.statusCode).toBe(200);
+    const d = ok.json() as DashboardResponse;
+    expect(d.character!.col).toBe(col0 - 100);
+    expect(d.character!.inventory.find((i) => i.itemId === 'healingPotion')?.quantity).toBe(5);
+    expect((await p.post('/api/shop/buy', { itemId: 'ironSword', quantity: 1 })).statusCode).toBe(409);
+    expect((await p.post('/api/shop/buy', { itemId: 'boarMeat', quantity: 1 })).statusCode).toBe(404);
+    // 400 Col left: 20 concurrent single-potion buys may succeed at most 8 times.
+    const results = await Promise.all(Array.from({ length: 20 }, () => p.post('/api/shop/buy', { itemId: 'healingPotion', quantity: 1 })));
+    const succeeded = results.filter((r) => r.statusCode === 200).length;
+    const after = (await p.dash()).character!;
+    expect(after.col).toBe(col0 - 100 - succeeded * 50);
+    expect(after.col).toBeGreaterThanOrEqual(0);
+    expect(after.inventory.find((i) => i.itemId === 'healingPotion')?.quantity).toBe(5 + succeeded);
+  });
+
+  it('equipping a new weapon type teaches its weapon skill', async () => {
+    const p = await player('equip1');
+    const d1 = (await (await p.post('/api/shop/buy', { itemId: 'thinRapier', quantity: 1 })).json()) as DashboardResponse;
+    const rapier = d1.character!.inventory.find((i) => i.itemId === 'thinRapier')!;
+    const d2 = (await p.post('/api/inventory/equip', { inventoryId: rapier.id })).json() as DashboardResponse;
+    expect(d2.character!.inventory.find((i) => i.equippedSlot === 'weapon')?.itemId).toBe('thinRapier');
+    expect(d2.character!.skills.some((s) => s.skillId === 'rapier')).toBe(true);
+    // equipped items cannot be sold
+    expect((await p.post('/api/shop/sell', { inventoryId: rapier.id, quantity: 1 })).statusCode).toBe(409);
+  });
+});
+
+// Keep timing and knowledge tests independent of rare triple ambushes.
+async function seedHunt(p: Awaited<ReturnType<typeof player>>, seed = 4242) {
+  const id = (await p.dash()).character!.id;
+  await handle.db.update(activities).set({ rngState: seed }).where(eq(activities.characterId, id));
+}
+
+describe('offline hunting', () => {
+  it('commits a clash to the equipped weapon once across concurrent reads, and forbids field repairs', async () => {
+    const p = await player('clash1');
+    const ch = (await p.dash()).character!;
+    const weapon = ch.inventory.find(i => i.equippedSlot === 'weapon')!;
+    expect(weapon.weapon?.durability).toBe(100);
+    await handle.db.update(characters).set({ attributes: makeState().attributes }).where(eq(characters.id, ch.id));
+    const start = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: { ...RECKLESS, swordSkills: 'none' } });
+    expect(start.statusCode).toBe(200);
+    await seedHunt(p, 71284);
+    t += 15000;
+    const reads = await Promise.all([p.dash(), p.dash()]);
+    for (const read of reads) {
+      const c = read.character!;
+      const contacts = c.activity!.stage!.bouts.flatMap(b => b.ev).filter(e => e.k === 'clash');
+      expect(contacts).toHaveLength(1);
+      expect(c.inventory.find(i => i.id === weapon.id)!.weapon?.durability).toBe(99);
+    }
+    expect((await p.post('/api/inventory/repair', { inventoryId: weapon.id })).json().error).toBe('not_in_town');
+  });
+
+  it('defers private hunts, sends committed deltas once, and never grants extra loot or mastery on replay', async () => {
+    const p = await player('cursorCheck');
+    const start = (await p.post('/api/activity/start', { type:'hunting', areaId:'f1-west-field', policy:RECKLESS })).json() as DashboardResponse;
+    const id = start.character!.id;
+    await seedHunt(p, 4242);
+    t += 15_000;
+    const [first, second] = await Promise.all([p.dash(),p.dash()]);
+    const a = first.character!.activity!;
+    expect(a.totals.bouts).toBe(1);
+    expect(a.stage?.version).toBe(1);
+    expect(a.stage!.bouts[0]!.encounterId).toContain(id);
+    expect(second.character!.activity!.totals).toEqual(a.totals);
+    const cursor = a.stage!.cursor!;
+    const repeat = (await p.get('/api/dashboard?interest=stage&after='+cursor)).json() as DashboardResponse;
+    expect(repeat.character!.activity!.stage!.bouts).toEqual([]);
+    expect(repeat.character!.familiarity).toEqual(first.character!.familiarity);
+    expect(repeat.character!.skills).toEqual(first.character!.skills);
+    expect(repeat.character!.inventory).toEqual(first.character!.inventory);
+    const summary = (await p.get('/api/dashboard?interest=summary')).json() as DashboardResponse;
+    expect(summary.character!.activity!.stage).toBeNull();
+    expect(summary.character!.activity!.report).toEqual(a.report);
+    expect(JSON.stringify(summary)).not.toContain('rngState');
+    expect((await p.dash()).character!.activity!.stage).toEqual(a.stage);
+    advance(6);
+    await settleOverdue(handle.db,new Date(t));
+    const [row]=await handle.db.select().from(activities).where(eq(activities.characterId,id));
+    expect(row!.checkpointAt.getTime()).toBe(cursor);
+    expect(row!.state.trace).toBeUndefined();
+  });
+
+  it('commits offline death before a rejected change of activity', async () => {
+    const p = await player('offlineFatal');
+    const start = await p.post('/api/activity/start', {type:'hunting',areaId:'f1-labyrinth-outskirts',policy:RECKLESS,acknowledgeRisk:true});
+    const id = start.json().character.id;
+    await seedHunt(p,8);
+    const departure=t;
+    advance(480);
+    expect((await p.post('/api/activity/start',{type:'training',skillId:'oneHandedSword'})).statusCode).toBeGreaterThanOrEqual(400);
+    const [dead] = await handle.db.select().from(characters).where(eq(characters.id,id));
+    expect(dead!.status).toBe('dead');
+    expect(dead!.diedAt!.getTime()).toBeGreaterThan(departure);
+    expect(dead!.diedAt!.getTime()).toBeLessThan(t);
+    expect((await p.dash()).death?.characterId).toBe(id);
+    advance(480);
+    expect((await handle.db.select().from(characters).where(eq(characters.id,id)))[0]).toEqual(dead);
+    expect(await handle.db.select().from(activities).where(eq(activities.characterId,id))).toHaveLength(0);
+  });
+  it('reveals only recorded facts, validates species and techniques, and saves a scouting exception', async () => {
+    const p = await player('observer1');
+    // Pin the creation roll too. The same encounter seed with a random defence roll can kill the observer.
+    const {attributes,hp,maxHp} = makeState();
+    await handle.db.update(characters).set({attributes,hp,maxHp}).where(eq(characters.name,'observer1'));
+    const policy = { ...SAFE, engage: 'scout' };
+    const start = (value: object) => p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: value });
+    const rule = { monsterId: 'frenzyBoar', mode: 'guard', swordSkillId: 'slant' };
+    for (const monsterId of ['frenzyBoar', 'invented']) {
+      expect((await start({ ...policy, monsterRules: [{ ...rule, monsterId }] })).json().error).toBe('monster_not_sighted');
+    }
+    expect((await start(policy)).statusCode).toBe(200);
+    await seedHunt(p);
+    // Settle until the first sighting, before it can be verified (at most four bouts per minute).
+    for (let i = 0; i < 5; i++) {
+      advance(1);
+      if ((await p.areas()).some((a) => a.knownMonsters.length)) break;
+    }
+    advance(3);
+    const initial = await p.dash();
+    const report = initial.character!.activity!.report!;
+    expect(report.research.area.added + report.research.monster.added).toBe(report.newFragments);
+    expect(report.research.area.observations).toBeGreaterThan(0);
+    expect(report.research.monster.observations).toBeGreaterThan(0);
+    expect(report.newFragments).toBeGreaterThan(0);
+    expect(report.newFragments).toBe(initial.knowledge.fragments);
+    const west = (await p.areas()).find((a) => a.id === 'f1-west-field')!;
+    expect(west.knownMonsters.map((m) => m.id)).toEqual(['frenzyBoar']);
+    const facts = west.knownMonsters[0]!.facts;
+    expect(facts.some((f) => f.category === 'interval')).toBe(true);
+    expect(facts.every((f) => f.state !== 'unknown')).toBe(true);
+    const update = (value: object) => p.post('/api/hunting/policy', { policy: { ...policy, monsterRules: [value] } });
+    expect((await update({ ...rule, monsterId: 'forestWolf' })).json().error).toBe('monster_not_sighted');
+    expect((await update({ ...rule, swordSkillId: 'unavailable' })).json().error).toBe('sword_skill_unavailable');
+    expect((await update(rule)).statusCode).toBe(200);
+    await seedHunt(p);
+    advance(1);
+    const ch = (await p.dash()).character!;
+    expect(ch.huntingPolicy.monsterRules).toEqual([rule]);
+    expect(ch.activity!.policy?.monsterRules).toEqual([rule]);
+    expect(ch.activity!.report!.newFragments).toBeGreaterThanOrEqual(report.newFragments);
+    expect(report.upgradedFragments).toBeGreaterThan(0);
+    expect(ch.activity!.report!.upgradedFragments).toBeGreaterThanOrEqual(report.upgradedFragments);
+    expect(ch.activity!.report!.kills.length).toBeGreaterThan(0);
+  });
+
+  it('area list never leaks unobserved monster data', async () => {
+    const p = await player('fog1');
+    const res = await p.get('/api/hunting/areas');
+    const body = res.body;
+    for (const secret of ['frenzyBoar', 'ruinKobold', 'nepenthes', 'forestWolf', 'heavyCleave', '"hp"', '"atk"']) {
+      expect(body).not.toContain(secret);
+    }
+    const areas = (res.json() as { areas: HuntingAreaView[] }).areas;
+    expect(areas.every((a) => a.knownMonsters.length === 0 && !a.visited)).toBe(true);
+    expect(areas.find((a) => a.id === 'f1-labyrinth-outskirts')?.risk).toBe('high');
+  });
+
+  it('requires acknowledging risk for dangerous areas and validates policies', async () => {
+    const p = await player('risk1');
+    expect((await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-labyrinth-outskirts', policy: SAFE })).statusCode).toBe(409);
+    expect((await p.post('/api/activity/start', {
+      type: 'hunting', areaId: 'f1-west-field', policy: { ...SAFE, retreatAt: 60, disengageAt: 30 },
+    })).statusCode).toBe(400);
+    expect((await p.post('/api/activity/start', { type: 'hunting', areaId: 'nowhere', policy: SAFE })).statusCode).toBe(404);
+  });
+
+  it('stores Sword Skill usage, low-HP override and per-technique weights', async () => {
+    const p = await player('skills1');
+    const bad = (policy: object) => p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy });
+    expect((await bad({ ...SAFE, swordSkills: 'always' })).statusCode).toBe(400);
+    expect((await bad({ ...SAFE, lowHpSwordSkills: 'maybe' })).statusCode).toBe(400);
+    expect((await bad({ ...SAFE, swordSkillWeights: { slant: 'lots' } })).statusCode).toBe(400);
+    const policy = { ...SAFE, swordSkills: 'opportunistic', lowHpSwordSkills: 'none', swordSkillWeights: { slant: 'often' } };
+    const d = (await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy })).json() as DashboardResponse;
+    expect(d.character!.huntingPolicy).toMatchObject(policy);
+    await p.post('/api/activity/stop');
+  });
+
+  it('changes the running hunt\'s doctrine from now on, after settling elapsed time', async () => {
+    const p = await player('retune1');
+    expect((await p.post('/api/hunting/policy', { policy: SAFE })).json().error).toBe('not_hunting');
+    await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE });
+    await seedHunt(p);
+    advance(0.5);
+    const next = { ...SAFE, defenseStyle: 'guard', engage: 'weakOnly', rest: 'mid', swordSkills: 'aggressive' };
+    expect((await p.post('/api/hunting/policy', { policy: { ...next, retreatAt: 60, disengageAt: 30 } })).statusCode).toBe(400);
+    const d = (await p.post('/api/hunting/policy', { policy: next })).json() as DashboardResponse;
+    const a = d.character!.activity!;
+    expect(a.totals.bouts).toBe(2); // the first 30 seconds were settled under the old policy
+    expect(a.policy).toMatchObject(next);
+    expect(d.character!.huntingPolicy).toMatchObject(next);
+    expect(d.character!.recentEvents.some((e) => e.type === 'hunt_policy_changed')).toBe(true);
+  });
+
+  it('progresses while away, records knowledge, and stays in the field until recalled', async () => {
+    const p = await player('hunt1');
+    const start = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE });
+    expect(start.statusCode).toBe(200);
+    expect((await p.post('/api/shop/buy', { itemId: 'healingPotion', quantity: 1 })).statusCode).toBe(409); // not in town
+    // cannot teleport to another area or into training without walking back first
+    expect((await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-horunka-forest', policy: SAFE, acknowledgeRisk: true })).statusCode).toBe(409);
+    await seedHunt(p);
+    advance(1);
+    const d = await p.dash();
+    const a = d.character!.activity!;
+    expect(a.type).toBe('hunting');
+    expect(a.totals.bouts).toBe(4); // 15 s hunting bouts
+    expect(a.report!.kills.reduce((s, k) => s + k.count, 0)).toBeGreaterThan(0);
+    expect(a.report!.kills[0]!.nameKo).toBeTruthy();
+    expect(a.report!.predictedEvades).toBeGreaterThanOrEqual(0);
+    const { points, limits } = d.character!.practice;
+    expect(points.reaction).toBeGreaterThan(0);
+    expect(points.positioning).toBeUndefined();
+    expect(limits.proficiency).toBe(300);
+    expect(a.report!.practice.find((v) => v.key === 'reaction')!.gain).toBe(points.reaction);
+    expect((await p.dash()).character!.practice.points).toEqual(points);
+    const f = d.character!.familiarity;
+    expect(f.use.find((s) => s.id === 'oneHandedSword')!.seen).toBeGreaterThan(0);
+    expect(f.face.find((s) => s.id === 'fangs')!.seen).toBeGreaterThan(0);
+    expect(f.face.some((s) => s.id === 'axe')).toBe(false);
+    expect((await p.dash()).character!.familiarity).toEqual(f);
+    expect(d.character!.xp + d.character!.level).toBeGreaterThan(1);
+    expect(d.knowledge.fragments).toBeGreaterThanOrEqual(2);
+    const area = (await p.areas()).find((x) => x.id === 'f1-west-field')!;
+    expect(area.visited).toBe(true);
+    expect(area.knownMonsters.map((m) => m.id)).toContain('frenzyBoar');
+    // battle playback: recent bouts with server-resolved names only
+    const stage = a.stage!;
+    expect(stage.boutMs).toBe(15_000);
+    expect(stage.scene).toBe('meadow');
+    expect(stage.bouts.length).toBeGreaterThan(0);
+    const enc = stage.bouts.flatMap((b) => b.ev).find((e) => e.k === 'enc');
+    if (enc && enc.k === 'enc') expect(enc.name).toBe('프렌지 보어');
+    expect(JSON.stringify(stage)).not.toContain('frenzyBoar');
+    // per-attack results: basic attacks first, every count consistent
+    const atk = a.report!.attacks;
+    expect(atk[0]!.id).toBeNull();
+    expect(atk[0]!.nameKo).toBe('기본 공격');
+    for (const x of atk) expect(x.landed).toBeLessThanOrEqual(x.uses);
+    // affinity: only the attack types this character actually used appear in the encyclopedia, and an untried
+    // type never does (the slot list says nothing about the monster)
+    const kn = (await p.get('/api/knowledge')).json() as KnowledgeResponse;
+    const boar = kn.monsters.find((m) => m.id === 'frenzyBoar')!;
+    const aff = boar.slots.filter((x) => x.category === 'affinity');
+    expect(aff.map((x) => x.key)).toContain('affinity-slash');
+    expect(aff.some((x) => x.key === 'affinity-strike')).toBe(false);
+    // "효과적 / 잘 안 들어감" is shown only for a known strong or weak affinity; boars take cuts normally, so never here
+    expect(stage.bouts.flatMap((b) => b.ev).some((e) => e.k === 'hit' && e.aff !== undefined)).toBe(false);
+
+    // Recall walks back (still simulated) rather than teleporting.
+    const stop = (await p.post('/api/activity/stop')).json() as DashboardResponse;
+    expect(stop.character!.activity?.phase).toBe('returning');
+    await seedHunt(p, 2); // isolate a successful walk home from the ambush/death cases
+    advance(10);
+    const back = await p.dash();
+    expect(back.character!.activity).toBeNull();
+    expect(back.character!.hp).toBe(back.character!.maxHp);
+    expect(back.character!.familiarity.face.find((s) => s.id === 'fangs')!.seen)
+      .toBeGreaterThanOrEqual(f.face.find((s) => s.id === 'fangs')!.seen);
+    expect(back.character!.recentEvents.some((e) => e.type === 'hunt_withdrawn')).toBe(true);
+  });
+});
+
+describe('permanent death', () => {
+  it('kills the character permanently, keeps account knowledge, and summarizes what was lost', async () => {
+    const p = await player('doom1');
+    const start = await p.post('/api/activity/start', {
+      type: 'hunting', areaId: 'f1-labyrinth-outskirts', policy: RECKLESS, acknowledgeRisk: true,
+    });
+    expect(start.statusCode).toBe(200);
+    let d: DashboardResponse | null = null;
+    for (let i = 0; i < 40; i++) {
+      advance(60);
+      d = await p.dash();
+      if (!d.character) break;
+    }
+    expect(d!.character).toBeNull();
+    const death = d!.death!;
+    expect(death).not.toBeNull();
+    expect(death.cause.monsterName).toBeTruthy();
+    expect(death.lost.items.length).toBeGreaterThan(0);
+    expect(death.retained.fragments).toBeGreaterThan(0);
+    expect(death.finalLog.length).toBeGreaterThan(0);
+
+    const [dead] = await handle.db.select().from(characters).where(eq(characters.id, death.characterId));
+    expect(dead!.status).toBe('dead');
+    expect(dead!.hp).toBe(0);
+    expect(await handle.db.select().from(inventoryItems).where(eq(inventoryItems.characterId, death.characterId))).toHaveLength(0);
+    // the dead character can take no actions
+    expect((await p.post('/api/activity/stop')).statusCode).toBe(404);
+
+    // acknowledge → new character; knowledge carried over, inventory fresh
+    expect((await p.post('/api/death/acknowledge')).statusCode).toBe(200);
+    expect((await p.dash()).death).toBeNull();
+    expect((await p.create('doom2')).statusCode).toBe(201);
+    const fresh = await p.dash();
+    expect(fresh.character!.level).toBe(1);
+    const { use, face, pattern } = fresh.character!.familiarity;
+    expect([...use, ...face, ...pattern].every((s) => s.seen === 0 && s.rating === 1)).toBe(true);
+    expect(fresh.character!.skills.flatMap((s) => s.swordMastery).every((s) => s.uses === 0 && s.rating === 1)).toBe(true);
+    expect(face.some((s) => s.id === 'axe')).toBe(false);
+    expect(fresh.knowledge.fragments).toBe(death.retained.fragments);
+    const known = (await p.areas()).find((a) => a.id === 'f1-labyrinth-outskirts')!;
+    expect(known.visited).toBe(true);
+    expect(known.knownMonsters.length).toBeGreaterThan(0);
+  });
+});
+
+describe('party hunting (A30)', () => {
+  it('hired NPCs and party members hunting the same area fight alongside, with hate, Switch and shared kills', async () => {
+    const lead = await player('partyHunt1');
+    const mate = await player('partyHunt2');
+    const { attributes, hp, maxHp } = makeState();
+    for (const name of ['partyHunt1','partyHunt2']) {
+      await handle.db.update(characters).set({ attributes, hp, maxHp }).where(eq(characters.name, name));
+    }
+    expect((await lead.post('/api/party', { name: '사냥조', role: 'striker' })).statusCode).toBe(200);
+    expect((await lead.post('/api/party/hire', { npcId: 'npc-tank-1' })).statusCode).toBe(200);
+    const partyId = ((await lead.get('/api/party')).json() as { party: { id: string } }).party.id;
+    expect((await mate.post(`/api/party/${partyId}/join`, { role: 'support' })).statusCode).toBe(200);
+    // The mate hunts elsewhere: only the NPC joins the leader.
+    await mate.post('/api/activity/start', { type: 'hunting', areaId: 'f1-horunka-forest', policy: { ...SAFE, engage: 'scout', scoutFocus: 'area' } });
+    await mate.post('/api/activity/stop');
+    advance(3); // finish the walk home before starting the leader's expedition
+    await lead.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: { ...SAFE, chain: ['slant', 'basic'] } });
+    await seedHunt(lead);
+    let a = (await lead.dash()).character!.activity!;
+    expect(a.companions.map((c) => c.name)).toEqual(['바렌']);
+    // Now the mate hunts the same area too.
+    await mate.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE });
+    await seedHunt(lead);
+    advance(1);
+    a = (await lead.dash()).character!.activity!;
+    expect(a.companions.map((c) => c.kind).sort()).toEqual(['npc', 'player']);
+    const r = a.report!;
+    expect(r.allyShare).toBeGreaterThan(0);
+    expect(r.aimedAtMe).not.toBeNull();
+    expect(r.switches).toBeGreaterThan(0);
+    const ev = a.stage!.bouts.flatMap((b) => b.ev);
+    expect(ev.some((e) => e.k === 'ally')).toBe(true);
+    expect(ev.some((e) => e.k === 'hate')).toBe(true);
+    expect(ev.some((e) => e.k === 'wind')).toBe(true);
+    expect(a.stage!.bouts.some((b) => b.party?.length === 2)).toBe(true);
+    const group = (await lead.get('/api/party')).json().party;
+    const memberId = group.members.find((m: {isMe:boolean})=>m.isMe).id;
+    const url = '/api/party/members/'+memberId+'/stage';
+    const view = await mate.get(url);
+    expect(view.statusCode).toBe(200);
+    const shared = view.json() as import('@aincrad/shared').StageView;
+    expect(shared.bouts.map(b=>b.encounterId)).toEqual(a.stage!.bouts.map(b=>b.encounterId));
+    expect(shared.bouts.flatMap(b=>b.ev.map(e=>[e.k,e.t]))).toEqual(ev.map(e=>[e.k,e.t]));
+    expect(view.body).not.toMatch(/rngState|pc:|frenzyBoar/);
+    expect((await mate.get(url+'?after='+shared.cursor)).json().bouts).toEqual([]);
+    const stranger = await player('partyObserver');
+    expect((await stranger.get(url)).statusCode).toBe(404);
+    expect((await lead.dash()).character!.activity!.totals).toEqual(a.totals);
+    // Moves of sighted monsters (A29): only seen moves, precision by confidence.
+    const field = (await lead.areas()).find((x) => x.id === 'f1-west-field')!;
+    const boar = field.knownMonsters.find((m) => m.id === 'frenzyBoar')!;
+    const basic = boar.moves.find((m) => m.key === 'basic')!;
+    expect(basic.patternKo).toBe('찌르기');
+    for (const m of field.knownMonsters.flatMap((x) => x.moves)) {
+      if (m.state === 'observed') expect(m.windupMs).toBeNull();
+    }
+    // the charge cannot be broken; once tested enough the view says so, never "yes"
+    expect(boar.moves.find((m) => m.nameKo === '돌진')?.breakable ?? null).not.toBe('yes');
+    expect(boar.moves.length).toBe(1 + boar.abilities.length);
+    await lead.post('/api/activity/stop');
+    await mate.post('/api/activity/stop');
+  });
+
+  it('rejects a technique chain naming an unknown technique', async () => {
+    const p = await player('chainBad1');
+    const res = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: { ...SAFE, chain: ['slant', 'notASkill'] } });
+    expect(res.statusCode).toBe(400);
+  });
+});

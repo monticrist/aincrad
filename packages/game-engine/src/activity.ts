@@ -1,13 +1,17 @@
-import type { Attributes } from '@aincrad/shared';
-import { BALANCE, TRAINING_LOCATION_ID } from '@aincrad/game-data';
+import type { Attributes, WeaponType } from '@aincrad/shared';
+import { BALANCE, TRAINING_LOCATION_ID, getSkill, playerAttack } from '@aincrad/game-data';
+import { learnAttack, type AttackFamiliarity } from './familiarity.ts';
 import { Rng } from './rng.ts';
 import { applyXp } from './xp.ts';
-import { gainProficiency, nextSwordSkill, type RecentUse } from './proficiency.ts';
+import { gainProficiency, nextSwordSkill, unlockedSwordSkills, type RecentUse } from './proficiency.ts';
 
 export interface TrainingState {
   level: number;
   xp: number;
   attributes: Attributes;
+  familiarity: AttackFamiliarity;
+  opponentWeapon?: WeaponType;
+  swordSkillId?: string;
   skill: { id: string; proficiency: number; recent: RecentUse };
 }
 
@@ -18,6 +22,7 @@ export interface SwordSkillUnlock {
 }
 
 export interface TrainingResult {
+  familiarity: AttackFamiliarity;
   level: number;
   xp: number;
   xpGained: number;
@@ -31,7 +36,7 @@ export interface TrainingResult {
   xpCapped: boolean;
 }
 
-/** Skill Execution slightly improves how much a character learns from practice. */
+/** The legacy skillExecution attribute affects proficiency gain only. */
 export function trainingAptitude(attrs: Attributes): number {
   return 1 + (attrs.skillExecution - BALANCE.creation.baseAttribute) * 0.015;
 }
@@ -51,8 +56,23 @@ export function simulateTraining(state: TrainingState, bouts: number, rngState: 
   const unlocks: SwordSkillUnlock[] = [];
   const aptitude = trainingAptitude(state.attributes);
   const context = `training:${TRAINING_LOCATION_ID}`;
+  const weapon = getSkill(state.skill.id)?.weapon;
+  const swordSkillId = state.swordSkillId;
+  if (swordSkillId && !unlockedSwordSkills(state.skill.id, prof).some((ss) => ss.id === swordSkillId)) {
+    throw new RangeError('Unavailable Sword Skill');
+  }
+  const own = weapon && playerAttack(weapon, swordSkillId);
+  const incoming = state.opponentWeapon && playerAttack(state.opponentWeapon);
+  let familiarity = state.familiarity;
 
   for (let b = 0; b < bouts; b++) {
+    // Each bout contains one selected action and, in sparring, one response.
+    if (own) {
+      familiarity = learnAttack(familiarity, { side: 'use', attack: own, swordSkillId }, state.attributes.observation, 'training');
+      if (incoming) {
+        familiarity = learnAttack(familiarity, { side: 'face', attack: incoming }, state.attributes.observation, 'training');
+      }
+    }
     if (level < t.xpLevelCap) {
       const gained = Math.round(t.xpPerBout * (0.85 + rng.next() * 0.3));
       const r = applyXp(level, xp, gained);
@@ -76,7 +96,7 @@ export function simulateTraining(state: TrainingState, bouts: number, rngState: 
   }
 
   return {
-    level, xp, xpGained, levelsGained,
+    level, xp, xpGained, levelsGained, familiarity,
     proficiency: prof, proficiencyGained: prof - state.skill.proficiency,
     recent, unlocks, bouts, rngState: rng.state,
     xpCapped: level >= t.xpLevelCap,

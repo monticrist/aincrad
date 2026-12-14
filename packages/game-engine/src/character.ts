@@ -24,10 +24,10 @@ export function attributeTotal(a: Attributes): number {
   return ATTRIBUTE_KEYS.reduce((s, k) => s + a[k], 0);
 }
 
-/** Max HP: consumes level and endurance. */
-export function maxHpFor(level: number, attrs: Attributes): number {
-  const { base, perLevel, perEndurance } = BALANCE.hp;
-  return base + perLevel * (level - 1) + perEndurance * attrs.endurance;
+/** Only endurance grows the HP pool. */
+export function maxHpFor(_level: number, attrs: Attributes): number {
+  const { base, perEndurance } = BALANCE.hp;
+  return base + perEndurance * attrs.endurance;
 }
 
 export function skillSlotsFor(level: number): number {
@@ -39,10 +39,4 @@ export function skillSlotsFor(level: number): number {
 }
 
 /** Display band index 0..4 for an attribute value (UI only; engine uses raw values). */
-export function attributeBand(value: number): 0 | 1 | 2 | 3 | 4 {
-  if (value < 8) return 0;
-  if (value < 12) return 1;
-  if (value < 18) return 2;
-  if (value < 26) return 3;
-  return 4;
-}
+export { attributeBand } from './band.ts';

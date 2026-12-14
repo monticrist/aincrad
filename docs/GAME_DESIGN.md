@@ -57,15 +57,15 @@ a band (미숙 / 보통 / 숙련 / 정예 / 탁월) so players read them like Fo
 | | 패링 Parrying | `parrying` | Chance to deflect a melee attack with the weapon (timing based) |
 | | 방어 Guarding | `guarding` | Damage reduction while blocking (shield / weapon guard) |
 | | 회피 Evasion | `evasion` | Chance to fully avoid an attack when free to move |
-| | 소드 스킬 숙련 Skill Execution | `skillExecution` | Sword Skill startup speed, assist accuracy, post-motion delay reduction |
+| | 기술 습득력 Learning aptitude | `skillExecution` | Increases proficiency gain in training and hunting. The original save key preserves prior growth choices. |
 | | 연계 Combination | `combination` | Chaining attacks / Sword Skills, Switch follow-up damage |
 | Mental & cooperative | 판단 Judgment | `judgment` | Utility-AI decision quality: target choice, potion timing, retreat timing |
-| | 예측 Anticipation | `anticipation` | Reading *known* attack patterns (requires knowledge fragments) |
+| | 예측 Anticipation | `anticipation` | Amplifies evasion gained from familiar opposing weapons and attack patterns |
 | | 침착 Composure | `composure` | Performance under pressure (low HP, many enemies) |
 | | 협동 Cooperation | `cooperation` | Switch success, threat sharing, formation cohesion |
 | | 적응 Adaptability | `adaptability` | Speed of transition when tactics change mid-combat |
 | | 위치 선정 Positioning | `positioning` | Choosing safe/effective positions; avoiding area attacks |
-| Exploration | 관찰 Observation | `observation` | Chance to record monster knowledge fragments |
+| Exploration | 관찰 Observation | `observation` | Rate of learning from actions and chance to record monster knowledge fragments |
 | | 탐지 Detection | `detection` | Spotting traps, ambushes, hidden paths |
 | | 은신 Concealment | `concealment` | Avoiding unwanted aggro; retreat success |
 | | 공간 감각 Spatial Awareness | `spatialAwareness` | Recording map fragments, escape-route reliability |
@@ -87,15 +87,20 @@ engine (Milestone 4) consumes the rest. Documentation of each formula lives next
   different characters.
 - Options are generated from a server-held seed and stored in `level_up_choices`; refreshing or reconnecting never
   regenerates them.
-- Multiple levels gained offline produce multiple pending choices, resolved oldest first. Level and max HP rise
-  immediately; attributes only change when a package is chosen. Excess XP carries forward.
+- Multiple levels gained offline produce multiple pending choices, resolved oldest first. Excess XP carries forward.
+  Each new package grants two distinct +1s. Saved choices retain their original values.
+- Level unlocks choices and slots. Maximum HP is 200 + 6 × endurance. Basic attacks use the weapon, strength
+  and the equipped weapon skill. Combat rules 0.4 remove direct level bonuses from both sides of damage rolls.
+- [Field practice and first-floor measurements](FIELD_PRACTICE.md) describe growth from encounters and the
+  separate curves for experience, attribute gains, proficiency and personal combat ratings.
 - No automatic selection exists. (A future explicit "auto-pick policy" is allowed only if the player sets it.)
 
 ### 4.5 Skills and proficiency
 - Skills have proficiency 0–1000 (the 1000 cap follows the original novels' "complete" mastery; see CANON_REFERENCES).
 - Proficiency grows only through **use** in a matching context, with diminishing returns:
   `gain = base × challenge × (1 − p/1000)^k × repetition`, where `repetition` decays when the same context
-  (skill × target type × location) is repeated within a rolling window.
+  (skill × target type × location) is repeated within a rolling window. Field gains also scale with
+  `max(0, 1 − p / fieldLimit)`. A lower floor preserves higher proficiency earned elsewhere.
 - Skill **slots** limit how many skills can be equipped (and therefore grow). Slots unlock with level
   (thresholds configurable; canonical values unverified — see register).
 - Weapon skills unlock **Sword Skills** at proficiency thresholds (names canonical where documented,
@@ -106,13 +111,52 @@ engine (Milestone 4) consumes the rest. Documentation of each formula lives next
 One-Handed Sword, Rapier, Dagger, One-Handed Mace, Two-Handed Spear. Each starts its matching weapon skill at
 proficiency 0 in slot 1. Choice is cosmetic-free and build-relevant only.
 
+### 4.7 Personal combat ratings (A12)
+
+Every character starts at 1 with zero uses in each entry. The character sheet displays whole points up to 20.
+Fractional progress carries over between sessions. Repetition gives diminishing returns. Observation affects
+learning speed and encounter difficulty scales field gains. Training can reach 5 and never lowers a higher score.
+The counters continue to record uses at the cap. See `BALANCE.familiarity` for the tunable values.
+
+| Character sheet | Independent entry | Effect |
+|---|---|---|
+| 내 무기 | Each weapon type the character uses | Improves hit chance with that type |
+| 상대 무기 | Each opposing weapon type or monster body part encountered | Improves evasion against that type |
+| 공격 방식 | Each pattern used or witnessed, shared across weapons | Improves hit or evasion on matching actions |
+| 소드 스킬 숙련 | Each individual Sword Skill | Shortens that technique's startup and post-motion delay |
+
+Each executed action counts once, even on a miss, evade or multi-hit cast. Its roll and timing use the prior
+ratings. A non-attacking action grants no practice. An attack without a weapon teaches only its pattern.
+예측 회피 counts only successful evades where the same roll would have failed without prior experience.
+
+Weapon types determine the applicable slottable weapon skill. Each technique names its parent skill explicitly.
+For example, Small Sword and Iron Sword both use the 한손검 skill. Training either shares one 0–1000 proficiency
+record and the same unlocks. Slant is available at 0, Vertical at 40 and Horizontal at 80. Unlocking Vertical
+starts it at 1 point and zero uses even after intensive Slant practice. Individual techniques occupy no slots.
+
+| Equipment type | Weapon skill | First technique |
+|---|---|---|
+| 한손검 | 한손검 | 슬랜트 |
+| 레이피어 | 세검 | 리니어 |
+| 단검 | 단검 | 급소 찌르기 |
+| 한손 둔기 | 한손 둔기 | 내려치기 |
+| 양손 창 | 양손창 | 일직선 찌르기 |
+
+All combat ratings belong to the character and end at permanent death.
+Account knowledge keeps discovered facts and gives a new character no inherited ratings.
+
+Training defaults to basic attacks. Players can pick an unlocked technique and an optional sparring weapon.
+One bout practices the selected weapon skill and, when sparring, observes one basic response. Only the
+specifically chosen technique gains an individual use. Basic practice grants zero technique uses.
+Hunting uses the newest unlocked technique by default. Players may pin one available technique for the hunt.
+
 ## 5. Activities
 
 | Activity | Milestone | Risk | Notes |
 |---|---|---|---|
 | Idle / resting in town | M1 | None (safe zone) | Default |
 | **Training Ground** (Town of Beginnings) | M1 | None (safe zone) | Original adaptation. Very low XP, strong diminishing returns, XP stops at a configured level cap (default level 4). Exists so the idle pipeline (checkpoints, offline settlement, level-ups, proficiency) is real from day one. |
-| Hunting (floor field areas) | M2 | Real, simulated | HP thresholds: potion %, disengage %, retreat %, crystal use |
+| Hunting (floor field areas) | M2 | Real, simulated | HP thresholds: potion %, disengage %, retreat %, crystal use; see §5.1 |
 | Exploration | M3 | Real | Produces map fragments |
 | Raids | M4–5 | High | Hierarchical command only |
 
@@ -121,6 +165,120 @@ Activity rules:
 - Simulated server-side in discrete bouts from a persisted checkpoint; settled lazily on read and by a background
   worker; settlement holds a row lock so two settlements cannot run concurrently.
 - Stops immediately on death, withdrawal condition, resource exhaustion, unavailability, or starting another activity.
+
+### 5.1 Hunting simulation (Milestone 2)
+- Idle tempo: a hunting bout is **15 s** of real time (`BALANCE.hunting.boutSeconds`; training stays 60 s), so
+  fights come every few seconds, while growth is deliberately slow (`xpScale`, `lootScale`, `profScale`; training
+  `xpPerBout` 2). Lv1 in the beginner field: ~3 kills/min, ~210 XP and ~400 Col per hour.
+- Battle playback: the engine records a compact trace of the last bouts (`traceBouts`, observation only — never
+  consumes randomness). The server stores it with real timestamps and sends the last 4 bouts with names resolved;
+  abilities are named only once the account knows them. The client (`HuntingStage`) replays them as a 2D
+  side-scroller, one bout per bout of real time, slightly behind live state. It decides nothing.
+- Sword Skill doctrine (policy): usage `none | finisher | opportunistic | balanced | aggressive`. An *opening* is a
+  moment where the technique's startup + post-motion delay would end before the monster's next swing
+  (`openingMarginMs`); `opportunistic` uses only openings, `balanced` openings + every 4th attack, `aggressive`
+  openings + every 2nd attack, `finisher` only at ≤30% enemy HP. Being hit inside the delay is a counter-hit
+  (`counterHitMult`), and the delay also pushes back the next swing (`swordSkillRecovery`). `lowHpSwordSkills`
+  overrides the leaning under the disengage threshold. Per-technique weights (never/sometimes/often) expand into a
+  deterministic rotation, so choosing spends no randomness. Probe (Lv6 labyrinth outskirts): aggressive ≈ 20 s per
+  kill / 17% death, opportunistic ≈ 23 s / 8%, none ≈ 35 s / 13%.
+- Technique trade-offs (A28, also in party combat from rules `combat-0.2`): every Sword Skill has its own total
+  `power` (× one basic attack), attack pattern, hit count, startup and post-motion. Longer techniques are more
+  efficient per committed second (슬랜트 ≈ 1.8×/s … 호리즌탈 스퀘어 ≈ 2.0×/s, 보팔 스트라이크 ≈ 1.8×/s on one heavy
+  hit) but expose the user longer: a hit **during startup breaks the technique off** (no damage, short stagger
+  `cutStaggerMs`), a hit **during post-motion** is a counter-hit. Damage is split over the hits and each hit is
+  reduced by defence separately, so multi-hit techniques suit soft targets and one heavy hit suits armour.
+  `opportunistic` therefore only ever fires techniques short enough to fit a gap; slow ones need `balanced` or
+  `aggressive` and their risk. Probe (Lv8, 700 proficiency, kobolds, balanced): 슬랜트 cut ≈ 13 %, 보팔 스트라이크 ≈ 52 %.
+- Attack affinity (A27): monsters take ×0.6–1.4 damage by attack pattern (`MonsterDef.affinity`, server-only). Hitting
+  with a pattern records `monster:<id>:affinity:<pattern>` once per fight; inferred knowledge makes the character
+  prefer techniques the monster is weak to and skip ones it resists (party combat: the commanders' merged knowledge).
+  The playback flags "효과적 / 잘 안 들어감" only for an affinity the account already knows.
+- Evidence: each hunt reports per attack kind uses, connections, startup cuts, counter-hits, damage, damage per
+  committed second and damage taken while committed (`ActivityState.attackStats`, the "공격별 성과" table).
+- Behaviour choices (policy): `engage` all / avoidStrong (monster ≥ level+2) / weakOnly (monster > level) — avoided
+  monsters are slipped past with flee chance × `avoidFactor` (capped), failing starts a normal fight; `defenseStyle`
+  evade (more full evades, better at telegraphs) / balanced / guard (more guards, slower own swings, worse at
+  telegraphs); `rest` none / mid (rest below 60%) / full (below 90%) — resting bouts regenerate ×`rest.regenMult` with
+  fewer encounters. All of these can be changed mid-hunt (`POST /api/hunting/policy`): elapsed time is settled under
+  the old policy first, so a change never applies retroactively.
+- 정보수집 (`engage = scout`) increases map discovery across the field. For each scouted species, watching can
+  reveal attack type, timing and abilities. The character tries to pass unnoticed, then attempts escape on detection
+  and retries after damage or a short delay. Failed escapes allow weak basic attacks only. Leaving an encounter
+  gives no kill rewards and scouting continues unless a safety threshold requires returning. Affinities still
+  require actual hits and drops require a kill.
+- Each sighted species can inherit the default policy or override it across fields. An explicit combat style
+  accepts the encounter even under global scouting. A species set to scout gains the observation benefits without
+  changing map discovery. A pinned unlocked technique replaces the rotation for that species. Use frequency,
+  low-HP restrictions and emergency actions still apply.
+- Each bout may contain an encounter (area encounter chance; detection + Searching reduce ambush).
+- Fights are simulated in 250 ms ticks: attack intervals (weapon + agility), hit/evade/parry/guard rolls from attributes,
+  Sword Skills with post-motion stiffness during which the character cannot defend, monster abilities (telegraphed,
+  unblockable, pack calls).
+- The policy is executed with a judgment-based reaction delay. Potions heal over time and the character is exposed
+  while drinking. Retreat is a flee roll (agility, concealment, Hiding, monster pursuit) that can fail. Crystals have
+  a cast time and are refused in anti-crystal areas. Composure reduces the penalty of fighting at low HP.
+- Disengage → the character walks back to town for the area's return time; ambushes remain possible. A player recall
+  does the same; there is no instant teleport except a crystal.
+- Arrival in town restores HP. While in the field the character cannot shop, change equipment, or start another activity.
+- Observations become knowledge fragments: area visited, monster sighted, ability witnessed, drop seen.
+- Numbers live in `BALANCE.hunting`; data in `game-data/src/{monsters,items,floors}.ts`.
+
+#### 5.1.1 Move timing, parties, Switch and learning (A29–A31)
+- **Move timing (A29).** Every monster move (basic attack and each ability) has a wind-up and a recovery
+  (`MonsterDef.timing`, `MonsterAbility.timing`). The monster picks its move and target when the wind-up starts. A
+  wind-up of ≥ 0.7 s can be read: dodge chance rises with the extra time. A Sword Skill that lands inside a
+  *breakable* wind-up cancels the move (fact `break:<move>`); the character only aims for that once the break is
+  known (inferred+), except in the aggressive style. The monster tab lists each seen move: attack kind, wind-up and
+  recovery (band → about 0.1 s → exact), and whether it can be broken (yes once broken; no once verified).
+- **Aggressive style.** Faster, harder attacks and no defensive stance: shorter fights and more follow-up encounters
+  per bout (a 15 s bout can hold up to 3 fights), but more damage taken and fewer reads of telegraphed attacks.
+- **Hate (A30).** Each hunter in a fight has hate: damage dealt, +18 per connected Sword Skill, +12 for a break, +10
+  for a potion thrown; it decays 6 %/s; tanks ×1.6, supports ×0.8. The monster aims at the top hate.
+- **Switch.** When a Sword Skill connects, the caller's partner steps in during the post-motion: the swing already
+  winding up at the caller goes to the partner, the caller's hate halves and the monster's read resets. Modes: off /
+  receive only / mutual. Without a partner the Switch does nothing.
+- **Real-time cycles.** The monster attacks on its own cycle (wind-up → blow → recovery, ≈ its interval) and the
+  character on its own (swing interval, or a technique's startup + post-motion); neither waits for the other, so
+  actions overlap. The replay plays them at one uniform speed and shows a battle timeline (나 / 적 / 동료 lanes) so
+  the two rhythms are visible.
+- **Technique timeline (timetable).** Instead of frequency weights, a policy can lay out up to 6 steps — technique,
+  basic attack or **대기** (hold: 0.5 s, no attack, +8 % evasion) — on the player's own timeline, repeated in order. In
+  battle it runs as written, whatever the monster does (only the low-HP rule can turn a technique into a basic
+  attack), so lining it up against the enemy's cycle is the skill: a blow during a startup cuts the technique, during
+  post-motion it cannot be defended. The editor draws the enemy's measured rhythm (interval known at inferred+, basic
+  wind-up if known) on the same scale and marks read stages by the A31 rule.
+- **Learning (A31).** The same hunter repeating the same Sword Skill is read: −6 % hit chance per stage (max 3),
+  fading one stage per 4 s. Basic attacks in between do not reset it; a different technique or a Switch does.
+- **Companions.** Hired NPCs of the character's party always hunt along; party members who are hunting the same
+  area join as stand-ins (their real HP and fate are settled in their own hunt). Companions carry HP between fights,
+  are knocked down rather than killed, rejoin next fight at 30 %, and supports throw potions below 50 % HP. Kill
+  rewards are split: each gets (1 + 0.3 × (n − 1)) / n.
+- The replay shows companions, the wind-up bar and its target, Switch / read / break markers and hate bars.
+
+#### Styles, positions and technique effects (A32)
+- **One rule set.** Solo hunting is a party of one. Every hunter — the character, hired NPCs and party members joining
+  as stand-ins — runs its own timeline as a strict timetable from its position's first-move time (+ an NPC's own
+  delay). Ordinary party skirmishes were merged into hunting (the server answers `hunt_together`); floor bosses are
+  still fought as raids. NPC hire fees are paid when a raid launches.
+- **Weapon styles** (`game-data/styles.ts`, 3 per weapon, fit solo / team / both): base modifiers (damage, interval,
+  evade, guard, parry, hit, hate) plus concrete conditional edges — alone (no living ally: e.g. evade +8 %),
+  not targeted (damage +20 %), opener, switch-in (damage, startup cut, sure guard of the covered blow, crush),
+  switch-out (post-motion cut, enemy stagger, reduced counter damage), effect boosts, riposte after a parry, cover.
+  Defaults: solo → the solo style; tank → highest guard; support → lowest hate; striker → a team switch-in style.
+- **Positions (openings):** 선봉 (0 s, turn 1, first technique +30 %, starts with 20 hate), 교대 (0.6 s, turn 2,
+  switch-in damage +25 %, +0.4 s window), 측면 (1 s, turn 3, hit +6 % / damage +15 % while the monster targets someone
+  else), 후위 (1.5 s, turn 4, hate ×0.7, potion cooldown −40 %, steps in front of an ally under 35 % HP), 방벽 (0 s,
+  turn 5, guard +12 % while targeted, keeps half the hate on a Switch out). 선봉 and 방벽 also work solo.
+- **Switch rule:** when a technique lands, the next hunter in position order is checked; the Switch happens if it
+  is alive, set to 주고받기, free, and its next step is a technique due within 0.8 s (+ position window). It acts
+  0.2 s later and takes the blow aimed at the caller; the caller halves its hate and gets its style's switch-out
+  benefit. A technique's step is `max(interval, startup + post + interval × 0.5)` (`game-engine/timing.ts`).
+- **Sword Skill effects:** every technique has one (e.g. 슬랜트 stagger 0.25 s, 버티컬 quick Switch, 호리즌탈 taunt,
+  리니어 pierce 30 %, 쌍아 연격 bleed 40 % over 3 s, 파쇄 일격 crush, 지축 강타 stagger 0.8 s, 일직선 찌르기 guard stance).
+- **Party timeline:** the web runs the same planner (`planTimetable`) over each member's public timeline (no monster)
+  to show the opening, Switch connectors, exposed post-motion and all-locked time — on the hunting doctrine, the
+  party page and the hire list (with a pre-hire preview).
 
 ## 6. Permanent death
 Lost: level, attributes, proficiency, equipment, inventory, storage, Col, personal quests, reputation.

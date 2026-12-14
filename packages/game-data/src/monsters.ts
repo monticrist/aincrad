@@ -1,0 +1,167 @@
+import type { AttackPattern, AttackProfile } from './attacks.ts';
+
+export type MonsterAbilityKind = 'charge' | 'acidSpit' | 'packHowl' | 'arcCut' | 'heavyCleave' | 'lordSweep' | 'lordLeap';
+
+/**
+ * How a monster attack plays out in time (original, A29): it winds up, lands, then the monster recovers.
+ * A long wind-up can be read and dodged; a Sword Skill landing during a breakable wind-up cancels the attack.
+ */
+export interface MoveTiming {
+  /** wind-up before the attack lands (ms) */
+  windupMs: number;
+  /** recovery after it lands (ms): the monster's opening */
+  recoverMs: number;
+  /** a Sword Skill that lands during the wind-up breaks the attack off */
+  breakable: boolean;
+}
+
+export interface MonsterAbility {
+  id: string;
+  kind: MonsterAbilityKind;
+  /** Weapon technique: exposed during preparation and recovery, interrupts other techniques. */
+  swordSkill?: boolean;
+  /** A special replaces the entire basic attack. Non-attacking actions have no profile. */
+  attack: AttackProfile | null;
+  nameKo: string;
+  /** fact text revealed once observed (knowledge fragment) */
+  factKo: string;
+  /** chance this ability replaces a normal attack */
+  chance: number;
+  /** damage multiplier vs normal attack */
+  power: number;
+  /** ignores guard/parry (e.g. ranged acid) */
+  unblockable?: boolean;
+  /** telegraphed: reaction can avoid it */
+  telegraphed?: boolean;
+  timing: MoveTiming;
+}
+
+/** Silhouette family used by the battle playback. Generic on purpose: it reveals nothing beyond a sighting. */
+export type MonsterSprite = 'beast' | 'plant' | 'canine' | 'humanoid';
+
+/**
+ * A boss phase: when HP first falls to `atHp`, the monster changes behaviour (C05 weapon change) and/or calls
+ * reinforcements. Each phase is a knowledge fact (`monster:<id>:phase:<phase id>`).
+ */
+export interface BossPhaseDef {
+  id: string;
+  atHp: number;
+  nameKo: string;
+  factKo: string;
+  /** replaces the ability list */
+  abilities?: MonsterAbility[];
+  intervalMult?: number;
+  atkMult?: number;
+  summon?: { monsterId: string; count: number };
+}
+
+export interface MonsterDef {
+  /** Open-field baseline. Tactical encounter templates retain their own scaling. */
+  field?: { hp: number; atk: number };
+  id: string;
+  nameKo: string;
+  sprite: MonsterSprite;
+  level: number;
+  hp: number;
+  atk: number;
+  def: number;
+  intervalMs: number;
+  /** avoids character hits (subtracts from hit chance) */
+  evasion: number;
+  /** makes fleeing harder */
+  pursuit: number;
+  xp: number;
+  col: [number, number];
+  drops: { itemId: string; chance: number }[];
+  attack: AttackProfile;
+  /** timing of the basic attack */
+  timing: MoveTiming;
+  /**
+   * Damage taken from each attack pattern as a multiplier (missing = 1). Below 1 the monster is strong against the
+   * pattern, above 1 weak to it. Learned per pattern by hitting it (`monster:<id>:affinity:<pattern>`). Original (A27).
+   */
+  affinity?: Partial<Record<AttackPattern, number>>;
+  abilities: MonsterAbility[];
+  canon: boolean;
+  canonRef?: string[];
+  /** floor boss */
+  boss?: boolean;
+  phases?: BossPhaseDef[];
+}
+
+export const MONSTERS: Record<string, MonsterDef> = {
+  frenzyBoar: {
+    id: 'frenzyBoar', sprite: 'beast', nameKo: '프렌지 보어', level: 1, hp: 50, atk: 7, def: 1, intervalMs: 2200, evasion: 0.03, pursuit: 0.05,
+    field: { hp: 46, atk: 32 },
+    xp: 12, col: [4, 9],
+    drops: [{ itemId: 'boarMeat', chance: 0.4 }, { itemId: 'boarHide', chance: 0.25 }],
+    attack: { pattern: 'thrust', weapon: 'fangs' }, timing: { windupMs: 650, recoverMs: 550, breakable: true },
+    affinity: { strike: 0.85, slam: 0.85, thrust: 1.2, charge: 1.2 },
+    abilities: [{ id: 'charge', kind: 'charge', attack: { pattern: 'charge', weapon: 'fangs' }, nameKo: '돌진', factKo: '몸을 낮춘 뒤 돌진한다. 예비 동작을 보고 피할 수 있다.', chance: 0.2, power: 2.2, telegraphed: true, timing: { windupMs: 1000, recoverMs: 1300, breakable: false } }],
+    canon: true, canonRef: ['C06'],
+  },
+  littleNepenthes: {
+    field: { hp: 80, atk: 35 },
+    id: 'littleNepenthes', sprite: 'plant', nameKo: '리틀 네펜데스', level: 3, hp: 100, atk: 11, def: 2, intervalMs: 2600, evasion: 0.02, pursuit: 0.0,
+    xp: 26, col: [8, 16],
+    drops: [{ itemId: 'nepenthesSap', chance: 0.35 }, { itemId: 'nepenthesOvule', chance: 0.04 }],
+    attack: { pattern: 'sweep', weapon: 'vine' }, timing: { windupMs: 500, recoverMs: 650, breakable: true },
+    affinity: { thrust: 0.6, strike: 0.8, slash: 1.35, sweep: 1.4 },
+    abilities: [{ id: 'acidSpit', kind: 'acidSpit', attack: { pattern: 'spray', weapon: null }, nameKo: '산성액', factKo: '산성액을 뱉는다. 막거나 쳐낼 수 없다.', chance: 0.18, power: 1.5, unblockable: true, timing: { windupMs: 800, recoverMs: 900, breakable: true } }],
+    canon: true, canonRef: ['C04'],
+  },
+  forestWolf: {
+    field: { hp: 68, atk: 37 },
+    id: 'forestWolf', sprite: 'canine', nameKo: '숲 늑대', level: 4, hp: 90, atk: 12, def: 2, intervalMs: 1800, evasion: 0.08, pursuit: 0.2,
+    xp: 30, col: [6, 14],
+    drops: [{ itemId: 'wolfFang', chance: 0.3 }],
+    attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 250, recoverMs: 400, breakable: true },
+    affinity: { strike: 0.8, slam: 0.75, sweep: 1.3, charge: 1.2 },
+    abilities: [{ id: 'packHowl', kind: 'packHowl', attack: null, nameKo: '울부짖음', factKo: '울부짖어 무리를 부른다. 쓰러뜨리기 전에 다음 늑대가 합류할 수 있다.', chance: 0.06, power: 0, timing: { windupMs: 1200, recoverMs: 600, breakable: true } }],
+    canon: false,
+  },
+  ruinKoboldTrooper: {
+    field: { hp: 155, atk: 38 },
+    id: 'ruinKoboldTrooper', sprite: 'humanoid', nameKo: '루인 코볼트 트루퍼', level: 6, hp: 200, atk: 20, def: 5, intervalMs: 2400, evasion: 0.05, pursuit: 0.12,
+    xp: 70, col: [20, 40],
+    drops: [{ itemId: 'koboldScrap', chance: 0.35 }],
+    attack: { pattern: 'slash', weapon: 'axe' }, timing: { windupMs: 550, recoverMs: 700, breakable: true },
+    affinity: { slash: 0.7, sweep: 0.8, thrust: 1.1, strike: 1.35, slam: 1.35 },
+    abilities: [{ id: 'heavyCleave', kind: 'heavyCleave', attack: { pattern: 'slam', weapon: 'axe' }, nameKo: '내려찍기', factKo: '도끼를 높이 들었다가 내려찍는다. 직격하면 치명적이다.', chance: 0.18, power: 2.6, telegraphed: true, timing: { windupMs: 1100, recoverMs: 1500, breakable: false } },
+      { id: 'arcCut', kind: 'arcCut', swordSkill: true, attack: { pattern: 'slash', weapon: 'axe' }, nameKo: '호월 베기', factKo: '준비 중인 소드 스킬을 끊는다. 먼저 소드 스킬을 맞히면 준비를 취소시킬 수 있다.',
+        chance: 0.25, power: 1.7, telegraphed: true, timing: { windupMs: 1250, recoverMs: 1000, breakable: true } }],
+    canon: true, canonRef: ['C05'],
+  },
+  /* ---- floor-1 boss room (C05). Names per C05 (status R); all numbers and move details are original (A23). */
+  ruinKoboldSentinel: {
+    id: 'ruinKoboldSentinel', sprite: 'humanoid', nameKo: '루인 코볼트 센티넬', level: 6, hp: 170, atk: 18, def: 6, intervalMs: 2200, evasion: 0.04, pursuit: 0.1,
+    xp: 60, col: [15, 30],
+    drops: [{ itemId: 'koboldScrap', chance: 0.4 }],
+    attack: { pattern: 'thrust', weapon: 'axe' }, timing: { windupMs: 450, recoverMs: 600, breakable: true },
+    affinity: { slash: 0.65, sweep: 0.75, thrust: 0.85, strike: 1.4, slam: 1.4 },
+    abilities: [],
+    canon: true, canonRef: ['C05'],
+  },
+  koboldLord: {
+    id: 'koboldLord', sprite: 'humanoid', nameKo: '일루팡 더 코볼트 로드', level: 9, hp: 1900, atk: 25, def: 8, intervalMs: 2600, evasion: 0.02, pursuit: 0.3,
+    xp: 900, col: [400, 600],
+    drops: [{ itemId: 'koboldScrap', chance: 1 }],
+    attack: { pattern: 'slash', weapon: 'axe' }, timing: { windupMs: 600, recoverMs: 700, breakable: true },
+    affinity: { slash: 0.85, sweep: 0.85, strike: 1.15, slam: 1.15 },
+    abilities: [{ id: 'lordSweep', kind: 'lordSweep', swordSkill: true, attack: { pattern: 'sweep', weapon: 'axe' }, nameKo: '회전 베기', factKo: '도끼를 크게 돌려 주변을 한꺼번에 벤다. 예비 동작이 길다.', chance: 0.22, power: 2.2, telegraphed: true, timing: { windupMs: 1300, recoverMs: 1200, breakable: true } }],
+    boss: true,
+    phases: [
+      { id: 'guards', atHp: 0.5, nameKo: '근위병 호출', factKo: '체력이 절반 아래로 떨어지면 근위병을 부른다.', summon: { monsterId: 'ruinKoboldSentinel', count: 2 } },
+      {
+        id: 'weapon', atHp: 0.25, nameKo: '무기 교체', factKo: '체력이 얼마 남지 않으면 도끼와 방패를 버리고 긴 칼로 바꿔 든다. 공격이 빨라지고 뛰어올라 내려찍는다.',
+        intervalMult: 0.75, atkMult: 1.15,
+        abilities: [{ id: 'lordLeap', kind: 'lordLeap', swordSkill: true, attack: { pattern: 'slam', weapon: 'blade' }, nameKo: '도약 베기', factKo: '뛰어올라 목표 지점을 내려벤다. 착지 지점에 예고가 보인다.', chance: 0.3, power: 2.6, telegraphed: true, timing: { windupMs: 1000, recoverMs: 1000, breakable: true } }],
+      },
+    ],
+    canon: true, canonRef: ['C05'],
+  },
+};
+
+export function getMonster(id: string): MonsterDef | undefined {
+  return Object.prototype.hasOwnProperty.call(MONSTERS, id) ? MONSTERS[id] : undefined;
+}

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { LogIn } from 'lucide-react';
 import { ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
-import { api } from '../api/client.ts';
+import { api, ApiFailure } from '../api/client.ts';
 import { Button } from '../components/ui/Button.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { CastleTiers } from '../components/CastleTiers.tsx';
@@ -10,6 +10,7 @@ import { CastleTiers } from '../components/CastleTiers.tsx';
 export function LoginPage() {
   const { me, refreshMe } = useGame();
   const [name, setName] = useState('');
+  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(new URLSearchParams(location.search).get('error') ? 'Google 로그인에 실패했습니다. 다시 시도하세요.' : null);
 
@@ -18,10 +19,11 @@ export function LoginPage() {
     if (!name.trim()) return;
     setBusy(true);
     try {
-      await api.devLogin(name.trim());
+      await api.devLogin(name.trim(), me?.devAccessCodeRequired ? code.trim() : undefined);
       await refreshMe();
-    } catch {
-      setError(ko.errors.generic);
+    } catch (err) {
+      const key = err instanceof ApiFailure ? err.code : 'generic';
+      setError((ko.errors as Record<string, string>)[key] ?? ko.errors.generic);
     } finally {
       setBusy(false);
     }
@@ -29,8 +31,8 @@ export function LoginPage() {
 
   return (
     <div className="login">
-      <CastleTiers />
       <div className="login-panel">
+        <CastleTiers />
         <h1 className="login-title title-face">AINCRAD</h1>
         <p className="login-sub">{ko.app.tagline}</p>
         <p className="muted login-lead">{ko.login.lead}</p>
@@ -50,7 +52,17 @@ export function LoginPage() {
                 <input id="dev-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={32} autoComplete="off" />
                 <span className="field-hint">{ko.login.devNote}</span>
               </div>
-              <Button type="submit" busy={busy} disabled={!name.trim()}>{ko.login.dev}</Button>
+              {me.devAccessCodeRequired && (
+                <div className="field">
+                  <label htmlFor="dev-code">{ko.login.accessCode}</label>
+                  <input
+                    id="dev-code" className="input num" value={code} onChange={(e) => setCode(e.target.value)} maxLength={64}
+                    autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-describedby="dev-code-hint"
+                  />
+                  <span id="dev-code-hint" className="field-hint">{ko.login.accessCodeHint}</span>
+                </div>
+              )}
+              <Button type="submit" kind={me.googleLoginAvailable ? 'secondary' : 'primary'} icon={<LogIn aria-hidden="true" />} busy={busy} disabled={!name.trim() || (me.devAccessCodeRequired && !code.trim())}>{ko.login.dev}</Button>
             </form>
           )}
         </div>

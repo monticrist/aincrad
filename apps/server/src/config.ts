@@ -12,8 +12,16 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
   GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
   DEV_LOGIN: z.string().optional().transform((v) => v === 'true'),
+  /** login attempts per IP per minute (raised only for the isolated E2E server) */
+  AUTH_RATE_MAX: z.coerce.number().int().min(1).max(10000).default(20),
+  /** requests per client per minute (a client = a signed-in session, else an IP; several QA testers may share one IP) */
+  RATE_MAX: z.coerce.number().int().min(10).max(100000).default(600),
   WORKER_INTERVAL_MS: z.coerce.number().int().min(1000).default(15000),
   WEB_DIST: z.string().optional(),
+  /** QA on the local network: accept requests whose Origin matches the Host they were sent to (e.g. http://192.168.0.10:5180). */
+  ALLOW_LAN: z.string().optional().transform((v) => v === 'true'),
+  /** When set, dev login requires this code (keeps strangers on the same network out during QA). */
+  DEV_ACCESS_CODE: z.string().optional().default(''),
 });
 
 export type Config = z.infer<typeof envSchema> & { devLoginEnabled: boolean; googleEnabled: boolean; secureCookies: boolean };

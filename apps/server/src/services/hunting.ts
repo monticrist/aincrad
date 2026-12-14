@@ -1,0 +1,82 @@
+import { ko, type HuntingAreaView, type MonsterMoveView, type RiskLevel } from '@aincrad/shared';
+import { BALANCE, HUNTING_AREAS, PATTERN_NAMES, getMonster, type HuntingAreaDef, type MonsterDef, type MoveTiming } from '@aincrad/game-data';
+import { fieldGrowthScale } from '@aincrad/game-engine';
+import type { KnownFact } from './knowledge.ts';
+import { monsterView } from './knowledgeViews.ts';
+
+/**
+ * Risk shown to the player. Uses only (a) the area's public reputation and (b) what this account has actually
+ * observed. Hidden monster data never influences it, so the badge cannot leak undiscovered information.
+ */
+export function estimateAreaRisk(area: HuntingAreaDef, known: Set<string>, level: number): RiskLevel {
+  if (area.safeZone) return 'safeZone';
+  if (!known.has(`map:${area.id}:visited`)) return area.risk === 'low' ? 'low' : area.risk === 'high' ? 'high' : 'uncertain';
+  const seen = area.spawns.map((s) => getMonster(s.monsterId)!).filter((m) => known.has(`monster:${m.id}:sighted`));
+  if (seen.length === 0) return area.risk === 'low' ? 'low' : 'uncertain';
+  const maxSeen = area.floor * (1 + BALANCE.hunting.field.levelSpread);
+  if (maxSeen >= level + 3) return 'high';
+  if (area.risk === 'high') return maxSeen <= level - 3 ? 'uncertain' : 'high';
+  if (maxSeen <= level - 1) return 'low';
+  return 'uncertain';
+}
+
+/** Rounds to the nearest 100 ms ("about 1.0 s"). */
+const about = (ms: number) => Math.round(ms / 100) * 100;
+
+/**
+ * The moves this account has seen a monster use (basic attack once its attack fact is known, abilities once their
+ * fact is). Precision follows the fact's confidence; nothing is sent for a move not yet seen.
+ */
+export function monsterMoves(m: MonsterDef, facts: Map<string, KnownFact>): MonsterMoveView[] {
+  const out: MonsterMoveView[] = [];
+  const add = (key: string, fact: string, breakKey: string, nameKo: string, pattern: string | null, timing: MoveTiming, unblockable: boolean) => {
+    const f = facts.get(`monster:${m.id}:${fact}`);
+    if (!f) return;
+    const w = timing.windupMs;
+    const band = w >= BALANCE.hunting.readMinMs ? 'long' : w >= 400 ? 'mid' : 'short';
+    const precise = (ms: number) => (f.confidence === 'verified' ? ms : f.confidence === 'inferred' ? about(ms) : null);
+    // The break fact records attempts (a Sword Skill landing inside this wind-up). Its result is known from inferred
+    // on, exactly as the character itself uses it (engine `expectsBreak`).
+    const tried = facts.get(`monster:${m.id}:break:${breakKey}`);
+    const sure = tried && tried.confidence !== 'observed';
+    out.push({
+      key, nameKo, patternKo: pattern, state: f.confidence, band, windupMs: precise(w), recoverMs: precise(timing.recoverMs),
+      breakable: sure ? (timing.breakable ? 'yes' : 'no') : tried ? 'testing' : null,
+      unblockable: f.confidence === 'verified' && unblockable,
+    });
+  };
+  add('basic', 'attack', 'basic', ko.hunting.moves.basic, PATTERN_NAMES[m.attack.pattern], m.timing, false);
+  m.abilities.forEach((ab, i) => add(`move-${i}`, `ability:${ab.id}`, ab.id, ab.nameKo, ab.attack ? PATTERN_NAMES[ab.attack.pattern] : null, ab.timing, Boolean(ab.unblockable)));
+  return out;
+}
+
+export function areaViews(facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null): HuntingAreaView[] {
+  const known = new Set(facts.keys());
+  return Object.values(HUNTING_AREAS).filter((a) => a.floor <= floor).map((a) => ({
+    id: a.id, floor: a.floor, growthRate: Math.round(fieldGrowthScale(a.floor, level) * 1000) / 10,
+    nameKo: a.nameKo,
+    publicNoteKo: a.publicNoteKo,
+    risk: estimateAreaRisk(a, known, level),
+    visited: known.has(`map:${a.id}:visited`),
+    // Only monsters, abilities and drops this account has observed are sent to the client.
+    knownMonsters: a.spawns
+      .map((s) => getMonster(s.monsterId)!)
+      .filter((m) => known.has(`monster:${m.id}:sighted`))
+      .map((m) => ({
+        id: m.id,
+        nameKo: m.nameKo,
+        moves: monsterMoves(m, facts),
+        intervalMs: (() => {
+          const f = facts.get(`monster:${m.id}:interval`);
+          return !f || f.confidence === 'observed' ? null : f.confidence === 'verified' ? m.intervalMs : about(m.intervalMs);
+        })(),
+        facts: monsterView(m, facts, seenAt).slots.filter((s) =>
+          s.state !== 'unknown' && ['interval', 'attack', 'affinity', 'pursuit', 'ability', 'defense'].includes(s.category)),
+        abilities: m.abilities.filter((ab) => known.has(`monster:${m.id}:ability:${ab.id}`))
+          .map((ab) => ({ id: ab.id, nameKo: ab.nameKo, factKo: ab.factKo })),
+        drops: m.drops.filter((d) => known.has(`monster:${m.id}:drop:${d.itemId}`)).map((d) => d.itemId),
+      })),
+    crystalAllowed: a.crystalAllowed,
+    returnBouts: a.returnBouts,
+  }));
+}

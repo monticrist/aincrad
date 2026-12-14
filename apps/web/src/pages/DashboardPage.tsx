@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MapPin } from 'lucide-react';
 import { Link } from 'react-router';
 import { ko, type CharacterView } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
@@ -48,8 +49,14 @@ export function DashboardPage() {
   const c = data?.character;
   if (!c || !data) return null;
   const frontierFloor = data.world.floors.find((f) => f.floor === data.world.frontier);
+  const location = c.activity?.locationNameKo ?? (c.activity?.type === 'training' ? ko.activity.trainingAt : ko.dashboard.town);
   return (
     <div className="dash">
+      <div className="dash-location">
+        <MapPin aria-hidden="true" />
+        <span className="num">{ko.character.floorN(c.floor)}</span>
+        <h1 className="title-face">{location}</h1>
+      </div>
       <div className="dash-main">
         <GrowthPanel c={c} />
         <Plate title={ko.dashboard.currentActivity}>
@@ -62,13 +69,12 @@ export function DashboardPage() {
       <aside className="dash-side" aria-label="캐릭터와 세계">
         <Plate title={ko.nav.character} meta={<Link to="/character">자세히</Link>}>
           <CharacterSummary c={c} />
-          <AttributeTable attributes={c.attributes} groups={['physical', 'technical']} />
         </Plate>
         <Plate title={ko.dashboard.world}>
           <dl className="facts">
             <div><dt>{ko.dashboard.frontier}</dt><dd className="title-face">{ko.character.floorN(data.world.frontier)}</dd></div>
             <div><dt>상태</dt><dd>{frontierFloor ? ko.floorState[frontierFloor.state] : '-'}</dd></div>
-            <div><dt>현재 위치</dt><dd>{ko.character.floorN(c.floor)} · 시작의 도시</dd></div>
+            <div><dt>현재 위치</dt><dd>{ko.character.floorN(c.floor)} · {location}</dd></div>
           </dl>
         </Plate>
         <Plate title={ko.dashboard.knowledge}>

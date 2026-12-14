@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import { getMonster } from '@aincrad/game-data';
+import {
+  applyXp, xpForNext, fieldMonster, baseDamage, battlePractice, challengeFor, DEFAULT_POLICY, FieldPractice, fieldLimits, fieldXpScale, learnAttack,
+  runCombat, simulateHunting, type AttackFamiliarity, type DefenseStyle,
+} from '../src/index.ts';
+import { area, makeState } from './hunting-helpers.ts';
+import { party } from './combat.helpers.ts';
+
+const boar = getMonster('frenzyBoar')!;
+const west = area('f1-west-field');
+const hunt = (level: number, prof: number, style: DefenseStyle = 'balanced', floor = 1, seed = 1) =>
+  simulateHunting(makeState({ level, prof }), { ...west, floor, encounterChance: 1, surroundChance: 0 }, { ...DEFAULT_POLICY, defenseStyle: style, swordSkillId: 'slant' }, 1, seed);
+
+describe('mastery and encounter-specific practice', () => {
+  it('gradually slows field XP, with a higher threshold upstairs', () => {
+    expect(fieldXpScale(1, 1)).toBe(1);
+    expect(fieldXpScale(1, 6)).toBe(0.5);
+    expect(fieldXpScale(1, 11)).toBeCloseTo(0.1);
+    expect(fieldXpScale(2, 6)).toBeGreaterThan(0.5);
+    expect(fieldXpScale(1, 12)).toBeLessThan(0.1);
+    expect(fieldXpScale(100, 100)).toBe(0);
+    expect(applyXp(99, 0, 1e8)).toEqual({ level: 100, xp: 0, levelsGained: [100] });
+    expect(fieldMonster(west, boar, 0).level).toBeCloseTo(0.95);
+    expect(fieldMonster({ ...west, floor: 80 }, boar, 1).level).toBeCloseTo(84);
+  });
+
+  it('level alone does not change a hunt or provide a level-up heal', () => {
+    const a = simulateHunting({ ...makeState(), xp: xpForNext(1) - 1 }, { ...west, encounterChance: 1, surroundChance: 0 },
+      { ...DEFAULT_POLICY, defenseStyle: 'balanced', swordSkillId: 'slant' }, 1, 1);
+    const b = hunt(1, 0);
+    expect(a.levelsGained.length).toBeGreaterThan(0);
+    expect(a.state.hp).toBe(b.state.hp);
+    expect(a.state.maxHp).toBe(b.state.maxHp);
+    expect(a.damageTaken).toBe(b.damageTaken);
+    expect(a.kills).toEqual(b.kills);
+    const older = hunt(5, 0);
+    expect(older.state.maxHp).toBe(a.state.maxHp);
+    expect(older.damageTaken).toBe(a.damageTaken);
+    expect(a.state.weaponSkill!.proficiency).toBeGreaterThan(older.state.weaponSkill!.proficiency);
+    const s = makeState();
+    const attack = (p: number) => baseDamage(s.weapon, s.attributes, p);
+    expect(attack(100)).toBeGreaterThan(attack(0));
+    expect(attack(100) - attack(0)).toBeGreaterThan(attack(300) - attack(200));
+  });
+
+  it('learns only the patterns actually faced and the habits actually used', () => {
+    const result = (style: DefenseStyle) => {
+      const sum: Record<string, number> = {};
+      for (let seed = 1; seed <= 64; seed++) {
+        const stats = hunt(5, 0, style, 1, seed).state.familiarity.practice!;
+        for (const [key, value] of Object.entries(stats)) sum[key] = (sum[key] ?? 0) + value;
+      }
+      return sum;
+    };
+    const guard = result('guard');
+    const evade = result('evade');
+    const aggressive = result('aggressive');
+    expect(guard.guarding!).toBeGreaterThan(evade.guarding ?? 0);
+    expect(evade.evasion!).toBeGreaterThan(guard.evasion ?? 0);
+    expect(aggressive.strength!).toBeGreaterThan(guard.strength!);
+    expect(guard.reaction).toBeGreaterThan(0);
+    expect(guard.anticipation).toBeGreaterThan(0);
+    expect(guard.positioning).toBeUndefined();
+    const plant = { ...west, spawns: [{ monsterId: 'littleNepenthes', weight: 1 }] };
+    const r = simulateHunting(makeState({ armorDef: 4 }), plant, DEFAULT_POLICY, 60, 9);
+    expect(r.state.familiarity.practice!.positioning).toBeGreaterThan(0);
+    expect(r.state.familiarity.practice!.reaction).toBeUndefined();
+  });
+
+  it('a scouting order for this species teaches observation, with no free technique or party credit', () => {
+    const p = { ...DEFAULT_POLICY, monsterRules: [{ monsterId: boar.id, mode: 'scout' as const }] };
+    const player = makeState();
+    player.knowledge = { 'monster:frenzyBoar:sighted': 'observed' };
+    const state = simulateHunting(player, west, p, 50, 21).state;
+    const stats = state.familiarity.practice!;
+    expect(stats.observation).toBeGreaterThan(0);
+    expect(stats.concealment).toBeGreaterThan(0);
+    expect(stats.skillExecution).toBeUndefined();
+    expect(stats.cooperation).toBeUndefined();
+    expect(state.familiarity.swordSkills).toBeUndefined();
+  });
+
+  it('caps evidence per opponent and awards whole points exactly once on crossing', () => {
+    const s = makeState();
+    const old = s.attributes.accuracy;
+    const p = new FieldPractice(boar);
+    for (let i = 0; i < 1000; i++) p.hit();
+    s.familiarity.practice = { accuracy: 0.999 };
+    p.apply(s.attributes, s.familiarity, 1);
+    const points = s.familiarity.practice.accuracy!;
+    expect(points).toBeGreaterThan(1);
+    expect(points).toBeLessThan(1.01);
+    expect(s.attributes.accuracy).toBe(old + 1);
+    p.apply(s.attributes, s.familiarity, 1);
+    expect(s.attributes.accuracy).toBe(old + 1);
+    for (let i = 0; i < 20000; i++) p.apply(s.attributes, s.familiarity, 1);
+    const near = s.familiarity.practice.accuracy!;
+    expect(near).toBeCloseTo(fieldLimits(1).attributes * challengeFor(boar), 6);
+    expect(s.attributes.accuracy).toBe(old + Math.floor(near));
+    p.apply(s.attributes, s.familiarity, 2);
+    const higher = s.familiarity.practice.accuracy!;
+    expect(higher).toBeGreaterThan(near);
+    p.apply(s.attributes, s.familiarity, 1);
+    expect(s.familiarity.practice.accuracy).toBe(higher);
+  });
+
+  it('slows weapon and technique growth near the floor limit without erasing past mastery', () => {
+    const prof = (start: number, floor = 1) => hunt(5, start, 'balanced', floor).state.weaponSkill!.proficiency;
+    expect(prof(299)).toBeGreaterThan(299);
+    expect(prof(299)).toBeLessThan(300);
+    expect(prof(299) - 299).toBeLessThan(prof(0) / 10);
+    expect(prof(330)).toBe(330);
+    expect(prof(330, 2)).toBeGreaterThan(330);
+    const learned: AttackFamiliarity = { patterns: {}, weapons: {}, swordSkills: { slant: { value: 11, seen: 5 } } };
+    const train = (floor: number) => learnAttack(learned, { side: 'use', attack: { weapon: 'oneHandedSword', pattern: 'slash' },
+      swordSkillId: 'slant' }, 8, 1, fieldLimits(floor).familiarity);
+    expect(train(1).swordSkills!.slant).toEqual({ value: 11, seen: 6 });
+    expect(train(2).swordSkills!.slant!.value).toBeGreaterThan(11);
+  });
+
+  it('credits tactical events to the actor once, independently of replay', () => {
+    const r = runCombat(party('f1-e1'), []);
+    const s = makeState();
+    const settle = () => battlePractice(r.state, r.events, 'p1', 1, s.attributes, s.familiarity, s.weaponSkill!);
+    const x = settle();
+    expect(x).toEqual(settle());
+    expect(s.familiarity.practice).toBeUndefined();
+    expect(x.familiarity.practice!.accuracy).toBeGreaterThan(0);
+    expect(x.skill?.proficiency).toBeGreaterThan(0);
+    expect(s.weaponSkill?.proficiency).toBe(0);
+    const uses = r.events.filter((e) => e.k === 'prep' && e.u === 'p1' && (e.act === 'skill' || e.act === 'attack'));
+    expect(x.familiarity.weapons.oneHandedSword?.use?.seen).toBe(uses.length);
+  });
+
+  it('uses level differences only when replaying a pre-0.4 combat snapshot', () => {
+    const init = party('f1-e1', { seed: 18 });
+    const changed = structuredClone(init);
+    for (const u of changed.combatants) if (u.side === 'ally') u.level += 10;
+    expect(runCombat(changed, []).events).toEqual(runCombat(init, []).events);
+    const rulesVersion = 'combat-0.3';
+    expect(runCombat({ ...changed, rulesVersion }, []).events)
+      .not.toEqual(runCombat({ ...init, rulesVersion }, []).events);
+  });
+});

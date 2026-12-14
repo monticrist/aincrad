@@ -1,10 +1,12 @@
 # AINCRAD — Technical Architecture
 
+See [Combat phase 01](COMBAT_PHASE_01.md) for the current protocol, settlement guarantees and measurements.
+
 ## 1. Shape: modular monolith
 
 ```
 apps/web              React 19 + Vite. Presentation only. Never authoritative.
-apps/server           Fastify 5 (REST; WebSocket from M4). Auth, persistence, activity worker.
+apps/server           Fastify 5 (REST with interest and replay cursors). Auth, persistence, activity worker.
 packages/game-engine  Pure TypeScript simulation: RNG, XP, growth packages, proficiency, activities, (M4) combat.
 packages/game-data    Static content + balance config (floors, weapons, skills, archetypes). Versioned.
 packages/shared       API contracts (zod), i18n strings (ko), shared enums.
@@ -62,12 +64,37 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | `level_up_choices` | `id`, `character_id`, `level`, `options jsonb`, `status pending/resolved`, `chosen_index`, `resolved_at` | unique `(character_id, level)` |
 | `activities` | `character_id pk`, `type`, `params jsonb`, `started_at`, `checkpoint_at`, `rng_state`, `bouts_done` | PK ⇒ one activity per character |
 | `character_events` | `id bigserial`, `character_id`, `type`, `payload jsonb`, `created_at` | Progress feed / audit trail |
-| `account_knowledge` | `(account_id, fragment_id) pk`, `confidence`, `source`, `acquired_at` | Set semantics by PK (M3) |
+| `account_knowledge` | `(account_id, fragment_id) pk`, `observations int >0`, `confidence`, `source`, `acquired_at`, `changed_at` | Set by PK; counts raise confidence (M3). `accounts.knowledge_seen_at` marks 새로 발견 |
+| `auctions` | `id`, `seller_character_id`, `item_id`, `quantity`, `start_price`, `buyout_price`, `current_bid`, `bidder_character_id`, `bids`, `status open/sold/expired/cancelled`, `ends_at`, `settled_at` | Item and bid Col held in escrow on the row (M3) |
+| `info_listings` | `id`, `seller_account_id`, `subject_kind monster/area`, `subject_id`, `fragments jsonb [{id, observations}]`, `price`, `sales`, `status` | Snapshot at listing time; sold as copies (M3) |
+| `info_purchases` | `(listing_id, buyer_account_id) pk`, `price`, `new_fragments` | One purchase per account (M3) |
+| `parties` | `id`, `leader_character_id`, `name`, `floor`, `status forming/in_battle/disbanded`, `tactics jsonb` | One directive per category (M4) |
+| `party_members` | `id`, `party_id`, `character_id` (unique) xor `npc_id`, `role`, optional `npc_plan` | One party per character. The party leader sets each hired NPC's opening delay and cycle with `POST /api/party/npc-plan` while forming. Combat stores a snapshot of this plan. |
+| `battles` | `id`, `party_id`, `encounter_id`, `rules_version`, `init jsonb`, `commands jsonb`, `status`, `started_at`, `ended_at`, `result jsonb` | State is recomputed from init + commands; the clock is `started_at` (M4) |
+| `raids` | `id`, `leader_character_id`, `name`, `floor`, `encounter_id`, `status forming/in_battle/disbanded` | Parties join via `parties.raid_id`; `battles.raid_id` links a raid battle (M5) |
+| `character_quests` | `(character_id, quest_id) pk`, `step`, `branch`, `status active/done`, `started_at`, `updated_at` | Personal; lost with the character (M5) |
+| `tactic_presets` | `id`, `account_id`, `name` (unique per account), `tactics jsonb` | Account-level (M5) |
+| `battle_participants` | `id`, `battle_id`, `character_id`, `account_id`, `unit_id` | Who may watch; whose results apply (M4) |
 | `world_floors` | `floor pk`, `state`, `opened_at`, `boss_defeated_at` | |
 | `audit_log` | `id`, `account_id`, `action`, `detail jsonb`, `ip`, `created_at` | Security-relevant actions |
 
 Migrations: `drizzle-kit generate` → SQL files in `apps/server/drizzle/`, applied at boot by `drizzle-orm` migrator
 (both drivers) and by `npm run db:migrate`.
+
+### Personal combat ratings
+
+Migration `0002_attack_familiarity` adds `characters.attack_familiarity` as JSONB. Sparse records hold
+`{ value, seen }` by weapon type and side (`use` or `face`), pattern and unique Sword Skill ID.
+The technique map is optional so saves made before individual tracking load with zero uses. The old
+`attributes.skillExecution` key retains its value as learning aptitude. Historical casts cannot be inferred.
+
+Equipment types map to `WEAPON_SKILLS`. Each entry in `SWORD_SKILLS` points to its parent by `weaponSkillId`.
+The existing `character_skills` row stores shared 0–1000 proficiency across items of a type. The server
+validates requested techniques against the slotted weapon skill and current unlocks. Practice is settled
+with the activity checkpoint under the character lock. The pure engine
+uses the previous rating for the current action, then persists the updated counts. Public views expose rounded
+effects and relevant categories only. Monster-specific categories appear after observation. Account knowledge
+and dead characters' records never seed a new character's practice.
 
 ## 5. Activity simulation (idle pipeline)
 
@@ -88,16 +115,24 @@ start activity ─► activities row {checkpoint_at = now, rng_state = seed}
 
 Properties
 - **No double rewards:** checkpoint and rewards move in the same transaction.
-- **Restart-safe:** state is in the DB; after a restart the worker settles everything overdue.
+- **Restart-safe:** state is in the DB; after a restart the worker settles externally visible activities. Private field hunts catch up on demand.
 - **Deterministic:** RNG state is persisted; same checkpoint + same bouts ⇒ same results.
 - **Cheap:** inactive characters cost nothing until read or until the worker's batched pass.
+- **Party hunting (A30):** at settlement `huntPartyFor` adds the party's hired NPCs and members who are alive, hunting
+  the same area and not returning, built from *their* stored policy/state as stand-ins (read-only; their own row is
+  settled by their own pass). Companion HP is carried in `activities.state.allyHp`. Each character's fate is
+  decided only in its own simulation.
 - **Stops** on death / withdrawal / exhaustion / unavailability (engine returns `stopReason`, row deleted).
+- **One rule set (A32):** `POST /api/party/battle` no longer starts skirmishes (`hunt_together`; bosses →
+  `raid_required`); raids still run `launch()` in `battle.ts`. `game-engine/timing.ts` (`swingMs`, `stepMs`,
+  `planTimetable`) is shared by the engine, the server (`services/timeline.ts` → `MemberTimelineView` on party
+  members and companions) and the web party timeline.
 
 ## 6. Combat engine interfaces (defined now, implemented M4)
 
 ```ts
 interface CombatInit {
-  rulesVersion: string;           // e.g. "combat-0.1"
+  rulesVersion: string;           // combat-0.7. Earlier snapshots retain their original rules.
   seed: number;
   map: BattlefieldMap;            // grid/continuous 2D, obstacles, zones
   combatants: CombatantInit[];    // players, NPC adventurers, monsters — same model

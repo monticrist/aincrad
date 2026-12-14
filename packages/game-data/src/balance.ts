@@ -3,19 +3,20 @@
  * Keep tunables here instead of scattering literals through the engine.
  */
 export const BALANCE = {
-  version: 'balance-0.1',
+  version: 'balance-0.3',
+
+  weapon: { maxDurability: 100, clashWear: 1, clashDamage: 0.65, wornDamage: 0.75 },
 
   xp: {
     /** XP needed to go from level L to L+1 = round(base * L^exponent) */
     base: 100,
     exponent: 1.9,
-    maxLevel: 250,
+    maxLevel: 100,
   },
 
   hp: {
-    base: 100,
-    perLevel: 20,
-    perEndurance: 4,
+    base: 200,
+    perEndurance: 6,
   },
 
   creation: {
@@ -26,10 +27,10 @@ export const BALANCE = {
   },
 
   growth: {
-    /** each package distributes this many raw points: primary +2, two secondaries +1 */
-    primaryPoints: 2,
+    /** Two chosen points complement the larger pool earned by actual practice. */
+    primaryPoints: 1,
     secondaryPoints: 1,
-    secondaryCount: 2,
+    secondaryCount: 1,
     /** relative value of one point per attribute (all equal for now) */
     attributeWeight: 1,
   },
@@ -39,6 +40,14 @@ export const BALANCE = {
     thresholds: [
       [1, 2], [6, 3], [12, 4], [20, 5], [30, 6], [40, 7], [50, 8], [60, 9], [70, 10], [80, 11], [90, 12],
     ] as ReadonlyArray<readonly [number, number]>,
+  },
+
+  practice: {
+    halfGap: 5, tenthGap: 10,
+    attributeLimit: 4.5, attributePerFloor: 1.5, pointsPerEncounter: 0.005,
+    proficiencyLimit: 300, proficiencyPerFloor: 100,
+    familiarityLimit: 10, familiarityPerFloor: 2,
+    masteryDamage: 0.28, masteryScale: 140,
   },
 
   proficiency: {
@@ -51,6 +60,28 @@ export const BALANCE = {
     repetitionWindow: 30,
   },
 
+  /** Personal combat understanding. Bonuses are additive chances at rating 20. */
+  familiarity: {
+    min: 1,
+    max: 20,
+    trainingCap: 5,
+    /** scaled for the 15 s hunting tempo (≈4× more attacks per hour) */
+    gainPerAttack: 0.01,
+    regenPerHit: 0.06,
+    maxRegenBonus: 0.5,
+    /** A full minute of dedicated practice per side, capped at the basics. */
+    gainPerTrainingBout: 0.07,
+    gainPerObservationPoint: 0.04,
+    maxLearningRate: 2,
+    diminishingReturns: 3,
+    maxHitBonus: { use: 0.07, face: 0, pattern: 0.04 },
+    maxEvadeBonus: { use: 0, face: 0.1, pattern: 0.08 },
+    bonusPerAnticipationPoint: 0.025,
+    maxAnticipationFactor: 1.2,
+    maxStartupReduction: 0.24,
+    maxRecoveryReduction: 0.3,
+  },
+
   activity: {
     boutSeconds: 60,
     /** max bouts processed in one settlement pass (remaining time is settled next pass) */
@@ -60,7 +91,8 @@ export const BALANCE = {
   },
 
   training: {
-    xpPerBout: 6,
+    /** kept below hunting XP per hour so the field stays the main source of growth */
+    xpPerBout: 2,
     /** training gives no XP once the character reaches this level (safe-zone exploit guard) */
     xpLevelCap: 4,
     proficiencyBase: 2.2,
@@ -68,6 +100,265 @@ export const BALANCE = {
     /** training dummies cannot teach beyond basic proficiency */
     proficiencyCap: 150,
   },
+
+  hunting: {
+    /**
+     * Idle tempo: one hunting bout is 15 s of real time (training stays at 60 s). Fights come often;
+     * growth per fight is scaled down below so overall progression stays slow.
+     */
+    boutSeconds: 15,
+    /** XP per kill = monster XP × this (stochastically rounded) */
+    xpScale: 0.1,
+    /** Col and drop chances per kill × this */
+    lootScale: 0.35,
+    /** proficiency gains in the field × this */
+    profScale: 0.35,
+    /** chance per returning bout of an ambush = area encounter chance × this */
+    returnAmbushFactor: 0.1,
+    /** how many recent bouts are kept for the visual playback */
+    traceBouts: 8,
+    /** a settlement covering at least this many bouts (5 min) writes a summary line to the progress feed */
+    feedSummaryBouts: 20,
+    /** simulation tick inside a fight */
+    tickMs: 250,
+    /** a single fight is abandoned (monster resets) after this long */
+    maxFightMs: 90_000,
+    /** out-of-combat natural HP regeneration per bout (fraction of max HP) */
+    regenPerBout: 0.06,
+    potion: { healFraction: 0.45, durationMs: 9000, drinkMs: 1500 },
+    crystal: { castMs: 1200 },
+    baseAtk: 1.2,
+    baseDef: 0.4,
+    hitBase: 0.78,
+    perPointAccuracy: 0.012,
+    evadeBase: 0.06,
+    perPointEvasion: 0.01,
+    parryBase: 0.04,
+    perPointParry: 0.01,
+    guardBase: 0.12,
+    perPointGuard: 0.012,
+    guardReduction: 0.55,
+    telegraphAvoidBase: 0.2,
+    perPointReaction: 0.025,
+    composurePenaltyMax: 0.15,
+    fleeBase: 0.5,
+    /** chance per tick to act on a crossed threshold, raised by judgment */
+    reactBase: 0.45,
+    perPointJudgment: 0.035,
+    /** Sword Skill usage: every Nth attack regardless of openings (0 = only on openings / finishers) */
+    swordSkillEvery: { none: 0, finisher: 0, opportunistic: 0, balanced: 4, aggressive: 2 },
+    /** finisher: enemy HP fraction at or below which a Sword Skill is used to close the fight */
+    finisherAt: 0.3,
+    /** technique pick weights for the deterministic rotation */
+    swordSkillWeight: { never: 0, sometimes: 1, often: 3 },
+    /**
+     * Defensive habit. Evading avoids a hit completely and reads telegraphed attacks better; guarding is steadier
+     * but only reduces damage, slows the character's own swings, and reacts worse to telegraphed attacks.
+     */
+    defenseStyle: {
+      evade: { evade: 0.08, parry: -0.02, guard: -0.1, telegraph: 0.12, interval: 1, damage: 1, marginMs: 0, taken: 1 },
+      balanced: { evade: 0, parry: 0, guard: 0, telegraph: 0, interval: 1, damage: 1, marginMs: 0, taken: 1 },
+      guard: { evade: -0.05, parry: 0.02, guard: 0.2, telegraph: -0.06, interval: 1.08, damage: 1, marginMs: 0, taken: 1 },
+      /**
+       * Pressing the attack: faster, harder swings and tighter Sword Skill windows, and it tries to break wind-ups it
+       * has not confirmed as breakable. It defends and reads attacks worse and takes hits squarely (`taken`):
+       * faster hunts, more damage taken.
+       */
+      aggressive: { evade: -0.04, parry: -0.03, guard: -0.12, telegraph: -0.08, interval: 0.82, damage: 1.12, marginMs: -150, taken: 1.2 },
+    },
+    /**
+     * Monster attack timing (A29). A wind-up at least `readMinMs` long can be read and dodged; every second beyond
+     * that adds `readPerSec` to the dodge chance. A Sword Skill must land `breakMarginMs` before the attack to break it.
+     */
+    readMinMs: 700,
+    /**
+     * A fight that ends early leaves time in the bout to find another monster (A30): another encounter roll at
+     * encounter chance × min(1, time left / (bout × followUpHalf)), while at least `followUpMinMs` remain, up to
+     * `followUpMax` more fights.
+     * Long fights are not charged against later bouts.
+     */
+    /** timeline hold step: how long, and the evasion bonus while holding (A30) */
+    wait: { ms: 500, evadeBonus: 0.08 },
+    followUpMinMs: 4000,
+    /** no follow-up fight below this HP fraction */
+    followUpMinHp: 0.7,
+    followUpMax: 2,
+    followUpHalf: 0.5,
+    readPerSec: 0.25,
+    breakMarginMs: 100,
+    /** hunting together (A30): monster attention by role, reward share bonus, support aid */
+    party: {
+      roleWeight: { tank: 3, striker: 1, support: 0.8 },
+      /** each kill's XP, Col and drop chance × (1 + bonus × (n − 1)) / n for n hunters */
+      bonusPerMember: 0.3,
+      /** a support companion throws a potion when the character falls below this HP fraction */
+      aidBelow: 0.5,
+      aidHeal: 0.25,
+      aidCooldownMs: 4000,
+      /** a companion knocked out of a fight rejoins the next one at this HP fraction */
+      reviveFraction: 0.3,
+      /** companions recover this fraction of max HP per bout */
+      regenPerBout: 0.06,
+      hitBase: 0.82,
+    },
+    /**
+     * Hate (A30): a monster aims each attack at the hunter it hates most when the wind-up begins. Damage builds hate;
+     * a connected Sword Skill builds a lot more. It fades over time, and a Switch drops the caller's share.
+     */
+    hate: {
+      perDamage: 1,
+      swordSkill: 18,
+      breakBonus: 12,
+      aid: 10,
+      decayPerSec: 0.06,
+      roleMult: { tank: 1.8, striker: 1, support: 0.8 },
+    },
+    /**
+     * Monster learning (A31): the same hunter repeating the same Sword Skill back to back is read: each repeat lowers
+     * that technique's hit chance by `perStack` (up to `maxStacks`). A different technique or a Switch resets it;
+     * the read fades by one stage per `fadeMs` without that technique.
+     */
+    learn: { perStack: 0.06, maxStacks: 3, fadeMs: 4000 },
+    /** Switch timing in ms. The overlap planner delays starts without resetting cooldowns. */
+    switch: { hateDrop: 0.5, staggerMs: 750, windowMs: 800, relayGapMs: 500 },
+    hitStaggerMs: 250,
+    startupHitMult: 1.5,
+    // Fractions of maximum HP per second. Natural regeneration stops under pressure.
+    regen: { free: 0.016, relieved: 0.055, reliefMs: 4000, focusMs: 2500, rotateBelow: 0.82, gap: 0.12 },
+    punish: { windup: 1.6, swordWindup: 2.4, accuracy: 0.2 },
+    /** a monster this many levels above the character counts as "strong" for the engage rule */
+    strongLevelGap: 2,
+    /** slipping past a monster before it engages is easier than fleeing mid-fight: flee chance × this, capped */
+    avoidFactor: 1.4,
+    avoidMax: 0.9,
+    scouting: {
+      surveyCellChance: 0.75, trackingBonus: 0.25, surveyEncounterFactor: 0.36,
+      cellChance: 0.3, observationBonus: 0.45, slipBonus: 0.14,
+      evadeBonus: 0.12, damageFactor: 0.65, retryMs: 2400,
+    },
+    field: {
+      levelSpread: 0.05,
+      // Minimum opponents at an ordinary contact, indexed by the number of present hunters.
+      // The maximum equals the party size. A rare ambush can raise small groups to three.
+      minPack: [0, 1, 1, 1, 2, 2, 3, 4],
+      // Additional enemies attack from the flanks until each becomes the main target.
+      flankPower: 1, flankInterval: 1, escapeFactor: 0.21,
+      // Resting spends time. Natural recovery remains available for the whole expedition.
+      effortPerHp: 0.002, forcedRest: 0.15,
+    },
+    /** rest between fights below these HP %; resting regenerates faster but can still be found */
+    rest: { mid: 60, full: 90, regenMult: 2.5, encounterFactor: 0.3 },
+    /** scale on every technique's own `power` (A28) */
+    swordSkillPower: 1,
+    /** damage multiplier when hit during a Sword Skill's post-motion delay (startup uses startupHitMult) */
+    counterHitMult: 1.9,
+    /** a Sword Skill broken off during startup leaves the character staggered this long */
+    cutStaggerMs: 500,
+    /** after a Sword Skill's delay ends, this fraction of a normal attack interval passes before the next swing */
+    swordSkillRecovery: 0.5,
+    profPerHit: 0.9,
+    profPerSwordSkill: 0.8,
+    profPerEncounter: 0.6,
+    profPerFlee: 1.0,
+    observeBase: 0.25,
+    perPointObservation: 0.03,
+  },
+  shop: { maxQuantity: 99 },
+  /** knowledge fragments: confidence from observation counts (Milestone 3) */
+  knowledge: {
+    /** [inferred at, verified at] observations, by fact kind */
+    thresholds: {
+      sighted: [3, 10], habitat: [2, 6], attack: [5, 25], interval: [3, 12], defense: [3, 10], pursuit: [2, 6],
+      ability: [2, 6], drop: [2, 8], cell: [2, 5], visited: [1, 1], affinity: [3, 10],
+      break: [2, 5],
+    },
+    /** opening judgment margin (ms) by how well the monster's recovery window is known */
+    openingMarginMs: { unknown: 400, observed: 400, inferred: 250, verified: 120 },
+    /** telegraphed-ability avoid bonus by ability knowledge */
+    telegraphBonus: { unknown: 0, observed: 0.02, inferred: 0.06, verified: 0.12 },
+    /** resting with a known camp spot (cell C, inferred+) cuts encounters while resting by this factor */
+    campRestFactor: 0.5,
+    /** chance per hunting bout (15 s) to map one random cell: ~24 cells sampled per hour */
+    cellChance: 0.1,
+  },
+  /** player market (Milestone 3) */
+  market: {
+    auctionFeeRate: 0.05,
+    infoFeeRate: 0.1,
+    auctionHours: [1, 6, 24],
+    minIncrementRate: 0.05,
+    maxOpenAuctions: 5,
+    maxOpenInfoListings: 10,
+    minPrice: 1,
+    maxPrice: 1_000_000,
+  },
+  /** Tactical party combat (M4). One tick = 100 ms of real time; a battle lasts at most 3 minutes. */
+  combat: {
+    tickMs: 100,
+    maxTicks: 1800,
+    field: { w: 40, h: 20 },
+    /** monsters in party fights are sturdier than in solo hunting (group content) */
+    monsterHpScale: 3.2,
+    monsterAtkScale: 1.15,
+    /** metres per second */
+    speed: { player: 4.5, npc: 4.5, monster: 3.6 },
+    reach: { oneHandedSword: 1.6, rapier: 1.7, dagger: 1.3, mace: 1.5, spear: 2.6, monster: 1.8 },
+    /** basic attack wind-up before the hit lands */
+    basicPrepMs: 250,
+    basicFollowMs: 200,
+    /** directive change takes effect after this many ticks (people need time to hear and adjust) */
+    transitionTicks: { formation: 40, offense: 20, defense: 20, targetPriority: 15, switch: 15, swordSkill: 15, mechanic: 25, recovery: 10, withdrawal: 20 },
+    /** scale on every technique's own `power` (rules combat-0.2; combat-0.1 replays used 2 × the old hit formula) */
+    swordSkillPower: 1,
+    swordSkillCooldownFactor: 2,
+    staggerMs: 1200,
+    switchPower: 1.5,
+    tauntEveryMs: 8000,
+    tauntThreat: 60,
+    heal: { everyMs: 4000, fraction: 0.25, range: 9, prepMs: 600 },
+    potion: { prepMs: 900, fraction: 0.35 },
+    /** dodge chance bonus by mechanic directive; preempt also needs the ability known */
+    mechanic: { react: 0.15, preempt: 0.4, hold: -1 },
+    formationSpacing: { line: 2.2, spread: 3.6, tight: 1.3 },
+    defense: {
+      standard: { evade: 0, parry: 0, guard: 0, read: 0, interval: 1 },
+      guard: { evade: -0.05, parry: 0.02, guard: 0.18, read: -0.08, interval: 1.12 },
+      evade: { evade: 0.08, parry: -0.02, guard: -0.12, read: 0.1, interval: 1 },
+    },
+    recoveryAt: { standard: 0.5, early: 0.65, late: 0.3 },
+    withdrawEarly: 0.15,
+    togetherAt: 0.25,
+    /** finisher threshold of target HP */
+    finisherAt: 0.3,
+    xpScale: 0.6,
+    lootScale: 0.5,
+    maxMembers: 7,
+    /** minimum HP fraction to join a battle */
+    minHpToStart: 0.3,
+  },
+  /** M5: raids, floor bosses, frontier (A23–A26) */
+  raid: {
+    /** parties in one raid (canon cap unverified, C17) */
+    maxParties: 4,
+    /** directive categories owned by the raid leader; the others belong to each party leader */
+    raidCategories: ['formation', 'mechanic', 'withdrawal'] as const,
+    /** boss fights may run longer than field fights */
+    bossMaxTicks: 3000,
+    /** boss HP grows with the number of parties so one party cannot carry a raid alone */
+    bossHpPerExtraParty: 0.6,
+    presetsPerAccount: 10,
+  },
+  frontier: {
+    /** XP and proficiency multiplier on floors whose boss has been defeated (late-comers catch up) */
+    clearedFloorXpMult: 1.5,
+  },
 } as const;
 
 export type Balance = typeof BALANCE;
+
+/** A search order changes which groups hunters approach. Surprise attacks are rolled separately. */
+export function fieldPackRange(hunters: number, search: 'cautious' | 'normal' | 'packs' = 'normal') {
+  if (search === 'cautious') return { min: 1, max: Math.ceil(hunters / 3) };
+  if (search === 'packs') return { min: Math.max(2, hunters - 1), max: Math.min(7, Math.max(3, hunters + 1)) };
+  return { min: BALANCE.hunting.field.minPack[hunters] ?? 1, max: hunters };
+}

@@ -1,4 +1,5 @@
 import { BALANCE, getSkill, type SwordSkillDef } from '@aincrad/game-data';
+import { fieldLimits } from './practice.ts';
 
 /** Rolling, decaying count of recent uses per context (e.g. "training:f1-training-ground"). */
 export type RecentUse = Record<string, number>;
@@ -20,6 +21,13 @@ export interface ProficiencyGainResult {
   proficiency: number;
   gained: number;
   recent: RecentUse;
+}
+
+/** Field limit is a growth asymptote, never a downgrade for returning players. */
+export function gainFieldProficiency(floor: number, input: Omit<ProficiencyGainInput, 'cap'>) {
+  const cap = fieldLimits(floor).proficiency;
+  const base = input.base * BALANCE.hunting.profScale * Math.max(0, 1 - input.current / cap);
+  return gainProficiency({ ...input, base, cap });
 }
 
 /** gain = base × challenge × (1 − p/max)^falloff × repetition × aptitude, clamped to cap. */

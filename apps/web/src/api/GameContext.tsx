@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import type { DashboardResponse, MeResponse } from '@aincrad/shared';
 import { api, ApiFailure } from './client.ts';
 
@@ -20,6 +21,7 @@ interface GameState {
 const Ctx = createContext<GameState | null>(null);
 const POLL_MS = 15_000;
 
+
 export function GameProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [data, setData] = useState<DashboardResponse | null>(null);
@@ -27,8 +29,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const skew = useRef(0);
+  const { pathname } = useLocation();
+  const watch = pathname === '/' || pathname === '/hunting';
+  const cursor = useRef<number | undefined>(undefined);
+  const serial = useRef(0);
 
   const accept = useCallback((d: DashboardResponse) => {
+    cursor.current = d.character?.activity?.stage?.cursor;
     setData(d);
     setConnection('ok');
     setLastUpdated(Date.now());
@@ -46,7 +53,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      accept(await api.dashboard());
+      const version = ++serial.current;
+      const d = await api.dashboard(watch, cursor.current);
+      if (version === serial.current) accept(d);
     } catch (e) {
       if (e instanceof ApiFailure && e.status === 401) {
         setData(null);
@@ -55,11 +64,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
       setConnection('reconnecting');
     }
-  }, [accept, refreshMe]);
+  }, [accept, refreshMe, watch]);
 
   const mutate = useCallback(async (fn: () => Promise<DashboardResponse>) => {
     try {
-      accept(await fn());
+      const updated = await fn();
+      serial.current++;
+      accept(updated);
       return null;
     } catch (e) {
       if (e instanceof ApiFailure) {
@@ -73,14 +84,26 @@ export function GameProvider({ children }: { children: ReactNode }) {
   useEffect(() => { void refreshMe(); }, [refreshMe]);
 
   const loggedIn = Boolean(me?.account);
+  const activity = data?.character?.activity;
+  useEffect(() => {
+    cursor.current = undefined;
+    if (loggedIn) void refresh();
+    return () => { serial.current++; };
+  }, [loggedIn, refresh]);
   useEffect(() => {
     if (!loggedIn) return;
-    void refresh();
-    const id = setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, POLL_MS);
-    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    // Poll at the next completed checkpoint. Retry at normal cadence if the tab is hidden.
+    const poll = () => { if (document.visibilityState === 'visible') void refresh(); };
+    const due = activity?.type === 'hunting'
+      ? Date.parse(activity.checkpointAt) + (activity.stage?.boutMs ?? POLL_MS) - Date.now() - skew.current + 100
+      : POLL_MS;
+    const id = setTimeout(poll, Math.max(500, Math.min(POLL_MS, due)));
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') { cursor.current = undefined; poll(); }
+    };
     document.addEventListener('visibilitychange', onVisible);
-    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVisible); };
-  }, [loggedIn, refresh]);
+    return () => { clearTimeout(id); document.removeEventListener('visibilitychange', onVisible); };
+  }, [loggedIn, activity, lastUpdated, refresh]);
 
   // Retry quickly while disconnected.
   useEffect(() => {

@@ -1,0 +1,272 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
+import { ChevronUp, SlidersHorizontal, Swords } from 'lucide-react';
+import { ko, type HuntingAreaView, type HuntingPolicy, type PartyResponse } from '@aincrad/shared';
+import { fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
+import { useGame } from '../api/GameContext.tsx';
+import { api, ApiFailure } from '../api/client.ts';
+import { Button } from '../components/ui/Button.tsx';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
+import { Plate } from '../components/ui/Plate.tsx';
+import { RiskBadge } from '../components/ui/RiskBadge.tsx';
+import { StatusLine } from '../components/ui/StatusLine.tsx';
+import { Skeleton } from '../components/ui/EmptyState.tsx';
+import { ActivityPanel } from '../components/game/ActivityPanel.tsx';
+import { HuntingLocation } from '../components/game/HuntingLocation.tsx';
+import { MonsterRules } from '../components/game/MonsterRules.tsx';
+import { HuntingSafetyPolicy } from '../components/game/HuntingSafetyPolicy.tsx';
+import { CombatDoctrine, DoctrineSummary } from '../components/game/CombatDoctrine.tsx';
+import { Companions } from '../components/game/Companions.tsx';
+import { PartyTimeline, type PartyLane } from '../components/game/PartyTimeline.tsx';
+import { myTimeline } from '../lib/kit.ts';
+
+const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
+
+/** Policy with defaults filled and keys sorted, to tell whether local edits differ from the running hunt. */
+function canon(p: HuntingPolicy): string {
+  const full: Record<string, unknown> = {
+    groupSearch: 'normal', tempo: 'efficient', interrupt: false, scoutFocus: 'mixed', engage: 'all', defenseStyle: 'balanced', rest: 'none', lowHpSwordSkills: 'opportunistic', ...p,
+  };
+  if (p.monsterRules) full.monsterRules = [...p.monsterRules].sort((a, b) => a.monsterId.localeCompare(b.monsterId));
+  return JSON.stringify(full, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value);
+}
+
+export function HuntingPage() {
+  const { data, mutate } = useGame();
+  const c = data?.character;
+  const [areas, setAreas] = useState<HuntingAreaView[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [areaId, setAreaId] = useState<string | null>(null);
+  const [policy, setPolicy] = useState<HuntingPolicy | null>(c?.huntingPolicy ?? null);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [applyState, setApplyState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
+  /** in the field the page is for watching; the doctrine editor opens on request */
+  const [editing, setEditing] = useState(false);
+  const knowledge = data?.knowledge.fragments ?? 0;
+  const huntingNow = c?.activity?.type === 'hunting';
+  const currentArea = huntingNow ? c.activity?.areaId : null;
+  const loadId = useRef(0);
+
+  const load = useCallback(async () => {
+    const id = ++loadId.current;
+    setLoadError(null);
+    try {
+      const r = await api.huntingAreas();
+      if (id !== loadId.current) return;
+      setAreas(r.areas);
+      setAreaId((cur) => currentArea ?? cur ?? r.areas[0]?.id ?? null);
+    } catch (e) {
+      if (id !== loadId.current) return;
+      setLoadError(errText(e instanceof ApiFailure ? e.code : 'generic'));
+    }
+  }, [currentArea]);
+  // Area knowledge changes as fragments are recorded.
+  useEffect(() => { void load(); }, [load, knowledge, c?.activity?.report?.upgradedFragments]);
+  // Party members' field timelines, to line my own up against theirs (A32).
+  const [partyRes, setPartyRes] = useState<PartyResponse | null>(null);
+  useEffect(() => { api.party().then(setPartyRes, () => setPartyRes(null)); }, [c?.activity?.type]);
+
+  if (!c || !policy) return null;
+  const area = areas?.find((a) => a.id === (currentArea ?? areaId)) ?? null;
+  const potions = c.inventory.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0;
+  const crystals = c.inventory.find((i) => i.itemId === 'teleportCrystal')?.quantity ?? 0;
+  const weapon = c.inventory.find((i) => i.equippedSlot === 'weapon');
+  const weaponSkillId = weapon?.weapon && weaponSkillFor(weapon.weapon.type);
+  const weaponSlotted = c.skills.find((s) => s.skillId === weaponSkillId && s.slot !== null);
+  const moves = weaponSlotted?.swordMastery ?? [];
+  const swordSkillId = moves.find((s) => s.id === policy.swordSkillId)?.id;
+  const allMoves = weaponSkillId ? SKILLS[weaponSkillId]?.swordSkills ?? [] : [];
+  const active = huntingNow ? c.activity!.policy : null;
+  // Keep species preferences across equipment changes, dropping unavailable technique pins.
+  const monsterRules = policy.monsterRules?.map((rule) => ({
+    ...rule, swordSkillId: moves.find((m) => m.id === rule.swordSkillId)?.id,
+  })).filter((rule) => rule.mode || rule.swordSkills || rule.swordSkillId);
+  const draft = { ...policy, swordSkillId, monsterRules: monsterRules?.length ? monsterRules : undefined };
+  const countRules = (p: HuntingPolicy | null) =>
+    area?.knownMonsters.filter((m) => p?.monsterRules?.some((r) => r.monsterId === m.id)).length ?? 0;
+  const dirty = active !== null && canon(draft) !== canon(active);
+  const edit = (p: HuntingPolicy) => {
+    setPolicy(p);
+    setApplyState((s) => ({ ...s, done: false, error: null }));
+  };
+  const apply = async () => {
+    setApplyState({ busy: true, error: null, done: false });
+    const err = await mutate(() => api.updateHuntPolicy(draft));
+    setApplyState({ busy: false, error: err ? errText(err) : null, done: !err });
+    if (!err) setEditing(false);
+  };
+  const showEditor = !huntingNow || editing;
+  const mates = (partyRes?.party?.members ?? []).filter((m) => !m.isMe);
+  const group = fieldPackRange(mates.length + 1, policy.groupSearch);
+  const role = mates.length ? partyRes?.party?.members.find((m) => m.isMe)?.role ?? null : null;
+  const mine = weapon?.weapon
+    ? myTimeline({ policy: draft, weapon: weapon.weapon.type, weaponIntervalMs: weapon.weapon.intervalMs, agility: c.attributes.agility, moves, role })
+    : null;
+  const lanes: PartyLane[] = mine ? [
+    { key: 'me', name: c.name, me: true, timeline: mine },
+    ...mates.flatMap((m) => (m.timeline ? [{ key: m.id, name: m.name, timeline: m.timeline }] : [])),
+  ] : [];
+  const needsConfirm = area ? ['high', 'uncertain', 'immediate'].includes(area.risk) : false;
+
+  const start = async (acknowledgeRisk: boolean) => {
+    if (!area) return;
+    setBusy(true);
+    setError(null);
+    const err = await mutate(() => api.startHunting(area.id, draft, acknowledgeRisk));
+    setBusy(false);
+    setConfirm(false);
+    if (err) setError(errText(err));
+  };
+  const disabledReason = !weapon ? ko.hunting.noWeapon : !area ? ko.hunting.area : null;
+
+  return (
+    <div className="hunt">
+      <div className="hunt-main">
+        {huntingNow && (
+          <Plate title={ko.dashboard.currentActivity} headingLevel="h1" tone={c.activity!.risk === 'immediate' ? 'danger' : 'default'}>
+            <ActivityPanel c={c} />
+          </Plate>
+        )}
+        {/* While in the field the area cannot change: the battle doctrine takes this place instead. */}
+        {!huntingNow && (
+          <Plate title={ko.hunting.areas} headingLevel="h1" flush>
+            <p className="muted hunt-lead">{ko.hunting.lead}</p>
+            {loadError ? (
+              <div className="hunt-pad">
+                <StatusLine tone="danger" role="alert">{loadError}</StatusLine>
+                <Button size="sm" onClick={() => void load()}>다시 불러오기</Button>
+              </div>
+            ) : !areas ? (
+              <div className="hunt-pad"><Skeleton rows={4} /></div>
+            ) : (
+              <ul className="hloc-list" aria-label={ko.hunting.areas}>
+                {areas.map((a) => (
+                  <HuntingLocation key={a.id} area={a} name="hunting-area" selected={a.id === areaId} onSelect={() => setAreaId(a.id)} />
+                ))}
+              </ul>
+            )}
+          </Plate>
+        )}
+        {weapon && showEditor && (
+          <Plate title={ko.doctrine.title} id="combat-doctrine">
+            <CombatDoctrine
+              policy={draft} onChange={edit} moves={moves} all={allMoves}
+              proficiency={weaponSlotted ? weaponSlotted.proficiency : null} basicMs={mine?.basicMs}
+              weapon={weapon?.weapon?.type ?? null} role={role}
+              party={lanes.length > 1 ? <><p className="tac-label">{ko.kit.party}</p><p className="faint">{ko.kit.partyLead}</p><PartyTimeline lanes={lanes} tempo={draft.tempo} /></> : null}
+              enemies={(area?.knownMonsters ?? []).flatMap((m) => (m.intervalMs === null ? [] : [{
+                id: m.id, nameKo: m.nameKo, intervalMs: m.intervalMs, windupMs: m.moves.find((x) => x.key === 'basic')?.windupMs ?? null,
+              }]))}
+            />
+          </Plate>
+        )}
+        {huntingNow && loadError && <div className="hunt-pad">
+          <StatusLine tone="danger" role="alert">{loadError}</StatusLine>
+          <Button size="sm" onClick={() => void load()}>다시 불러오기</Button>
+        </div>}
+        {area && weapon?.weapon && <MonsterRules area={area} moves={moves} weapon={weapon.weapon.type}
+          policy={draft} onChange={edit} busy={busy || applyState.busy} />}
+      </div>
+      <aside className="hunt-side" aria-label={showEditor ? ko.hunting.policy : ko.doctrine.summary.title}>
+        {huntingNow && !editing && (
+          <Plate title={ko.doctrine.summary.title} id="doctrine-summary">
+            <DoctrineSummary policy={active ?? policy} moves={moves} weapon={weapon?.weapon?.type ?? null} role={role} />
+            {countRules(active) > 0 && <a href="#monster-rules">{ko.hunting.rules.count(countRules(active))}</a>}
+            {applyState.done && <StatusLine tone="success">{ko.doctrine.applied}</StatusLine>}
+            <Button icon={<SlidersHorizontal aria-hidden="true" strokeWidth={1.75} />} onClick={() => setEditing(true)}>
+              {ko.doctrine.summary.edit}
+            </Button>
+          </Plate>
+        )}
+        {!huntingNow && <Plate title={ko.hunting.expedition} meta={<Link to="/party">{ko.nav.party}</Link>}>
+          <strong>{[c.name, ...mates.map((m) => m.name)].join(' · ')}</strong>
+          <StatusLine tone={mates.some((m) => m.kind === 'npc') ? 'info' : 'caution'}>
+            {mates.some((m) => m.kind === 'npc') ? ko.hunting.groupWarning : ko.hunting.soloWarning}
+          </StatusLine>
+          {policy.engage !== 'scout' && (
+            <p className="num">{ko.hunting.packForecast(mates.length + 1, group.min, group.max)}</p>
+          )}
+          <p className="faint">{ko.hunting.recoveryNote}</p>
+        </Plate>}
+        {showEditor && (
+          <Plate title={ko.hunting.policy}>
+            <HuntingSafetyPolicy
+              policy={policy} onChange={edit} hp={c.hp} maxHp={c.maxHp} potions={potions} crystals={crystals}
+              showBar={!huntingNow}
+            />
+          </Plate>
+        )}
+        {huntingNow && (
+          <Plate title={ko.hunting.party.title} id="hunt-companions">
+            <Companions companions={c.activity!.companions} />
+          </Plate>
+        )}
+        <Plate title={ko.hunting.resources}>
+          <dl className="facts">
+            <div><dt>{ko.hunting.weapon}</dt><dd>{weapon ? weapon.nameKo : ko.equipment.none}</dd></div>
+            {weapon?.weapon && <div><dt>{ko.equipment.durability}</dt><dd className="num"><Link to="/equipment">{weapon.weapon.durability}/100</Link></dd></div>}
+            <div><dt>소모품</dt><dd>{ko.hunting.potions(potions)} · {ko.hunting.crystals(crystals)}</dd></div>
+          </dl>
+          {weapon?.weapon?.durability === 0 && <StatusLine tone="caution">{ko.equipment.worn} · <Link to="/equipment">{ko.equipment.title}</Link></StatusLine>}
+          {weapon && !weaponSlotted && <StatusLine tone="caution">{ko.hunting.weaponUnslotted} <Link to="/skills">스킬</Link></StatusLine>}
+          {!huntingNow && <p className="faint"><Link to="/inventory">{ko.inventory.shop}</Link> · <Link to="/equipment">{ko.equipment.title}</Link></p>}
+        </Plate>
+        {huntingNow ? (
+          (editing || dirty) && (
+            <div className="hunt-start" aria-live="polite">
+              {dirty && <StatusLine tone="caution">{ko.doctrine.dirty}</StatusLine>}
+              {applyState.error && <StatusLine tone="danger" role="alert">{applyState.error}</StatusLine>}
+              <Button kind="primary" busy={applyState.busy} disabledReason={dirty ? null : ko.doctrine.noChanges} onClick={() => void apply()}>
+                {ko.doctrine.apply}
+              </Button>
+              <div className="hunt-start-row">
+                {dirty && active && <Button kind="quiet" size="sm" onClick={() => edit(active)}>{ko.doctrine.revert}</Button>}
+                {editing && <Button kind="quiet" size="sm" icon={<ChevronUp aria-hidden="true" strokeWidth={1.75} />} onClick={() => setEditing(false)}>
+                  {ko.doctrine.summary.close}
+                </Button>}
+              </div>
+            </div>
+          )
+        ) : (
+          <div className="hunt-start">
+            {area && (
+              <p className="hunt-target">
+                <span>{area.nameKo}</span>
+                <RiskBadge level={area.risk} />
+              </p>
+            )}
+            <Button
+              kind="primary" icon={<Swords aria-hidden="true" strokeWidth={1.75} />} busy={busy && !confirm}
+              disabledReason={disabledReason}
+              onClick={() => (needsConfirm ? setConfirm(true) : void start(false))}
+            >
+              {ko.hunting.start}
+            </Button>
+            {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
+          </div>
+        )}
+      </aside>
+      <ConfirmDialog
+        open={confirm} title={ko.hunting.confirmTitle} confirmLabel={ko.hunting.confirmGo} cancelLabel={ko.hunting.cancel}
+        busy={busy} onCancel={() => setConfirm(false)} onConfirm={() => void start(true)}
+      >
+        {area && <p className="confirm-target"><strong>{area.nameKo}</strong> <RiskBadge level={area.risk} /></p>}
+        <p>{ko.hunting.confirmBody}</p>
+        <ul className="confirm-list">
+          {policy.engage !== 'scout' && <li>{ko.doctrine.searchModes[policy.groupSearch ?? 'normal']} · {ko.hunting.packForecast(mates.length + 1, group.min, group.max)}</li>}
+          <li>{ko.hunting.potionAt} HP {policy.potionAt}% · {ko.hunting.potions(potions)}</li>
+          <li>{ko.hunting.disengageAt} HP {policy.disengageAt}%</li>
+          <li>{ko.hunting.retreatAt} HP {policy.retreatAt}%</li>
+          <li>{policy.engage === 'scout' ? ko.doctrine.focus[policy.scoutFocus ?? 'mixed'] : ko.tactics.confirm(ko.tactics.usageOpts[policy.swordSkills])}</li>
+          {countRules(draft) > 0 && <li>{ko.hunting.rules.count(countRules(draft))}</li>}
+          <li>{ko.hunting.crystalAt}: {policy.crystalAt === null ? ko.hunting.crystalOff : `HP ${policy.crystalAt}% · ${ko.hunting.crystals(crystals)}`}</li>
+          {area && <li>{area.knownMonsters.length === 0 ? ko.hunting.noKnownMonsters : `${ko.hunting.knownMonsters}: ${area.knownMonsters.map((m) => m.nameKo).join(', ')}`}</li>}
+        </ul>
+        <p className="confirm-note">{ko.hunting.policyNote}</p>
+      </ConfirmDialog>
+    </div>
+  );
+}

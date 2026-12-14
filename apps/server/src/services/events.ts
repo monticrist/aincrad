@@ -1,8 +1,17 @@
+import { sql } from 'drizzle-orm';
 import type { Tx } from '../db/client.ts';
 import { auditLog, characterEvents } from '../db/schema.ts';
 
 export async function addEvent(tx: Tx, characterId: string, type: string, payload: Record<string, unknown> = {}, at?: Date) {
   await tx.insert(characterEvents).values({ characterId, type, payload, ...(at ? { createdAt: at } : {}) });
+  // Only repetitive summaries expire. Death records, trade receipts and milestones are permanent.
+  if (type === 'hunt_settled' || type === 'activity_settled') {
+    await tx.execute(sql`delete from character_events where character_id = ${characterId}
+      and type = ${type} and id in (
+        select id from character_events where character_id = ${characterId}
+          and type = ${type} order by id desc offset 64 limit 64
+      )`);
+  }
 }
 
 export async function audit(tx: Tx, accountId: string | null, action: string, detail: Record<string, unknown> = {}, ip?: string) {

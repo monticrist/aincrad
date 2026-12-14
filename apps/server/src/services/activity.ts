@@ -1,15 +1,29 @@
 import { randomInt } from 'node:crypto';
-import { and, asc, eq, lte } from 'drizzle-orm';
-import { BALANCE, TRAINING_LOCATION_ID, getSkill } from '@aincrad/game-data';
-import { maxHpFor, simulateTraining } from '@aincrad/game-engine';
-import type { StartActivityRequest } from '@aincrad/shared';
+import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
+import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getNpc, getSkill, weaponSkillFor } from '@aincrad/game-data';
+import {
+  addAttackStats, maxHpFor, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
+  type HuntParty, type HuntSkill, type HuntState,
+} from '@aincrad/game-engine';
+import { ATTRIBUTE_KEYS, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
+import { timelineOf } from './timeline.ts';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characterSkills, characters } from '../db/schema.ts';
+import { activities, characterSkills, characters, partyMembers, type ActivityState } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { createPendingChoices, lockLivingCharacter, type CharacterRow } from './characters.ts';
+import { killCharacter } from './death.ts';
 import { addEvent } from './events.ts';
+import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventory.ts';
+import { addObservations, fragmentSet, knowledgeMap } from './knowledge.ts';
+import { membershipOf, runningBattleOf } from './party.ts';
+import { floorCleared } from './quests.ts';
+import { estimateAreaRisk } from './hunting.ts';
 
 const BOUT_MS = BALANCE.activity.boutSeconds * 1000;
+/** Hunting runs at an idle-game tempo; training keeps the 60 s bout. */
+export const HUNT_BOUT_MS = BALANCE.hunting.boutSeconds * 1000;
+const boutMsFor = (type: string) => (type === 'hunting' ? HUNT_BOUT_MS : BOUT_MS);
+type ActivityRow = typeof activities.$inferSelect;
 
 export interface SettleResult {
   bouts: number;
@@ -17,36 +31,47 @@ export interface SettleResult {
   stopped?: string;
 }
 
+const NONE: SettleResult = { bouts: 0, levelsGained: [] };
+
 /**
  * Advances a character's activity from its checkpoint to `now` inside the caller's transaction.
  * The caller must hold the character row lock (FOR UPDATE), which serializes concurrent settlements;
  * checkpoint and rewards are written in the same transaction, so a pass can never be applied twice.
  */
-export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date): Promise<SettleResult> {
-  if (ch.status !== 'alive') return { bouts: 0, levelsGained: [] };
+export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date, watching = true): Promise<SettleResult> {
+  if (ch.status !== 'alive') return NONE;
   const [act] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
-  if (!act) return { bouts: 0, levelsGained: [] };
+  if (!act) return NONE;
   const elapsed = now.getTime() - act.checkpointAt.getTime();
-  const bouts = Math.min(Math.floor(elapsed / BOUT_MS), BALANCE.activity.maxBoutsPerPass);
-  if (bouts <= 0) return { bouts: 0, levelsGained: [] };
+  const bouts = Math.min(Math.floor(elapsed / boutMsFor(act.type)), BALANCE.activity.maxBoutsPerPass);
+  if (bouts <= 0) return NONE;
+  return act.type === 'hunting' ? settleHunting(tx, ch, act, bouts, watching) : settleTraining(tx, ch, act, bouts, now);
+}
 
+async function settleTraining(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: number, now: Date): Promise<SettleResult> {
+  const skillId = act.params.skillId ?? '';
   const [skill] = await tx.select().from(characterSkills)
-    .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, act.params.skillId))).limit(1);
+    .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, skillId))).limit(1);
   if (!skill || skill.slot === null) {
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
     await addEvent(tx, ch.id, 'activity_stopped', { reason: 'skill_unavailable' }, now);
-    return { bouts: 0, levelsGained: [], stopped: 'skill_unavailable' };
+    return { ...NONE, stopped: 'skill_unavailable' };
   }
 
   const r = simulateTraining(
-    { level: ch.level, xp: ch.xp, attributes: ch.attributes, skill: { id: skill.skillId, proficiency: skill.proficiency, recent: skill.recentUse } },
+    {
+      level: ch.level, xp: ch.xp, attributes: ch.attributes, familiarity: ch.familiarity,
+      opponentWeapon: act.params.opponentWeapon,
+      swordSkillId: act.params.swordSkillId,
+      skill: { id: skill.skillId, proficiency: skill.proficiency, recent: skill.recentUse },
+    },
     bouts, act.rngState,
   );
   const settledTo = new Date(act.checkpointAt.getTime() + bouts * BOUT_MS);
   const maxHp = maxHpFor(r.level, ch.attributes);
 
   // Safe zone: HP is restored to full.
-  await tx.update(characters).set({ level: r.level, xp: r.xp, maxHp, hp: maxHp, version: ch.version + 1 })
+  await tx.update(characters).set({ level: r.level, xp: r.xp, maxHp, hp: maxHp, familiarity: r.familiarity, version: ch.version + 1 })
     .where(eq(characters.id, ch.id));
   await tx.update(characterSkills).set({ proficiency: r.proficiency, recentUse: r.recent })
     .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, skill.skillId)));
@@ -63,38 +88,259 @@ export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date): Promise
   await createPendingChoices(tx, ch, r.levelsGained, settledTo);
   await addEvent(tx, ch.id, 'activity_settled', {
     activity: act.type, bouts, xp: r.xpGained, proficiency: Math.round(r.proficiencyGained * 10) / 10, skillId: skill.skillId,
+    swordSkillId: act.params.swordSkillId,
   }, settledTo);
   for (const lv of r.levelsGained) await addEvent(tx, ch.id, 'level_up', { level: lv }, settledTo);
   for (const u of r.unlocks) await addEvent(tx, ch.id, 'sword_skill_unlocked', { ...u }, settledTo);
   return { bouts, levelsGained: r.levelsGained };
 }
 
+/** Builds the engine's hunting state from persisted rows. */
+export async function loadHuntState(
+  tx: Tx | Db, ch: CharacterRow, act: ActivityRow | null, withKnowledge = true,
+): Promise<{ weaponId: string; state: HuntState; skillRows: Map<string, HuntSkill> } | null> {
+  const [inv, skills] = await Promise.all([
+    inventoryOf(tx, ch.id),
+    tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id)),
+  ]);
+  const weaponRow = inv.find((i) => i.equippedSlot === 'weapon');
+  const weapon = weaponRow ? getItem(weaponRow.itemId)?.weapon : undefined;
+  if (!weaponRow || !weapon) return null;
+  const armorRow = inv.find((i) => i.equippedSlot === 'armor');
+  const slotted = (id: string): HuntSkill | null => {
+    const s = skills.find((x) => x.skillId === id && x.slot !== null);
+    return s ? { id: s.skillId, proficiency: s.proficiency, recent: s.recentUse } : null;
+  };
+  const st: ActivityState = act?.state ?? {};
+  // Only what this account knows about the area it is hunting in reaches the simulation.
+  const areaId = act?.params.areaId;
+  const area = areaId ? getHuntingArea(areaId) : undefined;
+  const known = area && withKnowledge
+    ? await knowledgeMap(tx, ch.accountId, [`map:${area.id}:`, ...area.spawns.map((sp) => `monster:${sp.monsterId}:`)])
+    : new Map();
+  const state: HuntState = {
+    formation: st.formation,
+    knowledgeCounts: Object.fromEntries([...known].map(([id, k]) => [id, k.observations])),
+    knowledge: Object.fromEntries([...known].map(([id, k]) => [id, k.confidence])),
+    ...(area && await floorCleared(tx, area.floor) ? { xpMult: BALANCE.frontier.clearedFloorXpMult } : {}),
+    level: ch.level, xp: ch.xp, hp: ch.hp, maxHp: ch.maxHp, attributes: ch.attributes,
+    familiarity: ch.familiarity,
+    weapon, weaponDurability: weaponRow.durability, armorDef: armorRow ? getItem(armorRow.itemId)?.armor?.def ?? 0 : 0,
+    weaponSkill: slotted(weaponSkillFor(weapon.type)), searching: slotted('searching'), hiding: slotted('hiding'),
+    potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0,
+    crystals: inv.find((i) => i.itemId === 'teleportCrystal')?.quantity ?? 0,
+    allyRecovery: st.allyRecovery, phase: st.phase ?? 'hunting', returnLeft: st.returnLeft ?? 0, hotMs: st.hotMs ?? 0, hotRate: st.hotRate ?? 0,
+  };
+  const skillRows = new Map<string, HuntSkill>();
+  for (const s of [state.weaponSkill, state.searching, state.hiding]) if (s) skillRows.set(s.id, s);
+  return { weaponId: weaponRow.id, state, skillRows };
+}
+
+const addCounts = (a: Record<string, number> = {}, b: Record<string, number>) => {
+  const out = { ...a };
+  for (const [k, v] of Object.entries(b)) out[k] = (out[k] ?? 0) + v;
+  return out;
+};
+
+/**
+ * Who hunts alongside (A30): hired NPCs in the character's party, and party members whose characters are alive and
+ * hunting the same area. Another player's character joins as a stand-in built from its own stats and doctrine; its
+ * real HP and fate are settled only in that player's own simulation.
+ */
+async function huntPartyFor(tx: Tx, ch: CharacterRow, areaId: string, carried: Record<string, number> = {}): Promise<HuntParty | undefined> {
+  const m = await membershipOf(tx, ch.id);
+  if (!m) return undefined;
+  const rows = await tx.select().from(partyMembers).where(eq(partyMembers.partyId, m.party.id)).orderBy(asc(partyMembers.joinedAt));
+  const allies: HuntAlly[] = [];
+  for (const row of rows) {
+    if (row.characterId === ch.id) continue;
+    if (row.npcId) {
+      const npc = getNpc(row.npcId);
+      if (npc) allies.push(npcAlly(npc, row.npcPlan));
+      continue;
+    }
+    const [other] = await tx.select().from(characters).where(eq(characters.id, row.characterId!));
+    const [act] = await tx.select().from(activities).where(eq(activities.characterId, row.characterId!));
+    if (!other || other.status !== 'alive' || act?.type !== 'hunting' || act.params.areaId !== areaId || !act.params.policy) continue;
+    if (act.state.phase === 'returning') continue;
+    const loaded = await loadHuntState(tx, other, act, false);
+    if (loaded) allies.push(playerAlly(`pc:${other.id}`, other.name, row.role, loaded.state, act.params.policy));
+  }
+  for (const a of allies) if (carried[a.key] !== undefined) a.hp = carried[a.key];
+  return allies.length ? { role: m.member.role, allies: allies.slice(0, BALANCE.combat.maxMembers - 1) } : undefined;
+}
+
+async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: number, watching: boolean): Promise<SettleResult> {
+  const area = getHuntingArea(act.params.areaId ?? '');
+  const policy = act.params.policy;
+  const loaded = await loadHuntState(tx, ch, act);
+  if (!area || !policy || !loaded) {
+    await tx.delete(activities).where(eq(activities.characterId, ch.id));
+    await addEvent(tx, ch.id, 'activity_stopped', { reason: 'activity_unavailable' }, act.checkpointAt);
+    return { ...NONE, stopped: 'activity_unavailable' };
+  }
+  const party = await huntPartyFor(tx, ch, area.id, act.state.allyHp);
+  if (party) loaded.state.party = party;
+  const r = simulateHunting(loaded.state, area, policy, bouts, act.rngState, { traceBouts: watching ? BALANCE.hunting.traceBouts : 0, tailOnly: true });
+  // A field bout is atomic in world time. Record lethal contact within it, capped at
+  // the checkpoint for long chains whose local combat clock exceeds the field interval.
+  const endMs = r.deathMs === undefined ? HUNT_BOUT_MS : Math.min(HUNT_BOUT_MS, r.deathMs);
+  const settledTo = new Date(act.checkpointAt.getTime() + (r.boutsUsed - 1) * HUNT_BOUT_MS + endMs);
+  const base = act.checkpointAt.getTime();
+  const trace = !watching ? undefined : [...(act.state.trace ?? []), ...r.trace.map((b) => ({ ...b, at: base + b.i * HUNT_BOUT_MS }))]
+    .slice(-BALANCE.hunting.traceBouts);
+
+  // The inventory row is authoritative across sessions, including unwatched settlements.
+  if (r.state.weaponDurability != null && r.state.weaponDurability !== loaded.state.weaponDurability) {
+    await saveWeaponWear(tx, ch.id, loaded.weaponId, r.state.weaponDurability);
+  }
+  for (const sk of [r.state.weaponSkill, r.state.searching, r.state.hiding]) {
+    if (!sk) continue;
+    await tx.update(characterSkills).set({ proficiency: sk.proficiency, recentUse: sk.recent })
+      .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, sk.id)));
+  }
+  // Inventory: consumed supplies, drops
+  await consumeStack(tx, ch.id, 'healingPotion', r.potionsUsed);
+  await consumeStack(tx, ch.id, 'teleportCrystal', r.crystalsUsed);
+  for (const [itemId, n] of Object.entries(r.drops)) await grantItem(tx, ch.id, itemId, n);
+  // Knowledge is account-level: recorded even if this pass ends in death.
+  const prev = act.state;
+  const research = prev.research ?? {
+    area: { observations: 0, added: 0, upgraded: 0 }, monster: { observations: 0, added: 0, upgraded: 0 },
+  };
+  let newFragments = 0, upgraded = 0;
+  for (const category of ['area', 'monster'] as const) {
+    const prefix = category === 'area' ? 'map:' : 'monster:';
+    const facts = Object.entries(r.observations).filter(([id]) => id.startsWith(prefix));
+    const result = await addObservations(tx, ch.accountId, Object.fromEntries(facts), 'hunting', settledTo);
+    newFragments += result.added;
+    upgraded += result.upgraded;
+    const bucket = research[category];
+    bucket.observations += facts.reduce((sum, [, count]) => sum + count, 0);
+    bucket.added += result.added;
+    bucket.upgraded += result.upgraded;
+  }
+  const practice = { ...prev.practice };
+  for (const k of ATTRIBUTE_KEYS) {
+    const gain = (r.state.familiarity.practice?.[k] ?? 0) - (ch.familiarity.practice?.[k] ?? 0);
+    if (gain > 0) practice[k] = (practice[k] ?? 0) + gain;
+  }
+  const report: ActivityState = {
+    practice, research,
+    kills: addCounts(prev.kills, r.kills),
+    drops: addCounts(prev.drops, r.drops),
+    potionsUsed: (prev.potionsUsed ?? 0) + r.potionsUsed,
+    damageTaken: (prev.damageTaken ?? 0) + r.damageTaken,
+    allyRecovery: r.state.allyRecovery,
+    allyDamageTaken: (prev.allyDamageTaken ?? 0) + r.allyDamageTaken,
+    regeneration: (prev.regeneration ?? 0) + r.regeneration,
+    allyRegeneration: (prev.allyRegeneration ?? 0) + r.allyRegeneration,
+    predictedEvades: (prev.predictedEvades ?? 0) + r.predictedEvades,
+    newFragments: (prev.newFragments ?? 0) + newFragments,
+    upgradedFragments: (prev.upgradedFragments ?? 0) + upgraded,
+    attackStats: addAttackStats(prev.attackStats, r.attackStats),
+    breaks: (prev.breaks ?? 0) + r.breaks,
+    readMisses: (prev.readMisses ?? 0) + r.readMisses,
+    switches: (prev.switches ?? 0) + r.switches,
+    linkedHits: (prev.linkedHits ?? 0) + r.linkedHits,
+    packs: (prev.packs ?? 0) + r.packs,
+    largestPack: Math.max(prev.largestPack ?? 0, r.largestPack),
+    aids: (prev.aids ?? 0) + r.aids,
+    allyDmg: (prev.allyDmg ?? 0) + r.allyDmg,
+    aimed: [(prev.aimed?.[0] ?? 0) + r.aimed[0], (prev.aimed?.[1] ?? 0) + r.aimed[1]],
+    allyHp: r.allyHp,
+    companions: (party?.allies ?? []).map((a) => ({
+      key: a.key, name: a.nameKo, role: a.role, kind: a.kind, hp: r.allyHp[a.key] ?? a.maxHp, maxHp: a.maxHp, timeline: timelineOf(a),
+    })),
+    minHpFraction: Math.min(prev.minHpFraction ?? 1, r.minHpFraction),
+    stopReason: r.stopReason ?? prev.stopReason ?? null,
+  };
+  const killsN = Object.values(r.kills).reduce((s, v) => s + v, 0);
+  // Live progress is shown by the battle playback; the feed only summarizes catch-up after time away.
+  if (r.boutsUsed >= BALANCE.hunting.feedSummaryBouts) {
+    await addEvent(tx, ch.id, 'hunt_settled', {
+      areaId: area.id, bouts: r.boutsUsed, kills: killsN, xp: r.xpGained, col: r.col, drops: r.drops,
+      potionsUsed: r.potionsUsed, newFragments, upgradedFragments: upgraded, minHp: Math.round(r.minHpFraction * 100),
+      predictedEvades: r.predictedEvades,
+    }, settledTo);
+  }
+  for (const lv of r.levelsGained) await addEvent(tx, ch.id, 'level_up', { level: lv }, settledTo);
+  for (const u of r.unlocks) await addEvent(tx, ch.id, 'sword_skill_unlocked', { ...u }, settledTo);
+  await createPendingChoices(tx, ch, r.levelsGained, settledTo);
+
+  if (r.outcome === 'dead') {
+    const final = { hp: 0, xp: r.state.xp, col: ch.col + r.col, maxHp: r.state.maxHp, attributes: r.state.attributes, familiarity: r.state.familiarity };
+    await tx.update(characters).set(final)
+      .where(eq(characters.id, ch.id));
+    await killCharacter(tx, { ...ch, ...final }, r.state.level, r.deathCause!, area.id, r.log, settledTo);
+    return { bouts: r.boutsUsed, levelsGained: r.levelsGained, stopped: 'death' };
+  }
+
+  const backInTown = r.outcome === 'withdrawn' || r.outcome === 'escaped';
+  // Arriving in a town safe zone: rest at the inn restores HP.
+  const hp = backInTown ? r.state.maxHp : r.state.hp;
+  await tx.update(characters).set({
+    level: r.state.level, xp: r.state.xp, hp, maxHp: r.state.maxHp, col: ch.col + r.col,
+    version: ch.version + 1,
+    attributes: r.state.attributes, familiarity: r.state.familiarity,
+  }).where(eq(characters.id, ch.id));
+
+  const totals = {
+    xp: act.totals.xp + r.xpGained,
+    proficiency: act.totals.proficiency,
+    bouts: act.totals.bouts + r.boutsUsed,
+    col: (act.totals.col ?? 0) + r.col,
+  };
+  if (backInTown) {
+    await tx.delete(activities).where(eq(activities.characterId, ch.id));
+    await addEvent(tx, ch.id, r.outcome === 'escaped' ? 'hunt_escaped' : 'hunt_withdrawn', {
+      areaId: area.id, reason: report.stopReason, totals, report, finalLog: r.log.slice(-12),
+    }, settledTo);
+    return { bouts: r.boutsUsed, levelsGained: r.levelsGained, stopped: r.outcome };
+  }
+  await tx.update(activities).set({
+    checkpointAt: settledTo, rngState: r.rngState, totals,
+    state: { ...report, formation: r.state.formation, phase: r.state.phase, returnLeft: r.state.returnLeft, hotMs: r.state.hotMs, hotRate: r.state.hotRate, trace },
+  }).where(eq(activities.characterId, ch.id));
+  return { bouts: r.boutsUsed, levelsGained: r.levelsGained };
+}
+
 /** Settle the account's living character up to `now`, looping while more than one pass is due. */
-export async function settleAccount(db: Db, accountId: string, now: Date): Promise<void> {
-  for (let pass = 0; pass < 50; pass++) {
+export async function settleAccount(db: Db, accountId: string, now: Date, watching = false): Promise<void> {
+  for (;;) {
     const r = await db.transaction(async (tx) => {
       const [ch] = await tx.select().from(characters)
         .where(and(eq(characters.accountId, accountId), eq(characters.status, 'alive'))).limit(1).for('update');
-      if (!ch) return { bouts: 0, levelsGained: [] } as SettleResult;
-      return settleLocked(tx, ch, now);
+      if (!ch) return NONE;
+      return settleLocked(tx, ch, now, watching);
     });
-    if (r.bouts < BALANCE.activity.maxBoutsPerPass) return;
+    if (r.bouts < BALANCE.activity.maxBoutsPerPass || r.stopped) return;
   }
 }
 
 export async function settleCharacterById(db: Db, characterId: string, now: Date): Promise<SettleResult> {
   return db.transaction(async (tx) => {
     const [ch] = await tx.select().from(characters).where(eq(characters.id, characterId)).limit(1).for('update');
-    if (!ch) return { bouts: 0, levelsGained: [] };
-    return settleLocked(tx, ch, now);
+    if (!ch) return NONE;
+    return settleLocked(tx, ch, now, false);
   });
 }
 
 /** Background worker pass: settles activities whose checkpoint is old enough. Restart-safe (state lives in DB). */
 export async function settleOverdue(db: Db, now: Date, limit = 200): Promise<number> {
   const threshold = new Date(now.getTime() - BALANCE.activity.workerMinSeconds * 1000);
+  // Evict abandoned replay tails without simulating a disconnected private hunter.
+  await db.execute(sql`update activities set state = state - 'trace'
+    where character_id in (select character_id from activities
+      where checkpoint_at <= ${threshold} and state ? 'trace' limit ${limit})
+      and checkpoint_at <= ${threshold} and state ? 'trace'`);
   const due = await db.select({ characterId: activities.characterId }).from(activities)
-    .where(lte(activities.checkpointAt, threshold)).orderBy(asc(activities.checkpointAt)).limit(limit);
+    .where(and(lte(activities.checkpointAt, threshold), or(
+      eq(activities.type, 'training'),
+      // Defer private expeditions. Party and open auction state is externally visible.
+      sql`exists (select 1 from party_members pm where pm.character_id = ${activities.characterId})`,
+      sql`exists (select 1 from auctions a where (a.seller_character_id = ${activities.characterId} or a.bidder_character_id = ${activities.characterId}) and a.status = 'open')`,
+    ))).orderBy(asc(activities.checkpointAt)).limit(limit);
   let settled = 0;
   for (const { characterId } of due) {
     const r = await settleCharacterById(db, characterId, now);
@@ -103,37 +349,124 @@ export async function settleOverdue(db: Db, now: Date, limit = 200): Promise<num
   return settled;
 }
 
+async function replaceActivity(tx: Tx, ch: CharacterRow, now: Date) {
+  const [existing] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
+  // A hunting character is in the field: they must walk back (recall) before doing anything else.
+  if (existing?.type === 'hunting') throw new GameError('activity_busy');
+  if (existing) {
+    await tx.delete(activities).where(eq(activities.characterId, ch.id));
+    await addEvent(tx, ch.id, 'activity_stopped', { reason: 'replaced', totals: existing.totals }, now);
+  }
+}
+
+function checkHuntChoices(policy: HuntingPolicy, skill: HuntSkill | null, known: Set<string>) {
+  const unlocked = new Set(skill ? unlockedSwordSkills(skill.id, skill.proficiency).map((s) => s.id) : []);
+  for (const rule of policy.monsterRules ?? []) {
+    // Unknown and invented IDs get the same response. Rules persist between hunting areas.
+    if (!known.has(`monster:${rule.monsterId}:sighted`)) throw new GameError('monster_not_sighted');
+    if (rule.swordSkillId && !unlocked.has(rule.swordSkillId)) throw new GameError('sword_skill_unavailable');
+  }
+  if (policy.swordSkillId && !unlocked.has(policy.swordSkillId)) throw new GameError('sword_skill_unavailable');
+}
+
 export async function startActivity(db: Db, accountId: string, req: StartActivityRequest, now: Date) {
   return db.transaction(async (tx) => {
-    const ch = await lockLivingCharacter(tx, accountId);
-    await settleLocked(tx, ch, now);
-    const def = getSkill(req.skillId);
-    if (!def || def.kind !== 'weapon') throw new GameError('skill_not_slotted');
-    const [skill] = await tx.select().from(characterSkills)
-      .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, req.skillId))).limit(1);
-    if (!skill || skill.slot === null) throw new GameError('skill_not_slotted');
-    // Mutually exclusive: starting replaces whatever was running (already settled above).
-    const [existing] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
-    if (existing) {
-      await tx.delete(activities).where(eq(activities.characterId, ch.id));
-      await addEvent(tx, ch.id, 'activity_stopped', { reason: 'replaced', totals: existing.totals }, now);
+    let ch = await lockLivingCharacter(tx, accountId);
+    if (await runningBattleOf(tx, ch.id)) throw new GameError('in_battle');
+    const settled = await settleLocked(tx, ch, now);
+    if (settled.stopped === 'death') return;
+    [ch] = (await tx.select().from(characters).where(eq(characters.id, ch.id))) as [CharacterRow];
+
+    if (req.type === 'training') {
+      const def = getSkill(req.skillId);
+      if (!def || def.kind !== 'weapon') throw new GameError('skill_not_slotted');
+      const [skill] = await tx.select().from(characterSkills)
+        .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, req.skillId))).limit(1);
+      if (!skill || skill.slot === null) throw new GameError('skill_not_slotted');
+      if (req.swordSkillId && !unlockedSwordSkills(req.skillId, skill.proficiency).some((s) => s.id === req.swordSkillId)) {
+        throw new GameError('sword_skill_unavailable');
+      }
+      // Mutually exclusive: starting replaces whatever was running (already settled above).
+      await replaceActivity(tx, ch, now);
+      await tx.insert(activities).values({
+        characterId: ch.id, type: 'training',
+        params: { skillId: req.skillId, swordSkillId: req.swordSkillId, opponentWeapon: req.opponentWeapon, locationId: TRAINING_LOCATION_ID },
+        startedAt: now, checkpointAt: now, rngState: randomInt(0, 2 ** 31 - 1), totals: { xp: 0, proficiency: 0, bouts: 0 },
+      });
+      await addEvent(tx, ch.id, 'activity_started', { activity: 'training', skillId: req.skillId, swordSkillId: req.swordSkillId, locationId: TRAINING_LOCATION_ID }, now);
+      return;
     }
+
+    const area = getHuntingArea(req.areaId);
+    if (!area || area.floor > ch.floor) throw new GameError('area_unknown');
+    if (validatePolicy(req.policy)) throw new GameError('invalid_policy');
+    const loaded = await loadHuntState(tx, ch, null);
+    if (!loaded) throw new GameError('no_weapon');
+    const known = await fragmentSet(tx, accountId);
+    checkHuntChoices(req.policy, loaded.state.weaponSkill, known);
+    const risk = estimateAreaRisk(area, known, ch.level);
+    if ((risk === 'high' || risk === 'uncertain' || risk === 'immediate') && !req.acknowledgeRisk) {
+      throw new GameError('risk_not_acknowledged');
+    }
+    await replaceActivity(tx, ch, now);
+    const departure = await huntPartyFor(tx, ch, area.id);
+    const companions = (departure?.allies ?? []).map((a) => ({
+      key: a.key, name: a.nameKo, role: a.role, kind: a.kind, hp: a.hp ?? a.maxHp, maxHp: a.maxHp, timeline: timelineOf(a),
+    }));
+    await tx.update(characters).set({ huntingPolicy: req.policy }).where(eq(characters.id, ch.id));
     await tx.insert(activities).values({
-      characterId: ch.id, type: req.type, params: { skillId: req.skillId, locationId: TRAINING_LOCATION_ID },
-      startedAt: now, checkpointAt: now, rngState: randomInt(0, 2 ** 31 - 1), totals: { xp: 0, proficiency: 0, bouts: 0 },
+      characterId: ch.id, type: 'hunting', params: { areaId: area.id, locationId: area.id, policy: req.policy },
+      startedAt: now, checkpointAt: now, rngState: randomInt(0, 2 ** 31 - 1),
+      totals: { xp: 0, proficiency: 0, bouts: 0, col: 0 }, state: { phase: 'hunting', companions },
     });
-    await addEvent(tx, ch.id, 'activity_started', { activity: req.type, skillId: req.skillId, locationId: TRAINING_LOCATION_ID }, now);
+    await addEvent(tx, ch.id, 'activity_started', { activity: 'hunting', areaId: area.id, policy: req.policy, risk }, now);
   });
 }
 
+/**
+ * Stopping training ends immediately. Stopping a hunt does not teleport the character: it switches to the
+ * "returning" phase and the walk back is still simulated (ambushes possible) until the character reaches town.
+ */
 export async function stopActivity(db: Db, accountId: string, now: Date) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
-    await settleLocked(tx, ch, now);
+    const settled = await settleLocked(tx, ch, now);
+    if (settled.stopped === 'death') return;
     const [existing] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
     if (!existing) return;
+    if (existing.type === 'hunting') {
+      if (existing.state.phase === 'returning') return;
+      const area = getHuntingArea(existing.params.areaId ?? '');
+      await tx.update(activities).set({
+        state: { ...existing.state, phase: 'returning', returnLeft: area?.returnBouts ?? 1, stopReason: 'player' },
+      }).where(eq(activities.characterId, ch.id));
+      await addEvent(tx, ch.id, 'hunt_recall', { areaId: existing.params.areaId }, now);
+      return;
+    }
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
     await addEvent(tx, ch.id, 'activity_stopped', { reason: 'player', totals: existing.totals }, now);
+  });
+}
+
+/**
+ * Change the doctrine of the hunt in progress. Elapsed time is settled under the old policy first, so the change
+ * only affects what happens from `now` on.
+ */
+export async function updateHuntPolicy(db: Db, accountId: string, policy: HuntingPolicy, now: Date) {
+  return db.transaction(async (tx) => {
+    const ch = await lockLivingCharacter(tx, accountId);
+    const settled = await settleLocked(tx, ch, now);
+    if (settled.stopped === 'death') return;
+    const [act] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
+    if (!act || act.type !== 'hunting') throw new GameError('not_hunting');
+    if (validatePolicy(policy)) throw new GameError('invalid_policy');
+    if (policy.swordSkillId || policy.monsterRules?.length) {
+      const loaded = await loadHuntState(tx, ch, act);
+      checkHuntChoices(policy, loaded?.state.weaponSkill ?? null, await fragmentSet(tx, accountId));
+    }
+    await tx.update(activities).set({ params: { ...act.params, policy } }).where(eq(activities.characterId, ch.id));
+    await tx.update(characters).set({ huntingPolicy: policy }).where(eq(characters.id, ch.id));
+    await addEvent(tx, ch.id, 'hunt_policy_changed', { areaId: act.params.areaId }, now);
   });
 }
 

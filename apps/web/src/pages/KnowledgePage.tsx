@@ -1,0 +1,99 @@
+import { Link } from 'react-router';
+import { ko } from '@aincrad/shared';
+import { useKnowledge } from '../api/useKnowledge.ts';
+import { FragmentBadge, NewMarker } from '../components/game/Knowledge.tsx';
+import { Button } from '../components/ui/Button.tsx';
+import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
+import { Plate } from '../components/ui/Plate.tsx';
+import { StatusLine } from '../components/ui/StatusLine.tsx';
+
+const k = ko.knowledge;
+const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
+
+/** 지식 보관소: the account's knowledge as fragment sets, what changed, and what it does in play. */
+export function KnowledgePage() {
+  const { data, error, reload } = useKnowledge();
+  if (error) {
+    return (
+      <Plate title={ko.nav.knowledge} headingLevel="h1">
+        <StatusLine tone="danger" role="alert">{errText(error)} <Button size="sm" kind="quiet" onClick={reload}>{ko.common.retry}</Button></StatusLine>
+      </Plate>
+    );
+  }
+  if (!data) return <Skeleton rows={6} />;
+  const { summary } = data;
+  const newAreas = data.areas.filter((a) => a.newCount > 0);
+  const newMonsters = data.monsters.filter((m) => m.isNew);
+  const effects = [
+    ...data.areas.flatMap((a) => a.effects.map((e) => ({ where: a.nameKo, what: e }))),
+    ...data.monsters.flatMap((m) => m.slots.filter((s) => s.effectKo).map((s) => ({ where: m.nameKo, what: s.effectKo! }))),
+  ];
+  return (
+    <div className="kn-page">
+      <Plate id="kn-archive" title={ko.nav.knowledge} headingLevel="h1" meta={<span className="num">{k.total(summary.total)}</span>}>
+        <p className="muted kn-lead">{k.archiveLead}</p>
+        <StatusLine tone="info">{k.survives}</StatusLine>
+      </Plate>
+      <div className="kn-archive">
+        <Plate id="kn-by-state" title={k.byState}>
+          <ul className="kn-counts">
+            {(['observed', 'inferred', 'verified'] as const).map((s) => (
+              <li key={s}>
+                <FragmentBadge state={s} />
+                <span className="num kn-count">{summary.byState[s]}</span>
+                <span className="faint">{k.stateHint[s]}</span>
+              </li>
+            ))}
+          </ul>
+        </Plate>
+        <Plate id="kn-recent" title={k.recent} meta={summary.newCount > 0 ? <NewMarker /> : undefined}>
+          {newAreas.length === 0 && newMonsters.length === 0 ? (
+            <EmptyState>{k.noRecent}</EmptyState>
+          ) : (
+            <ul className="kn-recent">
+              {newAreas.map((a) => (
+                <li key={a.id}>
+                  <Link to={`/world#map-${a.id}`}>{a.nameKo}</Link>
+                  <span className="faint num">{k.newCount(a.newCount)}</span>
+                </li>
+              ))}
+              {newMonsters.map((m) => (
+                <li key={m.id}>
+                  <Link to="/bestiary">{m.nameKo}</Link>
+                  <span className="faint num">{k.newCount(m.slots.filter((s) => s.isNew).length)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Plate>
+        <Plate id="kn-effects" title={k.effectsTitle}>
+          {effects.length === 0 ? (
+            <EmptyState>{k.noEffects}</EmptyState>
+          ) : (
+            <ul className="kn-effects">
+              {effects.map((e, i) => <li key={i}><strong>{e.where}</strong> · {e.what}</li>)}
+            </ul>
+          )}
+        </Plate>
+        <Plate id="kn-maps" title={k.mapsTitle} meta={<Link to="/world">{k.openMap}</Link>}>
+          <ul className="kn-recent">
+            {data.areas.map((a) => (
+              <li key={a.id}><span>{a.nameKo}</span><span className="faint num">{k.explored(a.explored, a.total)}</span></li>
+            ))}
+          </ul>
+        </Plate>
+        <Plate id="kn-monsters" title={k.monstersTitle} meta={<Link to="/bestiary">{k.openBestiary}</Link>}>
+          {data.monsters.length === 0 ? (
+            <EmptyState>{k.noMonsters}</EmptyState>
+          ) : (
+            <ul className="kn-recent">
+              {data.monsters.map((m) => (
+                <li key={m.id}><span>{m.nameKo}</span><span className="faint num">{k.known(m.known, m.slots.length)}</span></li>
+              ))}
+            </ul>
+          )}
+        </Plate>
+      </div>
+    </div>
+  );
+}

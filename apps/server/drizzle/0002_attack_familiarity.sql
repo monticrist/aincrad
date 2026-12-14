@@ -1,0 +1,1 @@
+ALTER TABLE "characters" ADD COLUMN "attack_familiarity" jsonb DEFAULT '{"patterns":{},"weapons":{}}'::jsonb NOT NULL;

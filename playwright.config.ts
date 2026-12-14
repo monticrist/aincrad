@@ -13,6 +13,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],
+  // one shared in-memory server serves all 40 runs; later tests see more background work (idle hunters, battles)
+  expect: { timeout: 10_000 },
   use: {
     baseURL: `http://localhost:${WEB_PORT}`,
     channel: 'chrome',
@@ -29,6 +31,8 @@ export default defineConfig({
         DATABASE_URL: 'pglite://memory',
         PUBLIC_ORIGIN: `http://localhost:${WEB_PORT}`,
         DEV_LOGIN: 'true',
+        AUTH_RATE_MAX: '1000',
+        RATE_MAX: '5000',
         NODE_ENV: 'development',
       },
     },

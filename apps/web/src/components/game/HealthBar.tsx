@@ -13,14 +13,13 @@ export interface HpThresholds {
 const MARK_LABEL = { potion: '회복', disengage: '교전 중지', retreat: '후퇴' } as const;
 
 /**
- * HP is ivory while healthy, caution below the player's potion/disengage threshold, danger below retreat.
- * Never green: full HP is not safety.
+ * HP fill by remaining fraction: neon green, orange at 50 % or less, red at 25 % or less (user direction). The tone
+ * is also stated by the number and the threshold marks, never by colour alone. Damage leaves a light chip that
+ * drains a beat later.
  */
 export function HealthBar({ hp, maxHp, thresholds, compact }: { hp: number; maxHp: number; thresholds?: HpThresholds; compact?: boolean }) {
   const pct = maxHp > 0 ? (hp / maxHp) * 100 : 0;
-  const retreat = thresholds?.retreat ?? 25;
-  const caution = Math.max(thresholds?.potion ?? 0, thresholds?.disengage ?? 0, thresholds ? 0 : 50);
-  const tone = pct <= retreat ? 'danger' : pct <= caution ? 'caution' : 'ok';
+  const tone = pct <= 25 ? 'danger' : pct <= 50 ? 'caution' : 'ok';
   const marks = thresholds
     ? (Object.entries(thresholds) as [keyof HpThresholds, number | undefined][]).filter(([, v]) => v !== undefined)
     : [];
@@ -41,6 +40,7 @@ export function HealthBar({ hp, maxHp, thresholds, compact }: { hp: number; maxH
         aria-valuenow={hp}
         aria-valuetext={`${hp} / ${maxHp}`}
       >
+        <div className="hp-chip" style={{ width: `${pct}%` }} />
         <div className="hp-fill" style={{ width: `${pct}%` }} />
         {marks.map(([k, v]) => (
           <span key={k} className="hp-mark" style={{ left: `${v}%` }} title={`${MARK_LABEL[k]} ${v}%`} />

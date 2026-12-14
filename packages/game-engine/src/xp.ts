@@ -22,5 +22,5 @@ export function applyXp(level: number, xp: number, gained: number): XpResult {
     lv += 1;
     levelsGained.push(lv);
   }
-  return { level: lv, xp: cur, levelsGained };
+  return { level: Math.min(lv, BALANCE.xp.maxLevel), xp: lv >= BALANCE.xp.maxLevel ? 0 : cur, levelsGained };
 }

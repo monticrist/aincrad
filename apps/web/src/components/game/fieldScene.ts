@@ -1,0 +1,265 @@
+import type { Pose } from './combatMotion.ts';
+import type { StageView, StageEventView, WeaponType } from '@aincrad/shared';
+
+type Ctx = CanvasRenderingContext2D;
+type Scene = StageView['scene'];
+type Species = Extract<StageEventView, { k: 'enc' }>['sprite'];
+type Point = { x: number; y: number };
+const tau = 2 * Math.PI;
+function poly(c: Ctx, fill: string, ...xy: number[]) {
+  c.fillStyle = fill;
+  c.beginPath();
+  for (let i = 0; i < xy.length; i += 2) c.lineTo(xy[i]!, xy[i + 1]!);
+  c.closePath();
+  c.fill();
+}
+function oval(c: Ctx, fill: string, x: number, y: number, w: number, h: number, tilt = 0) {
+  c.beginPath(); c.ellipse(x, y, w, h, tilt, 0, tau); c.fillStyle = fill; c.fill();
+}
+function line(c: Ctx, color: string, width: number, ...xy: number[]) {
+  c.beginPath(); c.lineWidth = width; c.strokeStyle = color; c.lineCap = 'round'; c.lineJoin = 'round';
+  for (let i = 0; i < xy.length; i += 2) c.lineTo(xy[i]!, xy[i + 1]!);
+  c.stroke();
+}
+
+export function fieldLayout(width: number, height: number) {
+  const rx = Math.min(width * 0.485, height * 0.93);
+  const ry = Math.min(height * 0.395, rx * 0.62);
+  const x = width / 2, y = height * 0.52;
+  const point = (u: number, v: number): Point => ({ x: x + (v + u) * rx / 2, y: y + (v - u) * ry / 2 });
+  // Two staggered ranks in local coordinates. Mirror the formation for the opposing pack.
+  const slots = [[-0.26, 0], [-0.23, -0.57], [-0.23, 0.57], [-0.72, -0.28], [-0.72, 0.28], [-0.71, -0.83], [-0.71, 0.83]];
+  return {
+    x, y, rx, ry, point, scale: Math.min(1.32, rx / 231),
+    hunter(i: number) { const [u, v] = slots[i] ?? slots[0]!; return point(u!, v!); },
+    enemy(i: number) { const [u, v] = slots[i] ?? slots[0]!; return point(-u!, v!); },
+  };
+}
+type Layout = ReturnType<typeof fieldLayout>;
+
+// Bake the floor once. Its horizontal axis becomes the rising diagonal in the projection.
+function groundTexture(scene: Scene) {
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 768;
+  const c = tile.getContext('2d')!;
+  const ruins = scene === 'ruins', grove = scene === 'forest';
+  let seed = 739;
+  const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+  c.fillStyle = ruins ? '#758e89' : grove ? '#66976c' : '#9cc767';
+  c.fillRect(0, 0, 768, 768);
+  for (let i = 0; i < 3600; i++) {
+    const x = rand() * 768, y = rand() * 768, size = 3 + rand() ** 3 * 68;
+    const color = rand() < 0.48 ? '#295d6020' : '#f4ffac20';
+    for (const xx of [x, x < 384 ? x + 768 : x - 768])
+      poly(c, color, xx, y, xx + size, y + 5, xx + size * 0.35, y + size * 0.66);
+  }
+  // A flagstone track, softened at both verges by moss, little flowers and grass.
+  for (let i = 0; i < 1800; i++) {
+    const x = rand() * 768, y = 384 + (rand() - 0.5) * 282;
+    const a = (1 - Math.abs(y - 384) / 141) * 0.24;
+    c.globalAlpha = a;
+    oval(c, ruins ? '#9aa5a4' : '#f0cd89', x, y, rand() * 30, rand() * 22);
+  }
+  c.globalAlpha = 1;
+  for (let i = 0; i < 16; i++) for (let j = -3; j <= 3; j++) {
+    if (rand() * 4 < Math.abs(j)) continue;
+    const x = i * 48 + 3, y = 371 + j * 36 + rand() * 6;
+    const w = 41 + rand() * 4, h = 26 + rand() * 7;
+    const color = ruins ? ['#a4b0b0','#8a9a99','#9cacaf'] : ['#d4c597','#dacead','#c9bb91'];
+    poly(c, '#364d473d', x, y + 3, x + w, y + 3, x + w, y + h + 4, x, y + h + 4);
+    poly(c, color[Math.floor(rand() * 3)]!, x, y + 5, x + 5, y, x + w, y + 2, x + w - 2, y + h - 4, x + w - 8, y + h, x, y + h);
+    line(c, '#fff9cf85', 2, x, y + 4, x + 6, y + 1, x + w - 6, y + 2);
+  }
+  for (let i = 0; i < 4900; i++) {
+    const x = rand() * 768, y = rand() * 768;
+    if (Math.abs(y - 384) < 110 && rand() < 0.94) continue;
+    const h = 3 + rand() * 8;
+    poly(c, rand() < 0.55 ? '#365e5060' : '#ebff968c', x, y, x - h, y - 3, x + 2, y - 2);
+    if (rand() < 0.105) oval(c, rand() < 0.42 ? '#ffcc47' : '#fffcdc', x - 3, y - 3, 2.2, 2.4);
+  }
+  return tile;
+}
+
+function prop(c: Ctx, scene: Scene, x: number, y: number, size: number, kind: number) {
+  c.save(); c.translate(x, y); c.scale(size, size);
+  oval(c, '#153d443b', 5, 1, 22, 7);
+  if (kind === 0) {
+    poly(c, '#547073', -16, 0, -13, -12, 1, -19, 12, -16, 19, -5, 11, 4, -7, 6);
+    poly(c, '#8ea5a1', -16, 0, -13, -12, 1, -19, 7, -8, -4, 5);
+    poly(c, '#d5d9c3', -13, -12, 1, -19, 12, -16, 7, -8);
+  } else if (scene === 'ruins') {
+    poly(c, '#48566a', -13, 0, -13, -38, 4, -51, 14, -44, 14, 0, 0, 7);
+    poly(c, '#93a7b0', -13, 0, -13, -38, 0, -35, 0, 7);
+    poly(c, '#d7ddd9', -13, -38, 4, -51, 14, -44, 0, -35);
+    line(c, '#84efff', 2, 6, -32, 6, -15);
+  } else {
+    line(c, '#594638', 7, 0, -29, 0, 0);
+    for (let i = 0; i < 3; i++) {
+      const r = 27 - i * 5, b = -13 - i * 14;
+      poly(c, i === 2 ? '#458568' : '#285951', -r, b, 0, b - 34, r, b - 2, 6, b + 6);
+      poly(c, i === 2 ? '#91bd59' : '#519457', -r, b, 0, b - 34, 6, b + 6);
+      poly(c, '#e2f48380', -r, b, 0, b - 34, -3, b - 11);
+    }
+  }
+  c.restore();
+}
+
+export function makeLandscape(scene: Scene) {
+  const texture = groundTexture(scene);
+  return (c: Ctx, l: Layout, scroll: number, direction: number) => {
+    const { x, y, rx, ry, point } = l;
+    const w = x * 2, h = y / 0.52;
+    const sky = c.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, scene === 'ruins' ? '#50718a' : '#7cbbd8');
+    sky.addColorStop(0.52, '#dfefe3'); sky.addColorStop(1, '#89aeba');
+    c.fillStyle = sky; c.fillRect(-10, -10, w + 20, h + 20);
+    for (let j = 0; j < 3; j++) {
+      c.beginPath(); c.moveTo(-10, h);
+      for (let i = -2; i <= 24; i++) {
+        const xx = i * w / 20;
+        c.lineTo(xx, h * (0.34 + j * 0.14 + 0.10 * Math.sin(i * 0.65 + j * 7) + 0.04 * Math.cos(i * 2.1 + j)));
+      }
+      c.lineTo(w + 10, h + 10); c.lineTo(-10,h+10); c.fillStyle = ['#91baca83','#78a8b08c','#5e91958a'][j]!; c.fill();
+    }
+    for (let i = 0; i < 15; i++) {
+      const cx = ((i * 321 - scroll * 0.021) % (w + 260) + w + 260) % (w + 260) - 130;
+      oval(c, '#ffffff40', cx, (i * 79 % 100) / 100 * h, 95, 10 + i % 4 * 3, -0.07);
+    }
+    const deep = Math.min(23, ry * 0.14);
+    poly(c, '#456657', x - rx, y, x, y + ry, x, y + ry + deep, x - rx, y + deep);
+    poly(c, '#344853', x, y + ry, x + rx, y, x + rx, y + deep, x, y + ry + deep);
+    for (const sign of [-1, 1]) for (let i = 0; i < 14; i++) {
+      const a = i/14, b = (i+1)/14;
+      const left = x+sign*rx*a, right = x+sign*rx*b, floor = y+ry*(1-a), next = y+ry*(1-b);
+      poly(c, i % 3 ? '#ffffff13' : '#102b3b33',left,floor,right,next,right,next+deep*0.95,left,floor+deep);
+      line(c, '#95bc68', 4, left, floor+2, right, next+2);
+    }
+    const offset = ((scroll % 768) + 768) % 768;
+    c.save();
+    c.transform(rx/768, -ry/768, rx/768, ry/768, x-rx, y);
+    c.beginPath(); c.rect(0, 0, 768, 768); c.clip();
+    c.drawImage(texture, -offset, 0); c.drawImage(texture, 768-offset-0.3, 0);
+    c.restore();
+    const sun = c.createLinearGradient(x-rx*0.4,y-ry,x+rx*0.6,y+ry);
+    sun.addColorStop(0, '#fff8bb46'); sun.addColorStop(0.5, '#fffada05'); sun.addColorStop(1, '#17395a52');
+    c.fillStyle = sun; c.beginPath(); c.moveTo(x-rx,y); c.lineTo(x,y-ry); c.lineTo(x+rx,y); c.lineTo(x,y+ry); c.closePath(); c.fill();
+    c.strokeStyle='#f3ffca99'; c.lineWidth=1; c.stroke();
+    for (const sign of [-1,1]) for (let i=0; i<8; i++) {
+      const u = ((i*96 + sign*43 - offset + 1536)%768)/384-1;
+      const p = point(u,sign*(0.84 + 0.055*Math.cos(i*5)));
+      const size = Math.min(1,(1-Math.abs(u))*9) * l.scale * (i%2 ? 0.67 : 0.96);
+      if (size > 0.01) prop(c, scene,p.x,p.y,size, i%3 === 0 || sign>0 && i%2 || scene==='meadow' && i%4 !== 2 ? 0 : 1);
+    }
+    const arrow = point(0.77 * direction,0);
+    c.save(); c.translate(arrow.x,arrow.y); c.rotate(-Math.atan2(ry,rx) + (direction<0 ? Math.PI : 0));
+    for(let j=0;j<2;j++) {
+      const dx = j*10;
+      line(c,'#59573796',6,dx-6,-7,dx+2,0,dx-6,7);
+      line(c,'#fffbca',3,dx-6,-7,dx+2,0,dx-6,7);
+    }
+    c.restore();
+  };
+}
+
+export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weapon: WeaponType | null, now: number,
+  running: boolean, direction: number, lunging: number, hurt: boolean, charge: boolean, down: boolean, resting: boolean, motion?: Pose) {
+  const colors = ['#296aab', '#bb5a40', '#3f8d75', '#9259ac', '#c58b38', '#445386'];
+  const coat = colors[index % colors.length]!;
+  const step = running ? Math.sin(now / 82 + index * 1.8) : 0;
+  const bounce = Math.abs(step)*3 + (running ? 0 : Math.sin(now/325 + index) * 0.8);
+  const lift=motion?.lift??0, squash=motion?.squash??0;
+  c.save(); c.translate(at.x,at.y); c.scale(direction * scale,scale);
+  oval(c, '#263a4559', 2, 1, 18-lift*0.22, 5-lift*0.06);
+  if (down) { c.rotate(-1.25); c.scale(0.65,0.65); c.globalAlpha = 0.55; }
+  c.translate(0, -bounce - lift + (resting ? 8 : 0));
+  c.scale(1+squash,1-squash);
+  const stride = step * 9;
+  for (const side of [1,-1]) {
+    const foot = side * (4 + stride + lift*0.26);
+    const yy = -1 + Math.min(0,step * side * 5) - lift*(side===1?0.21:0.08);
+    line(c, '#222f46', 6, side*4,-18,side*5+stride*side*0.55+3,-10,foot,yy);
+    line(c, '#45332f', 5, foot,yy-3,foot,yy,foot+4,yy-1);
+    line(c, '#c2a273', 1.5, foot-2,yy-4,foot+2,yy-4);
+  }
+  c.rotate((running ? 0.14 : 0) + (motion ? motion.lean*0.34 : lunging*0.25) - (hurt?0.13:0));
+  line(c, '#243349', 6, 6,-31,12,-23,16,-25 + step*4);
+  poly(c, '#192d47', -9,-35,7,-36,10,-15,-9,-13);
+  poly(c, '#7998af', -7,-33,6,-35,7,-21,1,-18,-8,-21);
+  poly(c, '#eff7fd', -6,-33,7,-35,8,-29,2,-26,-7,-28);
+  line(c,'#854c32',3,-7,-20,8,-22);
+  poly(c, '#20314b', -9,-33,4,-32,0,-12,-16-step*2,-10,-10,-22);
+  poly(c, coat, -8,-33,3,-32,-1,-14,-16-step*2,-12,-10,-22);
+  line(c,'#f2c578',1.4,-14-step*2,-14,-3,-16);
+  line(c,'#344052',6,-6,-30,1,-22,10,-24+step*4);
+  oval(c, '#d7e2ed', -6,-30,5,4);
+  c.save(); c.translate(11,-24+step*4);
+  c.rotate(running ? 1.9 : motion && Math.abs(motion.swing)>0.01 ? 0.2+motion.swing*(weapon==='spear'||weapon==='rapier'?0.95:1.95) : charge ? -0.85 : 0.2+lunging*1.9);
+  const length = weapon === 'spear' ? 41 : weapon === 'dagger' ? 16 : 27;
+  line(c, '#36465b', 3, -4,6, length*0.65,-length);
+  if (weapon === 'mace') {
+    poly(c, '#d4ddea', 10,-24,14,-34,24,-34,26,-26,21,-20);
+    poly(c, '#71819a',10,-24,19,-28,24,-34,26,-26,21,-20);
+  } else {
+    line(c,charge ? '#86f6ff' : '#f5fbff',weapon==='rapier'?1.6:2.6,3,-4,length*0.65,-length);
+    line(c,'#d5993b',2.5,-2,-7,8,-1);
+  }
+  c.restore();
+  oval(c,'#edbb94',2,-41,9.6,10);
+  oval(c,'#322d39',-1,-45,11,10);
+  const hair = ['#23354b','#763e31','#e1bb72','#614457','#374756','#8c7b76'][index%6]!;
+  poly(c,hair,-12,-47,-8,-51,-10,-54,-2,-53,2,-57,10,-52,14,-46,8,-47,4,-38,2,-41,-1,-33,-6,-37,-10,-34);
+  line(c,'#ffffff53',1.6,-8,-49,-2,-51,5,-50);
+  line(c,'#ffc357',3,-9,-35,2,-34,7,-36);
+  if (hurt) oval(c,'#ffb1a499',0,-26,14,27);
+  c.restore();
+}
+
+export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: number, flash: boolean, moving: boolean, lift=0, recoil=0) {
+  c.save(); c.translate(at.x,at.y); c.scale(scale,scale);
+  oval(c,'#29334561',0,1,26-lift*0.3,7-lift*0.09);
+  const step = moving ? Math.sin(now/58) : 0;
+  c.translate(0,-Math.abs(step)*3 + Math.cos(now/245)-lift);
+  c.rotate(recoil*0.19);
+  c.scale(1+recoil*0.10,1-recoil*0.10);
+  if (sprite === 'plant') {
+    for (const side of [-1,1]) {
+      oval(c,'#225b47',side*10,-9,18,6,-side*0.47);
+      line(c,'#377f56',5,0,-3,side*3,-25,-4,-36);
+    }
+    oval(c,'#ad3a50',-5,-42,17,19,0.35);
+    oval(c,'#512543',-10,-48,15,8,0.44);
+    line(c,'#ffcb83',3,-23,-50,-10,-42,0,-42);
+    oval(c,'#f1866a',1,-34,4,3);
+  } else if (sprite === 'humanoid') {
+    line(c,'#333348',7,-8,0,-8,-16,8,-18,13,0);
+    poly(c,'#663c36',-14,-37,10,-34,13,-13,-8,-11);
+    poly(c,'#677481',-15,-30,6,-34,14,-23,-3,-16,-13,-18);
+    line(c,'#635049',5,-16,-14,-26,-40);
+    poly(c,'#c2c4be',-35,-38,-20,-45,-15,-37,-30,-30);
+    oval(c,'#a46444',-4,-42,12,12);
+    poly(c,'#894936',-9,-48,-19,-59,2,-50,11,-61,7,-43);
+    oval(c,'#ffd07f',-10,-43,2,1.5);
+  } else {
+    const wolf = sprite==='canine';
+    const coat = wolf ? '#536983' : '#834837';
+    const dark = wolf ? '#344358' : '#492e30';
+    const lit = wolf ? '#93a6b9' : '#b46b46';
+    for (const i of [-1,1]) for (const side of [-1,1]) {
+      const x = i * 14+side*3;
+      line(c,dark,5,x,-17,x+side*step*5,-5,x-2+side*step*6,-2);
+    }
+    line(c,dark,wolf?6:2,17,-19,27,-22,30,wolf?-30:-19);
+    oval(c,dark,2,-19,23,wolf?10:15);
+    oval(c,coat,4,-23,22,wolf?10:14);
+    poly(c,lit,-16,-27,-16,-38,-10,-34,-8,-41,3,-35,13,-35,21,-30,10,-30,-2,-24);
+    oval(c,coat,-15,-21,13,14,-0.5);
+    poly(c,dark,-24,-26,-29,wolf?-45:-35,-17,-30,-5,-29,-2,wolf?-46:-36,0,-22,-13,-15,-19,-12,-27,-18);
+    poly(c,lit,-22,-28,-14,-29,-7,-23,-19,-21);
+    oval(c,wolf?'#d5d4cc':'#ab7363',-23,-15,8,6);
+    oval(c,dark,-27,-16,4.3,3);
+    line(c,'#ffca76',2.3,-19,-21,-15,-23);
+    if(!wolf) poly(c,'#fff6d1',-19,-10,-11,-15,-12,-21,-16,-16,-23,-14);
+  }
+  if (flash) oval(c,'#ffefbf88',-1,-22,25,18);
+  c.restore();
+}

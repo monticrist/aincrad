@@ -19,6 +19,15 @@ export interface AppContext {
   now: () => Date;
 }
 
+/** LAN QA: the page and the API share one host (the Vite proxy keeps the Host header), so same-host origins are safe. */
+function sameHost(origin: string, host: string | undefined): boolean {
+  try {
+    return Boolean(host) && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({
     logger: opts.logger ? { level: 'info', redact: ['req.headers.cookie'] } : false,
@@ -27,7 +36,12 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
   });
 
   await app.register(cookie, { secret: ctx.config.SESSION_SECRET });
-  await app.register(rateLimit, { global: true, max: 300, timeWindow: '1 minute' });
+  await app.register(rateLimit, {
+    global: true, max: ctx.config.RATE_MAX, timeWindow: '1 minute',
+    // per verified account when signed in (the onRequest session hook runs before route-level limits), so testers
+    // behind one router (LAN QA) do not share a budget; per IP otherwise. An unverified cookie never picks the key.
+    keyGenerator: (req) => (req.account ? `acc:${req.account.id}` : `ip:${req.ip}`),
+  });
 
   app.decorateRequest('account', null);
 
@@ -36,7 +50,9 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
   app.addHook('onRequest', async (req) => {
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.url.startsWith('/api/')) {
       const origin = req.headers.origin;
-      if (origin && origin !== allowedOrigin) throw new GameError('origin_mismatch');
+      if (origin && origin !== allowedOrigin && !(ctx.config.ALLOW_LAN && sameHost(origin, req.headers.host))) {
+        throw new GameError('origin_mismatch');
+      }
     }
     if (req.url.startsWith('/api/')) req.account = await resolveSession(ctx.db, req, ctx.now());
   });

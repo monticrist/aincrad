@@ -16,6 +16,25 @@ npm run dev                 # API :8787, web :5180
 ```
 Open http://localhost:5180, use **개발용 로그인**, create a character, start training.
 
+## 같은 네트워크에서 함께 QA하기
+
+정식 서버를 올리기 전에, 같은 공유기/사내망(또는 같은 Tailscale·Hamachi VPN)에 있는 사람과 함께 확인할 때 씁니다.
+
+```powershell
+npm run dev:lan
+```
+
+- 터미널에 접속 주소(`http://<이 PC의 IP>:5180`)와 6자리 **접속 코드**가 표시됩니다. 실행할 때마다 코드가 새로 만들어집니다.
+  고정하려면 `$env:DEV_ACCESS_CODE='원하는코드'; npm run dev:lan`.
+- 함께 하는 사람은 그 주소로 들어와 개발용 로그인에 이름과 접속 코드를 입력합니다. 개발용 "60분 경과" 버튼도 그대로 쓸 수 있습니다.
+- 모두 같은 개발 DB(`apps/server/data/pglite`)를 함께 씁니다.
+- 다른 PC에서 안 열리면 Windows 방화벽이 막고 있는 것입니다. 관리자 PowerShell에서 한 번만:
+  `New-NetFirewallRule -DisplayName "AINCRAD QA (5180)" -Direction Inbound -Protocol TCP -LocalPort 5180 -Action Allow -RemoteAddress LocalSubnet`
+  (같은 서브넷에서만 허용. VPN으로 받을 때는 `-RemoteAddress` 범위를 VPN 대역으로 바꾸세요.) QA가 끝나면
+  `Remove-NetFirewallRule -DisplayName "AINCRAD QA (5180)"`.
+- 동작 방식: 서버는 `ALLOW_LAN=true`일 때 요청을 받은 Host와 같은 Origin만 허용하고, `DEV_ACCESS_CODE`가 있으면 개발용 로그인에
+  코드를 요구합니다. 운영 환경(`NODE_ENV=production`)에서는 개발용 로그인 자체가 거부됩니다.
+
 ## Tests
 ```
 npm test                    # engine + API integration tests (in-memory Postgres)

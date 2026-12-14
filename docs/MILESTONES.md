@@ -5,10 +5,11 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
 | # | Name | Scope | Status |
 |---|---|---|---|
 | 1 | Foundation | Monorepo, PostgreSQL (PGlite locally), Google OIDC + dev login, character creation, dashboard, attributes, level-up packages, skill proficiency + slots, safe Training Ground idle activity with offline settlement, design system + core components, project UI skills | **Done (2026-12-12)** |
-| 2 | Idle gameplay | Floor 1 hunting areas, monsters, inventory, equipment, NPC shop, hunting safety policy (potion/disengage/retreat/crystal), real risk simulation, permanent death, death summary, recreation | Planned |
-| 3 | Knowledge & economy | Map cells + fog of war, monster fact fragments with confidence, merge, knowledge archive, player trades, item + information auctions | Planned |
-| 4 | Tactical combat | Combat engine (utility AI), parties, NPC adventurers, directives + knowledge unlocks, 2D battlefield, timeline, replay | Planned |
-| 5 | Frontier | Branching floor-1 quest, floor-1 boss, multi-party raid, command hierarchy, live tactic changes, atomic floor unlock, cleared-floor acceleration | Planned |
+| 2 | Idle gameplay | Floor 1 hunting areas, monsters, inventory, equipment, NPC shop, hunting safety policy (potion/disengage/retreat/crystal), real risk simulation, permanent death, death summary, recreation | **Done (2026-12-12)** |
+| 3 | Knowledge & economy | Map cells + fog of war, monster fact fragments with confidence, merge, knowledge archive, player trades, item + information auctions | **Done (2026-12-12)** |
+| 4 | Tactical combat | Combat engine (utility AI), parties, NPC adventurers, directives + knowledge unlocks, 2D battlefield, timeline, replay | **Done (2026-12-13)** |
+| 5 | Frontier | Branching floor-1 quest, floor-1 boss, multi-party raid, command hierarchy, live tactic changes, atomic floor unlock, cleared-floor acceleration | **Done (2026-12-13)** |
+| 5+ | Combat depth (post-M5) | Party hunting + Switch + hate (A30), monster learning (A31), real-time cycles and timetable, weapon styles / positions / technique effects with party skirmishes merged into hunting (A32) | **Done, uncommitted (2026-12-13)** |
 | 6 | Expansion | Floors 2–3, multi-floor quests, more mechanic primitives, load + balance testing, production deploy | Planned |
 
 ## Milestone 1 acceptance
@@ -23,10 +24,136 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
 |---|---|
 | Character creation | Covered (`tests/e2e/milestone1.spec.ts`) |
 | Pending level-up choices (persist across reload, consume one) | Covered |
+| Sparring, shared weapon proficiency, independent Sword Skills, pinned hunting technique, field observations and reload | Covered (`tests/e2e/familiarity.spec.ts`) |
 | Reconnection state | Covered (network abort → 재연결 중 → recovery) |
-| Offline hunting setup, low-HP warnings, permanent death | M2 |
-| Knowledge discovery, information purchases | M3 |
-| Tactical selection, live raid commands, unauthorized commands, raid disconnect/reconnect | M4–M5 |
+| Offline hunting setup, low-HP warnings, permanent death | Covered (`tests/e2e/milestone2.spec.ts`); the below-retreat alert is covered by API/unit logic, not forced in the browser (randomized HP) |
+| Knowledge discovery, information purchases | Covered (`tests/e2e/milestone3.spec.ts`) |
+| Tactical selection, live party commands, unauthorized (member) commands | Covered (`tests/e2e/milestone4.spec.ts`) |
+| Branching quest, presets with diff preview, raid hierarchy (read-only with reasons), live boss raid | Covered (`tests/e2e/milestone5.spec.ts`) |
+| Raid disconnect/reconnect | Covered by the shared battle page (reconnect banner + data age); not forced in the M5 spec |
+
+## Milestone 5 acceptance
+- [x] Floor quest `f1-strategy` (A24, C03): rumor (level) → branch choice 정찰 / 보급 / 선발대 (knowledge, delivery
+      consumed, battle win after acceptance) → strategy meeting. Upcoming steps show their name only; requirement
+      labels name nothing undiscovered. Progress is per character (`character_quests`); knowledge rewards are account-level.
+- [x] Floor-1 boss (C05 names, status R; numbers and moves original A23): 회전 베기 (circle around the boss), phase
+      `guards` at 50 % (two sentinels join), phase `weapon` at 25 % (weapon change: abilities replaced by 도약 베기, a circle
+      centred on the target, faster and harder). Phases are observable events and knowledge facts. Boss HP scales with
+      the number of parties (+60 % per extra party); a single party never wins in the balance probe, three usually do.
+- [x] Raids (`raids`, `parties.raid_id`): a quest-qualified party leader forms one, other party leaders join (≤ 4 parties).
+      Command hierarchy: the raid leader owns 대형 / 특수 공격 대응 / 후퇴 for every party (`raid` scope commands), each party
+      leader owns the other six for their own party; members are read-only. Joining parties inherit the raid-wide set.
+      Every rejection carries a reason in the UI ("레이드 리더만 변경할 수 있습니다", "파티장만 변경할 수 있습니다").
+- [x] Live tactic changes in raids never pause the fight; each change shows "전환 중 · 예상 N초".
+- [x] Directive presets (`tactic_presets`, account-level, ≤ 10): save, diff preview (current → preset, with the reason
+      for every category the viewer may not change), apply before battle or live (one command per changed category).
+- [x] Atomic floor unlock: the first boss victory sets floor 1 `boss_defeated` with a conditional update and opens floor 2;
+      a second victory changes nothing (`clearFloor`, tested twice in a row). Boss raids are refused afterwards.
+- [x] Cleared-floor acceleration (A26): hunting XP ×1.5 on a floor whose boss has fallen.
+- [x] Rate limiting is per verified account (per IP when signed out), configurable `RATE_MAX`: testers behind one router
+      no longer share a budget with live battle polling.
+- [x] Tests: engine `boss.test.ts` (3), `raid.api.test.ts` (3), rate-limit test; Playwright `milestone5.spec.ts` at 4
+      viewports. Full suite: 111 unit/API tests, 40/40 browser runs (4 viewports × 10 specs).
+
+## Post-M5: attack affinity and technique trade-offs (2026-12-13)
+- [x] Monster affinity by attack pattern (A27), learned per pattern as knowledge; known affinity steers technique choice.
+- [x] Per-technique power, startup interruption, counter-hits only in post-motion, per-hit defence (A28); party combat
+      under rules `combat-0.2`, stored `combat-0.1` battles replay unchanged.
+- [x] "공격별 성과" table per hunt; doctrine panel shows pattern, power, timing and power per committed second;
+      battle log/timeline/report show cut-off techniques.
+- [x] Tests: `affinity.test.ts` (8), API secrecy checks; full suite 119 unit/API, 44/44 browser runs.
+
+## Post-M5 additions (2026-12-13)
+- Monster move timing, breaking wind-ups, the aggressive style, follow-up encounters (A29).
+- Hunting parties with hate, Switch, technique chains, NPC/player companions (A30) and monster learning (A31).
+- Known issue: another player's character joins as a stand-in built from their policy and HP at settlement; it
+  does not share one fight with their own simulation.
+- Follow-up encounters raise kills per hour by about 15 % in fast areas for every style.
+
+## Milestone 5 known issues
+- Boss balance was tuned against NPC-filled parties in a probe; real player raids need live tuning.
+- The quest has one floor and one set of branches; daily quests are not implemented.
+- Presets apply per category in battle as separate commands (each with its own transition).
+- Floor 2 opens in state only: its content (towns, fields, monsters) is M6. Character travel between floors is not built yet.
+- Finished battles are cached in memory (32 entries); running battles are re-simulated per poll (fine at current sizes,
+  revisit with snapshots if raids grow).
+
+## Milestone 4 acceptance
+- [x] Engine `game-engine/src/combat.ts` (rules `combat-0.1`): 100 ms ticks, ≤ 1800 ticks (3 min). Utility AI per role
+      (tank taunts/guards, striker opens with Sword Skills and Switches, support heals); every action has preparation,
+      execution and post-motion delay; telegraphed abilities have circle/cone/line areas; counter-hits land only in a
+      Sword Skill's post-motion; Switch on stagger. Directives in 9 categories apply after a per-category transition
+      delay. Pure and deterministic: replay = init + ordered commands + rules version (split stepping = one run).
+- [x] Knowledge-gated directives (`cautious` needs an inferred attack interval, `preempt` an inferred ability);
+      requirement labels never name an unsighted monster or unknown ability.
+- [x] Server: `parties`, `party_members` (player xor NPC), `battles` (init + commands + result), `battle_participants`.
+      Party CRUD, NPC hire (fee paid by the leader at start), roles, directives; battle start (leader only, members
+      alive / not hunting / HP ≥ 30 %, training stopped), live commands (leader only, atTick = now + 1), lazy + worker
+      settlement once (row lock): HP, potions, XP, level-ups, Col, drops, knowledge for every participant, deaths via
+      the permadeath path, party back to forming or disbanded if the leader died. Activities are refused in battle.
+- [x] Observable view only: enemy HP as per-mille steps, no enemy wind-up end times, ability names only once known
+      (new ones flagged 새로 발견), monster stats never sent.
+- [x] UI: 파티 (members with readiness, NPC hire, encounters with unknown-enemy counts, directives with locks, start
+      confirmation with safety summary), 전투 (canvas battlefield with role glyphs/HP arcs/facing/telegraph areas,
+      timeline tracks prep/exec/post-motion/telegraph/switch/tactic, filterable log, party status, live directive
+      changes shown as "전환 중 · 예상 N초", replay scrubber, role-based report with failure causes, reconnect banner).
+- [x] Tests: engine `combat.test.ts` (8), `battle.api.test.ts` (3), Playwright `milestone4.spec.ts` at 4 viewports.
+
+## Milestone 4 known issues
+- Live view polls once a second (no WebSocket yet); playback trails the server by 0.8 s.
+- Encounters are floor-1 field packs only; the boss and multi-party raids are M5.
+- [First-floor recruits](FLOOR1_PARTY.md) use player growth choices and individual proficiency for both hunting and tactical combat. Gear and level remain fixed after recruitment.
+- Failure-cause attribution is heuristic (thresholds in `analyzeCombat`).
+
+## Milestone 3 acceptance
+- [x] Engine: every observation is counted (`HuntResult.observations`); confidence observed → inferred → verified by
+      per-fact thresholds (`BALANCE.knowledge.thresholds`, `game-engine/src/knowledge.ts`). Knowledge feeds back into
+      play: a known recovery window tightens the Sword Skill opening margin, a known telegraphed ability is evaded more
+      often, a known camp halves encounters while resting. Area maps are authored 8×5 grids (A18); a hunting bout maps
+      a random cell with `cellChance` 0.1.
+- [x] Server: `account_knowledge.observations/changed_at`, count upsert with confidence recompute; `GET /api/knowledge`
+      sends unknown map cells as bare coordinates and only sighted monsters, with a fixed slot shape (one trailing
+      unknown ability/drop slot) so slot count leaks nothing; `POST /api/knowledge/seen` clears 새로 발견.
+- [x] Market: item auctions with item escrow, Col escrow on bids (previous bidder refunded in the same transaction,
+      character rows updated in id order), buyout, cancel without bids, lazy + worker settlement, 5% fee; death cancels
+      the character's open auctions and refunds bidders. Information listings snapshot the seller's fragments; buyers
+      see only offered / already known / new counts and price per new fragment; a copy is sold once per account;
+      traded counts are capped below "verified" (`tradedObservations`); an unsighted monster is never named.
+- [x] UI: 월드맵 (fog grid + legend + effects), 몬스터 도감 (fact slots with state badges, 새로 발견), 지식 보관소 (counts by
+      state, recent changes, effects in play, survives-death note), 거래소 (auctions, info listings with comparison,
+      changed slots after purchase, my trades). Nav items unlocked.
+- [x] Tests: `market.api.test.ts` (7), engine knowledge tests; Playwright `milestone3.spec.ts` at 4 viewports
+      (hunt → map/bestiary → sell info → second player compares and buys → bid).
+
+## Milestone 3 known issues
+- Knowledge recorded before M3 has observation count 1 (it was a set); it rises again with new hunting.
+- Information price discovery is manual; there is no price history yet. Listings are not filtered by floor.
+- Auction expiry relies on the worker tick (15 s) or the next market read; there is no notification beyond the feed.
+- Map knowledge has no tactical use beyond camps/dens yet (dens are informational); route planning comes with M4/M5.
+
+## Milestone 2 acceptance
+- [x] Engine: deterministic tick-based hunting simulation (`packages/game-engine/src/hunting.ts`); splitting a pass
+      gives identical state; policy measurably changes survival (no policy → >90% death, default → <10% in the forest
+      at Lv3 over 300 seeds); stronger builds survive more; crystals escape; deaths record the cause.
+- [x] Server: inventory/equipment/shop with row lock + conditional Col update (no negative Col under 20 concurrent buys);
+      hunting start requires risk acknowledgement for high/uncertain areas; recall walks back (ambush still possible);
+      no area switch or training while in the field; death = status dead, HP 0, inventory/Col removed, death record.
+- [x] Knowledge: observations become account fragments (`map:<area>:visited`, `monster:<id>:sighted|ability:<id>|drop:<item>`),
+      survive death, and are the only source for monster/ability info in `/api/hunting/areas`.
+- [x] Client boundary: the web app imports only `@aincrad/game-data/public` and `@aincrad/game-engine/public`
+      (enforced by `apps/server/test/client-boundary.test.ts`); production bundle scanned for monster ids — none.
+- [x] UI: Hunting (area list + safety policy + resources + confirm dialog), Equipment, Inventory + shop, death screen
+      (잃은 것 / 남은 것) before re-creation; ActivityBar/Panel show hunting, returning, threshold marks, low-HP alerts.
+- [x] Playwright at 4 viewports: setup, running hunt, shop, equipment, risk confirmation, death, recreation.
+
+## Milestone 2 known issues
+- Balance is first-pass (retuned for idle tempo): beginner field Lv1 ≈ 3 kills/min but only ~210 XP/h; forest Lv1
+  with default policy ≈ 12% death per run, labyrinth outskirts Lv1 ≈ 29%. Needs playtesting.
+- Battle playback runs ~15–30 s behind the live HP bar (it replays settled bouts). The dev 60-min skip jumps the
+  playback to the newest fight.
+- Death time "생존 기간" is distorted by the dev-only time-skip button (it shifts checkpoints backwards).
+- Items have no durability yet; armor is a flat damage reduction.
+- Personal combat ratings (A12) use provisional growth rates and caps. See [Game design §4.7](GAME_DESIGN.md#47-personal-combat-ratings-a12).
 
 ## Milestone 1 known issues
 - Google OAuth is implemented but untested against Google (no client credentials yet); covered by code review only.
