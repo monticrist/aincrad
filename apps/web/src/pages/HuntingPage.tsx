@@ -25,7 +25,7 @@ const errText = (code: string) => (ko.errors as Record<string, string>)[code] ??
 /** Policy with defaults filled and keys sorted, to tell whether local edits differ from the running hunt. */
 function canon(p: HuntingPolicy): string {
   const full: Record<string, unknown> = {
-    groupSearch: 'normal', tempo: 'efficient', interrupt: false, scoutFocus: 'mixed', engage: 'all', defenseStyle: 'balanced', rest: 'none', lowHpSwordSkills: 'opportunistic', ...p,
+    groupSearch: 'normal', tempo: 'efficient', scoutFocus: 'mixed', engage: 'all', rest: 'none', lowHpSwordSkills: 'opportunistic', partyOrder:'formation', ...p,
   };
   if (p.monsterRules) full.monsterRules = [...p.monsterRules].sort((a, b) => a.monsterId.localeCompare(b.monsterId));
   return JSON.stringify(full, (_, value) => value && typeof value === 'object' && !Array.isArray(value)

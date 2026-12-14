@@ -1,6 +1,6 @@
 import { weaponImpact } from './weapon.ts';
 import {
-  CHAIN_BASIC, CHAIN_WAIT, effectivePartyOrder, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
+  CHAIN_BASIC, CHAIN_WAIT, FEATURES, effectivePartyOrder, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
 } from '@aincrad/shared';
 import {
   BALANCE, fieldPackRange, basicAttack, affinityBand, getMonster, getSkill, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
@@ -862,7 +862,7 @@ class Pass {
         const evolved=evolveFeatures(this.s.features,this.s.familiarity.featureHistory,this.featureEvidence,Math.min(1,challengeFor(mon)*growth));
         if(evolved.history)this.s.familiarity.featureHistory=evolved.history;
         this.s.features=evolved.features;
-        if(evolved.gained)this.log('후천적 특성 획득: '+evolved.gained+(evolved.replaced?' (기존 후천적 성향 변화)':''));
+        if(evolved.gained)this.log('후천적 특성 획득: '+FEATURES[evolved.gained].name+(evolved.replaced?' (기존 후천적 성향 변화)':''));
       }
       if (res === 'dead') this.r.deathMs = this.elapsed + t;
       if (this.cur) this.cur.dur += t;

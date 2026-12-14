@@ -20,6 +20,7 @@
     "start": "npm run start --workspace=@aincrad/server",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
+    "balance:status": "node scripts/status-balance.mjs",
     "test:e2e": "playwright test",
     "db:generate": "npm run db:generate --workspace=@aincrad/server",
     "db:migrate": "npm run db:migrate --workspace=@aincrad/server"

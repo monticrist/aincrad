@@ -145,12 +145,13 @@ export function DoctrineSummary({ policy, moves, weapon = null, role = null }: {
   const swords = chain && policy.swordSkills !== 'none' ? `${t.usageOpts[policy.swordSkills]} · ${chain}`
     : policy.swordSkills === 'none' || used.length === 0
     ? t.usageOpts[policy.swordSkills === 'none' ? 'none' : policy.swordSkills]
+    : !policy.swordSkillWeights&&!policy.swordSkillId ? `${t.usageOpts[policy.swordSkills]} · 특성 자동`
     : `${t.usageOpts[policy.swordSkills]} · ${often.length > 0 ? S.skillsOften(used.map((m) => m.nameKo).join('·')) : used.map((m) => m.nameKo).join('·')}`;
   return (
     <dl className="facts doctrine-summary">
-      <div><dt>{S.combat}</dt><dd>{policy.engage === 'scout' ? d.focus[policy.scoutFocus ?? 'mixed'] : d.engageOpts[policy.engage ?? 'all'] + ' · ' + d.searchModes[policy.groupSearch ?? 'normal']} · {d.defenseOpts[policy.engage === 'scout' ? 'evade' : policy.defenseStyle ?? 'balanced']} · {d.restOpts[policy.rest ?? 'none']}</dd></div>
+      <div><dt>{S.combat}</dt><dd>{policy.engage === 'scout' ? d.focus[policy.scoutFocus ?? 'mixed'] : d.engageOpts[policy.engage ?? 'all'] + ' · ' + d.searchModes[policy.groupSearch ?? 'normal']} · {(policy.engage==='scout'?d.defenseOpts.evade:policy.defenseStyle?d.defenseOpts[policy.defenseStyle]:'특성 자동')} · {d.restOpts[policy.rest ?? 'none']}</dd></div>
       <div><dt>{S.swords}</dt><dd>{policy.engage === 'scout' ? ko.hunting.rules.noSkills : swords}</dd></div>
-      <div><dt>{S.party}</dt><dd>{S.partyLine(d.switchOpts[policy.switch ?? 'mutual'])}{kit} · {d.tempo[policy.tempo ?? 'efficient']}{policy.interrupt ? ' · ' + d.interrupt : ''}</dd></div>
+      <div><dt>{S.party}</dt><dd>{S.partyLine(d.switchOpts[policy.switch ?? 'mutual'])}{kit} · {d.tempo[policy.tempo ?? 'efficient']}{policy.interrupt===undefined?' · 대응 특성 자동':policy.interrupt ? ' · ' + d.interrupt : ''}</dd></div>
       <div><dt>{S.safety}</dt><dd className="num">{S.safetyLine(policy.potionAt, policy.disengageAt, policy.retreatAt, policy.crystalAt)}</dd></div>
     </dl>
   );
@@ -205,7 +206,7 @@ export function CombatDoctrine({ policy, onChange, moves, all, proficiency, foot
             value={policy.scoutFocus ?? 'mixed'} onChange={(v) => onChange({ ...policy, scoutFocus: v })} />
           <p className="tac-now">{policy.scoutFocus && policy.scoutFocus !== 'mixed' ? d.focusHint[policy.scoutFocus] : d.engageHint.scout}</p>
         </> :
-          <ChoiceRow label={d.defense} options={DEFENSE_STYLES} labels={d.defenseOpts} value={defense} onChange={(v) => onChange({ ...policy, defenseStyle: v })} />}
+          <ChoiceRow label={d.defense} options={['auto', ...DEFENSE_STYLES] as const} labels={{auto:'특성 자동',...d.defenseOpts}} value={policy.defenseStyle??'auto'} onChange={(v) => onChange({ ...policy, defenseStyle: v==='auto'?undefined:v })} />}
         {engage !== 'scout' && <>
           <ChoiceRow label={d.groupSearch} options={['cautious', 'normal', 'packs'] as const} labels={d.searchModes}
             value={policy.groupSearch ?? 'normal'} onChange={groupSearch => onChange({ ...policy, groupSearch })} />
@@ -242,8 +243,10 @@ export function CombatDoctrine({ policy, onChange, moves, all, proficiency, foot
       <Group title={d.owned}>
         {proficiency !== null && moves.length > 0 && (
           <ChoiceRow
-            label={d.order} options={['mix', 'chain'] as const} labels={d.orderOpts} value={chain ? 'chain' : 'mix'} disabled={off}
-            onChange={(v) => onChange({ ...policy, chain: v === 'chain' ? defaultChain(moves) : undefined })}
+            label={d.order} options={['auto','mix', 'chain'] as const} labels={{auto:'특성 자동',...d.orderOpts}} value={chain ? 'chain' : policy.swordSkillWeights||policy.swordSkillId?'mix':'auto'} disabled={off}
+            onChange={(v) => onChange(v==='auto'?{...policy,chain:undefined,swordSkillId:undefined,swordSkillWeights:undefined}
+              :v==='mix'?{...policy,chain:undefined,swordSkillId:undefined,swordSkillWeights:weights}
+              :{...policy,chain:defaultChain(moves)})}
           />
         )}
         {proficiency === null ? (
@@ -257,6 +260,8 @@ export function CombatDoctrine({ policy, onChange, moves, all, proficiency, foot
             />
             <Now>{d.chainNow(chainText(chain, moves) ?? '')}</Now>
           </>
+        ) : !policy.swordSkillWeights&&!policy.swordSkillId ? (
+          <p className="tac-now">해금된 기술 중 현재 상황과 캐릭터 특성을 고려하여 선택합니다. 수동 비율은 직접 설정 모드에서 지정할 수 있습니다.</p>
         ) : (
           moves.map((m) => {
             const def = all.find((x) => x.id === m.id);
@@ -313,11 +318,9 @@ export function CombatDoctrine({ policy, onChange, moves, all, proficiency, foot
         <ChoiceRow label={d.tempoLabel} options={['disciplined', 'efficient'] as const} labels={d.tempo}
           value={policy.tempo ?? 'efficient'} onChange={(tempo) => onChange({ ...policy, tempo })} />
         <Now>{d.tempoHint[policy.tempo ?? 'efficient']}</Now>
-        <label className="interrupt-option">
-          <input type="checkbox" checked={policy.interrupt ?? false} onChange={e => onChange({ ...policy, interrupt: e.target.checked })} />
-          <strong>{d.interrupt}</strong>
-          <span className="faint">{d.interruptHint}</span>
-        </label>
+        <ChoiceRow label={d.interrupt} sub={d.interruptHint} options={['auto','on','off'] as const}
+          labels={{auto:'특성 자동',on:'사용',off:'사용 안 함'}} value={policy.interrupt===undefined?'auto':policy.interrupt?'on':'off'}
+          onChange={v=>onChange({...policy,interrupt:v==='auto'?undefined:v==='on'})} />
         {party}
         <Why>
           <ul className="tac-explain-list">{d.switchWhy.map((line) => <li key={line}>{line}</li>)}</ul>

@@ -1,9 +1,10 @@
 import { afterAll,beforeAll,describe,expect,it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { NPC_ADVENTURERS } from '@aincrad/game-data';
+import { NPC_ADVENTURERS,DEFAULT_DIRECTIVES } from '@aincrad/game-data';
+import { createNpcCareer } from '@aincrad/game-engine';
 import { openDb } from '../src/db/client.ts';
 import { seedWorld } from '../src/db/seed.ts';
-import { npcCareers } from '../src/db/schema.ts';
+import { accounts,characters,npcCareers,parties,partyMembers } from '../src/db/schema.ts';
 import { readNpcCareer,settleNpcCareers } from '../src/services/npcCareer.ts';
 let handle:Awaited<ReturnType<typeof openDb>>;
 const start=new Date('2026-12-15T00:00:00Z');
@@ -23,5 +24,20 @@ describe('NPC career storage',()=>{
     expect(await readNpcCareer(handle.db,id)).toEqual(after);
     const [row]=await handle.db.select().from(npcCareers).where(eq(npcCareers.npcId,id));
     expect(row?.nextAt.getTime()).toBe(due.getTime()+60000);
+  });
+  it('pauses recruited NPCs and resumes on a later due slot after dismissal',async()=>{
+    const n=NPC_ADVENTURERS[0]!;
+    const at=new Date(start.getTime()+600000);
+    const initial=createNpcCareer(n);
+    await handle.db.update(npcCareers).set({career:initial,nextAt:at}).where(eq(npcCareers.npcId,n.id));
+    const [account]=await handle.db.insert(accounts).values({displayName:'npc-worker-test'}).returning();
+    const [ch]=await handle.db.insert(characters).values({accountId:account!.id,name:'NpcWorkerTest',hp:initial.hunt.hp,maxHp:initial.hunt.maxHp,attributes:initial.hunt.attributes,startingWeapon:n.weapon,rngSeed:12}).returning();
+    const [party]=await handle.db.insert(parties).values({leaderCharacterId:ch!.id,name:'worker test',tactics:{...DEFAULT_DIRECTIVES}}).returning();
+    const [member]=await handle.db.insert(partyMembers).values({partyId:party!.id,npcId:n.id,role:'tank'}).returning();
+    await settleNpcCareers(handle.db,at);
+    expect(await readNpcCareer(handle.db,n.id)).toEqual(initial);
+    await handle.db.delete(partyMembers).where(eq(partyMembers.id,member!.id));
+    await settleNpcCareers(handle.db,new Date(at.getTime()+60000));
+    expect((await readNpcCareer(handle.db,n.id))?.steps).toBe(1);
   });
 });
