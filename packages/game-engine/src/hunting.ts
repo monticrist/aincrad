@@ -15,7 +15,7 @@ import { atLeast, cellFragment, confidenceFor, type Confidence } from './knowled
 import { applyXp } from './xp.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractice } from './practice.ts';
 import { maxHpFor } from './character.ts';
-import { abilityBonus } from './abilityPractice.ts';
+import { abilityBonus, advanceAbility, analysisBonus, openingMargin, potionCommitmentMs, shouldRestrain } from './abilityPractice.ts';
 import { attackBonus, learnAttack, learnRegeneration, regenerationEffect, swordSkillEffect, type AttackFamiliarity, type FamiliarityStat } from './familiarity.ts';
 import { gainFieldProficiency, nextSwordSkill, unlockedSwordSkills, type RecentUse } from './proficiency.ts';
 import type { SwordSkillUnlock } from './activity.ts';
@@ -404,11 +404,15 @@ class Pass {
       if (e.k === 'hit') {
         p.hit(e.ss);
         if (e.aff === 1) p.add('adaptability', 0.6);
+        if (e.punish && e.dmg > 0) p.addAbility('openingRecognition', 0.75);
       } else if (e.k === 'mon' && !e.tgt) {
         const attack = e.ab ? p.monster.abilities.find((ab) => ab.id === e.ab)?.attack : p.monster.attack;
         p.defend(attack?.pattern, e.res, e.dmg);
       } else if (e.k === 'switch' && (!e.from || !e.to)) p.add('cooperation');
-      else if (e.k === 'break' && !e.by) p.add('judgment');
+      else if (e.k === 'break' && !e.by) {
+        p.add('judgment');
+        p.addAbility('openingRecognition');
+      } else if (e.k === 'potion') p.addAbility('resourceManagement');
       else if (e.k === 'flee' || e.k === 'avoid') {
         if (e.ok) p.add('concealment');
         p.addAbility('disengagement', e.ok ? 1 : 0.25);
@@ -462,6 +466,12 @@ class Pass {
     this.discovered.clear();
   }
   addFragment(id: string) {
+    // Only a witnessed, previously observed but not verified combat fact counts.
+    const confidence = this.known(id);
+    if (this.practice && (confidence === 'observed' || confidence === 'inferred') &&
+        /^monster:[^:]+:(?:attack|interval|ability:[^:]+)$/.test(id)) {
+      this.practice.addAbility('analysis', 0.5);
+    }
     const counts = this.s.knowledgeCounts;
     if (counts) {
       counts[id] = (counts[id] ?? 0) + 1;
@@ -487,8 +497,10 @@ class Pass {
     return sk ? 5 * -Math.expm1(-sk.proficiency / 500) : 0;
   }
   /** chance per tick to act on a crossed threshold (decision latency) */
-  react() {
-    return this.rng.next() < clamp(H.reactBase + H.perPointJudgment * d8(this.a.judgment), 0.15, 0.95);
+  react(emergency = false) {
+    if (emergency) this.practice?.addAbility('emergencyResponse', 0.5);
+    return this.rng.next() < clamp(H.reactBase + H.perPointJudgment * d8(this.a.judgment)
+      + (emergency ? abilityBonus(this.s.familiarity.abilityPractice, 'emergencyResponse') : 0), 0.15, 0.95);
   }
   /** A camp spot on this area's map known well enough to rest at. */
   knowsCamp(): boolean {
@@ -539,15 +551,23 @@ class Pass {
    */
   wantsSwordSkill(
     skill: SwordSkillDef, attacks: number, t: number, threatAt: number, monFrac: number, monId: string, p: HuntingPolicy,
-    marginAdjMs = 0, breaks: (startupMs: number) => boolean = () => false,
+    marginAdjMs = 0, breaks: (startupMs: number) => boolean = () => false, recordPractice = true,
   ): boolean {
     const mode = this.usageNow(p);
     if (mode === 'none') return false;
     const timing = swordSkillEffect(this.s.familiarity, skill);
     // Knowing the monster's recovery window makes the opening judgment tighter (and so more frequent).
-    const margin = Math.max(0, BALANCE.knowledge.openingMarginMs[this.known(`monster:${monId}:interval`) ?? 'unknown'] + marginAdjMs);
+    const confidence = this.known(`monster:${monId}:interval`);
+    const margin = openingMargin(this.s.familiarity.abilityPractice, confidence, BALANCE.knowledge.openingMarginMs[confidence ?? 'unknown'], marginAdjMs);
     const opening = threatAt - t >= timing.startupMs + timing.postMotionDelayMs + margin || breaks(timing.startupMs);
     const finisher = monFrac <= H.finisherAt;
+    const cadenceDue = mode === 'balanced' && attacks % H.swordSkillEvery.balanced === 0;
+    const threatened = Number.isFinite(threatAt) && threatAt - t < timing.startupMs + timing.postMotionDelayMs;
+    const restraint = shouldRestrain(this.s.familiarity.abilityPractice, mode, this.hpFrac, opening, cadenceDue, threatened);
+    if (recordPractice && !opening && threatened && (mode === 'opportunistic' || (mode === 'balanced' && (!cadenceDue || restraint)))) {
+      this.practice?.addAbility('attackRestraint', 0.5);
+    }
+    if (restraint) return false;
     switch (mode) {
       case 'finisher': return finisher;
       case 'opportunistic': return opening;
@@ -632,19 +652,20 @@ class Pass {
   observe(mon: MonsterDef, ability?: MonsterAbility, scouting = false, tracking = false) {
     const chance = H.observeBase + H.perPointObservation * d8(this.a.observation) + this.skillBonus(this.s.searching) * 0.02
       + (scouting ? H.scouting.observationBonus : 0) + (tracking ? H.scouting.trackingBonus + abilityBonus(this.s.familiarity.abilityPractice, 'tracking') : 0);
+    const observationChance = (id: string) => chance + analysisBonus(this.s.familiarity.abilityPractice, this.known(id));
     if (!ability) {
       this.addFragment(`monster:${mon.id}:sighted`);
       this.addFragment(`monster:${mon.id}:habitat:${this.area.id}`);
       // Watching from cover reveals behaviour, never untested damage affinities or drops.
       if (scouting) {
-        if (this.rng.next() < chance) this.addFragment(`monster:${mon.id}:attack`);
-        if (this.rng.next() < chance) this.addFragment(`monster:${mon.id}:interval`);
+        if (this.rng.next() < observationChance(`monster:${mon.id}:attack`)) this.addFragment(`monster:${mon.id}:attack`);
+        if (this.rng.next() < observationChance(`monster:${mon.id}:interval`)) this.addFragment(`monster:${mon.id}:interval`);
         const seen = mon.abilities.find((ab) => this.rng.next() < ab.chance);
         if (seen) this.observe(mon, seen, true, tracking);
       }
       return;
     }
-    if (this.rng.next() < chance) this.addFragment(`monster:${mon.id}:ability:${ability.id}`);
+    if (this.rng.next() < observationChance(`monster:${mon.id}:ability:${ability.id}`)) this.addFragment(`monster:${mon.id}:ability:${ability.id}`);
   }
 
   /** scales and stochastically rounds (deterministic RNG) so small per-kill values still add up correctly */
@@ -739,6 +760,8 @@ class Pass {
     const scouting = !returning && policy.engage === 'scout';
     const survey = scouting && policy.scoutFocus === 'area';
     const tracking = scouting && policy.scoutFocus === 'monster';
+    const styleId = scouting ? 'evade' : policy.defenseStyle ?? 'balanced';
+    this.practice = new FieldPractice(mon, styleId);
     if (!survey) this.observe(mon, undefined, scouting, tracking);
     const hunters = 1 + (this.s.party?.allies.length ?? 0);
     let pack = 1;
@@ -746,7 +769,10 @@ class Pass {
       const ambushRoll = this.rng.next();
       const { min, max } = fieldPackRange(hunters, policy.groupSearch);
       pack = min === max ? min : this.rng.int(min, max);
-      if (ambushRoll < this.area.surroundChance * (policy.groupSearch === 'cautious' ? 0.4 : 1)) pack = Math.max(3, pack);
+      const cautious = policy.groupSearch === 'cautious';
+      if (cautious) this.practice.addAbility('riskAssessment');
+      const surroundChance = this.area.surroundChance * (cautious ? 0.4 * (1 - abilityBonus(this.s.familiarity.abilityPractice, 'riskAssessment')) : 1);
+      if (ambushRoll < surroundChance) pack = Math.max(3, pack);
     }
     // Stagger first attacks over the same span as the original three-enemy ambush.
     // A wing keeps its opponent and attack clock as the front enemy falls.
@@ -760,10 +786,8 @@ class Pass {
 
     const ambush = clamp(0.25 - 0.02 * (d8(a.detection) + this.skillBonus(this.s.searching))
       - abilityBonus(this.s.familiarity.abilityPractice, 'intuition'), 0.02, 0.5);
-    const styleId = scouting ? 'evade' : policy.defenseStyle ?? 'balanced';
     const stance = H.defenseStyle[styleId];
     const familiarityLimit = fieldLimits(this.area.floor).familiarity;
-    this.practice = new FieldPractice(mon, styleId);
     if (scouting) {
       this.practice.add(survey ? 'spatialAwareness' : 'observation', tracking ? 2 : 1.5);
       this.practice.add('detection');
@@ -1344,14 +1368,14 @@ class Pass {
         const pct = this.hpFrac * 100;
         const p = policy;
         const retreat = returning || (p.retreatAt > 0 && pct <= p.retreatAt);
-        if (p.crystalAt !== null && pct <= p.crystalAt && this.s.crystals > 0 && this.area.crystalAllowed && this.react()) {
+        if (p.crystalAt !== null && pct <= p.crystalAt && this.s.crystals > 0 && this.area.crystalAllowed && this.react(true)) {
           this.s.crystals -= 1;
           this.r.crystalsUsed += 1;
           castEnd = t + H.crystal.castMs;
           busyUntil = castEnd;
           this.ev({ t, k: 'crystal', done: false });
           this.log(`전이 크리스털 발동 시도 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
-        } else if ((scouting && t >= scoutRetryAt) || (retreat && this.react())) {
+        } else if ((scouting && t >= scoutRetryAt) || (retreat && this.react(true))) {
           this.grow('hiding', H.profPerFlee, challenge(), `flee:${mon.id}`);
           this.addFragment(`monster:${mon.id}:pursuit`);
           if (this.rng.next() < this.fleeChance(mon) * H.field.escapeFactor ** flankTimers.filter(f => !f.target || !alive(f.target)).length) {
@@ -1366,7 +1390,7 @@ class Pass {
           busyUntil = t + 800;
         } else if (p.potionAt > 0 && pct <= p.potionAt && this.s.potions > 0 && this.s.hotMs <= 0 && this.react()) {
           this.drinkPotion();
-          busyUntil = t + H.potion.drinkMs;
+          busyUntil = t + potionCommitmentMs(this.s.familiarity.abilityPractice, H.potion.drinkMs, H.tickMs);
         }
       }
 
@@ -1443,7 +1467,7 @@ class Pass {
           // Switched in: the next technique comes now if there is an opening, whatever the usage rule waits for.
           const usage = forced ? { ...policy, swordSkills: 'opportunistic' as const, lowHpSwordSkills: 'same' as const } : policy;
           const wants = (sk: SwordSkillDef) => this.wantsSwordSkill(sk, attacks, t, threatAt(sk), monHp / mon.hp, mon.id, usage, stance.marginMs, (startup) =>
-            cast !== null && t + startup + H.breakMarginMs <= cast.landAt && expectsBreak());
+            cast !== null && t + startup + H.breakMarginMs <= cast.landAt && expectsBreak(), !forced);
           const rotationList = allowSkills ? swordSkillRotation(policy, unlocked) : [];
           // (closures update these; read them through a widened type)
           const key = learnKey as string | null;
@@ -1633,8 +1657,8 @@ class Pass {
           if (flankTimers.length) flankTimers.shift();
           else extraWolves -= 1;
           settlePractice();
-          this.observe(mon, undefined, scouting && !survey, tracking);
           this.practice = new FieldPractice(mon, styleId);
+          this.observe(mon, undefined, scouting && !survey, tracking);
           monHp = mon.hp;
           foeRecovery = 0;
           cast = null;
@@ -1916,7 +1940,17 @@ class Pass {
     const focus = this.policy.engage === 'scout' ? this.policy.scoutFocus ?? 'mixed' : null;
     const mapChance = focus === 'area' ? H.scouting.surveyCellChance : focus === 'monster' ? 0
       : focus === 'mixed' ? H.scouting.cellChance : BALANCE.knowledge.cellChance;
-    if (this.rng.next() < mapChance) this.addFragment(cellFragment(this.area.id, cx, cy));
+    const survey = focus === 'area' && !resting;
+    const cell = cellFragment(this.area.id, cx, cy);
+    const navigationBonus = survey ? abilityBonus(s.familiarity.abilityPractice, 'navigation') : 0;
+    if (this.rng.next() < mapChance + navigationBonus) {
+      if (survey && this.known(cell) !== 'verified') {
+        const next = advanceAbility(s.familiarity.abilityPractice?.navigation, 1, 0.6,
+          fieldLimits(this.area.floor).attributes * 3, fieldGrowthScale(this.area.floor, s.level));
+        if (next) (s.familiarity.abilityPractice ??= {}).navigation = next;
+      }
+      this.addFragment(cell);
+    }
     const restFactor = resting ? H.rest.encounterFactor * (this.knowsCamp() ? BALANCE.knowledge.campRestFactor : 1) : 1;
     // A quick fight leaves time in the bout for another one (not while resting).
     let left = H.boutSeconds * 1000;

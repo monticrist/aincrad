@@ -2,7 +2,7 @@ import type { AttributeKey } from './attributes.ts';
 
 /** Additional abilities are deliberately separate from the original attribute allocation budget.
  * Stable IDs are a persistence contract. Never rename a saved ID for a display-label change. */
-export const ACTIVE_ABILITY_IDS = ['tracking', 'intuition', 'disengagement'] as const;
+export const ACTIVE_ABILITY_IDS = ['tracking', 'intuition', 'disengagement', 'analysis', 'riskAssessment', 'openingRecognition', 'attackRestraint', 'emergencyResponse', 'resourceManagement', 'navigation'] as const;
 export type ActiveAbilityId = typeof ACTIVE_ABILITY_IDS[number];
 export interface AbilityProgress { value: number; encounters: number }
 export type AbilityPractice = Partial<Record<ActiveAbilityId, AbilityProgress>>;
@@ -26,24 +26,24 @@ export const ABILITY_CATALOG: readonly { id: string; name: string; abilities: re
   ]},
   { id: 'offense', name: '공격 기술', abilities: [
     attr('accuracy','명중','명중 판정'), attr('skillExecution','기술 수행','기술 습득 효율'), attr('combination','연계','연속 기술 수행'),
-    planned('weaponControl','무기 제어','무기 회수와 자세 연결'), planned('distanceSense','거리감','적절한 공격 거리'), planned('attackTiming','공격 타이밍','공격 개시 시점'), planned('counterattack','반격','유효한 반격 기회'), planned('attackRestraint','공격 절제','무리한 공격 방지'),
+    planned('weaponControl','무기 제어','무기 회수와 자세 연결'), planned('distanceSense','거리감','적절한 공격 거리'), planned('attackTiming','공격 타이밍','공격 개시 시점'), planned('counterattack','반격','유효한 반격 기회'), active('attackRestraint','공격 절제','균형형 자동 공격에서 저체력일 때 위험한 주기 발동 자제','안전한 빈틈이 없는 기술 사용 기회를 실제로 보류'),
   ]},
   { id: 'defense', name: '방어 기술', abilities: [
     attr('guarding','가드','방어 피해 감소'), attr('parrying','패링','무기로 공격 쳐내기'), attr('evasion','회피','공격 회피'),
     planned('defensiveRecovery','방어 후 복구','방어 후 자세 전환'), active('disengagement','전투 이탈','이탈·교전 회피 확률에 제한된 보정','실제 이탈 또는 교전 회피 시도; 성공 시 더 많이 성장'),
-    planned('emergencyResponse','긴급 대응','위기 대응'), planned('shockRecovery','충격 대응','피격 후 복구'), planned('defenseTransition','방어 전환','방어 방식 전환'),
+    active('emergencyResponse','긴급 대응','후퇴·전이 조건 충족 후 판단 지연 완화','위기 조건을 만족한 실제 행동 판단'), planned('shockRecovery','충격 대응','피격 후 복구'), planned('defenseTransition','방어 전환','방어 방식 전환'),
   ]},
   { id: 'perception', name: '감각·탐색', abilities: [
     attr('observation','관찰력','몬스터 정보 획득과 전투 이해'), attr('detection','기척 감지','기습 대응'), attr('concealment','은폐 능력','노출과 이탈'), attr('spatialAwareness','공간 인지','귀환 경로'),
-    utility('searching','색적','기존 색적 스킬의 숙련도'), utility('hiding','은신','기존 은폐 스킬의 숙련도'), active('tracking','추적','몬스터 집중 정찰 시 정보 관찰 확률 보정','몬스터 추적을 지정한 실제 정찰 조우'), planned('navigation','길찾기','경로 탐색과 이동'),
+    utility('searching','색적','기존 색적 스킬의 숙련도'), utility('hiding','은신','기존 은폐 스킬의 숙련도'), active('tracking','추적','몬스터 집중 정찰 시 정보 관찰 확률 보정','몬스터 추적을 지정한 실제 정찰 조우'), active('navigation','길찾기','지역 중심 정찰의 지도 관찰 확률 향상','휴식이 아닌 지역 중심 정찰에서 미검증 지도 칸을 실제 관찰'),
   ]},
   { id: 'mental', name: '정신·인지', abilities: [
     attr('judgment','판단력','위험 대응 지연'), attr('anticipation','예측력','전투 이해도에 따른 회피'), attr('composure','침착성','저체력 수행 안정성'), attr('adaptability','적응력','파악한 약점 활용'),
-    active('intuition','직감','기습 확률에 제한된 보정; 숨겨진 정보는 공개하지 않음','정찰 또는 소극적 탐색의 실제 위험 확인'), planned('concentration','집중력','지속 행동 집중'), planned('analysis','분석력','확보한 증거의 해석'), planned('memory','기억력','학습 정보 활용'),
+    active('intuition','직감','기습 확률에 제한된 보정; 숨겨진 정보는 공개하지 않음','정찰 또는 소극적 탐색의 실제 위험 확인'), planned('concentration','집중력','지속 행동 집중'), active('analysis','분석력','이미 관찰·추론한 몬스터 정보의 재관찰 확률 향상','미검증 공격 정보·공격 주기·능력을 실제로 재관찰'), planned('memory','기억력','학습 정보 활용'),
   ]},
   { id: 'tactics', name: '전술', abilities: [
-    attr('positioning','위치 선정','범위 공격 회피'), planned('targetSelection','표적 선정','우선 공격 대상 선택'), planned('openingRecognition','빈틈 포착','공격 전조와 후딜 활용'), planned('threatManagement','위협도 관리','적의 공격 대상 조절'),
-    planned('resourceManagement','자원 관리','포션 등 자원 운용'), planned('engagementManagement','교전 관리','교전과 정찰 선택'), planned('riskAssessment','위험 평가','전투 위험 추정'), planned('tacticalPlanning','전술 설계','조건부 행동 계획'),
+    attr('positioning','위치 선정','범위 공격 회피'), planned('targetSelection','표적 선정','우선 공격 대상 선택'), active('openingRecognition','빈틈 포착','이미 관찰한 공격 주기의 불확실성 여유 감소','적의 준비 동작을 실제로 공략하거나 끊음'), planned('threatManagement','위협도 관리','적의 공격 대상 조절'),
+    active('resourceManagement','자원 관리','개인 포션 사용 동작 시간 단축; 회복량과 소비량 유지','실제로 개인 회복 포션을 사용'), planned('engagementManagement','교전 관리','교전과 정찰 선택'), active('riskAssessment','위험 평가','소극적 탐색의 추가 포위 위험 감소','포위 위험이 있는 지역에서 소극적 탐색으로 실제 조우'), planned('tacticalPlanning','전술 설계','조건부 행동 계획'),
   ]},
   { id: 'leadership', name: '협동·통솔', abilities: [
     attr('cooperation','협동','기존 스위치 위협도 조율'), planned('leadership','통솔력','동의된 파티의 명령 범위 확장'), planned('tacticalCommunication','전술 전달','명령 전달과 이해'), planned('roleExecution','역할 수행','지정 역할 수행'),
