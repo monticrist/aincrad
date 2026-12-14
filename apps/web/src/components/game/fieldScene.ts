@@ -167,12 +167,13 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
   prep?: HunterPrepVisual | null) {
   const colors = ['#296aab', '#bb5a40', '#3f8d75', '#9259ac', '#c58b38', '#445386'];
   const coat = colors[index % colors.length]!;
-  const step = running ? Math.sin(now / 82 + index * 1.8) : 0;
-  const bounce = Math.abs(step)*3 + (running ? 0 : Math.sin(now/325 + index) * 0.8);
+  // Lock idle sway while the Cardinal System recognizes a Sword Skill Pre-Motion stance
+  const step = prep ? 0 : running ? Math.sin(now / 82 + index * 1.8) : 0;
+  const bounce = prep ? 0 : Math.abs(step)*3 + (running ? 0 : Math.sin(now/325 + index) * 0.8);
   const lift=motion?.lift??0, squash=motion?.squash??0;
   const prepLean = prep ? prep.lean : 0;
   const prepCrouch = prep ? prep.crouch * 0.55 : 0;
-  const glow = prep?.glow ?? (charge ? 0.7 : 0);
+  const glow = prep?.glow ?? (charge ? 0.85 : 0);
   const glowColor = prep?.glowColor ?? '#86f6ff';
   c.save(); c.translate(at.x,at.y); c.scale(direction * scale,scale);
   oval(c, '#263a4559', 2, 1, 18-lift*0.22, 5-lift*0.06);
@@ -182,7 +183,7 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
   const stride = step * 9;
   const stance = prep?.stanceKind;
   // Wider planted feet while locked in a Sword Skill Pre-Motion trigger stance
-  const stanceSpread = stance ? 1.35 : 1;
+  const stanceSpread = stance ? 1.45 : 1;
   for (const side of [1,-1]) {
     const foot = side * (4 * stanceSpread + stride + lift*0.26);
     const yy = -1 + Math.min(0,step * side * 5) - lift*(side===1?0.21:0.08);
@@ -190,7 +191,9 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
     line(c, '#45332f', 5, foot,yy-3,foot,yy,foot+4,yy-1);
     line(c, '#c2a273', 1.5, foot-2,yy-4,foot+2,yy-4);
   }
-  const bodyLean = (running ? 0.14 : 0) + (motion ? motion.lean*0.34 : lunging*0.25) + prepLean * 0.34 - (hurt?0.13:0);
+  const bodyLean = prep
+    ? prepLean * 0.42 - (hurt ? 0.13 : 0)
+    : (running ? 0.14 : 0) + (motion ? motion.lean * 0.34 : lunging * 0.25) - (hurt ? 0.13 : 0);
   c.rotate(bodyLean);
 
   // Off-hand arm expresses each Pre-Motion trigger silhouette
@@ -235,24 +238,31 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
   const length = weapon === 'spear' ? 41 : weapon === 'dagger' ? 16 : 27;
   const tipX = length * 0.65, tipY = -length;
 
-  // Multi-layer Cardinal System recognition glow during Pre-Motion
+  // Multi-layer Cardinal System recognition glow — boosted so party hunting silhouettes still read clearly
   if (glow > 0.04) {
     c.save();
+    const bloom = 1 / Math.max(0.55, scale);
     c.shadowColor = glowColor;
-    c.shadowBlur = 14 * glow;
-    c.globalAlpha = glow * 0.55;
-    line(c, glowColor, weapon === 'rapier' ? 8 : 12, 1, -3, tipX * 1.03, tipY * 1.03);
+    c.shadowBlur = 18 * glow * bloom;
+    c.globalAlpha = Math.min(1, glow * 0.7);
+    line(c, glowColor, (weapon === 'rapier' ? 10 : 14) * Math.min(1.35, bloom), 1, -3, tipX * 1.04, tipY * 1.04);
     c.shadowBlur = 0;
-    c.globalAlpha = glow * 0.85;
-    line(c, glowColor, weapon === 'rapier' ? 4.2 : 6.2, 2, -3, tipX, tipY);
-    c.globalAlpha = Math.min(1, glow * 0.96);
-    line(c, '#ffffff', weapon === 'rapier' ? 1.8 : 2.6, 2, -3, tipX, tipY);
+    c.globalAlpha = Math.min(1, glow * 0.95);
+    line(c, glowColor, weapon === 'rapier' ? 5.2 : 7.5, 2, -3, tipX, tipY);
+    c.globalAlpha = 1;
+    line(c, '#ffffff', weapon === 'rapier' ? 2.2 : 3.2, 2, -3, tipX, tipY);
     // System-Lock star glint near the hilt once stance is engaged
     if ((prep?.progress ?? (charge ? 1 : 0)) > 0.08) {
-      const glint = (5 + 4 * Math.sin(now / 55)) * glow;
-      c.globalAlpha = glow * 0.9;
-      line(c, '#ffffff', 1.6, tipX * 0.2 - glint, tipY * 0.2, tipX * 0.2 + glint, tipY * 0.2);
-      line(c, '#ffffff', 1.6, tipX * 0.2, tipY * 0.2 - glint, tipX * 0.2, tipY * 0.2 + glint);
+      const glint = (6 + 5 * Math.sin(now / 55)) * glow;
+      c.globalAlpha = glow * 0.95;
+      line(c, '#ffffff', 2.0, tipX * 0.2 - glint, tipY * 0.2, tipX * 0.2 + glint, tipY * 0.2);
+      line(c, '#ffffff', 2.0, tipX * 0.2, tipY * 0.2 - glint, tipX * 0.2, tipY * 0.2 + glint);
+      c.strokeStyle = glowColor;
+      c.lineWidth = 1.8;
+      c.globalAlpha = glow * 0.75;
+      c.beginPath();
+      c.arc(tipX * 0.2, tipY * 0.2, 5 + 3 * glow, 0, tau);
+      c.stroke();
     }
     c.restore();
   }

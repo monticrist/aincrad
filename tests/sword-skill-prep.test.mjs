@@ -20,9 +20,12 @@ test('hunting prep visual locks distinct Pre-Motion stances and bright weapon gl
   assert.ok(slant.glow >= 0.55);
   assert.ok(vorpal.glow >= 0.55);
 
+  const instant = sampleHunterPrepVisual('slant', undefined, 'oneHandedSword', 0, 0);
   const early = sampleHunterPrepVisual('slant', undefined, 'oneHandedSword', 0.15, 400);
   const late = sampleHunterPrepVisual('slant', undefined, 'oneHandedSword', 0.9, 900);
-  assert.ok(early && late);
+  assert.ok(instant && early && late);
+  // Glow must ignite immediately when the skill starts, then keep rising
+  assert.ok(instant.glow >= 0.65, `Expected immediate prep glow, got ${instant.glow}`);
   assert.ok(late.glow > early.glow);
 
   // Korean skill name fallback (no skillId) still resolves

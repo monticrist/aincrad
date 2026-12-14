@@ -40,16 +40,16 @@ export function sampleHunterPrepVisual(
   if (!id && !weapon) return null;
   const def = resolveSwordSkillMotion(id, weapon ?? 'oneHandedSword');
   const p = clamp01(progress01);
-  // Snap into the skill's trigger stance early, then hold coiled commitment
-  const enter = easeOutPow(clamp01(p * 5.4), 2.5);
+  // Cardinal System locks the trigger stance immediately on skill start — no delayed fade-in
+  const enter = Math.max(0.72, easeOutPow(clamp01(p * 5.4), 2.5));
   const commit = p * p * (3 - 2 * p);
-  const pulse = 0.03 * Math.sin(nowMs / 46);
-  const baseRamp = 0.56 + 0.39 * easeOutPow(p, 1.35);
-  const glow = clamp01((baseRamp + pulse) * easeOutPow(clamp01(p * 6.0), 1.6));
+  const pulse = 0.04 * Math.sin(nowMs / 46);
+  const baseRamp = 0.72 + 0.26 * easeOutPow(p, 1.25);
+  const glow = clamp01(baseRamp + pulse);
   const pp = def.prepPose;
   return {
     progress: p,
-    glow: glow * enter,
+    glow,
     glowColor: pp.glowColor,
     weaponAngle: pp.weaponAngle,
     lean: (pp.posture.lean ?? 0) * (0.94 + 0.08 * commit) * enter,

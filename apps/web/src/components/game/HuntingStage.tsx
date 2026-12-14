@@ -601,17 +601,8 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
         const from = ground(i);
         const stroke=activeStrike(s.playing?.motion.hunters[i],relative);
         const pose=strikePose(stroke,relative);
-        const lunge = reduced||!m||a?.down||(!i&&s.dead)?0:pose.reach;
         const charge = i ? (s.allyCharge[i] ?? 0)>now : phase==='charge';
         const weapon=a?.weapon??stage.weapon;
-        const at = contact(from,layout.enemy(0),lunge,weapon==='spear'?48:weapon==='dagger'?28:36);
-        const lift = reduced||!m||a?.down||(!i&&s.dead)?0:Math.max(pose.lift,ranks[i]?.lift??0);
-        if(a&&!reduced) { const r=recoil(now-a.hurtAt); at.x-=12*r*scale; at.y+=5*r*scale; }
-        if (!i) {
-          at.x -= (arc(now-s.dodgeAt)*28 + (reduced?0:recoil(now-s.knockAt))*17)*scale;
-          at.y += arc(now-s.dodgeAt)*11*scale;
-        }
-        const hp = a ? a.hp / Math.max(1,a.maxHp) : s.hp / Math.max(1,s.maxHp);
         // Sword Skill Pre-Motion: skill-specific stance + Cardinal System weapon glow (presentation only)
         let prep = null as ReturnType<typeof sampleHunterPrepVisual>;
         if (charge && !reduced && !(a?.down ?? s.dead)) {
@@ -620,17 +611,35 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
             const until = s.allyCharge[i] ?? now;
             const progress = (now - start) / Math.max(1, until - start);
             prep = sampleHunterPrepVisual(s.allySkillId[i], s.allySkillName[i], weapon, progress, now);
-          } else if (s.act && s.act.a === 'skill' && s.act.startup > 0) {
-            prep = sampleHunterPrepVisual(s.act.skillId, s.act.skillName, weapon, (now - s.act.start) / s.act.startup, now);
+          } else if (s.act && s.act.a === 'skill') {
+            const startup = Math.max(1, s.act.startup);
+            prep = sampleHunterPrepVisual(s.act.skillId, s.act.skillName, weapon, (now - s.act.start) / startup, now);
+          } else {
+            // charge flag without act payload — still show recognizable skill glow/stance for the weapon
+            prep = sampleHunterPrepVisual(undefined, undefined, weapon, 0.65, now);
           }
         }
+        // While locked in Pre-Motion, stay planted — do not blend strike dash lean into the trigger stance
+        const lunge = prep || reduced || !m || a?.down || (!i && s.dead) ? 0 : pose.reach;
+        const at = contact(from,layout.enemy(0),lunge,weapon==='spear'?48:weapon==='dagger'?28:36);
+        const lift = prep || reduced || !m || a?.down || (!i && s.dead) ? 0 : Math.max(pose.lift, ranks[i]?.lift ?? 0);
+        if(a&&!reduced) { const r=recoil(now-a.hurtAt); at.x-=12*r*scale; at.y+=5*r*scale; }
+        if (!i) {
+          at.x -= (arc(now-s.dodgeAt)*28 + (reduced?0:recoil(now-s.knockAt))*17)*scale;
+          at.y += arc(now-s.dodgeAt)*11*scale;
+        }
+        const hp = a ? a.hp / Math.max(1,a.maxHp) : s.hp / Math.max(1,s.maxHp);
         const ringColor = prep && prep.glow > 0.05 ? prep.glowColor : charge ? '#8bf7ff' : i ? '#c6efff' : '#ffcc4b';
         jobs.push({ y:at.y, draw:() => {
           if (!i && s.gone) return;
           ring(at, ringColor, 19);
-          const motion = reduced || a?.down || (!i&&s.dead) ? undefined : {...(m?pose:{reach:0,lift:0,swing:0,lean:0,squash:0,trail:0}),lift:m?lift:0};
+          const motion = reduced || a?.down || (!i&&s.dead)
+            ? undefined
+            : prep
+              ? { reach: 0, lift: 0, swing: 0, lean: prep.lean, squash: 0.04 * prep.progress, trail: 0 }
+              : { ...(m ? pose : { reach: 0, lift: 0, swing: 0, lean: 0, squash: 0, trail: 0 }), lift: m ? lift : 0 };
           // A short directional smear belongs to the dash, not the retreat.
-          if(!reduced && pose.trail>0 && lunge>0) {
+          if(!reduced && !prep && pose.trail>0 && lunge>0) {
             const dx=layout.enemy(0).x-from.x,dy=layout.enemy(0).y-from.y;
             const d=Math.hypot(dx,dy)||1;
             ctx.save(); ctx.globalAlpha=pose.trail*0.65;ctx.strokeStyle=stroke?.skill?'#b8faff':'#fff9e5';ctx.lineWidth=2*scale;
@@ -883,6 +892,34 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
       const before=s.clk;
       s.clk = preview ? preview.current : s.clk + playbackDelta(previous,real,s.freezeUntil,s.slowUntil,reduced);
       let now=s.clk;
+
+      // Preview scrubbing (Combat Lab): when the clock jumps backward, rebuild the bout so charge/prep state matches `now`
+      if (preview && s.playing && now + 1 < before) {
+        const bout = s.playing.bout;
+        s.playing = scheduleBout(bout, stage.boutMs, 0);
+        s.monster = null;
+        s.particles = [];
+        s.floaters = [];
+        s.resting = false;
+        s.wind = null;
+        s.banner = null;
+        s.pop = null;
+        s.act = null;
+        s.allyCharge = [];
+        s.allyChargeStart = [];
+        s.allySkillId = [];
+        s.allySkillName = [];
+        s.slowUntil = 0;
+        s.freezeUntil = 0;
+        s.dead = false;
+        s.gone = false;
+        s.charHurtAt = s.knockAt = s.dodgeAt = s.slashAt = -1e9;
+        s.hp = bout.h0;
+        s.maxHp = bout.maxHp;
+        s.chip = bout.h0 / Math.max(1, bout.maxHp);
+        const party = bout.party ?? [];
+        s.allies = party.map((c) => ({ weapon: c.weapon ?? c.timeline?.weapon, name: c.name, role: c.role, hp: c.hp, maxHp: c.maxHp, down: c.hp <= 0, lungeAt: -1e9, hurtAt: -1e9 }));
+      }
 
       // advance playback
       if (!s.playing || (now >= s.playing.end && s.queue.length > 0) || (s.playing.bout.ev.length === 0 && s.queue.length > 0)) {
