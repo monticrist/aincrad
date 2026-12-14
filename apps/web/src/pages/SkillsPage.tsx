@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { Check, Sparkles } from 'lucide-react';
+import { getSkill } from '@aincrad/game-data/public';
+import { WeaponGlyph } from '../components/game/WeaponGlyph.tsx';
 import { ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api } from '../api/client.ts';
@@ -10,8 +13,14 @@ export function SkillsPage() {
   const { data, mutate } = useGame();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string>();
   const c = data?.character;
   if (!c) return null;
+  const equipped = c.inventory.find((item) => item.equippedSlot === 'weapon')?.weapon?.type;
+  const selected = c.skills.find((s) => s.skillId === selectedId)
+    ?? c.skills.find((s) => s.skillId === c.activity?.skillId)
+    ?? c.skills.find((s) => equipped && getSkill(s.skillId)?.weapon === equipped)
+    ?? c.skills[0];
   const used = new Set(c.skills.filter((s) => s.slot !== null).map((s) => s.slot));
   const freeSlot = Array.from({ length: c.skillSlots }, (_, i) => i).find((i) => !used.has(i)) ?? null;
   const act = async (skillId: string, slot: number | null) => {
@@ -24,19 +33,45 @@ export function SkillsPage() {
   return (
     <div className="page-grid">
       <Plate title={ko.skills.title} headingLevel="h1" meta={<span className="num">{ko.skills.slots(used.size, c.skillSlots)}</span>} flush>
-        <p className="muted skills-note">{ko.skills.growthNote} 슬롯은 레벨 6, 12, 20…에서 늘어납니다.</p>
-        <ul className="skill-list">
-          {c.skills.map((s) => (
-            <SkillMasteryRow
-              key={s.skillId}
-              skill={s}
-              freeSlot={freeSlot}
-              busy={busy === s.skillId}
-              onEquip={(slot) => act(s.skillId, slot)}
-              onUnequip={() => act(s.skillId, null)}
-            />
-          ))}
-        </ul>
+        <div className="skill-browser">
+          <div role="tablist" aria-label={ko.skills.choose} className="skill-tabs">
+            {c.skills.map((s, i) => {
+              const def = getSkill(s.skillId);
+              const active = selected?.skillId === s.skillId;
+              return (
+                <button key={s.skillId} type="button" role="tab" id={`tab-${s.skillId}`}
+                  aria-selected={active} aria-controls="skill-panel" tabIndex={active ? 0 : -1}
+                  onClick={() => { setSelectedId(s.skillId); setError(null); }}
+                  onKeyDown={(event) => {
+                    const n = c.skills.length;
+                    const positions: Record<string, number> = {
+                      ArrowUp: (i + n - 1) % n, ArrowLeft: (i + n - 1) % n,
+                      ArrowDown: (i + 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1,
+                    };
+                    const target = positions[event.key];
+                    if (typeof target !== 'number') return;
+                    event.preventDefault();
+                    document.getElementById(`tab-${c.skills[target]?.skillId}`)?.focus();
+                  }}>
+                  {def?.weapon ? <WeaponGlyph weapon={def.weapon} size={36} /> : <Sparkles aria-hidden="true" />}
+                  <span>{def?.nameKo ?? s.skillId}<small className="num">{s.proficiency.toFixed(1)}</small></span>
+                  {s.slot !== null && <Check aria-label={ko.skills.slotted} size={16} />}
+                </button>
+              );
+            })}
+          </div>
+          {selected && (
+            <div role="tabpanel" id="skill-panel" aria-labelledby={`tab-${selected.skillId}`}>
+              <ul className="skill-list">
+                <SkillMasteryRow key={selected.skillId} skill={selected} freeSlot={freeSlot}
+                  busy={busy !== null} occupied={!!c.activity}
+                  onEquip={(slot) => act(selected.skillId, slot)}
+                  onUnequip={() => act(selected.skillId, null)} />
+              </ul>
+            </div>
+          )}
+        </div>
+        <p className="muted skills-note">{ko.skills.growthNote} {ko.skills.slotHint}</p>
         {error && <div style={{ padding: 16 }}><StatusLine tone="danger" role="alert">{error}</StatusLine></div>}
       </Plate>
     </div>

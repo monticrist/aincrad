@@ -4,6 +4,9 @@ Location: `apps/web/src/components/`. Visual components receive plain data props
 anything authoritative comes from the server via `apps/web/src/api`. Status: **Built** (M1), **Planned** (milestone).
 
 ## Primitives (`components/ui/`)
+
+Weapon condition uses a native meter with a numeric value on equipment and shop rows. The equipment view offers free repairs for worn items in town. The hunting supplies panel links to equipment and shows a text warning at zero. Combat Lab’s 공격 충돌 sample shows the two hits and the wear event at one timestamp. Select a row to inspect its own payload even when the next row has the same time.
+
 | Component | Purpose | Status |
 |---|---|---|
 | `Plate` | Engraved panel with header strip, title, optional meta and actions | Built |
@@ -15,27 +18,50 @@ anything authoritative comes from the server via `apps/web/src/api`. Status: **B
 | `LockedFeature` | Future module placeholder stating what unlocks it | Built |
 | `Skeleton` | Loading rows | Built |
 
+| `ConfirmDialog` | Native `<dialog>` for irreversible/lethal actions only; danger frame; Cancel focused first | Built |
+
 ## Game components (`components/game/`)
 | Component | Purpose | Status |
 |---|---|---|
 | `ActivityBar` | Persistent top bar: name, level, HP, activity, risk, pending decisions, Col, floor, data age | Built |
-| `CharacterSummary` | Name, level, XP progress, HP, top attributes by group | Built |
-| `HealthBar` | HP with policy threshold markers (potion / disengage / retreat); ivory → caution → danger | Built |
+| `AdventurerPortrait` | Shared decorative explorer illustration in character and equipment windows | Built |
+| `CharacterSummary` | Name, current weapon, level, XP progress, HP, Col and skill slots | Built |
+| `HealthBar` | HP meter: neon green (`--hp-high`) > 50 %, orange (`--hp-mid`) ≤ 50 %, red (`--hp-low`) ≤ 25 % on the dark recess, light damage chip that drains 350 ms after a hit, policy threshold marks; compact variant for the HUD | Built |
 | `AttributeTable` | FM-style attribute grid with bands | Built |
-| `SkillMasteryRow` | Skill name, slot, proficiency 0–1000, next Sword Skill unlock, recent growth | Built |
+| `FamiliarityTable` | Personal weapon use, opposing weapons and attack patterns with counts and hit/evasion bonuses | Built |
+| `MasteryTables` / `SwordMasteryTable` | Shared weapon-type proficiency and next unlock, individual 1–20 technique ratings, counts and timings | Built |
+| `SwordSkillSelect` | Unlocked techniques for training and hunting, with basic practice or automatic selection | Built |
+| `SkillMasteryRow` | Skill name, slot, proficiency 0–1000, selectable technique mastery, training preset link, mobile detail dialog and next unlock | Built |
 | `LevelUpChoice` | Three persisted growth packages; pick exactly one | Built |
 | `ActivityPanel` | Current activity, elapsed, gains since start, stop/start | Built |
 | `ProgressFeed` | Recent character events | Built |
-| `HuntingLocation` | Area card: monsters known, risk, terrain | Planned M2 |
-| `HuntingSafetyPolicy` | Threshold sliders + emergency behaviour + "정책은 보장이 아님" notice | Planned M2 |
-| `DeathSummary` | Lost vs retained, cause of death, final log | Planned M2 |
-| `MonsterKnowledgeGrid` | Fragment grid with unknown/observed/inferred/verified | Planned M3 |
-| `MapKnowledgeCell` | Fog-of-war cell | Planned M3 |
-| `KnowledgeComparison` | Owned vs offered fragment counts, new count | Planned M3 |
-| `InformationListing` | Marketplace listing of fragment bundles | Planned M3 |
-| `TacticalDirective` | One directive in a category, lock reason, required knowledge | Planned M4 |
-| `PartyStatus` | Party members HP/state/role | Planned M4 |
-| `RaidCommandPanel` | Role-gated directive editor | Planned M5 |
-| `CombatTimeline` | Observable preparation/execution/recovery tracks | Planned M4 |
-| `TacticalBattlefield` | 2D canvas battlefield synced with timeline | Planned M4 |
-| `CombatEventLog` | Filterable event log | Planned M4 |
+| `HuntingLocation` | Selectable area row: public note, risk badge, visited, return trip, crystal rule, *observed* monsters/abilities only | Built |
+| `HuntingSafetyPolicy` | Threshold sliders (retreat ≤ disengage enforced) with short `HP n% 이하` values, crystal toggle, HP bar with marks (`showBar` off while the live bar is on screen), "임계값은 정책이며 생존을 보장하지 않습니다" once, per-slider rationale folded under "각 기준이 하는 일" | Built |
+| `CombatDoctrine` | Hunting doctrine table (bronze-ruled groups of labelled option rows): 교전 선택 / 방어 성향 / 교전 간 휴식, 소드 스킬 사용 성향 + 위급할 때, owned techniques with 안 씀/가끔/자주 + share %, one-line 미개방 list. Each group shows one line of consequence (`tac-now`); the reasoning sits in a `Why` disclosure ("설명 보기"). Techniques show attack-type chip + proportional startup (bronze) / post-motion (steel) bar + a verdict word (빠름·보통·느림 + 틈에 잘 들어감 / 연타 / 한 방이 큼); exact numbers are screen-reader text here and visible on the Skills page. 기술 순서 toggles 빈도로 섞기 / 타임라인 (`SkillTimeline`). A 파티 · 스위치 group sets 안 함 / 받기만 / 주고받기. While hunting the editor is closed behind `DoctrineSummary` (adds a 파티 line when a chain or Switch mode is set) | Built |
+| `SkillTimeline` | The player's own timetable: palette of + 기본 공격 / + 대기 / + technique; a dark strip of up to 6 blocks exactly proportional to their committed time (≥ 84 px/s, scrolls horizontally): technique = sun startup + hatched post-motion, basic = swing + cooldown, 대기 = dashed (회피 +8%). Blocks show seconds, 헤이트 +18, 경직 중 스위치 and 읽힘 n (steady-state A31 stage). Under it, on the same scale, the chosen known monster's rhythm (wind-up orange, blow red) with 적 공격 주기 select and a line (interval, wind-up, blows per loop, phase varies); empty text when no interval is measured. Blocks drag to reorder; 앞으로/뒤로/빼기 with reasons. Summary: cycle, techniques, power/s, hate | Built |
+| `DoctrineSummary` | Shows the current default engagement, Sword Skill use and safety thresholds. The hunting page links to active exceptions in the selected area. 운용 바꾸기 opens the full editor. | Built |
+| `MonsterRules` | Lists sighted species in the selected or active field. Players can set a combat style, Sword Skill use and one unlocked technique, or select 정보수집. Each row shows `MonsterMoves`, known affinities and an expandable observation record with confidence badges. 기본값으로 removes only that species' settings. | Built |
+| `MonsterMoves` | Seen moves of one monster (A29): name, attack-kind chip, confidence (관찰/추정/확인 + left rule), wind-up (caution when readable) + recovery bar on the technique scale, 끊기 가능/불가/미확인 with icon, 막기 불가, and advice derived from known values and the character's techniques. Server sends only seen moves, precision by confidence | Built |
+| `Companions` | 함께 사냥 shows each companion's name, NPC or player identity, HP and reward distribution. Players also see their chosen role. | Built |
+| `Adventurers` | Six first-floor profiles, sortable by the 20 attributes, fee or action interval. Includes equipment, current proficiency, technique timings and hire status. | Built |
+| `CompanionPlans` | Hired adventurer editor (A32): 포지션 and 무기 스타일 selects with their concrete lines, and the companion's own `SkillTimeline` (no enemy row, up to 6 steps incl. 대기). Only the leader of a forming party saves | Built |
+| `PartyTimeline` | Every member's timeline on one clock from contact (A32): sticky name · position · style labels, hatched wait-for-opening, technique = sun startup + hatched post-motion, basic, 대기; green connectors where a Switch lands (runs `planTimetable`, no monster data). Summary: switches, exposed post-motion, all-locked time, rotation order; caution line when no Switch forms; `bare` mini strip for the hire list; dashed preview lane | Built |
+| `KitCards` (in `CombatDoctrine`) | Radio cards for the weapon's 3 styles (솔로/팀/공용 chip) and 5 positions (혼자서도 효과 / 파티에서만 효과), each with its concrete effect lines | Built |
+| `Why` | Folded rationale (`details.tac-why`, CircleHelp icon + "설명 보기"); one per group, never per row | Built |
+| `HuntingStage` | Side-scrolling canvas replay of the server's fight trace, at one uniform speed (1.35×, so each side's rhythm stays true), the character runs between fights (speed lines, dust). Impact: hit-stop (45–140 ms), shake scaled by damage, knockback, monster flash, sparks, kill shatter into shards; action-start events drive stances (technique charge glow + name banner, lowered blade in post-motion, raised in a hold) and an action gauge under the HP bar, multi-arc trail; callouts 조우!/스위치!/끊었다!/간파!/처치!, n연타 combo (resets when hit or cut), outlined damage numbers that pop in. HP bars neon green → orange ≤ 50 % → red ≤ 25 % with a draining chip; red pulsing edge at ≤ 25 %. Party: companions, wind-up bar + target chevron, `HateBars` below. Battle timeline lanes under the scene (나 / 적 / 동료, −1.6 s … +3.2 s around a now-line, past dimmed): technique startup/post-motion, swings + cooldown, holds, hits; monster wind-ups and blows coloured by result. Reduced motion: no shake/particles/movement, flashes and numbers kept. Draws nothing while off screen | Built |
+| `HuntReport` | Tracks 처치 · 경험치 · 콜 · 최저 HP, loot and new or improved knowledge. The knowledge totals link to the archive. The expandable 공격별 성과 table compares uses, damage per second and risk of interruption or counterattacks. | Built |
+| `DeathSummary` | Lost (danger rule) vs retained (steel rule), cause of death, final log | Built |
+| `FragmentBadge` / `NewMarker` | Fragment state icon + text (미확인 hatched, 관찰 steel, 추정 dashed bronze, 확인 bronze lozenge); caution 새로 발견 marker | Built |
+| `MonsterKnowledgeGrid` (`Knowledge.tsx`) | Fact slots (label, state, value, observation count, effect in play); unknown slots show only the server label; `changed` outline after a purchase | Built |
+| `MapKnowledgeGrid` + `MapLegend` | Fog-of-war grid; unknown cells rendered from coordinates only; neutral terrain textures (dens caution, camps bronze); 새로 발견 corner lozenge | Built |
+| `KnowledgeComparison` (`InfoRow` in MarketPage) | 제공 / 이미 앎 / 새 조각 counts, price per new fragment, disabled "이미 모두 알고 있는 정보입니다" | Built |
+| `InformationListing` / `AuctionRow` | Market rows: subject (unknown monsters unnamed), seller, sales; auction current/min bid, buyout, time left, 최고 입찰 중 | Built |
+| `TacticalDirectives` | Directive categories, lock reason, required knowledge, "전환 중" state (`components/game/TacticalDirectives.tsx`) | Built M4 |
+| `BattlePartyStatus` | Party members HP/phase/role (`components/game/Battle.tsx`) | Built M4 |
+| `RaidCommandPanel` (RaidPage `raid-directives`) | Raid-wide categories for the raid leader; read-only with reason for others | Built M5 |
+| `DirectivePresets` | Saved directive sets, diff preview (current → preset, blocked categories with reasons), apply | Built M5 |
+| `QuestSteps` (QuestsPage) | Steps done / current / upcoming (name only), branch choice with requirement state and reward | Built M5 |
+| `CombatTimeline` | Observable preparation/execution/recovery tracks | Built M4 |
+| `CombatLab` | Development-only /combat-lab. Seven deterministic v1 recordings feed the normal HuntingStage, clock controls and a synchronized event inspector. | Phase 01 |
+| `TacticalBattlefield` | 2D canvas battlefield synced with timeline | Built M4 |
+| `CombatEventLog` | Filterable event log | Built M4 |

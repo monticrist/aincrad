@@ -61,6 +61,27 @@ canon items are marked **R** until someone records a citation. This is deliberat
 | A09 | Starting weapon choice among five weapon types | Canon players receive a basic weapon; choice simplifies onboarding |
 | A10 | Hierarchical raid command (raid leader → party leader), AI executes actions | Core design constraint of this game |
 | A11 | Floors without documented canon content will be marked "original floor content" in data (`canon: false`) | Avoids fabricating canon |
+| A12 | Personal 1–20 combat ratings, sparring and per-technique mastery | Original progression design. One 0–1000 proficiency per weapon skill governs unlocks across all weapons of its type. |
+| A13 | Hunting as tick-based offline simulation with a player safety policy (potion / disengage / retreat / crystal) | Core idle design; canon players act manually |
+| A14 | Potions heal over time with a drinking delay; crystals have a short cast time | Interpretation of C14 for simulation; exact canon timings not used |
+| A15 | Floor-1 field monsters beyond C04–C06 (Forest Wolf) and all monster stats, abilities and drop tables | Original content (`canon: false` in data) |
+| A16 | NPC shop stock, prices and the iron weapon tier; all item stats | Original content |
+| A18 | Hunting area map layouts (8×5 terrain grids: entrance, path, dens, camps, water) and knowledge confidence thresholds | Original content; canon gives no cell layouts for these fields |
+| A19 | Player-run auction house and information trading in the Town of Beginnings | Original economy design; canon information brokers exist but these rules are ours |
+| A20 | First-floor NPC adventurers, simulated level-up choices, equipment, fees and configurable opening cycles | Original content. [References and adaptation details](FLOOR1_PARTY.md) |
+| A21 | Directive categories, transition delays, knowledge-gated directives, combat tick model | Original rules (core design A10) |
+| A22 | Floor-1 field encounters (packs) and ability shapes (charge line, spit cone, cleave cone) | Original content (`canon: false`) |
+| A23 | Floor-1 boss numbers, the 회전 베기 / 도약 베기 moves, phase thresholds (50 % guards, 25 % weapon change) and sentinel stats | Original content built on C05 (boss + sentinels + weapon change). Korean transliteration 「일루팡 더 코볼트 로드」 / 「루인 코볼트 센티넬」 unverified (status R) |
+| A24 | Floor-1 strategy quest (rumor → scout / supply / vanguard → meeting) | Original quest; the Tolbana meeting itself is C03 |
+| A25 | Raid size (≤ 4 parties), raid-leader vs party-leader directive ownership, raid knowledge shared at the meeting | Original rules (A10); canon raid caps unverified (C17) |
+| A26 | Cleared-floor XP acceleration ×1.5 | Original catch-up rule |
+| A27 | Monster damage affinity by attack pattern (e.g. plants weak to cuts, armoured kobolds strong against them) and its knowledge facts | Original rule and numbers; no canon source claims these weaknesses |
+| A28 | Per-technique power values, startup interruption, per-hit defence | Original simulation; technique names and hit counts follow C21/C22 where documented, all numbers are original |
+| A29 | Monster move timing (wind-up, recovery), reading long wind-ups, breaking a wind-up with a faster Sword Skill, per-move timing knowledge and the aggressive defence style | Original simulation and numbers; canon shows telegraphed monster attacks but no timings |
+| A30 | Hunting parties: hate per hunter, monsters target the top hate, Switch halving the caller's hate and taking over the swing, technique chains, NPC/player companions in idle hunts, reward split with a party bonus | Original rules built on C10 (Switch, status R); all numbers and the hate model are ours |
+| A32 | Weapon styles (3 per weapon: sword and shield, lone sword, linked swordplay, fencing, riposte, …, tagged solo / team / both), party positions as openings (선봉 · 교대 · 측면 · 후위 · 방벽: first-move time, Switch turn, concrete edges), one side effect per Sword Skill (stagger, armor break, bleed, pierce, evasion, taunt, vanish, crush, quick Switch, opener, guard stance), one rule set for solo and party (party skirmishes merged into hunting), Switch window rule | Original game design. Technique names follow C-entries already listed; their effects, every style and position, and all numbers are ours, not canon (status R / original). Unique skills such as dual wielding are deliberately not used as styles |
+| A31 | Monster learning: the same hunter repeating the same Sword Skill is read (−hit chance, up to 3 stages, fading); a different technique or a Switch resets it | Original rule inspired by the novels' description of adaptive monster AI; the specific mechanic and numbers are ours (status R for the canon premise) |
+| A17 | Recall walks back to town (return time per area) and ambushes can occur on the way | Original rule to keep retreat meaningful |
 
 ## Process
 - Any new content entry in `packages/game-data` carries `canonRef` (register IDs) or `canon: false`.

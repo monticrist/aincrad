@@ -1,0 +1,89 @@
+import type { WeaponType } from '@aincrad/shared';
+
+export type ItemKind = 'weapon' | 'armor' | 'consumable' | 'material';
+
+export interface WeaponStats {
+  type: WeaponType;
+  /** base damage per hit */
+  atk: number;
+  /** ms between normal attacks at agility 8 */
+  intervalMs: number;
+  /** extra damage share from strength (heavy weapons scale more) */
+  strengthScale: number;
+}
+
+export interface ItemDef {
+  id: string;
+  nameKo: string;
+  kind: ItemKind;
+  stackable: boolean;
+  /** NPC shop buy price (absent = not sold) */
+  buy?: number;
+  /** NPC shop sell-back price */
+  sell: number;
+  weapon?: WeaponStats;
+  armor?: { def: number };
+  consumable?: { effect: 'potion' | 'teleportCrystal' };
+  descKo: string;
+  canon: boolean;
+  canonRef?: string[];
+}
+
+const w = (
+  id: string, nameKo: string, type: WeaponType, atk: number, intervalMs: number, strengthScale: number,
+  buy: number | undefined, descKo: string,
+): ItemDef => ({
+  id, nameKo, kind: 'weapon', stackable: false, sell: Math.round((buy ?? 300) * 0.3),
+  ...(buy ? { buy } : {}), weapon: { type, atk, intervalMs, strengthScale }, descKo, canon: false,
+});
+
+export const ITEMS: Record<string, ItemDef> = {
+  // Starter weapons (one per type) and shop upgrades. Names/stats are original (canon:false).
+  smallSword: w('smallSword', '스몰 소드', 'oneHandedSword', 12, 1700, 0.045, 120, '시작의 도시 무기점의 기본 한손검.'),
+  ironSword: w('ironSword', '아이언 소드', 'oneHandedSword', 16, 1750, 0.045, 900, '두꺼운 날의 한손검.'),
+  thinRapier: w('thinRapier', '씬 레이피어', 'rapier', 10, 1250, 0.03, 120, '가볍고 빠른 기본 세검.'),
+  ironRapier: w('ironRapier', '아이언 레이피어', 'rapier', 13, 1300, 0.03, 900, '찌르기에 특화된 세검.'),
+  shortDagger: w('shortDagger', '숏 대거', 'dagger', 8, 1000, 0.025, 120, '짧고 가벼운 기본 단검.'),
+  ironDagger: w('ironDagger', '아이언 대거', 'dagger', 11, 1050, 0.025, 900, '날이 두꺼운 단검.'),
+  woodenMace: w('woodenMace', '우든 메이스', 'mace', 15, 2200, 0.065, 120, '단단한 나무로 만든 기본 둔기.'),
+  ironMace: w('ironMace', '아이언 메이스', 'mace', 20, 2300, 0.065, 900, '쇠머리를 단 둔기.'),
+  shortSpear: w('shortSpear', '숏 스피어', 'spear', 14, 2000, 0.05, 120, '기본 양손창.'),
+  ironSpear: w('ironSpear', '아이언 스피어', 'spear', 18, 2050, 0.05, 900, '쇠 창날을 단 양손창.'),
+
+  clothTunic: { id: 'clothTunic', nameKo: '천 튜닉', kind: 'armor', stackable: false, sell: 10, armor: { def: 1 }, descKo: '방어력은 거의 없다.', canon: false },
+  leatherCoat: { id: 'leatherCoat', nameKo: '레더 코트', kind: 'armor', stackable: false, buy: 450, sell: 135, armor: { def: 4 }, descKo: '가죽을 덧댄 외투.', canon: false },
+
+  healingPotion: {
+    id: 'healingPotion', nameKo: '회복 포션', kind: 'consumable', stackable: true, buy: 50, sell: 15,
+    consumable: { effect: 'potion' }, descKo: '마시면 몇 초에 걸쳐 HP가 천천히 회복된다. 즉시 회복이 아니다.',
+    canon: true, canonRef: ['C14'],
+  },
+  teleportCrystal: {
+    id: 'teleportCrystal', nameKo: '전이 크리스털', kind: 'consumable', stackable: true, buy: 800, sell: 240,
+    consumable: { effect: 'teleportCrystal' }, descKo: '음성 명령 후 마을로 즉시 전이한다. 발동까지 짧은 틈이 있다.',
+    canon: true, canonRef: ['C14'],
+  },
+
+  boarMeat: { id: 'boarMeat', nameKo: '멧돼지 고기', kind: 'material', stackable: true, sell: 6, descKo: '식재료.', canon: false },
+  boarHide: { id: 'boarHide', nameKo: '멧돼지 가죽', kind: 'material', stackable: true, sell: 10, descKo: '방어구 재료.', canon: false },
+  nepenthesSap: { id: 'nepenthesSap', nameKo: '네펜데스 수액', kind: 'material', stackable: true, sell: 14, descKo: '끈적한 수액.', canon: false },
+  nepenthesOvule: { id: 'nepenthesOvule', nameKo: '네펜데스의 밑씨', kind: 'material', stackable: true, sell: 60, descKo: '꽃 핀 개체에서만 드물게 얻는다.', canon: true, canonRef: ['C04'] },
+  wolfFang: { id: 'wolfFang', nameKo: '늑대 송곳니', kind: 'material', stackable: true, sell: 16, descKo: '날카로운 송곳니.', canon: false },
+  koboldScrap: { id: 'koboldScrap', nameKo: '코볼트 쇳조각', kind: 'material', stackable: true, sell: 28, descKo: '녹슨 금속 조각.', canon: false },
+};
+
+export function getItem(id: string): ItemDef | undefined {
+  return Object.prototype.hasOwnProperty.call(ITEMS, id) ? ITEMS[id] : undefined;
+}
+
+export const STARTER_WEAPON: Record<WeaponType, string> = {
+  oneHandedSword: 'smallSword', rapier: 'thinRapier', dagger: 'shortDagger', mace: 'woodenMace', spear: 'shortSpear',
+};
+export const STARTER_KIT = { armor: 'clothTunic', potions: 3 } as const;
+
+/** Town of Beginnings NPC shop stock (original). */
+export const SHOP_STOCK = [
+  'healingPotion', 'teleportCrystal', 'leatherCoat',
+  'smallSword', 'thinRapier', 'shortDagger', 'woodenMace', 'shortSpear',
+  'ironSword', 'ironRapier', 'ironDagger', 'ironMace', 'ironSpear',
+] as const;

@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_POLICY, npcAlly, runCombat, simulateHunting } from '@aincrad/game-engine';
+import { NPC_ADVENTURERS } from '@aincrad/game-data';
+import { indexActions, readBouts, type StageView } from '@aincrad/shared';
+import { raid } from '../../../packages/game-engine/test/combat.helpers.ts';
+import { area, makeState, NO_POLICY } from '../../../packages/game-engine/test/hunting-helpers.ts';
+import { PlaybackBuffer, scheduleBout } from '../../web/src/components/game/playback.ts';
+import { formationAt } from '../../web/src/components/game/combatMotion.ts';
+import { mockPacket, scenarios, type Scenario } from '../../web/src/lab/mockServer.ts';
+import { EncounterCache } from '../src/services/encounterCache.ts';
+
+const packet = (id:Scenario):StageView=>JSON.parse(mockPacket(id,{foe:'F',partner:'P',skill:'S',move:'M'}));
+const west = area('f1-west-field');
+describe('resolved field protocol',()=>{
+  it('replays every packet without mutations, including simultaneous events and old saves',()=>{
+    for (const id of scenarios) {
+      const p=packet(id), before=structuredClone(p);
+      const bout=readBouts(p)[0]!;
+      expect(bout.ev.map(e=>e.t)).toEqual(bout.ev.map(e=>e.t).sort((a,b)=>a-b));
+      expect(indexActions(bout.ev)).toEqual(bout.ev);
+      const run=()=>scheduleBout(bout,p.boutMs,0);
+      expect(run()).toEqual(run());
+      expect(p).toEqual(before);
+      expect(readBouts({...p,version:undefined})[0]!.ev).toEqual(bout.ev);
+    }
+    expect(()=>readBouts({...packet('cut'),version:2} as unknown as StageView)).toThrow();
+  });
+  it('groups multi-impact actions, follows a resolved relay and never creates a cover or cut strike',()=>{
+    const plan=(id:Scenario)=>scheduleBout(packet(id).bouts[0]!,15000,0);
+    const hits=plan('multi').bout.ev.filter(e=>e.k==='hit');
+    expect(hits.map(e=>e.action)).toEqual([1,1,1,1]);
+    expect(plan('cut').motion.hunters[0]).toEqual([]);
+    expect(plan('relay').bout.ev.at(5)?.link).toBe(4);
+    const cover=plan('cover');
+    expect(cover.motion.hunters.flat()).toEqual([]);
+    const positions=formationAt(cover.motion,cover.end,i=>({x:i,y:0}));
+    expect(positions.map(p=>p.at.x)).toEqual([3,0]);
+  });
+  it('de-duplicates reconnects and limits the queue even when the only fight is old',()=>{
+    const buffer=new PlaybackBuffer(), p=packet('relay');
+    const many={...p,bouts:Array.from({length:8},(_,i)=>({...p.bouts[0]!,at:new Date(i*15000).toISOString(),ev:i?[]:p.bouts[0]!.ev}))};
+    buffer.append(many); buffer.append(many);
+    expect(buffer.length).toBe(2);
+    expect(buffer.append({...p,bouts:[{...p.bouts[0]!,at:new Date(30*15000).toISOString()}]})).toBe(true);
+    expect(buffer.length).toBe(1);
+  });
+});
+
+describe('settlement boundaries',()=>{
+  it('carries actual formation, confidence and supplies across offline partitions',()=>{
+    const state=makeState({armorDef:80,weapon:'ironSword',prof:220});
+    state.knowledgeCounts={}; state.knowledge={};
+    state.party={role:'striker',allies:NPC_ADVENTURERS.slice(0,2).map(npc=>npcAlly(npc))};
+    const policy={...NO_POLICY,rest:'full',switch:'mutual'} as const;
+    const full=simulateHunting(state,west,policy,48,52,{traceBouts:48});
+    expect(full.switches).toBeGreaterThan(0);
+    let s=state,seed=52;
+    for(const n of [1,3,8,1,35]){
+      const part=simulateHunting(s,west,policy,n,seed);
+      s=part.state;seed=part.rngState;
+      if(part.outcome!=='continue')break;
+    }
+    expect(seed).toBe(full.rngState);
+    expect(s).toEqual(full.state);
+    for(const [i,b] of full.trace.entries()){
+      const slots=b.slots!.slice();
+      for(const e of b.ev)if(e.k==='switch')[slots[e.from],slots[e.to]]=[slots[e.to]!,slots[e.from]!];
+      expect(full.trace[i+1]?.slots??s.formation?.slots).toEqual(slots);
+    }
+  });
+  it('stops at lethal contact even for an eight-hour request without any subsequent practice or loot',()=>{
+    const state=makeState({potions:0});
+    const field={...west,surroundChance:1,encounterChance:1};
+    const run=(n:number)=>simulateHunting(state,field,{...DEFAULT_POLICY,...NO_POLICY},n,7,{traceBouts:2});
+    const r=run(1920);
+    expect(r.outcome).toBe('dead');
+    expect(r).toEqual(run(r.boutsUsed));
+    expect(r.trace.at(-1)!.ev.at(-1)).toMatchObject({k:'dead',t:r.deathMs});
+    expect(r.boutsUsed).toBeLessThan(1920);
+  });
+  it('shares one encounter across readers, never changes a prior view and can recover from eviction',()=>{
+    const cache=new EncounterCache(1);
+    const init=raid('f1-boss',4,{level:9,seed:3});
+    const first=cache.read('a',init,[],125);
+    const second=cache.read('a',init,[],225);
+    expect(cache.read('a',init,[],225)).toBe(second);
+    expect(first.state.tick).toBe(125);
+    expect(second).toEqual(runCombat(init,[],225,10));
+    cache.read('b',init,[],20);
+    expect(cache.read('a',init,[],225)).toEqual(second);
+  });
+});

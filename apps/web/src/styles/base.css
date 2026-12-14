@@ -12,7 +12,15 @@ body {
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'ss06';
 }
-::selection { background: var(--c-bronze); color: var(--c-night); }
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1;
+  background: var(--horizon) var(--world) center / cover no-repeat;
+}
+@media (max-aspect-ratio: 1/1) {
+  body::before { background-position: 15% center; }
+}
+::selection { background: var(--sun); color: var(--sun-ink); }
+:where(.plate, [id]) { scroll-margin-top: 8rem; }
 h1, h2, h3, h4 { margin: 0; line-height: var(--lh-tight); font-weight: var(--fw-semibold); text-wrap: balance; }
 p { margin: 0; }
 a { color: var(--c-steel-bright); text-underline-offset: 3px; }

@@ -2,6 +2,8 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { Db } from './db/client.ts';
 import { purgeExpiredSessions } from './auth/sessions.ts';
 import { settleOverdue } from './services/activity.ts';
+import { settleDueAuctions } from './services/market.ts';
+import { settleDueBattles } from './services/battle.ts';
 
 /**
  * Persistent background worker (in-process for the modular monolith). It holds no state of its own:
@@ -16,6 +18,9 @@ export function startWorker(db: Db, intervalMs: number, log: FastifyBaseLogger, 
     try {
       const n = await settleOverdue(db, now());
       if (n > 0) log.info({ settled: n }, 'worker settled activities');
+      const sold = await settleDueAuctions(db, now());
+      if (sold > 0) log.info({ auctions: sold }, 'worker settled auctions');
+      await settleDueBattles(db, now());
       if (++ticks % 240 === 0) await purgeExpiredSessions(db, now());
     } catch (err) {
       log.error({ err }, 'worker pass failed');

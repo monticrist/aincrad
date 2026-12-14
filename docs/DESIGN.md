@@ -3,10 +3,10 @@
 This is the single source of truth for AINCRAD's visual identity. Project skills in `.claude/skills/aincrad-*`
 enforce it and override generic aesthetic advice from any installed design skill when they conflict.
 
-## 1. Direction: "The castle's ledger"
+## 1. Direction
 
-Aincrad is a steel castle floating at night. Its system speaks in plain, exact panels; its people keep ledgers of
-what they have survived. The UI is the adventurer's instrument: **dense, calm, exact, and honest about risk.**
+The player opens bright system windows over a sunlit floating city. Keep the world visible between panels.
+A continuous dark HUD anchors the player's current activity while slate tactical views keep the timeline readable.
 
 - Subject: a browser idle RPG with permanent death and tactical raids. Two modes: Routine (convenience) and
   Raid (situational awareness).
@@ -14,10 +14,11 @@ what they have survived. The UI is the adventurer's instrument: **dense, calm, e
 - Primary job: tell the player, within one second, *what my character is doing, how close to death they are,
   and what is waiting for my decision.*
 
-### Signature (the one bold thing)
-**Engraved plates.** Major panels are steel plates with chamfered top corners and a hairline inner rule, like a
-system window stamped from metal. Panel titles sit on a header strip with a small bronze lozenge. Everything else
-stays quiet: no glow, no glass, no gradient washes. If something must glow, it is because it is dangerous.
+### Signature
+
+Use circular menu glyphs, a warm gold selection with dark ink, diamond section markers, a slanted cyan HP meter
+and a static original panorama. Opaque reading surfaces keep Korean text legible. Red and green are reserved
+for the states below. Show the player's actual equipped weapon alongside the decorative traveler portrait.
 
 ### Anti-references
 SaaS admin dashboards, bento grids, marketing heroes, neon "gamer" UIs, glassmorphism, oversized rounded cards,
@@ -25,7 +26,8 @@ identical icon-card grids, eyebrow labels in tracked capitals.
 
 ## 2. Color
 
-Dark by use scene (a tab beside other work, often in the evening), not by genre.
+The following table describes tactical surfaces. See DESIGN_TOKENS.md for the daylight overrides
+on the entry, character creation and routine windows. The HUD uses brighter semantic labels for contrast.
 
 | Token | Hex | Use |
 |---|---|---|
@@ -53,8 +55,10 @@ Semantic colors are **reserved**. Using them decoratively is a bug.
 | `--c-caution` | `#D9A13B` | High risk, HP below a configured policy threshold, pending decision |
 | `--c-danger` | `#D4493F` | Immediate danger, lethal conditions, severe failure, irreversible action |
 
-HP bars are **ivory** while healthy, **caution** below the player's potion/disengage threshold, **danger** below the
-retreat threshold. They are never green: full HP is not safety.
+HP bars follow the classic game reading (user direction, 2026-12-13): **neon green** (`--hp-high`) above 50 %,
+**orange** (`--hp-mid`) at 50 % or less, **red** (`--hp-low`) at 25 % or less, on the dark `--hp-recess` track, with a
+light damage chip (`--hp-chip`) that drains a beat after a hit. The policy thresholds stay visible as marks on the bar.
+These HP colours are reserved for HP; they do not mean "safe" elsewhere.
 
 ## 3. Typography
 
@@ -70,15 +74,15 @@ No all-caps labels. Latin system words (e.g. `LV`, `HP`) appear only as genuine 
 
 ## 4. Space, shape, depth
 - 4px base: `--sp-1 4` `--sp-2 8` `--sp-3 12` `--sp-4 16` `--sp-5 24` `--sp-6 32` `--sp-7 48`.
-- Radius: `--r-sm 2px` (inputs, chips), `--r-md 4px` (buttons). Plates use chamfers, not radius.
-- Plate: 1px `--c-rule-strong` border, top corners chamfered 8px via `clip-path`, inner hairline 1px `--c-rule`
+- Radius: `--r-sm 2px` (inputs, chips), `--r-md 4px` (buttons). System windows have square corners. Tactical plates use chamfers.
+- Tactical plate: 1px `--c-rule-strong` border, top corners chamfered 8px via `clip-path`, inner hairline 1px `--c-rule`
   inset 3px on the header strip only.
-- Depth: one shadow, `0 2px 6px rgb(0 0 0 / .35)`, only on floating layers (tooltip, popover, dialog).
+- Depth uses `--window-shadow` on daylight windows and `--shadow-float` for tooltips and dialogs.
 
 ## 5. Buttons (hierarchy)
 | Kind | Look | Use |
 |---|---|---|
-| Primary | Bronze 1px border, navy fill, bronze-bright text | The one routine action per view (e.g. "훈련 시작") |
+| Primary | Gold fill, dark ink, bronze border | The one routine action per view (e.g. "훈련 시작") |
 | Secondary | Rule-strong border, transparent | Alternatives |
 | Quiet | Text only, steel-bright | Inline actions |
 | Danger | Danger border + danger text; fill only on hover/confirm | Irreversible or lethal-risk actions |
@@ -122,12 +126,19 @@ outline + "추정"), verified (solid ivory text + bronze lozenge "확인"). See 
 
 ## 9. Layout & responsive
 - App shell: left rail navigation (≥1024px), persistent **Activity Bar** at top of the content column, content max
-  width 1320px. Rail groups: 성장 (캐릭터, 사냥, 스킬, 장비, 인벤토리) · 세계 (월드맵, 퀘스트, 몬스터 도감, 지식 보관소) ·
+  width 1280px. Rail groups: 성장 (캐릭터, 사냥, 스킬, 장비, 인벤토리) · 세계 (월드맵, 퀘스트, 몬스터 도감, 지식 보관소) ·
   교류 (거래소, 파티, 레이드).
-- 768–1023px: rail collapses to icons + labels on hover/focus; Activity Bar wraps to two rows.
+- 768–1023px: rail collapses to icons with accessible names; Activity Bar wraps to two rows.
 - <768px: bottom tab bar (현황, 사냥, 스킬, 지식, 더보기), Activity Bar condensed to name · HP · activity · pending badge.
 - Dashboard: two columns (main 2fr: activity, pending decisions, recent progression; side 1fr: character summary,
   floor, knowledge). Single column on mobile, pending decisions first.
+
+### Skill selection
+
+The left list switches between weapon and utility skills. Arrow keys move focus, Enter or Space activates a tab.
+The selected skill shows its shared proficiency (0–1000), learned techniques (1–20 each), and unlock thresholds.
+The per-technique training link opens the dashboard with a valid slotted skill and move preselected.
+Starting training requires an explicit action. Mobile uses a native bottom dialog for the selected technique.
 
 ## 10. Modes
 - **Routine:** generous row height, one primary action, progress summaries.

@@ -1,9 +1,10 @@
 import { ATTRIBUTE_GROUPS, ko, type AttributeGroup, type AttributeKey, type Attributes } from '@aincrad/shared';
-import { attributeBand } from '@aincrad/game-engine';
+import { attributeBand } from '@aincrad/game-engine/public';
 
 /** Football-Manager-style attribute table: one column per group, values coloured by band (not by semantic status). */
-export function AttributeTable({ attributes, deltas, groups }: {
+export function AttributeTable({ attributes, deltas, groups, practice }: {
   attributes: Attributes;
+  practice?: Partial<Attributes>;
   deltas?: Partial<Record<AttributeKey, number>>;
   groups?: AttributeGroup[];
 }) {
@@ -17,9 +18,13 @@ export function AttributeTable({ attributes, deltas, groups }: {
             {ATTRIBUTE_GROUPS[g].map((k) => {
               const v = attributes[k];
               const d = deltas?.[k];
+              const gained = practice?.[k];
               return (
                 <div key={k} className="attr-row" data-changed={d ? '' : undefined}>
                   <dt>{ko.attributes[k]}</dt>
+                  {gained && <dd className="attr-practice num">
+                    <span className="sr-only">{ko.character.practice} </span>{ko.character.practiceGain(gained)}
+                  </dd>}
                   <dd className="num" data-band={attributeBand(v)} title={ko.attributes.bands[attributeBand(v)]}>
                     {v}
                     {d ? <span className="attr-delta">+{d}</span> : null}

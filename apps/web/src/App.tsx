@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router';
 import { ko } from '@aincrad/shared';
 import { GameProvider, useGame } from './api/GameContext.tsx';
@@ -12,19 +12,21 @@ import { DashboardPage } from './pages/DashboardPage.tsx';
 import { CharacterPage } from './pages/CharacterPage.tsx';
 import { SkillsPage } from './pages/SkillsPage.tsx';
 import { MorePage } from './pages/MorePage.tsx';
+import { DeathPage } from './pages/DeathPage.tsx';
 
-const LOCKED: { path: string; title: string; milestone: number; description: string }[] = [
-  { path: 'hunting', title: ko.nav.hunting, milestone: 2, description: '제1층 필드 사냥, 몬스터, HP 임계값과 긴급 후퇴 정책, 실제 위험 시뮬레이션이 열립니다.' },
-  { path: 'equipment', title: ko.nav.equipment, milestone: 2, description: '무기와 방어구 장착, 내구도, 스킬과 연결된 장비 효과가 열립니다.' },
-  { path: 'inventory', title: ko.nav.inventory, milestone: 2, description: '회복 아이템, 크리스털, 전리품 보관이 열립니다.' },
-  { path: 'world', title: ko.nav.worldMap, milestone: 3, description: '조각 단위로 기록되는 안개 지도와 지도 지식 합치기가 열립니다.' },
-  { path: 'quests', title: ko.nav.quests, milestone: 5, description: '분기형 층 퀘스트와 일상 퀘스트가 열립니다.' },
-  { path: 'bestiary', title: ko.nav.bestiary, milestone: 3, description: '관찰·추정·확인 단계로 기록되는 몬스터 지식 조각이 열립니다.' },
-  { path: 'knowledge', title: ko.nav.knowledge, milestone: 3, description: '사망해도 계정에 남는 지도·몬스터·전술 지식 보관소가 열립니다.' },
-  { path: 'market', title: ko.nav.market, milestone: 3, description: '아이템과 정보 거래, 구매 전 새로 얻는 지식 조각 수 비교가 열립니다.' },
-  { path: 'party', title: ko.nav.party, milestone: 4, description: '파티 구성, NPC 모험가, 파티 단위 전술 지시가 열립니다.' },
-  { path: 'raid', title: ko.nav.raid, milestone: 5, description: '레이드 리더·파티 리더 지휘 체계와 전술 전장, 전투 타임라인이 열립니다.' },
-];
+const HuntingPage = lazy(() => import('./pages/HuntingPage.tsx').then((m) => ({ default: m.HuntingPage })));
+const EquipmentPage = lazy(() => import('./pages/EquipmentPage.tsx').then((m) => ({ default: m.EquipmentPage })));
+const InventoryPage = lazy(() => import('./pages/InventoryPage.tsx').then((m) => ({ default: m.InventoryPage })));
+const WorldMapPage = lazy(() => import('./pages/WorldMapPage.tsx').then((m) => ({ default: m.WorldMapPage })));
+const BestiaryPage = lazy(() => import('./pages/BestiaryPage.tsx').then((m) => ({ default: m.BestiaryPage })));
+const KnowledgePage = lazy(() => import('./pages/KnowledgePage.tsx').then((m) => ({ default: m.KnowledgePage })));
+const MarketPage = lazy(() => import('./pages/MarketPage.tsx').then((m) => ({ default: m.MarketPage })));
+const PartyPage = lazy(() => import('./pages/PartyPage.tsx').then((m) => ({ default: m.PartyPage })));
+const BattlePage = lazy(() => import('./pages/BattlePage.tsx').then((m) => ({ default: m.BattlePage })));
+const QuestsPage = lazy(() => import('./pages/QuestsPage.tsx').then((m) => ({ default: m.QuestsPage })));
+const RaidPage = lazy(() => import('./pages/RaidPage.tsx').then((m) => ({ default: m.RaidPage })));
+
+const LOCKED: { path: string; title: string; milestone: number; description: string }[] = [];
 
 function ScrollReset({ stage }: { stage: string }) {
   const { pathname, hash } = useLocation();
@@ -46,6 +48,7 @@ function Gate() {
   }
   if (!me.account) return <LoginPage />;
   if (!data) return <div className="boot"><Skeleton rows={4} /></div>;
+  if (!data.character && data.death) return <><ScrollReset stage="death" /><DeathPage death={data.death} /></>;
   if (!data.character) return <CreateCharacterPage />;
   return (
     <>
@@ -56,6 +59,17 @@ function Gate() {
         <Route path="character" element={<CharacterPage />} />
         <Route path="skills" element={<SkillsPage />} />
         <Route path="more" element={<MorePage />} />
+        <Route path="hunting" element={<HuntingPage />} />
+        <Route path="equipment" element={<EquipmentPage />} />
+        <Route path="inventory" element={<InventoryPage />} />
+        <Route path="world" element={<WorldMapPage />} />
+        <Route path="bestiary" element={<BestiaryPage />} />
+        <Route path="knowledge" element={<KnowledgePage />} />
+        <Route path="market" element={<MarketPage />} />
+        <Route path="party" element={<PartyPage />} />
+        <Route path="battle/:id" element={<BattlePage />} />
+        <Route path="quests" element={<QuestsPage />} />
+        <Route path="raid" element={<RaidPage />} />
         {LOCKED.map((l) => (
           <Route key={l.path} path={l.path} element={<LockedFeature title={l.title} milestone={l.milestone} description={l.description} />} />
         ))}
@@ -66,7 +80,12 @@ function Gate() {
   );
 }
 
+const Lab = import.meta.env.DEV ? lazy(() => import('./lab/CombatLab.tsx')) : null;
+
 export function App() {
+  if (Lab && window.location.pathname === '/combat-lab') {
+    return <Suspense fallback={<Skeleton rows={4} />}><Lab /></Suspense>;
+  }
   return (
     <BrowserRouter>
       <GameProvider>

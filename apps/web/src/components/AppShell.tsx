@@ -1,4 +1,8 @@
-import { NavLink, Outlet } from 'react-router';
+import { Component, Suspense, type ReactNode } from 'react';
+import { Button } from './ui/Button.tsx';
+import { StatusLine } from './ui/StatusLine.tsx';
+import { Skeleton } from './ui/EmptyState.tsx';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import {
   Backpack, BookOpen, Castle, Compass, Gauge, Library, LogOut, Map as MapIcon, Menu, ScrollText, Shield, Sparkles,
   Store, Swords, User, Users,
@@ -22,27 +26,27 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/', label: ko.nav.dashboard, icon: Gauge },
       { to: '/character', label: ko.nav.character, icon: User },
-      { to: '/hunting', label: ko.nav.hunting, icon: Swords, milestone: 2 },
+      { to: '/hunting', label: ko.nav.hunting, icon: Swords },
       { to: '/skills', label: ko.nav.skills, icon: Sparkles },
-      { to: '/equipment', label: ko.nav.equipment, icon: Shield, milestone: 2 },
-      { to: '/inventory', label: ko.nav.inventory, icon: Backpack, milestone: 2 },
+      { to: '/equipment', label: ko.nav.equipment, icon: Shield },
+      { to: '/inventory', label: ko.nav.inventory, icon: Backpack },
     ],
   },
   {
     label: ko.nav.groups.world,
     items: [
-      { to: '/world', label: ko.nav.worldMap, icon: MapIcon, milestone: 3 },
-      { to: '/quests', label: ko.nav.quests, icon: ScrollText, milestone: 5 },
-      { to: '/bestiary', label: ko.nav.bestiary, icon: BookOpen, milestone: 3 },
-      { to: '/knowledge', label: ko.nav.knowledge, icon: Library, milestone: 3 },
+      { to: '/world', label: ko.nav.worldMap, icon: MapIcon },
+      { to: '/quests', label: ko.nav.quests, icon: ScrollText },
+      { to: '/bestiary', label: ko.nav.bestiary, icon: BookOpen },
+      { to: '/knowledge', label: ko.nav.knowledge, icon: Library },
     ],
   },
   {
     label: ko.nav.groups.social,
     items: [
-      { to: '/market', label: ko.nav.market, icon: Store, milestone: 3 },
-      { to: '/party', label: ko.nav.party, icon: Users, milestone: 4 },
-      { to: '/raid', label: ko.nav.raid, icon: Castle, milestone: 5 },
+      { to: '/market', label: ko.nav.market, icon: Store },
+      { to: '/party', label: ko.nav.party, icon: Users },
+      { to: '/raid', label: ko.nav.raid, icon: Castle },
     ],
   },
 ];
@@ -55,7 +59,28 @@ const MOBILE_TABS: NavItem[] = [
   { to: '/more', label: ko.nav.more, icon: Menu },
 ];
 
+/** Keep the HUD and navigation usable when a route chunk is unavailable. */
+class PageBoundary extends Component<{ children: ReactNode }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="route-loading">
+        <StatusLine tone="danger" role="alert">{ko.errors.pageLoad}</StatusLine>
+        <Button onClick={() => window.location.reload()}>{ko.common.retry}</Button>
+      </div>
+    );
+  }
+}
+
 export function AppShell() {
+  const { pathname } = useLocation();
+  const tactical = pathname === '/raid' || pathname.startsWith('/battle/');
   const { data, refreshMe } = useGame();
   const pending = data?.character?.pendingChoices.length ?? 0;
   const logout = async () => {
@@ -94,8 +119,12 @@ export function AppShell() {
       </nav>
       <div className="main-col">
         <ActivityBar />
-        <main id="main" className="content" tabIndex={-1}>
-          <Outlet />
+        <main id="main" className="content" data-tactical={tactical || undefined} tabIndex={-1}>
+          <PageBoundary key={pathname}>
+            <Suspense fallback={<div className="route-loading"><Skeleton rows={5} /></div>}>
+              <Outlet context={{ logout }} />
+            </Suspense>
+          </PageBoundary>
         </main>
       </div>
       <nav className="tabbar" aria-label="하단 메뉴">

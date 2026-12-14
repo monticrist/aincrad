@@ -1,0 +1,532 @@
+import { randomInt } from 'node:crypto';
+import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
+import {
+  ABILITY_SHAPES, BALANCE, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc,
+  weaponSkillFor, type DirectiveCategory,
+} from '@aincrad/game-data';
+import {
+  COMBAT_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
+  swordSkillEffect, swordSkillRotation, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
+  type Frame,
+} from '@aincrad/game-engine';
+import {
+  ko, type BattleEventView, type BattleFrame, type BattleUnitReport, type BattleView, type RoleId,
+} from '@aincrad/shared';
+import type { Db, Tx } from '../db/client.ts';
+import { activities, battleParticipants, battles, characterSkills, characters, inventoryItems, parties, partyMembers, raids, worldFloors, type BattleResult } from '../db/schema.ts';
+import { GameError } from '../errors.ts';
+import { addEvent, audit } from './events.ts';
+import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
+import { killCharacter } from './death.ts';
+import { consumeStack, grantItem, saveWeaponWear } from './inventory.ts';
+import { addObservations, knowledgeMap } from './knowledge.ts';
+import { commanderKnowledge, directiveUnlocked, directiveViews, disband, membershipOf } from './party.ts';
+import { EncounterCache } from './encounterCache.ts';
+import { settleAccount } from './activity.ts';
+
+type BattleRow = typeof battles.$inferSelect;
+type PartyRow = typeof parties.$inferSelect;
+const C = BALANCE.combat;
+const R = BALANCE.raid;
+const B = ko.battle;
+
+/* ------------------------------------------------------------ start */
+
+/**
+ * A32: a party's ordinary fights are its hunting — the same field simulation as hunting alone — so no separate skirmish
+ * starts here any more. Floor bosses are fought as raids (raid.ts → launch).
+ */
+export async function startBattle(_db: Db, _accountId: string, encounterId: string, _now: Date): Promise<string> {
+  const enc = getEncounter(encounterId);
+  if (!enc) throw new GameError('not_found');
+  if (enc.boss) throw new GameError('raid_required');
+  throw new GameError('hunt_together');
+}
+
+/** Settles members' running activities first (outside the battle transaction). */
+export async function settleMembers(db: Db, partyIds: string[], now: Date) {
+  if (partyIds.length === 0) return;
+  const ids = (await db.select({ characterId: partyMembers.characterId }).from(partyMembers).where(inArray(partyMembers.partyId, partyIds)))
+    .map((r) => r.characterId).filter((x): x is string => Boolean(x));
+  if (ids.length === 0) return;
+  const accounts = await db.select({ accountId: characters.accountId }).from(characters).where(inArray(characters.id, ids));
+  for (const a of accounts) await settleAccount(db, a.accountId, now);
+}
+
+const RANK: Record<Confidence, number> = { observed: 1, inferred: 2, verified: 3 };
+/** What the commanders know together: a raid shares its intelligence at the strategy meeting (C03). */
+export async function sharedKnowledge(db: Db | Tx, accountIds: string[], enc: EncounterDef) {
+  const out: Record<string, Confidence> = {};
+  for (const acc of [...new Set(accountIds)]) {
+    for (const [id, c] of Object.entries(await commanderKnowledge(db, acc, enc))) if (!out[id] || RANK[c] > RANK[out[id]!]) out[id] = c;
+  }
+  return out;
+}
+
+/** Builds the combat init for one or more parties (locked, in order) and records the battle. */
+export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: EncounterDef, raidId: string | null, now: Date) {
+  const ms = await tx.select().from(partyMembers).where(inArray(partyMembers.partyId, ps.map((p) => p.id))).orderBy(partyMembers.joinedAt);
+  const ids = ms.map((x) => x.characterId).filter((x): x is string => Boolean(x)).sort();
+  // lock every player member in id order
+  const chars = ids.length ? await tx.select().from(characters).where(inArray(characters.id, ids)).orderBy(characters.id).for('update') : [];
+  const acts = ids.length ? await tx.select().from(activities).where(inArray(activities.characterId, ids)) : [];
+  for (const c of chars) {
+    if (c.status !== 'alive' || acts.some((a) => a.characterId === c.id && a.type === 'hunting') || c.hp < c.maxHp * C.minHpToStart) {
+      throw new GameError('party_not_ready');
+    }
+  }
+  // training stops: a character fights in one place at a time
+  if (ids.length) await tx.delete(activities).where(inArray(activities.characterId, ids));
+  // each party leader pays their own NPC fees
+  let feeTotal = 0;
+  for (const p of ps) {
+    const fee = ms.filter((x) => x.partyId === p.id).reduce((s, x) => s + (x.npcId ? getNpc(x.npcId)?.fee ?? 0 : 0), 0);
+    if (fee === 0) continue;
+    const paid = await tx.update(characters).set({ col: sql`${characters.col} - ${fee}` })
+      .where(and(eq(characters.id, p.leaderCharacterId), sql`${characters.col} >= ${fee}`)).returning({ id: characters.id });
+    if (paid.length === 0) throw new GameError('insufficient_col');
+    feeTotal += fee;
+  }
+
+  const combatants: CombatantInit[] = [];
+  const participants: { characterId: string; accountId: string; unitId: string }[] = [];
+  for (const [pi, p] of ps.entries()) {
+    let slot = 0;
+    const lane = ps.length === 1 ? 6 : 2 + (pi * 16) / ps.length;
+    const allyPos = () => ({ x: 3 + (slot % 2) * 1.5 + (pi % 2), y: Math.min(C.field.h - 1, lane + slot++ * (ps.length === 1 ? 1.6 : 0.9)) });
+    for (const mem of ms.filter((x) => x.partyId === p.id)) {
+      const unitId = `a${combatants.length + 1}`;
+      if (mem.npcId) {
+        const npc = getNpc(mem.npcId)!;
+        combatants.push(npcCombatant(npc, unitId, p.id, allyPos(), mem.npcPlan));
+        continue;
+      }
+      const c = chars.find((x) => x.id === mem.characterId)!;
+      const inv = await tx.select().from(inventoryItems).where(eq(inventoryItems.characterId, c.id));
+      const weaponRow = inv.find((i) => i.equippedSlot === 'weapon');
+      const weapon = weaponRow ? getItem(weaponRow.itemId)?.weapon : undefined;
+      if (!weaponRow || !weapon) throw new GameError('no_weapon');
+      const armor = inv.find((i) => i.equippedSlot === 'armor');
+      const [skill] = await tx.select().from(characterSkills)
+        .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, weaponSkillFor(weapon.type))));
+      const unlocked = skill && skill.slot !== null ? unlockedSwordSkills(skill.skillId, skill.proficiency) : [];
+      const policy = normalizePolicy(c.huntingPolicy ?? { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'opportunistic' });
+      const rotation = swordSkillRotation(policy, unlocked);
+      combatants.push(playerCombatant({
+        id: unitId, nameKo: c.name, role: mem.role, partyId: p.id, accountId: c.accountId, characterId: c.id, level: c.level, hp: c.hp, maxHp: c.maxHp,
+        regeneration: c.familiarity.regeneration,
+        proficiency: skill?.slot != null ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, weaponDurability: weaponRow.durability, armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
+        swordSkills: [...new Map(rotation.map((s) => [s.id, s])).values()].map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })),
+        potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0, retreatAt: Math.max(0.1, policy.retreatAt / 100),
+      }, allyPos()));
+      participants.push({ characterId: c.id, accountId: c.accountId, unitId });
+    }
+  }
+  const hpScale = C.monsterHpScale * (1 + R.bossHpPerExtraParty * (ps.length - 1));
+  let n = 0;
+  for (const e of enc.enemies) {
+    const mon = getMonster(e.monsterId)!;
+    for (let i = 0; i < e.count; i++) {
+      n++;
+      // boss room: the boss holds the centre, its guards stand in a line in front of it
+      const pos = mon.boss ? { x: 34, y: C.field.h / 2 }
+        : enc.boss ? { x: 29, y: 3 + ((n - 2) * 7) % (C.field.h - 4) }
+          : { x: 30 + (n % 2) * 2.5, y: 2 + ((n * 2.6) % (C.field.h - 3)) };
+      combatants.push(monsterCombatant(mon, `e${n}`, pos, ABILITY_SHAPES, mon.boss ? { hpScale } : {}));
+    }
+  }
+  const summonIds = new Set(enc.enemies.flatMap((e) => [e.monsterId, ...(getMonster(e.monsterId)!.phases ?? []).flatMap((ph) => (ph.summon ? [ph.summon.monsterId] : []))]));
+  const summons = Object.fromEntries([...summonIds].map((id) => [id, monsterCombatant(getMonster(id)!, 'tmpl', { x: 0, y: 0 }, ABILITY_SHAPES)]));
+  const leaders = await tx.select({ accountId: characters.accountId }).from(characters).where(inArray(characters.id, ps.map((p) => p.leaderCharacterId)));
+  const init: CombatInit = {
+    floor: enc.floor, rulesVersion: COMBAT_RULES_VERSION, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
+    tactics: Object.fromEntries(ps.map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
+  };
+  const [b] = await tx.insert(battles).values({
+    partyId: ps[0]!.id, raidId, encounterId: enc.id, rulesVersion: COMBAT_RULES_VERSION, init, commands: [], startedAt: now,
+  }).returning();
+  if (participants.length) await tx.insert(battleParticipants).values(participants.map((x) => ({ ...x, battleId: b!.id })));
+  await tx.update(parties).set({ status: 'in_battle' }).where(inArray(parties.id, ps.map((p) => p.id)));
+  for (const x of participants) await addEvent(tx, x.characterId, 'battle_start', { battleId: b!.id, encounterId: enc.id }, now);
+  await audit(tx, accountId, 'battle.start', { battleId: b!.id, encounterId: enc.id, fee: feeTotal, raidId });
+  return b!.id;
+}
+
+/* ------------------------------------------------------------ live state */
+
+export const currentTick = (b: Pick<BattleRow, 'startedAt' | 'init'>, now: Date) =>
+  Math.max(0, Math.min(b.init.maxTicks, Math.floor((now.getTime() - b.startedAt.getTime()) / C.tickMs)));
+
+const encounters = new EncounterCache();
+function simulate(b: BattleRow, untilTick: number) {
+  return encounters.read(b.id, b.init, b.commands, untilTick);
+}
+
+/** Applies a finished battle's results exactly once (row lock + status check). */
+async function settleBattle(db: Db, battleId: string, now: Date) {
+  await db.transaction(async (tx) => {
+    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('update');
+    if (!b || b.status !== 'running') return;
+    const r = simulate(b, currentTick(b, now));
+    if (!r.state.outcome) return;
+    await applyResult(tx, b, r.state, r.events, new Date(b.startedAt.getTime() + r.state.tick * C.tickMs));
+  });
+}
+
+async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatEvent[], at: Date) {
+  const enc = getEncounter(b.encounterId)!;
+  const parts = await tx.select().from(battleParticipants).where(eq(battleParticipants.battleId, b.id));
+  const rng = new Rng((b.init.seed ^ 0x5bd1e995) >>> 0);
+  const killed = s.units.filter((u) => u.side === 'enemy' && u.state === 'down');
+  const players = s.units.filter((u) => u.kind === 'player');
+  const survivors = players.filter((u) => u.state !== 'down');
+  const xpTotal = Math.round(killed.reduce((n, u) => n + (getMonster(u.monsterId!)?.xp ?? 0), 0) * C.xpScale);
+  let colEach = s.outcome === 'won' ? enc.bonusCol : 0;
+  const items = new Map<string, Record<string, number>>();
+  for (const k of killed) {
+    const mon = getMonster(k.monsterId!)!;
+    colEach += Math.round(rng.int(mon.col[0], mon.col[1]) * C.lootScale);
+    for (const d of mon.drops) {
+      if (survivors.length === 0 || rng.next() >= d.chance * C.lootScale) continue;
+      const who = survivors[rng.int(0, survivors.length - 1)]!.characterId!;
+      const bag = items.get(who) ?? {};
+      bag[d.itemId] = (bag[d.itemId] ?? 0) + 1;
+      items.set(who, bag);
+    }
+  }
+  // Knowledge for every participating account: what was seen survives even a death.
+  const observations: Record<string, number> = { ...s.observations };
+  for (const e of s.units.filter((u) => u.side === 'enemy')) {
+    observations[`monster:${e.monsterId}:sighted`] = (observations[`monster:${e.monsterId}:sighted`] ?? 0) + 1;
+    observations[`monster:${e.monsterId}:habitat:${enc.areaId}`] = (observations[`monster:${e.monsterId}:habitat:${enc.areaId}`] ?? 0) + 1;
+  }
+  for (const acc of [...new Set(parts.map((p) => p.accountId))]) await addObservations(tx, acc, observations, 'battle', at);
+
+  const rewards: BattleResult['rewards'] = {};
+  const ids = parts.map((p) => p.characterId).sort();
+  const chars = ids.length ? await tx.select().from(characters).where(inArray(characters.id, ids)).orderBy(characters.id).for('update') : [];
+  for (const c of chars) {
+    const part = parts.find((p) => p.characterId === c.id)!;
+    const u = s.units.find((x) => x.id === part.unitId)!;
+    if (c.status !== 'alive') continue;
+    const used = u.stats.potionsUsed + u.stats.suppliesUsed;
+    const [potionRow] = await tx.select().from(inventoryItems).where(and(eq(inventoryItems.characterId, c.id), eq(inventoryItems.itemId, 'healingPotion')));
+    await consumeStack(tx, c.id, 'healingPotion', Math.min(used, potionRow?.quantity ?? 0));
+    if (u.state === 'down') {
+      const lethal = events.find(e => e.k === 'down' && e.u === u.id);
+      const deathAt = lethal ? new Date(b.startedAt.getTime() + lethal.t * C.tickMs) : at;
+      const killer = s.units.find((x) => x.id === u.lastHitBy);
+      rewards[c.id] = { xp: 0, col: 0, items: {}, died: true, hpEnd: 0, potionsUsed: used };
+      await killCharacter(tx, c, c.level, { monsterId: killer?.monsterId ?? 'unknown', abilityId: null, damage: 0, hpBefore: 0 }, enc.areaId,
+        [`${enc.nameKo} 토벌 중 쓰러짐`], deathAt);
+      await tx.delete(partyMembers).where(eq(partyMembers.characterId, c.id));
+      continue;
+    }
+    if (u.weaponId && u.weaponDurability != null && u.weaponDurability !== b.init.combatants.find(x => x.id === u.id)?.weaponDurability) {
+      await saveWeaponWear(tx, c.id, u.weaponId, u.weaponDurability);
+    }
+    const earnedXp = Math.round(xpTotal * fieldXpScale(enc.floor, c.level));
+    const xp = applyXp(c.level, c.xp, earnedXp);
+    const [equipped] = u.weaponType ? await tx.select().from(characterSkills)
+      .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, weaponSkillFor(u.weaponType)))) : [];
+    const { attributes, familiarity, skill } = battlePractice(s, events, u.id, enc.floor, c.attributes, c.familiarity,
+      equipped?.slot != null ? { id: equipped.skillId, proficiency: equipped.proficiency, recent: equipped.recentUse } : undefined);
+    if (skill && equipped && skill.proficiency > equipped.proficiency) {
+      await tx.update(characterSkills).set({ proficiency: skill.proficiency, recentUse: skill.recent })
+        .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, skill.id)));
+      for (const technique of unlockedSwordSkills(skill.id, skill.proficiency)) {
+        if (technique.unlockAt > equipped.proficiency) await addEvent(tx, c.id, 'sword_skill_unlocked', {
+          skillId: skill.id, swordSkillId: technique.id, atProficiency: technique.unlockAt,
+        }, at);
+      }
+    }
+    const maxHp = maxHpFor(xp.level, attributes);
+    // An older running battle can still contain the pre-migration health pool.
+    const hpEnd = Math.min(maxHp, Math.max(1, Math.round(u.hp * c.maxHp / u.maxHp)));
+    await tx.update(characters).set({
+      level: xp.level, xp: xp.xp, maxHp, hp: hpEnd, attributes, familiarity, col: sql`${characters.col} + ${colEach}`,
+      version: c.version + 1,
+    }).where(eq(characters.id, c.id));
+    const bag = items.get(c.id) ?? {};
+    for (const [itemId, q] of Object.entries(bag)) await grantItem(tx, c.id, itemId, q);
+    for (const lv of xp.levelsGained) await addEvent(tx, c.id, 'level_up', { level: lv }, at);
+    await createPendingChoices(tx, c, xp.levelsGained, at);
+    rewards[c.id] = { xp: earnedXp, col: colEach, items: bag, died: false, hpEnd, potionsUsed: used };
+    await addEvent(tx, c.id, 'battle_end', { battleId: b.id, outcome: s.outcome, xp: earnedXp, col: colEach }, at);
+  }
+  const result: BattleResult = { outcome: s.outcome!, endTick: s.tick, causes: analyzeCombat(b.init, s), rewards };
+  await tx.update(battles).set({ status: s.outcome!, endedAt: at, result }).where(eq(battles.id, b.id));
+  // every party goes back to forming (or disbands if its leader died); a raid ends after a victory or its leader's death
+  const partyIds = Object.keys(b.init.tactics);
+  const ps = partyIds.length ? await tx.select().from(parties).where(inArray(parties.id, partyIds)).orderBy(parties.id).for('update') : [];
+  let raidOver = s.outcome === 'won';
+  const [raid] = b.raidId ? await tx.select().from(raids).where(eq(raids.id, b.raidId)).for('update') : [];
+  if (raid && rewards[raid.leaderCharacterId]?.died) raidOver = true;
+  for (const p of ps) {
+    if (p.status !== 'in_battle') continue;
+    if (rewards[p.leaderCharacterId]?.died) await disband(tx, p.id);
+    else await tx.update(parties).set({ status: 'forming', tactics: s.tactics[p.id] ?? p.tactics, ...(raid && raidOver ? { raidId: null } : {}) }).where(eq(parties.id, p.id));
+  }
+  if (raid) {
+    if (raidOver) {
+      await tx.update(raids).set({ status: 'disbanded' }).where(eq(raids.id, raid.id));
+      await tx.update(parties).set({ raidId: null }).where(eq(parties.raidId, raid.id));
+    } else await tx.update(raids).set({ status: 'forming' }).where(eq(raids.id, raid.id));
+  }
+  if (enc.boss && s.outcome === 'won') await clearFloor(tx, enc.floor, b.id, parts.map((x) => x.characterId), at);
+}
+
+/**
+ * The first victory over a floor boss opens the next floor, exactly once: the conditional update is the lock
+ * (a second raid winning moments later finds bossDefeatedAt already set and changes nothing).
+ */
+export async function clearFloor(tx: Tx, floor: number, battleId: string, characterIds: string[], at: Date) {
+  const cleared = await tx.update(worldFloors).set({ state: 'boss_defeated', bossDefeatedAt: at })
+    .where(and(eq(worldFloors.floor, floor), isNull(worldFloors.bossDefeatedAt))).returning({ floor: worldFloors.floor });
+  if (cleared.length === 0) return;
+  await tx.update(worldFloors).set({ state: 'open_unexplored', openedAt: at }).where(and(eq(worldFloors.floor, floor + 1), eq(worldFloors.state, 'locked')));
+  for (const id of characterIds) await addEvent(tx, id, 'floor_cleared', { floor, battleId }, at);
+  await audit(tx, null, 'floor.cleared', { floor, battleId });
+}
+
+/** Settles battles that have run their course (worker + lazy reads). */
+export async function settleDueBattles(db: Db, now: Date) {
+  const running = await db.select({ id: battles.id }).from(battles)
+    .where(and(eq(battles.status, 'running'), lte(battles.startedAt, new Date(now.getTime() - 5_000)))).limit(50);
+  for (const { id } of running) await settleBattle(db, id, now);
+  return running.length;
+}
+
+export async function settleBattlesOf(db: Db, accountId: string, now: Date) {
+  const rows = await db.select({ id: battles.id }).from(battleParticipants).innerJoin(battles, eq(battles.id, battleParticipants.battleId))
+    .where(and(eq(battleParticipants.accountId, accountId), eq(battles.status, 'running')));
+  for (const { id } of rows) await settleBattle(db, id, now);
+}
+
+/* ------------------------------------------------------------ commands */
+
+/** Who may command what in this battle: the raid leader owns raid categories, each party leader the rest of theirs. */
+async function commandRights(db: Db | Tx, b: BattleRow, accountId: string) {
+  const partyIds = Object.keys(b.init.tactics);
+  const leaders = partyIds.length
+    ? await db.select({ id: parties.id, name: parties.name, accountId: characters.accountId }).from(parties)
+      .innerJoin(characters, eq(characters.id, parties.leaderCharacterId)).where(inArray(parties.id, partyIds))
+    : [];
+  const ledParty = leaders.find((l) => l.accountId === accountId)?.id ?? null;
+  let raidLeader = false;
+  let raidName: string | null = null;
+  if (b.raidId) {
+    const [r] = await db.select({ name: raids.name, accountId: characters.accountId }).from(raids)
+      .innerJoin(characters, eq(characters.id, raids.leaderCharacterId)).where(eq(raids.id, b.raidId));
+    raidLeader = r?.accountId === accountId;
+    raidName = r?.name ?? null;
+  }
+  return { ledParty, raidLeader, raidName, leaders };
+}
+
+const isRaidCategory = (c: string) => (R.raidCategories as readonly string[]).includes(c);
+
+export async function issueCommand(db: Db, accountId: string, battleId: string, category: DirectiveCategory, directiveId: string, now: Date) {
+  await db.transaction(async (tx) => {
+    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('update');
+    if (!b) throw new GameError('not_found');
+    if (b.status !== 'running') throw new GameError('battle_over');
+    const rights = await commandRights(tx, b, accountId);
+    let scope: Command['scope'];
+    if (b.raidId && isRaidCategory(category)) {
+      if (!rights.raidLeader) throw new GameError('not_raid_leader');
+      scope = { kind: 'raid' };
+    } else {
+      if (!rights.ledParty) throw new GameError('not_leader');
+      scope = { kind: 'party', partyId: rights.ledParty };
+    }
+    const def = getDirective(category, directiveId);
+    if (!def) throw new GameError('invalid_request');
+    const enc = getEncounter(b.encounterId)!;
+    if (!directiveUnlocked(def, enc, b.init.knowledge)) throw new GameError('directive_locked');
+    const tick = currentTick(b, now);
+    // a fight that already ended (but is not yet settled) takes no more orders
+    if (simulate(b, tick).state.outcome) throw new GameError('battle_over');
+    const cmd: Command = {
+      atTick: tick + 1, seq: b.commands.length + 1, issuerAccountId: accountId, scope, category, directiveId,
+    };
+    await tx.update(battles).set({ commands: [...b.commands, cmd] }).where(eq(battles.id, b.id));
+    await audit(tx, accountId, 'battle.command', { battleId: b.id, category, directiveId, atTick: cmd.atTick });
+  });
+}
+
+/* ------------------------------------------------------------ observable view */
+
+const DIRECTIVE_NAME = (category: string, id: string) => DIRECTIVES.find((d) => d.category === category && d.id === id)?.nameKo ?? id;
+const SKILL_NAME = (id: string) => SWORD_SKILLS.find((s) => s.id === id)?.nameKo ?? id;
+
+export async function battleView(db: Db, accountId: string, battleId: string, since: number, now: Date): Promise<BattleView> {
+  let [b] = await db.select().from(battles).where(eq(battles.id, battleId));
+  if (!b) throw new GameError('not_found');
+  const [mine] = await db.select().from(battleParticipants).where(and(eq(battleParticipants.battleId, b.id), eq(battleParticipants.accountId, accountId)));
+  const rights = await commandRights(db, b, accountId);
+  const partyIds = Object.keys(b.init.tactics);
+  // party members who are not fighting (e.g. the leader of an NPC-only party never is) may watch too
+  const [member] = partyIds.length ? await db.select({ partyId: partyMembers.partyId }).from(partyMembers).innerJoin(characters, eq(characters.id, partyMembers.characterId))
+    .where(and(inArray(partyMembers.partyId, partyIds), eq(characters.accountId, accountId))).limit(1) : [];
+  if (!mine && !rights.ledParty && !rights.raidLeader && !member) throw new GameError('not_found');
+  const myUnitParty = mine ? b.init.combatants.find((c) => c.id === mine.unitId)?.partyId ?? null : null;
+  const viewerParty = myUnitParty ?? rights.ledParty ?? member?.partyId ?? partyIds[0]!;
+  if (b.status === 'running') {
+    await settleBattle(db, b.id, now);
+    [b] = await db.select().from(battles).where(eq(battles.id, battleId)) as [BattleRow];
+  }
+  const enc = getEncounter(b.encounterId)!;
+  const tick = b.status === 'running' ? currentTick(b, now) : b.result!.endTick;
+  const r = simulate(b, b.status === 'running' ? tick : b.init.maxTicks);
+  const s = r.state;
+  const known = await knowledgeMap(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`));
+  const units = s.units.map((u) => ({
+    id: u.id, side: u.side, kind: u.kind, role: u.role as RoleId | null, nameKo: u.nameKo, partyId: u.partyId,
+    maxHp: u.side === 'ally' ? u.maxHp : null, isMe: Boolean(mine && mine.unitId === u.id),
+  }));
+  const enemyIds = new Set(s.units.filter((u) => u.side === 'enemy').map((u) => u.id));
+  const maxHp = new Map(s.units.map((u) => [u.id, u.maxHp]));
+  const frames: BattleFrame[] = r.frames.filter((f) => f.t >= since && f.t <= s.tick).map((f: Frame) => ({
+    t: f.t,
+    u: f.u.map(([id, x, y, hp, ph, fa]) => [id, x, y, enemyIds.has(id) ? Math.round((hp / (maxHp.get(id) ?? 1)) * 20) * 50 : hp, ph, fa]),
+  }));
+  const abilityName = (unitId: string, abilityId: string) => {
+    const u = s.units.find((x) => x.id === unitId);
+    return u?.abilities.find((a) => a.id === abilityId)?.nameKo ?? ko.party.unknownAbility;
+  };
+  const discovered = (unitId: string, abilityId: string) => {
+    const u = s.units.find((x) => x.id === unitId);
+    const f = known.get(`monster:${u?.monsterId}:ability:${abilityId}`);
+    return !f || f.acquiredAt >= b.startedAt;
+  };
+  // a phase change is seen by everyone present the moment it happens
+  const phaseOf = (unitId: string, phaseId: string) => {
+    const mon = getMonster(s.units.find((x) => x.id === unitId)?.monsterId ?? '');
+    const f = known.get(`monster:${mon?.id}:phase:${phaseId}`);
+    return { nameKo: mon?.phases?.find((p) => p.id === phaseId)?.nameKo ?? '', discovery: !f || f.acquiredAt >= b.startedAt };
+  };
+  const events: BattleEventView[] = [];
+  for (let seq = 0; seq < r.events.length; seq++) {
+    const e = r.events[seq]!;
+    if (e.t < since || e.t > s.tick) continue;
+    const visible = viewEvent(e, enemyIds, abilityName, discovered, phaseOf);
+    visible.seq = seq;
+    if ((e.k === 'hit' || e.k === 'prep') && e.skill && !enemyIds.has(e.u)) visible.skillId = e.skill;
+    events.push(visible);
+  }
+  const pending = s.pending.filter((p) => p.party === viewerParty).map((p) => ({ category: p.category, directive: p.directive, applyAt: p.applyAt }));
+  const isLeader = Boolean(rights.ledParty || rights.raidLeader);
+  const lockReasons = Object.fromEntries(DIRECTIVE_CATEGORIES.map((c) => [c,
+    b.status !== 'running' ? B.overReadOnly
+      : b.raidId && isRaidCategory(c) ? (rights.raidLeader ? null : ko.raid.raidLeaderOnly)
+        : rights.ledParty === viewerParty ? null : b.raidId ? ko.party.leaderOnly : B.watchOnly,
+  ]).filter(([, v]) => v !== null));
+  return {
+    version: 1, id: b.id, encounterNameKo: enc.nameKo, areaNameKo: getHuntingArea(enc.areaId)?.nameKo ?? '', status: b.status,
+    startedAt: b.startedAt.toISOString(), serverTime: now.toISOString(), tickMs: C.tickMs, maxTicks: b.init.maxTicks, currentTick: s.tick,
+    field: b.init.field, units, frames, events, isLeader, partyId: viewerParty, lockReasons,
+    raid: b.raidId ? {
+      nameKo: rights.raidName ?? '', isRaidLeader: rights.raidLeader,
+      parties: rights.leaders.map((l) => ({ id: l.id, name: l.name, isMine: l.id === viewerParty })),
+    } : null,
+    directives: directiveViews(s.tactics[viewerParty] ?? b.init.tactics[viewerParty]!, enc, b.init.knowledge, pending),
+    report: b.status === 'running' ? null : report(b, s, mine?.characterId ?? null),
+  };
+}
+
+function viewEvent(
+  e: CombatEvent, enemyIds: Set<string>, abilityName: (u: string, a: string) => string, discovered: (u: string, a: string) => boolean,
+  phaseOf: (u: string, p: string) => { nameKo: string; discovery: boolean },
+): BattleEventView {
+  switch (e.k) {
+    case 'prep':
+      // an enemy's basic wind-up is visible, its exact timing is not
+      return { t: e.t, k: e.k, u: e.u, target: e.target ?? undefined, act: e.act, ...(e.skill ? { nameKo: SKILL_NAME(e.skill) } : {}), ...(enemyIds.has(e.u) ? {} : { until: e.until }) };
+    case 'recover':
+      return enemyIds.has(e.u) ? { t: e.t, k: e.k, u: e.u } : { t: e.t, k: e.k, u: e.u, until: e.until };
+    case 'telegraph':
+      return { t: e.t, k: e.k, u: e.u, nameKo: abilityName(e.u, e.ability), area: e.area, until: e.until, discovery: discovered(e.u, e.ability) };
+    case 'hit':
+      return { t: e.t, k: e.k, u: e.u, target: e.target, dmg: e.dmg, res: e.res, ...(e.skill ? { nameKo: SKILL_NAME(e.skill) } : {}), ...(e.ability ? { nameKo: abilityName(e.u, e.ability) } : {}) };
+    case 'avoid':
+      return { t: e.t, k: e.k, u: e.u, target: e.target, res: e.res };
+    case 'switch':
+      return { t: e.t, k: e.k, u: e.u, partner: e.partner, target: e.target, dmg: e.dmg };
+    case 'heal':
+      return { t: e.t, k: e.k, u: e.u, target: e.target, amount: e.amount, overMs: e.overMs };
+    case 'potion':
+      return { t: e.t, k: e.k, u: e.u, amount: e.amount, overMs: e.overMs };
+    case 'stagger':
+      return { t: e.t, k: e.k, u: e.u };
+    case 'cut':
+      return { t: e.t, k: e.k, u: e.u, nameKo: enemyIds.has(e.u) ? abilityName(e.u, e.skill) : SKILL_NAME(e.skill) };
+    case 'tactic':
+      return { t: e.t, k: e.k, category: e.category, directiveKo: DIRECTIVE_NAME(e.category, e.directive), applyAt: e.applyAt };
+    case 'tacticApplied':
+      return { t: e.t, k: e.k, category: e.category, directiveKo: DIRECTIVE_NAME(e.category, e.directive) };
+    case 'end':
+      return { t: e.t, k: e.k, outcome: e.outcome };
+    case 'down':
+    case 'withdraw':
+    case 'withdrawn':
+    case 'taunt':
+    case 'dodgeStart':
+      return { t: e.t, k: e.k, u: e.u };
+    case 'summon':
+      return { t: e.t, k: e.k, u: e.u, target: e.unit };
+    case 'phase': {
+      const ph = phaseOf(e.u, e.phase);
+      return { t: e.t, k: e.k, u: e.u, nameKo: ph.nameKo, discovery: ph.discovery };
+    }
+  }
+}
+
+function report(b: BattleRow, s: CombatState, myCharacterId: string | null): BattleView['report'] {
+  const allies = s.units.filter((u) => u.side === 'ally');
+  const totalTaken = allies.reduce((n, u) => n + u.stats.dmgTaken, 0) || 1;
+  const totalDealt = allies.reduce((n, u) => n + u.stats.dmgDealt, 0) || 1;
+  const R = B.roleNotes;
+  const units: BattleUnitReport[] = allies.map((u) => {
+    const notes: string[] = [];
+    if (u.role === 'tank') {
+      const pct = Math.round((u.stats.dmgTaken / totalTaken) * 100);
+      notes.push(pct >= 40 ? R.tankHeld(pct) : R.tankWeak);
+    }
+    if (u.role === 'striker') {
+      notes.push(R.strikerDmg(Math.round((u.stats.dmgDealt / totalDealt) * 100)));
+      if (u.stats.counterHitsTaken > 0) notes.push(R.strikerCounter(u.stats.counterHitsTaken));
+    }
+    if ((u.stats.skillsCut ?? 0) > 0) notes.push(R.skillsCut(u.stats.skillsCut!));
+    if (u.role === 'support') notes.push(R.supportHealed(u.stats.healed));
+    if (u.stats.dodges > 0) notes.push(R.dodges(u.stats.dodges));
+    if (u.stats.switches > 0) notes.push(R.switches(u.stats.switches));
+    return {
+      id: u.id, nameKo: u.nameKo, role: u.role as RoleId | null, kind: u.kind as 'player' | 'npc', state: u.state,
+      dmgDealt: u.stats.dmgDealt, dmgTaken: u.stats.dmgTaken, healed: u.stats.healed, kills: u.stats.kills, skillsUsed: u.stats.skillsUsed,
+      switches: u.stats.switches, dodges: u.stats.dodges, hitByTelegraph: u.stats.hitByTelegraph, counterHitsTaken: u.stats.counterHitsTaken,
+      guarded: u.stats.guarded, potionsUsed: u.stats.potionsUsed + u.stats.suppliesUsed, skillsCut: u.stats.skillsCut ?? 0, notesKo: notes,
+    };
+  });
+  const rw = myCharacterId ? b.result?.rewards[myCharacterId] : undefined;
+  return {
+    outcome: b.status,
+    causes: b.result?.causes ?? [],
+    units,
+    mine: rw ? {
+      xp: rw.xp, col: rw.col, died: rw.died,
+      items: Object.entries(rw.items).map(([id, q]) => ({ nameKo: getItem(id)?.nameKo ?? id, quantity: q })),
+    } : null,
+  };
+}
+
+/** Dev only: moves a running battle's clock forward. */
+export async function devAdvanceBattle(db: Db, accountId: string, battleId: string, seconds: number) {
+  const [b] = await db.select().from(battles).where(eq(battles.id, battleId));
+  if (!b || b.status !== 'running') throw new GameError('battle_over');
+  const rights = await commandRights(db, b, accountId);
+  if (!rights.ledParty && !rights.raidLeader) throw new GameError('not_leader');
+  await db.update(battles).set({ startedAt: new Date(b.startedAt.getTime() - seconds * 1000) }).where(eq(battles.id, b.id));
+}
+
+export type { CombatEvent };

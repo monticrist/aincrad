@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { Sparkles, WifiOff } from 'lucide-react';
 import { ko } from '@aincrad/shared';
-import { getSkill } from '@aincrad/game-data';
+import { getSkill, getSwordSkill } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
 import { duration, fmt, relativeTime } from '../../lib/format.ts';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
@@ -13,6 +13,7 @@ export function ActivityBar() {
   const c = data?.character;
   if (!c) return null;
   const a = c.activity;
+  const moveName = a?.swordSkillId ? getSwordSkill(a.swordSkillId)?.nameKo : undefined;
   const pending = c.pendingChoices.length;
   return (
     <div className="abar" role="region" aria-label="현재 상태">
@@ -20,12 +21,21 @@ export function ActivityBar() {
         <span className="abar-name title-face">{c.name}</span>
         <span className="abar-lv num">Lv {c.level}</span>
       </div>
-      <div className="abar-hp"><HealthBar hp={c.hp} maxHp={c.maxHp} compact /></div>
+      <div className="abar-hp">
+        <HealthBar
+          hp={c.hp} maxHp={c.maxHp} compact
+          thresholds={a?.policy ? { potion: a.policy.potionAt, disengage: a.policy.disengageAt, retreat: a.policy.retreatAt } : undefined}
+        />
+      </div>
       <div className="abar-act">
         {a ? (
           <>
-            <span className="activity-pulse" aria-hidden="true" />
-            <span className="abar-act-text">{ko.activity.training} · {getSkill(a.skillId)?.nameKo}</span>
+            <span className="activity-pulse" data-tone={a.risk} aria-hidden="true" />
+            <span className="abar-act-text">
+              {a.type === 'hunting'
+                ? `${a.phase === 'returning' ? ko.hunting.returning : a.policy?.engage === 'scout' ? ko.hunting.scoutingIn : ko.hunting.huntingIn} · ${a.locationNameKo ?? ''}`
+                : [ko.activity.training, getSkill(a.skillId ?? '')?.nameKo, moveName].filter(Boolean).join(' · ')}
+            </span>
             <span className="faint num abar-elapsed">{duration(now - new Date(a.startedAt).getTime())}</span>
           </>
         ) : (

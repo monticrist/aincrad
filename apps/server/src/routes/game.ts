@@ -1,15 +1,35 @@
 import type { FastifyInstance } from 'fastify';
-import { asc, count, eq } from 'drizzle-orm';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
+import { setNpcPlanSchema, type StageSubscription } from '@aincrad/shared';
+import { setNpcPlan } from '../services/party.ts';
+import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  chooseGrowthSchema, slotSkillSchema, startActivitySchema, type DashboardResponse,
+  advanceQuestSchema, applyPresetSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema,
+  bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, unequipSchema, updateHuntPolicySchema,
+  type DashboardResponse, type HuntingAreaView, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse,
+  type PresetsResponse, type PresetApplyResult,
 } from '@aincrad/shared';
 import type { AppContext } from '../app.ts';
 import { requireAccount } from '../auth/sessions.ts';
-import { accountKnowledge, worldFloors } from '../db/schema.ts';
+import { accountKnowledge, activities, characters, inventoryItems, partyMembers, worldFloors } from '../db/schema.ts';
+import { BALANCE, getHuntingArea, getItem } from '@aincrad/game-data';
+import { maxHpFor } from '@aincrad/game-engine';
 import { GameError } from '../errors.ts';
-import { devAdvance, settleAccount, startActivity, stopActivity } from '../services/activity.ts';
-import { buildCharacterView, chooseGrowth, createCharacter, findLivingCharacter, setSkillSlot } from '../services/characters.ts';
+import { devAdvance, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
+import { stageBout, buildCharacterView, chooseGrowth, createCharacter, findLivingCharacter, setSkillSlot } from '../services/characters.ts';
+import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
+import { areaViews } from '../services/hunting.ts';
+import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
+import { knowledgeMap } from '../services/knowledge.ts';
+import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
+import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
+import { battleView, settleMembers, devAdvanceBattle, issueCommand, settleBattlesOf, startBattle } from '../services/battle.ts';
+import { acceptQuest, advanceQuest, questsResponse } from '../services/quests.ts';
+import { createRaid, joinRaid, leaveRaid, raidResponse, setRaidDirective, startRaid } from '../services/raid.ts';
+import { applyPresetInBattle, applyPresetToParty, createPreset, deletePreset, presetsResponse } from '../services/presets.ts';
+import { buyInfo, cancelAuction, closeInfoListing, createAuction, createInfoListing, marketView, placeBid } from '../services/market.ts';
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
@@ -21,9 +41,10 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   const { db, now } = ctx;
   const mutateLimit = { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } };
 
-  async function dashboard(accountId: string): Promise<DashboardResponse> {
+  async function dashboard(accountId: string, sub: StageSubscription = { interest: 'stage' }): Promise<DashboardResponse> {
     const t = now();
-    await settleAccount(db, accountId, t);
+    await settleAccount(db, accountId, t, sub.interest === 'stage');
+    await settleBattlesOf(db, accountId, t);
     const ch = await findLivingCharacter(db, accountId);
     const [floors, knowledge] = await Promise.all([
       db.select({ floor: worldFloors.floor, state: worldFloors.state }).from(worldFloors).orderBy(asc(worldFloors.floor)),
@@ -31,13 +52,49 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     ]);
     const frontier = floors.filter((f) => f.state !== 'locked').reduce((m, f) => Math.max(m, f.floor), 1);
     return {
-      character: ch ? await buildCharacterView(db, ch, t) : null,
+      character: ch ? await buildCharacterView(db, ch, t, sub) : null,
+      death: ch ? null : await pendingDeathView(db, accountId),
       world: { frontier, floors: floors.filter((f) => f.floor <= frontier + 1) },
       knowledge: { fragments: Number(knowledge[0]?.n ?? 0) },
+      battleId: ch ? await runningBattleOf(db, ch.id) : null,
     };
   }
 
-  app.get('/api/dashboard', async (req) => dashboard(requireAccount(req).id));
+  const compress = promisify(gzip);
+  const subscription = z.object({
+    interest: z.enum(['stage','summary']).default('stage'),
+    after: z.coerce.number().int().nonnegative().optional(),
+  });
+  app.get('/api/dashboard', async (req, reply) => {
+    const sub = parse(subscription, req.query);
+    const data = await dashboard(requireAccount(req).id, sub);
+    reply.header('cache-control','private, no-store').header('vary','Accept-Encoding');
+    if (!req.headers['accept-encoding']?.split(',').some(x => x.trim() === 'gzip')) return data;
+    const body = JSON.stringify(data);
+    if (body.length < 1024) return reply.type('application/json').send(body);
+    const packet = await compress(body,{level: 3});
+    return reply.header('content-encoding','gzip').type('application/json').send(packet);
+  });
+
+  // Progress is committed before validation or mutation can roll its transaction back.
+  // Party roster changes must not retroactively alter an offline member's earlier encounters.
+  app.addHook('preHandler', async req => {
+    if (req.method !== 'POST' || !req.account) return;
+    const path = req.url.split('?')[0]!;
+    if (!/^\/api\/(party|raid|quests|presets|activity|hunting|market|knowledge)(\/|$)/.test(path)) return;
+    const at = now();
+    await settleAccount(db, req.account.id, at);
+    await settleBattlesOf(db, req.account.id, at);
+    if (/^\/api\/(party|activity|hunting)(\/|$)/.test(path)) {
+      const ch = await findLivingCharacter(db, req.account.id);
+      if (!ch) return;
+      const ids = (await db.select({ id: partyMembers.partyId }).from(partyMembers)
+        .where(eq(partyMembers.characterId, ch.id))).map(p => p.id);
+      const joining = path.match(/^\/api\/party\/([^/]+)\/join$/);
+      if (joining && z.string().uuid().safeParse(joining[1]).success) ids.push(joining[1]!);
+      if (ids.length) await settleMembers(db, ids, at);
+    }
+  });
 
   app.post('/api/characters', mutateLimit, async (req, reply) => {
     const account = requireAccount(req);
@@ -76,7 +133,345 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     return dashboard(account.id);
   });
 
+  app.post('/api/hunting/policy', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await updateHuntPolicy(db, account.id, parse(updateHuntPolicySchema, req.body).policy, now());
+    return dashboard(account.id);
+  });
+
+  app.get('/api/knowledge', async (req): Promise<KnowledgeResponse> => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    return knowledgeView(db, account.id);
+  });
+
+  /** Clears "새로 발견" markers: the client calls this after showing the archive views. */
+  app.post('/api/knowledge/seen', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await markKnowledgeSeen(db, account.id, now());
+    return { ok: true };
+  });
+
+  /* ---------------------------------------------------------------- market */
+  const market = (accountId: string) => marketView(db, accountId, now());
+  app.get('/api/market', async (req): Promise<MarketResponse> => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    return market(account.id);
+  });
+  app.post('/api/market/auctions', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    await createAuction(db, account.id, parse(createAuctionSchema, req.body), now());
+    return market(account.id);
+  });
+  const idParam = z.object({ id: z.string().uuid() });
+  app.post('/api/market/auctions/:id/bid', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    await placeBid(db, account.id, parse(idParam, req.params).id, parse(bidSchema, req.body).amount, now());
+    return market(account.id);
+  });
+  app.post('/api/market/auctions/:id/buyout', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    await placeBid(db, account.id, parse(idParam, req.params).id, 'buyout', now());
+    return market(account.id);
+  });
+  app.post('/api/market/auctions/:id/cancel', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await cancelAuction(db, account.id, parse(idParam, req.params).id, now());
+    return market(account.id);
+  });
+  app.post('/api/market/info', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    await createInfoListing(db, account.id, parse(createInfoListingSchema, req.body), now());
+    return market(account.id);
+  });
+  app.post('/api/market/info/:id/buy', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    const result = await buyInfo(db, account.id, parse(idParam, req.params).id, now());
+    return { result, market: await market(account.id) };
+  });
+  app.post('/api/market/info/:id/close', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await closeInfoListing(db, account.id, parse(idParam, req.params).id);
+    return market(account.id);
+  });
+
+  /* ---------------------------------------------------------------- party + battle (M4) */
+  const encQuery = z.object({ encounter: z.string().max(32).optional() });
+  const partyOut = (accountId: string, encounter?: string) => partyResponse(db, accountId, encounter);
+  app.get('/api/party', async (req): Promise<PartyResponse> => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    await settleBattlesOf(db, account.id, now());
+    return partyOut(account.id, parse(encQuery, req.query).encounter);
+  });
+  // A member may follow a teammate's resolved field encounter in which they participated.
+  // Only the owner settles it. Reuse its committed trace, never run a second fight for a viewer.
+  app.get('/api/party/members/:id/stage', async (req, reply): Promise<import('@aincrad/shared').StageView> => {
+    const viewer = requireAccount(req).id;
+    const memberId = parse(idParam,req.params).id;
+    const { after, interest } = parse(subscription,req.query);
+    if (interest !== 'stage') throw new GameError('invalid_request');
+    const t = now();
+    await settleAccount(db,viewer,t,true);
+    const access = async () => {
+      const self = await findLivingCharacter(db,viewer);
+      const group = self && await membershipOf(db,self.id);
+      if (!self || !group) throw new GameError('not_found');
+      const [owner] = await db.select({ ch:characters }).from(partyMembers)
+        .innerJoin(characters,eq(characters.id,partyMembers.characterId))
+        .where(and(eq(partyMembers.id,memberId),eq(partyMembers.partyId,group.party.id),eq(characters.status,'alive')));
+      if (!owner) throw new GameError('not_found');
+      return { self, owner:owner.ch };
+    };
+    const before = await access();
+    await settleAccount(db,before.owner.accountId,t,true);
+    const { self, owner } = await access();
+    const [act] = await db.select().from(activities).where(eq(activities.characterId,owner.id));
+    const area = act?.type==='hunting' && getHuntingArea(act.params.areaId ?? '');
+    if (!act || !area) throw new GameError('not_found');
+    const known = await knowledgeMap(db,viewer,area.spawns.map(sp=>'monster:'+sp.monsterId+':'));
+    const facts = new Set(known.keys());
+    const cursor = act.checkpointAt.getTime();
+    const bouts = (act.state.trace??[]).filter(b=>
+      (after===undefined || after>cursor || b.at>=after) &&
+      (self.id===owner.id || b.party?.some(p=>p.key==='pc:'+self.id))
+    ).map(b=>{
+      const view=stageBout(b,facts,owner.id);
+      for(const e of view.ev) {
+        if(e.k==='hit') delete e.aff;
+        if(e.k==='kill') { e.col=0; e.xp=0; e.drops=[]; }
+      }
+      return view;
+    });
+    reply.header('cache-control','private, no-store');
+    const [weapon] = await db.select({ id: inventoryItems.itemId }).from(inventoryItems)
+      .where(and(eq(inventoryItems.characterId,owner.id),eq(inventoryItems.equippedSlot,'weapon')));
+    return {version:1, cursor, scene:area.scene, weapon:getItem(weapon?.id ?? '')?.weapon?.type ?? null,
+      boutMs:BALANCE.hunting.boutSeconds*1000,bouts};
+  });
+  app.post('/api/party', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const body = parse(createPartySchema, req.body);
+    await createParty(db, account.id, body.name, body.role);
+    return partyOut(account.id);
+  });
+  app.post('/api/party/:id/join', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await joinParty(db, account.id, parse(idParam, req.params).id, parse(joinPartySchema, req.body).role);
+    return partyOut(account.id);
+  });
+  app.post('/api/party/leave', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await leaveParty(db, account.id);
+    return partyOut(account.id);
+  });
+  app.post('/api/party/hire', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await hireNpc(db, account.id, parse(hireNpcSchema, req.body).npcId);
+    return partyOut(account.id);
+  });
+  app.post('/api/party/npc-plan', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const { npcId, plan } = parse(setNpcPlanSchema, req.body);
+    await setNpcPlan(db, account.id, npcId, plan);
+    return partyOut(account.id);
+  });
+  app.post('/api/party/members/:id/dismiss', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await dismissMember(db, account.id, parse(idParam, req.params).id);
+    return partyOut(account.id);
+  });
+  app.post('/api/party/role', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await setRole(db, account.id, parse(setRoleSchema, req.body).role);
+    return partyOut(account.id);
+  });
+  app.post('/api/party/directive', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const body = parse(directiveSchema.extend({ encounterId: z.string().max(32).optional() }), req.body);
+    await setPartyDirective(db, account.id, body.category, body.directiveId, body.encounterId);
+    return partyOut(account.id, body.encounterId);
+  });
+  app.post('/api/party/battle', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const body = parse(startBattleSchema, req.body);
+    const battleId = await startBattle(db, account.id, body.encounterId, now());
+    return { battleId };
+  });
+  const sinceQuery = z.object({ since: z.coerce.number().int().min(0).max(100_000).default(0) });
+  app.get('/api/battles/:id', async (req): Promise<BattleView> => {
+    const account = requireAccount(req);
+    return battleView(db, account.id, parse(idParam, req.params).id, parse(sinceQuery, req.query).since, now());
+  });
+  app.post('/api/battles/:id/command', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
+    const account = requireAccount(req);
+    const id = parse(idParam, req.params).id;
+    const body = parse(directiveSchema, req.body);
+    await issueCommand(db, account.id, id, body.category, body.directiveId, now());
+    return { ok: true };
+  });
+
+  /* ---------------------------------------------------------------- quests, raids, presets (M5) */
+  const questParam = z.object({ id: z.string().max(40) });
+  app.get('/api/quests', async (req): Promise<QuestsResponse> => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    await settleBattlesOf(db, account.id, now());
+    return questsResponse(db, account.id);
+  });
+  app.post('/api/quests/:id/accept', mutateLimit, async (req): Promise<QuestAdvanceResult> => {
+    const account = requireAccount(req);
+    await acceptQuest(db, account.id, parse(questParam, req.params).id, now());
+    return { quests: await questsResponse(db, account.id), rewardKo: null, completed: false };
+  });
+  app.post('/api/quests/:id/advance', mutateLimit, async (req): Promise<QuestAdvanceResult> => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    const r = await advanceQuest(db, account.id, parse(questParam, req.params).id, parse(advanceQuestSchema, req.body).branch, now());
+    return { quests: await questsResponse(db, account.id), ...r };
+  });
+
+  app.get('/api/raid', async (req): Promise<RaidResponse> => {
+    const account = requireAccount(req);
+    await settleBattlesOf(db, account.id, now());
+    return raidResponse(db, account.id);
+  });
+  app.post('/api/raid', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await createRaid(db, account.id, parse(createRaidSchema, req.body).name);
+    return raidResponse(db, account.id);
+  });
+  app.post('/api/raid/:id/join', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await joinRaid(db, account.id, parse(idParam, req.params).id);
+    return raidResponse(db, account.id);
+  });
+  app.post('/api/raid/leave', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await leaveRaid(db, account.id);
+    return raidResponse(db, account.id);
+  });
+  app.post('/api/raid/directive', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const body = parse(raidDirectiveSchema, req.body);
+    await setRaidDirective(db, account.id, body.category, body.directiveId);
+    return raidResponse(db, account.id);
+  });
+  app.post('/api/raid/start', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    parse(z.object({ acknowledgeRisk: z.literal(true) }), req.body);
+    return { battleId: await startRaid(db, account.id, now()) };
+  });
+
+  app.get('/api/presets', async (req): Promise<PresetsResponse> => presetsResponse(db, requireAccount(req).id));
+  app.post('/api/presets', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await createPreset(db, account.id, parse(createPresetSchema, req.body).name);
+    return presetsResponse(db, account.id);
+  });
+  app.post('/api/presets/:id/delete', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await deletePreset(db, account.id, parse(idParam, req.params).id);
+    return presetsResponse(db, account.id);
+  });
+  app.post('/api/party/preset', mutateLimit, async (req): Promise<PresetApplyResult> => {
+    const account = requireAccount(req);
+    const body = parse(applyPresetSchema, req.body);
+    return applyPresetToParty(db, account.id, body.presetId, body.encounterId);
+  });
+  app.post('/api/battles/:id/preset', mutateLimit, async (req): Promise<PresetApplyResult> => {
+    const account = requireAccount(req);
+    return applyPresetInBattle(db, account.id, parse(idParam, req.params).id, parse(applyPresetSchema, req.body).presetId, now());
+  });
+
+  app.get('/api/hunting/areas', async (req): Promise<{ areas: HuntingAreaView[] }> => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    const ch = await findLivingCharacter(db, account.id);
+    if (!ch) throw new GameError('no_character');
+    const [facts, seenAt] = await Promise.all([knowledgeMap(db, account.id), knowledgeSeenAt(db, account.id)]);
+    return { areas: areaViews(facts, ch.level, ch.floor, seenAt) };
+  });
+
+  app.get('/api/shop', async (req) => {
+    requireAccount(req);
+    return { items: shopView() };
+  });
+
+  app.post('/api/shop/buy', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const { itemId, quantity } = parse(buySchema, req.body);
+    await settleAccount(db, account.id, now());
+    await buyItem(db, account.id, itemId, quantity);
+    return dashboard(account.id);
+  });
+
+  app.post('/api/shop/sell', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const { inventoryId, quantity } = parse(sellSchema, req.body);
+    await settleAccount(db, account.id, now());
+    await sellItem(db, account.id, inventoryId, quantity);
+    return dashboard(account.id);
+  });
+
+  app.post('/api/inventory/repair', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const { inventoryId } = parse(equipSchema, req.body);
+    await settleAccount(db, account.id, now());
+    await repairWeapon(db, account.id, inventoryId);
+    return dashboard(account.id);
+  });
+
+  app.post('/api/inventory/equip', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const { inventoryId } = parse(equipSchema, req.body);
+    await settleAccount(db, account.id, now());
+    await equipItem(db, account.id, inventoryId);
+    return dashboard(account.id);
+  });
+
+  app.post('/api/inventory/unequip', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const { slot } = parse(unequipSchema, req.body);
+    await settleAccount(db, account.id, now());
+    await unequip(db, account.id, slot);
+    return dashboard(account.id);
+  });
+
+  app.post('/api/death/acknowledge', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await acknowledgeDeath(db, account.id, now());
+    return dashboard(account.id);
+  });
+
   if (ctx.config.devLoginEnabled) {
+    /** QA only: put a character at a level and give items, so later content can be reached quickly */
+    app.post('/api/dev/character', async (req) => {
+      const account = requireAccount(req);
+      const body = parse(z.object({ level: z.number().int().min(1).max(20).optional(), items: z.record(z.string().max(40), z.number().int().min(1).max(99)).optional() }), req.body);
+      const ch = await findLivingCharacter(db, account.id);
+      if (!ch) throw new GameError('no_character');
+      await db.transaction(async (tx) => {
+        if (body.level) {
+          const maxHp = maxHpFor(body.level, ch.attributes);
+          await tx.update(characters).set({ level: body.level, xp: 0, maxHp, hp: maxHp }).where(eq(characters.id, ch.id));
+        }
+        for (const [itemId, q] of Object.entries(body.items ?? {})) if (getItem(itemId)) await grantItem(tx, ch.id, itemId, q);
+      });
+      return { ok: true };
+    });
+    app.post('/api/dev/battle-advance', async (req) => {
+      const account = requireAccount(req);
+      const body = parse(z.object({ battleId: z.string().uuid(), seconds: z.number().int().min(1).max(600) }), req.body);
+      await devAdvanceBattle(db, account.id, body.battleId, body.seconds);
+      return { ok: true };
+    });
     app.post('/api/dev/advance', async (req) => {
       const account = requireAccount(req);
       const { minutes } = parse(z.object({ minutes: z.number().int().min(1).max(60 * 24 * 7) }), req.body);

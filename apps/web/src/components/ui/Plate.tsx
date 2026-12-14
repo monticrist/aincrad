@@ -11,7 +11,7 @@ interface PlateProps {
   id?: string;
 }
 
-/** Engraved steel panel: chamfered top corners, header strip with bronze lozenge. */
+/** Shared system panel with a daylight or tactical surface inherited from its container. */
 export function Plate({ title, meta, tone = 'default', flush, className, headingLevel = 'h2', children, id }: PlateProps) {
   const H = headingLevel;
   const headingId = id ? `${id}-title` : undefined;

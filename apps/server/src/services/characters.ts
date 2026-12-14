@@ -1,15 +1,18 @@
 import { randomInt } from 'node:crypto';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import { createCharacterSchema, type CharacterView, type CreateCharacterRequest, type GrowthPackage } from '@aincrad/shared';
-import { BALANCE, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, getSkill } from '@aincrad/game-data';
+import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage } from '@aincrad/shared';
+import { BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor } from '@aincrad/game-data';
 import {
-  Rng, applyGrowth, deriveSeed, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor, startingAttributes,
-  unlockedSwordSkills, xpForNext,
+  DEFAULT_POLICY, Rng, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor, startingAttributes,
+  regenerationEffect, swordSkillEffect, unlockedSwordSkills, xpForNext, type TraceBout,
 } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characterEvents, characterSkills, characters, levelUpChoices } from '../db/schema.ts';
+import { activities, characterEvents, characterSkills, characters, inventoryItems, levelUpChoices } from '../db/schema.ts';
 import { GameError, mapDbError } from '../errors.ts';
 import { addEvent, audit } from './events.ts';
+import { familiarityView } from './familiarity.ts';
+import { grantStarterKit, itemInfo, itemName } from './inventory.ts';
+import { fragmentSet } from './knowledge.ts';
 
 export type CharacterRow = typeof characters.$inferSelect;
 
@@ -45,9 +48,10 @@ export async function createCharacter(db: Db, accountId: string, input: CreateCh
       }).returning({ id: characters.id });
       const id = row!.id;
       await tx.insert(characterSkills).values([
-        { characterId: id, skillId: startingWeapon, slot: 0 },
+        { characterId: id, skillId: weaponSkillFor(startingWeapon), slot: 0 },
         ...STARTING_UTILITY_SKILLS.map((skillId) => ({ characterId: id, skillId, slot: null })),
       ]);
+      await grantStarterKit(tx, id, startingWeapon);
       await addEvent(tx, id, 'character_created', { name, startingWeapon });
       await audit(tx, accountId, 'character.create', { characterId: id, name }, ip);
       return id;
@@ -119,8 +123,8 @@ export async function setSkillSlot(db: Db, accountId: string, skillId: string, s
   });
 }
 
-export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Date): Promise<CharacterView> {
-  const [skills, pending, act, events] = await Promise.all([
+export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Date, sub: StageSubscription = { interest: 'stage' }): Promise<CharacterView> {
+  const [skills, pending, act, events, inv] = await Promise.all([
     db.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id)),
     db.select().from(levelUpChoices)
       .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending')))
@@ -128,8 +132,10 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     db.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1),
     db.select().from(characterEvents).where(eq(characterEvents.characterId, ch.id))
       .orderBy(desc(characterEvents.id)).limit(20),
+    db.select().from(inventoryItems).where(eq(inventoryItems.characterId, ch.id)).orderBy(asc(inventoryItems.acquiredAt)),
   ]);
   const a = act[0];
+  const floor = getHuntingArea(a?.params.areaId ?? '')?.floor ?? ch.floor;
   return {
     id: ch.id,
     name: ch.name,
@@ -143,30 +149,31 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     floor: ch.floor,
     startingWeapon: ch.startingWeapon as CharacterView['startingWeapon'],
     attributes: ch.attributes,
+    practice: { floor, limits: fieldLimits(floor), points: ch.familiarity.practice ?? {} },
+    familiarity: familiarityView(ch.familiarity, ch.attributes.anticipation),
     skillSlots: skillSlotsFor(ch.level),
     skills: skills
       .sort((x, y) => (x.slot ?? 99) - (y.slot ?? 99) || x.skillId.localeCompare(y.skillId))
       .map((s) => {
         const next = nextSwordSkill(s.skillId, s.proficiency);
+        const weapon = getSkill(s.skillId)?.weapon;
+        const unlocked = unlockedSwordSkills(s.skillId, s.proficiency);
         return {
           skillId: s.skillId,
           proficiency: Math.floor(s.proficiency * 10) / 10,
           slot: s.slot,
-          unlockedSwordSkills: unlockedSwordSkills(s.skillId, s.proficiency).map((x) => x.id),
+          unlockedSwordSkills: unlocked.map((x) => x.id),
+          swordMastery: weapon ? unlocked.map((x) => ({
+            id: x.id, nameKo: x.nameKo, patternKo: PATTERN_NAMES[playerAttack(weapon, x.id).pattern],
+            ...swordSkillEffect(ch.familiarity, x),
+          })) : [],
           nextSwordSkill: next ? { id: next.id, at: next.unlockAt } : null,
         };
       }),
     pendingChoices: pending.map((p) => ({ id: p.id, level: p.level, options: p.options })),
-    activity: a ? {
-      type: a.type,
-      skillId: a.params.skillId,
-      startedAt: a.startedAt.toISOString(),
-      checkpointAt: a.checkpointAt.toISOString(),
-      risk: 'safeZone',
-      location: a.params.locationId,
-      totals: { ...a.totals, proficiency: Math.round(a.totals.proficiency * 10) / 10 },
-      xpCapped: ch.level >= BALANCE.training.xpLevelCap,
-    } : null,
+    activity: a ? activityView(a, ch, a.type === 'hunting' && sub.interest === 'stage' ? await fragmentSet(db, ch.accountId) : new Set(), inv, sub) : null,
+    inventory: inv.map((i) => ({ ...itemInfo(i.itemId, i.durability), id: i.id, quantity: i.quantity, equippedSlot: i.equippedSlot })),
+    huntingPolicy: normalizePolicy(ch.huntingPolicy ?? DEFAULT_POLICY),
     recentEvents: events.map((e) => ({ id: e.id, type: e.type, payload: e.payload, createdAt: e.createdAt.toISOString() })),
     createdAt: ch.createdAt.toISOString(),
     serverTime: now.toISOString(),
@@ -177,3 +184,136 @@ export function assertKnownSkill(skillId: string) {
   if (!getSkill(skillId)) throw new GameError('skill_unknown');
 }
 export { TRAINING_LOCATION_ID };
+
+function activityView(
+  a: typeof activities.$inferSelect, ch: CharacterRow, known: Set<string>, inv: (typeof inventoryItems.$inferSelect)[], sub: StageSubscription,
+): CharacterView['activity'] {
+  const hunting = a.type === 'hunting';
+  const area = hunting ? getHuntingArea(a.params.areaId ?? '') : undefined;
+  const policy = a.params.policy ? normalizePolicy(a.params.policy) : null;
+  const pct = (ch.hp / ch.maxHp) * 100;
+  const risk = !hunting ? 'safeZone' as const
+    : policy && pct <= policy.retreatAt ? 'immediate' as const
+    : area?.risk ?? 'uncertain';
+  const st = a.state;
+  return {
+    type: a.type,
+    skillId: a.params.skillId ?? null,
+    swordSkillId: a.params.swordSkillId ?? policy?.swordSkillId ?? null,
+    opponentWeapon: a.params.opponentWeapon ?? null,
+    startedAt: a.startedAt.toISOString(),
+    checkpointAt: a.checkpointAt.toISOString(),
+    risk,
+    location: a.params.locationId,
+    locationNameKo: area?.nameKo ?? null,
+    totals: { ...a.totals, proficiency: Math.round(a.totals.proficiency * 10) / 10 },
+    xpCapped: !hunting && ch.level >= BALANCE.training.xpLevelCap,
+    areaId: area?.id ?? null,
+    policy,
+    phase: hunting ? st.phase ?? 'hunting' : null,
+    companions: hunting ? (st.companions ?? []).map(({ name, role, kind, hp, maxHp, timeline }) => ({ name, role, kind, hp, maxHp, ...(timeline && { timeline }) })) : [],
+    report: hunting ? {
+      regen: regenerationEffect(ch.familiarity.regeneration),
+      research: st.research ?? {
+        area: { observations: 0, added: 0, upgraded: 0 }, monster: { observations: 0, added: 0, upgraded: 0 },
+      },
+      practice: ATTRIBUTE_KEYS.map((key) => ({ key, gain: st.practice?.[key] ?? 0 }))
+        .filter((v) => v.gain > 0).sort((a, b) => b.gain - a.gain),
+      kills: Object.entries(st.kills ?? {}).map(([id, count]) => ({ id, nameKo: getMonster(id)?.nameKo ?? id, count })),
+      drops: Object.entries(st.drops ?? {}).map(([id, count]) => ({ id, nameKo: itemName(id), count })),
+      potionsUsed: st.potionsUsed ?? 0,
+      allyDamageTaken: st.allyDamageTaken ?? 0,
+      regeneration: st.regeneration ?? 0, allyRegeneration: st.allyRegeneration ?? 0,
+      damageTaken: st.damageTaken ?? 0, minHpFraction: st.minHpFraction ?? 1,
+      predictedEvades: st.predictedEvades ?? 0,
+      newFragments: st.newFragments ?? 0,
+      upgradedFragments: st.upgradedFragments ?? 0,
+      breaks: st.breaks ?? 0,
+      readMisses: st.readMisses ?? 0,
+      switches: st.switches ?? 0, linkedHits: st.linkedHits ?? 0,
+      packs: st.packs ?? 0, largestPack: st.largestPack ?? 0,
+      aids: st.aids ?? 0,
+      allyShare: (() => {
+        const own = Object.values(st.attackStats ?? {}).reduce((n, s) => n + s.dmg, 0);
+        const ally = st.allyDmg ?? 0;
+        return ally + own > 0 ? Math.round((ally / (ally + own)) * 100) / 100 : 0;
+      })(),
+      aimedAtMe: st.aimed && st.aimed[0] + st.aimed[1] > 0 ? Math.round((st.aimed[0] / (st.aimed[0] + st.aimed[1])) * 100) / 100 : null,
+      attacks: Object.entries(st.attackStats ?? {})
+        .map(([id, s]) => ({
+          id: id || null, nameKo: id ? swordSkillName(id) ?? id : ko.hunting.attackStats.basic,
+          uses: s.uses, landed: s.landed, cut: s.cut, countered: s.countered, dmg: Math.round(s.dmg), dmgTaken: s.dmgTaken,
+          dps: s.ms > 0 ? Math.round((s.dmg / s.ms) * 10000) / 10 : 0,
+        }))
+        .sort((x, y) => (x.id === null ? -1 : y.id === null ? 1 : y.uses - x.uses)),
+    } : null,
+    stage: hunting && area && sub.interest === 'stage' ? {
+      version: FIELD_VERSION, cursor: a.checkpointAt.getTime(),
+      boutMs: BALANCE.hunting.boutSeconds * 1000,
+      scene: area.scene,
+      weapon: getItem(inv.find((i) => i.equippedSlot === 'weapon')?.itemId ?? '')?.weapon?.type ?? null,
+      bouts: (st.trace ?? []).slice(-STAGE_BOUTS)
+        .filter(b => sub.after === undefined || sub.after > a.checkpointAt.getTime() || b.at >= sub.after)
+        .map(b => stageBout(b, known, ch.id)),
+    } : null,
+  };
+}
+
+/** Bouts sent per poll; the client queues them and plays each over one bout of real time. */
+const STAGE_BOUTS = BALANCE.hunting.traceBouts;
+
+function swordSkillName(id: string | null): string | null {
+  if (!id) return null;
+  for (const sk of Object.values(SKILLS)) {
+    const ss = sk.swordSkills.find((x) => x.id === id);
+    if (ss) return ss.nameKo;
+  }
+  return null;
+}
+
+/**
+ * Resolves engine ids to display names. Everything here was seen by the character; an ability is only
+ * named once this account has recorded it as knowledge, otherwise it is a generic "special attack".
+ */
+export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id: string): StageBoutView {
+  let monId = '';
+  const abilityName = (id: string | null) => {
+    if (!id) return null;
+    const ab = getMonster(monId)?.abilities.find((x) => x.id === id);
+    return known.has(`monster:${monId}:ability:${id}`) && ab ? ab.nameKo : '특수 공격';
+  };
+  const ev: StageEventView[] = b.ev.map((e): StageEventView => {
+    switch (e.k) {
+      case 'enc': {
+        monId = e.mon;
+        const m = getMonster(e.mon);
+        return { t: e.t, k: 'enc', name: m?.nameKo ?? '?', sprite: m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
+      }
+      case 'hit': return {
+        t: e.t, k: 'hit', patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),
+      };
+      case 'cut': return { t: e.t, k: 'cut', skill: swordSkillName(e.ss) ?? '', ...(e.i ? { i: e.i } : {}) };
+      case 'miss': return { t: e.t, k: 'miss', skill: swordSkillName(e.ss) };
+      case 'mon': return {
+        t: e.t, k: 'mon', ...(e.startup && { startup: e.startup }), res: e.res, dmg: e.dmg, ability: abilityName(e.ab), h: e.h, ...(e.tgt ? { tgt: e.tgt, ah: e.ah } : {}),
+      };
+      case 'act': return {
+        t: e.t, k: 'act', a: e.a, d: e.d, ...(e.s ? { s: e.s } : {}), ...(e.ss ? { skillId: e.ss, skill: swordSkillName(e.ss) ?? '' } : {}), ...(e.i ? { i: e.i } : {}),
+      };
+      case 'wind': return { t: e.t, k: 'wind', ability: abilityName(e.ab), w: e.w, ...(e.tgt ? { tgt: e.tgt } : {}) };
+      case 'break': return { t: e.t, k: 'break', ability: abilityName(e.ab), ...(e.by ? { by: e.by } : {}) };
+      case 'ally': return { t: e.t, k: 'ally', patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, i: e.i, skill: swordSkillName(e.ss), dmg: e.dmg, m: e.m, ...(e.fx ? { fx: e.fx } : {}) };
+      case 'read': return { t: e.t, k: 'read', who: e.who, skill: swordSkillName(e.ss) ?? '', n: e.n };
+      case 'kill': return { t: e.t, k: 'kill', h: e.h, effort: e.effort, col: e.col, drops: e.drops.map(itemName), xp: e.xp };
+      default: return e;
+    }
+  });
+  return {
+    encounterId: id + '/' + b.at, slots: b.slots,
+    at: new Date(b.at).toISOString(), phase: b.phase, dur: b.dur, h0: b.h0, maxHp: b.maxHp, ev: indexActions(ev),
+    ...(b.party?.length && {
+      party: b.party.map((p) => ({ name: p.nameKo, weapon: p.weapon, role: p.role, kind: p.kind, hp: p.hp, maxHp: p.maxHp, ...(p.style && { style: p.style, position: p.position }) })),
+    }),
+    ...(b.me && { me: b.me }),
+  };
+}

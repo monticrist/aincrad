@@ -10,6 +10,33 @@ export interface LocationDef {
   canonRef?: string[];
 }
 
+export interface HuntingAreaDef extends LocationDef {
+  floor: number;
+  /** probability of an encounter per bout */
+  encounterChance: number;
+  /** Fraction of first contacts with a group of three. */
+  surroundChance?: number;
+  spawns: { monsterId: string; weight: number }[];
+  /** bouts needed to walk back to town after withdrawing */
+  /** backdrop family for the battle playback */
+  scene: 'meadow' | 'forest' | 'ruins';
+  /** walk back to town, in hunting bouts (15 s each) */
+  returnBouts: number;
+  /** public rumor everyone can read (not knowledge) */
+  publicNoteKo: string;
+  /** teleport crystals work here */
+  crystalAllowed: boolean;
+  /**
+   * Fog-of-war grid, one string per row, one terrain code per cell (see MAP_TERRAIN). Adaptation A18: layouts are
+   * authored for this game, not taken from the source works.
+   */
+  map: readonly string[];
+}
+
+/** Terrain codes used in area maps. `D` (den) and `C` (camp) carry gameplay meaning. */
+export const MAP_TERRAIN = ['E', 'P', 'G', 'T', 'R', 'W', 'D', 'C'] as const;
+export type MapTerrain = (typeof MAP_TERRAIN)[number];
+
 export interface FloorDef {
   floor: number;
   nameKo: string;
@@ -35,6 +62,50 @@ export const FLOORS: Record<number, FloorDef> = {
     ],
   },
 };
+
+export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
+  'f1-west-field': {
+    id: 'f1-west-field', floor: 1, nameKo: '시작의 도시 서쪽 평원', kind: 'field', safeZone: false, risk: 'low',
+    encounterChance: 0.75, surroundChance: 0.025, spawns: [{ monsterId: 'frenzyBoar', weight: 1 }], scene: 'meadow', returnBouts: 8, crystalAllowed: true,
+    publicNoteKo: '시작의 도시 주민들이 처음 나서는 이에게 권하는 초원.', canon: true, canonRef: ['C06'],
+    map: [
+      'GGGTGGGG',
+      'GDGGGWWG',
+      'EPPPPPCG',
+      'GGGGDGGG',
+      'GTGGGGTG',
+    ],
+  },
+  'f1-horunka-forest': {
+    id: 'f1-horunka-forest', floor: 1, nameKo: '호른카 숲', kind: 'field', safeZone: false, risk: 'uncertain',
+    encounterChance: 0.7, surroundChance: 0.05, spawns: [{ monsterId: 'littleNepenthes', weight: 0.6 }, { monsterId: 'forestWolf', weight: 0.4 }],
+    scene: 'forest', returnBouts: 12, crystalAllowed: true,
+    publicNoteKo: '호른카 마을 사람들은 숲 깊은 곳에 혼자 들어가지 말라고 한다.', canon: true, canonRef: ['C04'],
+    map: [
+      'TTTDTTTT',
+      'TGTTTWTD',
+      'EPPTCTGT',
+      'TTPPPTTT',
+      'TDTTPPRT',
+    ],
+  },
+  'f1-labyrinth-outskirts': {
+    id: 'f1-labyrinth-outskirts', floor: 1, nameKo: '미궁 구역 외곽', kind: 'dungeon', safeZone: false, risk: 'high',
+    encounterChance: 0.65, surroundChance: 0.08, spawns: [{ monsterId: 'ruinKoboldTrooper', weight: 1 }], scene: 'ruins', returnBouts: 16, crystalAllowed: true,
+    publicNoteKo: '톨바나 북쪽, 최전선 공략조가 드나드는 탑 주변. 혼자 다니는 사람은 드물다.', canon: false,
+    map: [
+      'RRRDRRRR',
+      'RPPPRCRR',
+      'EPRPPPDR',
+      'RPRRRPRR',
+      'RDRRPPPR',
+    ],
+  },
+};
+
+export function getHuntingArea(id: string): HuntingAreaDef | undefined {
+  return Object.prototype.hasOwnProperty.call(HUNTING_AREAS, id) ? HUNTING_AREAS[id] : undefined;
+}
 
 export const TOTAL_FLOORS = 100;
 export const TRAINING_LOCATION_ID = 'f1-training-ground';

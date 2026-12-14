@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { Crown, Swords } from 'lucide-react';
+import { ko, type DirectiveCategoryId, type RaidResponse } from '@aincrad/shared';
+import { useGame } from '../api/GameContext.tsx';
+import { api, ApiFailure } from '../api/client.ts';
+import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
+import { Button } from '../components/ui/Button.tsx';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
+import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
+import { Plate } from '../components/ui/Plate.tsx';
+import { StatusLine } from '../components/ui/StatusLine.tsx';
+
+const K = ko.raid;
+const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
+type Msg = { tone: 'success' | 'danger'; text: string } | null;
+
+export function RaidPage() {
+  const { refresh } = useGame();
+  const navigate = useNavigate();
+  const [res, setRes] = useState<RaidResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [name, setName] = useState('');
+  const [confirm, setConfirm] = useState(false);
+
+  const load = useCallback(() => {
+    api.raid().then((r) => { setRes(r); setError(null); }, (e) => setError(e instanceof ApiFailure ? e.code : 'generic'));
+  }, []);
+  useEffect(load, [load]);
+
+  const run = async (key: string, fn: () => Promise<RaidResponse>, ok: string) => {
+    setBusy(key);
+    setMsg(null);
+    try {
+      setRes(await fn());
+      setMsg({ tone: 'success', text: ok });
+    } catch (e) {
+      setMsg({ tone: 'danger', text: errText(e instanceof ApiFailure ? e.code : 'generic') });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (error && !res) {
+    return <Plate title={K.title} headingLevel="h1"><StatusLine tone="danger" role="alert">{errText(error)} <Button size="sm" kind="quiet" onClick={load}>{ko.common.retry}</Button></StatusLine></Plate>;
+  }
+  if (!res) return <Skeleton rows={6} />;
+  const raid = res.raid;
+  const message = msg && <StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine>;
+
+  if (!raid) {
+    return (
+      <div className="pt">
+        <Plate id="raid-intro" title={K.title} headingLevel="h1">
+          <p className="muted kn-lead">{K.lead}</p>
+          {res.floorCleared ? <StatusLine tone="success">{K.floorCleared}</StatusLine> : <StatusLine tone="info">{K.none}</StatusLine>}
+          {message}
+        </Plate>
+        <div className="mk-grid">
+          <Plate id="raid-open" title={K.open} flush>
+            {res.openRaids.length === 0 ? <EmptyState>{K.noOpen}</EmptyState> : (
+              <ul className="mk-list">
+                {res.openRaids.map((o) => (
+                  <li key={o.id} className="mk-row">
+                    <div className="mk-main"><strong>{o.name}</strong><span className="faint">{K.raidLeader} {o.leaderName} · {K.partiesCount(o.parties, o.maxParties)}</span></div>
+                    <div className="mk-side">
+                      <Button size="sm" busy={busy === `join-${o.id}`} disabledReason={res.joinBlockedKo ?? (o.parties >= o.maxParties ? ko.errors.raid_full : null)}
+                        onClick={() => void run(`join-${o.id}`, () => api.joinRaid(o.id), K.joined)}>{K.join}</Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Plate>
+          <Plate id="raid-create" title={K.create}>
+            <form className="mk-form" onSubmit={(e) => { e.preventDefault(); void run('create', () => api.createRaid(name.trim()), K.created); }}>
+              <label><span>{K.name}</span><input className="input" value={name} maxLength={24} onChange={(e) => setName(e.target.value)} /></label>
+              <Button kind="primary" type="submit" busy={busy === 'create'} disabledReason={res.createBlockedKo ?? (name.trim() ? null : K.name)}>{K.create}</Button>
+              {res.createBlockedKo === K.needQuest && <Link to="/quests">{ko.quest.title}</Link>}
+              {(res.createBlockedKo === K.needParty) && <Link to="/party">{ko.party.title}</Link>}
+            </form>
+          </Plate>
+        </div>
+      </div>
+    );
+  }
+
+  const notReady = raid.parties.filter((p) => !p.ready);
+  const battling = raid.status === 'in_battle' ? ko.party.inBattle : null;
+  const startWhy = !raid.isRaidLeader ? K.leaderOnlyStart : battling ?? (notReady.length ? `${ko.errors.party_not_ready} (${notReady.map((p) => p.name).join(', ')})` : null);
+  const enc = raid.encounter;
+  const start = async () => {
+    setBusy('start');
+    try {
+      const r = await api.startRaid();
+      setConfirm(false);
+      void refresh();
+      navigate(`/battle/${r.battleId}`);
+    } catch (e) {
+      setConfirm(false);
+      setMsg({ tone: 'danger', text: errText(e instanceof ApiFailure ? e.code : 'generic') });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="pt">
+      <div className="hunt">
+        <div className="hunt-main">
+          <Plate id="raid-parties" title={raid.name} headingLevel="h1" meta={<span className="num">{K.partiesCount(raid.parties.length, raid.maxParties)}</span>} flush>
+            {message && <div className="hunt-lead">{message}</div>}
+            <ul className="mk-list">
+              {raid.parties.map((p) => (
+                <li key={p.id} className="mk-row">
+                  <div className="mk-main">
+                    <strong>{p.name}</strong>
+                    <span className="pt-tags">
+                      {p.isRaidLeaderParty && <span className="chip" data-on=""><Crown className="dir-lock" aria-hidden="true" strokeWidth={1.75} />{K.raidLeader}</span>}
+                      {p.isMine && <span className="chip">{ko.party.me}</span>}
+                    </span>
+                    <span className="faint">{ko.party.leader} {p.leaderName} · {ko.party.membersCount(p.members, 6)}</span>
+                  </div>
+                  <div className="mk-side">
+                    {p.ready
+                      ? <StatusLine tone="info">{K.ready}</StatusLine>
+                      : <StatusLine tone="caution">{K.notReady}</StatusLine>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Plate>
+
+          <Plate id="raid-target" title={K.target}>
+            <div className="hloc-head"><strong className="hloc-name">{enc.nameKo}</strong><span className="faint">{ko.party.suggested(enc.level)}</span></div>
+            <span className="hloc-facts">
+              {enc.enemies.map((x) => <span key={x.nameKo}>{x.nameKo} ×{x.count}</span>)}
+              {enc.unknownEnemies > 0 && <span>{ko.party.enemyUnknown(enc.unknownEnemies)}</span>}
+            </span>
+          </Plate>
+
+          <Plate id="raid-directives" title={K.raidDirectives}>
+            <p className="muted tac-lead">{K.raidDirectivesLead}</p>
+            <TacticalDirectives directives={raid.directives} readOnlyReason={!raid.isRaidLeader ? K.raidLeaderOnly : battling}
+              busy={busy?.startsWith('dir-') ? busy.slice(4) as DirectiveCategoryId : null}
+              onChange={(c, id) => void run(`dir-${c}`, () => api.setRaidDirective(c, id), K.applied)} />
+            <p className="faint"><Link to="/party">{ko.party.title}</Link> — {ko.party.directivesLead}</p>
+          </Plate>
+        </div>
+        <aside className="hunt-side">
+          <div className="hunt-start">
+            {raid.battleId ? (
+              <>
+                <StatusLine tone="caution">{ko.party.inBattle}</StatusLine>
+                <Link className="btn" data-kind="primary" data-size="md" to={`/battle/${raid.battleId}`}><Swords aria-hidden="true" strokeWidth={1.75} />{ko.party.viewBattle}</Link>
+              </>
+            ) : (
+              <>
+                <div className="hunt-target"><span>{enc.nameKo}</span><span className="faint">{ko.party.suggested(enc.level)}</span></div>
+                <p className="faint">{ko.hunting.policyNote}</p>
+                <Button kind="primary" disabledReason={startWhy} onClick={() => setConfirm(true)}>{K.start}</Button>
+              </>
+            )}
+            {raid.isPartyLeader && (
+              <Button kind="quiet" busy={busy === 'leave'} disabledReason={battling}
+                onClick={() => void run('leave', () => api.leaveRaid(), K.left)}>{raid.isRaidLeader ? K.disband : K.leave}</Button>
+            )}
+          </div>
+        </aside>
+      </div>
+      <ConfirmDialog open={confirm} title={K.startTitle} confirmLabel={K.startConfirm} cancelLabel="취소" busy={busy === 'start'}
+        onConfirm={() => void start()} onCancel={() => setConfirm(false)}>
+        <p>{K.startBody}</p>
+        <ul className="kn-recent">{raid.parties.map((p) => <li key={p.id}><span>{p.name}</span><span className="faint">{ko.party.membersCount(p.members, 6)}</span></li>)}</ul>
+      </ConfirmDialog>
+    </div>
+  );
+}

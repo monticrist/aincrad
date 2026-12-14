@@ -1,7 +1,14 @@
 import { z } from 'zod';
-import { ACTIVITY_TYPES, WEAPON_TYPES } from './enums.ts';
+import {
+  CHAIN_MAX, DEFENSE_STYLES, ENGAGE_RULES, LOW_HP_SWORD_SKILL_USAGES, REST_RULES, SWITCH_MODES, SWORD_SKILL_USAGES, SWORD_SKILL_WEIGHTS,
+  WEAPON_TYPES, POSITION_IDS,
+} from './enums.ts';
 import type { Attributes, AttributeKey } from './attributes.ts';
-import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, RiskLevel, WeaponType } from './enums.ts';
+import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, PositionId, RiskLevel, WeaponType } from './enums.ts';
+
+/** kinds of Sword Skill side effects (A32), mirrored from game data */
+export type SwordSkillEffectKind =
+  | 'stagger' | 'armorBreak' | 'bleed' | 'pierce' | 'evade' | 'taunt' | 'vanish' | 'crush' | 'quickSwitch' | 'opener' | 'guardStance';
 
 /* ---------- requests (client intents; server computes all outcomes) ---------- */
 
@@ -20,12 +27,89 @@ export const chooseGrowthSchema = z.object({
 });
 export type ChooseGrowthRequest = z.infer<typeof chooseGrowthSchema>;
 
-export const startActivitySchema = z.object({
-  type: z.enum(ACTIVITY_TYPES),
-  /** skill to practise (must be slotted) */
-  skillId: z.string().min(1).max(64),
+const pct = z.number().int().min(0).max(90);
+// Only combat choices are overridable. HP thresholds and emergency actions always stay global.
+const monsterRuleSchema = z.object({
+  monsterId: z.string().min(1).max(64),
+  mode: z.enum([...DEFENSE_STYLES, 'scout']).optional(),
+  swordSkills: z.enum(SWORD_SKILL_USAGES).optional(),
+  swordSkillId: z.string().min(1).max(64).optional(),
+}).strict();
+export type MonsterRule = z.infer<typeof monsterRuleSchema>;
+export const huntingPolicySchema = z.object({
+  monsterRules: z.array(monsterRuleSchema).max(64)
+    .refine((rules) => new Set(rules.map((r) => r.monsterId)).size === rules.length).optional(),
+  potionAt: pct,
+  disengageAt: pct,
+  retreatAt: pct,
+  crystalAt: pct.nullable(),
+  /** How readily Sword Skills are used. Stored policies may still say 'conservative' (= finisher). */
+  swordSkills: z.preprocess((v) => (v === 'conservative' ? 'finisher' : v), z.enum(SWORD_SKILL_USAGES)),
+  /** Override while HP is under the disengage threshold. Omitted = 'opportunistic'. */
+  lowHpSwordSkills: z.enum(LOW_HP_SWORD_SKILL_USAGES).optional(),
+  /** How often each technique is picked. Omitted = legacy: `swordSkillId`, else the newest unlocked one. */
+  swordSkillWeights: z.record(z.string().min(1).max(64), z.enum(SWORD_SKILL_WEIGHTS))
+    .refine((r) => Object.keys(r).length <= 32, 'too_many').optional(),
+  /** Defensive habit: dodge out of the way, or take hits on the weapon. Omitted = 'balanced'. */
+  defenseStyle: z.enum(DEFENSE_STYLES).optional(),
+  /** Which encounters to accept; avoided monsters are slipped past (can fail). Omitted = 'all'. */
+  engage: z.enum(ENGAGE_RULES).optional(),
+  groupSearch: z.enum(['cautious', 'normal', 'packs']).optional(),
+  scoutFocus: z.enum(['mixed', 'area', 'monster']).optional(),
+  /** Rest between fights until HP recovers (slower, safer). Omitted = 'none'. */
+  rest: z.enum(REST_RULES).optional(),
+  /** Legacy single-technique choice. Omit to automatically use the most recently unlocked technique. */
+  swordSkillId: z.string().min(1).max(64).optional(),
+  /**
+   * Technique build: attacks follow this order (Sword Skill ids or 'basic'), cycling. Overrides the weights.
+   * A Sword Skill step still waits for the usage rule (an opening, a Switch partner...) unless the usage is aggressive.
+   */
+  chain: z.array(z.string().min(1).max(64)).min(1).max(CHAIN_MAX).optional(),
+  /** Party hunting Switch. Omitted = 'mutual' (call a Switch after my Sword Skill and step in for others). */
+  switch: z.enum(SWITCH_MODES).optional(),
+  tempo: z.enum(['efficient', 'disciplined']).optional(),
+  interrupt: z.boolean().optional(),
+  /** Weapon style id (A32); one that does not belong to the equipped weapon means that weapon's first style. */
+  style: z.string().min(1).max(32).optional(),
+  /** Party opening slot (A32). Omitted = by party role (tank: anchor, support: rear, else vanguard). */
+  position: z.enum(POSITION_IDS).optional(),
 });
+export type HuntingPolicy = z.infer<typeof huntingPolicySchema>;
+/** Change the running hunt's doctrine; it applies from now on (time already passed is settled first). */
+export const updateHuntPolicySchema = z.object({ policy: huntingPolicySchema });
+export type UpdateHuntPolicyRequest = z.infer<typeof updateHuntPolicySchema>;
+export type SwordSkillUsage = HuntingPolicy['swordSkills'];
+export type LowHpSwordSkillUsage = (typeof LOW_HP_SWORD_SKILL_USAGES)[number];
+export type SwordSkillWeight = (typeof SWORD_SKILL_WEIGHTS)[number];
+export type DefenseStyle = (typeof DEFENSE_STYLES)[number];
+export type EngageRule = (typeof ENGAGE_RULES)[number];
+export type RestRule = (typeof REST_RULES)[number];
+export type SwitchMode = (typeof SWITCH_MODES)[number];
+
+export const startActivitySchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('training'),
+    /** skill to practise (must be slotted) */
+    skillId: z.string().min(1).max(64),
+    /** Omit for basic attacks. */
+    swordSkillId: z.string().min(1).max(64).optional(),
+    /** Omitted for solo practice. Only public training weapon types are allowed. */
+    opponentWeapon: z.enum(WEAPON_TYPES).optional(),
+  }),
+  z.object({
+    type: z.literal('hunting'),
+    areaId: z.string().min(1).max(64),
+    policy: huntingPolicySchema,
+    /** required for high / uncertain risk areas */
+    acknowledgeRisk: z.boolean().default(false),
+  }),
+]);
 export type StartActivityRequest = z.infer<typeof startActivitySchema>;
+
+export const buySchema = z.object({ itemId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(99) });
+export const sellSchema = z.object({ inventoryId: z.string().uuid(), quantity: z.number().int().min(1).max(999) });
+export const equipSchema = z.object({ inventoryId: z.string().uuid() });
+export const unequipSchema = z.object({ slot: z.enum(['weapon', 'armor']) });
 
 export const slotSkillSchema = z.object({
   skillId: z.string().min(1).max(64),
@@ -39,6 +123,8 @@ export interface MeResponse {
   account: { id: string; displayName: string; role: 'player' | 'admin' } | null;
   devLoginAvailable: boolean;
   googleLoginAvailable: boolean;
+  /** dev login needs the QA access code shown on the host's terminal */
+  devAccessCodeRequired: boolean;
 }
 
 export interface GrowthPackage {
@@ -54,25 +140,305 @@ export interface PendingChoiceView {
   options: GrowthPackage[];
 }
 
+export interface SwordMasteryView {
+  id: string;
+  nameKo: string;
+  patternKo: string;
+  rating: number;
+  uses: number;
+  startupMs: number;
+  postMotionDelayMs: number;
+}
+
 export interface SkillView {
   skillId: string;
   proficiency: number;
   slot: number | null;
   unlockedSwordSkills: string[];
+  swordMastery: SwordMasteryView[];
   nextSwordSkill: { id: string; at: number } | null;
+}
+
+export interface CountView {
+  id: string;
+  nameKo: string;
+  count: number;
+}
+
+/** What one kind of attack actually achieved since the hunt started (basic attacks: id null). */
+export interface AttackStatView {
+  id: string | null;
+  nameKo: string;
+  uses: number;
+  landed: number;
+  /** broken off by a hit during startup */
+  cut: number;
+  /** counter-hits taken during post-motion */
+  countered: number;
+  dmg: number;
+  dmgTaken: number;
+  /** damage dealt per second of commitment (startup + post-motion; basic: swing interval) */
+  dps: number;
+}
+
+export interface HuntReportView {
+  research: Record<'area' | 'monster', { observations: number; added: number; upgraded: number }>;
+  regen: RegenerationView;
+  practice: { key: AttributeKey; gain: number }[];
+  newFragments: number;
+  upgradedFragments: number;
+  kills: CountView[];
+  drops: CountView[];
+  potionsUsed: number;
+  damageTaken: number;
+  allyDamageTaken: number;
+  regeneration: number;
+  allyRegeneration: number;
+  predictedEvades: number;
+  minHpFraction: number;
+  attacks: AttackStatView[];
+  /** monster wind-ups broken by a Sword Skill */
+  breaks: number;
+  /** Sword Skills that missed because the monster read the repeated technique */
+  readMisses: number;
+  /** party hunting (zero / null when alone) */
+  switches: number;
+  linkedHits: number;
+  packs: number;
+  largestPack: number;
+  aids: number;
+  /** share of the damage dealt by companions (0–1) */
+  allyShare: number;
+  /** share of monster attacks aimed at this character (0–1), null without companions */
+  aimedAtMe: number | null;
+}
+
+/** A companion hunting alongside (A30). Another player's HP here is their stand-in's in this character's fights. */
+/** One step of a hunter's timeline as it runs in the field (A32): `ms` = the time it commits. */
+export interface TimelineStepView {
+  id: string;
+  kind: 'skill' | 'basic' | 'wait';
+  nameKo: string;
+  ms: number;
+  /** technique startup and post-motion (0 for basic attacks and holds) */
+  startupMs: number;
+  postMs: number;
+}
+
+/** A party member's timeline, style and opening position, as the field simulation runs them (A32). */
+export interface MemberTimelineView {
+  weapon: WeaponType;
+  style: string;
+  position: PositionId;
+  /** first move after contact */
+  openMs: number;
+  switch: SwitchMode;
+  /** basic swing interval in the field (agility and style included) */
+  basicMs: number;
+  steps: TimelineStepView[];
+}
+
+export interface CompanionView {
+  name: string;
+  role: RoleId;
+  kind: 'npc' | 'player';
+  hp: number;
+  maxHp: number;
+  /** omitted in reports settled before A32 */
+  timeline?: MemberTimelineView;
+}
+
+/** Battle playback event (server-resolved names; only what the character could see). */
+export type StageEventView = StagePayload & {
+  /** Encounter-local zero-based event index of the action start. Impacts may share one action. */
+  action?: number;
+  skillId?: string;
+  /** Switch declaration index, only for a resolved cooperative action. */
+  link?: number;
+  /** Optional explicit references override default targets for split strikes. */
+  actor?: number;
+  target?: number;
+};
+type StagePayload =
+  | { t: number; k: 'enc'; name: string; sprite: 'beast' | 'plant' | 'canine' | 'humanoid'; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number }
+  | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
+  /** `aff`: +1 / −1 only when this account already knows the monster is weak / strong against that attack type */
+  | { t: number; k: 'clash'; i: number; durability: number }
+  | { t: number; k: 'hit'; dmg: number; patternKo?: string; punish?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
+  /** bleeding damage over the last second (companion `i`; omitted = the character's) */
+  | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
+  | { t: number; k: 'miss'; skill: string | null }
+  /** `i`: a companion's technique was broken off (omitted = the character's) */
+  | { t: number; k: 'cut'; skill: string; i?: number }
+  /** `tgt`/`ah`: aimed at companion tgt (1-based), whose HP is now ah */
+  | { t: number; k: 'mon'; startup?: 1; res: 'hit' | 'counter' | 'evade' | 'parry' | 'guard' | 'dodge'; dmg: number; ability: string | null; h: number; tgt?: number; ah?: number }
+  /**
+   * a hunter starts an action (companion `i`, omitted = the character): a technique (`skill` name, `s` ms startup), a
+   * basic swing or a timeline hold; `d` = the time it commits
+   */
+  | { t: number; k: 'act'; a: 'skill' | 'basic' | 'wait'; d: number; s?: number; skill?: string; i?: number }
+  /** the monster winds up for `w` ms, aimed at companion tgt (omitted = the character) */
+  | { t: number; k: 'wind'; ability: string | null; w: number; tgt?: number }
+  /** a Sword Skill broke the wind-up off (`by` = companion; omitted = the character) */
+  | { t: number; k: 'break'; ability: string | null; by?: number }
+  /** a companion's attack; dmg 0 = missed */
+  | { t: number; k: 'ally'; i: number; patternKo?: string; punish?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
+  | { t: number; k: 'down'; i: number }
+  | { t: number; k: 'aid'; i: number; h: number; tgt?: number }
+  | { t: number; k: 'strain'; i: number; h: number }
+  | { t: number; k: 'regen'; i: number; h: number; gain: number; relieved: boolean; potion: boolean }
+  /** Switch: hunter `to` steps in for `from` (0 = the character); `cover`: in front of a hunter in danger */
+  | { t: number; k: 'switch'; from: number; to: number; cover?: 1; prepared?: 1 }
+  /** the monster reads hunter `who` repeating `skill` (stage n) */
+  | { t: number; k: 'read'; who: number; skill: string; n: number }
+  /** hate per hunter (index 0 = the character) */
+  | { t: number; k: 'hate'; v: number[] }
+  | { t: number; k: 'howl' }
+  | { t: number; k: 'potion'; h: number }
+  | { t: number; k: 'heal'; h: number }
+  | { t: number; k: 'flee'; ok: boolean }
+  | { t: number; k: 'crystal'; done: boolean }
+  | { t: number; k: 'kill'; h: number; effort: number; col: number; drops: string[]; xp: number }
+  | { t: number; k: 'dead' }
+  | { t: number; k: 'reset' }
+  | { t: number; k: 'avoid'; ok: boolean }
+  | { t: number; k: 'rest' };
+
+export interface StageBoutView {
+  /** Omitted on v0 saves. Actor 0 is self, 1..N are party members, -1 is the primary enemy. */
+  encounterId?: string;
+  slots?: number[];
+  profiles?: { weapon?: WeaponType; tempo?: number; masteryBand?: number }[];
+  /** real start time of this bout (ISO) */
+  at: string;
+  phase: 'hunting' | 'returning';
+  /** simulated fight time (ms) */
+  dur: number;
+  h0: number;
+  maxHp: number;
+  ev: StageEventView[];
+  /** companions in this bout; event index i refers to party[i − 1] */
+  party?: (CompanionView & { weapon?: WeaponType; style?: string; position?: PositionId })[];
+  /** the character's style and position in this bout */
+  me?: { style: string; position: PositionId };
+}
+
+export interface StageView {
+  /** Unversioned v0 remains readable. 'at' is the inclusive start, cursor is the exclusive end. */
+  version?: 1;
+  cursor?: number;
+  boutMs: number;
+  scene: 'meadow' | 'forest' | 'ruins';
+  weapon: WeaponType | null;
+  bouts: StageBoutView[];
 }
 
 export interface ActivityView {
   type: ActivityType;
-  skillId: string;
+  opponentWeapon: WeaponType | null;
+  /** training only */
+  skillId: string | null;
+  swordSkillId: string | null;
   startedAt: string;
   checkpointAt: string;
   risk: RiskLevel;
   location: string;
+  /** hunting area display name */
+  locationNameKo: string | null;
   /** totals since start */
-  totals: { xp: number; proficiency: number; bouts: number };
+  /** party companions hunting alongside (hunting only; empty when alone) */
+  companions: CompanionView[];
+  totals: { xp: number; proficiency: number; bouts: number; col?: number };
   /** why XP is not being gained, if applicable */
   xpCapped: boolean;
+  /** hunting only */
+  areaId: string | null;
+  policy: HuntingPolicy | null;
+  phase: 'hunting' | 'returning' | null;
+  report: HuntReportView | null;
+  /** recent bouts for the side-scrolling battle playback (hunting only) */
+  stage: StageView | null;
+}
+
+export interface ItemInfoView {
+  itemId: string;
+  nameKo: string;
+  kind: 'weapon' | 'armor' | 'consumable' | 'material';
+  descKo: string;
+  sell: number;
+  weapon?: { type: WeaponType; atk: number; intervalMs: number; durability: number };
+  armor?: { def: number };
+}
+
+export interface InventoryItemView extends ItemInfoView {
+  id: string;
+  quantity: number;
+  equippedSlot: 'weapon' | 'armor' | null;
+}
+
+export interface ShopItemView extends ItemInfoView {
+  price: number;
+}
+
+/**
+ * One move of a sighted monster as this account knows it (A29). Timing is a band when only observed, about 0.1 s when
+ * inferred and exact when verified. `breakable`: 'testing' after Sword Skills have landed inside its wind-up a few
+ * times, 'yes'/'no' once that break fact is inferred; null when never tried.
+ */
+export interface MonsterMoveView {
+  key: string;
+  nameKo: string;
+  /** attack kind (돌진, 찌르기 …); null for non-attacks such as a howl */
+  patternKo: string | null;
+  state: FragmentState;
+  band: 'short' | 'mid' | 'long';
+  windupMs: number | null;
+  recoverMs: number | null;
+  breakable: 'yes' | 'no' | 'testing' | null;
+  unblockable: boolean;
+}
+
+export interface KnownMonsterView {
+  moves: MonsterMoveView[];
+  /** time between attacks once measured: about 0.1 s when inferred, exact when verified; null otherwise */
+  intervalMs: number | null;
+  facts: FactSlotView[];
+  id: string;
+  nameKo: string;
+  abilities: { id: string; nameKo: string; factKo: string }[];
+  drops: string[];
+}
+
+export interface HuntingAreaView {
+  floor: number;
+  growthRate: number;
+  id: string;
+  nameKo: string;
+  publicNoteKo: string;
+  risk: RiskLevel;
+  visited: boolean;
+  knownMonsters: KnownMonsterView[];
+  crystalAllowed: boolean;
+  returnBouts: number;
+}
+
+export interface DeathView {
+  characterId: string;
+  characterName: string;
+  level: number;
+  diedAt: string;
+  livedMs: number;
+  areaName: string | null;
+  cause: { combatMs?: number; monsterName: string; abilityName: string | null; damage: number; hpBefore: number };
+  lost: {
+    level: number;
+    attributeTotal: number;
+    skills: { skillId: string; proficiency: number }[];
+    col: number;
+    items: { itemId: string; nameKo: string; quantity: number }[];
+  };
+  retained: { fragments: number; tactics: number };
+  finalLog: string[];
 }
 
 export interface CharacterEventView {
@@ -80,6 +446,32 @@ export interface CharacterEventView {
   type: string;
   payload: Record<string, unknown>;
   createdAt: string;
+}
+
+export interface RegenerationView {
+  value: number;
+  seen: number;
+  free: number;
+  relieved: number;
+}
+
+export interface FamiliarityRowView {
+  sources?: { basic: number; technique: number; faced: number };
+  id: string;
+  nameKo: string;
+  rating: number;
+  seen: number;
+  /** Bonus chances in percentage points before combat caps and situational penalties. */
+  hitBonus: number;
+  evadeBonus: number;
+}
+
+export interface FamiliarityView {
+  regen: RegenerationView;
+  trainingPatterns: Record<WeaponType, string>;
+  use: FamiliarityRowView[];
+  face: FamiliarityRowView[];
+  pattern: FamiliarityRowView[];
 }
 
 export interface CharacterView {
@@ -95,10 +487,18 @@ export interface CharacterView {
   floor: number;
   startingWeapon: WeaponType;
   attributes: Attributes;
+  familiarity: FamiliarityView;
+  practice: {
+    floor: number;
+    limits: { attributes: number; proficiency: number; familiarity: number; xpSlowdown: number };
+    points: Partial<Record<AttributeKey, number>>;
+  };
   skillSlots: number;
   skills: SkillView[];
   pendingChoices: PendingChoiceView[];
   activity: ActivityView | null;
+  inventory: InventoryItemView[];
+  huntingPolicy: HuntingPolicy;
   recentEvents: CharacterEventView[];
   createdAt: string;
   serverTime: string;
@@ -111,15 +511,482 @@ export interface WorldFloorView {
 
 export interface KnowledgeSummaryView {
   fragments: number;
+  /** fragments changed since the archive was last viewed */
+  newCount?: number;
+}
+
+/* ---------------------------------------------------------------- knowledge (M3) */
+export type FragmentState = 'observed' | 'inferred' | 'verified';
+export type SlotState = FragmentState | 'unknown';
+export type MapTerrainView = 'entrance' | 'path' | 'grass' | 'thicket' | 'rock' | 'water' | 'den' | 'camp';
+
+/** An unknown cell carries only its position: the client cannot learn anything else about it. */
+export type MapCellView =
+  | { x: number; y: number; state: 'unknown' }
+  | { x: number; y: number; state: FragmentState; terrain: MapTerrainView; observations: number; isNew: boolean };
+
+export interface AreaMapView {
+  id: string;
+  nameKo: string;
+  floor: number;
+  visited: boolean;
+  width: number;
+  height: number;
+  cells: MapCellView[];
+  explored: number;
+  total: number;
+  newCount: number;
+  /** what this map knowledge currently does in play */
+  effects: string[];
+}
+
+export type FactCategory = 'identity' | 'habitat' | 'attack' | 'interval' | 'defense' | 'pursuit' | 'affinity' | 'ability' | 'drop';
+
+export interface FactSlotView {
+  /** stable within this response; never derived from undiscovered ids */
+  key: string;
+  category: FactCategory;
+  labelKo: string;
+  state: SlotState;
+  /** null when unknown */
+  valueKo: string | null;
+  observations: number;
+  isNew: boolean;
+  /** what knowing this does in play (tactics it improves) */
+  effectKo: string | null;
+}
+
+export interface MonsterKnowledgeView {
+  id: string;
+  nameKo: string;
+  sprite: 'beast' | 'plant' | 'canine' | 'humanoid';
+  isNew: boolean;
+  slots: FactSlotView[];
+  known: number;
+}
+
+export interface KnowledgeResponse {
+  summary: {
+    total: number;
+    byState: Record<FragmentState, number>;
+    newCount: number;
+    seenAt: string | null;
+  };
+  areas: AreaMapView[];
+  monsters: MonsterKnowledgeView[];
 }
 
 export interface DashboardResponse {
   character: CharacterView | null;
+  /** most recent death not yet acknowledged (shown before creating a new character) */
+  death: DeathView | null;
   world: { frontier: number; floors: WorldFloorView[] };
   knowledge: KnowledgeSummaryView;
+  /** the running battle this character fights in */
+  battleId: string | null;
 }
 
 export interface ApiError {
   error: string;
   message: string;
 }
+
+/* ---------------------------------------------------------------- market (M3) */
+export const createAuctionSchema = z.object({
+  inventoryItemId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(999),
+  startPrice: z.number().int().min(1).max(1_000_000),
+  buyoutPrice: z.number().int().min(1).max(1_000_000).nullable().default(null),
+  hours: z.union([z.literal(1), z.literal(6), z.literal(24)]),
+});
+export type CreateAuctionRequest = z.infer<typeof createAuctionSchema>;
+export const bidSchema = z.object({ amount: z.number().int().min(1).max(1_000_000) });
+export const createInfoListingSchema = z.object({
+  subjectKind: z.enum(['monster', 'area']),
+  subjectId: z.string().min(1).max(64),
+  price: z.number().int().min(1).max(1_000_000),
+});
+export type CreateInfoListingRequest = z.infer<typeof createInfoListingSchema>;
+
+export interface AuctionView {
+  id: string;
+  item: ItemInfoView;
+  quantity: number;
+  sellerName: string;
+  startPrice: number;
+  buyoutPrice: number | null;
+  currentBid: number | null;
+  /** the lowest acceptable next bid */
+  minBid: number;
+  bids: number;
+  endsAt: string;
+  status: 'open' | 'sold' | 'expired' | 'cancelled';
+  mine: boolean;
+  /** this character holds the current high bid */
+  leading: boolean;
+}
+
+export interface InfoListingView {
+  id: string;
+  /** subject label; an unknown monster is never named */
+  subjectKo: string;
+  subjectKind: 'monster' | 'area';
+  floor: number;
+  sellerName: string;
+  price: number;
+  sales: number;
+  createdAt: string;
+  mine: boolean;
+  /** buyer's comparison: offered N, already known K, genuinely new N−K (contents never previewed) */
+  offered: number;
+  alreadyKnown: number;
+  newCount: number;
+  /** known now but at lower confidence than offered */
+  upgrades: number;
+  pricePerNew: number | null;
+  purchased: boolean;
+}
+
+export interface SellableSubjectView {
+  kind: 'monster' | 'area';
+  id: string;
+  nameKo: string;
+  fragments: number;
+}
+
+export interface MarketResponse {
+  inTown: boolean;
+  col: number;
+  auctions: AuctionView[];
+  myAuctions: AuctionView[];
+  infoListings: InfoListingView[];
+  myInfoListings: InfoListingView[];
+  sellableItems: InventoryItemView[];
+  sellableSubjects: SellableSubjectView[];
+  fees: { auction: number; info: number };
+}
+
+export interface InfoPurchaseResult {
+  newFragments: number;
+  upgraded: number;
+  /** slot keys (monster) or "x.y" cells (map) whose state changed with this purchase */
+  changed: string[];
+  monster: MonsterKnowledgeView | null;
+  area: AreaMapView | null;
+}
+
+
+/* ---------------------------------------------------------------- tactical combat (M4) */
+export const ROLE_IDS = ['tank', 'striker', 'support'] as const;
+export type RoleId = (typeof ROLE_IDS)[number];
+export const DIRECTIVE_CATEGORY_IDS = ['formation', 'offense', 'defense', 'targetPriority', 'switch', 'swordSkill', 'mechanic', 'recovery', 'withdrawal'] as const;
+export type DirectiveCategoryId = (typeof DIRECTIVE_CATEGORY_IDS)[number];
+
+export const createPartySchema = z.object({ name: z.string().trim().min(1).max(24), role: z.enum(ROLE_IDS) });
+export const joinPartySchema = z.object({ role: z.enum(ROLE_IDS) });
+export const hireNpcSchema = z.object({ npcId: z.string().min(1).max(32) });
+export const npcPlanSchema = z.object({
+  delayMs: z.number().int().min(0).max(2000).multipleOf(500),
+  /** the companion's own timeline: technique ids, 'basic' or 'wait', cycling (A32: same rules as the character's) */
+  steps: z.array(z.string().min(1).max(64)).min(1).max(CHAIN_MAX),
+  style: z.string().min(1).max(32).optional(),
+  position: z.enum(POSITION_IDS).optional(),
+}).strict();
+export type NpcPlan = z.infer<typeof npcPlanSchema>;
+export const setNpcPlanSchema = hireNpcSchema.extend({ plan: npcPlanSchema });
+export const setRoleSchema = z.object({ role: z.enum(ROLE_IDS) });
+export const directiveSchema = z.object({ category: z.enum(DIRECTIVE_CATEGORY_IDS), directiveId: z.string().min(1).max(32) });
+export const startBattleSchema = z.object({ encounterId: z.string().min(1).max(32), acknowledgeRisk: z.literal(true) });
+
+export interface PartyMemberView {
+  npcId?: string;
+  npcPlan?: NpcPlan;
+  id: string;
+  kind: 'player' | 'npc';
+  name: string;
+  role: RoleId;
+  level: number;
+  hp: number;
+  maxHp: number;
+  isLeader: boolean;
+  isMe: boolean;
+  /** NPC hire fee per battle */
+  fee: number | null;
+  /** the member's field timeline, style and position (null when it cannot be built, e.g. no weapon) */
+  timeline: MemberTimelineView | null;
+  /** player members: their own safety line (retreat %) and potions */
+  retreatAt: number | null;
+  potions: number | null;
+  ready: boolean;
+  notReadyReason: string | null;
+}
+
+export interface DirectiveRequirementView {
+  labelKo: string;
+  met: boolean;
+}
+
+export interface DirectiveOptionView {
+  id: string;
+  nameKo: string;
+  effectKo: string;
+  locked: boolean;
+  requirements: DirectiveRequirementView[];
+}
+
+export interface DirectiveCategoryView {
+  category: DirectiveCategoryId;
+  labelKo: string;
+  active: string;
+  /** a change waiting to take effect */
+  pending: { directiveId: string; applyAt: number } | null;
+  options: DirectiveOptionView[];
+}
+
+export interface EncounterView {
+  id: string;
+  nameKo: string;
+  areaNameKo: string;
+  level: number;
+  /** only enemies this account has sighted are named; the rest are counted as unknown */
+  enemies: { nameKo: string; count: number }[];
+  unknownEnemies: number;
+  bonusCol: number;
+  /** floor boss: raid only */
+  boss: boolean;
+}
+
+export interface NpcHireView {
+  id: string;
+  role: RoleId;
+  nameKo: string;
+  floor: number;
+  strengths: AttributeKey[];
+  attributes: Attributes;
+  weapon: WeaponType;
+  equipment: string;
+  proficiency: number;
+  supplies: number;
+  intervalMs: number;
+  skills: { id: string; nameKo: string; startupMs: number; postMotionDelayMs: number }[];
+  plan: NpcPlan;
+  level: number;
+  hp: number;
+  fee: number;
+  noteKo: string;
+  hired: boolean;
+}
+
+export interface PartyView {
+  id: string;
+  name: string;
+  status: 'forming' | 'in_battle' | 'disbanded';
+  isLeader: boolean;
+  members: PartyMemberView[];
+  maxMembers: number;
+  directives: DirectiveCategoryView[];
+  battleId: string | null;
+  totalFee: number;
+  /** the raid this party belongs to */
+  raidId: string | null;
+  /** categories this viewer cannot change here, with the reason */
+  lockReasons: Partial<Record<DirectiveCategoryId, string>>;
+}
+
+export interface OpenPartyView {
+  id: string;
+  name: string;
+  leaderName: string;
+  members: number;
+  maxMembers: number;
+}
+
+export interface PartyResponse {
+  party: PartyView | null;
+  openParties: OpenPartyView[];
+  npcs: NpcHireView[];
+  encounters: EncounterView[];
+  recentBattles: { id: string; encounterNameKo: string; status: string; startedAt: string }[];
+  inTown: boolean;
+}
+
+export type BattlePhase = 'idle' | 'move' | 'prep' | 'recover' | 'dodge' | 'withdrawing' | 'withdrawn' | 'down';
+
+export interface BattleUnitView {
+  id: string;
+  side: 'ally' | 'enemy';
+  kind: 'player' | 'npc' | 'monster';
+  role: RoleId | null;
+  nameKo: string;
+  partyId: string | null;
+  /** allies only; enemy HP is shown as an observable fraction */
+  maxHp: number | null;
+  isMe: boolean;
+}
+
+/** [unitId, x×10, y×10, hp (allies) or hp‰ rounded to 5% (enemies), phase, facing×100] */
+export type BattleFrameUnit = [string, number, number, number, BattlePhase, number];
+export interface BattleFrame { t: number; u: BattleFrameUnit[] }
+
+export interface BattleAreaView {
+  shape: 'circle' | 'cone' | 'line';
+  x: number;
+  y: number;
+  dir: number;
+  radius: number;
+  angle?: number;
+  width?: number;
+}
+
+/** Observable event. Ability names only when the viewer's account knows the ability. */
+export interface BattleEventView {
+  /** Absolute index in the shared encounter log, stable across overlapping 'since' reads. */
+  seq?: number;
+  skillId?: string;
+  t: number;
+  k: string;
+  u?: string;
+  target?: string;
+  partner?: string;
+  dmg?: number;
+  amount?: number;
+  overMs?: number;
+  res?: string;
+  act?: string;
+  /** Sword Skill or ability display name */
+  nameKo?: string;
+  until?: number;
+  area?: BattleAreaView;
+  category?: DirectiveCategoryId;
+  directiveKo?: string;
+  applyAt?: number;
+  outcome?: string;
+  /** first time this account has seen this ability */
+  discovery?: boolean;
+}
+
+export interface BattleUnitReport {
+  id: string;
+  nameKo: string;
+  role: RoleId | null;
+  kind: 'player' | 'npc';
+  state: 'active' | 'withdrawing' | 'withdrawn' | 'down';
+  dmgDealt: number;
+  dmgTaken: number;
+  healed: number;
+  kills: number;
+  skillsUsed: number;
+  /** Sword Skills broken off during startup */
+  skillsCut: number;
+  switches: number;
+  dodges: number;
+  hitByTelegraph: number;
+  counterHitsTaken: number;
+  guarded: number;
+  potionsUsed: number;
+  /** role-based evaluation lines */
+  notesKo: string[];
+}
+
+export interface BattleView {
+  version?: 1;
+  id: string;
+  encounterNameKo: string;
+  areaNameKo: string;
+  status: 'running' | 'won' | 'lost' | 'withdrawn' | 'timeout';
+  startedAt: string;
+  serverTime: string;
+  tickMs: number;
+  maxTicks: number;
+  /** last tick included in this response */
+  currentTick: number;
+  field: { w: number; h: number };
+  units: BattleUnitView[];
+  frames: BattleFrame[];
+  events: BattleEventView[];
+  isLeader: boolean;
+  /** the viewer's party in this battle */
+  partyId: string | null;
+  /** categories the viewer cannot change, with the reason (raid leader / party leader / battle over) */
+  lockReasons: Partial<Record<DirectiveCategoryId, string>>;
+  raid: { nameKo: string; isRaidLeader: boolean; parties: { id: string; name: string; isMine: boolean }[] } | null;
+  directives: DirectiveCategoryView[];
+  report: {
+    outcome: string;
+    causes: string[];
+    units: BattleUnitReport[];
+    mine: { xp: number; col: number; items: { nameKo: string; quantity: number }[]; died: boolean } | null;
+  } | null;
+}
+
+/* ------------------------------------------------------------ M5: quests, raids, presets */
+
+export const advanceQuestSchema = z.object({ branch: z.string().max(32).optional() });
+export const createRaidSchema = z.object({ name: z.string().trim().min(1).max(24) });
+export const raidDirectiveSchema = z.object({ category: z.enum(DIRECTIVE_CATEGORY_IDS), directiveId: z.string().max(32) });
+export const createPresetSchema = z.object({ name: z.string().trim().min(1).max(20) });
+export const applyPresetSchema = z.object({ presetId: z.string().uuid(), encounterId: z.string().max(32).optional() });
+
+export interface QuestRequirementView { labelKo: string; met: boolean; progressKo: string | null }
+export interface QuestBranchView { id: string; nameKo: string; textKo: string; requirement: QuestRequirementView; rewardKo: string }
+export interface QuestStepView {
+  id: string;
+  nameKo: string;
+  textKo: string;
+  state: 'done' | 'current' | 'upcoming';
+  /** for a done branching step: the branch taken */
+  chosenKo: string | null;
+  requirement: QuestRequirementView | null;
+  rewardKo: string | null;
+  branches: QuestBranchView[] | null;
+}
+export interface QuestView {
+  id: string;
+  floor: number;
+  nameKo: string;
+  summaryKo: string;
+  status: 'available' | 'active' | 'done';
+  unlocksBossRaid: boolean;
+  /** upcoming steps are listed by name only */
+  steps: QuestStepView[];
+}
+export interface QuestsResponse { quests: QuestView[]; floorCleared: boolean }
+export interface QuestAdvanceResult { quests: QuestsResponse; rewardKo: string | null; completed: boolean }
+
+export interface RaidPartyView {
+  id: string;
+  name: string;
+  leaderName: string;
+  members: number;
+  ready: boolean;
+  isMine: boolean;
+  isRaidLeaderParty: boolean;
+}
+export interface RaidView {
+  id: string;
+  name: string;
+  status: 'forming' | 'in_battle' | 'disbanded';
+  isRaidLeader: boolean;
+  /** the viewer leads a party in this raid */
+  isPartyLeader: boolean;
+  parties: RaidPartyView[];
+  maxParties: number;
+  encounter: EncounterView;
+  /** raid-wide categories, editable by the raid leader only */
+  directives: DirectiveCategoryView[];
+  battleId: string | null;
+}
+export interface OpenRaidView { id: string; name: string; leaderName: string; parties: number; maxParties: number }
+export interface RaidResponse {
+  raid: RaidView | null;
+  openRaids: OpenRaidView[];
+  /** why the viewer cannot form a raid, or null */
+  createBlockedKo: string | null;
+  /** why the viewer cannot join a raid, or null */
+  joinBlockedKo: string | null;
+  floorCleared: boolean;
+}
+
+export interface PresetView { id: string; name: string; tactics: Record<DirectiveCategoryId, string> }
+export interface PresetsResponse { presets: PresetView[]; max: number }
+export interface PresetApplyResult { applied: DirectiveCategoryId[]; skipped: { category: DirectiveCategoryId; reasonKo: string }[] }

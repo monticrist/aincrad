@@ -8,6 +8,62 @@
       "when": 1797070303753,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797074395471,
+      "tag": "0001_hunting",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797074489015,
+      "tag": "0002_attack_familiarity",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797085550521,
+      "tag": "0003_knowledge_market",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797087388459,
+      "tag": "0004_tactical_combat",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797088488666,
+      "tag": "0005_frontier_raid",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797174888666,
+      "tag": "0006_npc_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797261288666,
+      "tag": "0007_endurance_hp",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797261288667,
+      "tag": "0008_weapon_durability",
+      "breakpoints": true
     }
   ]
 }

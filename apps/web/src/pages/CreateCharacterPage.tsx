@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { CHARACTER_NAME_RE, WEAPON_TYPES, ko, type AttributeKey, type WeaponType } from '@aincrad/shared';
-import { WEAPON_BIAS } from '@aincrad/game-data';
+import { WEAPON_BIAS, WEAPON_SKILLS, getSkill } from '@aincrad/game-data/public';
 import { useGame } from '../api/GameContext.tsx';
 import { api } from '../api/client.ts';
 import { Button } from '../components/ui/Button.tsx';
@@ -47,6 +47,7 @@ export function CreateCharacterPage() {
                 <WeaponGlyph weapon={w} />
                 <span className="weapon-text">
                   <strong>{ko.weapons[w]}</strong>
+                  <span className="faint">{ko.mastery.startingSkill(WEAPON_SKILLS[w].nameKo, getSkill(WEAPON_SKILLS[w].id)?.swordSkills[0]?.nameKo ?? '')}</span>
                   <span className="muted">{ko.weaponBlurb[w]}</span>
                   <span className="weapon-bias faint">
                     {(Object.entries(WEAPON_BIAS[w]) as [AttributeKey, number][]).map(([k, v]) => `${ko.attributes[k]} +${v}`).join(' · ')}

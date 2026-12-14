@@ -91,16 +91,17 @@ describe('proficiency', () => {
 
 describe('training simulation', () => {
   const attrs = startingAttributes('oneHandedSword', new Rng(11));
-  const state = { level: 1, xp: 0, attributes: attrs, skill: { id: 'oneHandedSword', proficiency: 0, recent: {} } };
+  const state = { level: 1, xp: 0, attributes: attrs, familiarity: { patterns: {}, weapons: {} }, skill: { id: 'oneHandedSword', proficiency: 0, recent: {} } };
   it('is deterministic: one pass of N bouts equals two passes of N/2', () => {
     const whole = simulateTraining(state, 200, 1234);
     const h1 = simulateTraining(state, 100, 1234);
     const h2 = simulateTraining(
-      { ...state, level: h1.level, xp: h1.xp, skill: { ...state.skill, proficiency: h1.proficiency, recent: h1.recent } },
+      { ...state, level: h1.level, xp: h1.xp, familiarity: h1.familiarity, skill: { ...state.skill, proficiency: h1.proficiency, recent: h1.recent } },
       100, h1.rngState,
     );
     expect(h2.level).toBe(whole.level);
     expect(h2.xp).toBe(whole.xp);
+    expect(h2.familiarity).toEqual(whole.familiarity);
     expect(h2.proficiency).toBeCloseTo(whole.proficiency, 9);
     expect(h2.rngState).toBe(whole.rngState);
   });

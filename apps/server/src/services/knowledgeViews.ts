@@ -1,0 +1,187 @@
+import { eq } from 'drizzle-orm';
+import {
+  BALANCE, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterDef,
+} from '@aincrad/game-data';
+import { cellFragment, type Confidence } from '@aincrad/game-engine';
+import {
+  ko, type AreaMapView, type FactCategory, type FactSlotView, type FragmentState, type KnowledgeResponse, type MapCellView,
+  type MapTerrainView, type MonsterKnowledgeView,
+} from '@aincrad/shared';
+import type { Db, Tx } from '../db/client.ts';
+import { accounts } from '../db/schema.ts';
+import { itemName } from './inventory.ts';
+import { knowledgeMap, type KnownFact } from './knowledge.ts';
+
+const k = ko.knowledge;
+const v = k.value;
+
+const TERRAIN: Record<MapTerrain, MapTerrainView> = {
+  E: 'entrance', P: 'path', G: 'grass', T: 'thicket', R: 'rock', W: 'water', D: 'den', C: 'camp',
+};
+const SCENE_BASE: Record<HuntingAreaDef['scene'], MapTerrainView> = { meadow: 'grass', forest: 'thicket', ruins: 'rock' };
+const RANK: Record<Confidence, number> = { observed: 1, inferred: 2, verified: 3 };
+const best = (a: Confidence | undefined, b: Confidence) => (!a || RANK[b] > RANK[a] ? b : a);
+const bucket = (x: number, lo: number, hi: number) => (x < lo ? 'low' : x > hi ? 'high' : 'mid') as 'low' | 'mid' | 'high';
+const secs = (ms: number, digits: number) => (ms / 1000).toFixed(digits);
+
+/**
+ * Map of one area. Unknown cells are sent as bare coordinates. Dens and camps look like their surroundings until
+ * the cell is known well enough (inferred) to tell.
+ */
+export function areaMapView(area: HuntingAreaDef, known: Map<string, KnownFact>, seenAt: Date | null): AreaMapView {
+  const cells: MapCellView[] = [];
+  let explored = 0;
+  let newCount = 0;
+  let dens = 0;
+  let camp = false;
+  area.map.forEach((row, y) => [...row].forEach((code, x) => {
+    const f = known.get(cellFragment(area.id, x, y));
+    if (!f) {
+      cells.push({ x, y, state: 'unknown' });
+      return;
+    }
+    explored += 1;
+    const isNew = !seenAt || f.changedAt > seenAt;
+    if (isNew) newCount += 1;
+    let terrain = TERRAIN[code as MapTerrain];
+    const sure = RANK[f.confidence] >= RANK.inferred;
+    if ((terrain === 'den' || terrain === 'camp') && !sure) terrain = SCENE_BASE[area.scene];
+    if (terrain === 'den') dens += 1;
+    if (terrain === 'camp') camp = true;
+    cells.push({ x, y, state: f.confidence, terrain, observations: f.observations, isNew });
+  }));
+  const effects = [
+    ...(camp ? [k.effect.camp] : []),
+    ...(dens > 0 ? [k.effect.dens(dens)] : []),
+  ];
+  return {
+    id: area.id, nameKo: area.nameKo, floor: area.floor, visited: known.has(`map:${area.id}:visited`),
+    width: area.map[0]!.length, height: area.map.length, cells, explored, total: cells.length, newCount, effects,
+  };
+}
+
+function slot(
+  key: string, category: FactCategory, labelKo: string, f: { confidence: Confidence; observations: number; changedAt: Date } | undefined,
+  value: (c: FragmentState) => string, seenAt: Date | null, effect?: (c: FragmentState) => string | null,
+): FactSlotView {
+  if (!f) return { key, category, labelKo, state: 'unknown', valueKo: null, observations: 0, isNew: false, effectKo: null };
+  return {
+    key, category, labelKo, state: f.confidence, valueKo: value(f.confidence), observations: f.observations,
+    isNew: !seenAt || f.changedAt > seenAt, effectKo: effect?.(f.confidence) ?? null,
+  };
+}
+
+/**
+ * Encyclopedia entry for a sighted monster. The slot list is the same shape for every monster (one trailing unknown
+ * ability/drop slot is always present), so its length reveals nothing undiscovered.
+ */
+export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seenAt: Date | null): MonsterKnowledgeView {
+  const f = (fact: string) => known.get(`monster:${mon.id}:${fact}`);
+  const slots: FactSlotView[] = [];
+  const habitats = Object.values(HUNTING_AREAS).filter(a => f(`habitat:${a.id}`)).map(a => a.floor);
+  const spread = BALANCE.hunting.field.levelSpread;
+  const power = mon.field?.atk ?? mon.atk;
+  slots.push(slot('identity', 'identity', k.slot.identity, f('sighted'), (c) =>
+    c === 'observed' || !habitats.length ? v.identityObserved(mon.nameKo)
+      : v.levelRange(+(Math.min(...habitats) * (1 - spread)).toFixed(2), +(Math.max(...habitats) * (1 + spread)).toFixed(2)), seenAt));
+
+  // habitat: merged over the areas where this account saw it
+  let habitat: KnownFact | undefined;
+  const places: string[] = [];
+  for (const a of Object.values(HUNTING_AREAS)) {
+    const h = f(`habitat:${a.id}`);
+    if (!h) continue;
+    places.push(a.nameKo);
+    habitat = habitat
+      ? { ...habitat, confidence: best(habitat.confidence, h.confidence), observations: habitat.observations + h.observations, changedAt: h.changedAt > habitat.changedAt ? h.changedAt : habitat.changedAt }
+      : h;
+  }
+  slots.push(slot('habitat', 'habitat', k.slot.habitat, habitat, () => places.join(' · '), seenAt));
+
+  const powerB = bucket(power / Math.max(1, ...habitats), 3, 5);
+  slots.push(slot('attack', 'attack', k.slot.attack, f('attack'), (c) => {
+    const p = v.pattern(PATTERN_NAMES[mon.attack.pattern]);
+    return c === 'observed' ? p : c === 'inferred' ? `${p} · ${v.power(v.buckets[powerB])}` : `${p} · ${v.powerExact(power)}`;
+  }, seenAt));
+  slots.push(slot('interval', 'interval', k.slot.interval, f('interval'), (c) =>
+    c === 'observed' ? v.intervalMeasuring : c === 'inferred' ? v.intervalAbout(secs(mon.intervalMs, 1)) : v.intervalExact(secs(mon.intervalMs, 2)),
+  seenAt, (c) => (c === 'inferred' || c === 'verified' ? k.effect.interval[c] : null)));
+  const defB = bucket(mon.def, 2, 4);
+  slots.push(slot('defense', 'defense', k.slot.defense, f('defense'), (c) =>
+    c === 'observed' ? v.defenseObserved : c === 'inferred' ? v.defenseBucket(v.buckets[defB]) : v.defenseExact(mon.def, Math.round(mon.evasion * 100)), seenAt));
+  // Affinity: one slot per attack type this account has tried on the monster. Which types were tried depends only on
+  // the account's own weapons, so the list reveals nothing about the monster.
+  for (const pattern of Object.keys(PATTERN_NAMES) as AttackPattern[]) {
+    const fa = f(`affinity:${pattern}`);
+    if (!fa) continue;
+    const mult = mon.affinity?.[pattern] ?? 1;
+    const band = affinityBand(mult);
+    slots.push(slot(`affinity-${pattern}`, 'affinity', k.slot.affinity(PATTERN_NAMES[pattern]), fa, (c) =>
+      c === 'observed' ? v.affinityObserved : c === 'inferred' ? v.affinityBand[band] : `${v.affinityBand[band]} · ${v.affinityExact(Math.round(mult * 100))}`,
+    seenAt, (c) => (c === 'observed' || band === 'normal' ? null : band === 'resist' ? k.effect.affinityResist : k.effect.affinityWeak)));
+  }
+  const purB = bucket(mon.pursuit, 0.06, 0.15);
+  slots.push(slot('pursuit', 'pursuit', k.slot.pursuit, f('pursuit'), (c) =>
+    c === 'observed' ? v.pursuitObserved : c === 'inferred' ? v.pursuitBucket(v.pursuitBuckets[purB]) : v.pursuitExact(Math.round(mon.pursuit * 100)), seenAt));
+
+  mon.abilities.forEach((ab, i) => {
+    const fa = f(`ability:${ab.id}`);
+    if (!fa) return;
+    const notes = [ab.telegraphed ? v.telegraphed : null, ab.unblockable ? v.unblockable : null].filter(Boolean).join(' · ');
+    slots.push(slot(`ability-${i}`, 'ability', k.slot.ability, fa, (c) =>
+      c === 'observed' ? ab.nameKo : c === 'inferred' ? `${ab.nameKo} — ${ab.factKo}` : `${ab.nameKo} — ${ab.factKo}${notes ? ` (${notes})` : ''}`,
+    seenAt, (c) => {
+      const bonus = BALANCE.knowledge.telegraphBonus[c];
+      return ab.telegraphed && bonus > 0 ? k.effect.telegraph(Math.round(bonus * 100)) : null;
+    }));
+  });
+  slots.push({ key: 'ability-more', category: 'ability', labelKo: k.slot.unknownAbility, state: 'unknown', valueKo: null, observations: 0, isNew: false, effectKo: null });
+
+  mon.drops.forEach((d, i) => {
+    const fd = f(`drop:${d.itemId}`);
+    if (!fd) return;
+    const chance = d.chance * BALANCE.hunting.lootScale;
+    slots.push(slot(`drop-${i}`, 'drop', k.slot.drop, fd, (c) =>
+      c === 'observed' ? itemName(d.itemId)
+        : c === 'inferred' ? `${itemName(d.itemId)} · ${v.dropRate(v.rarity[bucket(chance, 0.08, 0.25)])}`
+          : `${itemName(d.itemId)} · ${v.dropExact((chance * 100).toFixed(0))}`, seenAt));
+  });
+  slots.push({ key: 'drop-more', category: 'drop', labelKo: k.slot.unknownDrop, state: 'unknown', valueKo: null, observations: 0, isNew: false, effectKo: null });
+
+  return {
+    id: mon.id, nameKo: mon.nameKo, sprite: mon.sprite, isNew: slots.some((s) => s.isNew),
+    slots, known: slots.filter((s) => s.state !== 'unknown').length,
+  };
+}
+
+export async function knowledgeSeenAt(db: Db | Tx, accountId: string) {
+  const [acc] = await db.select({ seenAt: accounts.knowledgeSeenAt }).from(accounts).where(eq(accounts.id, accountId)).limit(1);
+  return acc?.seenAt ?? null;
+}
+
+export async function knowledgeView(db: Db | Tx, accountId: string): Promise<KnowledgeResponse> {
+  const seenAt = await knowledgeSeenAt(db, accountId);
+  const known = await knowledgeMap(db, accountId);
+  const byState: Record<FragmentState, number> = { observed: 0, inferred: 0, verified: 0 };
+  let newCount = 0;
+  for (const f of known.values()) {
+    byState[f.confidence] += 1;
+    if (!seenAt || f.changedAt > seenAt) newCount += 1;
+  }
+  const monsterIds = new Set<string>();
+  for (const id of known.keys()) {
+    const m = /^monster:([^:]+):sighted$/.exec(id);
+    if (m) monsterIds.add(m[1]!);
+  }
+  return {
+    summary: { total: known.size, byState, newCount, seenAt: seenAt?.toISOString() ?? null },
+    areas: Object.values(HUNTING_AREAS).map((a) => areaMapView(a, known, seenAt)),
+    monsters: [...monsterIds].map((id) => getMonster(id)).filter((m): m is MonsterDef => Boolean(m)).map((m) => monsterView(m, known, seenAt)),
+  };
+}
+
+export async function markKnowledgeSeen(db: Db, accountId: string, at: Date) {
+  await db.update(accounts).set({ knowledgeSeenAt: at }).where(eq(accounts.id, accountId));
+}
+
+

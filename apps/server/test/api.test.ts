@@ -10,7 +10,7 @@ import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb, type DbHandle } from '../src/db/client.ts';
 import { seedWorld } from '../src/db/seed.ts';
-import { characters, levelUpChoices } from '../src/db/schema.ts';
+import { activities, characters, levelUpChoices } from '../src/db/schema.ts';
 import { settleAccount, settleOverdue } from '../src/services/activity.ts';
 
 const config = loadConfig({
@@ -158,13 +158,103 @@ describe('idle training, level-ups and proficiency', () => {
     expect((await api.post('/api/activity/start', { type: 'training', skillId: 'rapier' })).statusCode).toBe(409);
   });
 
+  it('stores only earned understanding across sparring, solo practice and refresh', async () => {
+    const p = req(ctx.app, await login(ctx.app, 'duelist'));
+    const created = (await p.post('/api/characters', {
+      name: 'Duelist', startingWeapon: 'rapier', familiarity: { weapons: { rapier: { use: { value: 20 } } } },
+    })).json() as DashboardResponse;
+    const initial = created.character!.familiarity;
+    expect(initial.use.every((x) => x.rating === 1 && x.seen === 0)).toBe(true);
+    expect(initial.face.some((x) => x.id === 'fangs')).toBe(false);
+    expect(initial.pattern.some((x) => x.id === 'spray')).toBe(false);
+    const training = { type: 'training', skillId: 'rapier' };
+    const url = '/api/activity/start';
+    expect((await p.post(url, { ...training, opponentWeapon: 'axe' })).statusCode).toBe(400);
+    expect((await p.post(url, { ...training, opponentWeapon: 'oneHandedSword' })).statusCode).toBe(200);
+    ctx.clock.advance(60);
+    const read = async () => (await p.get('/api/dashboard')).json() as DashboardResponse;
+    const first = await read();
+    expect(first.character!.activity!.opponentWeapon).toBe('oneHandedSword');
+    expect(first.knowledge.fragments).toBe(0);
+    const f = first.character!.familiarity;
+    expect(f.use.find((x) => x.id === 'rapier')).toMatchObject({ seen: 60, evadeBonus: 0 });
+    expect(f.face.find((x) => x.id === 'rapier')).toMatchObject({ seen: 0, rating: 1 });
+    expect(f.face.find((x) => x.id === 'oneHandedSword')!.evadeBonus).toBeGreaterThan(0);
+    expect(f.use.find((x) => x.id === 'oneHandedSword')!.hitBonus).toBe(0);
+    expect(f.pattern.find((x) => x.id === 'slash')!.seen).toBe(60);
+    expect(f.pattern.find((x) => x.id === 'thrust')!.hitBonus).toBeGreaterThan(0);
+    expect((await read()).character!.familiarity).toEqual(f);
+    await p.post('/api/activity/stop');
+    await p.post(url, training);
+    ctx.clock.advance(60);
+    const second = (await read()).character!.familiarity;
+    expect(second.face).toEqual(f.face);
+    expect(second.use.find((x) => x.id === 'rapier')!.seen).toBe(120);
+    expect(second.pattern.find((x) => x.id === 'thrust')!.seen).toBe(120);
+    expect(second.pattern.find((x) => x.id === 'slash')!.seen).toBe(60);
+  });
+
+  it('shares one weapon skill across models, with independent unlock checks and practice per technique', async () => {
+    const p = req(ctx.app, await login(ctx.app, 'drills'));
+    const first = (await p.post('/api/characters', { name: 'Drills', startingWeapon: 'oneHandedSword' })).json() as DashboardResponse;
+    const id = first.character!.id;
+    const url = '/api/activity/start';
+    const train = (swordSkillId: string) => p.post(url, {
+      type: 'training', skillId: 'oneHandedSword', swordSkillId,
+    });
+    const read = async () => ((await p.get('/api/dashboard')).json() as DashboardResponse).character!;
+    for (const skill of ['vertical', 'linear', 'constructor']) {
+      expect((await train(skill)).statusCode).toBe(400);
+    }
+    expect((await train('slant')).statusCode).toBe(200);
+    ctx.clock.advance(180);
+    const c = await read();
+    expect(c.activity!.swordSkillId).toBe('slant');
+    expect(c.skills[0]!.swordMastery).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'slant', uses: 180, rating: 5 }),
+      expect.objectContaining({ id: 'vertical', uses: 0, rating: 1 }),
+    ]));
+    expect(c.familiarity.use.find((s) => s.id === 'oneHandedSword')!.seen).toBe(180);
+    expect((await p.post('/api/character/skills/slot', { skillId: 'slant', slot: 1 })).statusCode).toBe(404);
+    expect((await train('vertical')).statusCode).toBe(200);
+    await ctx.handle.db.update(characters).set({ col: 1200 }).where(eq(characters.id, id));
+    await p.post('/api/shop/buy', { itemId: 'ironSword', quantity: 1 });
+    await p.post('/api/shop/buy', { itemId: 'smallSword', quantity: 1 });
+    const inv = (await read()).inventory;
+    const swapTo = async (model: string) => {
+      const inventoryId = inv.find((i) => i.itemId === model && !i.equippedSlot)!.id;
+      expect((await p.post('/api/inventory/equip', { inventoryId })).statusCode).toBe(200);
+    };
+    ctx.clock.advance(9);
+    await swapTo('ironSword');
+    ctx.clock.advance(30);
+    await swapTo('smallSword');
+    ctx.clock.advance(1);
+    const after = await read();
+    expect(after.skills[0]!.swordMastery[0]).toEqual(c.skills[0]!.swordMastery[0]);
+    expect(after.skills[0]!.swordMastery[1]).toMatchObject({ id: 'vertical', uses: 40 });
+    expect(after.skills.filter((s) => s.skillId === 'oneHandedSword')).toHaveLength(1);
+    expect(after.skills[0]!.proficiency).toBeGreaterThan(c.skills[0]!.proficiency);
+    expect(after.familiarity.use.find((s) => s.id === 'oneHandedSword')!.seen).toBe(220);
+    expect((await read()).skills).toEqual(after.skills);
+    const hunt = { type: 'hunting', areaId: 'f1-west-field' };
+    const policy = { ...after.huntingPolicy, swordSkills: 'aggressive', groupSearch: 'cautious' };
+    expect((await p.post(url, { ...hunt, policy: { ...policy, swordSkillId: 'linear' } })).statusCode).toBe(400);
+    expect((await p.post(url, { ...hunt, policy: { ...policy, swordSkillId: 'slant' } })).statusCode).toBe(200);
+    await ctx.handle.db.update(activities).set({ rngState: 5 }).where(eq(activities.characterId, id));
+    ctx.clock.advance(0.25);
+    const hunted = await read();
+    expect(hunted.skills[0]!.swordMastery[0]!.uses).toBeGreaterThan(180);
+    expect(hunted.skills[0]!.swordMastery[1]).toEqual(after.skills[0]!.swordMastery[1]);
+  });
+
   it('progresses while the player is away and grows proficiency through use', async () => {
     const start = (await api.post('/api/activity/start', { type: 'training', skillId: 'oneHandedSword' })).json() as DashboardResponse;
     const attrsBefore = start.character!.attributes;
-    ctx.clock.advance(60 * 3); // three hours away
+    ctx.clock.advance(60 * 5); // five hours away (training is deliberately slow)
     const d = (await api.get('/api/dashboard')).json() as DashboardResponse;
     const c = d.character!;
-    expect(c.activity!.totals.bouts).toBe(180);
+    expect(c.activity!.totals.bouts).toBe(300);
     expect(c.level).toBeGreaterThanOrEqual(3);
     expect(c.skills.find((s) => s.skillId === 'oneHandedSword')!.proficiency).toBeGreaterThan(20);
     // multiple levels → multiple pending choices; attributes untouched until chosen
@@ -231,13 +321,15 @@ describe('settlement integrity', () => {
     const ctx = await setup();
     const api = req(ctx.app, await login(ctx.app, 'race'));
     await api.post('/api/characters', { name: 'Racer', startingWeapon: 'dagger' });
-    await api.post('/api/activity/start', { type: 'training', skillId: 'dagger' });
+    await api.post('/api/activity/start', { type: 'training', skillId: 'dagger', swordSkillId: 'daggerVitalThrust' });
     ctx.clock.advance(120);
     const me = (await api.get('/api/me')).json();
     // fire several settlements at once for the same instant
     await Promise.all(Array.from({ length: 5 }, () => settleAccount(ctx.handle.db, me.account.id, ctx.clock.now())));
     const c = ((await api.get('/api/dashboard')).json() as DashboardResponse).character!;
     expect(c.activity!.totals.bouts).toBe(120);
+    expect(c.familiarity.use.find((x) => x.id === 'dagger')!.seen).toBe(120);
+    expect(c.skills[0]!.swordMastery[0]).toMatchObject({ id: 'daggerVitalThrust', uses: 120 });
     const settledEvents = c.recentEvents.filter((e) => e.type === 'activity_settled');
     expect(settledEvents.reduce((s, e) => s + Number(e.payload.bouts), 0)).toBe(120);
     await ctx.app.close();
@@ -252,7 +344,7 @@ describe('settlement integrity', () => {
       const first = await setup(url);
       const api = req(first.app, await login(first.app, 'restart'));
       await api.post('/api/characters', { name: 'Restarter', startingWeapon: 'spear' });
-      await api.post('/api/activity/start', { type: 'training', skillId: 'spear' });
+      await api.post('/api/activity/start', { type: 'training', skillId: 'spear', swordSkillId: 'spearLineThrust' });
       const startedAt = first.clock.t;
       await first.app.close();
       await first.handle.close();
@@ -264,6 +356,8 @@ describe('settlement integrity', () => {
       expect(await settleOverdue(handle.db, later)).toBe(0); // idempotent
       const [row] = await handle.db.select().from(characters).where(eq(characters.name, 'Restarter'));
       expect(row!.level).toBeGreaterThanOrEqual(2);
+      expect(row!.familiarity.weapons.spear?.use?.seen).toBe(120);
+      expect(row!.familiarity.swordSkills?.spearLineThrust?.seen).toBe(120);
     } finally {
       await handle?.close();
       rmSync(dir, { recursive: true, force: true });

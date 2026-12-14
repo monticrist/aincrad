@@ -1,24 +1,41 @@
 import { ko, type CharacterEventView } from '@aincrad/shared';
-import { getSkill } from '@aincrad/game-data';
+import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
 import { relativeTime, fmt } from '../../lib/format.ts';
 import { EmptyState } from '../ui/EmptyState.tsx';
 
 function describe(e: CharacterEventView): string {
   const p = e.payload as Record<string, unknown>;
   const skillName = (id: unknown) => (typeof id === 'string' ? getSkill(id)?.nameKo ?? id : '');
+  const technique = typeof p.swordSkillId === 'string' ? getSwordSkill(p.swordSkillId)?.nameKo : undefined;
   switch (e.type) {
     case 'activity_settled':
-      return `훈련 ${fmt(Number(p.bouts))}회 · 경험치 +${fmt(Number(p.xp))} · ${skillName(p.skillId)} 숙련도 +${Number(p.proficiency).toFixed(1)}`;
+      return `${technique ? technique + ' ' : ''}훈련 ${fmt(Number(p.bouts))}회 · 경험치 +${fmt(Number(p.xp))} · ${skillName(p.skillId)} 숙련도 +${Number(p.proficiency).toFixed(1)}`;
     case 'level_up':
       return `레벨 ${p.level} 도달 — 성장 선택 대기`;
     case 'growth_chosen':
       return `레벨 ${p.level} ${ko.archetypes[p.archetype as keyof typeof ko.archetypes] ?? ''} 적용`;
-    case 'sword_skill_unlocked': {
-      const ss = getSkill(String(p.skillId))?.swordSkills.find((s) => s.id === p.swordSkillId);
-      return `소드 스킬 「${ss?.nameKo ?? p.swordSkillId}」 개방`;
-    }
+    case 'sword_skill_unlocked':
+      return `소드 스킬 「${technique ?? p.swordSkillId}」 개방`;
     case 'activity_started':
-      return `${skillName(p.skillId)} 훈련 시작`;
+      return p.activity === 'hunting' ? '사냥 시작' : `${technique || skillName(p.skillId)} 훈련 시작`;
+    case 'hunt_settled':
+      return `사냥 ${fmt(Math.max(1, Math.round((Number(p.bouts) * BALANCE.hunting.boutSeconds) / 60)))}분 · 처치 ${fmt(Number(p.kills))} · 경험치 +${fmt(Number(p.xp))} · 콜 +${fmt(Number(p.col))}${Number(p.potionsUsed) > 0 ? ` · 포션 ${p.potionsUsed}` : ''} · 최저 HP ${p.minHp}%`
+        + (Number(p.newFragments) || Number(p.upgradedFragments) ? ` · ${ko.hunting.rules.gains(Number(p.newFragments ?? 0), Number(p.upgradedFragments ?? 0))}` : '')
+        + (Number(p.predictedEvades) > 0 ? ` · ${ko.familiarity.predicted(Number(p.predictedEvades))}` : '');
+    case 'hunt_recall':
+      return '귀환 명령 — 마을로 걸어서 돌아가는 중';
+    case 'hunt_policy_changed':
+      return '사냥 중 운용 방식을 바꿨습니다 — 지금부터 적용';
+    case 'hunt_withdrawn':
+      return p.reason === 'player' ? '마을에 도착했습니다' : p.reason === 'exhausted' ? '회복 수단이 떨어져 귀환했습니다' : p.reason === 'fled' ? '전투에서 이탈해 귀환했습니다' : '정책에 따라 귀환했습니다';
+    case 'hunt_escaped':
+      return '전이 크리스털로 긴급 귀환했습니다';
+    case 'shop_buy':
+      return `구입 · 콜 -${fmt(Number(p.cost))}`;
+    case 'shop_sell':
+      return `판매 · 콜 +${fmt(Number(p.gain))}`;
+    case 'equipped':
+      return '장비 교체';
     case 'activity_stopped':
       return p.reason === 'player' ? '활동을 중단했습니다' : p.reason === 'replaced' ? '이전 활동을 교체했습니다' : '활동이 종료되었습니다';
     case 'character_created':

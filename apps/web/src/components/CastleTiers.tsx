@@ -1,28 +1,13 @@
-const windows = (n: number) => Array.from({ length: n }, (_, i) => i);
-
-/** Engraved line drawing of Aincrad's stacked tiers. Decorative; original artwork. */
+/** Compact, original tiered citadel mark for the entry window. */
 export function CastleTiers() {
-  const tiers = Array.from({ length: 11 }, (_, i) => i);
   return (
-    <svg className="castle" viewBox="0 0 400 420" aria-hidden="true" focusable="false">
-      <g fill="none" stroke="currentColor" strokeWidth="1">
-        {tiers.map((i) => {
-          const y = 40 + i * 32;
-          const half = 40 + i * 14;
-          const inset = 6 + i * 0.6;
-          return (
-            <g key={i} opacity={0.35 + i * 0.05}>
-              <path d={`M${200 - half} ${y + 22} L${200 - half + inset} ${y} L${200 + half - inset} ${y} L${200 + half} ${y + 22} Z`} />
-              {windows(Math.max(2, Math.floor(half / 18))).map((k, _i, arr) => {
-                const x = 200 - half + inset + ((2 * half - 2 * inset) / (arr.length + 1)) * (k + 1);
-                return <path key={k} d={`M${x} ${y + 6} v10`} />;
-              })}
-            </g>
-          );
-        })}
-        <path d="M200 8 V40" />
-        <path d="M60 404 C140 396, 260 396, 340 404" strokeDasharray="2 6" />
+    <svg className="castle" viewBox="0 0 80 72" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor" strokeWidth="1.5">
+        <circle cx="40" cy="35" r="29" strokeDasharray="70 21.106" strokeDashoffset="35" />
+        <path d="M3 38h12m50 0h12M40 0v13M24 22v12m32-12v12M32 17v11m16-11v11" />
       </g>
+      <path fill="currentColor" d="M40 8l5 19H35zM31 29h18l5 6H26zM23 37h34l6 7H17zM16 46h48l4 4H12zM20 52h40L40 66z" />
+      <path fill="var(--sun)" d="M40 31l4 9-4 13-4-13zM37 67l3-3 3 3-3 4z" />
     </svg>
   );
 }

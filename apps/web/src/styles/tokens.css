@@ -65,8 +65,70 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --hit-min: 36px;
 
-  --rail-w: 224px;
-  --content-max: 1320px;
+  --rail-w: 206px;
+  --rail-surface: rgb(232 233 231 / 94%);
+  --rail-text: #34373b;
+  --rail-secondary: #555a5d;
+  --rail-glyph: #656a70;
+  --rail-line: #bec2c4;
+  --rail-hover: #fff0d5;
+  --rail-selected: #f5a72b;
+  --rail-selected-text: #352509;
+  --rail-shadow: 3px 0 12px rgb(35 56 73 / 10%);
+  --rail-icon-shadow: 0 1px 2px rgb(32 42 54 / 10%);
+  --content-max: 1280px;
+  --sun: #ffb42c;
+  --sun-hover: #ffc85c;
+  --sun-ink: #372709;
+  --cloud: #fff;
+  --horizon: #243c54;
+  --hud-fill: rgb(17 34 53 / 92%);
+  --hud-line: rgb(255 255 255 / 48%);
+  --hud-text: #f9fcff;
+  --hud-secondary: #d6e4f0;
+  --window-shadow: 0 6px 20px rgb(14 35 55 / 20%);
+  --hp-day: #61cffc;
+  /* HP fill by remaining fraction (user direction, 2026-12-13): neon green > 50 % > orange > 25 % > red */
+  --hp-high: #3dff72;
+  --hp-mid: #ff9a1f;
+  --hp-low: #ff3b3b;
+  --hp-chip: #fff6d8;
+  --hp-recess: #243847;
+  --hud-safe: #9aecb7;
+  --hud-low: #c0e2ff;
+  --hud-danger: #ff9c95;
+  --hud-caution: #ffd17a;
+  --hud-uncertain: #dfd1ff;
+  --world: url('/skyreach.jpg');
+}
+
+/* Daylight system windows. Tactical views keep the low-glare slate palette. */
+:where(.login, .create, .rail, .tabbar, .content:not([data-tactical])) {
+  --c-night: #e1e7ea;
+  --c-plate: #f8fafb;
+  --c-plate-raised: #fff;
+  --c-navy: #e8eef2;
+  --c-rule: #cbd4da;
+  --c-rule-strong: #8798a5;
+  --c-steel: #486b85;
+  --c-steel-bright: #20597e;
+  --c-ivory: #213447;
+  --c-ivory-2: #40566a;
+  --c-ivory-3: #526475;
+  --c-bronze: #b36b06;
+  --c-bronze-bright: #834701;
+  --c-safe: #16643d;
+  --c-low: #235880;
+  --c-uncertain: #5e468e;
+  --c-caution: #854200;
+  --c-danger: #a42320;
+  --c-safe-wash: #e0f2e9;
+  --c-low-wash: #dfedf8;
+  --c-uncertain-wash: #eee9fa;
+  --c-caution-wash: #fff0d1;
+  --c-danger-wash: #fbe8e7;
+  --c-bronze-wash: #fff2d6;
+  color: var(--c-ivory);
 }
 
 @media (pointer: coarse) {

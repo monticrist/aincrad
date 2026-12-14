@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import {
-  bigint, bigserial, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+  bigint, bigserial, boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import type { Attributes, GrowthPackage } from '@aincrad/shared';
+import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, WeaponType } from '@aincrad/shared';
+import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, Tactics, TraceBout } from '@aincrad/game-engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -12,6 +13,8 @@ export const accounts = pgTable('accounts', {
   email: text('email'),
   role: text('role', { enum: ['player', 'admin'] }).notNull().default('player'),
   createdAt: ts('created_at').notNull().defaultNow(),
+  /** fragments changed after this are shown as "새로 발견" (M3) */
+  knowledgeSeenAt: ts('knowledge_seen_at'),
 });
 
 export const authIdentities = pgTable('auth_identities', {
@@ -40,9 +43,12 @@ export const characters = pgTable('characters', {
   col: integer('col').notNull().default(0),
   floor: integer('floor').notNull().default(1),
   attributes: jsonb('attributes').$type<Attributes>().notNull(),
+  familiarity: jsonb('attack_familiarity').$type<AttackFamiliarity>().notNull().default({ patterns: {}, weapons: {} }),
   startingWeapon: text('starting_weapon').notNull(),
   rngSeed: integer('rng_seed').notNull(),
+  huntingPolicy: jsonb('hunting_policy').$type<HuntingPolicy>(),
   diedAt: ts('died_at'),
+  deathAcknowledgedAt: ts('death_acknowledged_at'),
   version: integer('version').notNull().default(0),
   createdAt: ts('created_at').notNull().defaultNow(),
 }, (t) => [
@@ -79,19 +85,71 @@ export const levelUpChoices = pgTable('level_up_choices', {
 }, (t) => [uniqueIndex('level_up_choices_char_level').on(t.characterId, t.level)]);
 
 export interface ActivityParams {
-  skillId: string;
   locationId: string;
+  /** training: the practised skill */
+  skillId?: string;
+  opponentWeapon?: WeaponType;
+  swordSkillId?: string;
+  /** hunting */
+  areaId?: string;
+  policy?: HuntingPolicy;
+}
+/** Mutable simulation state carried between settlement passes (hunting). */
+export interface ActivityState {
+  formation?: import('@aincrad/game-engine').HuntState['formation'];
+  allyRecovery?: import('@aincrad/game-engine').HuntState['allyRecovery'];
+  allyDamageTaken?: number;
+  regeneration?: number;
+  allyRegeneration?: number;
+  research?: import('@aincrad/shared').HuntReportView['research'];
+  practice?: Partial<Attributes>;
+  phase?: 'hunting' | 'returning';
+  returnLeft?: number;
+  hotMs?: number;
+  hotRate?: number;
+  /** running report since start */
+  kills?: Record<string, number>;
+  drops?: Record<string, number>;
+  potionsUsed?: number;
+  damageTaken?: number;
+  predictedEvades?: number;
+  newFragments?: number;
+  upgradedFragments?: number;
+  /** per attack kind ('' = basic attacks): see AttackStats in the engine */
+  attackStats?: AttackStats;
+  breaks?: number;
+  readMisses?: number;
+  /** party hunting (A30) */
+  switches?: number;
+  linkedHits?: number;
+  packs?: number;
+  largestPack?: number;
+  aids?: number;
+  allyDmg?: number;
+  aimed?: [number, number];
+  /** companions' HP carried between settlements, by ally key */
+  allyHp?: Record<string, number>;
+  /** who hunted alongside at the last settlement (for the view) */
+  companions?: {
+    key: string; name: string; role: 'tank' | 'striker' | 'support'; kind: 'npc' | 'player'; hp: number; maxHp: number; timeline?: MemberTimelineView;
+  }[];
+  minHpFraction?: number;
+  stopReason?: string | null;
+  /** last few bouts for the battle playback; `at` = real start time (epoch ms) */
+  trace?: (TraceBout & { at: number })[];
 }
 export interface ActivityTotals {
   xp: number;
   proficiency: number;
   bouts: number;
+  col?: number;
 }
 
 export const activities = pgTable('activities', {
   characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
-  type: text('type', { enum: ['training'] }).notNull(),
+  type: text('type', { enum: ['training', 'hunting'] }).notNull(),
   params: jsonb('params').$type<ActivityParams>().notNull(),
+  state: jsonb('state').$type<ActivityState>().notNull().default({}),
   startedAt: ts('started_at').notNull(),
   checkpointAt: ts('checkpoint_at').notNull(),
   rngState: bigint('rng_state', { mode: 'number' }).notNull(),
@@ -112,7 +170,10 @@ export const accountKnowledge = pgTable('account_knowledge', {
   confidence: text('confidence', { enum: ['observed', 'inferred', 'verified'] }).notNull(),
   source: text('source').notNull(),
   acquiredAt: ts('acquired_at').notNull().defaultNow(),
-}, (t) => [primaryKey({ columns: [t.accountId, t.fragmentId] })]);
+  /** observation count; confidence is derived from it (M3) */
+  observations: integer('observations').notNull().default(1),
+  changedAt: ts('changed_at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.accountId, t.fragmentId] }), check('knowledge_obs_positive', sql`${t.observations} > 0`)]);
 
 export const worldFloors = pgTable('world_floors', {
   floor: integer('floor').primaryKey(),
@@ -129,3 +190,188 @@ export const auditLog = pgTable('audit_log', {
   ip: text('ip'),
   createdAt: ts('created_at').notNull().defaultNow(),
 }, (t) => [index('audit_log_account_idx').on(t.accountId)]);
+
+export const inventoryItems = pgTable('inventory_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  itemId: text('item_id').notNull(),
+  quantity: integer('quantity').notNull(),
+  durability: integer('durability').notNull().default(100),
+  stackable: boolean('stackable').notNull(),
+  equippedSlot: text('equipped_slot', { enum: ['weapon', 'armor'] }),
+  acquiredAt: ts('acquired_at').notNull().defaultNow(),
+}, (t) => [
+  index('inventory_char_idx').on(t.characterId),
+  uniqueIndex('inventory_stack_unique').on(t.characterId, t.itemId).where(sql`stackable`),
+  uniqueIndex('inventory_equipped_unique').on(t.characterId, t.equippedSlot).where(sql`equipped_slot IS NOT NULL`),
+  check('inventory_durability_range', sql`${t.durability} BETWEEN 0 AND 100`),
+  check('inventory_qty_positive', sql`${t.quantity} > 0`),
+  check('inventory_nonstack_single', sql`${t.stackable} OR ${t.quantity} = 1`),
+]);
+
+export interface DeathSummary {
+  level: number;
+  attributes: Attributes;
+  skills: { skillId: string; proficiency: number }[];
+  col: number;
+  items: { itemId: string; quantity: number }[];
+  livedMs: number;
+}
+
+export const characterDeaths = pgTable('character_deaths', {
+  characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  accountId: uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  areaId: text('area_id'),
+  cause: jsonb('cause').$type<import('@aincrad/game-engine').DeathCause>().notNull(),
+  lost: jsonb('lost').$type<DeathSummary>().notNull(),
+  finalLog: jsonb('final_log').$type<string[]>().notNull(),
+  diedAt: ts('died_at').notNull(),
+}, (t) => [index('character_deaths_account_idx').on(t.accountId)]);
+
+/** Item auctions (M3). The listed item is held here in escrow; the current high bid's Col is held off the bidder. */
+export const auctions = pgTable('auctions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sellerCharacterId: uuid('seller_character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  itemId: text('item_id').notNull(),
+  quantity: integer('quantity').notNull(),
+  durability: integer('durability').notNull().default(100),
+  startPrice: integer('start_price').notNull(),
+  buyoutPrice: integer('buyout_price'),
+  currentBid: integer('current_bid'),
+  bidderCharacterId: uuid('bidder_character_id').references(() => characters.id, { onDelete: 'set null' }),
+  bids: integer('bids').notNull().default(0),
+  status: text('status', { enum: ['open', 'sold', 'expired', 'cancelled'] }).notNull().default('open'),
+  endsAt: ts('ends_at').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  settledAt: ts('settled_at'),
+}, (t) => [
+  index('auctions_open_idx').on(t.status, t.endsAt),
+  index('auctions_seller_idx').on(t.sellerCharacterId),
+  check('auctions_durability_range', sql`${t.durability} BETWEEN 0 AND 100`),
+  check('auctions_qty_positive', sql`${t.quantity} > 0`),
+  check('auctions_prices', sql`${t.startPrice} > 0 AND (${t.buyoutPrice} IS NULL OR ${t.buyoutPrice} >= ${t.startPrice})`),
+]);
+
+/**
+ * Information listings (M3): a snapshot of the seller's fragments about one subject. Information is copied, so a
+ * listing can be bought once per account; buyers never see the contents before buying.
+ */
+export const infoListings = pgTable('info_listings', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  sellerAccountId: uuid('seller_account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  subjectKind: text('subject_kind', { enum: ['monster', 'area'] }).notNull(),
+  subjectId: text('subject_id').notNull(),
+  fragments: jsonb('fragments').$type<{ id: string; observations: number }[]>().notNull(),
+  price: integer('price').notNull(),
+  sales: integer('sales').notNull().default(0),
+  status: text('status', { enum: ['open', 'closed'] }).notNull().default('open'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, (t) => [index('info_listings_open_idx').on(t.status), check('info_price_positive', sql`${t.price} > 0`)]);
+
+export const infoPurchases = pgTable('info_purchases', {
+  listingId: uuid('listing_id').notNull().references(() => infoListings.id, { onDelete: 'cascade' }),
+  buyerAccountId: uuid('buyer_account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  price: integer('price').notNull(),
+  newFragments: integer('new_fragments').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.listingId, t.buyerAccountId] })]);
+
+/* ---------------------------------------------------------------- tactical combat (M4) */
+
+/** A party: one leader (a character), up to 6 members, players or hired NPC adventurers. */
+export const parties = pgTable('parties', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  leaderCharacterId: uuid('leader_character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  floor: integer('floor').notNull().default(1),
+  status: text('status', { enum: ['forming', 'in_battle', 'disbanded'] }).notNull().default('forming'),
+  tactics: jsonb('tactics').$type<Tactics>().notNull(),
+  /** the raid this party has joined (M5) */
+  raidId: uuid('raid_id'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, (t) => [index('parties_status_idx').on(t.status), index('parties_raid_idx').on(t.raidId)]);
+
+/**
+ * A raid groups parties for a floor boss (M5). The raid leader is the leader of the party that formed it and owns the
+ * raid-wide directive categories; each party leader keeps the rest for their own party.
+ */
+export const raids = pgTable('raids', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  leaderCharacterId: uuid('leader_character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  floor: integer('floor').notNull(),
+  encounterId: text('encounter_id').notNull(),
+  status: text('status', { enum: ['forming', 'in_battle', 'disbanded'] }).notNull().default('forming'),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, (t) => [index('raids_status_idx').on(t.status)]);
+
+/** Personal floor quests: lost with the character (GAME_DESIGN §death). */
+export const characterQuests = pgTable('character_quests', {
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  questId: text('quest_id').notNull(),
+  step: text('step').notNull(),
+  branch: text('branch'),
+  status: text('status', { enum: ['active', 'done'] }).notNull().default('active'),
+  startedAt: ts('started_at').notNull(),
+  updatedAt: ts('updated_at').notNull(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.questId] })]);
+
+/** Named directive sets (account-level, like knowledge they outlive characters). */
+export const tacticPresets = pgTable('tactic_presets', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  accountId: uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  tactics: jsonb('tactics').$type<Tactics>().notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, (t) => [uniqueIndex('tactic_presets_name_uq').on(t.accountId, t.name)]);
+
+export const partyMembers = pgTable('party_members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  partyId: uuid('party_id').notNull().references(() => parties.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').references(() => characters.id, { onDelete: 'cascade' }),
+  npcId: text('npc_id'),
+  npcPlan: jsonb('npc_plan').$type<NpcPlan>(),
+  role: text('role', { enum: ['tank', 'striker', 'support'] }).notNull(),
+  joinedAt: ts('joined_at').notNull().defaultNow(),
+}, (t) => [
+  index('party_members_party_idx').on(t.partyId),
+  // a character is in at most one party
+  uniqueIndex('party_members_character_uq').on(t.characterId).where(sql`${t.characterId} IS NOT NULL`),
+  check('party_members_one_kind', sql`(${t.characterId} IS NULL) <> (${t.npcId} IS NULL)`),
+]);
+
+/**
+ * A battle is init + ordered command log + rules version. Its state at any moment is recomputed by the pure engine,
+ * so a replay is exact. Results are applied to characters once, when the engine reports an outcome.
+ */
+export const battles = pgTable('battles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  partyId: uuid('party_id').references(() => parties.id, { onDelete: 'set null' }),
+  raidId: uuid('raid_id').references(() => raids.id, { onDelete: 'set null' }),
+  encounterId: text('encounter_id').notNull(),
+  rulesVersion: text('rules_version').notNull(),
+  init: jsonb('init').$type<CombatInit>().notNull(),
+  commands: jsonb('commands').$type<Command[]>().notNull().default([]),
+  status: text('status', { enum: ['running', 'won', 'lost', 'withdrawn', 'timeout'] }).notNull().default('running'),
+  startedAt: ts('started_at').notNull(),
+  endedAt: ts('ended_at'),
+  result: jsonb('result').$type<BattleResult>(),
+}, (t) => [index('battles_status_idx').on(t.status, t.startedAt)]);
+
+export const battleParticipants = pgTable('battle_participants', {
+  battleId: uuid('battle_id').notNull().references(() => battles.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  accountId: uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  unitId: text('unit_id').notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.battleId, t.characterId] }),
+  index('battle_participants_account_idx').on(t.accountId),
+  index('battle_participants_character_idx').on(t.characterId),
+]);
+
+export interface BattleResult {
+  outcome: 'won' | 'lost' | 'withdrawn' | 'timeout';
+  endTick: number;
+  causes: string[];
+  rewards: Record<string, { xp: number; col: number; items: Record<string, number>; died: boolean; hpEnd: number; potionsUsed: number }>;
+}

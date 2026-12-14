@@ -4,7 +4,7 @@ Source of truth: `apps/web/src/styles/tokens.css` (CSS custom properties). This 
 disagree, fix the document. Components must reference tokens, never raw hex values or pixel literals for color,
 spacing or type. (`aincrad-ui-review` checks this.)
 
-## Color
+## Tactical colors
 | Token | Value |
 |---|---|
 | `--c-night` | `#121A23` |
@@ -26,6 +26,30 @@ spacing or type. (`aincrad-ui-review` checks this.)
 | `--c-caution` | `#D9A13B` |
 | `--c-danger` | `#D4493F` |
 | `--c-*-wash` | semantic color at 14% alpha, for row/badge backgrounds |
+
+## Daylight and HUD
+
+The entry and routine views override the tactical tokens in `tokens.css`.
+
+| Tokens | Values in order |
+|---|---|
+| night, plate, plate-raised, navy | #E1E7EA, #F8FAFB, #FFFFFF, #E8EEF2 |
+| rule, rule-strong, steel, steel-bright | #CBD4DA, #8798A5, #486B85, #20597E |
+| ivory, ivory-2, ivory-3 | #213447, #40566A, #526475 |
+| bronze, bronze-bright | #B36B06, #834701 |
+| safe, low, uncertain, caution, danger | #16643D, #235880, #5E468E, #854200, #A42320 |
+| `--sun`, `--sun-hover`, `--sun-ink` | #FFB42C, #FFC85C, #372709 |
+| `--hp-day`, `--hp-recess` | #61CFFC, #243847 |
+| HUD safe, low, uncertain, caution, danger | #9AECB7, #C0E2FF, #DFD1FF, #FFD17A, #FF9C95 |
+| `--rail-w`, `--content-max` | 206px, 1280px |
+
+## Silver and amber navigation
+
+| Left rail tokens | Values in order |
+|---|---|
+| `--rail-surface`, `--rail-text`, `--rail-secondary` | #E8E9E7 at 94% opacity, #34373B, #555A5D |
+| `--cloud`, `--rail-glyph`, `--rail-line` | #FFFFFF, #656A70, #BEC2C4 |
+| `--rail-hover`, `--rail-selected`, `--rail-selected-text` | #FFF0D5, #F5A72B, #352509 |
 
 ## Typography
 | Token | Value |

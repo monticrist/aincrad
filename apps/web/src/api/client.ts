@@ -1,4 +1,8 @@
-import type { ApiError, DashboardResponse, MeResponse } from '@aincrad/shared';
+import type {
+  ApiError, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreaView, HuntingPolicy, InfoPurchaseResult,
+  KnowledgeResponse, MarketResponse, MeResponse, ShopItemView, WeaponType, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
+  QuestsResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan,
+} from '@aincrad/shared';
 
 export class ApiFailure extends Error {
   constructor(readonly status: number, readonly code: string) {
@@ -26,17 +30,69 @@ async function call<T>(method: 'GET' | 'POST', url: string, body?: unknown): Pro
 }
 
 export const api = {
+  quests: () => call<QuestsResponse>('GET', '/api/quests'),
+  acceptQuest: (id: string) => call<QuestAdvanceResult>('POST', `/api/quests/${encodeURIComponent(id)}/accept`, {}),
+  advanceQuest: (id: string, branch?: string) => call<QuestAdvanceResult>('POST', `/api/quests/${encodeURIComponent(id)}/advance`, branch ? { branch } : {}),
+  raid: () => call<RaidResponse>('GET', '/api/raid'),
+  createRaid: (name: string) => call<RaidResponse>('POST', '/api/raid', { name }),
+  joinRaid: (id: string) => call<RaidResponse>('POST', `/api/raid/${encodeURIComponent(id)}/join`, {}),
+  leaveRaid: () => call<RaidResponse>('POST', '/api/raid/leave', {}),
+  setRaidDirective: (category: DirectiveCategoryId, directiveId: string) => call<RaidResponse>('POST', '/api/raid/directive', { category, directiveId }),
+  startRaid: () => call<{ battleId: string }>('POST', '/api/raid/start', { acknowledgeRisk: true }),
+  presets: () => call<PresetsResponse>('GET', '/api/presets'),
+  createPreset: (name: string) => call<PresetsResponse>('POST', '/api/presets', { name }),
+  deletePreset: (id: string) => call<PresetsResponse>('POST', `/api/presets/${encodeURIComponent(id)}/delete`, {}),
+  applyPresetToParty: (presetId: string, encounterId?: string) => call<PresetApplyResult>('POST', '/api/party/preset', { presetId, encounterId }),
+  applyPresetInBattle: (battleId: string, presetId: string) => call<PresetApplyResult>('POST', `/api/battles/${encodeURIComponent(battleId)}/preset`, { presetId }),
+  party: (encounter?: string) => call<PartyResponse>('GET', `/api/party${encounter ? `?encounter=${encodeURIComponent(encounter)}` : ''}`),
+  createParty: (name: string, role: RoleId) => call<PartyResponse>('POST', '/api/party', { name, role }),
+  joinParty: (id: string, role: RoleId) => call<PartyResponse>('POST', `/api/party/${encodeURIComponent(id)}/join`, { role }),
+  leaveParty: () => call<PartyResponse>('POST', '/api/party/leave', {}),
+  hireNpc: (npcId: string) => call<PartyResponse>('POST', '/api/party/hire', { npcId }),
+  setNpcPlan: (npcId: string, plan: NpcPlan) => call<PartyResponse>('POST', '/api/party/npc-plan', { npcId, plan }),
+  dismissMember: (id: string) => call<PartyResponse>('POST', `/api/party/members/${encodeURIComponent(id)}/dismiss`, {}),
+  setPartyRole: (role: RoleId) => call<PartyResponse>('POST', '/api/party/role', { role }),
+  setPartyDirective: (category: DirectiveCategoryId, directiveId: string, encounterId?: string) =>
+    call<PartyResponse>('POST', '/api/party/directive', { category, directiveId, encounterId }),
+  startBattle: (encounterId: string) => call<{ battleId: string }>('POST', '/api/party/battle', { encounterId, acknowledgeRisk: true }),
+  battle: (id: string, since = 0) => call<BattleView>('GET', `/api/battles/${encodeURIComponent(id)}?since=${since}`),
+  battleCommand: (id: string, category: DirectiveCategoryId, directiveId: string) =>
+    call<{ ok: true }>('POST', `/api/battles/${encodeURIComponent(id)}/command`, { category, directiveId }),
+  devBattleAdvance: (battleId: string, seconds: number) => call<{ ok: true }>('POST', '/api/dev/battle-advance', { battleId, seconds }),
+  knowledge: () => call<KnowledgeResponse>('GET', '/api/knowledge'),
+  knowledgeSeen: () => call<{ ok: true }>('POST', '/api/knowledge/seen', {}),
+  market: () => call<MarketResponse>('GET', '/api/market'),
+  createAuction: (req: CreateAuctionRequest) => call<MarketResponse>('POST', '/api/market/auctions', req),
+  bid: (id: string, amount: number) => call<MarketResponse>('POST', `/api/market/auctions/${encodeURIComponent(id)}/bid`, { amount }),
+  buyout: (id: string) => call<MarketResponse>('POST', `/api/market/auctions/${encodeURIComponent(id)}/buyout`, {}),
+  cancelAuction: (id: string) => call<MarketResponse>('POST', `/api/market/auctions/${encodeURIComponent(id)}/cancel`, {}),
+  createInfoListing: (req: CreateInfoListingRequest) => call<MarketResponse>('POST', '/api/market/info', req),
+  buyInfo: (id: string) => call<{ result: InfoPurchaseResult; market: MarketResponse }>('POST', `/api/market/info/${encodeURIComponent(id)}/buy`, {}),
+  closeInfo: (id: string) => call<MarketResponse>('POST', `/api/market/info/${encodeURIComponent(id)}/close`, {}),
   me: () => call<MeResponse>('GET', '/api/me'),
-  devLogin: (name: string) => call<{ ok: true }>('POST', '/api/auth/dev-login', { name }),
+  devLogin: (name: string, accessCode?: string) => call<{ ok: true }>('POST', '/api/auth/dev-login', { name, accessCode }),
   logout: () => call<{ ok: true }>('POST', '/api/auth/logout', {}),
-  dashboard: () => call<DashboardResponse>('GET', '/api/dashboard'),
+  dashboard: (watch = false, after?: number) => call<DashboardResponse>('GET',
+    '/api/dashboard?interest=' + (watch ? 'stage' : 'summary') + (watch && after ? '&after=' + after : '')),
   createCharacter: (name: string, startingWeapon: string) =>
     call<DashboardResponse>('POST', '/api/characters', { name, startingWeapon }),
   chooseGrowth: (choiceId: string, optionIndex: number) =>
     call<DashboardResponse>('POST', '/api/character/growth', { choiceId, optionIndex }),
   slotSkill: (skillId: string, slot: number | null) =>
     call<DashboardResponse>('POST', '/api/character/skills/slot', { skillId, slot }),
-  startTraining: (skillId: string) => call<DashboardResponse>('POST', '/api/activity/start', { type: 'training', skillId }),
+  startTraining: (skillId: string, opponentWeapon?: WeaponType, swordSkillId?: string) =>
+    call<DashboardResponse>('POST', '/api/activity/start', { type: 'training', skillId, opponentWeapon, swordSkillId }),
+  startHunting: (areaId: string, policy: HuntingPolicy, acknowledgeRisk: boolean) =>
+    call<DashboardResponse>('POST', '/api/activity/start', { type: 'hunting', areaId, policy, acknowledgeRisk }),
+  huntingAreas: () => call<{ areas: HuntingAreaView[] }>('GET', '/api/hunting/areas'),
+  shop: () => call<{ items: ShopItemView[] }>('GET', '/api/shop'),
+  buy: (itemId: string, quantity: number) => call<DashboardResponse>('POST', '/api/shop/buy', { itemId, quantity }),
+  sell: (inventoryId: string, quantity: number) => call<DashboardResponse>('POST', '/api/shop/sell', { inventoryId, quantity }),
+  repair: (inventoryId: string) => call<DashboardResponse>('POST', '/api/inventory/repair', { inventoryId }),
+  equip: (inventoryId: string) => call<DashboardResponse>('POST', '/api/inventory/equip', { inventoryId }),
+  unequip: (slot: 'weapon' | 'armor') => call<DashboardResponse>('POST', '/api/inventory/unequip', { slot }),
+  acknowledgeDeath: () => call<DashboardResponse>('POST', '/api/death/acknowledge', {}),
   stopActivity: () => call<DashboardResponse>('POST', '/api/activity/stop', {}),
+  updateHuntPolicy: (policy: HuntingPolicy) => call<DashboardResponse>('POST', '/api/hunting/policy', { policy }),
   devAdvance: (minutes: number) => call<DashboardResponse>('POST', '/api/dev/advance', { minutes }),
 };

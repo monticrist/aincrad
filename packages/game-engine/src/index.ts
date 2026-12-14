@@ -1,8 +1,16 @@
 export * from './rng.ts';
 export * from './xp.ts';
 export * from './character.ts';
+export * from './adventurers.ts';
 export * from './growth.ts';
+export * from './practice.ts';
+export * from './battlePractice.ts';
 export * from './proficiency.ts';
 export * from './activity.ts';
 export * from './attributes.ts';
-export const RULES_VERSION = 'rules-0.1';
+export * from './hunting.ts';
+export * from './knowledge.ts';
+export * from './familiarity.ts';
+export * from './combat.ts';
+export * from './timing.ts';
+export const RULES_VERSION = 'rules-0.3';

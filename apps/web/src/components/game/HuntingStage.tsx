@@ -1,0 +1,969 @@
+import { useEffect, useRef, useState } from 'react';
+import { drawHunter, drawFoe, fieldLayout, makeLandscape } from './fieldScene.ts';
+import { activeStrike, formationAt, playbackDelta, recoil, strikePose } from './combatMotion.ts';
+import { PlaybackBuffer, SPEED, scheduleBout, type Playing } from './playback.ts';
+import { Crosshair } from 'lucide-react';
+import { ko, type StageEventView, type StageView, type WeaponType } from '@aincrad/shared';
+import { positionFor } from '@aincrad/game-data/public';
+
+/**
+ * Oblique field playback of the server's recorded fights. It never decides anything: every hit, miss and outcome
+ * comes from the server's trace. Because it is a replay, it may look ahead at already-settled events (to show a
+ * Sword Skill charging before it lands, or a wind-up bar that ends exactly when the blow lands).
+ *
+ * Pacing: fights play faster than real time and long waits are compressed, so the scene reads like an action game;
+ * between fights the character runs. Impact: hit-stop, screen shake, knockback, sparks and a shatter on kills
+ * (reduced motion keeps the flashes and numbers, drops shake and particles).
+ */
+
+type Sprite = Extract<StageEventView, { k: 'enc' }>['sprite'];
+
+interface Palette {
+  night: string; plate: string; raised: string; navy: string; rule: string; ruleStrong: string;
+  steel: string; steelBright: string; ivory: string; ivory2: string; ivory3: string;
+  bronze: string; bronzeBright: string; caution: string; danger: string; font: string;
+  hpHigh: string; hpMid: string; hpLow: string; hpChip: string; hpRecess: string; hudText: string; hudSecondary: string; sun: string;
+}
+
+function readPalette(el: Element): Palette {
+  const cs = getComputedStyle(el);
+  const v = (n: string) => cs.getPropertyValue(n).trim();
+  return {
+    night: v('--c-night'), plate: v('--c-plate'), raised: v('--c-plate-raised'), navy: v('--c-navy'), rule: v('--c-rule'),
+    ruleStrong: v('--c-rule-strong'), steel: v('--c-steel'), steelBright: v('--c-steel-bright'), ivory: v('--c-ivory'),
+    ivory2: v('--c-ivory-2'), ivory3: v('--c-ivory-3'), bronze: v('--c-bronze'), bronzeBright: v('--c-bronze-bright'),
+    caution: v('--c-caution'), danger: v('--c-danger'), font: v('--font-ui') || 'sans-serif',
+    hpHigh: v('--hp-high'), hpMid: v('--hp-mid'), hpLow: v('--hp-low'), hpChip: v('--hp-chip'), hpRecess: v('--hp-recess'),
+    hudText: v('--hud-text'), hudSecondary: v('--hud-secondary'), sun: v('--sun'),
+  };
+}
+
+interface Floater { text: string; color: string; x: number; y: number; born: number; size: number }
+interface Particle { kind: 'spark' | 'shard' | 'dust'; x: number; y: number; vx: number; vy: number; rot: number; vr: number; size: number; born: number; life: number; color: string }
+interface Monster {
+  pack: number; level: number; target: number;
+  name: string; sprite: Sprite; frac: number; chip: number; chipAt: number; enterAt: number; dieAt: number | null; leaveAt: number | null;
+  lungeAt: number; flashAt: number; knockAt: number; knock: number;
+}
+/** the character's current action, in playback time */
+interface Act { a: 'skill' | 'basic' | 'wait'; start: number; startup: number; dur: number }
+interface Ally { weapon?: WeaponType; name: string; role: string; hp: number; maxHp: number; down: boolean; lungeAt: number; hurtAt: number }
+/** the monster's current wind-up, in playback time */
+interface Wind { start: number; ms: number; tgt: number; long: boolean }
+interface Banner { text: string; at: number; color: string }
+type Phase = 'ready' | 'charge' | 'stiff' | 'hold';
+
+/** the scene; the battle timeline lanes sit below it */
+
+const LANE_H = 16;
+const LANES_PAD = 8;
+/** battle timeline window around "now" (playback ms) */
+const PAST_MS = 1600;
+const AHEAD_MS = 3200;
+
+
+const easeOut = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
+
+export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp, preview }: { preview?: { current: number }; companions: import('@aincrad/shared').CompanionView[]; hp: number; maxHp: number; stage: StageView; areaName: string; returning: boolean }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [caption, setCaption] = useState<string>(returning ? ko.hunting.stage.returning : ko.hunting.stage.searching);
+  const [log, setLog] = useState<string[]>([]);
+  /** hate per hunter (index 0 = the character) and their names, in party fights only */
+  const [hate, setHate] = useState<{ names: string[]; v: number[] } | null>(null);
+
+  // mutable playback state (not React state: updated every frame)
+  const st = useRef({
+    queue: new PlaybackBuffer(),
+    playing: null as Playing | null,
+    monster: null as Monster | null,
+    floaters: [] as Floater[],
+    particles: [] as Particle[],
+    hp, maxHp, chip: hp/maxHp, chipAt: 0,
+    scroll: 0,
+    charLungeAt: -1e9, charHurtAt: -1e9, slashAt: -1e9, slashSkill: false, dodgeAt: -1e9, knockAt: -1e9,
+    dead: false, gone: false, crystalAt: -1e9, resting: false,
+    flankAt: [] as number[], flankTargets: [] as number[],
+    allies: companions.map((a) => ({ ...a, weapon: a.timeline?.weapon, down: a.hp<=0, lungeAt: -1e9, hurtAt: -1e9 })) as Ally[],
+    /** battle-lane labels: me (with position), foe, then one per companion (position) */
+    laneLabels: [] as string[],
+    wind: null as Wind | null,
+    banner: null as Banner | null,
+    pop: null as Banner | null,
+    combo: 0, comboAt: -1e9,
+    act: null as Act | null,
+    allyCharge: [] as number[],
+    /** playback clock: stands still during hit-stop */
+    clk: 0, freezeUntil: 0, slowUntil: 0,
+    shakeAt: -1e9, shakeMag: 0,
+    flashAt: -1e9,
+    visible: true,
+    returning,
+    lastFrame: 0,
+  });
+  st.current.returning = returning;
+
+  // Enqueue newly settled bouts. On first sight (and when catching up after time away) start from the most
+  // recent bout that contained a fight, instead of replaying history or opening on an empty walk.
+  useEffect(() => {
+    const s = st.current;
+    if (s.queue.append(stage)) {
+      s.playing = null;
+      s.monster = null;
+      s.particles = [];
+      s.floaters = [];
+      s.freezeUntil = s.slowUntil = 0;
+    }
+  }, [stage]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const pal = readPalette(wrap);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let W = 0, SCENE_H = 360;
+    let layout = fieldLayout(640,360);
+    const terrain = makeLandscape(stage.scene);
+    const lanes = () => 2 + st.current.allies.length;
+    let H = SCENE_H + LANES_PAD * 2 + LANE_H * 3;
+    const resize = () => {
+      W = wrap.clientWidth;
+      SCENE_H = Math.round(Math.max(264, Math.min(480,W*0.58)));
+      layout = fieldLayout(W,SCENE_H);
+      H = SCENE_H + LANES_PAD * 2 + LANE_H * lanes();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (canvas.width === Math.round(W*dpr) && canvas.height === Math.round(H*dpr)) return;
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      canvas.style.width = `${W}px`;
+      canvas.style.height = `${H}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(wrap);
+    const s = st.current;
+    // nothing is drawn while the stage is scrolled off screen (playback still advances)
+    const io = new IntersectionObserver(([entry]) => { s.visible = Boolean(entry?.isIntersecting); });
+    io.observe(wrap);
+
+    const S = ko.hunting.stage;
+    const pushLog = (line: string) => setLog((l) => [line, ...l].slice(0, 4));
+    const float = (text: string, color: string, x: number, y: number, size = 13) => {
+      // stack labels that appear at nearly the same spot and time
+      const near = s.floaters.filter((f) => Math.abs(f.x - x) < 36 && Math.abs(f.y - y) < 22 && s.clk - f.born < 500).length;
+      s.floaters.push({ text, color, x: x + near * 10, y: (y<=110 ? (Math.abs(x-layout.enemy(0).x)<18 ? layout.enemy(0).y : layout.hunter(0).y) - 64*layout.scale + (y-65)*0.45 : y) - near * 20, born: s.clk, size });
+      if (s.floaters.length > 16) s.floaters.shift();
+    };
+    const burst = (kind: Particle['kind'], x: number, y: number, n: number, color: string, power = 1) => {
+      if (reduced) return;
+      for (let i = 0; i < n; i++) {
+        const a = kind === 'dust' ? Math.PI + (Math.random() - 0.5) * 0.8 : Math.random() * Math.PI * 2;
+        const v = (kind === 'shard' ? 0.12 + Math.random() * 0.22 : kind === 'spark' ? 0.18 + Math.random() * 0.3 : 0.03 + Math.random() * 0.04) * power;
+        s.particles.push({
+          kind, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (kind === 'shard' ? 0.12 : 0), rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.02,
+          size: kind === 'shard' ? 4 + Math.random() * 6 : kind === 'spark' ? 6 + Math.random() * 8 : 2 + Math.random() * 3,
+          born: s.clk, life: kind === 'shard' ? 750 : kind === 'spark' ? 260 : 420, color,
+        });
+      }
+      if (s.particles.length > 90) s.particles.splice(0, s.particles.length - 90);
+    };
+    const hitStop = (ms: number) => {
+      const real=performance.now(), old=Math.max(real,s.freezeUntil);
+      s.freezeUntil=Math.max(s.freezeUntil,real+(reduced?Math.min(ms,35):ms));
+      if(s.slowUntil>old) s.slowUntil+=Math.max(0,s.freezeUntil-old);
+    };
+    const slowBeat = (ms: number) => { if(!reduced) s.slowUntil=Math.max(s.slowUntil,Math.max(performance.now(),s.freezeUntil)+ms); };
+    const shake = (mag: number) => {
+      if (reduced) return;
+      s.shakeAt = performance.now();
+      s.shakeMag = Math.max(mag, s.shakeMag * 0.5);
+    };
+    const pop = (text: string, color: string) => { s.pop = { text, at: s.clk, color }; };
+
+    const formation = (now: number) => s.playing ? formationAt(s.playing.motion,now-s.playing.start,layout.hunter,reduced) : [];
+    const hunterAt = (i:number, now=s.clk) => formation(now)[i]?.at ?? layout.hunter(i);
+    const charX = () => hunterAt(0).x;
+    const monX = (_now: number) => layout.enemy(0).x;
+    const allyX = (i: number) => hunterAt(i).x;
+    const who = (i: number) => (i === 0 ? S.me : s.allies[i - 1]?.name ?? '');
+    const setHp = (h: number) => {
+      if (h < s.hp) s.chipAt = s.clk;
+      else s.chip = h / Math.max(1, s.maxHp);
+      s.hp = h;
+    };
+    const hpColor = (frac: number) => (frac <= 0.25 ? pal.hpLow : frac <= 0.5 ? pal.hpMid : pal.hpHigh);
+    const comboHit = () => { s.combo += 1; s.comboAt = s.clk; };
+    const comboBreak = () => { s.combo = 0; };
+
+    const apply = (e: StageEventView, idx: number, now: number) => {
+      const cx = hunterAt(0,now).x;
+      const mx = monX(now);
+      const relative=now-(s.playing?.start??now);
+      const actor=e.k==='ally'?e.i:e.k==='hit'?0:-1;
+      if(actor>=0 && s.playing?.motion.exchanges.some(x=>!x.cover&&x.to===actor&&x.impact!==null&&Math.abs(x.impact-relative)<0.001)) slowBeat(220);
+      if ((e.k === 'hit' || e.k === 'ally') && e.punish) {
+        const bonus = '준비 중 적중 ×' + e.punish;
+        float(bonus, pal.bronzeBright, mx, 32, 14);
+        pushLog(who(e.k === 'ally' ? e.i : 0) + ' · ' + bonus);
+      }
+      switch (e.k) {
+        case 'clash': {
+          const p = hunterAt(e.i, now);
+          const x = (p.x + mx) / 2;
+          hitStop(120);
+          slowBeat(150);
+          burst('spark', x, (p.y + layout.enemy(0).y) / 2 - 24, 16, pal.bronzeBright, 1.4);
+          float(S.clash, pal.bronzeBright, x, 30, 16);
+          pushLog(S.clashLog(who(e.i), e.durability));
+          break;
+        }
+        case 'flank': {
+          s.flankAt[e.side] = now; s.flankTargets[e.side] = e.tgt ?? 0;
+          const p = hunterAt(e.tgt ?? 0,now);
+          if(e.tgt) {
+            const a=s.allies[e.tgt-1];
+            if(a) { a.hp=e.ah??a.hp; if(e.dmg) a.hurtAt=now; }
+          } else { setHp(e.h); if(e.dmg) s.charHurtAt=now; }
+          float(e.dmg ? '-'+e.dmg : S.evade,pal.hpLow,p.x,p.y-55,16);
+          if(e.dmg) pushLog(ko.hunting.flank+' −'+e.dmg);
+          break;
+        }
+        case 'enc':
+          s.resting = false;
+          if (!e.continuing) s.combo = 0;
+          s.flankAt = e.continuing ? s.flankAt.slice(1) : [];
+          s.flankTargets = e.continuing ? s.flankTargets.slice(1) : [];
+          s.monster = { pack:e.pack ?? 1, level:e.level ?? 1, target:0, name: e.name, sprite: e.sprite, frac: 1, chip: 1, chipAt: 0, enterAt: e.continuing ? now - 340 : now, dieAt: null, leaveAt: null, lungeAt: -1e9, flashAt: -1e9, knockAt: -1e9, knock: 0 };
+          if (e.continuing) {
+            setCaption(ko.hunting.packLeft(e.name, e.pack ?? 1));
+            break;
+          }
+          pop(S.encounterPop, e.amb ? pal.hpMid : pal.ivory);
+          burst('dust', cx - 8, layout.hunter(0).y, 6, pal.ivory3);
+          setCaption((e.pack ?? 1) > 1 ? ko.hunting.packStart(e.name, e.pack!) : S.encounter(e.name, e.amb, e.scout));
+          pushLog(S.encounter(e.name, e.amb, e.scout));
+          break;
+        case 'act': {
+          const k = s.playing?.k ?? 1 / SPEED;
+          if (e.i) {
+            if (e.a === 'skill') s.allyCharge[e.i] = now + (e.s ?? 0) * k;
+            break;
+          }
+          s.act = { a: e.a, start: now, startup: (e.s ?? 0) * k, dur: e.d * k };
+          if (e.a === 'skill' && e.skill) s.banner = { text: e.skill, at: now, color: pal.bronzeBright };
+          if (e.a === 'wait') float(S.waitPop, pal.steelBright, cx, 30, 12);
+          break;
+        }
+        case 'wind': {
+          const p = s.playing;
+          s.wind = { start: now, ms: p?.durs[idx] || e.w * (p?.k ?? 1 / SPEED), tgt: e.tgt ?? 0, long: e.w >= 700 };
+          if (e.ability || e.w >= 700) setCaption(S.wind(s.monster?.name ?? '', e.ability));
+          break;
+        }
+        case 'break':
+          s.wind = null;
+          if (s.monster) { s.monster.flashAt = now; s.monster.knockAt = now; s.monster.knock = 18; }
+          pop(S.breakPop, pal.bronzeBright);
+          hitStop(120);
+          shake(5);
+          burst('spark', mx, layout.enemy(0).y - 23, 12, pal.bronzeBright, 1.3);
+          pushLog(S.breakLog(who(e.by ?? 0), s.monster?.name ?? ''));
+          break;
+        case 'ally': {
+          const al = s.allies[e.i - 1];
+          if (!al) break;
+          al.lungeAt = now;
+          if(e.dmg>0) { s.slashAt=now; s.slashSkill=Boolean(e.skill); }
+          if (s.monster) {
+            s.monster.frac = e.m;
+            if (e.dmg > 0) { s.monster.flashAt = now; s.monster.knockAt = now; s.monster.knock = e.skill ? 10 : 4; s.monster.chipAt = now; }
+          }
+          if (e.dmg>0 && !e.skill) { hitStop(35); burst('spark',mx,layout.enemy(0).y-23,5,pal.ivory); }
+          if (e.skill) {
+            s.banner = { text: S.allySkill(al.name, e.skill), at: now, color: pal.steelBright };
+            burst('spark', mx, layout.enemy(0).y - 23, 8, pal.steelBright, 1.2);
+            if(e.dmg>0) { hitStop(75); shake(3); }
+          }
+          if (e.fx) { float(ko.kit.fx[e.fx], pal.bronzeBright, mx + 10, 50, 12); pushLog(S.fxLog(al.name, ko.kit.fx[e.fx])); }
+          float(e.dmg > 0 ? String(e.dmg) : S.miss, e.dmg > 0 ? pal.steelBright : pal.ivory3, mx + 34, 104, e.skill ? 16 : 13);
+          break;
+        }
+        case 'down': {
+          const al = s.allies[e.i - 1];
+          if (al) { al.down = true; al.hp = 0; pushLog(S.allyDown(al.name)); }
+          break;
+        }
+        case 'strain':
+        case 'regen': {
+          const ally = s.allies[e.i - 1];
+          if (ally) { ally.hp = e.h; ally.down = e.h <= 0; }
+          else if (!e.i) setHp(e.h);
+          if (e.k === 'regen' && (e.t % 1000 === 0 || e.gain >= 6)) {
+            const at = hunterAt(e.i,now);
+            float((e.relieved ? '교대 ' : e.potion ? '포션 ' : '') + '+' + e.gain, pal.hpHigh, at.x, at.y - 68, 12);
+          }
+          break;
+        }
+        case 'aid':
+          setHp(e.h);
+          float(S.potion, pal.hpHigh, allyX(e.tgt ?? 0), 48);
+          pushLog(S.aid(who(e.i)) + ' → ' + who(e.tgt ?? 0));
+          break;
+        case 'switch':
+          slowBeat(e.cover?120:175);
+          if (s.wind?.tgt === e.from) s.wind.tgt = e.to;
+          if (s.monster?.target === e.from) s.monster.target = e.to;
+          s.flankTargets = s.flankTargets.map(i => i === e.from ? e.to : i);
+          pop(S.switchPop, e.cover ? pal.caution : pal.hpHigh);
+          float(S.switchCall, pal.bronzeBright, (allyX(e.from) + allyX(e.to)) / 2, 30, 15);
+          pushLog(e.prepared ? S.relay(who(e.from), who(e.to)) : e.cover ? S.coverLog(who(e.from), who(e.to)) : S.switchLog(who(e.from), who(e.to)));
+          break;
+        case 'dot':
+          if (s.monster) { s.monster.frac = e.m; s.monster.chipAt = now; }
+          float(`-${e.dmg}`, pal.caution, mx + 16, 96, 11);
+          break;
+        case 'read':
+          float(S.read(e.n), pal.hpMid, e.who === 0 ? cx : allyX(e.who), 104);
+          if (e.n >= 2) pushLog(S.readLog(who(e.who), e.skill, e.n));
+          break;
+        case 'hate':
+          setHate((h) => (h ? { ...h, v: e.v } : h));
+          break;
+        case 'hit':
+          if (!e.skill && e.patternKo) pushLog('기본 공격 · ' + e.patternKo + ' ' + e.dmg);
+          s.charLungeAt = now; s.slashAt = now; s.slashSkill = Boolean(e.skill);
+          comboHit();
+          if (s.monster) {
+            s.monster.frac = e.m;
+            s.monster.flashAt = now;
+            s.monster.knockAt = now;
+            s.monster.knock = e.skill ? 16 : 6;
+            s.monster.chipAt = now;
+          }
+          if (e.skill) {
+            s.flashAt = now;
+            hitStop(110);
+            shake(Math.min(8, 4 + e.dmg / 25));
+            burst('spark', mx - 4, layout.enemy(0).y - 23, 14, pal.bronzeBright, 1.4);
+            pushLog(S.skill(e.skill, e.dmg) + (e.patternKo ? ' · ' + e.patternKo : ''));
+          } else {
+            hitStop(45);
+            burst('spark', mx - 4, layout.enemy(0).y - 23, 5, pal.ivory);
+          }
+          float(String(e.dmg), e.skill ? pal.bronzeBright : pal.ivory, mx - 8, 70, e.skill ? 24 : 16);
+          if (e.sw) float(S.switchIn, pal.hpHigh, cx, 34, 12);
+          if (e.fx) { float(ko.kit.fx[e.fx], pal.bronzeBright, mx + 10, 50, 12); pushLog(S.fxLog(S.me, ko.kit.fx[e.fx])); }
+          // only once this account knows the affinity: the label never reveals anything new
+          if (e.aff) float(e.aff > 0 ? S.weak : S.resist, e.aff > 0 ? pal.bronzeBright : pal.ivory3, mx, 92);
+          break;
+        case 'cut':
+          if (!e.i) s.act = null;
+          float(S.cut, pal.hpMid, (e.i ? allyX(e.i) : cx) - 26, 104, 14);
+          if (!e.i) comboBreak();
+          else s.allyCharge[e.i] = 0;
+          pushLog(who(e.i ?? 0) + ' · ' + S.cutLog(e.skill));
+          break;
+        case 'miss':
+          s.charLungeAt = now;
+          float(S.miss, pal.ivory3, mx, 72);
+          break;
+        case 'mon': {
+          if (e.res === 'counter') pushLog(S.vulnerable(who(e.tgt ?? 0), !!e.startup, e.dmg));
+          if (s.monster) s.monster.target = e.tgt ?? 0;
+          if (s.monster) s.monster.lungeAt = now;
+          s.wind = null;
+          setHp(e.h);
+          if (e.tgt) {
+            // aimed at a companion
+            const al = s.allies[e.tgt - 1];
+            const ax = allyX(e.tgt);
+            if (al) { al.hp = e.ah ?? al.hp; if (e.dmg > 0) al.hurtAt = now; }
+            float(e.dmg > 0 ? `-${e.dmg}` : S[e.res === 'dodge' ? 'dodge' : e.res === 'parry' ? 'parry' : 'evade'], e.dmg > 0 ? pal.hpMid : pal.steelBright, ax, 60);
+            if (e.dmg > 0) shake(2);
+            if (e.ability) float(e.ability, pal.caution, mx, 46);
+            break;
+          }
+          const label = { evade: S.evade, parry: S.parry, dodge: S.dodge } as const;
+          if (e.res === 'hit' || e.res === 'guard' || e.res === 'counter') {
+            s.charHurtAt = now;
+            s.knockAt = now;
+            const heavy = e.dmg >= s.maxHp * 0.15 || e.res === 'counter';
+            if (e.res !== 'guard') comboBreak();
+            shake(heavy ? 6 : 3);
+            hitStop(heavy ? 90 : 40);
+            float(`-${e.dmg}`, pal.hpLow, cx, 62, heavy ? 22 : 16);
+            if (e.res === 'guard') {
+              float(S.guard, pal.steelBright, cx - 28, 88);
+              burst('spark', cx + 12, layout.enemy(0).y - 23, 6, pal.steelBright);
+            }
+            if (e.res === 'counter') {
+              float(e.startup ? S.startupHit : S.counter, pal.hpMid, cx - 28, 88);
+            }
+          } else {
+            s.dodgeAt = now;
+            if (e.res === 'dodge') pop(S.dodgePop, pal.steelBright);
+            float(label[e.res], pal.steelBright, cx, 62, 15);
+          }
+          if (e.ability) {
+            float(e.ability, pal.caution, mx, 46, 15);
+            pushLog(S.ability(s.monster?.name ?? '', e.ability, e.res));
+          }
+          break;
+        }
+        case 'howl':
+          float(S.howl, pal.caution, mx, 46);
+          shake(3);
+          pushLog(S.howl);
+          break;
+        case 'potion':
+          setHp(e.h);
+          float(S.potion, pal.hpHigh, cx, 46);
+          pushLog(S.potion);
+          break;
+        case 'heal':
+          setHp(e.h);
+          float(S.levelUp, pal.bronzeBright, cx, 38, 20);
+          pushLog(S.levelUp);
+          break;
+        case 'flee':
+          float(e.ok ? S.fled : S.fleeFail, e.ok ? pal.steelBright : pal.caution, cx, 46);
+          pushLog(e.ok ? S.fled : S.fleeFail);
+          if (e.ok && s.monster) s.monster.leaveAt = now;
+          break;
+        case 'crystal':
+          if (e.done) { s.gone = true; s.crystalAt = now; if (s.monster) s.monster.leaveAt = now; }
+          float(e.done ? S.teleported : S.crystal, pal.bronzeBright, cx, 42);
+          pushLog(e.done ? S.teleported : S.crystal);
+          break;
+        case 'kill': {
+          if (e.h != null) setHp(e.h);
+          if (e.effort) pushLog(ko.hunting.exertion(e.effort));
+          if (s.monster) {
+            s.monster.frac = 0;
+            s.monster.dieAt = now;
+            // the body shatters into shards
+            burst('shard', mx + 6, layout.enemy(0).y - 23, 18, pal.ivory, 1);
+            burst('shard', mx + 6, layout.enemy(0).y - 23, 8, pal.bronzeBright, 1.2);
+          }
+          s.wind = null;
+          hitStop(140);
+          shake(4);
+          pop(S.killPop, pal.bronzeBright);
+          const loot = [e.col > 0 ? S.col(e.col) : null, ...e.drops].filter(Boolean).join(' · ');
+          if (loot) float(loot, pal.bronzeBright, mx, 52);
+          setCaption(S.killed(s.monster?.name ?? ''));
+          pushLog(`${S.killed(s.monster?.name ?? '')}${loot ? ` — ${loot}` : ''}`);
+          break;
+        }
+        case 'dead':
+          s.dead = true;
+          shake(8);
+          float(S.dead, pal.hpLow, cx, 40, 22);
+          setCaption(S.dead);
+          pushLog(S.dead);
+          break;
+        case 'reset':
+          if (s.monster) s.monster.leaveAt = now;
+          pushLog(S.reset);
+          break;
+        case 'rest':
+          if (!s.resting) pushLog(S.resting);
+          s.resting = true;
+          setCaption(S.resting);
+          break;
+        case 'avoid':
+          if (e.ok) {
+            if (s.monster) s.monster.leaveAt = now + 400;
+            float(S.avoided, pal.steelBright, cx, 46);
+            setCaption(S.avoidedLog(s.monster?.name ?? ''));
+            pushLog(S.avoidedLog(s.monster?.name ?? ''));
+          } else {
+            float(S.spotted, pal.caution, cx, 46);
+            pushLog(S.spottedLog(s.monster?.name ?? ''));
+          }
+          break;
+      }
+    };
+
+    /* ---------------------------------------------------------------- drawing */
+
+    /** game-style outlined text: the outline is the scene's text colour, so coloured fills read on any backdrop */
+    const outlined = (text: string, x: number, y: number, fill: string, width: number) => {
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = width;
+      ctx.strokeStyle = fill === pal.ivory ? pal.night : pal.ivory;
+      ctx.strokeText(text, x, y);
+      ctx.fillStyle = fill;
+      ctx.fillText(text, x, y);
+    };
+
+    const drawField = (now: number, running: boolean, phase: Phase) => {
+      const dir = s.returning && !s.monster ? -1 : 1;
+      const crowded = s.allies.length >= 3 || (s.monster?.pack ?? 0) > 3;
+      const scale = layout.scale * (crowded ? 0.72 : 1);
+      const clock = reduced ? 0 : now;
+      terrain(ctx, layout, s.scroll, dir);
+      const jobs: { y: number; draw: () => void }[] = [];
+      const label = (at: {x:number; y:number}, name: string, fraction: number, enemy: boolean, charged: boolean) => {
+        const y = Math.max(18, at.y - (enemy ? 53 : 63)*scale);
+        const margin = crowded ? 18 : 39;
+        const x = Math.min(W-margin,Math.max(margin,at.x));
+        const width = Math.round(43*scale);
+        ctx.save(); ctx.font = `700 ${W < 460 ? 10 : 12}px ${pal.font}`; ctx.textAlign = 'center';
+        ctx.strokeStyle='#142635'; ctx.lineWidth=3; ctx.lineJoin='round';
+        ctx.strokeText(name,x,y-5,enemy?122:84); ctx.fillStyle = '#fffdf3'; ctx.fillText(name,x,y-5,enemy?122:84);
+        ctx.fillStyle='#1d2e40'; ctx.fillRect(x-width/2-1,y-1,width+2,6);
+        ctx.fillStyle=enemy?'#ff7770':hpColor(fraction); ctx.fillRect(x-width/2,y,width*Math.max(0,fraction),4);
+        if(charged) { ctx.fillStyle='#a3f4ff'; ctx.fillRect(x-width/2,y+6,width,2); }
+        ctx.restore();
+      };
+      const towards = (a: { x:number; y:number }, b: { x:number; y:number }, k: number) =>
+        ({ x:a.x+(b.x-a.x)*k, y:a.y+(b.y-a.y)*k });
+      const arc = (age:number) => reduced || age<0 || age>340 ? 0 : Math.sin(Math.PI*age/340);
+      const relative=now-(s.playing?.start??now);
+      const ranks=formation(now);
+      const ground=(i:number)=>ranks[i]?.at??layout.hunter(i);
+      const contact=(a:{x:number;y:number}, b:{x:number;y:number}, reach:number, clearance:number)=>{
+        const d=Math.hypot(b.x-a.x,b.y-a.y);
+        return towards(a,b,d>0?Math.max(0,d-clearance*scale)/d*reach:0);
+      };
+      const ring = (p:{ x:number; y:number }, color:string, radius:number) => {
+        ctx.beginPath(); ctx.ellipse(p.x,p.y, radius*scale,radius*scale*0.43,0,0,Math.PI*2);
+        ctx.fillStyle=color+'35'; ctx.fill(); ctx.lineWidth=1.7; ctx.strokeStyle=color; ctx.stroke();
+      };
+      const m = s.monster;
+      if (m) {
+        const age = now-m.enterAt;
+        const entering = reduced ? 0 : 1-easeOut(age/340);
+        const leaving = m.leaveAt === null ? 0 : Math.max(0,(now-m.leaveAt)/400);
+        const fade = m.dieAt === null ? leaving : (now-m.dieAt)/300;
+        if (fade>=1) s.monster = null;
+        else {
+          for (let i=0;i<m.pack;i++) {
+            const wind = i === 0 ? s.wind : null;
+            const stroke=activeStrike(s.playing?.motion.foes.get(i),relative);
+            const pose=strikePose(stroke,relative);
+            const target = ground(stroke?.target ?? (i ? s.flankTargets[i] ?? 0 : m.target));
+            const lunge = reduced?0:pose.reach;
+            const at = contact(layout.enemy(i),target,lunge,39);
+            if(!i&&!reduced) { const r=recoil(now-m.knockAt); at.x+=m.knock*r*scale; at.y-=m.knock*r*scale*0.45; }
+            at.x += (entering+leaving)*layout.rx*0.31;
+            at.y -= (entering+leaving)*layout.ry*0.31;
+            if (wind) {
+              const t = ground(wind.tgt);
+              const progress = Math.min(1,(now-wind.start)/Math.max(1,wind.ms));
+              ctx.save(); ctx.globalAlpha=0.16+progress*0.24; ctx.strokeStyle='#ff4c21';
+              ctx.lineWidth=32*scale; ctx.beginPath(); ctx.moveTo(at.x,at.y); ctx.lineTo(t.x,t.y); ctx.stroke();ctx.restore();
+              ring(t,'#ff5c20',25);
+            }
+            jobs.push({ y:at.y, draw:() => {
+              ctx.save(); ctx.globalAlpha = 1-Math.max(0,fade);
+              ring(at, '#fe7455', 25);
+              drawFoe(ctx, at,scale, m.sprite,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
+                reduced?0:pose.lift*0.45, reduced?0:!i?recoil(now-m.knockAt):0);
+              label(at,i ? (crowded ? '' : '◆') : m.name, i ? 1 : m.frac,true,false);
+              if(wind) {
+                const k=Math.min(1,(now-wind.start)/Math.max(1,wind.ms));
+                ctx.fillStyle='#ffcd43'; ctx.fillRect(at.x-22*scale, at.y-47*scale,44*scale*k,3);
+              }
+              ctx.restore();
+            }});
+          }
+        }
+      }
+      for (let i = 0; i <= s.allies.length; i++) {
+        const a = s.allies[i-1];
+        const from = ground(i);
+        const stroke=activeStrike(s.playing?.motion.hunters[i],relative);
+        const pose=strikePose(stroke,relative);
+        const lunge = reduced||!m||a?.down||(!i&&s.dead)?0:pose.reach;
+        const charge = i ? (s.allyCharge[i] ?? 0)>now : phase==='charge';
+        const weapon=a?.weapon??stage.weapon;
+        const at = contact(from,layout.enemy(0),lunge,weapon==='spear'?48:weapon==='dagger'?28:36);
+        const lift = reduced||!m||a?.down||(!i&&s.dead)?0:Math.max(pose.lift,ranks[i]?.lift??0);
+        if(a&&!reduced) { const r=recoil(now-a.hurtAt); at.x-=12*r*scale; at.y+=5*r*scale; }
+        if (!i) {
+          at.x -= (arc(now-s.dodgeAt)*28 + (reduced?0:recoil(now-s.knockAt))*17)*scale;
+          at.y += arc(now-s.dodgeAt)*11*scale;
+        }
+        const hp = a ? a.hp / Math.max(1,a.maxHp) : s.hp / Math.max(1,s.maxHp);
+        jobs.push({ y:at.y, draw:() => {
+          if (!i && s.gone) return;
+          ring(at, charge ? '#8bf7ff' : i ? '#c6efff' : '#ffcc4b', 19);
+          const motion = reduced || a?.down || (!i&&s.dead) ? undefined : {...(m?pose:{reach:0,lift:0,swing:0,lean:0,squash:0,trail:0}),lift:m?lift:0};
+          // A short directional smear belongs to the dash, not the retreat.
+          if(!reduced && pose.trail>0 && lunge>0) {
+            const dx=layout.enemy(0).x-from.x,dy=layout.enemy(0).y-from.y;
+            const d=Math.hypot(dx,dy)||1;
+            ctx.save(); ctx.globalAlpha=pose.trail*0.65;ctx.strokeStyle=stroke?.skill?'#b8faff':'#fff9e5';ctx.lineWidth=2*scale;
+            for(let j=0;j<3;j++){const y=at.y-(12+j*8)*scale;ctx.beginPath();ctx.moveTo(at.x-dx/d*9*scale,y-dy/d*9*scale);ctx.lineTo(at.x-dx/d*(28+j*8)*scale,y-dy/d*(28+j*8)*scale);ctx.stroke();}
+            ctx.restore();
+          }
+          drawHunter(ctx,at,scale,i,weapon,clock,running,dir,lunge,
+            now-(a?.hurtAt ?? s.charHurtAt)<130,charge,a?.down ?? s.dead,s.resting,motion);
+          label({x:at.x,y:at.y-lift*scale},a?.name ?? S.me,hp,false,charge);
+        }});
+      }
+      jobs.sort((a,b) => a.y-b.y).forEach((j)=>j.draw());
+      const slash = now-s.slashAt;
+      if (slash < 230 && m) {
+        ctx.save(); ctx.globalAlpha=1-slash/230;
+        ctx.strokeStyle=s.slashSkill?'#fff7b0':'#f0ffff'; ctx.lineWidth=s.slashSkill?6:3;
+        const p=layout.enemy(0); ctx.beginPath(); ctx.arc(p.x,p.y-22*scale,33*scale,-2.4,0.7); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save(); ctx.font=`600 12px ${pal.font}`;ctx.textAlign='left';
+      ctx.fillStyle='#183546cc'; ctx.fillRect(10,SCENE_H-33,101,23);
+      ctx.fillStyle='#ffcb54'; ctx.fillText(dir===1?'↗':'↙',18,SCENE_H-17);
+      ctx.fillStyle='#fff';ctx.fillText(dir===1?ko.hunting.forward:ko.hunting.back,39,SCENE_H-17);
+      if (m) {
+        ctx.textAlign='right'; ctx.fillStyle='#183546df';ctx.fillRect(W-136,SCENE_H-33,126,23);
+        ctx.fillStyle='#fff'; ctx.fillText((m.pack>1 ? (s.allies.length ? ko.hunting.pack : ko.hunting.surrounded)+' ×'+m.pack+'  ' : '')+'Lv. '+m.level.toFixed(2), W-18, SCENE_H-17);
+      }
+      ctx.restore();
+    };
+
+    const drawParticles = (now: number) => {
+      s.particles = s.particles.filter((p) => now - p.born < p.life);
+      for (const p of s.particles) {
+        const age = now - p.born;
+        const k = age / p.life;
+        const x = p.x + p.vx * age;
+        const y = p.y + p.vy * age + (p.kind === 'shard' ? 0.0004 * age * age : 0);
+        ctx.save();
+        ctx.globalAlpha = 1 - k;
+        ctx.fillStyle = p.color;
+        ctx.strokeStyle = p.color;
+        if (p.kind === 'spark') {
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - p.vx * p.size * 6, y - p.vy * p.size * 6);
+          ctx.stroke();
+        } else if (p.kind === 'shard') {
+          ctx.translate(x, y);
+          ctx.rotate(p.rot + p.vr * age);
+          ctx.beginPath();
+          ctx.moveTo(0, -p.size); ctx.lineTo(p.size * 0.8, p.size * 0.6); ctx.lineTo(-p.size * 0.7, p.size * 0.5);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(x, y, p.size * (1 + k), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    };
+
+    const drawFloaters = (now: number) => {
+      ctx.textAlign = 'center';
+      s.floaters = s.floaters.filter((f) => now - f.born < 1100);
+      for (const f of s.floaters) {
+        const age = now - f.born;
+        const k = age / 1100;
+        // numbers pop in large, settle, then rise and fade
+        const popK = reduced ? 1 : 1 + 0.6 * Math.max(0, 1 - age / 110);
+        ctx.globalAlpha = 1 - k * k;
+        ctx.font = `700 ${Math.round(f.size * popK)}px ${pal.font}`;
+        const y = f.y - (reduced ? 0 : easeOut(k) * 26);
+        outlined(f.text, f.x, y, f.color, f.size >= 20 ? 3 : 2);
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    /** HUD over the scene: Sword Skill name banner, callout pop, combo counter, low-HP edge */
+    const drawHud = (now: number) => {
+      const b = s.banner;
+      if (b && now - b.at < 900) {
+        const k = (now - b.at) / 900;
+        const slide = reduced ? 0 : (1 - easeOut((now - b.at) / 160)) * -10;
+        ctx.save();
+        ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1;
+        ctx.font = `800 20px ${pal.font}`;
+        ctx.textAlign = 'left';
+        outlined(b.text, 14 + slide, 30, b.color, 3);
+        ctx.fillStyle = b.color;
+        const tw = ctx.measureText(b.text).width;
+        ctx.fillRect(14 + slide, 36, tw * easeOut((now - b.at) / 220), 3);
+        ctx.restore();
+      }
+      const p = s.pop;
+      if (p && now - p.at < 650) {
+        const age = now - p.at;
+        const scale = reduced ? 1 : 1 + 0.5 * Math.max(0, 1 - age / 120);
+        ctx.save();
+        ctx.globalAlpha = age > 450 ? (650 - age) / 200 : 1;
+        ctx.font = `800 ${Math.round(24 * scale)}px ${pal.font}`;
+        ctx.textAlign = 'center';
+        outlined(p.text, W / 2, 64, p.color, 3.5);
+        ctx.restore();
+      }
+      if (s.combo >= 2 && now - s.comboAt < 2200) {
+        const age = now - s.comboAt;
+        const scale = reduced ? 1 : 1 + 0.35 * Math.max(0, 1 - age / 140);
+        ctx.save();
+        ctx.globalAlpha = age > 1700 ? (2200 - age) / 500 : 1;
+        ctx.font = `800 ${Math.round(22 * scale)}px ${pal.font}`;
+        ctx.textAlign = 'right';
+        outlined(S.combo(s.combo), W - 14, 32, s.combo >= 5 ? pal.bronzeBright : pal.ivory, 3);
+        ctx.restore();
+      }
+      // danger edge at 25 % HP or less (pulses unless reduced motion)
+      const frac = s.hp / Math.max(1, s.maxHp);
+      if (!s.dead && frac <= 0.25 && (s.monster || s.playing)) {
+        ctx.save();
+        ctx.globalAlpha = reduced ? 0.7 : 0.45 + 0.35 * Math.sin(now / 160);
+        ctx.strokeStyle = pal.hpLow;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, W - 6, SCENE_H - 6);
+        ctx.restore();
+      }
+      // Sword Skill impact flash (brief, light)
+      if (!reduced && now - s.flashAt < 70) {
+        ctx.save();
+        ctx.globalAlpha = 0.18 * (1 - (now - s.flashAt) / 70);
+        ctx.fillStyle = pal.ivory;
+        ctx.fillRect(0, 0, W, SCENE_H);
+        ctx.restore();
+      }
+    };
+
+    /**
+     * Battle timeline under the scene: one lane per side on a shared clock, from a moment ago to a few seconds ahead
+     * (the replay already holds the settled future of this bout). Both sides act on their own cycles, so blocks overlap.
+     */
+    const drawLanes = (now: number) => {
+      const top = SCENE_H;
+      const n = lanes();
+      ctx.fillStyle = pal.hpRecess;
+      ctx.fillRect(0, top, W, H - top);
+      const labelW = s.allies.length ? 76 : 44;
+      const x0 = labelW;
+      const x1 = W - 8;
+      const span = PAST_MS + AHEAD_MS;
+      const X = (t: number) => x0 + ((x1 - x0) * (t - (now - PAST_MS))) / span;
+      const rowY = (r: number) => top + LANES_PAD + r * LANE_H;
+      const names = s.laneLabels.length === n ? s.laneLabels : [S.lanes.me, S.lanes.foe, ...s.allies.map((a) => a.name)];
+      /** hunter index → lane: the character first, the monster second, then each companion */
+      const rowOf = (i: number) => (i === 0 ? 0 : 1 + i);
+      ctx.font = `600 11px ${pal.font}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      names.forEach((label, r) => {
+        let text = label;
+        while (text.length > 1 && ctx.measureText(text).width > labelW - 12) text = text.slice(0, -1);
+        ctx.fillStyle = r === 1 ? pal.hudSecondary : pal.hudText;
+        ctx.fillText(text === label ? label : `${text.slice(0, -1)}…`, 8, rowY(r) + LANE_H / 2);
+        ctx.fillStyle = pal.hudText;
+        ctx.globalAlpha = 0.08;
+        ctx.fillRect(x0, rowY(r) + 1, x1 - x0, LANE_H - 2);
+        ctx.globalAlpha = 1;
+      });
+      ctx.textBaseline = 'alphabetic';
+      const box = (r: number, a: number, b: number, color: string, h = LANE_H - 4, alpha = 1) => {
+        const xa = Math.max(x0, X(a));
+        const xb = Math.min(x1, X(b));
+        if (xb <= x0 || xa >= x1 || xb <= xa) return;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = color;
+        ctx.fillRect(xa, rowY(r) + (LANE_H - h) / 2, Math.max(2, xb - xa), h);
+        ctx.globalAlpha = 1;
+      };
+      const tick = (r: number, at: number, color: string, w = 2) => box(r, at, at + (w * span) / (x1 - x0), color, LANE_H - 2);
+      const p = s.playing;
+      if (p) {
+        p.bout.ev.forEach((e, i) => {
+          const at = p.start + p.times[i]!;
+          if (at > now + AHEAD_MS || at < now - PAST_MS - 4000) return;
+          const ally = 'i' in e && typeof e.i === 'number' && e.i > 0;
+          switch (e.k) {
+            case 'act': {
+              const r = ally ? rowOf(e.i!) : 0;
+              if (r >= n) break;
+              const startup = (e.s ?? 0) * p.k;
+              const dur = e.d * p.k;
+              if (e.a === 'skill') {
+                box(r, at, at + startup, pal.sun);
+                box(r, at + startup, at + dur, pal.steel, LANE_H - 8);
+              } else if (e.a === 'wait') box(r, at, at + dur, pal.steelBright, LANE_H - 6, 0.6);
+              else {
+                box(r, at, at + 90, pal.hudText);
+                box(r, at + 90, at + dur, pal.hudSecondary, 2, 0.5);
+              }
+              break;
+            }
+            case 'hit':
+              tick(0, at, e.skill ? pal.bronzeBright : pal.hpHigh, e.skill ? 4 : 2);
+              if (e.fx) tick(1, at, pal.bronzeBright, 2);
+              break;
+            case 'dot': tick(1, at, pal.caution, 2); break;
+            case 'switch': {
+              // a connector between the two hunters' lanes at the moment of the hand-over
+              const xa = X(at);
+              if (xa < x0 || xa > x1) break;
+              const ra = rowOf(e.from);
+              const rb = rowOf(e.to);
+              const y0 = rowY(Math.min(ra, rb)) + LANE_H / 2;
+              const y1 = rowY(Math.max(ra, rb)) + LANE_H / 2;
+              ctx.fillStyle = e.cover ? pal.caution : pal.hpHigh;
+              ctx.fillRect(xa - 1, y0, 2, y1 - y0);
+              ctx.fillRect(xa - 3, y0 - 3, 6, 6);
+              ctx.fillRect(xa - 3, y1 - 3, 6, 6);
+              break;
+            }
+            case 'miss': if (!ally) tick(0, at, pal.hudSecondary); break;
+            case 'cut': tick(ally ? rowOf(e.i!) : 0, at, pal.hpMid, 4); break;
+            case 'ally': if (rowOf(e.i) < n) tick(rowOf(e.i), at, e.dmg > 0 ? pal.hpHigh : pal.hudSecondary, e.skill ? 4 : 2); break;
+            case 'wind': box(1, at, at + (p.durs[i] || e.w * p.k), e.w >= 700 ? pal.hpMid : pal.hudSecondary, LANE_H - 6, 0.85); break;
+            case 'mon': {
+              const bad = e.res === 'hit' || e.res === 'counter';
+              tick(1, at, bad ? pal.hpLow : e.res === 'guard' ? pal.steel : pal.steelBright, 4);
+              break;
+            }
+            case 'break': tick(1, at, pal.bronzeBright, 5); break;
+          }
+        });
+      }
+      // the past is dimmed; the now-line is the playback position
+      const nowX = X(now);
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = pal.hpRecess;
+      ctx.fillRect(x0, top, nowX - x0, H - top);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = pal.sun;
+      ctx.fillRect(nowX - 1, top + 2, 2, H - top - 4);
+    };
+
+    /* ---------------------------------------------------------------- loop */
+    let raf = 0;
+    const frame = (real: number) => {
+      const previous=s.lastFrame||real-16;
+      const dt=Math.min(100,real-previous);
+      s.lastFrame=real;
+      // The replay clock, lanes and poses share one timebase. Do not advance through a fresh impact.
+      const before=s.clk;
+      s.clk = preview ? preview.current : s.clk + playbackDelta(previous,real,s.freezeUntil,s.slowUntil,reduced);
+      let now=s.clk;
+
+      // advance playback
+      if (!s.playing || (now >= s.playing.end && s.queue.length > 0) || (s.playing.bout.ev.length === 0 && s.queue.length > 0)) {
+        const next = s.queue.shift();
+        if (next) {
+          s.playing = scheduleBout(next, stage.boutMs, preview ? 0 : now);
+          s.resting = false;
+          s.wind = null;
+          s.act=null; s.allyCharge=[]; s.slowUntil=0; s.freezeUntil=0;
+          s.charHurtAt=s.knockAt=s.dodgeAt=s.slashAt=-1e9;
+          s.maxHp = next.maxHp;
+          if (!s.dead) { s.hp = next.h0; s.chip = next.h0 / Math.max(1, next.maxHp); }
+          const party = next.party ?? [];
+          const lanesBefore = lanes();
+          s.allies = party.map((c) => ({ weapon: c.weapon ?? c.timeline?.weapon, name: c.name, role: c.role, hp: c.hp, maxHp: c.maxHp, down: c.hp <= 0, lungeAt: -1e9, hurtAt: -1e9 }));
+          s.laneLabels = [
+            next.me && party.length ? `${S.lanes.me}·${positionFor(next.me.position).nameKo}` : S.lanes.me,
+            S.lanes.foe,
+            ...party.map((c) => (c.position ? `${c.name}·${positionFor(c.position).nameKo}` : c.name)),
+          ];
+          if (lanes() !== lanesBefore) resize();
+          setHate(party.length ? { names: [S.me, ...party.map((c) => c.name)], v: [0, ...party.map(() => 0)] } : null);
+          if (next.ev.length === 0) setCaption(next.phase === 'returning' ? S.returning : S.searching);
+        }
+      }
+      const p = s.playing;
+      if (p) {
+        while (p.next < p.bout.ev.length && now - p.start >= p.times[p.next]!) {
+          const at=p.start+p.times[p.next]!;
+          const oldFreeze=s.freezeUntil,oldSlow=s.slowUntil;
+          s.clk=at;
+          // Process all simultaneous results together (hit, switch, death etc.), never a later beat.
+          do {
+            apply(p.bout.ev[p.next]!,p.next,at);
+            p.next++;
+          } while(p.next<p.bout.ev.length && p.start+p.times[p.next]! === at);
+          if(!preview && (s.freezeUntil>oldFreeze||s.slowUntil>oldSlow)) { now=s.clk=Math.max(before,at); break; }
+          s.clk=now;
+        }
+        if (p.next >= p.bout.ev.length && now >= p.end && !s.monster && !s.dead && !s.gone) {
+          setCaption(s.returning ? S.returning : S.searching);
+        }
+      }
+
+      // the character's current action phase: a technique's startup (charging) and post-motion (stiff), or a hold
+      const act = s.act && now < s.act.start + s.act.dur ? s.act : null;
+      const phase: Phase = !act ? 'ready' : act.a === 'wait' ? 'hold'
+        : act.a === 'skill' ? (now < act.start + act.startup ? 'charge' : 'stiff') : 'ready';
+      const running = !s.monster && !s.dead && !s.gone && !s.resting;
+      if (running && !reduced && !preview) {
+        s.scroll += dt * 0.14 * (s.returning ? -1 : 1);
+        if (Math.random() < dt / 140) burst('dust', charX() - 8 * (s.returning ? -1 : 1), layout.hunter(0).y - 2, 1, pal.ruleStrong);
+      }
+      if (s.chip > s.hp / Math.max(1, s.maxHp) && now - s.chipAt > 800) s.chip = s.hp / Math.max(1, s.maxHp);
+
+      if (s.visible || preview) {
+        ctx.save();
+        const shakeAge = real - s.shakeAt;
+        if (!reduced && shakeAge < 200) {
+          const m = s.shakeMag * (1 - shakeAge / 200);
+          ctx.translate((Math.random() - 0.5) * 2 * m, (Math.random() - 0.5) * 2 * m);
+        }
+        drawField(now, running, phase);
+        drawParticles(now);
+        drawFloaters(now);
+        ctx.restore();
+        drawHud(now);
+        drawLanes(now);
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); };
+  }, [stage.boutMs, stage.scene, stage.weapon, preview]);
+
+  return (
+    <figure className="stage" ref={wrapRef}>
+      <canvas ref={canvasRef} className="stage-canvas" role="img" aria-label={`${ko.hunting.stage.label(areaName)} — ${caption}`} />
+      <figcaption className="stage-caption">
+        <span className="stage-now">{caption}</span>
+        <span className="faint stage-note">{ko.hunting.stage.replayNote}</span>
+      </figcaption>
+      {hate && hate.v.some((x) => x > 0) && <HateBars names={hate.names} values={hate.v} />}
+      {/* history below the caption; the newest line is already the caption, so it is not repeated */}
+      {log.filter((l, i) => !(i === 0 && l === caption)).length > 0 && (
+        <ol className="stage-log" aria-label={ko.hunting.stage.logLabel}>
+          {log.filter((l, i) => !(i === 0 && l === caption)).slice(0, 3).map((l, i) => <li key={`${i}-${l}`}>{l}</li>)}
+        </ol>
+      )}
+    </figure>
+  );
+}
+
+/**
+ * Hate per hunter in the fight being replayed. The monster aims its next attack at the top one (marked with an icon and
+ * text, not colour alone).
+ */
+function HateBars({ names, values }: { names: string[]; values: number[] }) {
+  const max = Math.max(1, ...values);
+  const top = values.indexOf(Math.max(...values));
+  return (
+    <div className="hate" aria-label={ko.hunting.stage.hate}>
+      <span className="hate-title">{ko.hunting.stage.hate}</span>
+      <ul className="hate-list">
+        {names.map((n, i) => (
+          <li key={n + i} className="hate-row" data-top={i === top && values[i]! > 0 ? '' : undefined}>
+            <span className="hate-name">{n}</span>
+            <span className="hate-bar" aria-hidden="true"><span style={{ width: `${(values[i]! / max) * 100}%` }} /></span>
+            <span className="hate-val num">{values[i]}</span>
+            {i === top && values[i]! > 0 && (
+              <span className="hate-top"><Crosshair aria-hidden="true" strokeWidth={1.75} />{ko.hunting.stage.hateTop}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
