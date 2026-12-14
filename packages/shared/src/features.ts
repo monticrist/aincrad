@@ -58,3 +58,10 @@ export const FEATURE_IDS: readonly FeatureId[] = Object.keys(FEATURES) as Featur
 export const FEATURE_CONFLICTS: readonly (readonly [FeatureId, FeatureId])[] = [
  ['firstStrike','counterattacker'], ['firstStrike','opportunist'], ['heavyHitter','comboLover'], ['ironWall','dancer'], ['gambler','cautious'], ['gambler','survivalist'], ['loneWolf','switchLover'], ['loneWolf','protector'],
 ];
+
+/** Sparse behavioral evidence lives with a character, not an account. */
+export interface FeatureHistory {
+  acquired: FeatureId[];
+  evidence: Partial<Record<FeatureId,number>>;
+  changes: { gained:FeatureId; replaced?:FeatureId }[];
+}

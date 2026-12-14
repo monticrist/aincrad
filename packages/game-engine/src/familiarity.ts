@@ -1,4 +1,4 @@
-import type { WeaponType, AbilityPractice } from '@aincrad/shared';
+import type { WeaponType, AbilityPractice, FeatureHistory } from '@aincrad/shared';
 import type { PracticePoints } from './practice.ts';
 import { BALANCE, type AttackPattern, type AttackProfile, type OpposingWeapon, type SwordSkillDef } from '@aincrad/game-data';
 
@@ -21,6 +21,7 @@ export interface AttackFamiliarity {
   practice?: PracticePoints;
   /** Independent ability experience, persisted in the existing character JSON. */
   abilityPractice?: AbilityPractice;
+  featureHistory?: FeatureHistory;
 }
 
 const F = BALANCE.familiarity;

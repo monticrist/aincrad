@@ -30,7 +30,7 @@ export function AbilityCatalogTable({ c }: { c: CharacterView }) {
         <h3 className="attr-group-title">고유 특성 · Features</h3>
         {(c.features ?? []).map(id => {
           const f = FEATURES[id];
-          return f && <details key={id} className="ability-row"><summary><span>{f.name}</span></summary>
+          return f && <details key={id} className="ability-row"><summary><span>{f.name}</span>{c.acquiredFeatures?.includes(id)&&<span className="chip">후천적</span>}</summary>
             <p>{f.description}</p><p>성장 관심: {Object.keys(f.development).map(k => STATUS_DEFINITIONS[k as keyof typeof STATUS_DEFINITIONS].name).join(' · ')}</p>
           </details>;
         })}

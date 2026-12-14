@@ -1,4 +1,4 @@
-import { FEATURES, FEATURE_CONFLICTS, STATUS_DEFINITIONS, type FeatureId, type FeatureAction, type AttributeKey, type GrowthPackage } from '@aincrad/shared';
+import { FEATURES, FEATURE_CONFLICTS, STATUS_DEFINITIONS, type FeatureId, type FeatureHistory, type FeatureAction, type AttributeKey, type GrowthPackage } from '@aincrad/shared';
 import { deriveSeed, Rng } from './rng.ts';
 
 /** Frozen assignment pools: adding features does not reshuffle existing characters. */
@@ -7,10 +7,12 @@ const SECONDARY_V1: readonly FeatureId[] = ["analyst","empiricist","intuitive","
 export function compatibleFeatures(a: FeatureId,b: FeatureId): boolean {
   return a!==b && !FEATURE_CONFLICTS.some(([x,y])=>(a===x&&b===y)||(a===y&&b===x));
 }
-export function characterFeatures(seed: number): FeatureId[] {
+export function characterFeatures(seed: number, history?:FeatureHistory): FeatureId[] {
   const rng=new Rng(deriveSeed(seed,0xfea701));
   const core=rng.pick(CORE_V1);
-  return [core,rng.pick(SECONDARY_V1.filter(x=>compatibleFeatures(core,x)))];
+  const features=[core,rng.pick(SECONDARY_V1.filter(x=>compatibleFeatures(core,x)))];
+  for(const id of history?.acquired??[])if(features.length<4&&FEATURES[id]&&features.every(x=>compatibleFeatures(x,id)))features.push(id);
+  return features;
 }
 export function featurePreference(features: readonly FeatureId[] | undefined, action: FeatureAction): number {
   return Math.max(-6,Math.min(6,[...new Set(features??[])].reduce((s,id)=>s+(FEATURES[id]?.preferences[action]??0),0)));

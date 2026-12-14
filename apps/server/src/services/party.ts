@@ -247,6 +247,7 @@ export async function partyResponse(db: Db, accountId: string, encounterId?: str
         id: n.id, role: build.role, nameKo: n.nameKo, floor: n.floor, level: build.level, hp: build.hp, fee: n.fee, noteKo: n.noteKo, hired: hired.has(n.id),
         ...(career && {career:{activity:career.activity,areaId:career.areaId,areaNameKo:career.areaId?getHuntingArea(career.areaId)?.nameKo??null:null,paused:occupied.has(n.id),steps:career.steps,kills:career.kills,hp:career.hunt.hp,xp:career.hunt.xp}}),
         features: build.features,
+        acquiredFeatures: career?.hunt.familiarity.featureHistory?.acquired??[],
         strengths: [...n.focus].filter(k => k !== 'positioning').sort((a, b) => build.attributes[b] - build.attributes[a]).slice(0, 2),
         weapon: n.weapon, equipment: build.equipment, proficiency: build.proficiency, supplies: n.supplies, attributes: build.attributes,
         intervalMs: attackIntervalMs(build.weapon, build.attributes), plan: hired.get(n.id) ?? build.plan,

@@ -120,7 +120,7 @@ export async function loadHuntState(
     ? await knowledgeMap(tx, ch.accountId, [`map:${area.id}:`, ...area.spawns.map((sp) => `monster:${sp.monsterId}:`)])
     : new Map();
   const state: HuntState = {
-    features: characterFeatures(ch.rngSeed),
+    features: characterFeatures(ch.rngSeed,ch.familiarity.featureHistory),
     formation: st.formation,
     knowledgeCounts: Object.fromEntries([...known].map(([id, k]) => [id, k.observations])),
     knowledge: Object.fromEntries([...known].map(([id, k]) => [id, k.confidence])),

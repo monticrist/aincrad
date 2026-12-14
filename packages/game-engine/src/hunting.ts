@@ -13,6 +13,7 @@ import { adventurer } from './adventurers.ts';
 import type { NpcCareer } from './npcCareer.ts';
 import { featureDefersUnsafeCadence, featurePreference } from './features.ts';
 import { chooseSituationalTechnique, observationHoldMs, preferPartyCandidate, wantsReactiveCounter } from './featureDecision.ts';
+import { evolveFeatures } from './featureEvolution.ts';
 import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
 import type { NpcPlan } from '@aincrad/shared';
 import { atLeast, cellFragment, confidenceFor, type Confidence } from './knowledge.ts';
@@ -403,7 +404,26 @@ class Pass {
   /** fight clock, so events can be stamped from helper methods */
   now = 0;
   practice?: FieldPractice;
+  private featureEvidence=new Set<FeatureId>();
+  private lastFeatureHit?:string;
   ev(e: TraceEvent) {
+    if(this.practice&&this.s.features?.length){
+      if(e.k==='mon'&&!e.tgt){
+        if(e.res==='parry')this.featureEvidence.add('deflector');
+        if(e.res==='evade'||e.res==='dodge')this.featureEvidence.add('dancer');
+        if(e.res==='guard')this.featureEvidence.add('ironWall');
+        if(e.dmg>0&&e.h>0&&e.h/this.s.maxHp<=.2)this.featureEvidence.add('survivalist');
+      }else if(e.k==='break'&&!e.by)this.featureEvidence.add('counterattacker');
+      else if(e.k==='hit'&&e.dmg>0){
+        if(e.punish)this.featureEvidence.add('opportunist');
+        if(e.ss&&this.lastFeatureHit&&e.ss!==this.lastFeatureHit)this.featureEvidence.add('unorthodox');
+        if(e.ss)this.lastFeatureHit=e.ss;
+      }else if(e.k==='switch'){
+        if(!e.from||!e.to)this.featureEvidence.add('switchLover');
+        if(e.cover&&e.to===0)this.featureEvidence.add('protector');
+        if(this.s.party?.leader&&(e.prepared||e.cover))this.featureEvidence.add('commander');
+      }else if(e.k==='flee'&&e.ok)this.featureEvidence.add('cautious');
+    }
     // Record the resolved action even in offline passes with no trace. Companions earn no credit for the hunter.
     if (e.k === 'switch' && this.s.formation) {
       const slots = this.s.formation.slots;
@@ -776,6 +796,8 @@ class Pass {
   fight(first: MonsterDef, returning: boolean): 'won' | 'fled' | 'crystal' | 'dead' | 'reset' | 'avoided' {
     const a = this.a;
     const mon = first;
+    this.featureEvidence.clear();
+    this.lastFeatureHit=undefined;
     let monHp = mon.hp;
     let extraWolves = 0;
     const policy = this.encounterPolicy(mon);
@@ -836,6 +858,12 @@ class Pass {
     const frac = () => monHp <= 0 ? 0 : Math.max(0.01, Math.round((monHp / mon.hp) * 100) / 100);
     const end = (res: 'won' | 'fled' | 'crystal' | 'dead' | 'reset' | 'avoided') => {
       settlePractice();
+      if(res!=='dead'&&res!=='reset'&&this.s.hp>0&&this.s.features?.length&&this.featureEvidence.size){
+        const evolved=evolveFeatures(this.s.features,this.s.familiarity.featureHistory,this.featureEvidence,Math.min(1,challengeFor(mon)*growth));
+        if(evolved.history)this.s.familiarity.featureHistory=evolved.history;
+        this.s.features=evolved.features;
+        if(evolved.gained)this.log('후천적 특성 획득: '+evolved.gained+(evolved.replaced?' (기존 후천적 성향 변화)':''));
+      }
       if (res === 'dead') this.r.deathMs = this.elapsed + t;
       if (this.cur) this.cur.dur += t;
       this.saveAllies(allies);

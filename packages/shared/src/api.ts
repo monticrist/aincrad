@@ -494,6 +494,7 @@ export interface CharacterView {
   /** Sparse additional use-based abilities; absent on older servers and saves. */
   abilityPractice?: AbilityPractice;
   features?: FeatureId[];
+  acquiredFeatures?: FeatureId[];
   familiarity: FamiliarityView;
   practice: {
     floor: number;
@@ -770,6 +771,7 @@ export interface NpcHireView {
   floor: number;
   strengths: AttributeKey[];
   features?: FeatureId[];
+  acquiredFeatures?: FeatureId[];
   /** Solo career state; hired combat remains a separate projection. */
   career?: {activity:'town'|'training'|'hunting'|'dead';areaId:string|null;areaNameKo:string|null;paused:boolean;steps:number;kills:number;hp:number;xp:number};
   attributes: Attributes;
