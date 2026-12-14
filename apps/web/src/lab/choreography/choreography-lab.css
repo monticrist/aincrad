@@ -1,0 +1,440 @@
+body:has(.clab)::before {
+  background: var(--c-night);
+}
+
+.clab {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: var(--sp-4);
+  color: var(--c-ivory);
+  word-break: keep-all;
+}
+
+.clab-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-4);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--c-rule);
+}
+
+.clab-header h1 {
+  margin: 0;
+  font-size: var(--fs-xl);
+  font-family: var(--font-title);
+  color: var(--c-ivory);
+}
+
+.clab-sub {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--c-ivory-2);
+}
+
+.clab-header-selectors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.clab-header-selectors label,
+.clab-inline-field,
+.clab-field-row {
+  display: grid;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--c-ivory-2);
+}
+
+.clab select {
+  min-height: var(--hit-min);
+  padding: var(--sp-1) var(--sp-2);
+  color: var(--c-ivory);
+  background: var(--c-navy);
+  border: 1px solid var(--c-rule-strong);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+}
+
+.clab-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(20rem, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+.clab-main,
+.clab-aside {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.clab-scenario-desc {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--c-ivory-2);
+}
+
+.clab-stage-single {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.clab-stage-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.clab-canvas-wrap {
+  position: relative;
+  width: 100%;
+  border: 1px solid var(--c-rule-strong);
+  background: var(--c-night);
+  overflow: hidden;
+}
+
+.clab-canvas {
+  display: block;
+  width: 100%;
+}
+
+.clab-canvas-badge {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  padding: 2px var(--sp-2);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  color: var(--c-ivory);
+  background: var(--c-night);
+  border: 1px solid var(--c-bronze);
+}
+
+.clab-scrubber {
+  margin-top: var(--sp-3);
+}
+
+.clab-scrubber input[type='range'] {
+  width: 100%;
+  accent-color: var(--sun);
+}
+
+.clab-transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.clab-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--c-rule);
+}
+
+.clab-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--c-ivory-2);
+  cursor: pointer;
+}
+
+.clab-check input {
+  accent-color: var(--c-bronze-bright);
+}
+
+.clab-tracks {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.clab-track-row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.clab-track-name {
+  font-size: var(--fs-xs);
+  color: var(--c-ivory-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.clab-track-bar {
+  position: relative;
+  height: 24px;
+  background: var(--c-night);
+  border: 1px solid var(--c-rule);
+  overflow: hidden;
+}
+
+.clab-track-seg {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  border: 0;
+  padding: 0 4px;
+  font-size: 10px;
+  color: var(--c-night);
+  background: var(--c-steel-bright);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.clab-track-seg[data-phase='weaponPrep'] {
+  background: var(--sun);
+  color: var(--sun-ink);
+}
+
+.clab-track-seg[data-phase='approach'],
+.clab-track-seg[data-phase='strike'] {
+  background: var(--c-bronze-bright);
+  color: var(--c-night);
+}
+
+.clab-track-seg[data-phase='impact'] {
+  background: var(--c-safe);
+  color: var(--c-night);
+}
+
+.clab-track-seg[data-phase='recovery'] {
+  background: var(--c-caution);
+  color: var(--c-night);
+}
+
+.clab-track-seg[data-outcome='cancel'] {
+  background: var(--c-danger);
+  color: var(--c-ivory);
+}
+
+.clab-track-seg[data-phase='retreat'] {
+  background: var(--c-steel);
+  color: var(--c-ivory);
+}
+
+.clab-track-cursor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--c-ivory);
+  pointer-events: none;
+}
+
+.clab-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: var(--sp-4);
+}
+
+.clab-note {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-xs);
+  color: var(--c-ivory-3);
+}
+
+.clab-pair-head {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+
+.clab-sliders {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.clab-slider-row {
+  display: grid;
+  gap: 2px;
+  font-size: var(--fs-xs);
+}
+
+.clab-slider-row > div {
+  display: flex;
+  justify-content: space-between;
+  color: var(--c-ivory);
+}
+
+.clab-slider-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--c-bronze-bright);
+}
+
+.clab-slider-row small {
+  color: var(--c-ivory-3);
+  font-size: 11px;
+}
+
+.clab-telemetry-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-2);
+  background: var(--c-night);
+  border: 1px solid var(--c-rule);
+}
+
+.clab-telemetry-bar > div {
+  display: grid;
+  gap: 2px;
+}
+
+.clab-telemetry-bar span {
+  font-size: 11px;
+  color: var(--c-ivory-3);
+}
+
+.clab-telemetry-bar strong {
+  font-size: var(--fs-sm);
+  color: var(--c-ivory);
+}
+
+.clab-actor-list {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.clab-actor-card {
+  padding: var(--sp-2);
+  background: var(--c-night);
+  border: 1px solid var(--c-rule);
+}
+
+.clab-actor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+
+.clab-phase-pill {
+  padding: 2px 6px;
+  font-size: 11px;
+  border: 1px solid var(--c-rule-strong);
+  background: var(--c-plate-raised);
+  color: var(--c-ivory);
+}
+
+.clab-phase-pill[data-phase='weaponPrep'] {
+  border-color: var(--sun);
+  color: var(--sun);
+}
+
+.clab-phase-pill[data-phase='impact'],
+.clab-phase-pill[data-phase='hitStop'] {
+  border-color: var(--c-bronze-bright);
+  color: var(--c-bronze-bright);
+}
+
+.clab-kv {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-xs);
+}
+
+.clab-kv > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.clab-kv dt {
+  color: var(--c-ivory-3);
+}
+
+.clab-kv dd {
+  margin: 0;
+  color: var(--c-ivory-2);
+  text-align: right;
+}
+
+.clab-events {
+  display: grid;
+  max-height: 20rem;
+  overflow: auto;
+  border: 1px solid var(--c-rule);
+  background: var(--c-night);
+}
+
+.clab-events-head,
+.clab-events button {
+  display: grid;
+  grid-template-columns: 1.8rem 4.2rem 4.2rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-1);
+  width: 100%;
+  padding: var(--sp-2);
+  font-size: var(--fs-xs);
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--c-rule);
+  background: none;
+  color: var(--c-ivory);
+}
+
+.clab-events-head {
+  color: var(--c-ivory-3);
+  background: var(--c-plate);
+  font-weight: var(--fw-semibold);
+}
+
+.clab-events button {
+  cursor: pointer;
+}
+
+.clab-events button:hover {
+  background: var(--c-navy);
+}
+
+.clab-events button[aria-current='true'] {
+  background: var(--sun);
+  color: var(--sun-ink);
+  font-weight: var(--fw-semibold);
+}
+
+@media (max-width: 1080px) {
+  .clab-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .clab {
+    padding: var(--sp-2);
+  }
+  .clab-stage-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clab-telemetry-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .clab-header-selectors {
+    width: 100%;
+  }
+  .clab-header-selectors label {
+    flex: 1 1 8rem;
+  }
+}

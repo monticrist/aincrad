@@ -81,10 +81,14 @@ function Gate() {
 }
 
 const Lab = import.meta.env.DEV ? lazy(() => import('./lab/CombatLab.tsx')) : null;
+const ChoreoLab = import.meta.env.DEV ? lazy(() => import('./lab/choreography/ChoreographyLab.tsx')) : null;
 
 export function App() {
   if (Lab && window.location.pathname === '/combat-lab') {
     return <Suspense fallback={<Skeleton rows={4} />}><Lab /></Suspense>;
+  }
+  if (ChoreoLab && window.location.pathname === '/choreography-lab') {
+    return <Suspense fallback={<Skeleton rows={4} />}><ChoreoLab /></Suspense>;
   }
   return (
     <BrowserRouter>
