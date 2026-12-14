@@ -768,29 +768,36 @@ function evalPurePrepPose(
   nowMs: number,
 ): { posture: BodyPosture; weapon: WeaponState; feet: FootPlacement; glow: number } {
   const ready = makeReadyPose(wp, mods, nowMs, 0);
-  const enter = easeOutPow(clamp01(p * 3.8), 2.3);
+  // Snap decisively into the skill's Pre-Motion trigger stance (first ~18% of startup)
+  // and HOLD locked with coiled tension while the Cardinal System lights up the weapon!
+  const enter = easeOutPow(clamp01(p * 5.4), 2.5);
   const commit = smoothstep(p);
   const exag = mods.mastery.prepExaggeration * (1.12 - mods.prepPrecision * 0.16);
 
   const pp = def.prepPose.posture;
-  // Progressive commitment: body settles slightly deeper and coils tighter as activation approaches
   const targetPosture: BodyPosture = {
-    lean: (pp.lean ?? wp.readyPosture.lean) * exag * (0.9 + 0.14 * commit),
-    crouch: (pp.crouch ?? wp.readyPosture.crouch) * (0.85 + 0.25 * commit) * (0.9 + 0.12 * exag),
-    twist: (pp.twist ?? -0.5) * exag * (0.92 + 0.12 * commit),
-    squash: 0.04 * commit,
+    lean: (pp.lean ?? wp.readyPosture.lean) * exag * (0.94 + 0.08 * commit),
+    crouch: (pp.crouch ?? wp.readyPosture.crouch) * (0.92 + 0.14 * commit) * (0.9 + 0.12 * exag),
+    twist: (pp.twist ?? -0.5) * exag * (0.95 + 0.08 * commit),
+    squash: 0.05 * commit,
     headTilt: pp.headTilt ?? 0,
     shoulderShift: (pp.shoulderShift ?? 0) * exag,
     guardBrace: 0,
-    coatLag: -0.18 * commit,
+    coatLag: -0.22 * commit,
   };
+
+  // Immediate Cardinal System recognition glow once the Pre-Motion stance locks,
+  // rising monotonically to full saturation right before System Assist launches
+  const baseRamp = 0.56 + 0.39 * easeOutPow(clamp01(p), 1.35);
+  const pulse = 0.03 * Math.sin(nowMs / 46);
+  const recognitionGlow = clamp01((baseRamp + pulse) * easeOutPow(clamp01(p * 6.0), 1.6));
 
   const targetWeapon: WeaponState = {
     offsetX: def.prepPose.weaponOffsetX,
-    offsetY: def.prepPose.weaponOffsetY - commit * 1.4,
-    angle: def.prepPose.weaponAngle * (0.92 + 0.08 * exag) - 0.08 * commit,
-    thrustExt: def.trajectory.kind === 'thrust_linear' ? -4 * commit : 0,
-    glow: clamp01(0.22 + 0.78 * easeOutPow(p, 1.5)),
+    offsetY: def.prepPose.weaponOffsetY - commit * 1.2,
+    angle: def.prepPose.weaponAngle * (0.94 + 0.06 * exag) - 0.05 * commit,
+    thrustExt: def.trajectory.kind === 'thrust_linear' ? -5 * commit : 0,
+    glow: recognitionGlow,
     glowColor: def.prepPose.glowColor,
     trailAlpha: 0,
     arcProgress: 0,
@@ -798,9 +805,9 @@ function evalPurePrepPose(
 
   const w = def.prepPose.stanceWidth * (0.94 + 0.08 * exag);
   const targetFeet: FootPlacement = {
-    leadX: 6.8 * w,
+    leadX: 7.4 * w,
     leadY: -0.5,
-    rearX: -7.2 * w,
+    rearX: -7.8 * w,
     rearY: 0.5,
     stanceWidth: w,
     planted: 'both',
@@ -808,6 +815,8 @@ function evalPurePrepPose(
 
   const posture = lerpPosture(ready.posture, targetPosture, enter);
   const weapon = lerpWeapon(ready.weapon, targetWeapon, enter);
+  // Keep weapon light emission bright as soon as stance approaches lock
+  weapon.glow = recognitionGlow;
   const feet = lerpFeet(ready.feet, targetFeet, enter);
   return { posture, weapon, feet, glow: weapon.glow };
 }
@@ -2399,6 +2408,12 @@ export function sampleChoreographyAt(
       },
       activeSkillId: raw.activeSkillId,
       activeMotionId: raw.activeMotionId,
+      prepStance:
+        activeStroke?.kind === 'skill'
+        && (raw.phase === 'anticipation' || raw.phase === 'weaponPrep' || raw.phase === 'activation' || raw.prepProgress > 0.05)
+          ? activeStroke.motionDef.prepPose.stanceKind
+          : null,
+      trajectoryKind: activeStroke ? activeStroke.motionDef.trajectory.kind : null,
       prepProgress: raw.prepProgress,
       prepOutcome: raw.prepOutcome,
       hurtIntensity,

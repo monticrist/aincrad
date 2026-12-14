@@ -53,3 +53,17 @@ All entries follow real-browser inspection of `/choreography-lab` at normal (`1x
   - Verified exact 4-stage 60fps velocity profile for incoming Offensive Switch hunter: `0.0 px/f` (Hold) → `0.2 → 2.9 → 6.5 → 10.1 px/f` (Snap Accel) → steady `10.8–11.6 px/f` (Cruise) → `10.0 → 6.7 → 3.4 → 0.0 px/f` (Sharp Brake into impact).
   - Peak 16 ms displacement across all 3 Switch scenarios: `offensive_switch = 11.69 px`, `coop_chain = 12.21 px`, `defensive_switch_protect = 16.36 px` (strictly `<= 18 px` anti-teleport gate).
 
+## Entry 004 — User Playtest Feedback: SAO Canon Pre-Motion Trigger Stances & Weapon Recognition Glow (2026-12-14)
+- **User-Reported Direction**:
+  - During Sword Skill preparation (`weaponPrep`), the weapon must visibly glow, and characters must unmistakably lock into a skill-specific trigger stance ("특정 자세를 조건으로 하여 아주 빠르게 정해진 기술을 사용한다" — SAO canon Pre-Motion → Cardinal System recognition glow → high-speed System Assist).
+- **Canon Reference Check & Implementation (`types.ts`, `catalog.ts`, `timeline.ts`, `renderer.ts`)**:
+  - Added 7 explicit `PrepStanceKind` trigger silhouettes (`high_diagonal`, `overhead_twohand`, `low_hip_coil`, `inline_thrust`, `sprinter_crouch`, `en_garde`, `polearm_brace`) across all 12 Sword Skills, with stance-aware off-hand arm posing (e.g., two-handed overhead grip for Vertical/Mace, forward sighting arm for Slant/Vorpal Strike, fencing raised rear counterbalance for Linear, two-handed haft grip for Spear Line Thrust) so every skill reads distinctly even with VFX disabled.
+  - Upgraded `evalPurePrepPose()` to snap decisively into the locked Pre-Motion stance (`p * 5.4`) and immediately engage monotonic Cardinal System weapon glow (`0.56 -> 0.95+`) while preserving Outcome A/B/C hit-reaction continuity and dimming/extinguishing.
+  - Upgraded `drawWeaponGeometry()` with multi-layer SAO luminous blade emission (outer `shadowBlur` aura, saturated signature-color sheath, incandescent white-hot core, crossguard 4-point System-Lock star glint + lock ring, and converging energy motes) plus trajectory-accurate System-Assist trails (`thrust_linear` double-reach lance, `slash_horiz` wide sweep, `slash_vert` overhead cleave, `slash_diag` diagonal arc).
+  - Tightened Sword Skill System-Assist `approachMs` (`70–118 ms`) for crisp snap-out speed after holding the locked stance.
+- **Visual Defect Caught & Fixed During Screenshot Review**:
+  - First capture of `13-vorpal-strike-lance.png` revealed that `weaponOrientation.contactAngle = 1.02` combined with forward torso `lean = 0.48` pitched the sword ~28° downward beneath the horizontal crimson Vorpal Strike lance, and the Activation Burst ring lingered during `impact`.
+  - *Fix*: Compensated `weaponAngle` against `posture.lean` (`weaponAngle + lean ≈ 1.00 rad`) on all 4 linear thrust skills (`vorpalStrike`, `rageSpike`, `linear`, `spearLineThrust`) and scoped the Activation Burst ring strictly to `weaponPrep`/`activation`/`acceleration`. Re-captured `12-prep-pose-vorpal-strike.png` and `13-vorpal-strike-lance.png` — blade now locks dead horizontal during prep and fires dead-center inside the blazing crimson double-reach lance on impact.
+- **Verification**: `tests/choreography-motion.test.mjs` 16/16 pass, `tests/combat-motion.test.mjs` 9/9 pass, full monorepo `npm run typecheck` pass, Playwright 4-viewport E2E pass.
+
+

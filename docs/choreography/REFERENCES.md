@@ -4,9 +4,9 @@ Practical gameplay animation principles researched and applied to SAO Rising's 2
 
 ## 1. Core Principles Applied to 2.5D Combat
 
-- **Anticipation & Telegraphing**:
-  - Every impactful strike requires a legible counter-motion before commitment (weight drop, shoulder coil, weapon draw).
-  - For Sword Skills, anticipation expands into a sustained **Preparation State** (`weaponPrep`) that simultaneously signals lethality (weapon glow, coiled spine) and vulnerability (exposed guard, planted stance).
+- **Anticipation & Telegraphing (SAO Canon Sword Skill Pre-Motion & System Assist)**:
+  - **SAO Canon Basis** (SAO Fandom Wiki *Sword Skills*, Tokyo Otaku Mode Otapedia, RENOTE, NamuWiki): every Sword Skill requires an explicit skill-specific **Pre-Motion (예비 동작 / 초기 자세)** as its activation trigger condition. The instant the Cardinal System recognizes that stance, **the weapon immediately ignites in the skill's signature color** (e.g., Slant: luminous sky/light blue `#3ce8ff`, Vertical: azure blue `#4cb5ff`, Horizontal: soft cyan `#58f4ea`, Vorpal Strike: blood-crimson `#ff364d` with double-blade thrust reach, Linear: crisp silver-cyan `#7af0ff`). Once locked and released, **System Assist** drives the character along the predetermined trajectory at blistering speed (`70–118 ms` approach), followed by brief post-motion stiffness.
+  - Therefore `weaponPrep` snaps crisply into one of 7 anatomically distinct `PrepStanceKind` trigger silhouettes (`high_diagonal`, `overhead_twohand`, `low_hip_coil`, `inline_thrust`, `sprinter_crouch`, `en_garde`, `polearm_brace`) — including stance-specific off-hand arm placement (two-handed hilt lock, forward sighting, fencing rear counterbalance, polearm haft grip) — and immediately radiates a multi-layer weapon light aura (outer shadow bloom + colored mid-sheath + white-hot core + crossguard System-Lock star glint + converging energy motes).
 - **Timing & Spacing (Asymmetric Curves)**:
   - Uniform linear or symmetric sine motion reads as robotic.
   - Fast-out / slow-in spacing on offensive dashes concentrates energy into impact frames; slow-out / curved-arc spacing on backstep retreats communicates weight, momentum bleed, and tactical reset.

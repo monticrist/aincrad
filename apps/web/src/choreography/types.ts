@@ -129,6 +129,15 @@ export interface SubStrikeDef {
   arcSign: 1 | -1;
 }
 
+export type PrepStanceKind =
+  | 'high_diagonal'
+  | 'overhead_twohand'
+  | 'low_hip_coil'
+  | 'inline_thrust'
+  | 'sprinter_crouch'
+  | 'en_garde'
+  | 'polearm_brace';
+
 export interface SwordSkillMotionDef {
   motionId: string;
   skillId: string;
@@ -137,6 +146,7 @@ export interface SwordSkillMotionDef {
   weapon: WeaponType;
   supportedHits: number;
   prepPose: {
+    stanceKind: PrepStanceKind;
     posture: Partial<BodyPosture>;
     weaponOffsetX: number;
     weaponOffsetY: number;
@@ -296,6 +306,10 @@ export interface ActorPoseState {
   shadow: ShadowState;
   activeSkillId: string | null;
   activeMotionId: string | null;
+  /** Active Sword Skill Pre-Motion trigger stance archetype (guides two-handed/off-hand martial posture). */
+  prepStance?: PrepStanceKind | null;
+  /** Active attack trajectory geometry (for linear thrust lance vs diagonal/vertical/horizontal slash trail). */
+  trajectoryKind?: TrajectoryKind | null;
   prepProgress: number;
   prepOutcome: PrepHitOutcome | null;
   hurtIntensity: number;

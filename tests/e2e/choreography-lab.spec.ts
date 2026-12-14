@@ -67,12 +67,31 @@ test('isolated choreography lab validates all 12 scenarios, controls, VFX toggle
   if (info.project.name === 'desktop-1366') {
     await page.screenshot({ path: 'test-results/choreography/01-full-lab-desktop.png', fullPage: true });
 
+    const skillSel = page.getByLabel('소드 스킬');
+
     await scenarioSel.selectOption('skill_success');
+    await skillSel.selectOption('slant');
     await page.getByRole('button', { name: '일시 정지', exact: true }).click();
     await setTime(760);
     await stagePlate.screenshot({ path: 'test-results/choreography/02-prep-pose-slant.png' });
 
+    // Distinct Pre-Motion stances & SAO signature weapon glow across Sword Skills
+    await skillSel.selectOption('vertical');
+    await setTime(760);
+    await stagePlate.screenshot({ path: 'test-results/choreography/10-prep-pose-vertical.png' });
+
+    await skillSel.selectOption('horizontal');
+    await setTime(760);
+    await stagePlate.screenshot({ path: 'test-results/choreography/11-prep-pose-horizontal.png' });
+
+    await skillSel.selectOption('vorpalStrike');
+    await setTime(760);
+    await stagePlate.screenshot({ path: 'test-results/choreography/12-prep-pose-vorpal-strike.png' });
+    await setTime(1035);
+    await stagePlate.screenshot({ path: 'test-results/choreography/13-vorpal-strike-lance.png' });
+
     // VFX Off silhouette check on Sword Skill strike
+    await skillSel.selectOption('slant');
     await page.getByLabel('시각 효과 (VFX)').uncheck();
     await setTime(1020);
     await stagePlate.screenshot({ path: 'test-results/choreography/08-vfx-off-silhouette.png' });
