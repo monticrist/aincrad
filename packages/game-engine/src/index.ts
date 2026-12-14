@@ -3,6 +3,7 @@ export * from './xp.ts';
 export * from './character.ts';
 export * from './adventurers.ts';
 export * from './features.ts';
+export * from './featureDecision.ts';
 export * from './statusRules.ts';
 export * from './growth.ts';
 export * from './practice.ts';
