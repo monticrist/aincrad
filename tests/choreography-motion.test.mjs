@@ -86,6 +86,24 @@ test('Sword Skill preparation maintains distinct pose and glow without immediate
   assert.ok(Math.abs(pSlant.weaponState.angle - pVert.weaponState.angle) > 0.4);
   assert.ok(Math.abs(pVert.weaponState.angle - pHoriz.weaponState.angle) > 0.8);
   assert.ok(Math.abs(pVert.posture.twist - pHoriz.posture.twist) > 0.4);
+  // Immediate Cardinal System recognition glow & distinct Pre-Motion trigger stances
+  assert.ok(early.weaponState.glow >= 0.55, `Expected bright early prep glow, got ${early.weaponState.glow}`);
+  assert.ok(late.weaponState.glow >= 0.85, `Expected peak late prep glow, got ${late.weaponState.glow}`);
+  assert.equal(pSlant.prepStance, 'high_diagonal');
+  assert.equal(pVert.prepStance, 'overhead_twohand');
+  assert.equal(pHoriz.prepStance, 'low_hip_coil');
+
+  // Vorpal Strike locks into inline horizontal crimson thrust stance & blazing crimson weapon glow
+  const stageVorpal = buildScenarioFixture('skill_success', { skillId: 'vorpalStrike', skillNameKo: '보팔 스트라이크' });
+  const cVorpal = compileChoreography(adaptStageView(stageVorpal));
+  const pVorpal = hunterOf(sampleChoreographyAt(cVorpal, 700, layout));
+  assert.equal(pVorpal.prepStance, 'inline_thrust');
+  assert.equal(pVorpal.trajectoryKind, 'thrust_linear');
+  assert.equal(pVorpal.weaponState.glowColor, '#ff364d');
+  assert.ok(pVorpal.weaponState.glow >= 0.72);
+  // Fast System-Assist launch duration on Sword Skills
+  assert.ok(SWORD_SKILL_CATALOG.vorpalStrike.phases.approachMs <= 115);
+  assert.ok(SWORD_SKILL_CATALOG.slant.phases.approachMs <= 115);
 });
 
 test('Outcome A (prep_hit_continue): continuous transition from exact prep pose, glow flickers, activates at authoritative time', () => {

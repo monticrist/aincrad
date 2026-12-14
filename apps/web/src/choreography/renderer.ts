@@ -76,42 +76,51 @@ function drawWeaponGeometry(
   glowColor: string,
   vfxEnabled: boolean,
   quality: QualityTier,
+  prepProgress: number,
+  timeMs: number,
 ) {
   const wp = weapon ? WEAPON_PROFILES[weapon] : WEAPON_PROFILES.oneHandedSword;
   const len = wp.bladeLengthPx;
   const tipX = len * 0.65;
   const tipY = -len;
+  const showGlow = vfxEnabled && glow > 0.04 && (quality === 'primary' || quality === 'nearby');
 
-  // Optional Sword Skill illumination halo (cleanly omitted when VFX disabled or distant/background)
-  if (vfxEnabled && glow > 0.04 && (quality === 'primary' || quality === 'nearby')) {
+  // 1. Wide Outer Luminous Bloom Aura (unmistakable SAO Sword Skill recognition light)
+  if (showGlow) {
+    const pulse = 0.92 + 0.08 * Math.sin(timeMs / 44);
+    const g = Math.min(1, glow * pulse);
     c.save();
-    c.globalAlpha = glow * (quality === 'primary' ? 0.48 : 0.3);
-    line(c, glowColor, weapon === 'rapier' ? 6.5 : 8.5, 2, -3, tipX, tipY);
-    c.globalAlpha = glow * 0.85;
-    line(c, '#ffffff', weapon === 'rapier' ? 2.4 : 3.2, 2, -3, tipX, tipY);
+    c.shadowColor = glowColor;
+    c.shadowBlur = (quality === 'primary' ? 16 : 9) * g;
+    c.globalAlpha = g * (quality === 'primary' ? 0.62 : 0.42);
+    line(c, glowColor, weapon === 'rapier' ? 9.5 : 13.5, 1, -2, tipX * 1.04, tipY * 1.04);
+    c.shadowBlur = 0;
+    c.globalAlpha = g * 0.88;
+    line(c, glowColor, weapon === 'rapier' ? 5.2 : 7.0, 1.5, -2.5, tipX * 1.02, tipY * 1.02);
     c.restore();
   }
 
-  // Weapon shaft / spine (always clearly visible even with VFX disabled)
+  // 2. Weapon shaft / spine (always clearly visible even with VFX disabled)
   if (weapon === 'mace') {
     line(c, '#4c3e35', 3.4, -3, 6, len * 0.56, -len * 0.82);
-    poly(c, '#d4ddea', 9, -23, 13, -34, 24, -34, 27, -25, 21, -18);
+    poly(c, showGlow ? glowColor : '#d4ddea', 9, -23, 13, -34, 24, -34, 27, -25, 21, -18);
     poly(c, '#6c7c96', 9, -23, 19, -28, 24, -34, 27, -25, 21, -18);
-    if (vfxEnabled && glow > 0.08) {
+    if (showGlow) {
       c.save();
-      c.globalAlpha = glow * 0.55;
-      oval(c, glowColor, 18, -28, 9, 9);
+      c.shadowColor = glowColor;
+      c.shadowBlur = 14 * glow;
+      c.globalAlpha = glow * 0.8;
+      oval(c, glowColor, 18, -28, 10.5, 10.5);
+      c.globalAlpha = glow * 0.92;
+      oval(c, '#ffffff', 18, -28, 5, 5);
       c.restore();
     }
-    return;
-  }
-
-  if (weapon === 'spear') {
+  } else if (weapon === 'spear') {
     // Long rear polearm haft extending behind the hand for unmistakable silhouette
     line(c, '#5d4939', 3.0, -14, 21, tipX * 0.72, tipY * 0.72);
     poly(
       c,
-      vfxEnabled && glow > 0.15 ? glowColor : '#eef6ff',
+      showGlow ? '#ffffff' : '#eef6ff',
       tipX * 0.68,
       tipY * 0.68,
       tipX * 0.76 - 3,
@@ -122,27 +131,21 @@ function drawWeaponGeometry(
       tipY * 0.76 + 2,
     );
     line(c, '#d5993b', 2.4, tipX * 0.64 - 2, tipY * 0.64 + 1, tipX * 0.72 + 2, tipY * 0.72 - 1);
-    return;
-  }
-
-  if (weapon === 'rapier') {
+  } else if (weapon === 'rapier') {
     // Narrow fencing blade + swept cup guard
     line(c, '#36465b', 2.2, -3, 5, tipX, tipY);
-    line(c, vfxEnabled && glow > 0.12 ? glowColor : '#f7fcff', 1.6, 2, -3, tipX, tipY);
+    line(c, showGlow ? '#ffffff' : '#f7fcff', 1.8, 2, -3, tipX, tipY);
     c.beginPath();
     c.arc(1.5, -2.5, 4.2, -0.5, 2.2);
     c.strokeStyle = '#d8a657';
     c.lineWidth = 2.0;
     c.stroke();
-    return;
-  }
-
-  if (weapon === 'dagger') {
+  } else if (weapon === 'dagger') {
     // Compact broad stealth blade
     line(c, '#2d3a4b', 3.2, -2, 3, tipX, tipY);
     poly(
       c,
-      vfxEnabled && glow > 0.12 ? glowColor : '#e8f5ff',
+      showGlow ? '#ffffff' : '#e8f5ff',
       1,
       -2,
       tipX + 2,
@@ -153,13 +156,48 @@ function drawWeaponGeometry(
       1,
     );
     line(c, '#c99342', 2.2, -3, -3, 4, 2);
-    return;
+  } else {
+    // Default: One-Handed Sword (balanced knight blade + bronze crossguard)
+    line(c, '#36465b', 3.4, -4, 6, tipX, tipY);
+    line(c, showGlow ? '#ffffff' : '#f5fbff', 3.0, 2.5, -3.5, tipX, tipY);
+    line(c, '#d5993b', 2.8, -3, -7, 8, -0.5);
   }
 
-  // Default: One-Handed Sword (balanced knight blade + bronze crossguard)
-  line(c, '#36465b', 3.4, -4, 6, tipX, tipY);
-  line(c, vfxEnabled && glow > 0.12 ? glowColor : '#f5fbff', 2.8, 2.5, -3.5, tipX, tipY);
-  line(c, '#d5993b', 2.8, -3, -7, 8, -0.5);
+  // 3. Incandescent Core, Crossguard System-Lock Flare & Converging Energy Motes during Pre-Motion
+  if (showGlow) {
+    c.save();
+    // White-hot centerline core along the blade
+    c.globalAlpha = Math.min(1, glow * 0.96);
+    line(c, '#ffffff', weapon === 'rapier' ? 2.0 : 2.8, 2, -3, tipX, tipY);
+
+    // System-Lock 4-point star glint + subtle lock ring at hilt/blade-base when Pre-Motion is armed
+    if (prepProgress > 0.05) {
+      const glintR = (6 + 5 * Math.sin(timeMs / 55)) * glow;
+      const gx = tipX * 0.22;
+      const gy = tipY * 0.22;
+      c.globalAlpha = glow * 0.92;
+      line(c, '#ffffff', 1.8, gx - glintR, gy, gx + glintR, gy);
+      line(c, '#ffffff', 1.8, gx, gy - glintR, gx, gy + glintR);
+      c.strokeStyle = glowColor;
+      c.lineWidth = 1.6;
+      c.globalAlpha = glow * 0.72;
+      c.beginPath();
+      c.arc(gx, gy, (4.5 + 3.5 * (1 - (prepProgress % 0.35) / 0.35)), 0, TAU);
+      c.stroke();
+
+      // Primary LOD: crisp converging light motes racing toward the glowing blade tip
+      if (quality === 'primary') {
+        for (let m = 0; m < 3; m++) {
+          const frac = ((timeMs / 260 + m * 0.33) % 1);
+          const mx = tipX * (0.15 + 0.85 * frac) + Math.sin(frac * TAU + m * 2.1) * (4 * (1 - frac));
+          const my = tipY * (0.15 + 0.85 * frac) + Math.cos(frac * TAU + m * 2.1) * (4 * (1 - frac));
+          c.globalAlpha = glow * Math.sin(frac * Math.PI) * 0.9;
+          oval(c, m === 0 ? '#ffffff' : glowColor, mx, my, 2.1, 2.1);
+        }
+      }
+    }
+    c.restore();
+  }
 }
 
 function drawArticulatedHunter(
@@ -167,6 +205,7 @@ function drawArticulatedHunter(
   actor: ActorPoseState,
   scale: number,
   options: RenderOptions,
+  timeMs: number,
 ) {
   const { qualityTier, vfxEnabled } = options;
   const { groundPos, elevation, posture, weaponState, feet, shadow } = actor;
@@ -244,10 +283,75 @@ function drawArticulatedHunter(
   const twistPx = posture.twist * 4.5;
   const coatTrail = posture.coatLag * 9;
 
-  // Far/off-hand arm (counterbalances weapon twist or braces guard)
-  const offHandX = 11 + twistPx * 0.5 + (posture.guardBrace > 0 ? 5 : 0);
-  const offHandY = -7 - posture.guardBrace * 6;
-  line(c, '#223147', 5.2, 4 + twistPx * 0.2, -13, 9 + twistPx * 0.35, -7, offHandX, offHandY);
+  // Shoulder & sword arm anchor (computed first so two-handed stances can grip the hilt/haft)
+  const shoulderX = -5 + posture.shoulderShift + twistPx * 0.35;
+  const shoulderY = -12;
+  const hiltX = weaponState.offsetX + twistPx * 0.45 + weaponState.thrustExt * Math.sin(weaponState.angle);
+  const hiltY = weaponState.offsetY + 18 - weaponState.thrustExt * Math.cos(weaponState.angle) * 0.55;
+
+  // Far/off-hand arm: explicitly expresses each Sword Skill's Pre-Motion trigger stance
+  let offShoulderX = 4 + twistPx * 0.2;
+  let offShoulderY = -13;
+  let offElbowX = 9 + twistPx * 0.35;
+  let offElbowY = -7;
+  let offHandX = 11 + twistPx * 0.5 + (posture.guardBrace > 0 ? 5 : 0);
+  let offHandY = -7 - posture.guardBrace * 6;
+
+  if (actor.prepStance && posture.guardBrace < 0.25) {
+    switch (actor.prepStance) {
+      case 'overhead_twohand':
+        // Both hands lock onto the raised hilt high above the head (Vertical / Vertical Arc / Mace)
+        offElbowX = (offShoulderX + hiltX) * 0.5 + 4;
+        offElbowY = (offShoulderY + hiltY) * 0.5 - 2;
+        offHandX = hiltX + 1.5;
+        offHandY = hiltY + 2;
+        break;
+      case 'high_diagonal':
+        // Lead arm sights toward target while sword arm cocks high behind shoulder (Slant)
+        offElbowX = 12;
+        offElbowY = -10;
+        offHandX = 18;
+        offHandY = -13;
+        break;
+      case 'low_hip_coil':
+        // Low horizontal draw across hip; off-hand braces forward-low for rotational snap (Horizontal)
+        offElbowX = 10;
+        offElbowY = -5;
+        offHandX = 15;
+        offHandY = -3;
+        break;
+      case 'inline_thrust':
+        // Deep horizontal cock behind hip; off-hand aims straight along the kill line (Vorpal Strike)
+        offElbowX = 11;
+        offElbowY = -9;
+        offHandX = 19;
+        offHandY = -10;
+        break;
+      case 'sprinter_crouch':
+        // Sprinter launch crouch: off-hand drops low ahead of lead knee (Sonic Leap / Rage Spike)
+        offElbowX = 9;
+        offElbowY = -3;
+        offHandX = 15;
+        offHandY = 2;
+        break;
+      case 'en_garde':
+        // Classic fencing en-garde: rear hand lifts gracefully behind for balance (Linear)
+        offShoulderX = -4;
+        offElbowX = -11;
+        offElbowY = -17;
+        offHandX = -14;
+        offHandY = -24;
+        break;
+      case 'polearm_brace':
+        // Both hands anchored wide along the spear haft (Spear Line Thrust)
+        offElbowX = 9;
+        offElbowY = -7;
+        offHandX = hiltX + 9;
+        offHandY = hiltY - 2;
+        break;
+    }
+  }
+  line(c, '#223147', 5.2, offShoulderX, offShoulderY, offElbowX, offElbowY, offHandX, offHandY);
 
   // Coat tail with secondary overlapping lag
   poly(
@@ -290,11 +394,7 @@ function drawArticulatedHunter(
     line(c, '#854c32', 3, -7, -2, 8, -4);
   }
 
-  // Shoulder & sword arm reaching to weapon hilt anchor
-  const shoulderX = -5 + posture.shoulderShift + twistPx * 0.35;
-  const shoulderY = -12;
-  const hiltX = weaponState.offsetX + twistPx * 0.45 + weaponState.thrustExt * Math.sin(weaponState.angle);
-  const hiltY = weaponState.offsetY + 18 - weaponState.thrustExt * Math.cos(weaponState.angle) * 0.55;
+  // Sword arm reaching to weapon hilt anchor
   const elbowX = (shoulderX + hiltX) * 0.5 - 2;
   const elbowY = (shoulderY + hiltY) * 0.5 + 3.5;
 
@@ -305,7 +405,39 @@ function drawArticulatedHunter(
   c.save();
   c.translate(hiltX, hiltY);
   c.rotate(weaponState.angle);
-  drawWeaponGeometry(c, actor.weapon, weaponState.glow, weaponState.glowColor, vfxEnabled, qualityTier);
+  drawWeaponGeometry(
+    c,
+    actor.weapon,
+    weaponState.glow,
+    weaponState.glowColor,
+    vfxEnabled,
+    qualityTier,
+    actor.prepProgress,
+    timeMs,
+  );
+  // System-Assist Activation Burst flare right as locked Pre-Motion snaps into high-speed execution
+  if (
+    vfxEnabled
+    && actor.vfx.glowBurst > 0.1
+    && (actor.phase === 'weaponPrep' || actor.phase === 'activation' || actor.phase === 'acceleration')
+    && qualityTier !== 'distant'
+  ) {
+    const b = actor.vfx.glowBurst;
+    c.save();
+    c.shadowColor = weaponState.glowColor;
+    c.shadowBlur = 14 * b;
+    c.strokeStyle = weaponState.glowColor;
+    c.lineWidth = 2.2;
+    c.globalAlpha = b * 0.85;
+    c.beginPath();
+    c.arc(4, -6, 9 + 12 * b, 0, TAU);
+    c.stroke();
+    c.globalAlpha = b * 0.95;
+    const flare = 12 + 12 * b;
+    line(c, '#ffffff', 2.0, 4 - flare, -6, 4 + flare, -6);
+    line(c, '#ffffff', 2.0, 4, -6 - flare * 0.7, 4, -6 + flare * 0.7);
+    c.restore();
+  }
   c.restore();
 
   // Head & hair
@@ -373,18 +505,71 @@ function drawArticulatedHunter(
   c.restore(); // upper body
   c.restore(); // local space
 
-  // 3. Optional VFX: Slash Arc, Preparation Cancel Shatter, Sparks
+  // 3. Optional VFX: Trajectory-Accurate System-Assist Slash/Thrust Trail, Cancel Shatter, Sparks
   if (vfxEnabled && qualityTier !== 'distant') {
     if (actor.vfx.slashArc) {
       c.save();
-      c.globalAlpha = 0.82;
-      c.strokeStyle = actor.vfx.arcColor;
-      c.lineWidth = actor.activeSkillId ? 5.5 : 2.8;
-      c.beginPath();
-      const cx = actor.rootPos.x + 28 * scale;
-      const cy = actor.rootPos.y - 26 * scale;
-      c.arc(cx, cy, 32 * scale, -2.2, 0.85);
-      c.stroke();
+      const dir = actor.facing;
+      const ox = actor.rootPos.x;
+      const oy = actor.rootPos.y - 24 * scale;
+      const isSkill = Boolean(actor.activeSkillId);
+      const traj = actor.trajectoryKind ?? 'slash_diag';
+      c.shadowColor = actor.vfx.arcColor;
+      c.shadowBlur = isSkill ? 14 : 6;
+
+      if (traj === 'thrust_linear') {
+        // Blazing linear piercing lance (Vorpal Strike crimson double-reach, Linear needle, Rage Spike)
+        const lanceLen = (actor.activeSkillId === 'vorpalStrike' ? 78 : 54) * scale;
+        c.globalAlpha = 0.72;
+        poly(
+          c,
+          actor.vfx.arcColor,
+          ox + 6 * dir * scale,
+          oy - 8 * scale,
+          ox + lanceLen * dir,
+          oy,
+          ox + 6 * dir * scale,
+          oy + 8 * scale,
+        );
+        c.globalAlpha = 0.96;
+        line(c, '#ffffff', isSkill ? 3.2 : 2.0, ox + 4 * dir * scale, oy, ox + lanceLen * dir, oy);
+      } else if (traj === 'slash_horiz') {
+        // Wide horizontal sweeping crescent
+        c.strokeStyle = actor.vfx.arcColor;
+        c.lineWidth = isSkill ? 6.5 : 3.0;
+        c.globalAlpha = 0.85;
+        c.beginPath();
+        c.ellipse(ox + 22 * dir * scale, oy + 2 * scale, 40 * scale, 13 * scale, 0, -0.85, 0.95);
+        c.stroke();
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = isSkill ? 2.4 : 1.2;
+        c.globalAlpha = 0.92;
+        c.stroke();
+      } else if (traj === 'slash_vert' || traj === 'lunge_leap' || traj === 'crush_slam') {
+        // Dramatic overhead-to-ground vertical cleave arc
+        c.strokeStyle = actor.vfx.arcColor;
+        c.lineWidth = isSkill ? 6.8 : 3.2;
+        c.globalAlpha = 0.86;
+        c.beginPath();
+        c.arc(ox + 20 * dir * scale, oy - 4 * scale, 35 * scale, -1.95, 0.95);
+        c.stroke();
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = isSkill ? 2.5 : 1.2;
+        c.globalAlpha = 0.92;
+        c.stroke();
+      } else {
+        // Crisp diagonal / multi-chain Sword Skill arc
+        c.strokeStyle = actor.vfx.arcColor;
+        c.lineWidth = isSkill ? 6.0 : 2.8;
+        c.globalAlpha = 0.84;
+        c.beginPath();
+        c.arc(ox + 26 * dir * scale, oy - 2 * scale, 32 * scale, -2.15, 0.82);
+        c.stroke();
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = isSkill ? 2.2 : 1.1;
+        c.globalAlpha = 0.9;
+        c.stroke();
+      }
       c.restore();
     }
     if (actor.vfx.cancelShatter > 0.05) {
@@ -678,7 +863,7 @@ export function renderChoreographyFrame(
   const sorted = [...frame.actors].sort((a, b) => a.groundPos.y - b.groundPos.y);
   for (const actor of sorted) {
     if (actor.role === 'enemy') drawArticulatedEnemy(ctx, actor, scale, options);
-    else drawArticulatedHunter(ctx, actor, scale, options);
+    else drawArticulatedHunter(ctx, actor, scale, options, frame.timeMs);
   }
 
   // 5. Optional Debug Inspection Overlay
