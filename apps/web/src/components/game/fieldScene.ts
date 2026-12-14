@@ -1,4 +1,5 @@
 import type { Pose } from './combatMotion.ts';
+import type { HunterPrepVisual } from './swordSkillPrep.ts';
 import type { StageView, StageEventView, WeaponType } from '@aincrad/shared';
 
 type Ctx = CanvasRenderingContext2D;
@@ -162,27 +163,49 @@ export function makeLandscape(scene: Scene) {
 }
 
 export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weapon: WeaponType | null, now: number,
-  running: boolean, direction: number, lunging: number, hurt: boolean, charge: boolean, down: boolean, resting: boolean, motion?: Pose) {
+  running: boolean, direction: number, lunging: number, hurt: boolean, charge: boolean, down: boolean, resting: boolean, motion?: Pose,
+  prep?: HunterPrepVisual | null) {
   const colors = ['#296aab', '#bb5a40', '#3f8d75', '#9259ac', '#c58b38', '#445386'];
   const coat = colors[index % colors.length]!;
   const step = running ? Math.sin(now / 82 + index * 1.8) : 0;
   const bounce = Math.abs(step)*3 + (running ? 0 : Math.sin(now/325 + index) * 0.8);
   const lift=motion?.lift??0, squash=motion?.squash??0;
+  const prepLean = prep ? prep.lean : 0;
+  const prepCrouch = prep ? prep.crouch * 0.55 : 0;
+  const glow = prep?.glow ?? (charge ? 0.7 : 0);
+  const glowColor = prep?.glowColor ?? '#86f6ff';
   c.save(); c.translate(at.x,at.y); c.scale(direction * scale,scale);
   oval(c, '#263a4559', 2, 1, 18-lift*0.22, 5-lift*0.06);
   if (down) { c.rotate(-1.25); c.scale(0.65,0.65); c.globalAlpha = 0.55; }
-  c.translate(0, -bounce - lift + (resting ? 8 : 0));
+  c.translate(0, -bounce - lift + prepCrouch + (resting ? 8 : 0));
   c.scale(1+squash,1-squash);
   const stride = step * 9;
+  const stance = prep?.stanceKind;
+  // Wider planted feet while locked in a Sword Skill Pre-Motion trigger stance
+  const stanceSpread = stance ? 1.35 : 1;
   for (const side of [1,-1]) {
-    const foot = side * (4 + stride + lift*0.26);
+    const foot = side * (4 * stanceSpread + stride + lift*0.26);
     const yy = -1 + Math.min(0,step * side * 5) - lift*(side===1?0.21:0.08);
     line(c, '#222f46', 6, side*4,-18,side*5+stride*side*0.55+3,-10,foot,yy);
     line(c, '#45332f', 5, foot,yy-3,foot,yy,foot+4,yy-1);
     line(c, '#c2a273', 1.5, foot-2,yy-4,foot+2,yy-4);
   }
-  c.rotate((running ? 0.14 : 0) + (motion ? motion.lean*0.34 : lunging*0.25) - (hurt?0.13:0));
-  line(c, '#243349', 6, 6,-31,12,-23,16,-25 + step*4);
+  const bodyLean = (running ? 0.14 : 0) + (motion ? motion.lean*0.34 : lunging*0.25) + prepLean * 0.34 - (hurt?0.13:0);
+  c.rotate(bodyLean);
+
+  // Off-hand arm expresses each Pre-Motion trigger silhouette
+  let offArmX = 16, offArmY = -25 + step * 4;
+  if (stance === 'overhead_twohand' || stance === 'polearm_brace') {
+    offArmX = 8; offArmY = -42;
+  } else if (stance === 'high_diagonal' || stance === 'inline_thrust') {
+    offArmX = 18; offArmY = -30;
+  } else if (stance === 'low_hip_coil' || stance === 'sprinter_crouch') {
+    offArmX = 15; offArmY = -18;
+  } else if (stance === 'en_garde') {
+    offArmX = -10; offArmY = -42;
+  }
+  line(c, '#243349', 6, 6,-31,12,-23, offArmX, offArmY);
+
   poly(c, '#192d47', -9,-35,7,-36,10,-15,-9,-13);
   poly(c, '#7998af', -7,-33,6,-35,7,-21,1,-18,-8,-21);
   poly(c, '#eff7fd', -6,-33,7,-35,8,-29,2,-26,-7,-28);
@@ -190,17 +213,56 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
   poly(c, '#20314b', -9,-33,4,-32,0,-12,-16-step*2,-10,-10,-22);
   poly(c, coat, -8,-33,3,-32,-1,-14,-16-step*2,-12,-10,-22);
   line(c,'#f2c578',1.4,-14-step*2,-14,-3,-16);
-  line(c,'#344052',6,-6,-30,1,-22,10,-24+step*4);
+
+  // Sword arm hilt anchor — raised for overhead/high stances, tucked for hip coils
+  let hiltX = 10, hiltY = -24 + step * 4;
+  if (stance === 'overhead_twohand') { hiltX = 4; hiltY = -44; }
+  else if (stance === 'high_diagonal') { hiltX = 2; hiltY = -38; }
+  else if (stance === 'low_hip_coil' || stance === 'inline_thrust') { hiltX = 8; hiltY = -18; }
+  else if (stance === 'sprinter_crouch') { hiltX = 9; hiltY = -20; }
+  else if (stance === 'en_garde' || stance === 'polearm_brace') { hiltX = 12; hiltY = -28; }
+  line(c,'#344052',6,-6,-30,(hiltX-6)*0.5-2,(hiltY-30)*0.5+3,hiltX,hiltY);
   oval(c, '#d7e2ed', -6,-30,5,4);
-  c.save(); c.translate(11,-24+step*4);
-  c.rotate(running ? 1.9 : motion && Math.abs(motion.swing)>0.01 ? 0.2+motion.swing*(weapon==='spear'||weapon==='rapier'?0.95:1.95) : charge ? -0.85 : 0.2+lunging*1.9);
+
+  c.save(); c.translate(hiltX, hiltY);
+  let weaponAngle: number;
+  if (running) weaponAngle = 1.9;
+  else if (prep) weaponAngle = prep.weaponAngle;
+  else if (motion && Math.abs(motion.swing) > 0.01) weaponAngle = 0.2 + motion.swing * (weapon === 'spear' || weapon === 'rapier' ? 0.95 : 1.95);
+  else if (charge) weaponAngle = -0.85;
+  else weaponAngle = 0.2 + lunging * 1.9;
+  c.rotate(weaponAngle);
   const length = weapon === 'spear' ? 41 : weapon === 'dagger' ? 16 : 27;
-  line(c, '#36465b', 3, -4,6, length*0.65,-length);
+  const tipX = length * 0.65, tipY = -length;
+
+  // Multi-layer Cardinal System recognition glow during Pre-Motion
+  if (glow > 0.04) {
+    c.save();
+    c.shadowColor = glowColor;
+    c.shadowBlur = 14 * glow;
+    c.globalAlpha = glow * 0.55;
+    line(c, glowColor, weapon === 'rapier' ? 8 : 12, 1, -3, tipX * 1.03, tipY * 1.03);
+    c.shadowBlur = 0;
+    c.globalAlpha = glow * 0.85;
+    line(c, glowColor, weapon === 'rapier' ? 4.2 : 6.2, 2, -3, tipX, tipY);
+    c.globalAlpha = Math.min(1, glow * 0.96);
+    line(c, '#ffffff', weapon === 'rapier' ? 1.8 : 2.6, 2, -3, tipX, tipY);
+    // System-Lock star glint near the hilt once stance is engaged
+    if ((prep?.progress ?? (charge ? 1 : 0)) > 0.08) {
+      const glint = (5 + 4 * Math.sin(now / 55)) * glow;
+      c.globalAlpha = glow * 0.9;
+      line(c, '#ffffff', 1.6, tipX * 0.2 - glint, tipY * 0.2, tipX * 0.2 + glint, tipY * 0.2);
+      line(c, '#ffffff', 1.6, tipX * 0.2, tipY * 0.2 - glint, tipX * 0.2, tipY * 0.2 + glint);
+    }
+    c.restore();
+  }
+
+  line(c, '#36465b', 3, -4,6, tipX, tipY);
   if (weapon === 'mace') {
-    poly(c, '#d4ddea', 10,-24,14,-34,24,-34,26,-26,21,-20);
+    poly(c, glow > 0.08 ? glowColor : '#d4ddea', 10,-24,14,-34,24,-34,26,-26,21,-20);
     poly(c, '#71819a',10,-24,19,-28,24,-34,26,-26,21,-20);
   } else {
-    line(c,charge ? '#86f6ff' : '#f5fbff',weapon==='rapier'?1.6:2.6,3,-4,length*0.65,-length);
+    line(c, glow > 0.08 ? '#ffffff' : '#f5fbff', weapon==='rapier'?1.6:2.6,3,-4, tipX, tipY);
     line(c,'#d5993b',2.5,-2,-7,8,-1);
   }
   c.restore();

@@ -66,4 +66,10 @@ All entries follow real-browser inspection of `/choreography-lab` at normal (`1x
   - *Fix*: Compensated `weaponAngle` against `posture.lean` (`weaponAngle + lean ≈ 1.00 rad`) on all 4 linear thrust skills (`vorpalStrike`, `rageSpike`, `linear`, `spearLineThrust`) and scoped the Activation Burst ring strictly to `weaponPrep`/`activation`/`acceleration`. Re-captured `12-prep-pose-vorpal-strike.png` and `13-vorpal-strike-lance.png` — blade now locks dead horizontal during prep and fires dead-center inside the blazing crimson double-reach lance on impact.
 - **Verification**: `tests/choreography-motion.test.mjs` 16/16 pass, `tests/combat-motion.test.mjs` 9/9 pass, full monorepo `npm run typecheck` pass, Playwright 4-viewport E2E pass.
 
+## Entry 005 — Hunting Field Integration (2026-12-14)
+- **Change**: Merged `feature/combat-choreography-lab` into `checkpoint/codex-architecture` (`E:\SAO_rising`) and wired Sword Skill Pre-Motion into live hunting playback.
+- **Files**: `swordSkillPrep.ts` (catalog → hunting prep channels), `fieldScene.drawHunter` (stance-aware arms/hilt + multi-layer weapon glow), `HuntingStage` (`act.skillId` / ally prep tracking during `charge`).
+- **Contract**: Presentation-only — no fabricated strikes; impact/HP/log remain on the existing hunting presentation clock; cut clears prep glow.
+- **Verification**: `tests/sword-skill-prep.test.mjs`, `tests/choreography-motion.test.mjs`, `tests/combat-motion.test.mjs`, `npm run typecheck --workspace=@aincrad/web`.
+
 

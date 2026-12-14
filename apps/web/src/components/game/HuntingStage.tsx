@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { drawHunter, drawFoe, fieldLayout, makeLandscape } from './fieldScene.ts';
 import { activeStrike, formationAt, playbackDelta, recoil, strikePose } from './combatMotion.ts';
 import { PlaybackBuffer, SPEED, scheduleBout, type Playing } from './playback.ts';
+import { sampleHunterPrepVisual } from './swordSkillPrep.ts';
 import { Crosshair } from 'lucide-react';
 import { ko, type StageEventView, type StageView, type WeaponType } from '@aincrad/shared';
 import { positionFor } from '@aincrad/game-data/public';
@@ -46,7 +47,7 @@ interface Monster {
   lungeAt: number; flashAt: number; knockAt: number; knock: number;
 }
 /** the character's current action, in playback time */
-interface Act { a: 'skill' | 'basic' | 'wait'; start: number; startup: number; dur: number }
+interface Act { a: 'skill' | 'basic' | 'wait'; start: number; startup: number; dur: number; skillId?: string; skillName?: string }
 interface Ally { weapon?: WeaponType; name: string; role: string; hp: number; maxHp: number; down: boolean; lungeAt: number; hurtAt: number }
 /** the monster's current wind-up, in playback time */
 interface Wind { start: number; ms: number; tgt: number; long: boolean }
@@ -93,6 +94,9 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
     combo: 0, comboAt: -1e9,
     act: null as Act | null,
     allyCharge: [] as number[],
+    allyChargeStart: [] as number[],
+    allySkillId: [] as (string | undefined)[],
+    allySkillName: [] as (string | undefined)[],
     /** playback clock: stands still during hit-stop */
     clk: 0, freezeUntil: 0, slowUntil: 0,
     shakeAt: -1e9, shakeMag: 0,
@@ -250,10 +254,22 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
         case 'act': {
           const k = s.playing?.k ?? 1 / SPEED;
           if (e.i) {
-            if (e.a === 'skill') s.allyCharge[e.i] = now + (e.s ?? 0) * k;
+            if (e.a === 'skill') {
+              s.allyChargeStart[e.i] = now;
+              s.allyCharge[e.i] = now + (e.s ?? 0) * k;
+              s.allySkillId[e.i] = e.skillId;
+              s.allySkillName[e.i] = e.skill;
+            }
             break;
           }
-          s.act = { a: e.a, start: now, startup: (e.s ?? 0) * k, dur: e.d * k };
+          s.act = {
+            a: e.a,
+            start: now,
+            startup: (e.s ?? 0) * k,
+            dur: e.d * k,
+            skillId: e.skillId,
+            skillName: e.skill,
+          };
           if (e.a === 'skill' && e.skill) s.banner = { text: e.skill, at: now, color: pal.bronzeBright };
           if (e.a === 'wait') float(S.waitPop, pal.steelBright, cx, 30, 12);
           break;
@@ -364,7 +380,12 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
           if (!e.i) s.act = null;
           float(S.cut, pal.hpMid, (e.i ? allyX(e.i) : cx) - 26, 104, 14);
           if (!e.i) comboBreak();
-          else s.allyCharge[e.i] = 0;
+          else {
+            s.allyCharge[e.i] = 0;
+            s.allyChargeStart[e.i] = 0;
+            s.allySkillId[e.i] = undefined;
+            s.allySkillName[e.i] = undefined;
+          }
           pushLog(who(e.i ?? 0) + ' · ' + S.cutLog(e.skill));
           break;
         case 'miss':
@@ -591,9 +612,22 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
           at.y += arc(now-s.dodgeAt)*11*scale;
         }
         const hp = a ? a.hp / Math.max(1,a.maxHp) : s.hp / Math.max(1,s.maxHp);
+        // Sword Skill Pre-Motion: skill-specific stance + Cardinal System weapon glow (presentation only)
+        let prep = null as ReturnType<typeof sampleHunterPrepVisual>;
+        if (charge && !reduced && !(a?.down ?? s.dead)) {
+          if (i) {
+            const start = s.allyChargeStart[i] ?? now;
+            const until = s.allyCharge[i] ?? now;
+            const progress = (now - start) / Math.max(1, until - start);
+            prep = sampleHunterPrepVisual(s.allySkillId[i], s.allySkillName[i], weapon, progress, now);
+          } else if (s.act && s.act.a === 'skill' && s.act.startup > 0) {
+            prep = sampleHunterPrepVisual(s.act.skillId, s.act.skillName, weapon, (now - s.act.start) / s.act.startup, now);
+          }
+        }
+        const ringColor = prep && prep.glow > 0.05 ? prep.glowColor : charge ? '#8bf7ff' : i ? '#c6efff' : '#ffcc4b';
         jobs.push({ y:at.y, draw:() => {
           if (!i && s.gone) return;
-          ring(at, charge ? '#8bf7ff' : i ? '#c6efff' : '#ffcc4b', 19);
+          ring(at, ringColor, 19);
           const motion = reduced || a?.down || (!i&&s.dead) ? undefined : {...(m?pose:{reach:0,lift:0,swing:0,lean:0,squash:0,trail:0}),lift:m?lift:0};
           // A short directional smear belongs to the dash, not the retreat.
           if(!reduced && pose.trail>0 && lunge>0) {
@@ -604,7 +638,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
             ctx.restore();
           }
           drawHunter(ctx,at,scale,i,weapon,clock,running,dir,lunge,
-            now-(a?.hurtAt ?? s.charHurtAt)<130,charge,a?.down ?? s.dead,s.resting,motion);
+            now-(a?.hurtAt ?? s.charHurtAt)<130,charge,a?.down ?? s.dead,s.resting,motion,prep);
           label({x:at.x,y:at.y-lift*scale},a?.name ?? S.me,hp,false,charge);
         }});
       }
@@ -857,7 +891,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
           s.playing = scheduleBout(next, stage.boutMs, preview ? 0 : now);
           s.resting = false;
           s.wind = null;
-          s.act=null; s.allyCharge=[]; s.slowUntil=0; s.freezeUntil=0;
+          s.act=null; s.allyCharge=[]; s.allyChargeStart=[]; s.allySkillId=[]; s.allySkillName=[]; s.slowUntil=0; s.freezeUntil=0;
           s.charHurtAt=s.knockAt=s.dodgeAt=s.slashAt=-1e9;
           s.maxHp = next.maxHp;
           if (!s.dead) { s.hp = next.h0; s.chip = next.h0 / Math.max(1, next.maxHp); }

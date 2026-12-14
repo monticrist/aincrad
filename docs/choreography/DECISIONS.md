@@ -5,10 +5,11 @@
 - **Reason**: All M2–M5, Codex Phase 01, and earlier motion patch work currently lives uncommitted on `main`. Branching directly from `HEAD` (`48de405`) would omit the entire hunting/combat renderer. Modifying `main` would risk colliding with concurrent Codex edits.
 - **Rejected Alternative**: Committing directly on `main` first (risks interfering with Codex's working directory).
 
-## D02: Separate `/choreography-lab` Route & `apps/web/src/choreography/` Module Boundary
-- **Decision**: Keep production `HuntingStage.tsx`, `combatMotion.ts`, `fieldScene.ts`, `playback.ts`, and Codex's `/combat-lab` (`CombatLab.tsx`, `mockServer.ts`) completely unmodified. Add a dev-only `/choreography-lab` route in `App.tsx` and import `fieldLayout` + `makeLandscape` from `fieldScene.ts`.
-- **Reason**: Preserves zero merge conflicts with Codex, keeps `tests/e2e/combat-lab.spec.ts` green, preserves the exact 2.5D projection and landscape identity, and enables rapid choreography iteration without touching production code.
-- **Rejected Alternative**: Replacing `combatMotion.ts` and `HuntingStage.tsx` in-place during the lab phase (violates isolation constraint and breaks production diff review).
+## D02: Separate `/choreography-lab` Route & Gradual Hunting Integration
+- **Decision (lab phase)**: Keep Codex's `/combat-lab` and `combatMotion.ts` strike/Switch plans intact. Add a dev-only `/choreography-lab` route and `apps/web/src/choreography/` module that reuses `fieldLayout` + `makeLandscape`.
+- **Decision (hunting integration, 2026-12-14)**: Inject Sword Skill Pre-Motion (stance + weapon glow) into live hunting via `swordSkillPrep.ts` → `HuntingStage` charge phase → `fieldScene.drawHunter`, without replacing the full bout sample pipeline yet. Strike/Switch/hit-stop remain owned by existing hunting presentation.
+- **Reason**: Lab isolation enabled iteration; production hunting now receives the approved Pre-Motion readability without a risky full renderer swap.
+- **Rejected Alternative**: Full `renderChoreographyFrame` swap of HuntingStage in one step (high merge/regression risk).
 
 ## D03: Pure Timestamp-Sampled Composable Motion Architecture
 - **Decision**: Compile compact event streams into a deterministic `CompiledChoreography` timeline and evaluate complete multi-channel `ActorPoseState` at any timestamp `t` via `sampleChoreographyAt(plan, t, options)`.
