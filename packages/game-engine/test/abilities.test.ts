@@ -13,7 +13,7 @@ describe('expanded character abilities', () => {
     expect(all.filter(a => a.kind === 'attribute').map(a => a.id).sort()).toEqual([...ATTRIBUTE_KEYS].sort());
     expect(all.filter(a => a.kind === 'utility').map(a => a.id).sort()).toEqual(['hiding', 'searching']);
     expect(all.filter(a => a.kind === 'active').map(a => a.id).sort()).toEqual([...ACTIVE_ABILITY_IDS].sort());
-    expect(all.filter(a => a.kind === 'planned')).toHaveLength(39);
+    expect(all.filter(a => a.kind === 'planned')).toHaveLength(37);
   });
   it('is bounded, monotonic and compatible with an absent mastery record', () => {
     expect(abilityBonus(undefined, 'tracking')).toBe(0);

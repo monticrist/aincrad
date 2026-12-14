@@ -1,6 +1,6 @@
 import { weaponImpact } from './weapon.ts';
 import {
-  CHAIN_BASIC, CHAIN_WAIT, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
+  CHAIN_BASIC, CHAIN_WAIT, effectivePartyOrder, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
 } from '@aincrad/shared';
 import {
   BALANCE, fieldPackRange, basicAttack, affinityBand, getMonster, getSkill, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
@@ -176,6 +176,8 @@ export interface HuntAlly {
 }
 
 export interface HuntParty {
+  /** Server-derived authority; a client policy cannot set this. */
+  leader?: boolean;
   role: RoleId;
   allies: HuntAlly[];
 }
@@ -416,7 +418,13 @@ class Pass {
       } else if (e.k === 'mon' && !e.tgt) {
         const attack = e.ab ? p.monster.abilities.find((ab) => ab.id === e.ab)?.attack : p.monster.attack;
         p.defend(attack?.pattern, e.res, e.dmg);
-      } else if (e.k === 'switch' && (!e.from || !e.to)) p.add('cooperation');
+      } else if (e.k === 'switch') {
+        if (!e.from || !e.to) p.add('cooperation');
+        if (this.s.party?.leader) {
+          p.addAbility('leadership');
+          if (e.prepared || e.cover) p.addAbility('tacticalPlanning');
+        }
+      }
       else if (e.k === 'break' && !e.by) {
         p.add('judgment');
         p.addAbility('openingRecognition');
@@ -1040,6 +1048,7 @@ class Pass {
     const allowSkills = policy.engage !== 'scout';
     const chainMode = allowSkills && !!policy.chain?.length;
     const featureFor = (i:number) => i===0 ? this.s.features : allies[i-1]!.a.features;
+    const command=effectivePartyOrder(policy.partyOrder,this.s.familiarity.abilityPractice,!!this.s.party?.leader && party && !returning && !scouting);
     const automaticFeatures = allowSkills && !chainMode && !policy.swordSkillId && !policy.swordSkillWeights && !!this.s.features?.length;
     // Disciplined relay timing is an explicit timetable, not an autonomous decision.
     const contextualFeatures = automaticFeatures && !(party && policy.tempo==='disciplined');
@@ -1129,8 +1138,10 @@ class Pass {
       const candidates = rotation.slice(k0 + 1).concat(rotation.slice(0, k0));
       const prepared = (i: number) => i === 0 ? pending : allies[i - 1]!.pending;
       const priority = (i: number) => reservedPair?.from === from && t <= reservedUntil && reservedPair.to === i ? 2 : prepared(i) ? 1 : 0;
-      // Reservations and real preparations remain first; only ties favor a willing Switch partner.
-      for (const to of preferPartyCandidate(candidates,featureFor,'switch').sort((i, j) => priority(j) - priority(i))) {
+      // Reservations and real preparations remain first. A qualified conditional order only breaks ties.
+      const ready=(i:number)=>prepared(i)?.landAt??dueAt(i);
+      const commanded=(command==='relayReady'||command==='adaptive')&&targeted(from);
+      for (const to of preferPartyCandidate(candidates,featureFor,'switch').sort((i, j) => priority(j) - priority(i) || (commanded?ready(i)-ready(j):0))) {
         if (!alive(to) || switchMode(to) !== 'mutual' || (targeted(from) && hpOf(to) + H.regen.gap < hpOf(from))) continue;
         const incoming = prepared(to);
         if (incoming) {
@@ -1775,7 +1786,9 @@ class Pass {
           const victim = cast.tgt;
           const eligible = switchMode(victim) === 'off' ? [] : rotation.filter((r) => r !== victim && alive(r)
             && switchMode(r) === 'mutual' && freeNow(r) && hpOf(r) > hpOf(victim) && hpOf(victim) < (positions[r]!.coverBelow ?? 0));
-          const guard = preferPartyCandidate(eligible,featureFor,'cover')[0];
+          const ranked=preferPartyCandidate(eligible,featureFor,'cover');
+          if(command==='coverHealthy'||command==='adaptive')ranked.sort((i,j)=>hpOf(j)-hpOf(i));
+          const guard=ranked[0];
           if (guard !== undefined) {
             handOver(victim, guard);
             hate[victim] = hate[victim]! * (1 - H.switch.hateDrop);

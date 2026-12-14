@@ -5,7 +5,7 @@ import { ABILITY_MAX, type ActiveAbilityId, type AbilityPractice, type AbilityPr
 export const ABILITY_TUNING = {
   tracking: 0.06, intuition: 0.04, disengagement: 0.06,
   analysis: 0.12, riskAssessment: 0.35, openingRecognition: 0.35,
-  attackRestraint: 0.70, emergencyResponse: 0.12, resourceManagement: 0.35, navigation: 0.12, memory: 0.75,
+  attackRestraint: 0.70, emergencyResponse: 0.12, resourceManagement: 0.35, navigation: 0.12, memory: 0.75, leadership: 0, tacticalPlanning: 0,
 } as const satisfies Record<ActiveAbilityId, number>;
 const finite = (v: number | undefined) => typeof v === 'number' && Number.isFinite(v) ? v : 0;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));

@@ -6,6 +6,7 @@ import {
 import type { Attributes, AttributeKey } from './attributes.ts';
 import type { AbilityPractice } from './abilities.ts';
 import type { FeatureId } from './features.ts';
+import { PARTY_ORDERS } from './partyOrders.ts';
 import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, PositionId, RiskLevel, WeaponType } from './enums.ts';
 
 /** kinds of Sword Skill side effects (A32), mirrored from game data */
@@ -70,6 +71,7 @@ export const huntingPolicySchema = z.object({
   /** Party hunting Switch. Omitted = 'mutual' (call a Switch after my Sword Skill and step in for others). */
   switch: z.enum(SWITCH_MODES).optional(),
   tempo: z.enum(['efficient', 'disciplined']).optional(),
+  partyOrder: z.enum(PARTY_ORDERS).optional(),
   interrupt: z.boolean().optional(),
   /** Weapon style id (A32); one that does not belong to the equipped weapon means that weapon's first style. */
   style: z.string().min(1).max(32).optional(),

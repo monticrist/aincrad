@@ -2,7 +2,7 @@ import type { AttributeKey } from './attributes.ts';
 
 /** Additional abilities are deliberately separate from the original attribute allocation budget.
  * Stable IDs are a persistence contract. Never rename a saved ID for a display-label change. */
-export const ACTIVE_ABILITY_IDS = ['tracking', 'intuition', 'disengagement', 'analysis', 'riskAssessment', 'openingRecognition', 'attackRestraint', 'emergencyResponse', 'resourceManagement', 'navigation', 'memory'] as const;
+export const ACTIVE_ABILITY_IDS = ['tracking', 'intuition', 'disengagement', 'analysis', 'riskAssessment', 'openingRecognition', 'attackRestraint', 'emergencyResponse', 'resourceManagement', 'navigation', 'memory', 'leadership', 'tacticalPlanning'] as const;
 export type ActiveAbilityId = typeof ACTIVE_ABILITY_IDS[number];
 export interface AbilityProgress { value: number; encounters: number }
 export type AbilityPractice = Partial<Record<ActiveAbilityId, AbilityProgress>>;
@@ -43,10 +43,10 @@ export const ABILITY_CATALOG: readonly { id: string; name: string; abilities: re
   ]},
   { id: 'tactics', name: '전술', abilities: [
     attr('positioning','위치 선정','범위 공격 회피'), planned('targetSelection','표적 선정','우선 공격 대상 선택'), active('openingRecognition','빈틈 포착','이미 관찰한 공격 주기의 불확실성 여유 감소','적의 준비 동작을 실제로 공략하거나 끊음'), planned('threatManagement','위협도 관리','적의 공격 대상 조절'),
-    active('resourceManagement','자원 관리','개인 포션 사용 동작 시간 단축; 회복량과 소비량 유지','실제로 개인 회복 포션을 사용'), planned('engagementManagement','교전 관리','교전과 정찰 선택'), active('riskAssessment','위험 평가','소극적 탐색의 추가 포위 위험 감소','포위 위험이 있는 지역에서 소극적 탐색으로 실제 조우'), planned('tacticalPlanning','전술 설계','조건부 행동 계획'),
+    active('resourceManagement','자원 관리','개인 포션 사용 동작 시간 단축; 회복량과 소비량 유지','실제로 개인 회복 포션을 사용'), planned('engagementManagement','교전 관리','교전과 정찰 선택'), active('riskAssessment','위험 평가','소극적 탐색의 추가 포위 위험 감소','포위 위험이 있는 지역에서 소극적 탐색으로 실제 조우'), active('tacticalPlanning','전술 설계','조건부 복합 지휘 해금','리더가 실제 준비된 교대 또는 보호 교대를 경험'),
   ]},
   { id: 'leadership', name: '협동·통솔', abilities: [
-    attr('cooperation','협동','기존 스위치 위협도 조율'), planned('leadership','통솔력','동의된 파티의 명령 범위 확장'), planned('tacticalCommunication','전술 전달','명령 전달과 이해'), planned('roleExecution','역할 수행','지정 역할 수행'),
+    attr('cooperation','협동','기존 스위치 위협도 조율'), active('leadership','통솔력','조건부 교대 지휘 해금','리더가 실제 파티 교대를 경험'), planned('tacticalCommunication','전술 전달','명령 전달과 이해'), planned('roleExecution','역할 수행','지정 역할 수행'),
     planned('offensiveSwitch','공격형 스위치','공격 교대 협력'), planned('defensiveSwitch','방어형 스위치','방어 교대 협력'), planned('allyProtection','아군 보호','위험한 아군 보호'), planned('supportTiming','지원 타이밍','지원 행동 시점'),
   ]},
   { id: 'social', name: '사회·교섭', abilities: [

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronUp, SlidersHorizontal, Swords } from 'lucide-react';
-import { ko, type HuntingAreaView, type HuntingPolicy, type PartyResponse } from '@aincrad/shared';
+import { ko, PARTY_ORDERS, PARTY_ORDER_INFO, canUsePartyOrder, type PartyOrder, type HuntingAreaView, type HuntingPolicy, type PartyResponse } from '@aincrad/shared';
 import { fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
@@ -102,6 +102,7 @@ export function HuntingPage() {
   const mates = (partyRes?.party?.members ?? []).filter((m) => !m.isMe);
   const group = fieldPackRange(mates.length + 1, policy.groupSearch);
   const role = mates.length ? partyRes?.party?.members.find((m) => m.isMe)?.role ?? null : null;
+  const partyLeader=!!partyRes?.party?.members.find(m=>m.isMe&&m.isLeader);
   const mine = weapon?.weapon
     ? myTimeline({ policy: draft, weapon: weapon.weapon.type, weaponIntervalMs: weapon.weapon.intervalMs, agility: c.attributes.agility, moves, role })
     : null;
@@ -161,6 +162,14 @@ export function HuntingPage() {
                 id: m.id, nameKo: m.nameKo, intervalMs: m.intervalMs, windupMs: m.moves.find((x) => x.key === 'basic')?.windupMs ?? null,
               }]))}
             />
+            {partyLeader && <div className="tac-group">
+              <label className="tac-label" htmlFor="party-order">조건부 파티 지휘</label>
+              <p className="faint">통솔력 {(c.abilityPractice?.leadership?.value??0).toFixed(2)} · 전술 설계 {(c.abilityPractice?.tacticalPlanning?.value??0).toFixed(2)}</p>
+              <select id="party-order" value={draft.partyOrder??'formation'} onChange={ev=>edit({...draft,partyOrder:ev.target.value as PartyOrder})}>
+                {PARTY_ORDERS.map(o=><option key={o} value={o} disabled={!canUsePartyOrder(o,c.abilityPractice,partyLeader)}>{PARTY_ORDER_INFO[o].name}{o==='formation'?'':` (통솔 ${PARTY_ORDER_INFO[o].leadership} / 전술 ${PARTY_ORDER_INFO[o].planning})`}</option>)}
+              </select>
+              <p className="faint">{PARTY_ORDER_INFO[draft.partyOrder??'formation'].description} 기존 동의, 체력, 위치 및 행동 준비 제한은 유지됩니다.</p>
+            </div>}
           </Plate>
         )}
         {huntingNow && loadError && <div className="hunt-pad">
