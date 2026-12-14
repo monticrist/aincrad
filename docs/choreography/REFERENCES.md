@@ -1,0 +1,41 @@
+# Combat Choreography — Animation Research & References
+
+Practical gameplay animation principles researched and applied to SAO Rising's 2.5D oblique combat choreography.
+
+## 1. Core Principles Applied to 2.5D Combat
+
+- **Anticipation & Telegraphing**:
+  - Every impactful strike requires a legible counter-motion before commitment (weight drop, shoulder coil, weapon draw).
+  - For Sword Skills, anticipation expands into a sustained **Preparation State** (`weaponPrep`) that simultaneously signals lethality (weapon glow, coiled spine) and vulnerability (exposed guard, planted stance).
+- **Timing & Spacing (Asymmetric Curves)**:
+  - Uniform linear or symmetric sine motion reads as robotic.
+  - Fast-out / slow-in spacing on offensive dashes concentrates energy into impact frames; slow-out / curved-arc spacing on backstep retreats communicates weight, momentum bleed, and tactical reset.
+- **Arcs & Weapon Planes**:
+  - Natural limb and blade swings travel on curved arcs rather than straight point-to-point interpolation (except deliberate fencing/spear linear thrusts where the tip tracks a taut line while the rear hand counterbalances).
+  - Each Sword Skill owns an explicit trajectory plane (diagonal, vertical, horizontal, linear, leaping, rhombic multi-hit).
+- **Follow-Through & Overlapping Action**:
+  - Secondary masses (coat hem, hair, rear arm, post-impact weapon inertia) lag behind torso acceleration and settle after foot touchdown.
+  - Prevents characters from looking like rigid cardboard cutouts sliding on rails.
+- **Pose-to-Pose Keyframing with Procedural Interpolation**:
+  - Author clean silhouette keyframes for each of the 14 motion phases (`ready`, `anticipation`, `weaponPrep`, `activation`, `acceleration`, `approach`, `strike`, `impact`, `hitStop`, `followThrough`, `recovery`, `retreat`, `landing`, `transition`), then evaluate procedurally at any timestamp `t`.
+- **Hit-Stop & Impact Framing**:
+  - Brief local actor freeze frames (`35–110 ms` depending on weight/skill) let the eye register blade contact, squash/stretch, and recoil vector.
+  - Reserved for meaningful contact; ordinary attacks stay crisp without constant whole-screen slowdown.
+- **Continuous Interruption Transitions (No Idle Reset)**:
+  - Standard game-animation pitfall: cancelling into a generic hit-react clip that snaps from pose 0.
+  - Solution: capture the exact evaluated pose at `t_interrupt` (position, lean, crouch, weapon offset/angle, glow) and drive a sharp impulse + smooth recovery/collapse directly from that snapshot.
+- **Multi-Character Choreography (Switch)**:
+  - Overlapping trajectories with slight lateral separation (`±v` in oblique ground coordinates) turn two independent moves into a single readable martial exchange.
+  - Outgoing hunter's airborne retreat visually clears the centerline while incoming hunter surges underneath/past into impact.
+- **Combat Readability Without VFX**:
+  - Silhouette clarity (limb spacing, weapon angle, torso lean, foot width, elevation above grounded shadow) must convey weapon type, preparation, hit reaction, and Switch role even when all trails, sparks, and glow are toggled off.
+
+## 2. Reference Materials
+
+- Project reference: `.claude/skills/impeccable/reference/animate.md` (continuity, easing, reduced motion, filmstrip motion review).
+- Project reference: `.claude/skills/aincrad-combat-motion/SKILL.md` (existing SAO Rising motion grammar and invariants).
+- Project reference: `docs/DESIGN.md` & `docs/DESIGN_TOKENS.md` (AINCRAD visual identity and UI rules).
+- Steve Swink, *Game Feel: A Game Designer's Guide to Virtual Sensation* / "Principles of Virtual Sensation" (Game Developer) — impact framing, input-to-response clarity, polish vs mechanical readability.
+- Masahiro Sakurai / Action Combat Impact Studies ("Improving the Combat 'Impact' of Action Games", Game Developer) — hit-stop duration scaling, anticipation/follow-through asymmetry, pose holding at contact apex.
+- Richard Williams, *The Animator's Survival Kit* — weight transfer, anticipation/follow-through spacing, foot planting, and overlapping secondary motion.
+- Frank Thomas & Ollie Johnston, *Disney Animation: The Illusion of Life* — 12 principles adapted to real-time procedural combat silhouettes.
