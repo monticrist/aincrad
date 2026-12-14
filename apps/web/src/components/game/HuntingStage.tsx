@@ -259,6 +259,8 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
               s.allyCharge[e.i] = now + (e.s ?? 0) * k;
               s.allySkillId[e.i] = e.skillId;
               s.allySkillName[e.i] = e.skill;
+              // Brief savor of the ally's locked Pre-Motion before System Assist
+              slowBeat(220);
             }
             break;
           }
@@ -270,7 +272,11 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
             skillId: e.skillId,
             skillName: e.skill,
           };
-          if (e.a === 'skill' && e.skill) s.banner = { text: e.skill, at: now, color: pal.bronzeBright };
+          if (e.a === 'skill') {
+            if (e.skill) s.banner = { text: e.skill, at: now, color: pal.bronzeBright };
+            // Let the trigger stance and weapon glow register before the high-speed assist
+            slowBeat(260);
+          }
           if (e.a === 'wait') float(S.waitPop, pal.steelBright, cx, 30, 12);
           break;
         }
@@ -298,11 +304,11 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
             s.monster.frac = e.m;
             if (e.dmg > 0) { s.monster.flashAt = now; s.monster.knockAt = now; s.monster.knock = e.skill ? 10 : 4; s.monster.chipAt = now; }
           }
-          if (e.dmg>0 && !e.skill) { hitStop(35); burst('spark',mx,layout.enemy(0).y-23,5,pal.ivory); }
+          if (e.dmg>0 && !e.skill) { hitStop(45); burst('spark',mx,layout.enemy(0).y-23,5,pal.ivory); }
           if (e.skill) {
             s.banner = { text: S.allySkill(al.name, e.skill), at: now, color: pal.steelBright };
             burst('spark', mx, layout.enemy(0).y - 23, 8, pal.steelBright, 1.2);
-            if(e.dmg>0) { hitStop(75); shake(3); }
+            if(e.dmg>0) { hitStop(100); slowBeat(140); shake(3); }
           }
           if (e.fx) { float(ko.kit.fx[e.fx], pal.bronzeBright, mx + 10, 50, 12); pushLog(S.fxLog(al.name, ko.kit.fx[e.fx])); }
           float(e.dmg > 0 ? String(e.dmg) : S.miss, e.dmg > 0 ? pal.steelBright : pal.ivory3, mx + 34, 104, e.skill ? 16 : 13);
@@ -362,12 +368,13 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
           }
           if (e.skill) {
             s.flashAt = now;
-            hitStop(110);
+            hitStop(135);
+            slowBeat(160);
             shake(Math.min(8, 4 + e.dmg / 25));
             burst('spark', mx - 4, layout.enemy(0).y - 23, 14, pal.bronzeBright, 1.4);
             pushLog(S.skill(e.skill, e.dmg) + (e.patternKo ? ' · ' + e.patternKo : ''));
           } else {
-            hitStop(45);
+            hitStop(55);
             burst('spark', mx - 4, layout.enemy(0).y - 23, 5, pal.ivory);
           }
           float(String(e.dmg), e.skill ? pal.bronzeBright : pal.ivory, mx - 8, 70, e.skill ? 24 : 16);

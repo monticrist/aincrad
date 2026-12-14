@@ -52,10 +52,11 @@ export function buildMotion(events: StageEventView[], times: number[], count: nu
     // Combo traces can contain two damage results on the same beat: retain the stronger stroke.
     if(previous?.at===at) { if(skill) previous.skill=true; return; }
     const afterPrevious=previous ? previous.at+Math.min(45,(at-previous.at)*0.25) : 0;
-    const start=Math.min(at,Math.max(earliest,at-(skill?205:145),afterPrevious));
-    const dash=Math.max(start,at-(skill?105:80));
-    const hold=at+(skill?105:62);
-    const stroke={at,start,dash,hold,end:hold+(enemy?260:skill?345:285),skill,target};
+    // Longer approach/hold windows so dash → contact → retreat reads as weight, not a teleport
+    const start=Math.min(at,Math.max(earliest,at-(skill?280:190),afterPrevious));
+    const dash=Math.max(start,at-(skill?135:95));
+    const hold=at+(skill?125:72);
+    const stroke={at,start,dash,hold,end:hold+(enemy?280:skill?390:320),skill,target};
     // End the preceding recovery before the next wind-up. No duplicate impacts.
     if(previous && previous.end>start) {
       previous.end=start;
