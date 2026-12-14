@@ -1487,7 +1487,7 @@ class Pass {
             const weak = legal.filter(s => this.knownBand(mon,playerAttack(this.s.weapon.type,s.id).pattern) === 'weak');
             const options = weak.length ? weak : legal;
             const preferred = preferredTechnique(options.map(s => ({ ...s, startupMs: swordSkillEffect(this.s.familiarity,s).startupMs })),
-              this.s.features, candidate?.id, readId);
+              this.s.features, candidate?.id, readId ?? undefined);
             candidate = options.find(s => s.id === preferred?.id) ?? candidate;
           }
           // Reactive counter selection is distinct from the ordinary rotation.
