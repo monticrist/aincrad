@@ -13,6 +13,7 @@ import {
   ko, type BattleEventView, type BattleFrame, type BattleUnitReport, type BattleView, type RoleId,
 } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
+import { readNpcCareers } from './npcCareer.ts';
 import { activities, battleParticipants, battles, characterSkills, characters, inventoryItems, parties, partyMembers, raids, worldFloors, type BattleResult } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { addEvent, audit } from './events.ts';
@@ -88,6 +89,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
     feeTotal += fee;
   }
 
+  const careers=await readNpcCareers(tx);
   const combatants: CombatantInit[] = [];
   const participants: { characterId: string; accountId: string; unitId: string }[] = [];
   for (const [pi, p] of ps.entries()) {
@@ -98,7 +100,9 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       const unitId = `a${combatants.length + 1}`;
       if (mem.npcId) {
         const npc = getNpc(mem.npcId)!;
-        combatants.push(npcCombatant(npc, unitId, p.id, allyPos(), mem.npcPlan));
+        const career=careers.get(npc.id);
+        if(career?.activity==='dead')throw new GameError('party_not_ready');
+        combatants.push(npcCombatant(npc, unitId, p.id, allyPos(), mem.npcPlan,career));
         continue;
       }
       const c = chars.find((x) => x.id === mem.characterId)!;

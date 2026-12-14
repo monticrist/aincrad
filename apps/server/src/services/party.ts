@@ -7,6 +7,7 @@ import { DEFAULT_POLICY, adventurer, attackIntervalMs, atLeast, npcAlly, playerA
 import { CHAIN_BASIC, CHAIN_WAIT, type MemberTimelineView, type NpcPlan } from '@aincrad/shared';
 import { loadHuntState } from './activity.ts';
 import { timelineOf } from './timeline.ts';
+import { hiredNpcIds, lockNpcCareer, readNpcCareer, readNpcCareers } from './npcCareer.ts';
 import {
   ko, type DirectiveCategoryView, type EncounterView, type PartyMemberView, type PartyResponse, type PartyView, type RoleId,
 } from '@aincrad/shared';
@@ -103,10 +104,12 @@ export async function hireNpc(db: Db, accountId: string, npcId: string) {
     if (p.status !== 'forming') throw new GameError('battle_running');
     const npc = getNpc(npcId);
     if (!npc || npc.floor > ch.floor) throw new GameError('not_found');
+    const career=(await lockNpcCareer(tx,npc,new Date())).career;
+    if(career.activity==='dead')throw new GameError('not_found');
     const ms = await members(tx, p.id);
     if (ms.some((m) => m.npcId === npcId)) throw new GameError('invalid_request');
     if (ms.length >= BALANCE.combat.maxMembers) throw new GameError('party_full');
-    await tx.insert(partyMembers).values({ partyId: p.id, npcId, role: adventurer(npc).role });
+    await tx.insert(partyMembers).values({ partyId: p.id, npcId, role: adventurer(npc,career).role });
   });
 }
 
@@ -117,7 +120,8 @@ export async function setNpcPlan(db: Db, accountId: string, npcId: string, plan:
     const npc = getNpc(npcId);
     const member = (await members(tx, p.id)).find((m) => m.npcId === npcId);
     if (!npc || !member) throw new GameError('not_found');
-    const allowed = new Set([CHAIN_BASIC, CHAIN_WAIT, ...adventurer(npc).skills.map((s) => s.id)]);
+    const career=await readNpcCareer(tx,npcId);
+    const allowed = new Set([CHAIN_BASIC, CHAIN_WAIT, ...adventurer(npc,career).skills.map((s) => s.id)]);
     if (!plan.steps.every((id) => allowed.has(id))) throw new GameError('sword_skill_unavailable');
     if (plan.style && !stylesFor(npc.weapon).some((s) => s.id === plan.style)) throw new GameError('invalid_request');
     await tx.update(partyMembers).set({ npcPlan: plan }).where(eq(partyMembers.id, member.id));
@@ -223,6 +227,7 @@ export async function partyResponse(db: Db, accountId: string, encounterId?: str
   let party: PartyView | null = null;
   if (m && ch) party = await partyView(db, m.party, ch.id, accountId, enc);
   const hired = new Map(party?.members.filter((x) => x.npcId).map((x) => [x.npcId, x.npcPlan]));
+  const [careers,occupied]=await Promise.all([readNpcCareers(db),hiredNpcIds(db)]);
   const open = await db.select({ id: parties.id, name: parties.name, leader: characters.name, n: sql<number>`(select count(*)::int from party_members pm where pm.party_id = ${parties.id})` })
     .from(parties).innerJoin(characters, eq(characters.id, parties.leaderCharacterId))
     .where(and(eq(parties.status, 'forming'), eq(parties.floor, floor))).orderBy(desc(parties.createdAt)).limit(20);
@@ -236,12 +241,14 @@ export async function partyResponse(db: Db, accountId: string, encounterId?: str
     party,
     openParties: open.filter((o) => o.id !== m?.party.id).map((o) => ({ id: o.id, name: o.name, leaderName: o.leader, members: o.n, maxMembers: BALANCE.combat.maxMembers })),
     npcs: NPC_ADVENTURERS.filter((n) => n.floor <= floor).map((n) => {
-      const build = adventurer(n);
+      const career=careers.get(n.id);
+      const build = adventurer(n,career);
       return {
-        id: n.id, role: build.role, nameKo: n.nameKo, floor: n.floor, level: n.level, hp: build.hp, fee: n.fee, noteKo: n.noteKo, hired: hired.has(n.id),
+        id: n.id, role: build.role, nameKo: n.nameKo, floor: n.floor, level: build.level, hp: build.hp, fee: n.fee, noteKo: n.noteKo, hired: hired.has(n.id),
+        ...(career && {career:{activity:career.activity,areaId:career.areaId,areaNameKo:career.areaId?getHuntingArea(career.areaId)?.nameKo??null:null,paused:occupied.has(n.id),steps:career.steps,kills:career.kills,hp:career.hunt.hp,xp:career.hunt.xp}}),
         features: build.features,
         strengths: [...n.focus].filter(k => k !== 'positioning').sort((a, b) => build.attributes[b] - build.attributes[a]).slice(0, 2),
-        weapon: n.weapon, equipment: build.equipment, proficiency: n.proficiency, supplies: n.supplies, attributes: build.attributes,
+        weapon: n.weapon, equipment: build.equipment, proficiency: build.proficiency, supplies: n.supplies, attributes: build.attributes,
         intervalMs: attackIntervalMs(build.weapon, build.attributes), plan: hired.get(n.id) ?? build.plan,
         skills: build.skills.map(({ id, nameKo, startupMs, postMotionDelayMs }) => ({ id, nameKo, startupMs, postMotionDelayMs })),
       };
@@ -266,11 +273,12 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
   const [running] = await db.select({ id: battles.id }).from(battles)
     .where(and(eq(battles.status, 'running'), sql`${battles.init}->'tactics' ? ${p.id}`)).limit(1);
   // Each member's field timeline: what hunting together will actually run (A32).
+  const careers=await readNpcCareers(db);
   const timelines = new Map<string, MemberTimelineView | null>();
   for (const m of ms) {
     if (m.npcId) {
       const n = getNpc(m.npcId);
-      timelines.set(m.id, n ? timelineOf(npcAlly(n, m.npcPlan)) : null);
+      timelines.set(m.id, n ? timelineOf(npcAlly(n, m.npcPlan,careers.get(n.id))) : null);
       continue;
     }
     const c = chars.find((x) => x.id === m.characterId);
@@ -280,9 +288,9 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
   const views: PartyMemberView[] = ms.map((m) => {
     if (m.npcId) {
       const n = getNpc(m.npcId)!;
-      const build = adventurer(n);
+      const build = adventurer(n,careers.get(n.id));
       return {
-        id: m.id, npcId: n.id, npcPlan: m.npcPlan ?? undefined, kind: 'npc', name: n.nameKo, role: build.role, level: n.level,
+        id: m.id, npcId: n.id, npcPlan: m.npcPlan ?? undefined, kind: 'npc', name: n.nameKo, role: build.role, level: build.level,
         hp: build.hp, maxHp: build.hp, isLeader: false, isMe: false, timeline: timelines.get(m.id) ?? null,
         fee: n.fee, retreatAt: null, potions: null, ready: true, notReadyReason: null,
       };

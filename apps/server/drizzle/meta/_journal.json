@@ -64,6 +64,13 @@
       "when": 1797261288667,
       "tag": "0008_weapon_durability",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797350000000,
+      "tag": "0009_npc_careers",
+      "breakpoints": true
     }
   ]
 }

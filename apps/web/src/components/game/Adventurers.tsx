@@ -42,13 +42,14 @@ export function Adventurers({ npcs, blocked, busy, hire, preview, onPreview }: {
               <div><strong>{n.nameKo}</strong> <span className="muted">Lv {n.level} · {ko.weapons[n.weapon]} · HP {n.hp}</span></div>
               <div><span className="num">{P.fee(String(n.fee))}</span>
                 {n.hired ? <strong className="chip" data-on="">{P.hired}</strong> : hire &&
-                  <Button size="sm" busy={busy === 'hire-' + n.id} disabled={!!blocked || !!busy} onClick={() => hire(n.id)}>{P.hire}</Button>}
+                  <Button size="sm" busy={busy === 'hire-' + n.id} disabled={!!blocked || !!busy || n.career?.activity==='dead'} onClick={() => hire(n.id)}>{P.hire}</Button>}
               </div>
             </div>
             <dl className="adv-stats">{criteria.map((k) => (
               <div data-focus={sort === k ? '' : undefined} key={k}><dt>{ko.attributes[k]}</dt><dd className="num">{n.attributes[k]}</dd></div>
             ))}</dl>
             <p><strong>{n.strengths.map((k) => `${ko.attributes[k]} ${n.attributes[k]}`).join(' · ')}</strong>　{L.interval(seconds(n.intervalMs))}{n.supplies ? ' · ' + L.supplies(n.supplies) : ''}</p>
+            {n.career && <p className="field-hint">{n.career.activity==='dead'?'사망':n.career.paused?'고용 중 · 자율 활동 정지':n.career.activity==='training'?'훈련 중':n.career.activity==='hunting'?(n.career.areaNameKo??'필드')+' 탐험 중':'마을에서 휴식'} · 자율 활동 {n.career.steps}회 · 처치 {n.career.kills}회</p>}
             {!!n.features?.length && <p className="adv-kit">{n.features.map(id => <span key={id} className="chip" title={FEATURES[id].description}>{FEATURES[id].name}</span>)}</p>}
             <p className="adv-kit">
               <span className="chip" data-on="">{positionFor(n.plan.position, n.role, true).nameKo}</span>

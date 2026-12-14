@@ -768,6 +768,8 @@ export interface NpcHireView {
   floor: number;
   strengths: AttributeKey[];
   features?: FeatureId[];
+  /** Solo career state; hired combat remains a separate projection. */
+  career?: {activity:'town'|'training'|'hunting'|'dead';areaId:string|null;areaNameKo:string|null;paused:boolean;steps:number;kills:number;hp:number;xp:number};
   attributes: Attributes;
   weapon: WeaponType;
   equipment: string;

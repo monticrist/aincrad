@@ -10,6 +10,7 @@ import {
 import { deriveSeed, Rng } from './rng.ts';
 import { planRelay, swingMs } from './timing.ts';
 import { adventurer } from './adventurers.ts';
+import type { NpcCareer } from './npcCareer.ts';
 import { featureDefersUnsafeCadence, featurePreference } from './features.ts';
 import { chooseSituationalTechnique, observationHoldMs, preferPartyCandidate, wantsReactiveCounter } from './featureDecision.ts';
 import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
@@ -2142,14 +2143,15 @@ function allySkill(def: SwordSkillDef, timing?: { startupMs: number; postMotionD
 }
 
 /** Use the same recruit, loadout and opening plan as the party simulator. */
-export function npcAlly(npc: NpcAdventurerDef, plan?: NpcPlan | null): HuntAlly {
-  const build = adventurer(npc);
+export function npcAlly(npc: NpcAdventurerDef, plan?: NpcPlan | null, career?: NpcCareer): HuntAlly {
+  const build = adventurer(npc,career);
   const a = build.attributes;
   const order = plan ?? build.plan;
   return {
-    key: `npc:${npc.id}`, nameKo: npc.nameKo, kind: 'npc', role: build.role, weapon: npc.weapon, level: npc.level, maxHp: build.hp,
+    key: `npc:${npc.id}`, nameKo: npc.nameKo, kind: 'npc', role: build.role, weapon: npc.weapon, level: build.level, maxHp: build.hp,
     ...(!plan && {features:build.features}),
-    atk: baseDamage(build.weapon, a, npc.proficiency), def: build.armorDef, accuracy: hitRating(a),
+    atk: baseDamage(build.weapon, a, build.proficiency), def: build.armorDef, accuracy: hitRating(a),
+    ...(career && {weaponDurability:career.hunt.weaponDurability,regeneration:career.hunt.familiarity.regeneration}),
     intervalMs: attackIntervalMs(build.weapon, a), evade: clamp(H.evadeBase + H.perPointEvasion * d8(evadeRating(a)), 0, 0.6),
     guard: clamp(H.guardBase + H.perPointGuard * d8(guardActionRating(a)), 0, 0.7),
     parry: clamp(H.parryBase + H.perPointParry * d8(parryRating(a)), 0, 0.5),

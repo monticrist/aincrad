@@ -5,6 +5,7 @@ import {
 import type { Attributes, NpcPlan } from '@aincrad/shared';
 import { weaponImpact } from './weapon.ts';
 import { adventurer } from './adventurers.ts';
+import type { NpcCareer } from './npcCareer.ts';
 import { Rng, deriveSeed } from './rng.ts';
 import { learnRegeneration, regenerationEffect, type FamiliarityStat } from './familiarity.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
@@ -294,9 +295,10 @@ function combatSkill(weapon: WeaponStats['type'], s: SwordSkillDef): CombatSkill
   };
 }
 
-export function npcCombatant(n: NpcAdventurerDef, id: string, partyId: string, pos: Vec, plan?: NpcPlan | null): CombatantInit {
-  const a = adventurer(n);
-  const base = playerCombatant({ id, partyId, nameKo: n.nameKo, role: a.role, level: n.level, proficiency: n.proficiency,
+export function npcCombatant(n: NpcAdventurerDef, id: string, partyId: string, pos: Vec, plan?: NpcPlan | null, career?: NpcCareer): CombatantInit {
+  const a = adventurer(n,career);
+  const base = playerCombatant({ id, partyId, nameKo: n.nameKo, role: a.role, level: a.level, proficiency: a.proficiency,
+    weaponDurability:career?.hunt.weaponDurability,regeneration:career?.hunt.familiarity.regeneration,
     hp: a.hp, maxHp: a.hp, weapon: a.weapon, armorDef: a.armorDef, attributes: a.attributes, swordSkills: a.skills,
     potions: 2, retreatAt: 0.2, characterId: '', accountId: '' }, pos);
   return { ...base, kind: 'npc', accountId: null, characterId: null, supplies: n.supplies, npcPlan: plan ?? a.plan };

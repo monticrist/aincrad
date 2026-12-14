@@ -4,6 +4,7 @@ import { purgeExpiredSessions } from './auth/sessions.ts';
 import { settleOverdue } from './services/activity.ts';
 import { settleDueAuctions } from './services/market.ts';
 import { settleDueBattles } from './services/battle.ts';
+import { settleNpcCareers } from './services/npcCareer.ts';
 
 /**
  * Persistent background worker (in-process for the modular monolith). It holds no state of its own:
@@ -21,6 +22,7 @@ export function startWorker(db: Db, intervalMs: number, log: FastifyBaseLogger, 
       const sold = await settleDueAuctions(db, now());
       if (sold > 0) log.info({ auctions: sold }, 'worker settled auctions');
       await settleDueBattles(db, now());
+      await settleNpcCareers(db, now());
       if (++ticks % 240 === 0) await purgeExpiredSessions(db, now());
     } catch (err) {
       log.error({ err }, 'worker pass failed');

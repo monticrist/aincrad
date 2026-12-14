@@ -7,6 +7,7 @@ import {
 } from '@aincrad/game-engine';
 import { ATTRIBUTE_KEYS, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
+import { readNpcCareers } from './npcCareer.ts';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterSkills, characters, partyMembers, type ActivityState } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
@@ -153,11 +154,13 @@ async function huntPartyFor(tx: Tx, ch: CharacterRow, areaId: string, carried: R
   if (!m) return undefined;
   const rows = await tx.select().from(partyMembers).where(eq(partyMembers.partyId, m.party.id)).orderBy(asc(partyMembers.joinedAt));
   const allies: HuntAlly[] = [];
+  const careers = rows.some(r=>r.npcId) ? await readNpcCareers(tx) : new Map();
   for (const row of rows) {
     if (row.characterId === ch.id) continue;
     if (row.npcId) {
       const npc = getNpc(row.npcId);
-      if (npc) allies.push(npcAlly(npc, row.npcPlan));
+      const career=careers.get(row.npcId);
+      if (npc && career?.activity!=='dead') allies.push(npcAlly(npc, row.npcPlan, career));
       continue;
     }
     const [other] = await tx.select().from(characters).where(eq(characters.id, row.characterId!));

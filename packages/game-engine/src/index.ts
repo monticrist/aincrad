@@ -2,6 +2,7 @@ export * from './rng.ts';
 export * from './xp.ts';
 export * from './character.ts';
 export * from './adventurers.ts';
+export * from './npcCareer.ts';
 export * from './features.ts';
 export * from './featureDecision.ts';
 export * from './statusRules.ts';
