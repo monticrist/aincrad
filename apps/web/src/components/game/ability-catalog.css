@@ -1,0 +1,8 @@
+.ability-catalog-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.ability-row { border-bottom: 1px solid rgba(128,128,128,.22); min-width: 0; padding: .35rem 0; }
+.ability-row summary { display: flex; align-items: baseline; justify-content: space-between; gap: .35rem; cursor: pointer; }
+.ability-row summary .num { white-space: nowrap; }
+.ability-row p { font-size: .8rem; margin: .35rem 0; overflow-wrap: anywhere; }
+.ability-row[data-planned] summary { opacity: .65; }
+@media (max-width: 860px) { .ability-catalog-grid { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+@media (max-width: 540px) { .ability-catalog-grid { grid-template-columns: minmax(0,1fr); } }

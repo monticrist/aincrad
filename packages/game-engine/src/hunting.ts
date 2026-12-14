@@ -15,6 +15,7 @@ import { atLeast, cellFragment, confidenceFor, type Confidence } from './knowled
 import { applyXp } from './xp.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractice } from './practice.ts';
 import { maxHpFor } from './character.ts';
+import { abilityBonus } from './abilityPractice.ts';
 import { attackBonus, learnAttack, learnRegeneration, regenerationEffect, swordSkillEffect, type AttackFamiliarity, type FamiliarityStat } from './familiarity.ts';
 import { gainFieldProficiency, nextSwordSkill, unlockedSwordSkills, type RecentUse } from './proficiency.ts';
 import type { SwordSkillUnlock } from './activity.ts';
@@ -408,7 +409,10 @@ class Pass {
         p.defend(attack?.pattern, e.res, e.dmg);
       } else if (e.k === 'switch' && (!e.from || !e.to)) p.add('cooperation');
       else if (e.k === 'break' && !e.by) p.add('judgment');
-      else if ((e.k === 'flee' || e.k === 'avoid') && e.ok) p.add('concealment');
+      else if (e.k === 'flee' || e.k === 'avoid') {
+        if (e.ok) p.add('concealment');
+        p.addAbility('disengagement', e.ok ? 1 : 0.25);
+      }
     }
     if (this.cur) this.cur.ev.push(this.tBase ? { ...e, t: e.t + this.tBase } : e);
   }
@@ -627,7 +631,7 @@ class Pass {
 
   observe(mon: MonsterDef, ability?: MonsterAbility, scouting = false, tracking = false) {
     const chance = H.observeBase + H.perPointObservation * d8(this.a.observation) + this.skillBonus(this.s.searching) * 0.02
-      + (scouting ? H.scouting.observationBonus : 0) + (tracking ? H.scouting.trackingBonus : 0);
+      + (scouting ? H.scouting.observationBonus : 0) + (tracking ? H.scouting.trackingBonus + abilityBonus(this.s.familiarity.abilityPractice, 'tracking') : 0);
     if (!ability) {
       this.addFragment(`monster:${mon.id}:sighted`);
       this.addFragment(`monster:${mon.id}:habitat:${this.area.id}`);
@@ -709,7 +713,8 @@ class Pass {
 
   fleeChance(mon: MonsterDef) {
     return clamp(
-      H.fleeBase + 0.02 * d8(this.a.agility) + 0.02 * (d8(this.a.concealment) + this.skillBonus(this.s.hiding)) - mon.pursuit,
+      H.fleeBase + 0.02 * d8(this.a.agility) + 0.02 * (d8(this.a.concealment) + this.skillBonus(this.s.hiding)) - mon.pursuit
+        + abilityBonus(this.s.familiarity.abilityPractice, 'disengagement'),
       0.05, 0.9,
     );
   }
@@ -753,7 +758,8 @@ class Pass {
     const growth = fieldGrowthScale(this.area.floor, this.s.level);
     this.log(scouting ? `${mon.nameKo} 정보수집` : `${mon.nameKo}와 교전${returning ? ' (귀환 중 습격)' : ''}`);
 
-    const ambush = clamp(0.25 - 0.02 * (d8(a.detection) + this.skillBonus(this.s.searching)), 0.02, 0.5);
+    const ambush = clamp(0.25 - 0.02 * (d8(a.detection) + this.skillBonus(this.s.searching))
+      - abilityBonus(this.s.familiarity.abilityPractice, 'intuition'), 0.02, 0.5);
     const styleId = scouting ? 'evade' : policy.defenseStyle ?? 'balanced';
     const stance = H.defenseStyle[styleId];
     const familiarityLimit = fieldLimits(this.area.floor).familiarity;
@@ -761,7 +767,9 @@ class Pass {
     if (scouting) {
       this.practice.add(survey ? 'spatialAwareness' : 'observation', tracking ? 2 : 1.5);
       this.practice.add('detection');
+      if (tracking) this.practice.addAbility('tracking');
     }
+    if (!returning && (scouting || policy.groupSearch === 'cautious')) this.practice.addAbility('intuition');
     const settlePractice = () => {
       const endurance = a.endurance;
       this.practice!.apply(a, this.s.familiarity, this.area.floor, this.s.level);

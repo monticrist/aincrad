@@ -4,6 +4,7 @@ import {
   WEAPON_TYPES, POSITION_IDS,
 } from './enums.ts';
 import type { Attributes, AttributeKey } from './attributes.ts';
+import type { AbilityPractice } from './abilities.ts';
 import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, PositionId, RiskLevel, WeaponType } from './enums.ts';
 
 /** kinds of Sword Skill side effects (A32), mirrored from game data */
@@ -487,6 +488,8 @@ export interface CharacterView {
   floor: number;
   startingWeapon: WeaponType;
   attributes: Attributes;
+  /** Sparse additional use-based abilities; absent on older servers and saves. */
+  abilityPractice?: AbilityPractice;
   familiarity: FamiliarityView;
   practice: {
     floor: number;

@@ -149,6 +149,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     floor: ch.floor,
     startingWeapon: ch.startingWeapon as CharacterView['startingWeapon'],
     attributes: ch.attributes,
+    abilityPractice: ch.familiarity.abilityPractice ?? {},
     practice: { floor, limits: fieldLimits(floor), points: ch.familiarity.practice ?? {} },
     familiarity: familiarityView(ch.familiarity, ch.attributes.anticipation),
     skillSlots: skillSlotsFor(ch.level),

@@ -1,5 +1,6 @@
 import { BALANCE, type AttackPattern, type MonsterDef } from '@aincrad/game-data';
-import type { AttributeKey, Attributes, DefenseStyle } from '@aincrad/shared';
+import type { ActiveAbilityId, AttributeKey, Attributes, DefenseStyle } from '@aincrad/shared';
+import { advanceAbility } from './abilityPractice.ts';
 import type { AttackFamiliarity } from './familiarity.ts';
 
 const P = BALANCE.practice;
@@ -40,11 +41,16 @@ const reads: Record<AttackPattern, AttributeKey> = {
 /** Bounded evidence per enemy. The clock and the number of hits within a technique earn nothing. */
 export class FieldPractice {
   private weights: PracticePoints = {};
+  private abilityWeights: Partial<Record<ActiveAbilityId, number>> = {};
   private lastSkill?: string;
   constructor(readonly monster: MonsterDef, readonly style: DefenseStyle = 'balanced') {}
 
   add(key: AttributeKey, weight = 1) {
     this.weights[key] = Math.min(2, (this.weights[key] ?? 0) + weight);
+  }
+
+  addAbility(key: ActiveAbilityId, weight = 1) {
+    if (Number.isFinite(weight) && weight > 0) this.abilityWeights[key] = Math.min(2, (this.abilityWeights[key] ?? 0) + weight);
   }
 
   hit(skill?: string | null) {
@@ -81,6 +87,11 @@ export class FieldPractice {
       const next = before + (limit - before) * -Math.expm1(-volume / limit);
       (learned.practice ??= {})[key] = next;
       attributes[key] += Math.floor(next) - Math.floor(before);
+    }
+    for (const key of Object.keys(this.abilityWeights) as ActiveAbilityId[]) {
+      const next = advanceAbility(learned.abilityPractice?.[key], this.abilityWeights[key]!, challenge,
+        fieldLimits(floor).attributes * 3, fieldGrowthScale(floor, level));
+      if (next) (learned.abilityPractice ??= {})[key] = next;
     }
   }
 }

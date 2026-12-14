@@ -1,4 +1,5 @@
 export * from './attributes.ts';
+export * from './abilities.ts';
 export * from './enums.ts';
 export * from './api.ts';
 export * from './combatProtocol.ts';
