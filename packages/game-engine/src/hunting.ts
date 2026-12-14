@@ -16,6 +16,7 @@ import { applyXp } from './xp.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractice } from './practice.ts';
 import { maxHpFor } from './character.ts';
 import { abilityBonus, advanceAbility, analysisBonus, openingMargin, potionCommitmentMs, shouldRestrain } from './abilityPractice.ts';
+import { planTelegraphResponse } from './telegraphResponse.ts';
 import { attackBonus, learnAttack, learnRegeneration, regenerationEffect, swordSkillEffect, type AttackFamiliarity, type FamiliarityStat } from './familiarity.ts';
 import { gainFieldProficiency, nextSwordSkill, unlockedSwordSkills, type RecentUse } from './proficiency.ts';
 import type { SwordSkillUnlock } from './activity.ts';
@@ -915,7 +916,7 @@ class Pass {
     let hateShownAt = -1;
 
     // ---- the monster's current attack: wind-up until landAt, aimed at tgt (`cover`: a partner stepped in front)
-    let cast: { ability: MonsterAbility | null; timing: MoveTiming; landAt: number; tgt: number; cover?: number } | null = null;
+    let cast: { ability: MonsterAbility | null; timing: MoveTiming; startedAt: number; landAt: number; tgt: number; cover?: number; responseChecked?: boolean } | null = null;
     const targeted = (i: number) => (cast?.tgt ?? top()) === i || flankTimers.some(f => f.target === i);
     const handOver = (from: number, to: number) => {
       if (!targeted(from)) return;
@@ -1473,14 +1474,47 @@ class Pass {
           const key = learnKey as string | null;
           const readId = key?.startsWith('0:') && (learnStack as number) >= 2 ? key.slice(2) : null;
           const candidate = this.chooseSwordSkill(rotationList, ssTurn, mon, readId);
-          // A visible technique is an opportunity even before its break fact is learned.
-          // Respect the explicit chain, disabled skills and low-HP overrides.
-          const deadline = policy.interrupt && cast?.ability?.swordSkill === true ? cast.landAt : 0;
-          const interrupt = deadline > t && this.usageNow(policy) !== 'none' ? rotationList
-            .filter(s => t + Math.ceil(startupOf(0, swordSkillEffect(this.s.familiarity, s).startupMs) / H.tickMs) * H.tickMs < deadline)
-            .sort((x, y) => x.startupMs - y.startupMs)[0] : undefined;
-          ss = interrupt ?? (candidate && (wants(candidate) || forced) ? candidate : undefined);
-          if (ss) ssTurn += 1;
+          // Reactive counter selection is distinct from the ordinary rotation.
+          // A pinned skill or 'never' weight is still binding. With no explicit selection, all learned techniques are eligible.
+          let interrupt: SwordSkillDef | undefined;
+          const cue = cast;
+          if (!forced && allowSkills && policy.interrupt && cue?.ability?.swordSkill === true &&
+              cue.landAt > t && this.usageNow(policy) !== 'none') {
+            const fact = `monster:${mon.id}:ability:${cue.ability.id}`;
+            const breakFact = this.known(`monster:${mon.id}:break:${cue.ability.id}`);
+            const confidence = this.known(fact) ?? breakFact;
+            const permitted = policy.swordSkillId || policy.swordSkillWeights ? rotationList : unlocked;
+            if (permitted.length) {
+              const plan = planTelegraphResponse({
+                now: t, windupAt: cue.startedAt, deadline: cue.landAt, tickMs: H.tickMs,
+                reaction: a.reaction, judgment: a.judgment, confidence, practice: this.s.familiarity.abilityPractice,
+                knownBreakable: atLeast(breakFact, 'inferred') ? cue.timing.breakable : null,
+                candidates: [...new Set(permitted)].map(skill => ({
+                  skill, startupMs: startupOf(0, swordSkillEffect(this.s.familiarity, skill).startupMs),
+                  canBreakKnownUnbreakable: skill.effect.kind === 'crush' || (hs[0]!.switchIn && !!styles[0]!.switchIn?.crush),
+                })),
+              });
+              if (plan.waiting) {
+                // Hold an already-free action until recognition completes, without granting the deliberate-wait dodge bonus.
+                charNext = plan.readyAt;
+                this.ev({ t, k: 'act', a: 'wait', d: plan.readyAt - t });
+                attacks -= 1;
+                holding = true;
+              } else if (t >= plan.readyAt) {
+                if (!cue.responseChecked) {
+                  cue.responseChecked = true;
+                  this.practice?.add('judgment', 0.6);
+                  if (confidence) this.practice?.addAbility('memory');
+                }
+                interrupt = plan.skill;
+                if (interrupt) this.practice?.add('reaction', 0.6);
+              }
+            }
+          }
+          if (!holding) {
+            ss = interrupt ?? (candidate && (wants(candidate) || forced) ? candidate : undefined);
+            if (ss) ssTurn += 1;
+          }
         }
         if (!holding) {
           const pen = this.composurePenalty();
@@ -1676,7 +1710,7 @@ class Pass {
       if (!cast && t >= monNext) {
         const ability = mon.abilities.find((ab) => this.rng.next() < ab.chance) ?? null;
         const timing = ability?.timing ?? mon.timing;
-        cast = { ability, timing, landAt: t + timing.windupMs, tgt: top() };
+        cast = { ability, timing, startedAt: t, landAt: t + timing.windupMs, tgt: top() };
         // Two swings in one fight are enough to time the recovery window once.
         if (++monSwings === 2) this.addFragment(`monster:${mon.id}:interval`);
         if (ability) this.observe(mon, ability, scouting && !survey, tracking);

@@ -2,7 +2,7 @@ import type { AttributeKey } from './attributes.ts';
 
 /** Additional abilities are deliberately separate from the original attribute allocation budget.
  * Stable IDs are a persistence contract. Never rename a saved ID for a display-label change. */
-export const ACTIVE_ABILITY_IDS = ['tracking', 'intuition', 'disengagement', 'analysis', 'riskAssessment', 'openingRecognition', 'attackRestraint', 'emergencyResponse', 'resourceManagement', 'navigation'] as const;
+export const ACTIVE_ABILITY_IDS = ['tracking', 'intuition', 'disengagement', 'analysis', 'riskAssessment', 'openingRecognition', 'attackRestraint', 'emergencyResponse', 'resourceManagement', 'navigation', 'memory'] as const;
 export type ActiveAbilityId = typeof ACTIVE_ABILITY_IDS[number];
 export interface AbilityProgress { value: number; encounters: number }
 export type AbilityPractice = Partial<Record<ActiveAbilityId, AbilityProgress>>;
@@ -21,7 +21,7 @@ const planned = (id: string, name: string, description: string): AbilityDefiniti
 /** Public catalog contains no hidden monster, map or drop data. Planned entries have no gameplay effects. */
 export const ABILITY_CATALOG: readonly { id: string; name: string; abilities: readonly AbilityDefinition[] }[] = [
   { id: 'physical', name: '신체', abilities: [
-    attr('strength','근력','기존 무기 피해 계수'), attr('agility','민첩','공격 간격과 이탈'), attr('endurance','지구력','최대 HP와 장기 활동'), attr('reaction','반응속도','공격 전조 대응'),
+    attr('strength','근력','기존 무기 피해 계수'), attr('agility','민첩','공격 간격과 이탈'), attr('endurance','지구력','최대 HP와 장기 활동'), attr('reaction','반응속도','공격 전조에 대한 신체 반응 지연 및 기존 강공격 회피'),
     planned('balance','균형감각','불안정한 자세와 착지'), planned('bodyControl','신체 제어','정밀한 자세 전환'), planned('flexibility','유연성','동작 가동 범위'), planned('fatigueManagement','피로 관리','활동 중 피로 조절'),
   ]},
   { id: 'offense', name: '공격 기술', abilities: [
@@ -38,8 +38,8 @@ export const ABILITY_CATALOG: readonly { id: string; name: string; abilities: re
     utility('searching','색적','기존 색적 스킬의 숙련도'), utility('hiding','은신','기존 은폐 스킬의 숙련도'), active('tracking','추적','몬스터 집중 정찰 시 정보 관찰 확률 보정','몬스터 추적을 지정한 실제 정찰 조우'), active('navigation','길찾기','지역 중심 정찰의 지도 관찰 확률 향상','휴식이 아닌 지역 중심 정찰에서 미검증 지도 칸을 실제 관찰'),
   ]},
   { id: 'mental', name: '정신·인지', abilities: [
-    attr('judgment','판단력','위험 대응 지연'), attr('anticipation','예측력','전투 이해도에 따른 회피'), attr('composure','침착성','저체력 수행 안정성'), attr('adaptability','적응력','파악한 약점 활용'),
-    active('intuition','직감','기습 확률에 제한된 보정; 숨겨진 정보는 공개하지 않음','정찰 또는 소극적 탐색의 실제 위험 확인'), planned('concentration','집중력','지속 행동 집중'), active('analysis','분석력','이미 관찰·추론한 몬스터 정보의 재관찰 확률 향상','미검증 공격 정보·공격 주기·능력을 실제로 재관찰'), planned('memory','기억력','학습 정보 활용'),
+    attr('judgment','판단력','전조의 대응 가능 여부를 결정하는 시간 및 기존 위험 대응'), attr('anticipation','예측력','전투 이해도에 따른 회피'), attr('composure','침착성','저체력 수행 안정성'), attr('adaptability','적응력','파악한 약점 활용'),
+    active('intuition','직감','기습 확률에 제한된 보정; 숨겨진 정보는 공개하지 않음','정찰 또는 소극적 탐색의 실제 위험 확인'), planned('concentration','집중력','지속 행동 집중'), active('analysis','분석력','이미 관찰·추론한 몬스터 정보의 재관찰 확률 향상','미검증 공격 정보·공격 주기·능력을 실제로 재관찰'), active('memory','기억력','이미 관찰한 기술의 기억 인출 시간을 단축; 미확인 기술에는 효과 없음','이전에 관찰한 소드 스킬 전조를 실제로 인지하여 대응 판단'),
   ]},
   { id: 'tactics', name: '전술', abilities: [
     attr('positioning','위치 선정','범위 공격 회피'), planned('targetSelection','표적 선정','우선 공격 대상 선택'), active('openingRecognition','빈틈 포착','이미 관찰한 공격 주기의 불확실성 여유 감소','적의 준비 동작을 실제로 공략하거나 끊음'), planned('threatManagement','위협도 관리','적의 공격 대상 조절'),

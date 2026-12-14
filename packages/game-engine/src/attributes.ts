@@ -18,7 +18,7 @@ export const ATTRIBUTE_EFFECTS: Record<AttributeKey, AttributeEffect[]> = {
     { consumer: 'character.maxHpFor', description: '최대 HP', status: 'implemented', milestone: 1 },
     { consumer: 'combat.fatigue', description: '장기전 성능 저하 완화', status: 'planned', milestone: 2 },
   ],
-  reaction: [{ consumer: 'hunting.telegraphAvoid', description: '예비 동작이 있는 강공격(돌진·내려찍기) 회피', status: 'implemented', milestone: 2 }, { consumer: 'combat.telegraphResponse', description: '예상 못 한 예비 동작에 대한 반응 지연(레이드)', status: 'planned', milestone: 4 }],
+  reaction: [{ consumer: 'hunting.telegraphAvoid', description: '예비 동작이 있는 강공격(돌진·내려찍기) 회피', status: 'implemented', milestone: 2 }, { consumer: 'telegraphResponse.responseLatency', description: '소드 스킬 전조 대응 시 행동 개시 지연 단축', status: 'implemented', milestone: 2 }, { consumer: 'combat.telegraphResponse', description: '예상 못 한 예비 동작에 대한 반응 지연(레이드)', status: 'planned', milestone: 4 }],
   accuracy: [{ consumer: 'hunting.hitChance', description: '명중률', status: 'implemented', milestone: 2 }],
   parrying: [{ consumer: 'hunting.parry', description: '근접 공격을 무기로 쳐냄(산성액 등 불가)', status: 'implemented', milestone: 2 }],
   guarding: [{ consumer: 'hunting.guard', description: '방어 시 피해 감소', status: 'implemented', milestone: 2 }],
@@ -28,7 +28,7 @@ export const ATTRIBUTE_EFFECTS: Record<AttributeKey, AttributeEffect[]> = {
     { consumer: 'hunting.grow', description: '사냥 중 무기·보조 스킬의 숙련도 획득량 증가', status: 'implemented', milestone: 2 },
   ],
   combination: [{ consumer: 'hunting.followUp', description: '소드 스킬 적중 후 추가 연격 확률', status: 'implemented', milestone: 2 }, { consumer: 'combat.switch', description: '스위치 후속 피해', status: 'planned', milestone: 4 }],
-  judgment: [{ consumer: 'hunting.react', description: '포션·후퇴·크리스털 기준을 넘었을 때 실제로 행동하기까지의 지연', status: 'implemented', milestone: 2 }],
+  judgment: [{ consumer: 'hunting.react', description: '포션·후퇴·크리스털 기준을 넘었을 때 실제로 행동하기까지의 지연', status: 'implemented', milestone: 2 }, { consumer: 'telegraphResponse.responseLatency', description: '전조를 보고 대응 가능성을 판단하는 시간 단축', status: 'implemented', milestone: 2 }],
   anticipation: [
     { consumer: 'familiarity.attackBonus', description: '익힌 공격 방식과 상대 무기에 대한 회피 보정 강화', status: 'implemented', milestone: 2 },
     { consumer: 'combat.knownPatternRead', description: '알려진 공격 패턴 읽기(지식 필요)', status: 'planned', milestone: 3 },
