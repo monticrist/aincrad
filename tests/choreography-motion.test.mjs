@@ -8,6 +8,7 @@ import {
   sampleChoreographyAt,
   stepPresentationClock,
   SWORD_SKILL_CATALOG,
+  switchDashKinematics,
   WEAPON_PROFILES,
 } from '../apps/web/src/choreography/index.ts';
 import { buildScenarioFixture, CHOREOGRAPHY_SCENARIOS } from '../apps/web/src/lab/choreography/fixtures.ts';
@@ -178,11 +179,13 @@ test('multi-hit Sword Skill chains strikes continuously without returning to idl
   const span = Math.hypot(foe.x - home.x, foe.y - home.y);
 
   // Sample continuously between strike 1 (1040) and strike 4 (1760)
+  const contactRef = hunterOf(sampleChoreographyAt(compiled, 1040, layout));
+  const contactDist = Math.hypot(contactRef.groundPos.x - home.x, contactRef.groundPos.y - home.y);
   for (let t = 1040; t <= 1760; t += 30) {
     const h = hunterOf(sampleChoreographyAt(compiled, t, layout));
     assert.notEqual(h.phase, 'ready', `returned to idle at t=${t}`);
     const distFromHome = Math.hypot(h.groundPos.x - home.x, h.groundPos.y - home.y);
-    assert.ok(distFromHome > span * 0.45, `retreated to home between multi-hits at t=${t}`);
+    assert.ok(distFromHome > contactDist * 0.85, `retreated to home between multi-hits at t=${t}`);
   }
 });
 
@@ -217,14 +220,74 @@ test('Defensive Switch protects preparing ally without fabricating a counter-att
   // Guardian (actor 1) must have ZERO strokes fabricated
   assert.equal(compiled.strokesByHunter[1].length, 0);
 
-  // During intercept (t=1100), guardian has guardBrace > 0 and frontline slot 0 while ally 0 stays in weaponPrep!
+  // During intercept (t=1100), guardian has guardBrace > 0 and frontline slot 0 while ally 0 stays grounded in weaponPrep!
   const mid = sampleChoreographyAt(compiled, 1100, layout);
   const protectedAlly = hunterOf(mid, 0);
   const guardian = hunterOf(mid, 1);
   assert.equal(protectedAlly.phase, 'weaponPrep');
+  assert.equal(protectedAlly.elevation, 0, 'preparing ally must stay grounded during defensive switch pullback');
   assert.ok(protectedAlly.weaponState.glow > 0.3);
   assert.ok(guardian.posture.guardBrace > 0.3);
   assert.deepEqual(mid.formationSlots, [3, 0]);
+});
+
+test('Switch forward dash follows 4-stage kinematics (Hold -> Snap Accel -> Constant Cruise -> Sharp Brake)', () => {
+  const hold = switchDashKinematics(0.08);
+  assert.equal(hold.stage, 'hold');
+  assert.equal(hold.pos, 0);
+  assert.equal(hold.speedNorm, 0);
+
+  const accEarly = switchDashKinematics(0.18);
+  const accLate = switchDashKinematics(0.26);
+  assert.equal(accEarly.stage, 'accel');
+  assert.equal(accLate.stage, 'accel');
+  assert.ok(accLate.speedNorm > accEarly.speedNorm);
+
+  const cruise1 = switchDashKinematics(0.40);
+  const cruise2 = switchDashKinematics(0.70);
+  assert.equal(cruise1.stage, 'cruise');
+  assert.equal(cruise2.stage, 'cruise');
+  assert.equal(cruise1.speedNorm, 1);
+  assert.equal(cruise2.speedNorm, 1);
+  // Constant cruise velocity => equal dt produces equal dPos
+  const d1 = switchDashKinematics(0.50).pos - switchDashKinematics(0.40).pos;
+  const d2 = switchDashKinematics(0.70).pos - switchDashKinematics(0.60).pos;
+  assert.ok(Math.abs(d1 - d2) < 1e-6, `cruise speed must be constant: ${d1} vs ${d2}`);
+
+  const brakeMid = switchDashKinematics(0.92);
+  const brakeEnd = switchDashKinematics(1.0);
+  assert.equal(brakeMid.stage, 'brake');
+  assert.ok(brakeMid.speedNorm < 1 && brakeMid.speedNorm > 0);
+  assert.equal(brakeEnd.pos, 1);
+  assert.equal(brakeEnd.speedNorm, 0);
+});
+
+test('Switch scenarios (Offensive, Defensive, Coop Chain) have zero teleport jumps at 60fps', () => {
+  for (const id of ['offensive_switch', 'defensive_switch_protect', 'coop_chain']) {
+    const stage = buildScenarioFixture(id);
+    const compiled = compileChoreography(adaptStageView(stage));
+    let prev = sampleChoreographyAt(compiled, 0, layout);
+    let maxStepPx = 0;
+    let maxStepAt = 0;
+    let maxStepActor = -1;
+    for (let t = 16; t <= compiled.durationMs; t += 16) {
+      const cur = sampleChoreographyAt(compiled, t, layout);
+      for (const hCur of cur.actors.filter((a) => a.role === 'hunter')) {
+        const hPrev = prev.actors.find((a) => a.role === 'hunter' && a.actorIndex === hCur.actorIndex);
+        const step = Math.hypot(hCur.groundPos.x - hPrev.groundPos.x, hCur.groundPos.y - hPrev.groundPos.y);
+        if (step > maxStepPx) {
+          maxStepPx = step;
+          maxStepAt = t;
+          maxStepActor = hCur.actorIndex;
+        }
+      }
+      prev = cur;
+    }
+    assert.ok(
+      maxStepPx <= 18,
+      `teleport jump detected in ${id}: hunter ${maxStepActor} moved ${maxStepPx.toFixed(1)}px in 16ms at t=${maxStepAt}ms`,
+    );
+  }
 });
 
 test('Monster Break collapses telegraph and triggers enemy stagger', () => {

@@ -97,7 +97,7 @@ test('isolated choreography lab validates all 12 scenarios, controls, VFX toggle
     // Offensive Switch mid-crossing
     await scenarioSel.selectOption('offensive_switch');
     await page.getByRole('button', { name: '일시 정지', exact: true }).click();
-    await setTime(1220);
+    await setTime(1160);
     await stagePlate.screenshot({ path: 'test-results/choreography/06-offensive-switch-crossing.png' });
 
     // Defensive Switch protecting preparing ally
