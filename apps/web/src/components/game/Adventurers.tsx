@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Eye } from 'lucide-react';
-import { ATTRIBUTE_KEYS, POSITION_IDS, ko, type AttributeKey, type NpcHireView, type NpcPlan, type PositionId } from '@aincrad/shared';
+import { ATTRIBUTE_KEYS, FEATURES, POSITION_IDS, ko, type AttributeKey, type NpcHireView, type NpcPlan, type PositionId } from '@aincrad/shared';
 import { SKILLS, positionFor, styleFor, stylesFor, weaponSkillFor } from '@aincrad/game-data/public';
 import { npcTimeline, positionLines, styleLines } from '../../lib/kit.ts';
 import { Button } from '../ui/Button.tsx';
@@ -31,7 +31,7 @@ export function Adventurers({ npcs, blocked, busy, hire, preview, onPreview }: {
           <select value={sort} className="select" onChange={(e) => setSort(e.target.value as typeof sort)}>
             <option value="fee">{L.lowFee}</option>
             <option value="interval">{L.fast}</option>
-            {ATTRIBUTE_KEYS.map((k) => <option key={k} value={k}>{ko.attributes[k]}</option>)}
+            {ATTRIBUTE_KEYS.filter(k => k !== 'positioning').map((k) => <option key={k} value={k}>{ko.attributes[k]}</option>)}
           </select>
         </label>
       </div>
@@ -49,6 +49,7 @@ export function Adventurers({ npcs, blocked, busy, hire, preview, onPreview }: {
               <div data-focus={sort === k ? '' : undefined} key={k}><dt>{ko.attributes[k]}</dt><dd className="num">{n.attributes[k]}</dd></div>
             ))}</dl>
             <p><strong>{n.strengths.map((k) => `${ko.attributes[k]} ${n.attributes[k]}`).join(' · ')}</strong>　{L.interval(seconds(n.intervalMs))}{n.supplies ? ' · ' + L.supplies(n.supplies) : ''}</p>
+            {!!n.features?.length && <p className="adv-kit">{n.features.map(id => <span key={id} className="chip" title={FEATURES[id].description}>{FEATURES[id].name}</span>)}</p>}
             <p className="adv-kit">
               <span className="chip" data-on="">{positionFor(n.plan.position, n.role, true).nameKo}</span>
               <span className="chip">{styleFor(n.weapon, n.plan.style, n.role).nameKo}</span>

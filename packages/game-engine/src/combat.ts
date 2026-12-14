@@ -10,6 +10,7 @@ import { learnRegeneration, regenerationEffect, type FamiliarityStat } from './f
 import { challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { attackIntervalMs, baseDamage } from './hunting.ts';
+import { evadeRating, parryRating, guardActionRating } from './statusRules.ts';
 
 /**
  * Tactical party combat (M4). Pure and deterministic: the same init and the same ordered command log always give
@@ -276,9 +277,9 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec): CombatantInit {
     characterId: p.characterId, monsterId: null, level: p.level, hp: p.hp, maxHp: p.maxHp,
     atk: baseDamage(p.weapon, a, p.proficiency), def: p.armorDef + H.baseDef,
     intervalMs: attackIntervalMs(p.weapon, a), reach: C.reach[p.weapon.type], speed: C.speed.player * clamp(1 + 0.02 * d8(a.agility), 0.8, 1.3),
-    evade: clamp(H.evadeBase + H.perPointEvasion * d8(a.evasion), 0, 0.5),
-    parry: clamp(H.parryBase + H.perPointParry * d8(a.parrying), 0, 0.4),
-    guard: clamp(H.guardBase + H.perPointGuard * d8(a.guarding) + (p.role === 'tank' ? 0.15 : 0), 0, 0.7),
+    evade: clamp(H.evadeBase + H.perPointEvasion * d8(evadeRating(a)), 0, 0.5),
+    parry: clamp(H.parryBase + H.perPointParry * d8(parryRating(a)), 0, 0.4),
+    guard: clamp(H.guardBase + H.perPointGuard * d8(guardActionRating(a)) + (p.role === 'tank' ? 0.15 : 0), 0, 0.7),
     read: clamp(H.telegraphAvoidBase + H.perPointReaction * d8(a.reaction), 0.05, 0.8),
     skills: p.swordSkills.map((s) => combatSkill(p.weapon.type, s)),
     weaponType: p.weapon.type, pattern: playerAttack(p.weapon.type).pattern, regeneration: p.regeneration,

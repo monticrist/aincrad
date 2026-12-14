@@ -35,7 +35,7 @@ export type PracticePoints = Partial<Record<AttributeKey, number>>;
 
 const reads: Record<AttackPattern, AttributeKey> = {
   thrust: 'reaction', charge: 'anticipation', slash: 'judgment', strike: 'composure',
-  sweep: 'positioning', spray: 'spatialAwareness', bite: 'agility', slam: 'anticipation',
+  sweep: 'spatialAwareness', spray: 'spatialAwareness', bite: 'agility', slam: 'anticipation',
 };
 
 /** Bounded evidence per enemy. The clock and the number of hits within a technique earn nothing. */
@@ -54,7 +54,8 @@ export class FieldPractice {
   }
 
   hit(skill?: string | null) {
-    this.add('accuracy', this.style === 'balanced' ? 0.38 : 0.22);
+    this.add('accuracy', this.style === 'balanced' ? 0.38 : 0.22); // dynamic vision
+    this.add('parrying', 0.18); // contact-distance sense
     this.add('strength', this.style === 'aggressive' ? 0.5 : 0.12);
     if (skill) {
       this.add('skillExecution', 0.8);
@@ -65,11 +66,19 @@ export class FieldPractice {
 
   defend(pattern: AttackPattern | undefined, result: 'evade' | 'dodge' | 'guard' | 'parry' | 'hit' | 'counter', damage: number) {
     if (pattern) this.add(reads[pattern], 0.6);
-    if (result === 'guard') this.add('guarding', this.style === 'guard' ? 1.8 : 1);
-    if (result === 'parry') this.add('parrying', 1.4);
+    if (result === 'guard') {
+      this.add('guarding', this.style === 'guard' ? 1.8 : 1); // balance, not armor
+      this.add('evasion', 0.2); // body control
+    }
+    if (result === 'parry') {
+      this.add('reaction', 1);
+      this.add('accuracy', 0.5);
+      this.add('parrying', 1.4); // distance sense
+    }
     if (result === 'evade' || result === 'dodge') {
       this.add('evasion', this.style === 'evade' ? 1.6 : 1);
       this.add('agility', 0.4);
+      this.add('reaction', 0.25);
     }
     if (damage > 0) this.add('endurance', Math.min(0.5, damage / 50));
     if (result === 'counter') this.add('composure', 0.5);

@@ -13,7 +13,7 @@ export function CharacterPage() {
   const { data } = useGame();
   const c = data?.character;
   if (!c) return null;
-  const implemented = Object.entries(ATTRIBUTE_EFFECTS).flatMap(([k, effects]) =>
+  const implemented = Object.entries(ATTRIBUTE_EFFECTS).filter(([k]) => k !== 'positioning').flatMap(([k, effects]) =>
     effects.filter((e) => e.status === 'implemented').map((e) => ({ k, e })));
   return (
     <div className="page-grid">
@@ -22,7 +22,7 @@ export function CharacterPage() {
         <CharacterSummary c={c} />
       </Plate>
       <GrowthPanel c={c} />
-      <Plate title={ko.character.attributes} meta={<span>{ko.attributes.bands.join(' · ')}</span>}>
+      <Plate title={ko.character.attributes} meta={<span>30개 개인 능력</span>}>
         <AbilityCatalogTable c={c} />
         <div className="attr-practice-note">
           <strong>{ko.character.practice}</strong> · {ko.character.practiceNote}

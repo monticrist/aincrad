@@ -3,7 +3,7 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage } from '@aincrad/shared';
 import { BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor } from '@aincrad/game-data';
 import {
-  DEFAULT_POLICY, Rng, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor, startingAttributes,
+  DEFAULT_POLICY, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor, startingAttributes,
   regenerationEffect, swordSkillEffect, unlockedSwordSkills, xpForNext, type TraceBout,
 } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
@@ -150,6 +150,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     startingWeapon: ch.startingWeapon as CharacterView['startingWeapon'],
     attributes: ch.attributes,
     abilityPractice: ch.familiarity.abilityPractice ?? {},
+    features: characterFeatures(ch.rngSeed),
     practice: { floor, limits: fieldLimits(floor), points: ch.familiarity.practice ?? {} },
     familiarity: familiarityView(ch.familiarity, ch.attributes.anticipation),
     skillSlots: skillSlotsFor(ch.level),

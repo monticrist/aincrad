@@ -239,7 +239,8 @@ export async function partyResponse(db: Db, accountId: string, encounterId?: str
       const build = adventurer(n);
       return {
         id: n.id, role: build.role, nameKo: n.nameKo, floor: n.floor, level: n.level, hp: build.hp, fee: n.fee, noteKo: n.noteKo, hired: hired.has(n.id),
-        strengths: [...n.focus].sort((a, b) => build.attributes[b] - build.attributes[a]).slice(0, 2),
+        features: build.features,
+        strengths: [...n.focus].filter(k => k !== 'positioning').sort((a, b) => build.attributes[b] - build.attributes[a]).slice(0, 2),
         weapon: n.weapon, equipment: build.equipment, proficiency: n.proficiency, supplies: n.supplies, attributes: build.attributes,
         intervalMs: attackIntervalMs(build.weapon, build.attributes), plan: hired.get(n.id) ?? build.plan,
         skills: build.skills.map(({ id, nameKo, startupMs, postMotionDelayMs }) => ({ id, nameKo, startupMs, postMotionDelayMs })),

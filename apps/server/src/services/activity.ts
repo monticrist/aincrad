@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
 import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getNpc, getSkill, weaponSkillFor } from '@aincrad/game-data';
 import {
-  addAttackStats, maxHpFor, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
+  addAttackStats, characterFeatures, maxHpFor, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
   type HuntParty, type HuntSkill, type HuntState,
 } from '@aincrad/game-engine';
 import { ATTRIBUTE_KEYS, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
@@ -119,6 +119,7 @@ export async function loadHuntState(
     ? await knowledgeMap(tx, ch.accountId, [`map:${area.id}:`, ...area.spawns.map((sp) => `monster:${sp.monsterId}:`)])
     : new Map();
   const state: HuntState = {
+    features: characterFeatures(ch.rngSeed),
     formation: st.formation,
     knowledgeCounts: Object.fromEntries([...known].map(([id, k]) => [id, k.observations])),
     knowledge: Object.fromEntries([...known].map(([id, k]) => [id, k.confidence])),

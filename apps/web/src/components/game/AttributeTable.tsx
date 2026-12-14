@@ -15,7 +15,7 @@ export function AttributeTable({ attributes, deltas, groups, practice }: {
         <div key={g} className="attr-group">
           <h3 className="attr-group-title">{ko.attributes.groups[g]}</h3>
           <dl>
-            {ATTRIBUTE_GROUPS[g].map((k) => {
+            {ATTRIBUTE_GROUPS[g].filter(k => k !== 'positioning' || !!deltas?.positioning).map((k) => {
               const v = attributes[k];
               const d = deltas?.[k];
               const gained = practice?.[k];

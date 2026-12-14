@@ -1,6 +1,6 @@
 import { weaponImpact } from './weapon.ts';
 import {
-  CHAIN_BASIC, CHAIN_WAIT, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType,
+  CHAIN_BASIC, CHAIN_WAIT, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
 } from '@aincrad/shared';
 import {
   BALANCE, fieldPackRange, basicAttack, affinityBand, getMonster, getSkill, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
@@ -10,6 +10,8 @@ import {
 import { deriveSeed, Rng } from './rng.ts';
 import { planRelay, swingMs } from './timing.ts';
 import { adventurer } from './adventurers.ts';
+import { featureDefersUnsafeCadence, featurePreference, preferredTechnique } from './features.ts';
+import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
 import type { NpcPlan } from '@aincrad/shared';
 import { atLeast, cellFragment, confidenceFor, type Confidence } from './knowledge.ts';
 import { applyXp } from './xp.ts';
@@ -88,6 +90,7 @@ export interface AllyRecovery {
 }
 
 export interface HuntState {
+  features?: readonly FeatureId[];
   weaponDurability?: number;
   allyRecovery?: Record<string, AllyRecovery>;
   level: number;
@@ -370,13 +373,13 @@ function pickSpawn(area: HuntingAreaDef, rng: Rng): MonsterDef {
 
 /** Exposed for the UI's "what this policy means" preview and for tests. */
 export function attackIntervalMs(weapon: WeaponStats, attrs: Attributes): number {
-  return swingMs(weapon.intervalMs, attrs.agility);
+  return swingMs(weapon.intervalMs, attrs.agility) * handlingMultiplier(attrs, weapon.strengthScale);
 }
 
-export function baseDamage(weapon: WeaponStats, attrs: Attributes, proficiency = 0): number {
+export function baseDamage(weapon: WeaponStats, _attrs: Attributes, proficiency = 0): number {
   const { masteryDamage, masteryScale } = BALANCE.practice;
   const mastery = 1 + masteryDamage * -Math.expm1(-proficiency / masteryScale);
-  return (weapon.atk + H.baseAtk) * mastery * Math.max(0.3, 1 + weapon.strengthScale * d8(attrs.strength));
+  return (weapon.atk + H.baseAtk) * mastery;
 }
 
 /* ---------------------------------------------------------- simulation */
@@ -569,6 +572,7 @@ class Pass {
       this.practice?.addAbility('attackRestraint', 0.5);
     }
     if (restraint) return false;
+    if (recordPractice && mode === 'balanced' && !opening && threatened && featureDefersUnsafeCadence(this.s.features)) return false;
     switch (mode) {
       case 'finisher': return finisher;
       case 'opportunistic': return opening;
@@ -735,7 +739,7 @@ class Pass {
 
   fleeChance(mon: MonsterDef) {
     return clamp(
-      H.fleeBase + 0.02 * d8(this.a.agility) + 0.02 * (d8(this.a.concealment) + this.skillBonus(this.s.hiding)) - mon.pursuit
+      H.fleeBase + 0.04 * d8(escapeRating(this.a)) + 0.02 * this.skillBonus(this.s.hiding) - mon.pursuit
         + abilityBonus(this.s.familiarity.abilityPractice, 'disengagement'),
       0.05, 0.9,
     );
@@ -761,7 +765,9 @@ class Pass {
     const scouting = !returning && policy.engage === 'scout';
     const survey = scouting && policy.scoutFocus === 'area';
     const tracking = scouting && policy.scoutFocus === 'monster';
-    const styleId = scouting ? 'evade' : policy.defenseStyle ?? 'balanced';
+    const evadeBias = featurePreference(this.s.features, 'evade');
+    const guardBias = featurePreference(this.s.features, 'guard');
+    const styleId = scouting ? 'evade' : policy.defenseStyle ?? (evadeBias > guardBias && evadeBias > 0 ? 'evade' : guardBias > 0 ? 'guard' : 'balanced');
     this.practice = new FieldPractice(mon, styleId);
     if (!survey) this.observe(mon, undefined, scouting, tracking);
     const hunters = 1 + (this.s.party?.allies.length ?? 0);
@@ -1315,8 +1321,8 @@ class Pass {
         const preparing = ally ? !!ally.pending : !!pending;
         const locked = ally ? t < ally.stiff : t < stiffUntil;
         const vulnerable = preparing ? H.startupHitMult : locked ? counterOf(tgt) : 1;
-        const evade = locked ? 0 : ally ? ally.a.evade : free ? H.evadeBase + stance.evade + H.perPointEvasion * d8(a.evasion) : 0;
-        const block = locked ? 0 : ally ? ally.a.guard : free ? H.guardBase + stance.guard + H.perPointGuard * d8(a.guarding) : 0;
+        const evade = locked ? 0 : ally ? ally.a.evade : free ? H.evadeBase + stance.evade + H.perPointEvasion * d8(evadeRating(a)) : 0;
+        const block = locked ? 0 : ally ? ally.a.guard : free ? H.guardBase + stance.guard + H.perPointGuard * d8(guardActionRating(a)) : 0;
         const avoided = this.rng.next() < clamp(evade, 0, 0.6);
         const guarded = !avoided && this.rng.next() < clamp(block, 0, 0.7);
         const raw = mon.atk * (ally ? 1 : H.field.flankPower) * (0.85 + this.rng.next() * 0.3) - def - H.baseDef;
@@ -1473,7 +1479,17 @@ class Pass {
           // (closures update these; read them through a widened type)
           const key = learnKey as string | null;
           const readId = key?.startsWith('0:') && (learnStack as number) >= 2 ? key.slice(2) : null;
-          const candidate = this.chooseSwordSkill(rotationList, ssTurn, mon, readId);
+          let candidate = this.chooseSwordSkill(rotationList, ssTurn, mon, readId);
+          // The player's pin, weights, and fixed sequence always win. Only automatic selection is personalized.
+          if (!forced && allowSkills && !policy.swordSkillId && !policy.swordSkillWeights && this.s.features?.length) {
+            const fresh = unlocked.filter(s => s.id !== readId && this.knownBand(mon, playerAttack(this.s.weapon.type,s.id).pattern) !== 'resist');
+            const legal = fresh.length ? fresh : unlocked;
+            const weak = legal.filter(s => this.knownBand(mon,playerAttack(this.s.weapon.type,s.id).pattern) === 'weak');
+            const options = weak.length ? weak : legal;
+            const preferred = preferredTechnique(options.map(s => ({ ...s, startupMs: swordSkillEffect(this.s.familiarity,s).startupMs })),
+              this.s.features, candidate?.id, readId);
+            candidate = options.find(s => s.id === preferred?.id) ?? candidate;
+          }
           // Reactive counter selection is distinct from the ordinary rotation.
           // A pinned skill or 'never' weight is still binding. With no explicit selection, all learned techniques are eligible.
           let interrupt: SwordSkillDef | undefined;
@@ -1522,7 +1538,7 @@ class Pass {
           const attack = ss ? playerAttack(this.s.weapon.type, ss.id) : swing(this.s.weapon.type, 0);
           const bonus = attackBonus(this.s.familiarity, attack, 'use', a.anticipation);
           const adapt = this.knownBand(mon, attack.pattern) === 'weak' ? clamp(d8(a.adaptability) * 0.01, 0, 0.08) : 0;
-          const chance = clamp(H.hitBase + H.perPointAccuracy * d8(a.accuracy) - mon.evasion - pen + bonus + adapt + hitBonus(0), 0.3, 0.98);
+          const chance = clamp(H.hitBase + H.perPointAccuracy * d8(hitRating(a)) - mon.evasion - pen + bonus + adapt + hitBonus(0), 0.3, 0.98);
           const read = ss ? readSkill(0, ss.id) * H.learn.perStack : 0;
           const hitRoll = this.rng.next();
           const hit = hitRoll < chance - read;
@@ -1786,8 +1802,8 @@ class Pass {
         dmg -= this.s.armorDef + H.baseDef;
         dmg *= stance.taken * coverCut(0);
         if (!exposed) {
-          const position = attack?.pattern === 'sweep' || attack?.pattern === 'spray' ? clamp(d8(a.positioning) * 0.015, 0, 0.1) : 0;
-          const evade = H.evadeBase + stance.evade + H.perPointEvasion * d8(a.evasion) - pen + position
+          const position = attack?.pattern === 'sweep' || attack?.pattern === 'spray' ? clamp(d8(awarenessRating(a)) * 0.015, 0, 0.1) : 0;
+          const evade = H.evadeBase + stance.evade + H.perPointEvasion * d8(evadeRating(a)) - pen + position
             + (scouting ? H.scouting.evadeBonus : 0) + (t < waitUntil ? H.wait.evadeBonus : 0)
             + (sd.base.evade ?? 0) + (alone(0) ? sd.alone?.evade ?? 0 : 0) + (t < hs[0]!.evadeUntil ? hs[0]!.evadePct : 0);
           const scale = ability?.unblockable ? 0.5 : 1;
@@ -1803,12 +1819,12 @@ class Pass {
             continue;
           }
           if (!ability?.unblockable) {
-            if (!sure && this.rng.next() < clamp(H.parryBase + stance.parry + H.perPointParry * d8(a.parrying) - pen + (sd.base.parry ?? 0), 0, 0.5)) {
+            if (!sure && this.rng.next() < clamp(H.parryBase + stance.parry + H.perPointParry * d8(parryRating(a)) - pen + (sd.base.parry ?? 0), 0, 0.5)) {
               hs[0]!.riposte = !!sd.riposte;
               this.ev({ t, k: 'mon', res: 'parry', dmg: 0, ab: ability?.id ?? null, h: Math.round(this.s.hp) });
               continue;
             }
-            const guardChance = H.guardBase + stance.guard + H.perPointGuard * d8(a.guarding) - pen + (sd.base.guard ?? 0) + (positions[0]!.guardTargeted ?? 0);
+            const guardChance = H.guardBase + stance.guard + H.perPointGuard * d8(guardActionRating(a)) - pen + (sd.base.guard ?? 0) + (positions[0]!.guardTargeted ?? 0);
             if (sure || this.rng.next() < clamp(guardChance, 0, 0.7)) {
               dmg *= 1 - H.guardReduction;
               guarded = true;
@@ -1917,7 +1933,7 @@ class Pass {
   startReturn(reason: 'disengage' | 'exhausted') {
     if (this.s.phase === 'returning') return;
     this.s.phase = 'returning';
-    this.s.returnLeft = Math.max(1, this.area.returnBouts - (d8(this.a.spatialAwareness) >= 6 ? 1 : 0));
+    this.s.returnLeft = Math.max(1, this.area.returnBouts - (d8(awarenessRating(this.a)) >= 6 ? 1 : 0));
     this.r.stopReason = reason;
     this.log(reason === 'disengage' ? '교전 중지 기준 도달 — 마을로 귀환 시작' : '회복 수단 소진 — 마을로 귀환 시작');
   }
@@ -1927,7 +1943,7 @@ class Pass {
     this.tBase = 0;
     this.elapsed = 0;
     if (s.phase === 'returning') {
-      const ambush = this.area.encounterChance * H.returnAmbushFactor * clamp(1 - 0.04 * (d8(this.a.concealment) + this.skillBonus(this.s.hiding)), 0.2, 1.2);
+      const ambush = this.area.encounterChance * H.returnAmbushFactor * clamp(1 - 0.04 * (d8(this.a.detection) + this.skillBonus(this.s.hiding)), 0.2, 1.2);
       if (this.rng.next() < ambush) {
         const res = this.fight(pickSpawn(this.area, this.rng), true);
         if (res === 'dead') return 'dead';
@@ -1950,7 +1966,7 @@ class Pass {
     // Even a long expedition can rest and resume when the safety policy permits it.
     const resting = exhausted || this.hpFrac * 100 < restBelow;
     if (resting) this.ev({ t: 0, k: 'rest' });
-    const restRate = resting ? H.rest.regenMult : 1;
+    const restRate = resting ? H.rest.regenMult * selfCareMultiplier(this.a) : 1;
     const recover = (i: number, hp: number, max: number, rate: number) => {
       if (hp <= 0) return hp;
       const { factor } = regenerationEffect(i ? this.allyRecovery[i - 1]!.regeneration : s.familiarity.regeneration);
@@ -2089,10 +2105,10 @@ export function npcAlly(npc: NpcAdventurerDef, plan?: NpcPlan | null): HuntAlly 
   const order = plan ?? build.plan;
   return {
     key: `npc:${npc.id}`, nameKo: npc.nameKo, kind: 'npc', role: build.role, weapon: npc.weapon, level: npc.level, maxHp: build.hp,
-    atk: baseDamage(build.weapon, a, npc.proficiency), def: build.armorDef, accuracy: a.accuracy,
-    intervalMs: attackIntervalMs(build.weapon, a), evade: clamp(H.evadeBase + H.perPointEvasion * d8(a.evasion), 0, 0.6),
-    guard: clamp(H.guardBase + H.perPointGuard * d8(a.guarding), 0, 0.7),
-    parry: clamp(H.parryBase + H.perPointParry * d8(a.parrying), 0, 0.5),
+    atk: baseDamage(build.weapon, a, npc.proficiency), def: build.armorDef, accuracy: hitRating(a),
+    intervalMs: attackIntervalMs(build.weapon, a), evade: clamp(H.evadeBase + H.perPointEvasion * d8(evadeRating(a)), 0, 0.6),
+    guard: clamp(H.guardBase + H.perPointGuard * d8(guardActionRating(a)), 0, 0.7),
+    parry: clamp(H.parryBase + H.perPointParry * d8(parryRating(a)), 0, 0.5),
     read: clamp(H.telegraphAvoidBase + H.perPointReaction * d8(a.reaction), 0.05, 0.85),
     skills: build.skills.map((s) => allySkill(s)), chain: order.steps, delayMs: order.delayMs, switch: 'mutual', supplies: npc.supplies,
     style: styleFor(npc.weapon, order.style, build.role).id, position: positionFor(order.position, build.role, true).id,
@@ -2112,9 +2128,9 @@ export function playerAlly(key: string, nameKo: string, role: RoleId, state: Hun
     key, nameKo, kind: 'player', role, weaponDurability: state.weaponDurability, regeneration: state.familiarity.regeneration, weapon: state.weapon.type, level: state.level, maxHp: state.maxHp, hp: state.hp,
     atk: baseDamage(state.weapon, a, state.weaponSkill?.proficiency) * stance.damage, def: state.armorDef,
     intervalMs: attackIntervalMs(state.weapon, a) * stance.interval,
-    evade: clamp(H.evadeBase + stance.evade + H.perPointEvasion * d8(a.evasion), 0, 0.6),
-    guard: clamp(H.guardBase + stance.guard + H.perPointGuard * d8(a.guarding), 0, 0.7),
-    parry: clamp(H.parryBase + stance.parry + H.perPointParry * d8(a.parrying), 0, 0.5),
+    evade: clamp(H.evadeBase + stance.evade + H.perPointEvasion * d8(evadeRating(a)), 0, 0.6),
+    guard: clamp(H.guardBase + stance.guard + H.perPointGuard * d8(guardActionRating(a)), 0, 0.7),
+    parry: clamp(H.parryBase + stance.parry + H.perPointParry * d8(parryRating(a)), 0, 0.5),
     read: clamp(H.telegraphAvoidBase + stance.telegraph + H.perPointReaction * d8(a.reaction), 0.05, 0.85),
     skills, chain, switch: policy.switch ?? 'mutual', supplies: 0,
     style: styleFor(state.weapon.type, policy.style, role).id, position: positionFor(policy.position, role).id,

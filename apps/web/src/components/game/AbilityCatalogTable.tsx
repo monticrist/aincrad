@@ -1,38 +1,42 @@
-import { ABILITY_CATALOG, ABILITY_MAX, ACTIVE_ABILITY_IDS, type CharacterView } from '@aincrad/shared';
-import { BALANCE } from '@aincrad/game-data/public';
+import { ABILITY_MAX, FEATURES, STATUS_GROUPS, STATUS_DEFINITIONS, spatialRating, type CharacterView } from '@aincrad/shared';
 import './ability-catalog.css';
 
-/** Display underlying scales honestly, not a synthetic combat power average. */
+/** Only broad capacities are status rows. Actions, equipment and specific skills are separate. */
 export function AbilityCatalogTable({ c }: { c: CharacterView }) {
   return (
     <div className="ability-catalog">
-      <p className="field-hint">기존 능력 20종 · 보조 스킬 2종 · 신규 실전 숙련 {ACTIVE_ABILITY_IDS.length}종 · 확장 예정 {ABILITY_CATALOG.flatMap(g => g.abilities).filter(a => a.kind === 'planned').length}종</p>
+      <p className="field-hint">개인 능력 30종 · 장비 성능과 스킬 숙련도는 별도 관리</p>
       <div className="ability-catalog-grid">
-        {ABILITY_CATALOG.map(group => (
+        {STATUS_GROUPS.map(group => (
           <section key={group.id} className="attr-group">
             <h3 className="attr-group-title">{group.name}</h3>
-            {group.abilities.map(a => {
-              const stat = a.kind === 'active' ? c.abilityPractice?.[a.id] : undefined;
-              const skill = a.kind === 'utility' ? c.skills.find(s => s.skillId === a.id) : undefined;
-              const value = a.kind === 'attribute' ? String(c.attributes[a.id]) :
-                a.kind === 'utility' ? skill ? skill.proficiency.toFixed(1) + ' / ' + BALANCE.proficiency.max : '미습득' :
-                a.kind === 'active' ? (stat?.value ?? 0).toFixed(2) + ' / ' + ABILITY_MAX : '예정';
-              const progress = a.kind === 'attribute' ? c.practice.points[a.id] : undefined;
-              return (
-                <details key={a.id} className="ability-row" data-planned={a.kind === 'planned' || undefined}>
-                  <summary><span>{a.name}</span><span className="num">{value}</span></summary>
-                  <p>{a.description}</p>
-                  {a.kind === 'attribute' && progress !== undefined && <p>실전 누적 +{progress.toFixed(2)}</p>}
-                  {a.kind === 'active' && <p>{a.practice} · 기록된 실전 기회 {stat?.encounters ?? 0}회</p>}
-                  {a.kind === 'utility' && <p>{skill?.slot != null ? '장착 중' : '미장착'} · 기존 보조 스킬 규칙 적용</p>}
-                  {a.kind === 'planned' && <p>아직 성장하거나 판정에 영향을 주지 않습니다.</p>}
-                </details>
-              );
+            {group.ids.map(id => {
+              const a = STATUS_DEFINITIONS[id], source = a.source;
+              const stat = source.kind === 'mastery' ? c.abilityPractice?.[source.key] : undefined;
+              const value = source.kind === 'attribute' ? String(id === 'spatialAwareness' ? spatialRating(c.attributes) : c.attributes[source.key])
+                : source.kind === 'mastery' ? (stat?.value ?? 0).toFixed(2) + ' / ' + ABILITY_MAX : '예정';
+              return <details key={id} className="ability-row" data-planned={source.kind === 'planned' || undefined}>
+                <summary><span>{a.name}</span><span className="num">{value}</span></summary>
+                <p>{a.description}</p>
+                {source.kind === 'attribute' && <p>실전 누적 +{(c.practice.points[source.key] ?? 0).toFixed(2)}</p>}
+                {source.kind === 'mastery' && <p>기록된 실전 기회 {stat?.encounters ?? 0}회</p>}
+                {source.kind === 'planned' && <p>아직 게임 판정에 연결되지 않았습니다.</p>}
+              </details>;
             })}
           </section>
         ))}
       </div>
-      <p className="field-hint">서로 다른 성장 척도를 유지합니다. 예정 항목은 현재 능력치나 전투력에 포함되지 않습니다.</p>
+      <section className="attr-group">
+        <h3 className="attr-group-title">고유 특성 · Features</h3>
+        {(c.features ?? []).map(id => {
+          const f = FEATURES[id];
+          return f && <details key={id} className="ability-row"><summary><span>{f.name}</span></summary>
+            <p>{f.description}</p><p>성장 관심: {Object.keys(f.development).map(k => STATUS_DEFINITIONS[k as keyof typeof STATUS_DEFINITIONS].name).join(' · ')}</p>
+          </details>;
+        })}
+        {!c.features?.length && <p className="field-hint">등록된 특성 없음</p>}
+        <p className="field-hint">특성은 행동 선호이며 명시된 사냥 지시 및 안전 기준을 변경하지 않습니다. 일부 성향은 이후 시스템에서 활용됩니다.</p>
+      </section>
     </div>
   );
 }
