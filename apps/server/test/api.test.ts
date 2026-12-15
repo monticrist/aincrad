@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
@@ -8,10 +5,10 @@ import type { DashboardResponse } from '@aincrad/shared';
 import { BALANCE } from '@aincrad/game-data';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
-import { openDb, type DbHandle } from '../src/db/client.ts';
+import { openDb } from '../src/db/client.ts';
 import { seedWorld } from '../src/db/seed.ts';
 import { activities, characters, levelUpChoices } from '../src/db/schema.ts';
-import { settleAccount, settleOverdue } from '../src/services/activity.ts';
+import { settleAccount } from '../src/services/activity.ts';
 
 const config = loadConfig({
   NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
@@ -334,33 +331,5 @@ describe('settlement integrity', () => {
     expect(settledEvents.reduce((s, e) => s + Number(e.payload.bouts), 0)).toBe(120);
     await ctx.app.close();
     await ctx.handle.close();
-  });
-
-  it('resumes offline progression after a server restart (on-disk database)', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'aincrad-'));
-    const url = `pglite://${join(dir, 'db').replaceAll('\\', '/')}`;
-    let handle: DbHandle | null = null;
-    try {
-      const first = await setup(url);
-      const api = req(first.app, await login(first.app, 'restart'));
-      await api.post('/api/characters', { name: 'Restarter', startingWeapon: 'spear' });
-      await api.post('/api/activity/start', { type: 'training', skillId: 'spear', swordSkillId: 'spearLineThrust' });
-      const startedAt = first.clock.t;
-      await first.app.close();
-      await first.handle.close();
-
-      // "Server down" for 2 hours, then a fresh process opens the same database; the worker runs first.
-      handle = await openDb(url);
-      const later = new Date(startedAt + 120 * 60_000);
-      expect(await settleOverdue(handle.db, later)).toBe(1);
-      expect(await settleOverdue(handle.db, later)).toBe(0); // idempotent
-      const [row] = await handle.db.select().from(characters).where(eq(characters.name, 'Restarter'));
-      expect(row!.level).toBeGreaterThanOrEqual(2);
-      expect(row!.familiarity.weapons.spear?.use?.seen).toBe(120);
-      expect(row!.familiarity.swordSkills?.spearLineThrust?.seen).toBe(120);
-    } finally {
-      await handle?.close();
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 });

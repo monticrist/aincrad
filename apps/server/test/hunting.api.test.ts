@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse } from '@aincrad/shared';
 import { area, makeState, singleClashSeed } from '../../../packages/game-engine/test/hunting-helpers.ts';
@@ -9,7 +9,7 @@ import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
 import { loadHuntState, settleOverdue } from '../src/services/activity.ts';
 import { seedWorld } from '../src/db/seed.ts';
-import { activities, characters, inventoryItems } from '../src/db/schema.ts';
+import { activities, characters, characterSkills, inventoryItems } from '../src/db/schema.ts';
 
 const config = loadConfig({
   NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
@@ -109,9 +109,20 @@ describe('offline hunting', () => {
     const p = await player('clash1');
     const ch = (await p.dash()).character!;
     const weapon = ch.inventory.find(i => i.equippedSlot === 'weapon')!;
+    const armor = ch.inventory.find(i => i.equippedSlot === 'armor')!;
     expect(weapon.weapon?.durability).toBe(100);
-    await handle.db.update(characters).set({ attributes: makeState().attributes }).where(eq(characters.id, ch.id));
-    const start = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: { ...RECKLESS, swordSkills: 'none' } });
+    // A trained swordsman facing armed kobolds creates reciprocal impacts.
+    // These are test-DB fixtures; production equipment and combat rules are untouched.
+    const hero = makeState({ prof: 90, armorDef: 4, weapon: 'ironSword' });
+    await handle.db.update(characters).set({ attributes: hero.attributes, hp: hero.hp, maxHp: hero.maxHp, rngSeed: 5 }).where(eq(characters.id, ch.id));
+    await handle.db.update(inventoryItems).set({ itemId: 'ironSword' }).where(eq(inventoryItems.id, weapon.id));
+    await handle.db.update(inventoryItems).set({ itemId: 'leatherCoat' }).where(eq(inventoryItems.id, armor.id));
+    await handle.db.update(characterSkills).set({ proficiency: 90 })
+      .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, 'oneHandedSword')));
+    const start = await p.post('/api/activity/start', {
+      type: 'hunting', areaId: 'f1-labyrinth-outskirts', acknowledgeRisk: true,
+      policy: { ...RECKLESS, chain: ['slant'], defenseStyle: 'balanced' },
+    });
     expect(start.statusCode).toBe(200);
     // The current persisted build, including innate traits, determines the combat sequence.
     // Find a real single-clash scenario without using durability as the selection criterion.
@@ -119,7 +130,7 @@ describe('offline hunting', () => {
     const [activity] = await handle.db.select().from(activities).where(eq(activities.characterId, ch.id));
     const loaded = await loadHuntState(handle.db, current!, activity!);
     expect(loaded).not.toBeNull();
-    const seed = singleClashSeed(loaded!.state, area('f1-west-field'), activity!.params.policy!);
+    const seed = singleClashSeed(loaded!.state, area('f1-labyrinth-outskirts'), activity!.params.policy!);
     await seedHunt(p, seed);
     t += 15000;
     const reads = await Promise.all([p.dash(), p.dash()]);
@@ -129,6 +140,9 @@ describe('offline hunting', () => {
       expect(contacts).toHaveLength(1);
       expect(c.inventory.find(i => i.id === weapon.id)!.weapon?.durability).toBe(99);
     }
+    const [persisted] = await handle.db.select().from(inventoryItems).where(eq(inventoryItems.id, weapon.id));
+    expect(persisted!.durability).toBe(99);
+    expect((await p.dash()).character!.inventory.find(i => i.id === weapon.id)!.weapon?.durability).toBe(99);
     expect((await p.post('/api/inventory/repair', { inventoryId: weapon.id })).json().error).toBe('not_in_town');
   });
 

@@ -27,10 +27,10 @@ export const NO_POLICY: HuntingPolicy = { potionAt: 0, disengageAt: 0, retreatAt
  * Select using the emitted combat event, never the resulting durability or
  * checkpoint equality: those remain independently asserted by each test. */
 export function singleClashSeed(state: HuntState, field: ReturnType<typeof area>, policy: HuntingPolicy): number {
-  for (const seed of [71284, ...Array.from({ length: 512 }, (_, i) => i + 1)]) {
+  for (const seed of [2, 71284, ...Array.from({ length: 512 }, (_, i) => i + 1)]) {
     const result = simulateHunting(state, field, policy, 1, seed, { traceBouts: 1 });
     const contacts = result.trace.flatMap(b => b.ev).filter(e => e.k === 'clash' && !e.i);
-    if (contacts.length === 1) return seed;
+    if (contacts.length === 1 && result.outcome === 'continue' && result.state.phase === 'hunting') return seed;
   }
   throw new Error('No single player clash in the deterministic fixture range');
 }
