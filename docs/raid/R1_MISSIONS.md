@@ -136,7 +136,7 @@ t=2028 won; replay identical
   tank on adds never picks/hits/taunts the nearer boss; actual walk after clearing + per-tick speed bound; distance and
   post-motion delay arrival; `all`/`majority`/downed quorum; mid-battle order supersedes and retargets; reserve
   re-tasking and plan conflicts/validation; one-shot = chunked = JSON-restart replay; Floor 1 template outcome.
-- `apps/server/test/raidOperation.api.test.ts`: plan authority (raid leader / party leader / member), invalid plans,
+- `apps/server/test/raid.api.test.ts` (describe "raid operation (R1)", sharing that file's in-memory database): plan authority (raid leader / party leader / member), invalid plans,
   frozen plan in a `combat-0.9` battle, order authority, invalid orders, relay ticks, idempotent retry, mutual
   reinforcement conflict, pending→applied, superseded missions, no hidden data in the view, restart of the server
   process serves identical events/frames/operation, replay from DB snapshot, settlement, legacy battle refuses orders.
@@ -158,3 +158,19 @@ t=2028 won; replay identical
 - `reinforce` without an explicit destination stands 1 m in front of the other party's centre.
 - Template win rate is slightly below the legacy "everyone everywhere" path (11/12 vs 12/12): splitting the raid is a
   real decision with a cost.
+
+## 10. Verification (commit-level)
+
+| Check | R0 baseline | R1 |
+|---|---|---|
+| `npm run typecheck` | 0 errors | 0 errors |
+| `npx vitest run` | 40 files, 300 tests | 41 files, **311 tests**, 3/3 consecutive full runs green |
+| `npm run build` | OK | OK |
+| combat fingerprint (legacy) | `4764f7c1f1577469` | `4764f7c1f1577469` (unchanged) |
+| decision fingerprint | `aa9b54da31066ea5` | `aa9b54da31066ea5` (unchanged) |
+| `npx playwright test` | 43 passed / 17 failed | **47 passed / 17 failed** — the same 17 pre-existing failures (familiarity ×4, milestone2 offline ×4 + dangerous-area mobile ×1, milestone4 ×4, party-hunting ×4); milestone5 and `raid-operation` pass on all 4 viewports |
+
+Note: the server API test first lived in its own file; booting one more in-memory PGlite in the parallel run pushed
+`api-restart.test.ts`'s child process past its 30 s limit in 2 of 3 runs. Moving the R1 API test into
+`raid.api.test.ts` (same database instance, ordered before the floor-clearing test) restored 3/3 green runs; R0 was
+3/3 green on the same machine. The restart test's timing margin under load is worth watching.
