@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import type { BattleView, DashboardResponse, PartyResponse, PresetApplyResult, PresetsResponse, QuestAdvanceResult, QuestsResponse, RaidResponse } from '@aincrad/shared';
-import { IMPACT_RULES_VERSION, isOrder, runCombat } from '@aincrad/game-engine';
+import { GUARD_RULES_VERSION, isOrder, runCombat } from '@aincrad/game-engine';
 import { BALANCE, BOSS_PATTERNS } from '@aincrad/game-data';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -172,9 +172,9 @@ describe('raid operation (R1): party missions and positioning orders', () => {
     const battleId = started.json().battleId as string;
     expect((await other.post('/api/raid/plan', { partyId: otherParty, steps: mine })).json().error).toBe('battle_running');
     let [row] = await handle.db.select().from(battles).where(eq(battles.id, battleId));
-    // R1.6b: new battles run combat-1.3 (boss patterns, operation layer, shared combat flow, physical occupancy, impact and poise)
-    expect(row!.rulesVersion).toBe(IMPACT_RULES_VERSION);
-    expect(row!.init.rulesVersion).toBe(IMPACT_RULES_VERSION);
+    // R1.6b: new battles run combat-1.4 (boss patterns, operation layer, shared combat flow, physical occupancy, impact and poise, cooperative defensive clashes)
+    expect(row!.rulesVersion).toBe(GUARD_RULES_VERSION);
+    expect(row!.init.rulesVersion).toBe(GUARD_RULES_VERSION);
     expect(row!.init.combatants.find((c) => c.monsterId === 'koboldLord')!.patterns!.map((p) => p.id)).toContain('lordCrusher');
     expect(row!.init.combatants.filter((c) => c.side === 'ally').every((c) => c.attributes)).toBe(true);
     expect(row!.init.operation!.plan.parties[otherParty]!.map((s) => s.id)).toEqual(['g-adds', 'g-flank', 'g-boss']);

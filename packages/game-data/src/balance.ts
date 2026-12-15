@@ -500,6 +500,27 @@ export const BALANCE = {
      * R1.6b Phase B impact and poise (combat-1.3). Impact units: a basic one-handed sword blow from an average body
      * on an idle enemy = 1. Game design values, provisional.
      */
+    /**
+     * R1.6b Phase C cooperative defensive clash (combat-1.4): members meet one visible wind-up with Sword Skills that
+     * converge on its contact. Weight of a blow (× its power) by enemy class; contribution = weapon (boss.parry.weapon)
+     * × strength/balance/distance (heavyParryRating) × technique impact × timing quality. Provisional game design.
+     */
+    guardClash: {
+      enabled: true,
+      weight: { ordinary: 2.6, elite: 4, large: 5.5, boss: 8 } as Record<string, number>,
+      /** a full deflection leaves this much of the blow, shared by contribution; a partial one mitigates at most partialCap */
+      residual: 0.15, partialCap: 0.75,
+      synergyPerPartner: 0.1, synergyPerCooperation: 0.03, synergyMax: 0.3,
+      /** reading when a visible wind-up lands (ms, ±): timing sense (combination) and observation */
+      readErrMs: 160, readErrPerPoint: -12, readErrMin: 40,
+      /** joining someone else's defence: noticing it (attention), then willingness (cooperation, judgment) */
+      joinBase: 0.5, joinPerCooperation: 0.05, joinPerJudgment: 0.04,
+      /** timing a technique to the next swing from its visible rhythm: wider reading error; holding for the moment (composure) */
+      predictErrMult: 1.6, holdPerComposure: 0.03, holdMaxMs: 600, reserveMaxMs: 2500,
+      /** answering a call: more willing, and the caller's reading replaces most of one's own error */
+      callBonus: 0.2, callErrMult: 0.35,
+      expectedQuality: 0.85, deflectRecoverMs: 600, brokenHoldMs: 300,
+    },
     impact: {
       enabled: true,
       weapon: { oneHandedSword: 1, rapier: 0.7, dagger: 0.6, mace: 1.45, spear: 1.1 } as Record<string, number>,

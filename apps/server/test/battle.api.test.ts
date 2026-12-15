@@ -63,7 +63,10 @@ describe('parties', () => {
     advanceSec(8);
     const replay = await p.get('/api/battles/' + id);
     expect(replay.body).not.toContain(weapon.id);
-    expect((replay.json() as BattleView).events.filter(e => e.res === 'clash')).toHaveLength(2);
+    // combat-1.4: the blades meet once; the enemy's blow is resolved once for those who met it (a clash of one here)
+    const evs = (replay.json() as BattleView).events;
+    expect(evs.filter(e => e.k === 'hit' && e.res === 'clash')).toHaveLength(1);
+    expect(evs.filter(e => e.k === 'guardClash')).toHaveLength(1);
     await p.get('/api/battles/' + id);
     expect((await p.dash()).character!.inventory.find(i => i.id === weapon.id)!.weapon?.durability).toBe(99);
   });

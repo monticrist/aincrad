@@ -324,7 +324,7 @@ after the phases below, each with focused commits, tests, documentation and repr
 - [x] Phase B — poise and impact (rules combat-1.3; COMBAT_LOOP_AUDIT §7): damage separate from impact; weapon and technique impact;
   enemy poise profiles (ordinary, elite, large, boss) and action-phase resistance; bounded accumulation and recovery;
   chains and Switch without a stagger; the boss's major stagger still only through parry → counter, never refreshed.
-- [ ] Phase C — general cooperative defensive clashes (rules combat-1.4): several members meet one incoming attack,
+- [x] Phase C — general cooperative defensive clashes (rules combat-1.4; COMBAT_LOOP_AUDIT §8; forms rarely, see there): several members meet one incoming attack,
   each starting by its own startup toward a shared contact window, judged independently; residual impact shared by
   real contribution; distinct from the boss signature parry.
 - [ ] Phase D — shared hunting integration: the hunting bout timeline uses the same primitives through an adapter

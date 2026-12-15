@@ -944,6 +944,8 @@ export interface BattleEventView {
   missionKind?: MissionKind;
   missionState?: MissionState;
   reason?: string;
+  /** combat-1.4 defensive clash: the members who met the blow together */
+  participants?: string[];
 }
 
 export interface BattleUnitReport {

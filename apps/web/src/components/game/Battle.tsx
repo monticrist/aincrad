@@ -399,7 +399,7 @@ type Filter = keyof typeof B.filter;
 const FILTERS: Record<Filter, (e: BattleEventView) => boolean> = {
   all: () => true,
   hits: (e) => e.k === 'hit' || e.k === 'switch' || e.k === 'telegraph',
-  defense: (e) => e.k === 'avoid' || e.k === 'cut' || (e.k === 'hit' && (e.res === 'guard' || e.res === 'counter' || e.res === 'clash')),
+  defense: (e) => e.k === 'avoid' || e.k === 'cut' || e.k === 'guardClash' || (e.k === 'hit' && (e.res === 'guard' || e.res === 'counter' || e.res === 'clash')),
   tactics: (e) => e.k === 'tactic' || e.k === 'tacticApplied' || e.k === 'mission' || e.k === 'order',
   status: (e) => ['down', 'withdraw', 'withdrawn', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k),
 };
@@ -416,6 +416,8 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
     case 'telegraph': return E.telegraph(name(e.u), e.nameKo ?? '');
     case 'stagger': return E.stagger(name(e.u));
     case 'cut': return E.cut(name(e.u), e.nameKo ?? '');
+    case 'guardClash':
+      return e.res === 'failed' ? E.guardFailed(name(e.u)) : E.guardClash((e.participants ?? []).map((p) => name(p)).join('·'), name(e.u), e.res === 'full');
     case 'switch': return E.switch(name(e.u), name(e.partner));
     case 'heal': return E.heal(name(e.u), name(e.target), e.amount ?? 0, e.overMs);
     case 'potion': return E.potion(name(e.u), e.amount ?? 0, e.overMs);

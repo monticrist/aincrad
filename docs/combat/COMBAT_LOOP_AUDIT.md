@@ -237,3 +237,48 @@ Reading:
 - Major staggers per 4×6 battle fell (1.8 → 0.8) in these seeds; the parry and counter rules did not change, so
   the difference is in how often a full cooperative parry is set up (Phase C/E follow this).
 
+## 8. Phase C: cooperative defensive clash (combat-1.4)
+
+`packages/game-engine/src/guardClash.ts` (contribution, weight, reading error), `Sim.guardDecide`, `Sim.guardAhead`,
+`Sim.enemyWindup`, `Sim.guardClashes` in `combat.ts`; values `BALANCE.combat.guardClash` (provisional).
+
+How it works:
+- A guardable blow is an ordinary enemy's single-target swing or blockable single-target technique, from ordinary
+  monsters and bosses alike. A boss's authored patterns (area attacks, the signature) never are: the signature stays
+  with the cooperative parry stance, the only way to open the counter window and the major stagger.
+- Members meet it with Sword Skills, each started by its own startup so that the contacts converge on the blow's
+  contact. Since a visible wind-up lasts 400 ms and techniques take 300–1200 ms to start, most members cannot wait
+  for it: they read the enemy's visible rhythm (when its wind-ups began; never its hidden next swing), each with its
+  own error (timing sense = combination, observation), keep a technique back meanwhile (basic swings only if they end
+  in time), and may hold briefly for the moment (composure). The first to commit calls it; allies in earshot answer
+  at the caller's reading with a smaller error of their own (cooperation, judgment). A member whose technique already
+  lands a little before the blow may hold the blade into the bind (inside its timing window).
+- At the contact each member is judged on its own: not disrupted, a weapon that can meet the blow (daggers cannot),
+  in reach of the body, a clear line, timing inside its window (combination, reaction). Late, out of reach, blocked,
+  disrupted or mistimed members contribute nothing; their technique goes on as an ordinary strike.
+- Contribution = weapon × strength/balance/distance sense × technique impact × timing quality; synergy for partners
+  and cooperation (capped). Against the blow's weight (enemy class × power): enough → a full deflection leaving 15 %
+  of the blow; less → mitigation up to 75 %. What remains is shared by those who met it, by contribution; the member
+  it was aimed at takes nothing unless it was one of them. The enemy's swing is spent (longer recovery after a full
+  deflection) and the meeting blades carry their impact into its poise (Phase B).
+- A member meeting a swing aimed at itself alone is a group of one (this replaces the old one-on-one clash).
+
+Measured (`audit_guard_1_4.txt`, 1.3 vs 1.4):
+
+| | met blows / battle | members per met blow | full / partial / failed | mitigated / battle | damage taken 1.3 → 1.4 | downs 1.3 → 1.4 |
+|---|---|---|---|---|---|---|
+| solo | 0.4 | 1.00 | 0 / 7 / 0 | 4 | 269 → 273 | 0.11 → 0 |
+| party of 4 | 1.2 | 1.00 | 0 / 22 / 1 | 13 | 720 → 751 | 0.67 → 0.33 |
+| party of 6 | 0.7 | 1.00 | 0 / 13 / 0 | 9 | 406 → 435 | 0.06 → 0.11 |
+| boss 1×6 | 3.3 | 1.10 | 0 / 20 / 1 | 33 | 3738 → 4027 | 1.67 → 1.67 |
+| boss 4×6 | 6.0 | 1.21 | 1 / 23 / 3 | 73 | 9951 → 9674 | 0.75 → 0.75 |
+
+Mean timing error of successful members 30–75 ms; about as many members arrive late as succeed.
+
+Reading (honest): the mechanism works as specified (tests stage two members deflecting together, a late and an
+out-of-reach member adding nothing, an early blade held into the bind, determinism, no counter window), but in
+ordinary play it forms rarely and almost always with one member. Field fights are short (a rhythm needs two swings
+seen), the enemy's interval varies ±10 %, and a technique spent on offence is not ready for the next swing. Making it
+more frequent needs either faster defensive techniques or a visible pre-wind-up stance on the enemy side (both are
+design decisions, not tuning); restoring hidden enemy timing is not an option. Phase E tracks it.
+

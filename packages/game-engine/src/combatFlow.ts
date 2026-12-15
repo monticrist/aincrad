@@ -26,6 +26,14 @@ const ticks = (ms: number) => Math.max(1, Math.round(ms / TICK));
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export interface FlowState {
+  /** combat-1.4: the technique meets this enemy's wind-up (key = its contact tick) in a defensive clash */
+  guard?: { e: string; key: number; errMs?: number };
+  /** combat-1.4: the wind-up (enemy@contact tick) this member already weighed joining */
+  guardSeen?: string;
+  /** combat-1.4: when this member expects the enemy's next contact (ms), from its visible rhythm */
+  guardAt?: number;
+  /** combat-1.4: the expected swing whose call this member already weighed */
+  guardHeard?: string;
   /** metres of authored lunge still to cover in the current technique */
   lungeLeft?: number;
   /** metres still to step back in the current post-motion */
