@@ -1,11 +1,11 @@
 import { randomInt } from 'node:crypto';
 import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import {
-  ABILITY_SHAPES, BALANCE, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc,
+  ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc,
   weaponSkillFor, type DirectiveCategory,
 } from '@aincrad/game-data';
 import {
-  COMBAT_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
+  BOSS_RULES_VERSION, COMBAT_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   swordSkillEffect, swordSkillRotation, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder,
 } from '@aincrad/game-engine';
@@ -91,6 +91,10 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
     feeTotal += fee;
   }
 
+  // R1.6 (combat-1.0): a boss with authored attack patterns fights under the boss combat rules
+  const bossMon = enc.enemies.map((e) => getMonster(e.monsterId)!).find((m) => m.boss);
+  const patterns = bossMon ? BOSS_PATTERNS[bossMon.id] : undefined;
+  const bossRules = Boolean(C.boss.enabled && patterns?.length);
   const careers=await readNpcCareers(tx);
   const combatants: CombatantInit[] = [];
   const participants: { characterId: string; accountId: string; unitId: string }[] = [];
@@ -104,7 +108,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
         const npc = getNpc(mem.npcId)!;
         const career=careers.get(npc.id);
         if(career?.activity==='dead')throw new GameError('party_not_ready');
-        combatants.push(npcCombatant(npc, unitId, p.id, allyPos(), mem.npcPlan,career));
+        combatants.push(npcCombatant(npc, unitId, p.id, allyPos(), mem.npcPlan, career, { snapshot: bossRules }));
         continue;
       }
       const c = chars.find((x) => x.id === mem.characterId)!;
@@ -124,7 +128,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
         proficiency: skill?.slot != null ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, weaponDurability: weaponRow.durability, armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
         swordSkills: [...new Map(rotation.map((s) => [s.id, s])).values()].map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })),
         potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0, retreatAt: Math.max(0.1, policy.retreatAt / 100),
-      }, allyPos()));
+      }, allyPos(), { snapshot: bossRules }));
       participants.push({ characterId: c.id, accountId: c.accountId, unitId });
     }
   }
@@ -138,7 +142,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       const pos = mon.boss ? { x: 34, y: C.field.h / 2 }
         : enc.boss ? { x: 29, y: 3 + ((n - 2) * 7) % (C.field.h - 4) }
           : { x: 30 + (n % 2) * 2.5, y: 2 + ((n * 2.6) % (C.field.h - 3)) };
-      combatants.push(monsterCombatant(mon, `e${n}`, pos, ABILITY_SHAPES, mon.boss ? { hpScale } : {}));
+      combatants.push(monsterCombatant(mon, `e${n}`, pos, ABILITY_SHAPES, mon.boss ? { hpScale, ...(bossRules ? { patterns } : {}) } : {}));
     }
   }
   const summonIds = new Set(enc.enemies.flatMap((e) => [e.monsterId, ...(getMonster(e.monsterId)!.phases ?? []).flatMap((ph) => (ph.summon ? [ph.summon.monsterId] : []))]));
@@ -150,7 +154,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
     plan: structuredClone(opts.operation), zones: zones.map((z) => ({ ...z })),
     enemyClass: Object.fromEntries([...summonIds].map((id) => [id, getMonster(id)!.boss ? 'boss' as const : 'add' as const])),
   } : undefined;
-  const rulesVersion = operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
+  const rulesVersion = bossRules ? BOSS_RULES_VERSION : operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
   const init: CombatInit = {
     floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
     tactics: Object.fromEntries(ps.map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
@@ -455,7 +459,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   }));
   const abilityName = (unitId: string, abilityId: string) => {
     const u = s.units.find((x) => x.id === unitId);
-    return u?.abilities.find((a) => a.id === abilityId)?.nameKo ?? ko.party.unknownAbility;
+    return u?.abilities.find((a) => a.id === abilityId)?.nameKo ?? u?.patterns?.find((p) => p.id === abilityId)?.nameKo ?? ko.party.unknownAbility;
   };
   const discovered = (unitId: string, abilityId: string) => {
     const u = s.units.find((x) => x.id === unitId);
@@ -523,6 +527,21 @@ export function viewEvent(
     case 'potion':
       return { t: e.t, k: e.k, u: e.u, amount: e.amount, overMs: e.overMs };
     case 'stagger':
+      // combat-1.0 bosses: a brief flinch or the major stagger after a counter (both plainly visible)
+      return { t: e.t, k: e.k, u: e.u, ...(e.kind ? { res: e.kind } : {}) };
+    case 'parryCall':
+      return { t: e.t, k: e.k, u: e.u, target: e.target };
+    case 'parry':
+      // the outcome of an ally's own parry; contribution numbers stay server-side
+      return { t: e.t, k: e.k, u: e.u, target: e.target, res: e.res };
+    case 'parryResolve':
+      return { t: e.t, k: e.k, u: e.u, nameKo: abilityName(e.u, e.ability), res: e.res, amount: e.mitigated };
+    case 'counterWindow':
+      // the boss is seen reeling; how long the opening lasts is not shown
+      return { t: e.t, k: e.k, u: e.u };
+    case 'counter':
+      return { t: e.t, k: e.k, u: e.u, target: e.target, res: e.res };
+    case 'leap':
       return { t: e.t, k: e.k, u: e.u };
     case 'cut':
       return { t: e.t, k: e.k, u: e.u, nameKo: enemyIds.has(e.u) ? abilityName(e.u, e.skill) : SKILL_NAME(e.skill) };
@@ -575,6 +594,11 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
       dmgDealt: u.stats.dmgDealt, dmgTaken: u.stats.dmgTaken, healed: u.stats.healed, kills: u.stats.kills, skillsUsed: u.stats.skillsUsed,
       switches: u.stats.switches, dodges: u.stats.dodges, hitByTelegraph: u.stats.hitByTelegraph, counterHitsTaken: u.stats.counterHitsTaken,
       guarded: u.stats.guarded, potionsUsed: u.stats.potionsUsed + u.stats.suppliesUsed, skillsCut: u.stats.skillsCut ?? 0, notesKo: notes,
+      ...(b.init.rulesVersion === BOSS_RULES_VERSION ? { bossCombat: {
+        parryAttempts: u.stats.parryAttempts ?? 0, parrySuccesses: u.stats.parrySuccesses ?? 0, impactMitigated: u.stats.impactMitigated ?? 0,
+        counterWindowsOpened: u.stats.counterWindows ?? 0, counterAttempts: u.stats.counterAttempts ?? 0, staggerCounters: u.stats.staggerCounters ?? 0,
+        staggerAssists: u.stats.staggerAssists ?? 0, evadeDecisions: u.stats.evadeDecisions ?? 0,
+      } } : {}),
     };
   });
   const rw = myCharacterId ? b.result?.rewards[myCharacterId] : undefined;

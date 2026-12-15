@@ -1,9 +1,10 @@
 import {
   BALANCE, DEFAULT_DIRECTIVES, affinityBand, basicAttack, playerAttack, type AbilityShape, type AttackPattern, type DirectiveCategory, type MonsterDef, type NpcAdventurerDef, type Role,
-  type SwordSkillDef, type WeaponStats,
+  type BossPatternDef, type SwordSkillDef, type WeaponStats,
 } from '@aincrad/game-data';
 import type { Attributes, LiveOrder, NpcPlan } from '@aincrad/shared';
 import { weaponImpact } from './weapon.ts';
+import { angleTo, dist, escapePoint, inArea, type Area, type Vec } from './geometry.ts';
 import { adventurer } from './adventurers.ts';
 import type { NpcCareer } from './npcCareer.ts';
 import { Rng, deriveSeed } from './rng.ts';
@@ -12,6 +13,10 @@ import { challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { attackIntervalMs, baseDamage } from './hunting.ts';
 import { evadeRating, parryRating, guardActionRating } from './statusRules.ts';
+import {
+  allyBossTick, bossAllyDecide, bossApproach, bossHitRules, bossPatternAbility, chooseBossAction, isBossUnit, perceiveBossTelegraph,
+  reservingSkill, resolveBossPattern, BOSS_RULES_VERSION, type BossPlan, type BossUnitState, type Cue, type ParryPlan,
+} from './bossCombat.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
   type OperationState,
@@ -38,7 +43,8 @@ const ticks = (ms: number) => Math.max(1, Math.round(ms / TICK));
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const d8 = (v: number) => v - BALANCE.creation.baseAttribute;
 
-export interface Vec { x: number; y: number }
+export type { Area, Vec } from './geometry.ts';
+export { inArea } from './geometry.ts';
 export type Tactics = Record<DirectiveCategory, string>;
 
 export interface CombatSkill {
@@ -113,6 +119,10 @@ export interface CombatantInit {
   weaponType?: WeaponStats['type'];
   /** combat-0.2: damage taken by pattern (monsters) */
   affinity?: Partial<Record<AttackPattern, number>>;
+  /** Frozen at entry (allies). Read only by combat-1.0 perception, timing and cooperative parry. */
+  attributes?: Attributes;
+  /** combat-1.0: a boss's authored attack patterns (server-only data frozen into the battle) */
+  patterns?: BossPatternDef[];
 }
 
 export interface CombatInit {
@@ -128,8 +138,10 @@ export interface CombatInit {
   knowledge: Record<string, Confidence>;
   /** monster defs needed for summons */
   summons: Record<string, CombatantInit>;
-  /** Raid Operation plan frozen at launch (rules combat-0.9 only; absent = legacy behaviour) */
+  /** Raid Operation plan frozen at launch (rules combat-0.9 and later; absent = legacy behaviour) */
   operation?: OperationInit;
+  /** combat-1.0: prepared boss directives (cooperative parry / counter / reserve assignments, spacing, fallback) */
+  bossPlan?: BossPlan;
 }
 
 /** A directive change (every rules version). `kind` is absent in stored legacy commands. */
@@ -159,19 +171,8 @@ export interface OrderCommand {
 export type Command = DirectiveCommand | OrderCommand;
 export const isOrder = (c: Command): c is OrderCommand => c.kind === 'order';
 
-export interface Area {
-  shape: AbilityShape['shape'];
-  x: number;
-  y: number;
-  /** facing, radians */
-  dir: number;
-  radius: number;
-  angle?: number;
-  width?: number;
-}
-
-type ActKind = 'attack' | 'skill' | 'heal' | 'potion' | 'ability' | 'taunt';
-interface Act {
+export type ActKind = 'attack' | 'skill' | 'heal' | 'potion' | 'ability' | 'taunt' | 'parry';
+export interface Act {
   pattern?: AttackPattern;
   kind: ActKind;
   /** combat-0.9: a taunt reaches only the enemies of the party's mission */
@@ -184,6 +185,9 @@ interface Act {
   struckAt?: number;
   ability?: CombatAbility;
   area?: Area;
+  /** combat-1.0: the boss pattern being executed, its instance number and (leap) the landing target */
+  boss?: BossPatternDef;
+  instance?: number;
 }
 
 export interface UnitStats {
@@ -201,6 +205,16 @@ export interface UnitStats {
   hitByTelegraph: number;
   counterHitsTaken: number;
   guarded: number;
+  /** combat-1.0 contribution records (R6): cooperative parry, mitigation, counters */
+  parryAttempts?: number;
+  parrySuccesses?: number;
+  impactMitigated?: number;
+  counterWindows?: number;
+  counterAttempts?: number;
+  staggerCounters?: number;
+  /** successful parries whose deflection opened a window that a counter turned into a major stagger */
+  staggerAssists?: number;
+  evadeDecisions?: number;
 }
 
 export interface Unit extends CombatantInit {
@@ -229,19 +243,35 @@ export interface Unit extends CombatantInit {
   /** boss phases already triggered */
   phaseCount: number;
   stats: UnitStats;
+  /** combat-1.0 */
+  boss?: BossUnitState;
+  cue?: Cue;
+  parryPlan?: ParryPlan;
+  /** holding a Sword Skill for the counter of this signature instance */
+  reserve?: number;
+  counterCue?: { inst: number; caster: string; readyAt: number };
 }
 
 export type CombatOutcome = 'won' | 'lost' | 'withdrawn' | 'timeout';
+export type ParryResult = 'success' | 'mistimed' | 'outOfReach' | 'outOfArea' | 'facing' | 'weapon' | 'disrupted' | 'abort';
 
 export type CombatEvent =
   | { t: number; k: 'prep'; u: string; pattern?: AttackPattern; act: ActKind; target: string | null; skill?: string; until: number }
   | { t: number; k: 'telegraph'; u: string; ability: string; area: Area; until: number }
-  | { t: number; k: 'hit'; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash'; skill?: string; ability?: string }
+  | { t: number; k: 'hit'; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect'; skill?: string; ability?: string }
   /** a Sword Skill broken off by a hit during its startup (combat-0.2) */
   | { t: number; k: 'cut'; u: string; skill: string }
   | { t: number; k: 'avoid'; u: string; target: string; res: 'evade' | 'parry' | 'dodge' | 'miss' }
   | { t: number; k: 'recover'; u: string; until: number }
-  | { t: number; k: 'stagger'; u: string; until: number }
+  /** combat-1.0 bosses: `flinch` (poise) or `major` (counter after a cooperative parry) */
+  | { t: number; k: 'stagger'; u: string; until: number; kind?: 'flinch' | 'major' }
+  /** combat-1.0: cooperative parry and counter (contribution records) */
+  | { t: number; k: 'parryCall'; u: string; target: string }
+  | { t: number; k: 'parry'; u: string; target: string; inst: number; res: ParryResult; contribution?: number; errMs?: number }
+  | { t: number; k: 'parryResolve'; u: string; ability: string; inst: number; res: 'full' | 'partial' | 'failed' | 'none'; participants: number; mitigated: number }
+  | { t: number; k: 'counterWindow'; u: string; inst: number; until: number }
+  | { t: number; k: 'counter'; u: string; target: string; inst: number; res: 'stagger' | 'late'; openers?: string[] }
+  | { t: number; k: 'leap'; u: string; x: number; y: number }
   | { t: number; k: 'switch'; u: string; partner: string; target: string; dmg: number }
   | { t: number; k: 'heal'; u: string; target: string; amount: number; overMs?: number }
   | { t: number; k: 'potion'; u: string; amount: number; overMs?: number }
@@ -299,7 +329,8 @@ export interface PlayerCombatInput {
   retreatAt: number;
 }
 
-export function playerCombatant(p: PlayerCombatInput, pos: Vec): CombatantInit {
+/** `snapshot`: freeze the attributes into the init (combat-1.0 only, so older rules versions stay byte-identical). */
+export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot?: boolean } = {}): CombatantInit {
   const a = p.attributes;
   return {
     id: p.id, side: 'ally', kind: 'player', role: p.role, nameKo: p.nameKo, partyId: p.partyId, accountId: p.accountId,
@@ -314,6 +345,7 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec): CombatantInit {
     skills: p.swordSkills.map((s) => combatSkill(p.weapon.type, s)),
     weaponType: p.weapon.type, pattern: playerAttack(p.weapon.type).pattern, regeneration: p.regeneration,
     potions: p.potions, supplies: p.role === 'support' ? Math.min(p.potions, 4) : 0, retreatAt: p.retreatAt, abilities: [], pos,
+    ...(opts.snapshot ? { attributes: { ...a } } : {}),
   };
 }
 
@@ -324,16 +356,16 @@ function combatSkill(weapon: WeaponStats['type'], s: SwordSkillDef): CombatSkill
   };
 }
 
-export function npcCombatant(n: NpcAdventurerDef, id: string, partyId: string, pos: Vec, plan?: NpcPlan | null, career?: NpcCareer): CombatantInit {
+export function npcCombatant(n: NpcAdventurerDef, id: string, partyId: string, pos: Vec, plan?: NpcPlan | null, career?: NpcCareer, opts: { snapshot?: boolean } = {}): CombatantInit {
   const a = adventurer(n,career);
   const base = playerCombatant({ id, partyId, nameKo: n.nameKo, role: a.role, level: a.level, proficiency: a.proficiency,
     weaponDurability:career?.hunt.weaponDurability,regeneration:career?.hunt.familiarity.regeneration,
     hp: a.hp, maxHp: a.hp, weapon: a.weapon, armorDef: a.armorDef, attributes: a.attributes, swordSkills: a.skills,
-    potions: 2, retreatAt: 0.2, characterId: '', accountId: '' }, pos);
+    potions: 2, retreatAt: 0.2, characterId: '', accountId: '' }, pos, opts);
   return { ...base, kind: 'npc', accountId: null, characterId: null, supplies: n.supplies, npcPlan: plan ?? a.plan };
 }
 
-export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Record<string, AbilityShape>, opts: { hpScale?: number; atkScale?: number } = {}): CombatantInit {
+export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Record<string, AbilityShape>, opts: { hpScale?: number; atkScale?: number; patterns?: BossPatternDef[] } = {}): CombatantInit {
   const hp = Math.round(m.hp * (opts.hpScale ?? C.monsterHpScale) * (m.boss ? 0.87 : 0.8));
   const ability = (ab: MonsterDef['abilities'][number]): CombatAbility => ({
     id: ab.id, nameKo: ab.nameKo, chance: ab.chance, power: ab.power, telegraphed: Boolean(ab.telegraphed), unblockable: Boolean(ab.unblockable),
@@ -345,6 +377,7 @@ export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Re
     speed: C.speed.monster, evade: m.evasion, parry: 0, guard: 0, read: 0, skills: [], potions: 0, supplies: 0, retreatAt: 0,
     abilities: m.abilities.map(ability),
     ...(m.affinity ? { affinity: { ...m.affinity } } : {}),
+    ...(opts.patterns?.length ? { patterns: structuredClone(opts.patterns) } : {}),
     pos,
     ...(m.phases ? {
       phases: m.phases.map((ph) => ({
@@ -358,43 +391,7 @@ export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Re
 
 /* ------------------------------------------------------------ geometry */
 
-const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
-const angleTo = (a: Vec, b: Vec) => Math.atan2(b.y - a.y, b.x - a.x);
-const angDiff = (a: number, b: number) => {
-  let x = a - b;
-  while (x > Math.PI) x -= 2 * Math.PI;
-  while (x < -Math.PI) x += 2 * Math.PI;
-  return Math.abs(x);
-};
 
-export function inArea(area: Area, p: Vec): boolean {
-  const r = dist(area, p);
-  if (area.shape === 'circle') return r <= area.radius;
-  if (area.shape === 'cone') return r <= area.radius && (r < 0.3 || angDiff(angleTo(area, p), area.dir) <= ((area.angle ?? 60) * Math.PI) / 360);
-  // line from the source along dir
-  const dx = p.x - area.x;
-  const dy = p.y - area.y;
-  const along = dx * Math.cos(area.dir) + dy * Math.sin(area.dir);
-  const across = Math.abs(-dx * Math.sin(area.dir) + dy * Math.cos(area.dir));
-  return along >= -0.3 && along <= area.radius && across <= (area.width ?? 1.5) / 2;
-}
-
-/** Nearest point just outside the area, for a dodge. */
-function escapePoint(area: Area, p: Vec): Vec {
-  if (area.shape === 'line') {
-    const side = (-(p.x - area.x) * Math.sin(area.dir) + (p.y - area.y) * Math.cos(area.dir)) >= 0 ? 1 : -1;
-    const off = (area.width ?? 1.5) / 2 + 0.8;
-    const dx = p.x - area.x;
-    const dy = p.y - area.y;
-    const along = dx * Math.cos(area.dir) + dy * Math.sin(area.dir);
-    return { x: area.x + along * Math.cos(area.dir) - side * off * Math.sin(area.dir), y: area.y + along * Math.sin(area.dir) + side * off * Math.cos(area.dir) };
-  }
-  const a = dist(area, p) < 0.2 ? area.dir + Math.PI : angleTo(area, p);
-  const r = area.radius + 0.8;
-  return { x: area.x + r * Math.cos(a), y: area.y + r * Math.sin(a) };
-}
-
-/* ------------------------------------------------------------ simulation */
 
 export function initCombat(init: CombatInit): CombatState {
   const units: Unit[] = init.combatants.map((c) => toUnit(c));
@@ -423,12 +420,15 @@ class Sim {
   readonly v8: boolean;
   /** combat-0.9 with a frozen operation plan: missions and live orders */
   readonly v9: boolean;
+  /** combat-1.0 (R1.6): authored boss patterns, poise, cooperative parry and counter windows */
+  readonly v10: boolean;
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
+    this.v10 = init.rulesVersion === BOSS_RULES_VERSION;
     this.v9 = hasOperation(init) && Boolean(s.op);
-    this.v8 = this.v9 || init.rulesVersion === 'combat-0.8' || init.rulesVersion === OPERATION_RULES_VERSION;
+    this.v8 = this.v10 || this.v9 || init.rulesVersion === 'combat-0.8' || init.rulesVersion === OPERATION_RULES_VERSION;
     this.v7 = this.v8 || init.rulesVersion === 'combat-0.7';
     this.v6 = this.v7 || init.rulesVersion === 'combat-0.6';
     this.v5 = this.v6 || init.rulesVersion === 'combat-0.5';
@@ -488,7 +488,7 @@ class Sim {
       const enemy = this.unit(a.target);
       const b = enemy?.act;
       if (!enemy || enemy.side !== 'enemy' || enemy.state !== 'active' ||
-          b?.phase !== 'prep' || b.until > t || b.target !== u.id) continue;
+          b?.phase !== 'prep' || b.until > t || b.target !== u.id || (this.v10 && b.boss)) continue;
       const connects = b.kind === 'attack' ? dist(enemy.pos, u.pos) <= enemy.reach * 1.4
         : b.kind === 'ability' && !b.ability?.unblockable && b.area && inArea(b.area, u.pos);
       if (connects) this.allyStrike(u, a, enemy, true);
@@ -510,6 +510,7 @@ class Sim {
         else u.act = null;
       }
       if (u.state !== 'active') continue;
+      if (this.v10 && u.side === 'ally' && allyBossTick(this, u)) continue;
       if (u.dodgeTo) {
         this.moveToward(u, u.dodgeTo);
         if (dist(u.pos, u.dodgeTo) < 0.15) u.dodgeTo = null;
@@ -694,6 +695,8 @@ class Sim {
         .sort((a, b) => this.hpFrac(a) - this.hpFrac(b))[0];
       if (hurt) return this.begin(u, 'heal', C.heal.prepMs, hurt);
     }
+    // combat-1.0: a counter opportunity the member has seen (the boss reeling after a cooperative parry)
+    if (this.v10 && bossAllyDecide(this, u)) return;
     // combat-0.9: the party's mission decides where to go and which enemies are fair game; never how fast or how
     // legally (this runs only when the member is free: not in startup, post-motion, stagger or a dodge)
     const intent = this.v9 ? intentFor(this as never, u) : null;
@@ -722,6 +725,16 @@ class Sim {
     const spot = this.formationSpot(u, target);
     const d = dist(u.pos, target.pos);
     const reach = u.role === 'support' ? Math.max(u.reach, 6) : u.reach;
+    if (this.v10 && u.role !== 'support' && isBossUnit(target)) {
+      // melee around a boss: take a free place on its arc, or wait just outside its reach while every place is taken
+      const ap = bossApproach(this, u, target);
+      if (ap.wait || d > reach || dist(u.pos, ap.at) > 0.5) {
+        // the tick is spent moving (one step and one separation, never two)
+        this.moveToward(u, ap.at);
+        this.separate(u);
+        return;
+      }
+    }
     if (d > reach || (u.role === 'support' && dist(u.pos, spot) > 1.5)) {
       this.moveToward(u, u.role === 'support' ? spot : target.pos, u.role === 'support' ? 0 : reach * 0.85);
       this.separate(u);
@@ -742,7 +755,7 @@ class Sim {
     const cursor = u.planStep ?? 0;
     const step = u.npcPlan?.steps[cursor % u.npcPlan.steps.length];
     if (u.npcPlan) u.planStep = cursor + 1;
-    const ready = !step && u.role === 'support' ? [] : u.skills.filter((s) =>
+    const ready = (!step && u.role === 'support') || (this.v10 && reservingSkill(this, u)) ? [] : u.skills.filter((s) =>
       (!step || s.id === step) && (u.skillReady[s.id] ?? 0) <= t);
     // known affinity steers the pick: a technique the target is weak to first, one it resists only as a last resort
     const skill = this.v2
@@ -819,6 +832,10 @@ class Sim {
         return this.enemyStrike(u, target);
       case 'ability':
         return this.enemyAbility(u, act);
+      case 'parry':
+        // the blow never came (the boss fell or changed course): lower the guard
+        u.parryPlan = undefined;
+        return this.recover(u, 200);
     }
   }
 
@@ -868,7 +885,9 @@ class Sim {
     else if (enemySkill) dmg *= target.act?.phase === 'prep' ? H.startupHitMult : H.counterHitMult;
     else if (punish) dmg *= 1.3;
     if (this.v8) dmg *= weaponImpact(u, clash);
-    const previous = !clash && this.v5 && act.skill && this.tac(u).switch !== 'off' && target.staggerUntil > t
+    const bossRules = this.v10 && isBossUnit(target);
+    const previous = !clash && this.v5 && act.skill && this.tac(u).switch !== 'off'
+      && (target.staggerUntil > t || (bossRules && target.act?.phase === 'recover'))
       ? this.allies().find(a => a.id !== u.id && a.partyId === u.partyId && a.act?.kind === 'skill' &&
           a.act.phase === 'recover' && a.act.target === target.id && a.act.struckAt != null && a.act.struckAt < t)
       : undefined;
@@ -887,7 +906,13 @@ class Sim {
     this.damage(target, dmg, u);
     this.ev({ t, k: 'hit', u: u.id, target: target.id, dmg, res: clash ? 'clash' : punish ? 'punish' : 'hit', ...(act.skill ? { skill: act.skill.id } : {}) });
     target.threat[u.id] = (target.threat[u.id] ?? 0) + dmg * (u.role === 'tank' ? 1.6 : 1);
-    if (!clash && act.skill && target.state === 'active') {
+    if (bossRules) {
+      // combat-1.0 boss: ordinary Sword Skills only wear down poise; a counter inside the window staggers it
+      if (!clash && act.skill && target.state === 'active') {
+        act.struckAt = t;
+        bossHitRules(this, u, act, target);
+      }
+    } else if (!clash && act.skill && target.state === 'active') {
       // a Sword Skill rocks the enemy: its next swing is delayed and a partner can switch in
       target.staggerUntil = t + ticks(C.staggerMs);
       target.nextAttack = Math.max(target.nextAttack, target.staggerUntil);
@@ -1015,7 +1040,8 @@ class Sim {
     if (t < e.nextAttack) return;
     e.nextAttack = t + ticks(e.intervalMs * (0.9 + this.rng.next() * 0.2));
     if (++e.swings === 2) this.obs(`monster:${e.monsterId}:interval`);
-    const ability = e.abilities.find((ab) => this.rng.next() < ab.chance) ?? null;
+    const bossRules = this.v10 && isBossUnit(e);
+    const ability = (bossRules ? e.abilities.filter((ab) => ab.summon) : e.abilities).find((ab) => this.rng.next() < ab.chance) ?? null;
     if (ability?.summon) {
       if (!e.summoned && this.init.summons[ability.summon]) {
         e.summoned = true;
@@ -1034,6 +1060,17 @@ class Sim {
       this.begin(e, 'ability', sh.windupMs, target, { ability, area });
       this.ev({ t, k: 'telegraph', u: e.id, ability: ability.id, area, until: e.act!.until });
       this.reactToTelegraph(e, ability, area);
+      return;
+    }
+    const pick = bossRules ? chooseBossAction(this, e, target) : null;
+    if (pick) {
+      // an authored pattern: visible wind-up, its own geometry, aimed where the boss is looking
+      const p = pick.pattern;
+      e.facing = pick.area.dir;
+      const instance = ++e.boss!.seq;
+      this.begin(e, 'ability', p.windupMs, pick.aim, { ability: bossPatternAbility(p), area: pick.area, boss: p, instance });
+      this.ev({ t, k: 'telegraph', u: e.id, ability: p.id, area: pick.area, until: e.act!.until });
+      perceiveBossTelegraph(this, e);
       return;
     }
     this.obs(`monster:${e.monsterId}:attack`);
@@ -1125,6 +1162,7 @@ class Sim {
   }
 
   enemyAbility(e: Unit, act: Act, clashTarget?: Unit) {
+    if (this.v10 && act.boss) return this.recover(e, resolveBossPattern(this, e, act));
     const ability = act.ability!;
     const area = act.area!;
     this.obs(`monster:${e.monsterId}:ability:${ability.id}`);

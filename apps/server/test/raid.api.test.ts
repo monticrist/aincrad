@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import type { BattleView, DashboardResponse, PartyResponse, PresetApplyResult, PresetsResponse, QuestAdvanceResult, QuestsResponse, RaidResponse } from '@aincrad/shared';
-import { OPERATION_RULES_VERSION, isOrder, runCombat } from '@aincrad/game-engine';
-import { BALANCE } from '@aincrad/game-data';
+import { BOSS_RULES_VERSION, isOrder, runCombat } from '@aincrad/game-engine';
+import { BALANCE, BOSS_PATTERNS } from '@aincrad/game-data';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
@@ -172,8 +172,11 @@ describe('raid operation (R1): party missions and positioning orders', () => {
     const battleId = started.json().battleId as string;
     expect((await other.post('/api/raid/plan', { partyId: otherParty, steps: mine })).json().error).toBe('battle_running');
     let [row] = await handle.db.select().from(battles).where(eq(battles.id, battleId));
-    expect(row!.rulesVersion).toBe(OPERATION_RULES_VERSION);
-    expect(row!.init.rulesVersion).toBe(OPERATION_RULES_VERSION);
+    // R1.6: the floor-1 boss has authored patterns, so the raid runs combat-1.0 (operation layer included)
+    expect(row!.rulesVersion).toBe(BOSS_RULES_VERSION);
+    expect(row!.init.rulesVersion).toBe(BOSS_RULES_VERSION);
+    expect(row!.init.combatants.find((c) => c.monsterId === 'koboldLord')!.patterns!.map((p) => p.id)).toContain('lordCrusher');
+    expect(row!.init.combatants.filter((c) => c.side === 'ally').every((c) => c.attributes)).toBe(true);
     expect(row!.init.operation!.plan.parties[otherParty]!.map((s) => s.id)).toEqual(['g-adds', 'g-flank', 'g-boss']);
     expect(row!.init.operation!.plan.parties[thirdParty]!.map((s) => s.id)).toEqual(['r-hold', 'r-join']);
     expect(row!.init.operation!.enemyClass).toEqual({ koboldLord: 'boss', ruinKoboldSentinel: 'add' });
@@ -268,6 +271,25 @@ describe('raid operation (R1): party missions and positioning orders', () => {
     expect(end.report).not.toBeNull();
     expect(end.operation!.parties.every((p) => p.orderLockKo === '전투가 끝나 명령할 수 없습니다')).toBe(true);
     expect((await lead.post(`/api/battles/${battleId}/order`, { partyId: leadParty, order: toRally, requestId: rid(20) })).json().error).toBe('battle_over');
+    // R1.6: what the raid saw of the boss's patterns reached the account archive through the usual evidence path,
+    // with confidence by observation count; patterns it never saw stay out of every payload
+    const [done] = await handle.db.select().from(battles).where(eq(battles.id, battleId));
+    const seen = runCombat(done!.init, done!.commands, done!.init.maxTicks).state.observations;
+    const archive = JSON.stringify((await lead.get('/api/knowledge')).json());
+    const view = JSON.stringify(end);
+    let observedPatterns = 0;
+    for (const p of BOSS_PATTERNS.koboldLord!) {
+      if (p.id === 'lordSweep') continue; // also a listed ability with its own slot (and quest knowledge)
+      const n = seen[`monster:koboldLord:ability:${p.id}`] ?? 0;
+      if (n > 0) observedPatterns++;
+      expect(archive.includes(p.nameKo)).toBe(n > 0);
+      if (n < BALANCE.knowledge.thresholds.ability[0]) expect(archive.includes(p.factKo)).toBe(false);
+      // the battle view names a pattern only through events that happened in front of everyone; facts never
+      expect(view.includes(p.factKo)).toBe(false);
+    }
+    expect(observedPatterns).toBeGreaterThan(0);
+    // contribution records (R6) travel with the report of a combat-1.0 battle
+    expect(end.report!.units.every((u) => u.bossCombat && u.bossCombat.parryAttempts >= u.bossCombat.parrySuccesses)).toBe(true);
     await currentApp.close();
     currentApp = app;
 

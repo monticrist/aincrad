@@ -967,6 +967,24 @@ export interface BattleUnitReport {
   potionsUsed: number;
   /** role-based evaluation lines */
   notesKo: string[];
+  /** R1.6 boss combat records (combat-1.0 battles only), kept for the contribution system (R6) */
+  bossCombat?: BossCombatRecord;
+}
+
+export interface BossCombatRecord {
+  parryAttempts: number;
+  parrySuccesses: number;
+  /** damage of the boss's blows kept off the raid by this unit's share of successful parries */
+  impactMitigated: number;
+  /** counter windows this unit's deflections helped open */
+  counterWindowsOpened: number;
+  counterAttempts: number;
+  /** Sword Skill counters that turned a window into the major stagger */
+  staggerCounters: number;
+  /** major staggers that followed a deflection this unit took part in */
+  staggerAssists: number;
+  /** evasions chosen against a boss attack */
+  evadeDecisions: number;
 }
 
 export interface BattleView {

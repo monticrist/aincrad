@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import {
+  BOSS_PATTERNS,
   BALANCE, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterDef,
 } from '@aincrad/game-data';
 import { cellFragment, type Confidence } from '@aincrad/game-engine';
@@ -133,6 +134,18 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
     seenAt, (c) => {
       const bonus = BALANCE.knowledge.telegraphBonus[c];
       return ab.telegraphed && bonus > 0 ? k.effect.telegraph(Math.round(bonus * 100)) : null;
+    }));
+  });
+  // R1.6 boss patterns (combat-1.0): a slot exists only once this account has seen the attack; keyed by index
+  (BOSS_PATTERNS[mon.id] ?? []).filter((p) => !mon.abilities.some((ab) => ab.id === p.id)).forEach((p, i) => {
+    const fa = f(`ability:${p.id}`);
+    if (!fa) return;
+    const notes = [v.telegraphed, p.guardable ? null : v.unblockable].filter(Boolean).join(' · ');
+    slots.push(slot(`pattern-${i}`, 'ability', k.slot.ability, fa, (c) =>
+      c === 'observed' ? p.nameKo : c === 'inferred' ? `${p.nameKo} — ${p.factKo}` : `${p.nameKo} — ${p.factKo} (${notes})`,
+    seenAt, (c) => {
+      const bonus = BALANCE.knowledge.telegraphBonus[c];
+      return bonus > 0 ? k.effect.telegraph(Math.round(bonus * 100)) : null;
     }));
   });
   slots.push({ key: 'ability-more', category: 'ability', labelKo: k.slot.unknownAbility, state: 'unknown', valueKo: null, observations: 0, isNew: false, effectKo: null });

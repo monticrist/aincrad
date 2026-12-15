@@ -51,6 +51,17 @@ describe('R1.5 compatibility adapter (motion script)', () => {
     { t: 14, k: 'hit', u: 'e1', target: 'a1', dmg: 5, res: 'counter' },
     { t: 14, k: 'recover', u: 'e1' },
   ];
+  it('R1.6: a parry stance is not drawn as a swing until R1.7 gives it its own motion', () => {
+    const evs: BattleEventView[] = [
+      { t: 10, k: 'prep', u: 'e1', target: 'a1', act: 'ability' },
+      { t: 12, k: 'prep', u: 'a1', target: 'e1', act: 'parry', until: 20 },
+      { t: 20, k: 'parry', u: 'a1', target: 'e1', res: 'success' },
+      { t: 20, k: 'hit', u: 'e1', target: 'a1', dmg: 9, res: 'deflect' },
+    ];
+    const script = buildMotionScript(units, evs, TICK);
+    expect(script.actions.get('a1') ?? []).toHaveLength(0);
+  });
+
   it('keeps engine timing and classifies hits during preparation (continue / delay / cancel)', () => {
     const cont = buildMotionScript(units, [...base, { t: 16, k: 'hit', u: 'a1', target: 'e1', dmg: 20, res: 'hit' }, { t: 16, k: 'recover', u: 'a1', until: 22 }], TICK);
     const a = cont.actions.get('a1')![0]!;

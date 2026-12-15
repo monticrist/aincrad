@@ -463,6 +463,61 @@ export const BALANCE = {
     maxMembers: 7,
     /** minimum HP fraction to join a battle */
     minHpToStart: 0.3,
+    /**
+     * R1.6 boss rules (combat-1.0). Generic rules only: each boss's own attack geometry, timing, damage and parry
+     * requirements are server-only monster data (encounters.ts BOSS_PATTERNS). Provisional balance hypotheses.
+     */
+    boss: {
+      /** feature gate: new battles against a boss with authored patterns run combat-1.0; old battles keep their version */
+      enabled: true,
+      /** ordinary monsters keep the combat-0.9 Sword Skill stagger; this governs bosses only */
+      ordinaryMonsterStagger: true,
+      /** Sword Skills wear down a boss's poise; a full gauge gives one short flinch, then a long refractory period */
+      poise: { threshold: 100, perSkillPower: 4, regenPerSec: 10, flinchMs: 400, cooldownMs: 25000 },
+      /** the only meaningful boss stagger: a Sword Skill landing inside a counter window after a full cooperative parry */
+      majorStaggerMs: 2600,
+      /** after a major stagger the boss cannot be staggered again for this long (no chaining) */
+      staggerImmunityMs: 6000,
+      /** a Sword Skill landing this soon after a window closed is recorded as a late counter */
+      lateCounterGraceMs: 1500,
+      parry: {
+        /** how well each weapon can meet a heavy two-handed blow (shields are not modelled) */
+        weapon: { oneHandedSword: 1, mace: 0.95, spear: 0.75, rapier: 0.45, dagger: 0.3 } as Record<string, number>,
+        /** below this a weapon cannot take part */
+        minWeapon: 0.4,
+        /** timing window (ms, ±) from timing sense (combination) and reflex (reaction) */
+        windowMs: 150, windowPerTiming: 9, windowPerReflex: 4, windowMin: 70, windowMax: 280,
+        /** contribution: weighted strength / balance (guarding) / distance sense (parrying), per point over base */
+        rating: { strength: 0.5, balance: 0.3, distance: 0.2 }, perPoint: 0.06, ratingMin: 0.5, ratingMax: 1.8,
+        tankBonus: 0.15,
+        /** a perfectly timed parry counts fully; one at the edge of the window counts this much */
+        edgeQuality: 0.5,
+        /** cooperation between successful participants */
+        synergyPerPartner: 0.06, synergyPerCooperation: 0.01, synergyMax: 0.3,
+        /** beyond weapon reach a participant may still meet the blade within this margin (body + swing) */
+        reachMargin: 0.6,
+        /** a participant must face the attacker within this half-angle */
+        facingDeg: 60,
+        /** allies within this distance hear a call for a joint parry */
+        callRadius: 8,
+        /** a participant may step at most this far to reach a legal position */
+        stepIn: 1.2,
+        /** mistimed participants are caught off balance */
+        mistimedDamage: 1.3, brokenHoldMs: 700,
+        /** stance recovery after a successful parry */
+        stanceRecoverMs: 250,
+        /** expected timing quality used when judging one's own chances (self-knowledge, not the hidden result) */
+        expectedQuality: 0.75,
+      },
+      /** allies within this distance of a deflected boss may try to counter */
+      counterRadius: 4,
+      /** melee spacing around a boss: arc metres per fighter, from spatial awareness */
+      /** waiting fighters stand `standoff` beyond the boss's reach, or `seenMargin` beyond the widest swing they have seen */
+      spacing: { base: 0.75, perPoint: 0.05, min: 0.55, max: 1.15, press: 0.55, spaced: 1.1, standoff: 1.8, seenMargin: 0.9,
+    // keeping the fight off the walls (spatial awareness): distance from an edge at which a fighter notices, and how
+    // far toward the open side it shifts its place
+    wall: { notice: 7, noticePerPoint: 0.8, noticeMin: 2, noticeMax: 11, shift: 0.45, shiftPerPoint: 0.08, shiftMax: 0.85 } },
+    },
   },
   /** M5: raids, floor bosses, frontier (A23–A26) */
   raid: {

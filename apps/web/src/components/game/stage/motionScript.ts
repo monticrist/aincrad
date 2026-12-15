@@ -94,7 +94,8 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
     const u = e.u;
     switch (e.k) {
       case 'prep': {
-        if (!u) break;
+        // R1.6 parry stances (combat-1.0) are drawn from R1.7; until then they are not turned into a swing
+        if (!u || e.act === 'parry') break;
         const list = actions.get(u) ?? [];
         const kind = (ACT_KINDS.has(e.act as ActionKind) ? e.act : 'attack') as ActionKind;
         list.push({
