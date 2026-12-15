@@ -1,0 +1,24 @@
+
+## raid 4x7 combat-1.0  [wwwwwwww]
+time %: idleAway 32 | idleEngaged 12.8 | approach 11.5 | skill:recover 9.7 | reposition 8.9 | skill:prep 5.6 | attack:prep 5.4 | attack:recover 3.6 | evade 3.5 | heal:prep 2.2 | heal:recover 1.5 | taunt:prep 0.9 | taunt:recover 0.9 | parryStance 0.8 | potion:prep 0.6 | withdrawing 0.3 | potion:recover 0.2
+basic:skill 1.75 (5227/2979) | basic while a skill was ready 98% {"npc plan / doctrine: no opening":4721,"doctrine: no opening":358,"reserved for counter":42}
+switch/battle 120.6 | engaged mean 12.7 max 23 | stationary while engaged 38.1%
+impact gap ms median 100 p90 500 | skill impact gap median 200 | skill impacts within 200 ms of another ally's 79.6%
+
+## raid 4x7 combat-0.9  [wwwwwwww]
+time %: idleAway 29.4 | idleEngaged 19.5 | skill:recover 17.8 | skill:prep 10.2 | attack:prep 7.1 | approach 5.2 | attack:recover 4.7 | reposition 3.3 | taunt:prep 0.9 | taunt:recover 0.9 | heal:prep 0.4 | heal:recover 0.3 | evade 0.1 | potion:prep 0 | potion:recover 0
+basic:skill 1.25 (4515/3605) | basic while a skill was ready 91.3% {"npc plan / doctrine: no opening":4048,"doctrine: no opening":74}
+switch/battle 287.8 | engaged mean 17.3 max 20 | stationary while engaged 57.8%
+impact gap ms median 100 p90 300 | skill impact gap median 100 | skill impacts within 200 ms of another ally's 87.4%
+
+## raid 4x7 combat-1.0 verified  [wwwwwwww]
+time %: idleAway 31.9 | approach 12.3 | idleEngaged 11.2 | skill:recover 10.2 | reposition 9.7 | skill:prep 5.8 | attack:prep 5.3 | evade 4.1 | attack:recover 3.5 | heal:prep 1.7 | heal:recover 1.1 | parryStance 1 | taunt:prep 0.9 | taunt:recover 0.9 | potion:prep 0.4 | potion:recover 0.1 | withdrawing 0.1
+basic:skill 1.65 (5040/3058) | basic while a skill was ready 98% {"npc plan / doctrine: no opening":4421,"doctrine: no opening":450,"reserved for counter":66}
+switch/battle 127.4 | engaged mean 13.4 max 24 | stationary while engaged 36.4%
+impact gap ms median 100 p90 500 | skill impact gap median 100 | skill impacts within 200 ms of another ally's 82.1%
+
+## raid 1x4 combat-1.0  [wwwwwwww]
+time %: idleEngaged 20.9 | idleAway 19.1 | approach 14.8 | skill:recover 9.6 | attack:prep 7.6 | withdrawing 7.2 | skill:prep 6.5 | reposition 6 | attack:recover 5 | potion:prep 2.7 | evade 2.1 | heal:prep 1.9 | heal:recover 1.3 | potion:recover 0.9 | taunt:prep 0.8 | taunt:recover 0.8
+basic:skill 2.25 (266/118) | basic while a skill was ready 98.9% {"npc plan / doctrine: no opening":218,"doctrine: no opening":44,"reserved for counter":1}
+switch/battle 17.5 | engaged mean 1.7 max 3 | stationary while engaged 52.1%
+impact gap ms median 1000 p90 2900 | skill impact gap median 1500 | skill impacts within 200 ms of another ally's 21.7%

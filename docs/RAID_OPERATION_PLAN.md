@@ -253,6 +253,60 @@ Open items recorded there (not blockers of the R1.5 presentation contract):
 Full E2E: the same 16 pre-existing failures as R1 (familiarity, offline hunting, milestone4, party hunting × 4 viewports); every R1.5 spec passes.
 Gate: same-tick parity between views, no visual influence on outcomes or coordinates, no hidden data, paint budget at max raid size on 4 viewports.
 
+### R1.6a — Boss combat and cooperative parry [P0, combat revision combat-1.0, inserted before R2]
+- [x] Versioned rules `combat-1.0` (operation layer kept); combat-0.8/0.9 replays byte-identical (fingerprints unchanged).
+- [x] Five authored Floor 1 boss patterns (frontal cleave, overhead line, circular sweep, targeted leap, signature attack) with their own geometry, wind-up, targeting, timing, damage and recovery; area attacks strike every ally inside the real area once.
+- [x] Boss stagger: ordinary Sword Skills only wear down poise (rare short flinch); the major stagger comes only from a Sword Skill landing inside the counter window opened by a full cooperative parry; bounded, never refreshed, followed by immunity. Ordinary monsters keep their stagger.
+- [x] Cooperative parry: per-participant legality (position, reach, facing, readiness, perception, timing, weapon), one deterministic group resolution per attack instance, residual split only among successful participants, solo cap.
+- [x] NPC/auto decisions from perceived information: parry / call for help / evade / reserve a Sword Skill / counter / reposition by engagement priority; ordinary recovery read from pattern knowledge, never from hidden ticks.
+- [x] Prepared directives (`bossPlan`: parry, counter, reserve, spacing, evade fallback) and contribution records (parry attempts/successes, mitigation, windows opened, counters, stagger attribution).
+- [x] Encyclopedia: pattern slots through the usual evidence path and confidence progression; undiscovered patterns stay out of every payload.
+- [x] Multi-seed trials (`scripts/boss-combat-trials.mjs`), engine/API tests, review recordings (`tests/e2e/raid-boss-r16.spec.ts`).
+- [x] Wall-aware evasion and engagement places; skilled fighters keep the fight off the walls (spatial awareness).
+Status: **implemented, part of the R1.6 review.** See `docs/raid/R1_6_BOSS_COMBAT.md`.
+
+### R1.6b — Unified combat behaviour and raid capacity [P0, revision requested 2026-12-15, applies to hunting, party hunting and raids]
+Audit first (`docs/combat/COMBAT_LOOP_AUDIT.md`): the spatial engine picks a basic attack in ~98 % of the decisions where a
+Sword Skill is ready (the doctrine sees no "opening"), 80–87 % of Sword Skill impacts land within 200 ms of another
+ally's, and engaged fighters stand still 36–58 % of the time. The hunting engine already chains (2–16 % simultaneous,
+basic:skill 0.6–1.5). The fix is behavioural and physical, not a damage or cooldown change.
+- [ ] Capacity 6 per party, 8 parties, 48 per raid, centralised (`packages/game-data` limits); recruitment, NPC hiring,
+  server validation, raid placement, mission templates, encounter scaling, rendering, UI and records audited.
+  Existing persisted parties over the new limit keep every member (no silent removal); they cannot recruit and are
+  told why before a raid. Historical snapshots and replays untouched.
+- [ ] Shared action-phase primitive for Sword Skills (preparation → approach/lunge → contact → follow-through →
+  recovery → reposition/withdraw/Switch), with weapon/skill movement profiles reused from the existing motion data.
+  Authoritative displacement only where the engine moves the body (bounded by authored movement rules); presentation
+  motion stays client-side and never hides an illegal distance.
+- [ ] Offensive chain coordination: members read allies' visible phases and time their own impact after the previous
+  one (no global queue, no visual delay); simultaneous bursts stay possible when an opening genuinely favours them.
+- [ ] Defensive synchronisation: participants intercepting one incoming attack start at different times (their own
+  startup) so contact converges in a shared window; each judged independently (recognition, position, reach, weapon,
+  readiness, timing, strength/balance, cooperation); results feed the existing clash/parry/mitigation rules.
+- [ ] Switch and engagement transitions: a fighter in recovery may yield its place and step out; the incoming fighter
+  must physically take a place and attack legally; no forced withdrawal, no free heal, reset or teleport.
+- [ ] Spatial combat: places chosen from facing, known/observed attack geometry, density, reach, danger, commitments,
+  withdrawal routes and orders; crowds punished only by real attack geometry.
+- [ ] Timing policies `independent | chain | sync | opportunistic` as composable directives (personal/party sequencing,
+  distinct from raid mission scheduling), the same decision rules for NPCs and auto-controlled players.
+- [ ] Shared primitives used by both engines through adapters (hunting bout timeline, spatial tick engine); versioned
+  rules for every behaviour change; old replays byte-identical.
+- [ ] Verification: solo, party, small raid and 48-member raid, matched configurations and multiple seeds; skill/basic
+  use, impact spacing, sync accuracy, clash results, mitigation, place use, movement/idle, Switch, crowd exposure,
+  clear rates, casualties, simulation and rendering performance.
+Gate: the battlefield no longer reads as a stationary crowd trading basic attacks; numbers above before/after.
+
+### R1.7 — Shared choreography and combat presentation [P0]
+- [ ] Bring the choreography work of `feature/combat-choreography-lab` (commits after its baseline snapshot only, never
+  the snapshot) behind the existing stage contract; one choreography for hunting, party hunting and raids.
+- [ ] Sword Skill phases, weapon-specific pre-motion, lunges/steps/jumps, follow-through, recovery and withdrawal drawn
+  from the authoritative phases; parry stances, counter window and major stagger drawn for the first time.
+- [ ] Visual acceptance recordings: party chain, party synchronised defence, raid advance/attack/recover/withdraw,
+  continuous raid Sword Skill exchange, several members intercepting a boss attack, successful and failed cooperative
+  defence, weapon differences, 48-member raid.
+Status of R1.6a/R1.6b/R1.7: **R2 does not start until the revised combat behaviour and its presentation are reviewed
+and explicitly approved.**
+
 ### R2 — Conditional timing, reports and reserves [P0]
 - [ ] Time/observed event/state/signal conditions, estimates, delay tolerance, fallback/contingency, support request and reserve exclusivity.
 - [ ] Reports and delivered command state; central and local permissions, succession and safe fallback. No omniscient commander or stale-order execution.
