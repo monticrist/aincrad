@@ -228,13 +228,16 @@ describe('hunting simulation', () => {
       const rot = swordSkillRotation({ ...DEFAULT_POLICY, swordSkillWeights: weights }, [{ id: 'slant' }, { id: 'vertical' }, { id: 'horizontal' }]);
       expect(rot.map((x) => x.id)).toEqual(['vertical', 'vertical', 'vertical', 'horizontal']);
       const used = new Map<string, number>();
+      // The rotation restarts every fight. Use fights long enough to reach the fourth entry ('horizontal');
+      // short first-field fights rarely get past three techniques, which would make the ratio vacuous.
       for (let s = 0; s < 20; s++) {
-        for (const e of skillUses(run({ swordSkills: 'aggressive', swordSkillWeights: weights }, s, 3, 'f1-west-field'))) {
+        for (const e of skillUses(run({ swordSkills: 'aggressive', swordSkillWeights: weights }, s))) {
           const id = (e as { ss: string }).ss;
           used.set(id, (used.get(id) ?? 0) + 1);
         }
       }
       expect(used.has('slant')).toBe(false);
+      expect(used.get('horizontal') ?? 0).toBeGreaterThan(0);
       expect(used.get('vertical')!).toBeGreaterThan(used.get('horizontal')! * 2);
     });
 

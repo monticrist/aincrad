@@ -1,0 +1,55 @@
+// Paired-seed field combat metrics for comparing two engine versions or doctrines.
+// Same starting stats, party and seed per trial; run once per code version and diff the JSON.
+// Usage: node --import tsx scripts/combat-paired.mjs [seeds=256] [output.json]
+import { writeFileSync } from 'node:fs';
+import { HUNTING_AREAS, NPC_ADVENTURERS } from '@aincrad/game-data';
+import { Rng, deriveSeed, startingAttributes, simulateHunting, DEFAULT_POLICY, npcAlly } from '@aincrad/game-engine';
+import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+
+const seeds = Number(process.argv[2] ?? 256);
+const output = process.argv[3];
+const r4 = (x) => Number(x.toFixed(4));
+function wilson(k, n) {
+  const p = k / n, z = 1.96, den = 1 + z * z / n, c = (p + z * z / (2 * n)) / den, h = z * Math.sqrt((p * (1 - p) + z * z / (4 * n)) / n) / den;
+  return [r4(Math.max(0, c - h)), r4(Math.min(1, c + h))];
+}
+const scenarios = [
+  { id: 'west-novice', areaId: 'f1-west-field', level: 1, prof: 50, weapon: 'smallSword', armorDef: 2, bouts: 24 },
+  { id: 'forest-mid', areaId: 'f1-horunka-forest', level: 3, prof: 100, weapon: 'smallSword', armorDef: 3, bouts: 48 },
+  { id: 'ruins-mid', areaId: 'f1-labyrinth-outskirts', level: 5, prof: 180, weapon: 'ironSword', armorDef: 4, bouts: 48 },
+];
+const groups = {
+  solo: null,
+  // An attacker with a tank and a support companion; and the character as the tank.
+  partyStriker: { role: 'striker', allies: ['npc-tank-1', 'npc-support-1'] },
+  partyTank: { role: 'tank', allies: ['npc-striker-1', 'npc-support-1'] },
+};
+const doctrines = { default: {}, ...(process.env.DOCTRINES ? JSON.parse(process.env.DOCTRINES) : {}) };
+
+const rows = [];
+for (const sc of scenarios) for (const [gid, group] of Object.entries(groups)) for (const [did, extra] of Object.entries(doctrines)) {
+  const m = { death: 0, ret: 0, kills: 0, xp: 0, dmg: 0, allyDmg: 0, potions: 0, bouts: 0, ss: 0, ssCountered: 0, ssCut: 0, switches: 0, breaks: 0, minHp: 0 };
+  for (let i = 0; i < seeds; i++) {
+    const seed = deriveSeed(311, i);
+    const s = makeState({ ...sc, potions: 6, crystals: 1 });
+    s.attributes = startingAttributes(s.weapon.type, new Rng(deriveSeed(seed, 4)));
+    s.hp = s.maxHp = makeState({ ...sc, attrs: s.attributes }).maxHp;
+    const state = group ? {
+      ...s, party: { role: group.role, leader: true, allies: group.allies.map((id) => npcAlly(NPC_ADVENTURERS.find((n) => n.id === id))) },
+    } : s;
+    const r = simulateHunting(state, HUNTING_AREAS[sc.areaId], { ...DEFAULT_POLICY, ...extra }, sc.bouts, seed);
+    m.death += +(r.outcome === 'dead'); m.ret += +(r.outcome === 'withdrawn' || r.state.phase === 'returning');
+    m.kills += Object.values(r.kills).reduce((a, b) => a + b, 0); m.xp += r.xpGained; m.dmg += r.damageTaken; m.allyDmg += r.allyDamageTaken;
+    m.potions += r.potionsUsed; m.bouts += r.boutsUsed; m.switches += r.switches; m.breaks += r.breaks; m.minHp += r.minHpFraction;
+    for (const [id, st] of Object.entries(r.attackStats)) if (id) { m.ss += st.uses; m.ssCountered += st.countered; m.ssCut += st.cut; }
+  }
+  rows.push({
+    scenario: sc.id, group: gid, doctrine: did, seeds, deathRate: r4(m.death / seeds), death95CI: wilson(m.death, seeds),
+    returnRate: r4(m.ret / seeds), killsPerBout: r4(m.kills / m.bouts), xpPerBout: r4(m.xp / m.bouts), damagePerBout: r4(m.dmg / m.bouts),
+    allyDamagePerBout: r4(m.allyDmg / m.bouts), potionsPerTrial: r4(m.potions / seeds), meanMinHp: r4(m.minHp / seeds),
+    swordSkillsPerBout: r4(m.ss / m.bouts), exposedShare: r4(m.ssCountered / Math.max(1, m.ss)), cutShare: r4(m.ssCut / Math.max(1, m.ss)),
+    switchesPerBout: r4(m.switches / m.bouts), breaksPerTrial: r4(m.breaks / seeds),
+  });
+}
+console.table(rows.map(({ death95CI: _c, seeds: _s, ...r }) => r));
+if (output) writeFileSync(output, JSON.stringify({ version: 1, seeds, rows }, null, 1) + '\n');

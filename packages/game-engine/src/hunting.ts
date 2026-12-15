@@ -885,6 +885,9 @@ class Pass {
     let t = 0;
     const ambushed = this.rng.next() < ambush;
     let monNext = ambushed ? 0 : mon.intervalMs * 0.8;
+    /** When the character expects the next attack to start: what it saw plus the monster's average recovery.
+     * The actual time (`monNext`) includes a random recovery draw the character cannot know. */
+    let monSeen = monNext;
     this.now = 0;
     // Companions stay out of a reconnaissance; they walk home with the character.
     const allies = scouting ? [] : this.allyRuns();
@@ -1027,7 +1030,7 @@ class Pass {
       this.r.breaks += 1;
       this.ev({ t, k: 'break', ab: cast.ability?.id ?? null, ...(by ? { by } : {}) });
       this.log(`${mon.nameKo}의 ${cast.ability?.nameKo ?? '공격'}을(를) 소드 스킬로 끊음`);
-      monNext = t + cast.timing.recoverMs;
+      monNext = monSeen = t + cast.timing.recoverMs;
       cast = null;
       addHate(by, H.hate.breakBonus);
       return true;
@@ -1035,7 +1038,10 @@ class Pass {
     /** pushes the monster's next blow back (mid-wind-up: the blow itself) */
     const staggerMon = (ms: number) => {
       if (cast && t < cast.landAt) cast.landAt += ms;
-      else monNext = Math.max(monNext, t) + ms;
+      else {
+        monNext = Math.max(monNext, t) + ms;
+        monSeen = Math.max(monSeen, t) + ms;
+      }
     };
     /** whether the character expects this wind-up to break (known breakable; aggressive also tries the untested) */
     const expectsBreak = () => {
@@ -1198,7 +1204,10 @@ class Pass {
       // The second connected hit protects the leading hunter through recovery.
       // A miss or a cancelled skill does not extend the opening.
       const stun = H.switch.staggerMs + (chained ? H.switch.relayGapMs : 0);
-      if (!cast) monNext = Math.max(monNext, t + stun);
+      if (!cast) {
+        monNext = Math.max(monNext, t + stun);
+        monSeen = Math.max(monSeen, t + stun);
+      }
       else if (chained && t < cast.landAt) cast.landAt = Math.max(cast.landAt, t + stun);
       if (!party || switchMode(from) === 'off') return;
       const k0 = rotation.indexOf(from);
@@ -1223,7 +1232,10 @@ class Pass {
         // On an actual handover, protect the wind-up until the second impact.
         // The opponent still acts if the follow-up misses or the wind-up is cut.
         if (incoming && cast && t < cast.landAt) cast.landAt = Math.max(cast.landAt, t + H.switch.staggerMs);
-        if (!cast) monNext = Math.max(monNext, t) + H.switch.staggerMs;
+        if (!cast) {
+          monNext = Math.max(monNext, t) + H.switch.staggerMs;
+          monSeen = Math.max(monSeen, t) + H.switch.staggerMs;
+        }
         // A handed-over target stays with the incoming hunter through the next wind-up.
         // Preserve the real cooldown. A missed or interrupted follow-up leaves the caller exposed.
         if (incoming) {
@@ -1308,7 +1320,9 @@ class Pass {
     };
     const recoverMonster = (ability: MonsterAbility | null, timing: MoveTiming) => {
       if (ability?.swordSkill) foeRecovery = t + timing.recoverMs;
-      monNext = t + Math.max(timing.recoverMs, mon.intervalMs - timing.windupMs) * (0.9 + this.rng.next() * 0.2);
+      const recovery = Math.max(timing.recoverMs, mon.intervalMs - timing.windupMs);
+      monNext = t + recovery * (0.9 + this.rng.next() * 0.2);
+      monSeen = t + recovery;
     };
     // Only a connected blow consumes the reciprocal impact. Remove the cast before
     // calculating damage so it cannot be punished, interrupted or redirected twice.
@@ -1573,9 +1587,9 @@ class Pass {
           // When will an attack reach the character? Not while another hunter holds the monster's attention, unless
           // this Sword Skill's hate would pull it over.
           const charTargeted = cast ? cast.tgt === 0 : top() === 0;
-          const pulls = (sk: SwordSkillDef) => party && hate[0]! + H.hate.swordSkill * H.hate.roleMult[roleOf(0)] * (1 + sk.power / 4) >= hate[top()]!;
           const threatAt = (sk: SwordSkillDef) => (cast && cast.tgt === 0 ? cast.landAt
-            : charTargeted || pulls(sk) ? Math.max(monNext, t) + mon.timing.windupMs : Infinity);
+            // The monster's hate values are not visible; who it is facing is. Judge by the current target alone.
+            : charTargeted ? Math.max(monSeen, t) + mon.timing.windupMs : Infinity);
           // Switched in: the next technique comes now if there is an opening, whatever the usage rule waits for.
           const usage = forced ? { ...policy, swordSkills: 'opportunistic' as const, lowHpSwordSkills: 'same' as const } : policy;
           const breaks = (startup:number) => cast !== null && t + startup + H.breakMarginMs <= cast.landAt && expectsBreak();
@@ -1854,7 +1868,7 @@ class Pass {
           cast = null;
           armor = { until: 0, pct: 0 };
           bleeds = [];
-          monNext = t + mon.intervalMs * 0.5;
+          monNext = monSeen = t + mon.intervalMs * 0.5;
           this.log(`${mon.nameKo} 무리가 합류`);
           this.ev({ t, k: 'enc', mon: mon.id, level: mon.level, pack: flankTimers.length + 1, continuing: true, amb: false, ...(scouting && { scout: true }) });
           continue;
