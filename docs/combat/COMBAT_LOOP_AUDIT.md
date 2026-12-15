@@ -282,3 +282,31 @@ seen), the enemy's interval varies ±10 %, and a technique spent on offence is n
 more frequent needs either faster defensive techniques or a visible pre-wind-up stance on the enemy side (both are
 design decisions, not tuning); restoring hidden enemy timing is not an option. Phase E tracks it.
 
+## 9. Phase D: hunting on the shared foundations (adapter, hunts started under combat-1.4)
+
+The hunting bout timeline (`hunting.ts`, no positions) keeps its engine, choreography and trace events; an adapter
+inside `fight()` replaces its own rules with the shared primitives where they overlap. A hunt records the rules it
+started under (`ActivityState.combatRules`, carried through every checkpoint); hunts started before keep their own
+rules to the end (hunting decision fingerprint `aa9b54da31066ea5` unchanged; engine tests unchanged).
+
+| shared primitive | hunting adapter (combat-1.4 hunts) | own rules (earlier hunts) |
+|---|---|---|
+| impact and poise (impact.ts) | every connected blow fills the monster's poise (weapon, technique, the character's strength/balance/execution, wind-up phase); a full gauge staggers it, or breaks a breakable wind-up (a crushing technique breaks any) | every Sword Skill landing in a breakable wind-up breaks it; stagger techniques stagger by a fixed time |
+| Switch without a stagger | the handover (aggro, the incoming hunter's bonuses, relay timing) stays; no automatic stun | every Switch stuns the monster 750 ms (+ relay gap) |
+| engagement space (occupancy.ts `ringPlaces`) | a hunter waits for a place when the monster's ring (body, sword reach, swing room) is full | none |
+| cooperative defensive clash (guardClash.ts, parryRules.ts) | techniques due a little before a blow may be held into the bind (attention); techniques landing with the blow meet it together, judged on weapon and timing, mitigation and shares by contribution | only the targeted hunter's own technique landing on the same tick clashes |
+| sequential offence, individual timing, judgment | unchanged: the relay planner already uses the shared relay gap; the character's timetable deviation (decision.ts) is judgment-based | same |
+
+Measured (`hunt_shared_1_4.txt`, 200 one-bout trials per row, fresh characters, default policy):
+- Poise breaks 1–8 per bout; wind-up breaks now come only through them (solo west field 0.07 → 0.52, mostly from
+  basic swings adding up; party of 6 about the same).
+- Switches unchanged (8–28 per bout), linked hits unchanged.
+- Blows met together 0.3–1.6 per bout in parties, 1.1–1.5 members each, 8–55 damage mitigated per bout. Unlike the
+  spatial engine, hunting's visible wind-ups (250–1250 ms) leave time for techniques already under way.
+- Engagement room never binds: a field monster has room for 7–11 sword fighters around it and a hunting party has at
+  most 6 (the spatial engine agrees: parties of 6 wait 0.5 % of the time).
+- Damage taken rises in parties because a Switch no longer stuns the monster: party of 4, labyrinth outskirts, the
+  character 97 → 137, companions 297 → 341, deaths 0 → 0.03 per bout; party of 6 82 → 91. Solo unchanged (deaths
+  0.28 in the outskirts both ways). Nothing was added to compensate.
+- 0.4–1.4 ms per bout, unchanged.
+

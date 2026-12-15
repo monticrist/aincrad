@@ -96,6 +96,8 @@ export interface ActivityParams {
 }
 /** Mutable simulation state carried between settlement passes (hunting). */
 export interface ActivityState {
+  /** R1.6b Phase D: shared combat foundations the hunt runs under (set at start; absent = the hunt's original rules) */
+  combatRules?: string;
   formation?: import('@aincrad/game-engine').HuntState['formation'];
   allyRecovery?: import('@aincrad/game-engine').HuntState['allyRecovery'];
   allyDamageTaken?: number;

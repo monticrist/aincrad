@@ -4,6 +4,7 @@ import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getNpc, getSkil
 import {
   addAttackStats, characterFeatures, enterTown, leaveTown, maxHpFor, mergePartyPsycheReport, mergePsycheReport, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
   type HuntParty, type HuntSkill, type HuntState,
+  GUARD_RULES_VERSION,
 } from '@aincrad/game-engine';
 import { ATTRIBUTE_KEYS, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
@@ -131,6 +132,7 @@ export async function loadHuntState(
     weaponSkill: slotted(weaponSkillFor(weapon.type)), searching: slotted('searching'), hiding: slotted('hiding'),
     potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0,
     crystals: inv.find((i) => i.itemId === 'teleportCrystal')?.quantity ?? 0,
+    ...(st.combatRules ? { combatRules: st.combatRules } : {}),
     allyRecovery: st.allyRecovery, phase: st.phase ?? 'hunting', returnLeft: st.returnLeft ?? 0, hotMs: st.hotMs ?? 0, hotRate: st.hotRate ?? 0,
   };
   const skillRows = new Map<string, HuntSkill>();
@@ -325,7 +327,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   }
   await tx.update(activities).set({
     checkpointAt: settledTo, rngState: r.rngState, totals,
-    state: { ...report, formation: r.state.formation, phase: r.state.phase, returnLeft: r.state.returnLeft, hotMs: r.state.hotMs, hotRate: r.state.hotRate, trace },
+    state: { ...report, ...(act.state.combatRules ? { combatRules: act.state.combatRules } : {}), formation: r.state.formation, phase: r.state.phase, returnLeft: r.state.returnLeft, hotMs: r.state.hotMs, hotRate: r.state.hotRate, trace },
   }).where(eq(activities.characterId, ch.id));
   return { bouts: r.boutsUsed, levelsGained: r.levelsGained };
 }
@@ -452,7 +454,7 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     await tx.insert(activities).values({
       characterId: ch.id, type: 'hunting', params: { areaId: area.id, locationId: area.id, policy: req.policy },
       startedAt: now, checkpointAt: now, rngState: randomInt(0, 2 ** 31 - 1),
-      totals: { xp: 0, proficiency: 0, bouts: 0, col: 0 }, state: { phase: 'hunting', companions, ...(tooStressed.length && { restingAllies: tooStressed }) },
+      totals: { xp: 0, proficiency: 0, bouts: 0, col: 0 }, state: { phase: 'hunting', ...(BALANCE.combat.guardClash.enabled ? { combatRules: GUARD_RULES_VERSION } : {}), companions, ...(tooStressed.length && { restingAllies: tooStressed }) },
     });
     await addEvent(tx, ch.id, 'activity_started', { activity: 'hunting', areaId: area.id, policy: req.policy, risk }, now);
   });

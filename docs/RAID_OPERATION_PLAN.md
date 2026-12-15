@@ -327,7 +327,7 @@ after the phases below, each with focused commits, tests, documentation and repr
 - [x] Phase C — general cooperative defensive clashes (rules combat-1.4; COMBAT_LOOP_AUDIT §8; forms rarely, see there): several members meet one incoming attack,
   each starting by its own startup toward a shared contact window, judged independently; residual impact shared by
   real contribution; distinct from the boss signature parry.
-- [ ] Phase D — shared hunting integration: the hunting bout timeline uses the same primitives through an adapter
+- [x] Phase D — shared hunting integration (COMBAT_LOOP_AUDIT §9; hunts started under combat-1.4): the hunting bout timeline uses the same primitives through an adapter
   (sequential offence, defensive sync, impact/poise, engagement space, Switch opportunities, individual timing and
   cooperation, judgment-based substitution), versioned, choreography and look preserved.
 - [ ] Phase E — validation against the combat-1.0 and combat-1.1 baselines (overlap, obstruction, place turnover,

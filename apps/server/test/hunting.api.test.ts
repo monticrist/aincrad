@@ -142,6 +142,9 @@ describe('offline hunting', () => {
     const [activity] = await handle.db.select().from(activities).where(eq(activities.characterId, ch.id));
     const loaded = await loadHuntState(handle.db, current!, activity!);
     expect(loaded).not.toBeNull();
+    // R1.6b Phase D: a hunt started now runs on the shared combat foundations, and its saved state says so
+    expect(activity!.state.combatRules).toBe('combat-1.4');
+    expect(loaded!.state.combatRules).toBe('combat-1.4');
     const seed = singleClashSeed(loaded!.state, area('f1-labyrinth-outskirts'), activity!.params.policy!);
     await seedHunt(p, seed);
     t += 15000;

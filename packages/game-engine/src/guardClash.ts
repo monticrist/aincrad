@@ -1,6 +1,6 @@
 import { BALANCE } from '@aincrad/game-data';
 import type { Attributes } from '@aincrad/shared';
-import { heavyParryRating, weaponParry } from './bossCombat.ts';
+import { heavyParryRating, weaponParry } from './parryRules.ts';
 import { poiseProfile, skillImpactOf } from './impact.ts';
 
 /**
@@ -16,7 +16,7 @@ const BASE = BALANCE.creation.baseAttribute;
 
 /** What one member's technique adds to meeting a blow: weapon, body (strength, balance, distance sense), technique impact, timing. */
 export function guardContribution(u: { weaponType?: string; attributes?: Attributes }, skill: { id: string; power: number; hits?: number; effect?: { kind: string } }, quality: number): number {
-  return weaponParry(u as never) * heavyParryRating(u.attributes) * skillImpactOf(skill) * quality;
+  return weaponParry(u) * heavyParryRating(u.attributes) * skillImpactOf(skill) * quality;
 }
 
 /** How much meeting a blow takes: its power and the class of the body behind it. */
