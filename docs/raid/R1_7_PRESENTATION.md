@@ -31,7 +31,7 @@ authoritative phases since R1.5. Tests: `apps/web/test/stage-r17.test.ts`.
 
 ## 3. Visual acceptance recordings
 Real engine under combat-1.5, masked by the server's own `viewEvent` (`scripts/r17-fixtures.mjs`), drawn by the
-production stage (`tests/e2e/r17-review.spec.ts`, desktop 1366). Recordings: `test-results/videos/desktop-1366/r17-*.webm`,
+production stage (`tests/e2e/r17-review.spec.ts`, desktop 1366). Recordings: `test-results/videos/desktop-1366/r17-*.webm` (copies kept in the untracked `recordings/r17/`),
 stills: `test-results/screens/desktop-1366/r17-*.png` (generated, not committed).
 
 | # | Recording | Battle | Moment |
