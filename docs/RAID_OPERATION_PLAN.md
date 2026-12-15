@@ -294,6 +294,15 @@ basic:skill 0.6–1.5). The fix is behavioural and physical, not a damage or coo
 - [ ] Verification: solo, party, small raid and 48-member raid, matched configurations and multiple seeds; skill/basic
   use, impact spacing, sync accuracy, clash results, mitigation, place use, movement/idle, Switch, crowd exposure,
   clear rates, casualties, simulation and rendering performance.
+- [ ] Poise resistance and impact (extension requested 2026-12-15, after the items above): physical damage separate
+  from impact; impact properties for weapons and Sword Skills; poise profiles for ordinary, elite, large and boss
+  enemies; effective resistance shaped by enemy action phase and authored vulnerabilities; bosses resist ordinary
+  Sword Skill spam; a full cooperative parry opens a major poise vulnerability, and only an eligible Sword Skill
+  counter inside it causes the major stagger (high impact alone never bypasses it; no refresh); bounded accumulation
+  from many attackers; bounded recovery; strength, balance, weapon, timing, cooperation, judgment and restraint as
+  real contributions; chains and Switch work without the target staggering (no sequencing by disabling the enemy);
+  one primitive for hunting and spatial combat, enemy-specific data; provisional values verified across enemy
+  types, weapons, competencies and raid sizes; deterministic and versioned.
 Gate: the battlefield no longer reads as a stationary crowd trading basic attacks; numbers above before/after.
 
 ### R1.7 — Shared choreography and combat presentation [P0]

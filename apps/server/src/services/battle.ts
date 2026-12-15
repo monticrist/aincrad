@@ -69,6 +69,12 @@ export async function sharedKnowledge(db: Db | Tx, accountIds: string[], enc: En
 /** Builds the combat init for one or more parties (locked, in order) and records the battle. */
 export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: EncounterDef, raidId: string | null, now: Date, opts: { operation?: OperationPlan } = {}) {
   const ms = await tx.select().from(partyMembers).where(inArray(partyMembers.partyId, ps.map((p) => p.id))).orderBy(partyMembers.joinedAt);
+  // capacity (A34): a party persisted under the old limit keeps its members, but a raid takes parties of at most 6
+  if (raidId) {
+    const CAP = BALANCE.capacity;
+    if (ps.some((p) => ms.filter((x) => x.partyId === p.id).length > CAP.partyMembers)) throw new GameError('party_over_capacity');
+    if (ps.length > CAP.raidParties || ms.length > CAP.raidMembers) throw new GameError('raid_over_capacity');
+  }
   const ids = ms.map((x) => x.characterId).filter((x): x is string => Boolean(x)).sort();
   // lock every player member in id order
   const chars = ids.length ? await tx.select().from(characters).where(inArray(characters.id, ids)).orderBy(characters.id).for('update') : [];
@@ -101,7 +107,12 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   for (const [pi, p] of ps.entries()) {
     let slot = 0;
     const lane = ps.length === 1 ? 6 : 2 + (pi * 16) / ps.length;
-    const allyPos = () => ({ x: 3 + (slot % 2) * 1.5 + (pi % 2), y: Math.min(C.field.h - 1, lane + slot++ * (ps.length === 1 ? 1.6 : 0.9)) });
+    // up to four parties keep their lanes; a larger raid forms up in two columns of four parties, each party a 2 × 3
+    // block, so 8 × 6 members start apart (A34)
+    const wide = ps.length > 4;
+    const allyPos = () => wide
+      ? { x: 2 + Math.floor(pi / 4) * 4 + (slot % 2) * 1.3, y: 1.5 + (pi % 4) * 4.6 + Math.floor(slot++ / 2) * 1.3 }
+      : { x: 3 + (slot % 2) * 1.5 + (pi % 2), y: Math.min(C.field.h - 1, lane + slot++ * (ps.length === 1 ? 1.6 : 0.9)) };
     for (const mem of ms.filter((x) => x.partyId === p.id)) {
       const unitId = `a${combatants.length + 1}`;
       if (mem.npcId) {

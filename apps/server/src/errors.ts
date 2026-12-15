@@ -7,7 +7,7 @@ export type ErrorCode =
   | 'monster_not_sighted'
   | 'not_leader' | 'party_full' | 'not_in_party' | 'already_in_party' | 'directive_locked' | 'battle_running' | 'battle_over' | 'party_not_ready' | 'in_battle'
   | 'market_limit' | 'auction_closed' | 'own_listing' | 'bid_too_low' | 'auction_has_bids' | 'nothing_to_sell' | 'nothing_new' | 'already_purchased'
-  | 'not_raid_leader' | 'raid_full' | 'in_raid' | 'not_in_raid' | 'raid_required' | 'quest_required' | 'boss_defeated'
+  | 'not_raid_leader' | 'raid_full' | 'party_over_capacity' | 'raid_over_capacity' | 'in_raid' | 'not_in_raid' | 'raid_required' | 'quest_required' | 'boss_defeated'
   | 'quest_unmet' | 'quest_done' | 'quest_branch' | 'preset_limit' | 'hunt_together'
   | 'plan_invalid' | 'order_invalid' | 'order_conflict' | 'no_operation' | 'party_unavailable';
 
@@ -16,7 +16,7 @@ const STATUS: Record<ErrorCode, number> = {
   invalid_request: 400, invalid_name: 400, slot_out_of_range: 400, sword_skill_unavailable: 400, monster_not_sighted: 400,
   name_taken: 409, living_character_exists: 409, choice_resolved: 409, choice_order: 409, skill_not_slotted: 409,
   no_free_slot: 409, activity_busy: 409, character_dead: 409, not_hunting: 409, not_leader: 403, party_full: 409, not_in_party: 409, already_in_party: 409, directive_locked: 409,
-  not_raid_leader: 403, raid_full: 409, in_raid: 409, not_in_raid: 409, raid_required: 409, quest_required: 409, boss_defeated: 409,
+  not_raid_leader: 403, raid_full: 409, party_over_capacity: 409, raid_over_capacity: 409, in_raid: 409, not_in_raid: 409, raid_required: 409, quest_required: 409, boss_defeated: 409,
   quest_unmet: 409, quest_done: 409, quest_branch: 400, preset_limit: 409, hunt_together: 409,
   plan_invalid: 400, order_invalid: 400, order_conflict: 409, no_operation: 409, party_unavailable: 409,
   battle_running: 409, battle_over: 409, party_not_ready: 409, in_battle: 409, market_limit: 409, auction_closed: 409, own_listing: 409, bid_too_low: 409,

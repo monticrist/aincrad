@@ -3,6 +3,12 @@
  * Keep tunables here instead of scattering literals through the engine.
  */
 export const BALANCE = {
+  /**
+   * Party and raid capacity, the single source for recruitment, validation, placement, rendering and reports
+   * (C17, A34). `legacyPartyMembers` is the old party limit: parties persisted before the change keep every member
+   * (they can no longer recruit, and must be within `partyMembers` to enter a raid).
+   */
+  capacity: { partyMembers: 6, raidParties: 8, raidMembers: 48, legacyPartyMembers: 7 },
   version: 'balance-0.3',
 
   weapon: { maxDurability: 100, clashWear: 1, clashDamage: 0.65, wornDamage: 0.75 },
@@ -460,7 +466,6 @@ export const BALANCE = {
     finisherAt: 0.3,
     xpScale: 0.6,
     lootScale: 0.5,
-    maxMembers: 7,
     /** minimum HP fraction to join a battle */
     minHpToStart: 0.3,
     /**
@@ -521,8 +526,6 @@ export const BALANCE = {
   },
   /** M5: raids, floor bosses, frontier (A23–A26) */
   raid: {
-    /** parties in one raid (canon cap unverified, C17) */
-    maxParties: 4,
     /** directive categories owned by the raid leader; the others belong to each party leader */
     raidCategories: ['formation', 'mechanic', 'withdrawal'] as const,
     /** boss fights may run longer than field fights */

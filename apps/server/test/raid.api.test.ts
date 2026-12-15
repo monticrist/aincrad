@@ -8,7 +8,7 @@ import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
 import { seedWorld } from '../src/db/seed.ts';
-import { battles, characterEvents, characters, parties, worldFloors } from '../src/db/schema.ts';
+import { battles, characterEvents, characters, parties, partyMembers, worldFloors } from '../src/db/schema.ts';
 import { grantItem } from '../src/services/inventory.ts';
 import { clearFloor } from '../src/services/battle.ts';
 
@@ -384,6 +384,30 @@ describe('raids', () => {
     const [f1] = await handle.db.select().from(worldFloors).where(eq(worldFloors.floor, 1));
     if (end.status === 'won') expect(f1!.bossDefeatedAt).not.toBeNull();
     else expect(f1!.bossDefeatedAt).toBeNull();
+  });
+
+  it('capacity (A34): a party holds 6; a party saved under the old limit keeps its 7 members but cannot enter a raid', async () => {
+    const cap = BALANCE.capacity;
+    expect([cap.partyMembers, cap.raidParties, cap.raidMembers]).toEqual([6, 8, 48]);
+    const lead = await player('cap1', 6);
+    await lead.post('/api/party', { name: '정원', role: 'striker' });
+    for (const npcId of ['npc-tank-1', 'npc-striker-1', 'npc-support-1', 'npc-tank-2', 'npc-striker-2']) {
+      expect((await lead.post('/api/party/hire', { npcId })).statusCode).toBe(200);
+    }
+    expect((await lead.post('/api/party/hire', { npcId: 'npc-support-2' })).json().error).toBe('party_full');
+    let pr = (await lead.get('/api/party')).json() as PartyResponse;
+    expect(pr.party!.members).toHaveLength(6);
+    expect(pr.party!.maxMembers).toBe(6);
+    // a party persisted with 7 members before the limit changed
+    await handle.db.insert(partyMembers).values({ partyId: pr.party!.id, npcId: 'npc-support-2', role: 'support' });
+    await finishQuest(lead);
+    expect((await lead.post('/api/raid', { name: '정원 초과' })).json().raid).toBeTruthy();
+    const start = await lead.post('/api/raid/start', { acknowledgeRisk: true });
+    expect(start.json().error).toBe('party_over_capacity');
+    // nobody was removed
+    pr = (await lead.get('/api/party')).json() as PartyResponse;
+    expect(pr.party!.members).toHaveLength(7);
+    expect((await lead.post('/api/raid/leave')).statusCode).toBe(200);
   });
 
   it('opens the next floor exactly once, then refuses new boss raids and speeds up the cleared floor', async () => {

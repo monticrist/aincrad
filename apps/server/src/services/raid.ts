@@ -120,7 +120,7 @@ export async function joinRaid(db: Db, accountId: string, raidId: string) {
     if (!r || r.status === 'disbanded') throw new GameError('not_found');
     if (r.status !== 'forming') throw new GameError('battle_running');
     const [n] = await tx.select({ n: sql<number>`count(*)::int` }).from(parties).where(and(eq(parties.raidId, r.id), eq(parties.status, 'forming')));
-    if ((n?.n ?? 0) >= R.maxParties) throw new GameError('raid_full');
+    if ((n?.n ?? 0) >= BALANCE.capacity.raidParties) throw new GameError('raid_full');
     // a joining party takes the raid's current raid-wide directives
     await tx.update(parties).set({ raidId: r.id, tactics: { ...p.tactics, ...raidPart(await leaderTactics(tx, r.leaderCharacterId) ?? p.tactics) } })
       .where(eq(parties.id, p.id));
@@ -220,7 +220,7 @@ export async function raidResponse(db: Db, accountId: string): Promise<RaidRespo
   const joinBlockedKo = !m ? K.needParty : !isPartyLeader ? K.needPartyLeader : null;
   return {
     raid,
-    openRaids: open.filter((o) => o.id !== raid?.id).map((o) => ({ id: o.id, name: o.name, leaderName: o.leader, parties: o.n, maxParties: R.maxParties })),
+    openRaids: open.filter((o) => o.id !== raid?.id).map((o) => ({ id: o.id, name: o.name, leaderName: o.leader, parties: o.n, maxParties: BALANCE.capacity.raidParties })),
     createBlockedKo, joinBlockedKo, floorCleared: cleared,
   };
 }
@@ -258,7 +258,7 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string)
       id: x.p.id, name: x.p.name, leaderName: x.leaderName, members: ready.get(x.p.id)?.members ?? 0, ready: ready.get(x.p.id)?.ready ?? false,
       isMine: x.p.id === myPartyId, isRaidLeaderParty: x.p.leaderCharacterId === r.leaderCharacterId,
     })),
-    maxParties: R.maxParties,
+    maxParties: BALANCE.capacity.raidParties,
     encounter: encounterView(enc, known),
     directives: directiveViews(leaderParty?.tactics ?? ps[0]!.p.tactics, enc, shared).filter((d) => isRaidCategory(d.category)),
     battleId: running?.id ?? null,

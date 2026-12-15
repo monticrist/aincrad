@@ -10,7 +10,10 @@ import { maxHpFor } from '../src/character.ts';
 import type { Confidence } from '../src/knowledge.ts';
 import { OPERATION_RULES_VERSION } from '../src/raidOperation.ts';
 
+/** six NPCs: with the player a party of 7, the limit before A34 (kept for the recorded R1.6a trials) */
 export const FULL_PARTY = ['npc-tank-1', 'npc-striker-1', 'npc-support-1', 'npc-tank-2', 'npc-striker-2', 'npc-support-2'];
+/** five NPCs: with the player a full party under the current limit of 6 (A34) */
+export const PARTY6 = ['npc-tank-1', 'npc-striker-1', 'npc-support-1', 'npc-tank-2', 'npc-striker-2'];
 
 export interface BossTrial {
   parties: number;
@@ -39,10 +42,13 @@ export function bossRaid(o: BossTrial): CombatInit {
   const npcs = o.npcs ?? ['npc-tank-1', 'npc-striker-1', 'npc-support-1'];
   const lv = o.level ?? 9;
   const d = o.competency ?? 0;
-  const ids = 'ABCD'.slice(0, o.parties).split('');
+  const ids = 'ABCDEFGH'.slice(0, o.parties).split('');
   const combatants: CombatantInit[] = [];
   for (const [pi, pid] of ids.entries()) {
-    const pos = (mi: number) => ({ x: 3 + (mi % 3) * 1.4, y: 2.5 + pi * 4.6 + Math.floor(mi / 3) * 1.2 });
+    // up to four parties in one column (as before); a larger raid in two columns of four, like the server (A34)
+    const pos = (mi: number) => o.parties > 4
+      ? { x: 2 + Math.floor(pi / 4) * 4.4 + (mi % 3) * 1.3, y: 1.5 + (pi % 4) * 4.6 + Math.floor(mi / 3) * 1.3 }
+      : { x: 3 + (mi % 3) * 1.4, y: 2.5 + pi * 4.6 + Math.floor(mi / 3) * 1.2 };
     const weapon = getItem('ironSword')!.weapon!;
     const attributes = shift(Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, BALANCE.creation.baseAttribute + 1])) as Attributes, d);
     const maxHp = maxHpFor(lv, attributes);

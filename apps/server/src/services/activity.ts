@@ -179,7 +179,7 @@ async function huntPartyFor(
     if (loaded) allies.push(playerAlly(`pc:${other.id}`, other.name, row.role, loaded.state, act.params.policy));
   }
   for (const a of allies) if (carried[a.key] !== undefined) a.hp = carried[a.key];
-  return allies.length ? { leader: m.party.leaderCharacterId===ch.id, role: m.member.role, allies: allies.slice(0, BALANCE.combat.maxMembers - 1) } : undefined;
+  return allies.length ? { leader: m.party.leaderCharacterId===ch.id, role: m.member.role, allies: allies.slice(0, BALANCE.capacity.legacyPartyMembers - 1) } : undefined;
 }
 
 async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: number, watching: boolean): Promise<SettleResult> {
