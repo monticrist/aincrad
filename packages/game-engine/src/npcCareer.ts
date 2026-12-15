@@ -1,6 +1,7 @@
 import { BALANCE, HUNTING_AREAS, getHuntingArea, getItem, weaponSkillFor, type HuntingAreaDef, type NpcAdventurerDef } from '@aincrad/game-data';
 import type { FeatureId, HuntingPolicy } from '@aincrad/shared';
 import { adventurer } from './adventurers.ts';
+import { stressOf, townRelief } from './psyche.ts';
 import { simulateHunting, type HuntState } from './hunting.ts';
 import { simulateTraining } from './activity.ts';
 import { maxHpFor } from './character.ts';
@@ -79,6 +80,9 @@ export function advanceNpcCareer(initial:NpcCareer,n:NpcAdventurerDef,areas:read
   const h=c.hunt,f=h.features??[];
   c.steps++;
   if(c.activity==='town'||c.activity==='training'){
+    // A minute safe in town relieves stress (separately from HP); a strained NPC stays in town until it has rested.
+    if(h.familiarity.psyche)h.familiarity={...h.familiarity,psyche:townRelief(h.familiarity.psyche,NPC_CAREER_STEP_MS)};
+    if(stressOf(h.familiarity.psyche)>BALANCE.psyche.npcRestAbove){c.activity='town';c.lastAction='rest';return c;}
     if(h.hp<h.maxHp){
       h.hp=Math.min(h.maxHp,h.hp+Math.max(1,Math.ceil(h.maxHp*.25)));
       c.lastAction='rest';return c;

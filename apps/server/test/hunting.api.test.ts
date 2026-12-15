@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { and, eq, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse } from '@aincrad/shared';
+import { BALANCE } from '@aincrad/game-data';
 import { area, makeState, singleClashSeed } from '../../../packages/game-engine/test/hunting-helpers.ts';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -369,6 +370,10 @@ describe('permanent death', () => {
       advance(60);
       d = await p.dash();
       if (!d.character) break;
+      // Even reckless orders can end in a flight home (Phase 12); the player sends the character back out.
+      if (!d.character.activity) {
+        await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-labyrinth-outskirts', policy: RECKLESS, acknowledgeRisk: true });
+      }
     }
     expect(d!.character).toBeNull();
     const death = d!.death!;
@@ -469,5 +474,47 @@ describe('party hunting (A30)', () => {
     const p = await player('chainBad1');
     const res = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: { ...SAFE, chain: ['slant', 'notASkill'] } });
     expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('stress persistence (Phase 12)', () => {
+  it('stress eases with time in town, carries into the hunt, and is kept across settlements until the next rest', async () => {
+    const p = await player('stressed1');
+    const ch = (await p.dash()).character!;
+    const [row] = await handle.db.select().from(characters).where(eq(characters.id, ch.id));
+    // Arrived in town an hour ago with 60 stress; a sturdy character so the hunt itself is not the subject.
+    await handle.db.update(characters).set({
+      level: 10, hp: 5000, maxHp: 5000, familiarity: { ...row!.familiarity, psyche: { stress: 60, safeSince: t - 60 * 60_000 } },
+    }).where(eq(characters.id, ch.id));
+    const rested = 60 - BALANCE.psyche.relief.townPerHour;
+    const view = (await p.dash()).character!;
+    expect(view.hp).toBe(view.maxHp); // full HP did not reset stress
+    expect(view.stress).toBeCloseTo(rested, 1);
+
+    // Leaving town applies the rest so far and stops the town clock.
+    const started = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE });
+    expect(started.statusCode).toBe(200);
+    const read = async () => (await handle.db.select().from(characters).where(eq(characters.id, ch.id)))[0]!;
+    expect((await read()).familiarity.psyche).toEqual({ stress: rested });
+
+    // Time in the field is settled, not rested: stress never falls as it would in town.
+    advance(10);
+    const hunting = await p.dash();
+    expect(hunting.character!.status).toBe('alive');
+    expect(hunting.character!.activity?.type).toBe('hunting');
+    const inField = (await read()).familiarity.psyche!;
+    expect(inField.safeSince).toBeUndefined();
+    expect(inField.stress).toBeGreaterThanOrEqual(rested);
+    expect(hunting.character!.activity?.report?.psyche?.stressGained).toBeGreaterThan(0);
+
+    // Back in town, the rest clock starts at the arrival.
+    await p.post('/api/activity/stop');
+    advance(30);
+    const home = await p.dash();
+    expect(home.character!.activity).toBeNull();
+    const arrived = (await read()).familiarity.psyche!;
+    expect(arrived.safeSince).toBeTypeOf('number');
+    expect(arrived.safeSince!).toBeLessThanOrEqual(t);
+    expect(home.character!.stress!).toBeLessThan(arrived.stress);
   });
 });

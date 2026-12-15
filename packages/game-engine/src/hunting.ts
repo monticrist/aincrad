@@ -22,6 +22,7 @@ import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractic
 import { maxHpFor } from './character.ts';
 import { abilityBonus, advanceAbility, analysisBonus, openingMargin, potionCommitmentMs, shouldRestrain } from './abilityPractice.ts';
 import { planTelegraphResponse, responseLatency } from './telegraphResponse.ts';
+import { addStress, RECENT_SHOCKS, emptyPsycheReport, judgeShock, lethalRiskSeen, shockSeverity, shockStress, stressOf, worse, type PsycheReport, type PsychCondition } from './psyche.ts';
 import { decideDeviation, effectiveDoctrine, MAX_STEP_DELAYS, decideEmergency, emptyDecisionSummary, recordDecision, selectAutomaticAction, takeTimetableStep, type Decision, type DecisionSummary, type ReactiveAssessment, type TechniqueJudgment } from './decision.ts';
 import { attackBonus, learnAttack, learnRegeneration, regenerationEffect, swordSkillEffect, type AttackFamiliarity, type FamiliarityStat } from './familiarity.ts';
 import { gainFieldProficiency, nextSwordSkill, unlockedSwordSkills, type RecentUse } from './proficiency.ts';
@@ -351,6 +352,8 @@ export interface HuntResult {
   deathCause: DeathCause | null;
   /** Phase 10: how often each decision source produced each action, and the reasons it used. Not an outcome. */
   decisions: DecisionSummary;
+  /** Phase 12: shocks, panic flights vs rational withdrawals, stress change */
+  psyche: PsycheReport;
   /** the last `decisionLog` decisions, oldest first (only when requested; never sent to clients as-is) */
   decisionLog?: Decision[];
   /** the last `traceBouts` bouts actually played, oldest first (empty when tracing is off) */
@@ -364,6 +367,7 @@ export interface HuntResult {
 
 const H = BALANCE.hunting;
 const P = H.party;
+const PSY = BALANCE.psyche;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const d8 = (v: number) => v - BALANCE.creation.baseAttribute;
 
@@ -403,7 +407,7 @@ class Pass {
     stopReason: null, xpGained: 0, levelsGained: [], col: 0, drops: {}, kills: {}, potionsUsed: 0, crystalsUsed: 0,
     damageTaken: 0, allyDamageTaken: 0, regeneration: 0, allyRegeneration: 0, predictedEvades: 0, attackStats: {}, breaks: 0, readMisses: 0, switches: 0, linkedHits: 0, packs: 0, largestPack: 0, allyDmg: 0, aids: 0, aimed: [0, 0], allyHp: {},
     minHpFraction: 1, fragments: [], observations: {}, unlocks: [], log: [], deathCause: null, trace: [],
-    decisions: emptyDecisionSummary(),
+    decisions: emptyDecisionSummary(), psyche: emptyPsycheReport(),
   };
   /** how many recent decisions to keep in `r.decisionLog` (0 = counters only) */
   keepDecisions = 0;
@@ -489,6 +493,7 @@ class Pass {
     }
     this.rng = new Rng(rngState);
     this.r.minHpFraction = this.s.hp / this.s.maxHp;
+    this.r.psyche.peakStress = stressOf(this.s.familiarity.psyche);
     const allies = this.s.party?.allies ?? [];
     const roster = ['self', ...allies.map(a => a.key)];
     if (this.s.formation?.roster.join('|') !== roster.join('|')) {
@@ -550,10 +555,90 @@ class Pass {
   skillBonus(sk: HuntSkill | null) {
     return sk ? 5 * -Math.expm1(-sk.proficiency / 500) : 0;
   }
+  /* ---- Phase 12: stress, shock and composure (no RNG; inert when BALANCE.psyche.enabled is false) */
+  /** this encounter's acute state; times are encounter-local (`now`) */
+  psy = { cond: 'composed' as PsychCondition, until: 0, lowHp: false, nearDeath: false, largest: 0, gained: 0, alliesDown: 0 };
+  /** a shock began this tick: the fight loop applies the hesitation */
+  psyOnset: PsychCondition | null = null;
+  condition(): PsychCondition {
+    return this.now < this.psy.until ? this.psy.cond : 'composed';
+  }
+  /** judgment as it works right now: a shaken character recognizes and decides more slowly */
+  judgmentNow(): number {
+    return this.a.judgment - (this.condition() === 'shaken' ? PSY.shakenJudgment : 0);
+  }
+  /** Change persistent stress. Gains inside an encounter are capped per encounter. */
+  stress(amount: number, encounter = true) {
+    if (!PSY.enabled || !amount) return;
+    let delta = amount;
+    if (encounter && delta > 0) {
+      delta = Math.min(delta, Math.max(0, PSY.gain.encounterCap - this.psy.gained));
+      this.psy.gained += delta;
+    }
+    if (!delta) return;
+    const before = stressOf(this.s.familiarity.psyche);
+    const psyche = addStress(this.s.familiarity.psyche, delta);
+    this.s.familiarity = { ...this.s.familiarity, psyche };
+    const change = psyche.stress - before;
+    if (change > 0) this.r.psyche.stressGained += change;
+    else this.r.psyche.stressRelieved -= change;
+    this.r.psyche.peakStress = Math.max(this.r.psyche.peakStress, psyche.stress);
+  }
+  /**
+   * A danger event: judged once, when it happens. Severity uses only what the character experienced or knows
+   * (the blow, its HP, its knowledge of the move, allies it saw fall), never hidden monster data.
+   */
+  shock(damage: number, fact: string | null, anticipated: boolean, cause: 'blow' | 'lowHp' | 'allyDown') {
+    const { severity, factors } = shockSeverity({
+      damage, maxHp: this.s.maxHp, hp: this.s.hp, knowledge: fact ? this.known(fact) : undefined, anticipated,
+      stress: stressOf(this.s.familiarity.psyche), alliesDown: this.psy.alliesDown,
+      escapeOption: this.s.crystals > 0 && !!this.area.crystalAllowed,
+    });
+    const { condition, tolerance } = judgeShock(severity, this.a.composure);
+    this.stress(shockStress(severity));
+    this.r.psyche.shocks[condition]++;
+    const round = (x: number) => Math.round(x * 10) / 10;
+    this.r.psyche.recent.push({
+      t: this.now, bout: this.bout, condition, severity: round(severity), tolerance: round(tolerance), cause,
+      factors: Object.fromEntries(Object.entries(factors).map(([k, v]) => [k, round(v)])) as unknown as typeof factors,
+    });
+    if (this.r.psyche.recent.length > RECENT_SHOCKS) this.r.psyche.recent.shift();
+    // Holding together under a real shock is how composure is practised.
+    this.practice?.add('composure', condition === 'composed' ? 0.5 : 0.25);
+    if (condition === 'composed') return;
+    const active = this.now < this.psy.until;
+    const next = worse(active ? this.psy.cond : 'composed', condition);
+    this.psy.cond = next;
+    this.psy.until = Math.max(active ? this.psy.until : 0, this.now + (next === 'panicked' ? PSY.panicMs : PSY.shakenMs));
+    this.psyOnset = next;
+    this.log(next === 'panicked' ? '공황 — 작전을 버리고 달아나려 함' : '동요 — 판단이 늦어지고 방어적으로 움직임');
+  }
+  /** after HP was taken from the character */
+  dangerEvent(dmg: number, fact: string, anticipated: boolean) {
+    if (!PSY.enabled || this.s.hp <= 0) return;
+    this.psy.largest = Math.max(this.psy.largest, dmg);
+    const max = this.s.maxHp;
+    const lowNow = !this.psy.lowHp && this.s.hp < max * PSY.shock.triggerHp;
+    if (lowNow) this.psy.lowHp = true;
+    if (!this.psy.nearDeath && this.s.hp < max * PSY.gain.nearDeathHp) {
+      this.psy.nearDeath = true;
+      this.stress(PSY.gain.nearDeath);
+    }
+    const heavy = dmg >= max * PSY.shock.triggerHit;
+    if (lowNow || heavy) this.shock(dmg, fact, anticipated, heavy ? 'blow' : 'lowHp');
+  }
+  /** a party member was knocked out in front of the character */
+  allyFell() {
+    if (!PSY.enabled || this.s.hp <= 0) return;
+    this.psy.alliesDown++;
+    this.stress(PSY.gain.allyDown);
+    this.shock(0, null, true, 'allyDown');
+  }
+
   /** chance per tick to act on a crossed threshold (decision latency) */
   react(emergency = false) {
     if (emergency) this.practice?.addAbility('emergencyResponse', 0.5);
-    return this.rng.next() < clamp(H.reactBase + H.perPointJudgment * d8(this.a.judgment)
+    return this.rng.next() < clamp(H.reactBase + H.perPointJudgment * d8(this.judgmentNow())
       + (emergency ? abilityBonus(this.s.familiarity.abilityPractice, 'emergencyResponse') : 0), 0.15, 0.95);
   }
   /** A camp spot on this area's map known well enough to rest at. */
@@ -594,6 +679,11 @@ class Pass {
    */
   /** the Sword Skill usage in force now (the low-HP override applies under the disengage line) */
   usageNow(p: HuntingPolicy): SwordSkillUsage {
+    const usage = this.usageByLine(p);
+    // Shaken: defensive priority — a technique only in an opening the character judges safe.
+    return this.condition() === 'shaken' ? leastOf(usage, 'opportunistic') : usage;
+  }
+  usageByLine(p: HuntingPolicy): SwordSkillUsage {
     return this.hpFrac * 100 <= p.disengageAt
       ? (p.lowHpSwordSkills ?? 'opportunistic') === 'same' ? p.swordSkills : p.lowHpSwordSkills === 'none' ? 'none' : leastOf(p.swordSkills, 'opportunistic')
       : p.swordSkills;
@@ -709,7 +799,7 @@ class Pass {
       challengeFor(mon) * fieldGrowthScale(this.area.floor, level), fieldLimits(this.area.floor).familiarity);
   }
 
-  damage(amount: number, mon: MonsterDef, ability: MonsterAbility | null): boolean {
+  damage(amount: number, mon: MonsterDef, ability: MonsterAbility | null, anticipated = true): boolean {
     const before = this.s.hp;
     const dmg = Math.max(1, Math.round(amount));
     this.s.hp = Math.max(0, this.s.hp - dmg);
@@ -724,6 +814,7 @@ class Pass {
       this.log(`HP 0 — 사망`);
       return true;
     }
+    this.dangerEvent(dmg, ability ? `monster:${mon.id}:ability:${ability.id}` : `monster:${mon.id}:attack`, anticipated);
     return false;
   }
 
@@ -834,6 +925,8 @@ class Pass {
     const mon = first;
     this.featureEvidence.clear();
     this.lastFeatureHit=undefined;
+    this.psy = { cond: 'composed', until: 0, lowHp: false, nearDeath: false, largest: 0, gained: 0, alliesDown: 0 };
+    this.psyOnset = null;
     let monHp = mon.hp;
     let extraWolves = 0;
     const policy = this.encounterPolicy(mon);
@@ -884,6 +977,7 @@ class Pass {
     };
     let t = 0;
     const ambushed = this.rng.next() < ambush;
+    if (ambushed) this.stress(PSY.gain.ambushed);
     let monNext = ambushed ? 0 : mon.intervalMs * 0.8;
     /** When the character expects the next attack to start: what it saw plus the monster's average recovery.
      * The actual time (`monNext`) includes a random recovery draw the character cannot know. */
@@ -1308,6 +1402,7 @@ class Pass {
         this.ev({ t, k: 'cut', ss: pending.ss.id });
         pending = null;
         lockId = null;
+        this.stress(PSY.gain.cut);
         stiffUntil = t + H.cutStaggerMs;
         charNext = Math.max(stiffUntil, charNext);
       } else if (pending) {
@@ -1392,6 +1487,11 @@ class Pass {
     while (t < H.maxFightMs) {
       t += H.tickMs;
       this.now = t;
+      if (this.psyOnset) {
+        // A shock lands between ticks; the hesitation starts from the next one.
+        charNext = Math.max(charNext, t + PSY.shakenHesitationMs);
+        this.psyOnset = null;
+      }
       // A flank keeps its own clock, even after a switch or the loss of its target.
       for (const wing of flankTimers) if (!alive(wing.target)) wing.target = top();
       for (let i = 0; i < n; i++) {
@@ -1455,9 +1555,9 @@ class Pass {
           this.r.allyDamageTaken += dmg;
           this.trainRecovery(tgt, mon, dmg);
           ally.hp = Math.max(0, ally.hp - dmg);
-          if (!ally.hp) { ally.down = true; hate[tgt] = 0; this.ev({ t, k: 'down', i: tgt }); }
+          if (!ally.hp) { ally.down = true; hate[tgt] = 0; this.ev({ t, k: 'down', i: tgt }); this.allyFell(); }
         } else {
-          if (dmg) this.damage(dmg, mon, null);
+          if (dmg) this.damage(dmg, mon, null, false);
           this.practice!.defend(mon.attack.pattern, avoided ? 'evade' : guarded ? 'guard' : 'hit', dmg);
           this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack: mon.attack }, a.observation, challenge(), familiarityLimit);
           if (scouting && dmg) scoutRetryAt = t;
@@ -1500,9 +1600,19 @@ class Pass {
           hpPct: pct, returning, scouting, scoutRetryDue: t >= scoutRetryAt,
           crystalAt: p.crystalAt, retreatAt: p.retreatAt, potionAt: p.potionAt,
           crystals: this.s.crystals, crystalAllowed: !!this.area.crystalAllowed, potions: this.s.potions, potionActive: this.s.hotMs > 0,
+          panicked: this.condition() === 'panicked',
+          lethalRisk: PSY.enabled && !scouting && this.condition() === 'composed' && lethalRiskSeen(this.s.hp, this.psy.largest),
           react: (urgent) => this.react(urgent),
         });
-        if (emergency) this.decide({ actor: 0, action: emergency.action, source: 'emergency', reasons: emergency.reasons });
+        const panicFlight = emergency?.source === 'psyche';
+        if (emergency) {
+          this.decide({ actor: 0, action: emergency.action, source: emergency.source, reasons: emergency.reasons });
+          if (panicFlight) this.r.psyche.panicFlights++;
+          if (emergency.reasons.includes('rationalWithdrawal')) {
+            this.r.psyche.rationalWithdrawals++;
+            this.log(`냉정한 판단: 다음 일격을 버틸 수 없다고 보고 후퇴 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
+          }
+        }
         if (emergency?.action === 'crystal') {
           this.s.crystals -= 1;
           this.r.crystalsUsed += 1;
@@ -1516,10 +1626,12 @@ class Pass {
           if (this.rng.next() < this.fleeChance(mon) * H.field.escapeFactor ** flankTimers.filter(f => !f.target || !alive(f.target)).length) {
             this.log(`${mon.nameKo}에게서 이탈 성공`);
             this.ev({ t, k: 'flee', ok: true });
+            if (panicFlight) this.r.psyche.panicEscapes++;
             // Slipping away during reconnaissance ends this encounter only. Critical HP still forces a return.
             return end(scouting && !retreat ? 'avoided' : 'fled');
           }
           this.ev({ t, k: 'flee', ok: false });
+          this.stress(PSY.gain.failedEscape);
           this.log(`이탈 실패 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
           scoutRetryAt = t + H.scouting.retryMs;
           busyUntil = t + 800;
@@ -1600,7 +1712,7 @@ class Pass {
           if (!permitted.length) return { status: 'none' };
           const plan = planTelegraphResponse({
             now: t, windupAt: cue.startedAt, deadline: cue.landAt, tickMs: H.tickMs,
-            reaction: a.reaction, judgment: a.judgment, confidence, practice: this.s.familiarity.abilityPractice,
+            reaction: a.reaction, judgment: this.judgmentNow(), confidence, practice: this.s.familiarity.abilityPractice,
             knownBreakable: atLeast(breakFact, 'inferred') ? cue.timing.breakable : null,
             candidates: [...new Set(permitted)].map(skill => ({
               skill, startupMs: startupOf(0, swordSkillEffect(this.s.familiarity, skill).startupMs),
@@ -1636,7 +1748,7 @@ class Pass {
               const cue = cast;
               if (!cue || cue.tgt !== 0 || cue.planHeld || cue.startedAt > t || cue.landAt <= t || !step.skill) return null;
               const fact = cue.ability ? `monster:${mon.id}:ability:${cue.ability.id}` : `monster:${mon.id}:attack`;
-              const lat = responseLatency(a.reaction, a.judgment, this.known(fact), this.s.familiarity.abilityPractice);
+              const lat = responseLatency(a.reaction, this.judgmentNow(), this.known(fact), this.s.familiarity.abilityPractice);
               const readyAt = Math.ceil((cue.startedAt + lat.recallMs + lat.judgmentMs) / H.tickMs) * H.tickMs;
               // Not judged in time: the character commits to the step as planned.
               if (t < readyAt) return null;
@@ -1655,7 +1767,7 @@ class Pass {
                   ? { from: cast.startedAt, fact: cast.ability ? `monster:${mon.id}:ability:${cast.ability.id}` : `monster:${mon.id}:attack`, reason: 'knownBreakable' as const, deadline: cast.landAt }
                   : null;
               if (!cue) return null;
-              const lat = responseLatency(a.reaction, a.judgment, this.known(cue.fact), this.s.familiarity.abilityPractice);
+              const lat = responseLatency(a.reaction, this.judgmentNow(), this.known(cue.fact), this.s.familiarity.abilityPractice);
               const readyAt = Math.ceil((cue.from + lat.totalMs) / H.tickMs) * H.tickMs;
               if (t < readyAt) return null;
               // The quickest permitted technique whose impact lands inside the opening (the recovery, or before a
@@ -1856,6 +1968,7 @@ class Pass {
           vitals.hotRate = (aidTarget ? allies[aidTarget - 1]!.a.maxHp : this.s.maxHp) * P.aidHeal / vitals.hotMs;
           addHate(i, H.hate.aid);
           this.r.aids += 1;
+          if (aidTarget === 0) this.stress(-PSY.relief.aid, false);
           this.decide({ actor: i, action: 'aid', source: 'party', reasons: ['woundedAlly'], target: aidTarget });
           this.ev({ t, k: 'aid', i, h: Math.round(this.s.hp), tgt: aidTarget });
           continue;
@@ -2079,7 +2192,7 @@ class Pass {
         const counter = inStartup || (lockId !== null && t < stiffUntil);
         if (counter) dmg *= inStartup ? H.startupHitMult : counterOf(0);
         if (counter) recordExposure(Math.max(1, Math.round(dmg)));
-        const dead = this.damage(dmg, mon, ability);
+        const dead = this.damage(dmg, mon, ability, !(ambushed && t < mon.intervalMs));
         if (scouting) scoutRetryAt = t;
         this.ev({ t, k: 'mon', ...(inStartup && { startup: 1 as const }), res: counter ? 'counter' : guarded ? 'guard' : 'hit', dmg: Math.max(1, Math.round(dmg)), ab: ability?.id ?? null, h: Math.round(this.s.hp) });
         if (!guarded && !dead) flinch(0, ability?.swordSkill === true);
@@ -2169,6 +2282,7 @@ class Pass {
     if (al.hp <= 0) {
       al.down = true;
       this.ev({ t, k: 'down', i });
+      this.allyFell();
       this.log(`${al.a.nameKo}이(가) 쓰러져 물러남`);
     }
     return dealt > 0 && res !== 'guard';
@@ -2186,6 +2300,9 @@ class Pass {
     const s = this.s;
     this.tBase = 0;
     this.elapsed = 0;
+    // Prolonged exposure, and being out of supplies while hurt.
+    this.stress(PSY.gain.perFieldBout, false);
+    if (s.potions === 0 && this.hpFrac < 0.5) this.stress(PSY.gain.lowSupplies, false);
     if (s.phase === 'returning') {
       const ambush = this.area.encounterChance * H.returnAmbushFactor * clamp(1 - 0.04 * (d8(this.a.detection) + this.skillBonus(this.s.hiding)), 0.2, 1.2);
       if (this.rng.next() < ambush) {
@@ -2210,6 +2327,7 @@ class Pass {
     // Even a long expedition can rest and resume when the safety policy permits it.
     const resting = exhausted || this.hpFrac * 100 < restBelow;
     if (resting) this.ev({ t: 0, k: 'rest' });
+    if (resting && PSY.enabled && this.knowsCamp()) this.stress(-PSY.relief.campRestBout, false);
     const restRate = resting ? H.rest.regenMult * selfCareMultiplier(this.a) : 1;
     const recover = (i: number, hp: number, max: number, rate: number) => {
       if (hp <= 0) return hp;
@@ -2320,6 +2438,8 @@ export function simulateHunting(
       if (p.r.trace.length > keep) p.r.trace.shift();
     }
   }
+  // Reaching town alive after a withdrawal or an escape is itself a relief.
+  if (outcome === 'withdrawn' || outcome === 'escaped') p.stress(-PSY.relief.safeReturn, false);
   if (outcome === 'dead') {
     p.r.stopReason = 'death';
     if (p.r.deathCause) p.r.deathCause.combatMs = p.r.deathMs;

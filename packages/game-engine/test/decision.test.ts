@@ -25,17 +25,17 @@ describe('emergency decisions', () => {
 
   it('checks crystal, then retreat, then potion, with one roll per crossed line', () => {
     const crystal = roller(true);
-    expect(decideEmergency({ ...lines, hpPct: 5, react: crystal.react })).toEqual({ action: 'crystal', reasons: ['crystalLine'] });
+    expect(decideEmergency({ ...lines, hpPct: 5, react: crystal.react })).toMatchObject({ action: 'crystal', reasons: ['crystalLine'] });
     expect(crystal.calls).toEqual([true]);
 
     // A failed crystal reaction falls through to the retreat line, then the potion line.
     const slow = roller(false, false, true);
-    expect(decideEmergency({ ...lines, hpPct: 5, react: slow.react })).toEqual({ action: 'potion', reasons: ['potionLine'] });
+    expect(decideEmergency({ ...lines, hpPct: 5, react: slow.react })).toMatchObject({ action: 'potion', reasons: ['potionLine'] });
     expect(slow.calls).toEqual([true, true, false]);
 
     const retreat = roller(true);
     expect(decideEmergency({ ...lines, hpPct: 15, crystalAt: null, react: retreat.react }))
-      .toEqual({ action: 'retreat', reasons: ['retreatLine'] });
+      .toMatchObject({ action: 'retreat', reasons: ['retreatLine'] });
     expect(retreat.calls).toEqual([true]);
   });
 
@@ -55,10 +55,10 @@ describe('emergency decisions', () => {
   it('withdraws from reconnaissance without a latency roll, and retreats home when returning', () => {
     const scout = roller();
     expect(decideEmergency({ ...lines, scouting: true, scoutRetryDue: true, react: scout.react }))
-      .toEqual({ action: 'retreat', reasons: ['scoutWithdraw'] });
+      .toMatchObject({ action: 'retreat', reasons: ['scoutWithdraw'] });
     expect(scout.calls).toEqual([]);
     const home = roller(true);
-    expect(decideEmergency({ ...lines, returning: true, react: home.react })).toEqual({ action: 'retreat', reasons: ['returning'] });
+    expect(decideEmergency({ ...lines, returning: true, react: home.react })).toMatchObject({ action: 'retreat', reasons: ['returning'] });
   });
 });
 

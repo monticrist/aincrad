@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { huntingPolicySchema } from '@aincrad/shared';
+import { BALANCE } from '@aincrad/game-data';
 import { DEFAULT_POLICY, normalizePolicy, simulateHunting, swordSkillRotation, validatePolicy, type HuntingPolicy } from '../src/index.ts';
 import { area, makeState, NO_POLICY } from './hunting-helpers.ts';
 
@@ -76,9 +77,13 @@ describe('hunting simulation', () => {
 
   it('splitting a pass in two gives the same result (checkpoint-safe)', () => {
     const st = makeState({ level: 6 });
-    const whole = simulateHunting(st, area('f1-west-field'), DEFAULT_POLICY, 80, 4242);
-    const h1 = simulateHunting(st, area('f1-west-field'), DEFAULT_POLICY, 2, 4242);
+    // The split must happen mid-hunt: take the first fixed seed whose opening two bouts survive.
+    const seed = [4242, ...Array.from({ length: 64 }, (_, i) => 5000 + i)]
+      .find((x) => simulateHunting(st, area('f1-west-field'), DEFAULT_POLICY, 2, x).outcome === 'continue')!;
+    const whole = simulateHunting(st, area('f1-west-field'), DEFAULT_POLICY, 80, seed);
+    const h1 = simulateHunting(st, area('f1-west-field'), DEFAULT_POLICY, 2, seed);
     expect(h1.outcome).toBe('continue');
+    expect(whole.boutsUsed).toBeGreaterThan(2);
     const h2 = simulateHunting(h1.state, area('f1-west-field'), DEFAULT_POLICY, 78, h1.rngState);
     expect(h2.state).toEqual(whole.state);
     expect(h1.xpGained + h2.xpGained).toBe(whole.xpGained);
@@ -108,7 +113,18 @@ describe('hunting simulation', () => {
   it('safety policy meaningfully reduces deaths (but never to zero in dangerous areas)', () => {
     const withPolicy = deathRate(() => makeState({ level: 3, potions: 5 }), 'f1-horunka-forest', DEFAULT_POLICY);
     const without = deathRate(() => makeState({ level: 3, potions: 5 }), 'f1-horunka-forest', NO_POLICY);
-    expect(without).toBeGreaterThan(0.9);
+    // The orders alone are deadly: obeyed to the letter (Phase 12 psyche off), nearly everyone dies.
+    BALANCE.psyche.enabled = false;
+    let obeyed: number;
+    try {
+      obeyed = deathRate(() => makeState({ level: 3, potions: 5 }), 'f1-horunka-forest', NO_POLICY);
+    } finally {
+      BALANCE.psyche.enabled = true;
+    }
+    expect(obeyed).toBeGreaterThan(0.9);
+    // Self-preservation (panic or a composed withdrawal) saves some, but such orders stay deadly.
+    expect(without).toBeLessThan(obeyed);
+    expect(without).toBeGreaterThan(0.75);
     expect(withPolicy).toBeLessThan(without * 0.25);
     expect(deathRate(() => makeState({ level: 1, potions: 5 }), 'f1-labyrinth-outskirts', DEFAULT_POLICY)).toBeGreaterThan(0.05);
   });

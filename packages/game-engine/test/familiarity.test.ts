@@ -143,7 +143,10 @@ describe('combat understanding', () => {
     expect(f.patterns.spray?.seen).toBe(1);
     const field = area('f1-west-field');
     const noFight = simulateHunting(makeState(), { ...field, encounterChance: 0 }, DEFAULT_POLICY, 40, 44);
-    expect(noFight.state.familiarity).toEqual(empty);
+    const { psyche, ...combat } = noFight.state.familiarity;
+    expect(combat).toEqual(empty);
+    // Time in the field still wears on the character (Phase 12), and nothing else does.
+    expect(psyche!.stress).toBeCloseTo(40 * BALANCE.psyche.gain.perFieldBout, 6);
     const hunt = simulateHunting(makeState({ level: 6 }), field, DEFAULT_POLICY, 60, 11);
     const learned = hunt.state.familiarity;
     expect(learned.weapons.fangs?.face?.seen).toBeGreaterThan(0);

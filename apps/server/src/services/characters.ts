@@ -5,6 +5,7 @@ import { BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, 
 import {
   DEFAULT_POLICY, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor, startingAttributes,
   regenerationEffect, swordSkillEffect, unlockedSwordSkills, xpForNext, type TraceBout,
+  currentStress,
 } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterEvents, characterSkills, characters, inventoryItems, levelUpChoices } from '../db/schema.ts';
@@ -152,6 +153,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     abilityPractice: ch.familiarity.abilityPractice ?? {},
     features: characterFeatures(ch.rngSeed,ch.familiarity.featureHistory),
     acquiredFeatures: ch.familiarity.featureHistory?.acquired??[],
+    stress: Math.round(currentStress(ch.familiarity.psyche, now.getTime()) * 10) / 10,
     practice: { floor, limits: fieldLimits(floor), points: ch.familiarity.practice ?? {} },
     familiarity: familiarityView(ch.familiarity, ch.attributes.anticipation),
     skillSlots: skillSlotsFor(ch.level),
@@ -236,6 +238,7 @@ function activityView(
       switches: st.switches ?? 0, linkedHits: st.linkedHits ?? 0,
       packs: st.packs ?? 0, largestPack: st.largestPack ?? 0,
       aids: st.aids ?? 0,
+      ...(st.psyche && { psyche: st.psyche }),
       allyShare: (() => {
         const own = Object.values(st.attackStats ?? {}).reduce((n, s) => n + s.dmg, 0);
         const ally = st.allyDmg ?? 0;

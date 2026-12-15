@@ -109,6 +109,8 @@ export interface ActivityState {
   hotRate?: number;
   /** running report since start */
   kills?: Record<string, number>;
+  /** Phase 12: shocks, panic flights and rational withdrawals since the start */
+  psyche?: import('@aincrad/game-engine').PsycheReport;
   drops?: Record<string, number>;
   potionsUsed?: number;
   damageTaken?: number;

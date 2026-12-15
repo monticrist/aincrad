@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
 import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getNpc, getSkill, weaponSkillFor } from '@aincrad/game-data';
 import {
-  addAttackStats, characterFeatures, maxHpFor, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
+  addAttackStats, characterFeatures, enterTown, leaveTown, maxHpFor, mergePsycheReport, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
   type HuntParty, type HuntSkill, type HuntState,
 } from '@aincrad/game-engine';
 import { ATTRIBUTE_KEYS, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
@@ -231,6 +231,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   }
   const report: ActivityState = {
     practice, research,
+    psyche: mergePsycheReport(prev.psyche, r.psyche),
     kills: addCounts(prev.kills, r.kills),
     drops: addCounts(prev.drops, r.drops),
     potionsUsed: (prev.potionsUsed ?? 0) + r.potionsUsed,
@@ -281,12 +282,15 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   }
 
   const backInTown = r.outcome === 'withdrawn' || r.outcome === 'escaped';
-  // Arriving in a town safe zone: rest at the inn restores HP.
+  // Arriving in a town safe zone: rest at the inn restores HP. Stress only eases with time spent there.
   const hp = backInTown ? r.state.maxHp : r.state.hp;
+  const familiarity = backInTown && r.state.familiarity.psyche
+    ? { ...r.state.familiarity, psyche: enterTown(r.state.familiarity.psyche, settledTo.getTime()) }
+    : r.state.familiarity;
   await tx.update(characters).set({
     level: r.state.level, xp: r.state.xp, hp, maxHp: r.state.maxHp, col: ch.col + r.col,
     version: ch.version + 1,
-    attributes: r.state.attributes, familiarity: r.state.familiarity,
+    attributes: r.state.attributes, familiarity,
   }).where(eq(characters.id, ch.id));
 
   const totals = {
@@ -404,6 +408,12 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     const area = getHuntingArea(req.areaId);
     if (!area || area.floor > ch.floor) throw new GameError('area_unknown');
     if (validatePolicy(req.policy)) throw new GameError('invalid_policy');
+    // Leaving town: the rest taken there is applied before the expedition starts.
+    if (ch.familiarity.psyche?.safeSince !== undefined) {
+      const familiarity = { ...ch.familiarity, psyche: leaveTown(ch.familiarity.psyche, now.getTime()) };
+      await tx.update(characters).set({ familiarity }).where(eq(characters.id, ch.id));
+      ch = { ...ch, familiarity };
+    }
     const loaded = await loadHuntState(tx, ch, null);
     if (!loaded) throw new GameError('no_weapon');
     const known = await fragmentSet(tx, accountId);

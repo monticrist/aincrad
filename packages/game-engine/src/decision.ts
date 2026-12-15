@@ -37,6 +37,8 @@ export const PLANNED_DECISION_ACTIONS = [
 export type DecisionSource =
   /** a safety line from the doctrine: crystal, retreat, potion */
   | 'emergency'
+  /** acute psychological shock: panic overriding the plan (Phase 12) */
+  | 'psyche'
   /** an explicit timetable step (policy.chain / a companion's plan) */
   | 'timetable'
   /** disciplined relay: a reserved Switch timing */
@@ -67,7 +69,9 @@ export type DecisionReason =
   | 'lowHpPartner' | 'targetedPartner' | 'chainedHit' | 'woundedAlly'
   /** hybrid doctrine */
   | 'deviationInterrupt' | 'deviationDelay' | 'deviationExploit' | 'unsafeStep' | 'enemyRecovering' | 'knownBreakable'
-  | 'delayLimit' | 'resumed';
+  | 'delayLimit' | 'resumed'
+  /** Phase 12: panic vs a composed, deliberate choice to survive */
+  | 'panic' | 'shaken' | 'lethalRisk' | 'rationalWithdrawal';
 
 /** Recognition → decision → initiation, plus the technique's own startup. Only present when the rule used it. */
 export interface DecisionTiming {
@@ -136,6 +140,11 @@ export interface EmergencyInput {
   potions: number;
   /** a potion's regeneration is still running */
   potionActive: boolean;
+  /** Phase 12: panicked — abandon the plan and flee at once (a crystal is still used if its line is crossed) */
+  panicked?: boolean;
+  /** Phase 12: composed, and a blow already taken this encounter could kill now. Acted on even against orders:
+   * drink if a potion can be drunk now, otherwise withdraw. */
+  lethalRisk?: boolean;
   /**
    * Decision latency for a crossed line (judgment, emergency response). Spends the caller's RNG.
    * Called only after a line's conditions hold, at most once per line, in crystal → retreat → potion order.
@@ -145,6 +154,8 @@ export interface EmergencyInput {
 
 export interface EmergencyDecision {
   action: 'crystal' | 'retreat' | 'potion';
+  /** 'psyche' for a panic flight; otherwise a deliberate safety decision */
+  source: 'emergency' | 'psyche';
   reasons: DecisionReason[];
 }
 
@@ -156,12 +167,21 @@ export function decideEmergency(x: EmergencyInput): EmergencyDecision | null {
   const retreatLine = x.retreatAt > 0 && x.hpPct <= x.retreatAt;
   const retreat = x.returning || retreatLine;
   if (x.crystalAt !== null && x.hpPct <= x.crystalAt && x.crystals > 0 && x.crystalAllowed && x.react(true)) {
-    return { action: 'crystal', reasons: ['crystalLine'] };
+    return { action: 'crystal', source: 'emergency', reasons: ['crystalLine'] };
   }
-  if (x.scouting && x.scoutRetryDue) return { action: 'retreat', reasons: ['scoutWithdraw'] };
-  if (retreat && x.react(true)) return { action: 'retreat', reasons: [x.returning ? 'returning' : 'retreatLine'] };
-  if (x.potionAt > 0 && x.hpPct <= x.potionAt && x.potions > 0 && !x.potionActive && x.react(false)) {
-    return { action: 'potion', reasons: ['potionLine'] };
+  // Panic is impulsive: no decision latency, no potion, no plan.
+  if (x.panicked) return { action: 'retreat', source: 'psyche', reasons: ['panic'] };
+  if (x.scouting && x.scoutRetryDue) return { action: 'retreat', source: 'emergency', reasons: ['scoutWithdraw'] };
+  if (retreat && x.react(true)) return { action: 'retreat', source: 'emergency', reasons: [x.returning ? 'returning' : 'retreatLine'] };
+  const canDrink = x.potions > 0 && !x.potionActive;
+  if (x.potionAt > 0 && x.hpPct <= x.potionAt && canDrink && x.react(false)) {
+    return { action: 'potion', source: 'emergency', reasons: ['potionLine'] };
+  }
+  // A deliberate choice to survive against orders. It still needs the judgment to act in time. Healing over time
+  // does not stop the next blow, so a character that cannot drink now withdraws.
+  const survive = !x.lethalRisk ? null : canDrink ? 'potion' : 'retreat';
+  if (survive && x.react(true)) {
+    return { action: survive, source: 'emergency', reasons: survive === 'potion' ? ['lethalRisk'] : ['lethalRisk', 'rationalWithdrawal'] };
   }
   return null;
 }

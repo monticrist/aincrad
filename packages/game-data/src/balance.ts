@@ -264,6 +264,76 @@ export const BALANCE = {
     perPointObservation: 0.03,
   },
   shop: { maxQuantity: 99 },
+  /**
+   * Phase 12: persistent stress, acute shock and composure. Initial values, not production-balanced.
+   * Stress is 0..100 and separate from HP. A shock is judged only at a meaningful danger event, never per tick.
+   */
+  psyche: {
+    enabled: true,
+    max: 100,
+    /** Stress gained by events in the field. */
+    gain: {
+      /** per shock event, scaled by severity / 100 */
+      shock: 6,
+      /** HP first falls below `nearDeathHp` in an encounter */
+      nearDeath: 6,
+      nearDeathHp: 0.2,
+      /** one's own Sword Skill cut off by a hit */
+      cut: 0.5,
+      /** a party member knocked out */
+      allyDown: 3,
+      failedEscape: 2,
+      ambushed: 1,
+      /** a field bout with no potions left and HP under half */
+      lowSupplies: 0.5,
+      /** every field bout of an expedition (prolonged exposure) */
+      perFieldBout: 0.1,
+      /** at most this much stress from one encounter */
+      encounterCap: 15,
+    },
+    /** Stress relieved. Full HP alone never relieves stress. */
+    relief: {
+      /** per hour safe in town (inn, training ground, idle) */
+      townPerHour: 24,
+      /** arriving in town after a withdrawal or escape */
+      safeReturn: 6,
+      /** a rest bout at a known camp spot */
+      campRestBout: 0.3,
+      /** a party member's aid (potion, cover) while in the field */
+      aid: 1,
+    },
+    /** Acute shock severity (0..~100) at a danger event. */
+    shock: {
+      /** a single blow of at least this share of max HP is a danger event */
+      triggerHit: 0.2,
+      /** HP first falling below this share in an encounter is a danger event */
+      triggerHp: 0.35,
+      damageWeight: 110,
+      lowHpWeight: 40,
+      /** the blow came from a move the character had no knowledge of */
+      unknownMove: 10,
+      /** relief from knowing the move */
+      known: { observed: 3, inferred: 6, verified: 10 },
+      stressWeight: 0.35,
+      allyDownWeight: 15,
+      /** a usable crystal is an escape option */
+      escapeOption: 5,
+    },
+    /** Tolerance = base + perComposure × (composure − base attribute). */
+    tolerance: { base: 45, perComposure: 3 },
+    /** severity within this band above tolerance shakes; beyond it panics */
+    shakenBand: 25,
+    shakenMs: 4000,
+    panicMs: 6000,
+    /** shaken: decisions use this many fewer judgment points (slower recognition and decision) */
+    shakenJudgment: 4,
+    /** shaken: the character hesitates this long before its next action */
+    shakenHesitationMs: 500,
+    /** rational withdrawal: HP at or below this multiple of the largest single blow taken in the encounter */
+    rationalWithdrawHits: 1,
+    /** autonomous NPCs stay in town while stress is above this */
+    npcRestAbove: 55,
+  },
   /** knowledge fragments: confidence from observation counts (Milestone 3) */
   knowledge: {
     /** [inferred at, verified at] observations, by fact kind */

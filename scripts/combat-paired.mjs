@@ -2,11 +2,13 @@
 // Same starting stats, party and seed per trial; run once per code version and diff the JSON.
 // Usage: node --import tsx scripts/combat-paired.mjs [seeds=256] [output.json]
 // DOCTRINES='{"name":{policy overrides}}' adds policy variants; PAIR_GROUPS=solo,partyStriker limits groups; LEARN=1 grows knowledge.
+// PSYCHE=off disables Phase 12 stress and shock; STRESS=n starts every trial at that stress.
 import { writeFileSync } from 'node:fs';
-import { HUNTING_AREAS, NPC_ADVENTURERS } from '@aincrad/game-data';
+import { BALANCE, HUNTING_AREAS, NPC_ADVENTURERS } from '@aincrad/game-data';
 import { Rng, deriveSeed, startingAttributes, simulateHunting, DEFAULT_POLICY, npcAlly } from '@aincrad/game-engine';
 import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
 
+if (process.env.PSYCHE === 'off') BALANCE.psyche.enabled = false;
 const seeds = Number(process.argv[2] ?? 256);
 const output = process.argv[3];
 const r4 = (x) => Number(x.toFixed(4));
@@ -31,7 +33,7 @@ const groupFilter = process.env.PAIR_GROUPS?.split(',');
 const rows = [];
 for (const sc of scenarios) for (const [gid, group] of Object.entries(groups)) for (const [did, extra] of Object.entries(doctrines)) {
   if (groupFilter && !groupFilter.includes(gid)) continue;
-  const m = { dev: 0, death: 0, ret: 0, kills: 0, xp: 0, dmg: 0, allyDmg: 0, potions: 0, bouts: 0, ss: 0, ssCountered: 0, ssCut: 0, switches: 0, breaks: 0, minHp: 0 };
+  const m = { dev: 0, shaken: 0, panicked: 0, panicEsc: 0, rational: 0, lethalPotion: 0, stressEnd: 0, death: 0, ret: 0, kills: 0, xp: 0, dmg: 0, allyDmg: 0, potions: 0, bouts: 0, ss: 0, ssCountered: 0, ssCut: 0, switches: 0, breaks: 0, minHp: 0 };
   for (let i = 0; i < seeds; i++) {
     const seed = deriveSeed(311, i);
     const s = makeState({ ...sc, potions: 6, crystals: 1 });
@@ -39,6 +41,7 @@ for (const sc of scenarios) for (const [gid, group] of Object.entries(groups)) f
     s.hp = s.maxHp = makeState({ ...sc, attrs: s.attributes }).maxHp;
     // LEARN=1: knowledge accumulates during the trial, as it does for a real character.
     if (process.env.LEARN) { s.knowledge = {}; s.knowledgeCounts = {}; }
+    if (process.env.STRESS) s.familiarity = { ...s.familiarity, psyche: { stress: Number(process.env.STRESS) } };
     const state = group ? {
       ...s, party: { role: group.role, leader: true, allies: group.allies.map((id) => npcAlly(NPC_ADVENTURERS.find((n) => n.id === id))) },
     } : s;
@@ -46,6 +49,9 @@ for (const sc of scenarios) for (const [gid, group] of Object.entries(groups)) f
     m.death += +(r.outcome === 'dead'); m.ret += +(r.outcome === 'withdrawn' || r.state.phase === 'returning');
     m.kills += Object.values(r.kills).reduce((a, b) => a + b, 0); m.xp += r.xpGained; m.dmg += r.damageTaken; m.allyDmg += r.allyDamageTaken;
     m.dev += Object.entries(r.decisions.bySource).filter(([k]) => k.startsWith('deviation:')).reduce((a, [, v]) => a + v, 0);
+    m.shaken += r.psyche.shocks.shaken; m.panicked += r.psyche.shocks.panicked; m.panicEsc += r.psyche.panicEscapes;
+    m.rational += r.psyche.rationalWithdrawals; m.lethalPotion += r.decisions.byReason.lethalRisk ?? 0;
+    m.stressEnd += r.state.familiarity.psyche?.stress ?? 0;
     m.potions += r.potionsUsed; m.bouts += r.boutsUsed; m.switches += r.switches; m.breaks += r.breaks; m.minHp += r.minHpFraction;
     for (const [id, st] of Object.entries(r.attackStats)) if (id) { m.ss += st.uses; m.ssCountered += st.countered; m.ssCut += st.cut; }
   }
@@ -55,6 +61,8 @@ for (const sc of scenarios) for (const [gid, group] of Object.entries(groups)) f
     allyDamagePerBout: r4(m.allyDmg / m.bouts), potionsPerTrial: r4(m.potions / seeds), meanMinHp: r4(m.minHp / seeds),
     swordSkillsPerBout: r4(m.ss / m.bouts), exposedShare: r4(m.ssCountered / Math.max(1, m.ss)), cutShare: r4(m.ssCut / Math.max(1, m.ss)),
     switchesPerBout: r4(m.switches / m.bouts), breaksPerTrial: r4(m.breaks / seeds), deviationsPerBout: r4(m.dev / m.bouts),
+    shakenPerTrial: r4(m.shaken / seeds), panicPerTrial: r4(m.panicked / seeds), panicEscapesPerTrial: r4(m.panicEsc / seeds),
+    rationalPerTrial: r4(m.rational / seeds), lethalPotionsPerTrial: r4(m.lethalPotion / seeds), stressEnd: r4(m.stressEnd / seeds),
   });
 }
 console.table(rows.map(({ death95CI: _c, seeds: _s, ...r }) => r));

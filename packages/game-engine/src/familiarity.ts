@@ -1,4 +1,5 @@
 import type { WeaponType, AbilityPractice, FeatureHistory } from '@aincrad/shared';
+import type { PsycheState } from './psyche.ts';
 import type { PracticePoints } from './practice.ts';
 import { BALANCE, type AttackPattern, type AttackProfile, type OpposingWeapon, type SwordSkillDef } from '@aincrad/game-data';
 
@@ -22,6 +23,8 @@ export interface AttackFamiliarity {
   /** Independent ability experience, persisted in the existing character JSON. */
   abilityPractice?: AbilityPractice;
   featureHistory?: FeatureHistory;
+  /** Phase 12: persistent stress, kept here so it survives every settlement path without a migration. */
+  psyche?: PsycheState;
 }
 
 const F = BALANCE.familiarity;

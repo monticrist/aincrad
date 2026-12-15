@@ -220,6 +220,8 @@ export interface HuntReportView {
   aids: number;
   /** share of the damage dealt by companions (0–1) */
   allyShare: number;
+  /** Phase 12: how the character held up. Panic flights and rational withdrawals are counted apart. */
+  psyche?: PsycheReportView;
   /** share of monster attacks aimed at this character (0–1), null without companions */
   aimedAtMe: number | null;
 }
@@ -485,6 +487,21 @@ export interface FamiliarityView {
   pattern: FamiliarityRowView[];
 }
 
+export interface PsycheReportView {
+  shocks: { composed: number; shaken: number; panicked: number };
+  panicFlights: number;
+  panicEscapes: number;
+  rationalWithdrawals: number;
+  stressGained: number;
+  stressRelieved: number;
+  peakStress: number;
+  recent: {
+    t: number; bout: number; condition: 'composed' | 'shaken' | 'panicked'; severity: number; tolerance: number;
+    cause: 'blow' | 'lowHp' | 'allyDown';
+    factors: { damage: number; lowHp: number; surprise: number; knowledge: number; stress: number; allies: number; escape: number };
+  }[];
+}
+
 export interface CharacterView {
   id: string;
   name: string;
@@ -502,6 +519,8 @@ export interface CharacterView {
   abilityPractice?: AbilityPractice;
   features?: FeatureId[];
   acquiredFeatures?: FeatureId[];
+  /** Phase 12: persistent stress 0–100, counting rest in town up to now; absent on older servers */
+  stress?: number;
   familiarity: FamiliarityView;
   practice: {
     floor: number;
