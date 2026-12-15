@@ -2,8 +2,8 @@
 // why they do not, how impacts are spaced, how crowded the engagement ring is, and how often Switch happens.
 // Usage: node --import tsx scripts/combat-loop-audit.mjs [seeds] [out.json]
 import { writeFileSync } from 'node:fs';
-import { initCombat, stepCombat, OPERATION_RULES_VERSION } from '@aincrad/game-engine';
-import { bossRaid, FULL_PARTY } from '../packages/game-engine/test/boss.helpers.ts';
+import { initCombat, stepCombat, OPERATION_RULES_VERSION, BOSS_RULES_VERSION, FLOW_RULES_VERSION } from '@aincrad/game-engine';
+import { bossRaid, FULL_PARTY, PARTY6 } from '../packages/game-engine/test/boss.helpers.ts';
 
 const SEEDS = Number(process.argv[2] ?? 6);
 const OUT = process.argv[3];
@@ -20,6 +20,7 @@ function audit(init) {
   const occupancy = [];
   const events = [];
   let prev = new Map(state.units.map((u) => [u.id, { ...u.pos }]));
+  const openAt = new Set();
   while (!state.outcome && state.tick < init.maxTicks) {
     const before = new Map(state.units.map((u) => [u.id, { ready: { ...u.skillReady }, reserve: u.reserve, plan: u.npcPlan ? 1 : 0, skills: u.skills.map((s) => s.id) }]));
     const t0 = state.tick;
@@ -67,13 +68,15 @@ function audit(init) {
       if (e.k === 'switch') switches++;
       if (e.k === 'hit' && side[e.target] === 'enemy') impacts.push({ t: e.t, u: e.u, target: e.target, skill: e.skill ?? null });
     }
+    for (const u of state.units) if (u.side === 'enemy' && (u.staggerUntil > state.tick || u.act?.phase === 'recover')) openAt.add(`${u.id}@${state.tick}`);
     prev = new Map(state.units.map((u) => [u.id, { ...u.pos }]));
   }
   // spacing of successive impacts on the same target
   const byTarget = {};
   for (const i of impacts) (byTarget[i.target] ??= []).push(i);
   const gaps = [], skillGaps = [];
-  let skillImpacts = 0, burst = 0;
+  let skillImpacts = 0, burst = 0, partyBurst = 0, partyBurstOpen = 0;
+  const party = Object.fromEntries(init.combatants.map((c) => [c.id, c.partyId]));
   for (const list of Object.values(byTarget)) {
     list.sort((a, b) => a.t - b.t);
     for (let i = 1; i < list.length; i++) gaps.push((list[i].t - list[i - 1].t) * TICK);
@@ -84,13 +87,21 @@ function audit(init) {
     for (let i = 0; i < uniq.length; i++) {
       const others = uniq.filter((y) => y.u !== uniq[i].u && Math.abs(y.t - uniq[i].t) <= 2);
       if (others.length) burst++;
+      // the same, among the attacker's own party: the chain a party can actually coordinate in a crowded raid
+      if (uniq.some((y) => y.u !== uniq[i].u && party[y.u] === party[uniq[i].u] && Math.abs(y.t - uniq[i].t) <= 2)) {
+        partyBurst++;
+        // a burst into a visible opening (stagger, recovery) is the one the rules allow on purpose
+        if (openAt.has(`${uniq[i].target}@${uniq[i].t}`) || openAt.has(`${uniq[i].target}@${uniq[i].t + 1}`)) partyBurstOpen++;
+      }
       if (i) skillGaps.push((uniq[i].t - uniq[i - 1].t) * TICK);
     }
   }
   const end = events.find((e) => e.k === 'end');
-  return { outcome: end?.outcome ?? state.outcome, ticks: state.tick, phase, activeAllyTicks, basics, skills, basicWithSkill, switches,
+  const flowStats = { lunges: 0, yields: 0, chainHolds: 0, planDeviations: 0 };
+  for (const u of state.units) if (u.side === 'ally') for (const k of Object.keys(flowStats)) flowStats[k] += u.stats[k] ?? 0;
+  return { flowStats, outcome: end?.outcome ?? state.outcome, ticks: state.tick, phase, activeAllyTicks, basics, skills, basicWithSkill, switches,
     engagedMean: engagedTicks / engagedSamples, stationaryEngagedShare: stationaryEngaged / Math.max(1, activeAllyTicks),
-    gaps, skillGaps, skillImpacts, burstShare: burst / Math.max(1, skillImpacts), occupancyMax: Math.max(...occupancy) };
+    gaps, skillGaps, skillImpacts, burstShare: burst / Math.max(1, skillImpacts), partyBurstShare: partyBurst / Math.max(1, skillImpacts), partyBurstClosedShare: (partyBurst - partyBurstOpen) / Math.max(1, skillImpacts), occupancyMax: Math.max(...occupancy) };
 }
 
 const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
@@ -120,18 +131,35 @@ function scenario(name, make) {
     impactGapMs: { median: median(gaps), p90: pct(gaps, 0.9) },
     skillImpactGapMs: { median: median(skillGaps), p90: pct(skillGaps, 0.9) },
     skillBurstShare: +(100 * sum((r) => r.burstShare) / rows.length).toFixed(1),
+    partyBurstShare: +(100 * sum((r) => r.partyBurstShare) / rows.length).toFixed(1),
+    partyBurstClosedShare: +(100 * sum((r) => r.partyBurstClosedShare) / rows.length).toFixed(1),
+    perBattle: Object.fromEntries(['lunges', 'yields', 'chainHolds', 'planDeviations'].map((k) => [k, +(sum((r) => r.flowStats[k]) / rows.length).toFixed(1)])),
+    downs: +(sum((r) => r.phase.down ? 1 : 0)).toFixed(0),
   };
   console.log(`\n## ${name}  [${res.outcomes}]`);
   console.log(`time %: ${Object.entries(res.timeShare).map(([k, v]) => `${k} ${v}`).join(' | ')}`);
   console.log(`basic:skill ${res.basicToSkill} (${basics}/${skills}) | basic while a skill was ready ${res.basicWhileSkillReady}% ${JSON.stringify(why)}`);
   console.log(`switch/battle ${res.switchesPerBattle} | engaged mean ${res.engagedMean} max ${res.occupancyMax} | stationary while engaged ${res.stationaryWhileEngaged}%`);
-  console.log(`impact gap ms median ${res.impactGapMs.median} p90 ${res.impactGapMs.p90} | skill impact gap median ${res.skillImpactGapMs.median} | skill impacts within 200 ms of another ally's ${res.skillBurstShare}%`);
+  console.log(`per battle: lunges ${res.perBattle.lunges} | places given up ${res.perBattle.yields} | techniques held for a chain ${res.perBattle.chainHolds} | timeline steps adapted ${res.perBattle.planDeviations} | ticks ${(sum((r) => r.ticks) / rows.length).toFixed(0)}`);
+  console.log(`impact gap ms median ${res.impactGapMs.median} p90 ${res.impactGapMs.p90} | skill impact gap median ${res.skillImpactGapMs.median} | skill impacts within 200 ms of another ally's ${res.skillBurstShare}% (same party ${res.partyBurstShare}%, of which outside a visible opening ${res.partyBurstClosedShare}%)`);
   return res;
 }
 
+// AUDIT_SET=flow compares combat-1.0 and combat-1.1 on the same rooms (R1.6b); default = the baseline audit
 const results = [];
-results.push(scenario('raid 4x7 combat-1.0', (seed) => bossRaid({ parties: 4, npcs: FULL_PARTY, seed })));
-results.push(scenario('raid 4x7 combat-0.9', (seed) => bossRaid({ parties: 4, npcs: FULL_PARTY, seed, rules: OPERATION_RULES_VERSION })));
-results.push(scenario('raid 4x7 combat-1.0 verified', (seed) => bossRaid({ parties: 4, npcs: FULL_PARTY, seed, knowledge: 'verified' })));
-results.push(scenario('raid 1x4 combat-1.0', (seed) => bossRaid({ parties: 1, npcs: FULL_PARTY.slice(0, 3), seed })));
+if (process.env.AUDIT_SET === 'flow') {
+  for (const [label, o] of [['raid 4x6', { parties: 4, npcs: PARTY6 }], ['raid 8x6', { parties: 8, npcs: PARTY6 }], ['raid 1x4', { parties: 1, npcs: PARTY6.slice(0, 3) }]]) {
+    results.push(scenario(`${label} combat-1.0`, (seed) => bossRaid({ ...o, seed, rules: BOSS_RULES_VERSION })));
+    results.push(scenario(`${label} combat-1.1`, (seed) => bossRaid({ ...o, seed, rules: FLOW_RULES_VERSION })));
+  }
+  // the same rules with matched gear: attributes alone separate novices from veterans
+  for (const [tag, competency] of [['novice', -3], ['veteran', 3]]) {
+    results.push(scenario(`raid 4x6 combat-1.1 ${tag}`, (seed) => bossRaid({ parties: 4, npcs: PARTY6, seed, competency, rules: FLOW_RULES_VERSION })));
+  }
+} else {
+  results.push(scenario('raid 4x7 combat-1.0', (seed) => bossRaid({ parties: 4, npcs: FULL_PARTY, seed })));
+  results.push(scenario('raid 4x7 combat-0.9', (seed) => bossRaid({ parties: 4, npcs: FULL_PARTY, seed, rules: OPERATION_RULES_VERSION })));
+  results.push(scenario('raid 4x7 combat-1.0 verified', (seed) => bossRaid({ parties: 4, npcs: FULL_PARTY, seed, knowledge: 'verified' })));
+  results.push(scenario('raid 1x4 combat-1.0', (seed) => bossRaid({ parties: 1, npcs: FULL_PARTY.slice(0, 3), seed })));
+}
 if (OUT) writeFileSync(OUT, JSON.stringify(results, null, 1));

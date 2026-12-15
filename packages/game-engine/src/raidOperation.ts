@@ -104,7 +104,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 
 export function hasOperation(init: CombatInit): init is CombatInit & { operation: OperationInit } {
   // combat-1.0 (R1.6 boss combat) keeps the operation layer
-  return (init.rulesVersion === OPERATION_RULES_VERSION || init.rulesVersion === 'combat-1.0') && Boolean(init.operation);
+  return (init.rulesVersion === OPERATION_RULES_VERSION || init.rulesVersion === 'combat-1.0' || init.rulesVersion === 'combat-1.1') && Boolean(init.operation);
 }
 
 export function initOperation(init: CombatInit & { operation: OperationInit }): OperationState {

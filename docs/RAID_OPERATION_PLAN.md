@@ -270,30 +270,39 @@ Audit first (`docs/combat/COMBAT_LOOP_AUDIT.md`): the spatial engine picks a bas
 Sword Skill is ready (the doctrine sees no "opening"), 80–87 % of Sword Skill impacts land within 200 ms of another
 ally's, and engaged fighters stand still 36–58 % of the time. The hunting engine already chains (2–16 % simultaneous,
 basic:skill 0.6–1.5). The fix is behavioural and physical, not a damage or cooldown change.
-- [ ] Capacity 6 per party, 8 parties, 48 per raid, centralised (`packages/game-data` limits); recruitment, NPC hiring,
+- [x] Capacity 6 per party, 8 parties, 48 per raid, centralised (`packages/game-data` limits); recruitment, NPC hiring,
   server validation, raid placement, mission templates, encounter scaling, rendering, UI and records audited.
   Existing persisted parties over the new limit keep every member (no silent removal); they cannot recruit and are
-  told why before a raid. Historical snapshots and replays untouched.
-- [ ] Shared action-phase primitive for Sword Skills (preparation → approach/lunge → contact → follow-through →
+  told why before a raid. Historical snapshots and replays untouched. (`3dcba46`)
+- [x] Shared action-phase primitive for Sword Skills (preparation → approach/lunge → contact → follow-through →
   recovery → reposition/withdraw/Switch), with weapon/skill movement profiles reused from the existing motion data.
   Authoritative displacement only where the engine moves the body (bounded by authored movement rules); presentation
-  motion stays client-side and never hides an illegal distance.
-- [ ] Offensive chain coordination: members read allies' visible phases and time their own impact after the previous
+  motion stays client-side and never hides an illegal distance. (combat-1.1: a technique starts only within its
+  authored reach and the body closes to contact during startup, bounded by that reach; weapon recoil in post-motion.)
+- [x] Offensive chain coordination: members read allies' visible phases and time their own impact after the previous
   one (no global queue, no visual delay); simultaneous bursts stay possible when an opening genuinely favours them.
+  (combat-1.1: attention from cooperation/observation, reading error from timing sense/cooperation; a burst only
+  when the member's own read of the opening still covers its startup; never the enemy's hidden next attack.)
 - [ ] Defensive synchronisation: participants intercepting one incoming attack start at different times (their own
   startup) so contact converges in a shared window; each judged independently (recognition, position, reach, weapon,
   readiness, timing, strength/balance, cooperation); results feed the existing clash/parry/mitigation rules.
-- [ ] Switch and engagement transitions: a fighter in recovery may yield its place and step out; the incoming fighter
+- [~] Switch and engagement transitions: a fighter in recovery may yield its place and step out; the incoming fighter
   must physically take a place and attack legally; no forced withdrawal, no free heal, reset or teleport.
+  (combat-1.1: a non-tank steps out when places are short and its next technique is far off, and walks back when one
+  is ready; ready allies waiting nearby take the place by the normal approach. The existing same-party Switch call
+  is unchanged; a cross-party handover is R1.7/R3.)
 - [ ] Spatial combat: places chosen from facing, known/observed attack geometry, density, reach, danger, commitments,
   withdrawal routes and orders; crowds punished only by real attack geometry.
-- [ ] Timing policies `independent | chain | sync | opportunistic` as composable directives (personal/party sequencing,
+- [x] Timing policies `independent | chain | sync | opportunistic` as composable directives (personal/party sequencing,
   distinct from raid mission scheduling), the same decision rules for NPCs and auto-controlled players.
-- [ ] Shared primitives used by both engines through adapters (hunting bout timeline, spatial tick engine); versioned
-  rules for every behaviour change; old replays byte-identical.
-- [ ] Verification: solo, party, small raid and 48-member raid, matched configurations and multiple seeds; skill/basic
+- [~] Shared primitives used by both engines through adapters (hunting bout timeline, spatial tick engine); versioned
+  rules for every behaviour change; old replays byte-identical. (`coordination.ts` + spatial adapter `combatFlow.ts`;
+  every new field, party and raid battle runs combat-1.1. The hunting bout timeline keeps its own relay planner and
+  shares its relay gap with the chain rule; moving it onto the adapter is a versioned hunting change still to do.)
+- [~] Verification: solo, party, small raid and 48-member raid, matched configurations and multiple seeds; skill/basic
   use, impact spacing, sync accuracy, clash results, mitigation, place use, movement/idle, Switch, crowd exposure,
-  clear rates, casualties, simulation and rendering performance.
+  clear rates, casualties, simulation and rendering performance. (Spatial numbers in COMBAT_LOOP_AUDIT §5; defensive
+  sync and the R1.7 recordings remain.)
 - [ ] Poise resistance and impact (extension requested 2026-12-15, after the items above): physical damage separate
   from impact; impact properties for weapons and Sword Skills; poise profiles for ordinary, elite, large and boss
   enemies; effective resistance shaped by enemy action phase and authored vulnerabilities; bosses resist ordinary

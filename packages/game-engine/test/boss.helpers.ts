@@ -5,6 +5,7 @@ import {
 } from '@aincrad/game-data';
 import { adventurer } from '../src/adventurers.ts';
 import { BOSS_RULES_VERSION, type BossPlan } from '../src/bossCombat.ts';
+import { FLOW_RULES_VERSION } from '../src/combatFlow.ts';
 import { monsterCombatant, playerCombatant, type CombatInit, type CombatantInit } from '../src/combat.ts';
 import { maxHpFor } from '../src/character.ts';
 import type { Confidence } from '../src/knowledge.ts';
@@ -27,7 +28,7 @@ export interface BossTrial {
   knowledge?: Confidence | 'none';
   bossPlan?: BossPlan;
   /** 'combat-0.9' runs the identical room under the previous rules (stagger-lock baseline) */
-  rules?: typeof BOSS_RULES_VERSION | typeof OPERATION_RULES_VERSION;
+  rules?: typeof BOSS_RULES_VERSION | typeof OPERATION_RULES_VERSION | typeof FLOW_RULES_VERSION;
   operation?: boolean;
   tactics?: Partial<Record<DirectiveCategory, string>>;
 }
@@ -38,7 +39,8 @@ const shift = (a: Attributes, d: number) => Object.fromEntries(ATTRIBUTE_KEYS.ma
 export function bossRaid(o: BossTrial): CombatInit {
   const enc = getEncounter('f1-boss')!;
   const rules = o.rules ?? BOSS_RULES_VERSION;
-  const snapshot = rules === BOSS_RULES_VERSION;
+  // combat-1.0 and later carry the attribute snapshot and the boss's authored patterns
+  const snapshot = rules === BOSS_RULES_VERSION || rules === FLOW_RULES_VERSION;
   const npcs = o.npcs ?? ['npc-tank-1', 'npc-striker-1', 'npc-support-1'];
   const lv = o.level ?? 9;
   const d = o.competency ?? 0;
@@ -147,7 +149,7 @@ export function bossMetrics(init: CombatInit, r: { events: any[]; state: any }) 
   };
 }
 
-export interface DuelAlly { id: string; item?: string; role?: 'tank' | 'striker' | 'support'; at: { x: number; y: number }; competency?: number }
+export interface DuelAlly { id: string; item?: string; role?: 'tank' | 'striker' | 'support'; at: { x: number; y: number }; competency?: number; proficiency?: number }
 
 /**
  * A controlled room: the floor-1 boss alone at (20, 10) using only the given authored patterns (forced: high weight,
@@ -156,6 +158,7 @@ export interface DuelAlly { id: string; item?: string; role?: 'tank' | 'striker'
 export function bossDuel(o: {
   allies: DuelAlly[]; patterns: string[]; seed?: number; knowledge?: Confidence | 'none'; bossPlan?: BossPlan;
   tactics?: Partial<Record<DirectiveCategory, string>>; cooldownMs?: number; maxTicks?: number;
+  rules?: typeof BOSS_RULES_VERSION | typeof FLOW_RULES_VERSION;
 }): CombatInit {
   const lv = 9;
   const combatants: CombatantInit[] = o.allies.map((a) => {
@@ -164,8 +167,8 @@ export function bossDuel(o: {
     const maxHp = maxHpFor(lv, attributes) * 4;
     return playerCombatant({
       id: a.id, nameKo: a.id, role: a.role ?? 'striker', partyId: 'A', accountId: `acc-${a.id}`, characterId: `ch-${a.id}`, level: lv, hp: maxHp, maxHp,
-      proficiency: 100, attributes, weapon, armorDef: 2, potions: 0, retreatAt: 0.05,
-      swordSkills: SWORD_SKILLS.filter((s) => s.weaponSkillId === weaponSkillFor(weapon.type) && s.unlockAt <= 100),
+      proficiency: a.proficiency ?? 100, attributes, weapon, armorDef: 2, potions: 0, retreatAt: 0.05,
+      swordSkills: SWORD_SKILLS.filter((s) => s.weaponSkillId === weaponSkillFor(weapon.type) && s.unlockAt <= (a.proficiency ?? 100)),
     }, a.at, { snapshot: true });
   });
   const lord = getMonster('koboldLord')!;
@@ -175,7 +178,7 @@ export function bossDuel(o: {
   const knowledge: Record<string, Confidence> = {};
   if (o.knowledge && o.knowledge !== 'none') for (const p of BOSS_PATTERNS.koboldLord!) knowledge[`monster:koboldLord:ability:${p.id}`] = o.knowledge;
   return {
-    floor: 1, rulesVersion: BOSS_RULES_VERSION, seed: o.seed ?? 1, field: { w: 40, h: 20 }, maxTicks: o.maxTicks ?? 600, combatants, summons: {}, knowledge,
+    floor: 1, rulesVersion: o.rules ?? BOSS_RULES_VERSION, seed: o.seed ?? 1, field: { w: 40, h: 20 }, maxTicks: o.maxTicks ?? 600, combatants, summons: {}, knowledge,
     tactics: { A: { ...DEFAULT_DIRECTIVES, ...o.tactics } as never }, ...(o.bossPlan ? { bossPlan: o.bossPlan } : {}),
   };
 }

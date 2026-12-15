@@ -441,7 +441,7 @@ export const BALANCE = {
     basicPrepMs: 250,
     basicFollowMs: 200,
     /** directive change takes effect after this many ticks (people need time to hear and adjust) */
-    transitionTicks: { formation: 40, offense: 20, defense: 20, targetPriority: 15, switch: 15, swordSkill: 15, mechanic: 25, recovery: 10, withdrawal: 20 },
+    transitionTicks: { formation: 40, offense: 20, defense: 20, targetPriority: 15, switch: 15, swordSkill: 15, mechanic: 25, recovery: 10, withdrawal: 20, timing: 15 },
     /** scale on every technique's own `power` (rules combat-0.2; combat-0.1 replays used 2 × the old hit formula) */
     swordSkillPower: 1,
     swordSkillCooldownFactor: 2,
@@ -466,6 +466,30 @@ export const BALANCE = {
     finisherAt: 0.3,
     xpScale: 0.6,
     lootScale: 0.5,
+    /**
+     * R1.6b combat flow (combat-1.1), shared by every spatial battle: authoritative Sword Skill movement, impact
+     * timing against allies, stepping out and back in. Provisional hypotheses.
+     */
+    flow: {
+      enabled: true,
+      /** a Sword Skill may start from as far as its authored reach; the body closes to contact during startup */
+      contact: 0.8,
+      /** metres stepped back during post-motion, by weapon (light weapons disengage further) */
+      recoil: { oneHandedSword: 0.6, rapier: 0.9, dagger: 1.0, mace: 0.35, spear: 0.7 } as Record<string, number>,
+      recoilBasic: 0.15,
+      /** chain: wanted gap after the previous visible impact = hunting's Switch relay gap, tighter with timing sense */
+      chainGapPerTiming: -20, chainGapMin: 250,
+      /** the longest a member will hold a ready technique to fit a chain */
+      chainMaxWaitMs: 900,
+      /** sync: impacts within this window count as together */
+      syncWindowMs: 200,
+      /** reading an ally's impact time: error spread (ms) shrinking with timing sense and cooperation */
+      estimateErrMs: 260, estimateErrPerPoint: -18, estimateErrMin: 40,
+      /** whether a member pays attention to allies' preparation at a given decision */
+      attention: 0.55, attentionPerPoint: 0.06, attentionMax: 0.97,
+      /** stepping out after a technique when places are short and the next technique is not ready soon */
+      yieldNextReadyMs: 1200, yieldStandoff: 1.6, yieldMaxOutMs: 2600,
+    },
     /** minimum HP fraction to join a battle */
     minHpToStart: 0.3,
     /**

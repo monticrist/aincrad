@@ -294,7 +294,7 @@ export const ko = {
     directivesLead: '범주마다 하나씩 고릅니다. 하나를 바꿔도 다른 범주는 그대로입니다. 바꾼 지시는 전달되는 데 시간이 걸립니다.',
     category: {
       formation: '대형', offense: '공격', defense: '방어', targetPriority: '목표 우선순위', switch: '스위치',
-      swordSkill: '소드 스킬', mechanic: '특수 공격 대응', recovery: '회복', withdrawal: '후퇴',
+      swordSkill: '소드 스킬', mechanic: '특수 공격 대응', recovery: '회복', withdrawal: '후퇴', timing: '기술 타이밍',
     },
     locked: '잠김',
     requires: '필요 지식',

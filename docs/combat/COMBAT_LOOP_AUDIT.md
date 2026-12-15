@@ -1,4 +1,4 @@
-# Combat loop audit (R1.6b, before any change)
+# Combat loop audit (R1.6b: before §1–4, after §5)
 
 Requested 2026-12-15: raid combat reads as characters clustered around an enemy trading basic attacks, with Sword
 Skills going off together in one burst. This audit measures why, in both engines, before anything is changed.
@@ -73,3 +73,56 @@ reserved for a counter (≈ 1 %).
   place handover; places chosen from facing, known geometry, density and danger.
 - Timing policies `independent | chain | sync | opportunistic` as directives; doctrine only shifts the weights.
 - Verification against the numbers above with the same scripts.
+
+## 5. After: combat-1.1 (shared combat flow), same rooms and seeds
+
+Every new spatial battle (field, party, raid) runs `combat-1.1`; older versions replay byte-for-byte (combat
+fingerprint `4764f7c1f1577469`, decision `aa9b54da31066ea5`, R1 trace identical). Primitives in
+`packages/game-engine/src/coordination.ts`, spatial adapter in `combatFlow.ts`, values in `BALANCE.combat.flow`
+(provisional), directive category `timing` (chain default). Full output: `audit_flow_1_1.txt` (8 seeds),
+`field_flow_compare.txt` (20 seeds × 3 rooms). Scripts: `AUDIT_SET=flow scripts/combat-loop-audit.mjs 8`,
+`scripts/field-flow-compare.mjs 20`, `scripts/raid-capacity-check.mjs combat-1.1`.
+
+| Floor 1 raid, 8 seeds | 4×6 1.0 | 4×6 1.1 | 8×6 1.0 | 8×6 1.1 | 1×4 1.0 | 1×4 1.1 |
+|---|---|---|---|---|---|---|
+| outcome | 8 W | 8 W | 8 W | 8 W | 8 withdrawn | 8 withdrawn |
+| basic : Sword Skill | 1.76 | 0.60 | 1.63 | 0.53 | 2.25 | 0.42 |
+| stationary while engaged | 44.4 % | 35.8 % | 29.5 % | 24.0 % | 52.1 % | 40.2 % |
+| lunges / battle | 0 | 95 | 0 | 192 | 0 | 5 |
+| techniques held for a chain / battle | 0 | 317 | 0 | 609 | 0 | 2 |
+| places given up / battle | 0 | 12 | 0 | 18 | 0 | 1 |
+| same-party skill impacts within 200 ms | 46.2 % | 32.2 % | 33.6 % | 28.8 % | 21.7 % | 12.1 % |
+| … of which outside a visible opening | 21.5 % | 16.9 % | 9.9 % | 10.6 % | 0 % | 0 % |
+| battle length (ticks) | 1381 | 1312 | 1879 | 1629 | 473 | 360 |
+
+Matched gear, attributes only (4×6, 1.1): novice (−3) 7 W 1 withdrawn, collisions outside an opening 18.0 %, 153 chain
+holds, basic:skill 0.81; veteran (+3) 8 W, 11.9 %, 546 chain holds, 0.40.
+
+Ordinary field battles, every non-boss encounter × 20 seeds (60 battles per row):
+
+| | won | withdrawn | wiped | downs | basic:skill | ticks |
+|---|---|---|---|---|---|---|
+| solo 0.8 | 11 | 39 | 10 | 0.17 | 1.32 | 199 |
+| solo 1.1 | 11 | 34 | 15 | 0.25 | 0.38 | 180 |
+| party of 4, 0.8 | 42 | 18 | 0 | 0.40 | 2.14 | 391 |
+| party of 4, 1.1 | 44 | 16 | 0 | 0.40 | 0.52 | 299 |
+| party of 6, 0.8 | 59 | 1 | 0 | 0.08 | 2.15 | 254 |
+| party of 6, 1.1 | 60 | 0 | 0 | 0.05 | 0.53 | 188 |
+
+48-member raid (8×6, 3 seeds) under 1.1: all won, 1.3–1.6 ms per tick (1.0: 1.9 ms).
+
+Reading the numbers:
+- Sword Skills are now the main action (basic:skill ≈ 0.4–0.6) without any damage or cooldown change; fights end
+  10–30 % sooner. The remaining "basic while a skill was ready" share is the NPC timeline itself (an authored basic
+  step); a member adapts it only by its adaptability.
+- The old "opening" test read the enemy's hidden next-attack time. It is gone: caution now reacts only to a visible
+  wind-up aimed at the member. **Consequence (not retuned): solo fighters wipe more often (10 → 15 of 60).** Alone
+  they can no longer time techniques around a swing they could not see; parties are unaffected or better.
+- Chains: same-party simultaneous impacts drop in every size, most where members can watch each other. The share
+  left outside an opening is mostly attention misses (base attention 55 %, rising with cooperation and observation)
+  and same-tick starts; in the 48-member raid it does not fall (9.9 → 10.6 %) because parties crowd one boss and the
+  remaining collisions are between members who did not look. Bursts into a visible stagger or a known recovery are
+  intended.
+- Not yet: defensive synchronisation outside the boss signature, cross-party Switch handover, the hunting adapter,
+  and the poise/impact extension (which replaces the ordinary-monster Sword Skill stagger).
+

@@ -5,7 +5,7 @@ import {
   weaponSkillFor, type DirectiveCategory,
 } from '@aincrad/game-data';
 import {
-  BOSS_RULES_VERSION, COMBAT_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
+  BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   swordSkillEffect, swordSkillRotation, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder,
 } from '@aincrad/game-engine';
@@ -101,6 +101,8 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   const bossMon = enc.enemies.map((e) => getMonster(e.monsterId)!).find((m) => m.boss);
   const patterns = bossMon ? BOSS_PATTERNS[bossMon.id] : undefined;
   const bossRules = Boolean(C.boss.enabled && patterns?.length);
+  // R1.6b: every new spatial battle (field, party, raid) runs the shared combat flow; members carry their attributes
+  const flowRules = C.flow.enabled;
   const careers=await readNpcCareers(tx);
   const combatants: CombatantInit[] = [];
   const participants: { characterId: string; accountId: string; unitId: string }[] = [];
@@ -119,7 +121,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
         const npc = getNpc(mem.npcId)!;
         const career=careers.get(npc.id);
         if(career?.activity==='dead')throw new GameError('party_not_ready');
-        combatants.push(npcCombatant(npc, unitId, p.id, allyPos(), mem.npcPlan, career, { snapshot: bossRules }));
+        combatants.push(npcCombatant(npc, unitId, p.id, allyPos(), mem.npcPlan, career, { snapshot: bossRules || flowRules }));
         continue;
       }
       const c = chars.find((x) => x.id === mem.characterId)!;
@@ -139,7 +141,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
         proficiency: skill?.slot != null ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, weaponDurability: weaponRow.durability, armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
         swordSkills: [...new Map(rotation.map((s) => [s.id, s])).values()].map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })),
         potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0, retreatAt: Math.max(0.1, policy.retreatAt / 100),
-      }, allyPos(), { snapshot: bossRules }));
+      }, allyPos(), { snapshot: bossRules || flowRules }));
       participants.push({ characterId: c.id, accountId: c.accountId, unitId });
     }
   }
@@ -165,7 +167,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
     plan: structuredClone(opts.operation), zones: zones.map((z) => ({ ...z })),
     enemyClass: Object.fromEntries([...summonIds].map((id) => [id, getMonster(id)!.boss ? 'boss' as const : 'add' as const])),
   } : undefined;
-  const rulesVersion = bossRules ? BOSS_RULES_VERSION : operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
+  const rulesVersion = flowRules ? FLOW_RULES_VERSION : bossRules ? BOSS_RULES_VERSION : operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
   const init: CombatInit = {
     floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
     tactics: Object.fromEntries(ps.map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
@@ -605,7 +607,7 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
       dmgDealt: u.stats.dmgDealt, dmgTaken: u.stats.dmgTaken, healed: u.stats.healed, kills: u.stats.kills, skillsUsed: u.stats.skillsUsed,
       switches: u.stats.switches, dodges: u.stats.dodges, hitByTelegraph: u.stats.hitByTelegraph, counterHitsTaken: u.stats.counterHitsTaken,
       guarded: u.stats.guarded, potionsUsed: u.stats.potionsUsed + u.stats.suppliesUsed, skillsCut: u.stats.skillsCut ?? 0, notesKo: notes,
-      ...(b.init.rulesVersion === BOSS_RULES_VERSION ? { bossCombat: {
+      ...(b.init.rulesVersion === BOSS_RULES_VERSION || b.init.rulesVersion === FLOW_RULES_VERSION ? { bossCombat: {
         parryAttempts: u.stats.parryAttempts ?? 0, parrySuccesses: u.stats.parrySuccesses ?? 0, impactMitigated: u.stats.impactMitigated ?? 0,
         counterWindowsOpened: u.stats.counterWindows ?? 0, counterAttempts: u.stats.counterAttempts ?? 0, staggerCounters: u.stats.staggerCounters ?? 0,
         staggerAssists: u.stats.staggerAssists ?? 0, evadeDecisions: u.stats.evadeDecisions ?? 0,

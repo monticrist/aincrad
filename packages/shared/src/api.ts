@@ -744,7 +744,7 @@ export interface InfoPurchaseResult {
 /* ---------------------------------------------------------------- tactical combat (M4) */
 export const ROLE_IDS = ['tank', 'striker', 'support'] as const;
 export type RoleId = (typeof ROLE_IDS)[number];
-export const DIRECTIVE_CATEGORY_IDS = ['formation', 'offense', 'defense', 'targetPriority', 'switch', 'swordSkill', 'mechanic', 'recovery', 'withdrawal'] as const;
+export const DIRECTIVE_CATEGORY_IDS = ['formation', 'offense', 'defense', 'targetPriority', 'switch', 'swordSkill', 'mechanic', 'recovery', 'withdrawal', 'timing'] as const;
 export type DirectiveCategoryId = (typeof DIRECTIVE_CATEGORY_IDS)[number];
 
 export const createPartySchema = z.object({ name: z.string().trim().min(1).max(24), role: z.enum(ROLE_IDS) });
@@ -967,7 +967,7 @@ export interface BattleUnitReport {
   potionsUsed: number;
   /** role-based evaluation lines */
   notesKo: string[];
-  /** R1.6 boss combat records (combat-1.0 battles only), kept for the contribution system (R6) */
+  /** R1.6 boss combat records (combat-1.0 and later battles), kept for the contribution system (R6) */
   bossCombat?: BossCombatRecord;
 }
 

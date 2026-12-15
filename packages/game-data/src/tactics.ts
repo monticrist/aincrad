@@ -9,7 +9,7 @@ export const ROLES = ['tank', 'striker', 'support'] as const;
 export type Role = (typeof ROLES)[number];
 
 export const DIRECTIVE_CATEGORIES = [
-  'formation', 'offense', 'defense', 'targetPriority', 'switch', 'swordSkill', 'mechanic', 'recovery', 'withdrawal',
+  'formation', 'offense', 'defense', 'targetPriority', 'switch', 'swordSkill', 'mechanic', 'recovery', 'withdrawal', 'timing',
 ] as const;
 export type DirectiveCategory = (typeof DIRECTIVE_CATEGORIES)[number];
 
@@ -59,11 +59,17 @@ export const DIRECTIVES: readonly DirectiveDef[] = [
   d('withdrawal', 'individual', '각자 후퇴', '각자의 후퇴선에서 전장을 벗어납니다.'),
   d('withdrawal', 'early', '이른 후퇴', '후퇴선보다 15% 높은 체력에서 벗어납니다.'),
   d('withdrawal', 'together', '함께 후퇴', '두 명 이상이 위급해지면 전원이 함께 물러납니다.'),
+  // R1.6b (combat-1.1): how members time their own impacts against their allies'. Personal/party sequencing, not the
+  // raid's mission schedule; each member still judges by what it sees and its own attributes.
+  d('timing', 'chain', '연계', '동료의 기술이 닿는 때를 보고, 그 직후에 이어서 닿도록 자기 기술의 시작을 맞춥니다.'),
+  d('timing', 'independent', '각자', '동료의 타이밍과 상관없이 각자 준비되는 대로 기술을 씁니다.'),
+  d('timing', 'sync', '동시', '동료와 같은 순간에 기술이 닿도록 시작을 맞춥니다. 짧은 틈에 한꺼번에 쏟아붓습니다.'),
+  d('timing', 'opportunistic', '틈 노리기', '적의 경직·회복처럼 눈에 보이는 틈이 생길 때 기술을 넣습니다.'),
 ];
 
 export const DEFAULT_DIRECTIVES: Record<DirectiveCategory, string> = {
   formation: 'line', offense: 'balanced', defense: 'standard', targetPriority: 'threat', switch: 'on',
-  swordSkill: 'opportunistic', mechanic: 'react', recovery: 'standard', withdrawal: 'individual',
+  swordSkill: 'opportunistic', mechanic: 'react', recovery: 'standard', withdrawal: 'individual', timing: 'chain',
 };
 
 export function getDirective(category: string, id: string): DirectiveDef | undefined {

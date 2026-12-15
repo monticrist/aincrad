@@ -5,6 +5,7 @@ import {
 import type { Attributes, LiveOrder, NpcPlan } from '@aincrad/shared';
 import { weaponImpact } from './weapon.ts';
 import { angleTo, dist, escapePoint, inArea, type Area, type Vec } from './geometry.ts';
+import { afterImpact, asTimingPolicyFlow as asTimingPolicy, FLOW_RULES_VERSION, holding, motionTick, outTick, separateBodies, skillStartRange, startMotion, timeTechnique, type FlowState } from './combatFlow.ts';
 import { adventurer } from './adventurers.ts';
 import type { NpcCareer } from './npcCareer.ts';
 import { Rng, deriveSeed } from './rng.ts';
@@ -16,6 +17,7 @@ import { evadeRating, parryRating, guardActionRating } from './statusRules.ts';
 import {
   allyBossTick, bossAllyDecide, bossApproach, bossHitRules, bossPatternAbility, chooseBossAction, isBossUnit, perceiveBossTelegraph,
   reservingSkill, resolveBossPattern, BOSS_RULES_VERSION, type BossPlan, type BossUnitState, type Cue, type ParryPlan,
+  recoveryOpening,
 } from './bossCombat.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
@@ -215,6 +217,14 @@ export interface UnitStats {
   /** successful parries whose deflection opened a window that a counter turned into a major stagger */
   staggerAssists?: number;
   evadeDecisions?: number;
+  /** combat-1.1 flow: places given up after a technique, ready techniques held to fit a chain, chains fitted */
+  yields?: number;
+  chainHolds?: number;
+  chainFits?: number;
+  /** combat-1.1: Sword Skills started from beyond weapon reach (authored lunge) */
+  lunges?: number;
+  /** combat-1.1: timeline steps adapted to a ready technique */
+  planDeviations?: number;
 }
 
 export interface Unit extends CombatantInit {
@@ -249,6 +259,8 @@ export interface Unit extends CombatantInit {
   parryPlan?: ParryPlan;
   /** holding a Sword Skill for the counter of this signature instance */
   reserve?: number;
+  /** combat-1.1: authoritative technique movement, stepping out, holding for a chain */
+  flow?: FlowState;
   counterCue?: { inst: number; caster: string; readyAt: number };
 }
 
@@ -422,11 +434,14 @@ class Sim {
   readonly v9: boolean;
   /** combat-1.0 (R1.6): authored boss patterns, poise, cooperative parry and counter windows */
   readonly v10: boolean;
+  /** combat-1.1 (R1.6b): technique movement, impact timing against allies, stepping out and back in */
+  readonly v11: boolean;
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
-    this.v10 = init.rulesVersion === BOSS_RULES_VERSION;
+    this.v11 = init.rulesVersion === FLOW_RULES_VERSION;
+    this.v10 = this.v11 || init.rulesVersion === BOSS_RULES_VERSION;
     this.v9 = hasOperation(init) && Boolean(s.op);
     this.v8 = this.v10 || this.v9 || init.rulesVersion === 'combat-0.8' || init.rulesVersion === OPERATION_RULES_VERSION;
     this.v7 = this.v8 || init.rulesVersion === 'combat-0.7';
@@ -516,6 +531,7 @@ class Sim {
         if (dist(u.pos, u.dodgeTo) < 0.15) u.dodgeTo = null;
         continue;
       }
+      if (this.v11 && u.side === 'ally' && u.act) motionTick(this, u);
       if (u.act) continue;
       if (t < u.holdUntil) continue;
       if (u.side === 'ally') this.allyDecide(u);
@@ -579,6 +595,10 @@ class Sim {
       : this.v7 ? extra.skill?.pattern : undefined;
     u.act = { kind, phase: 'prep', until, target: target?.id ?? null, ...(pattern && { pattern }), ...extra };
     if (target) u.facing = angleTo(u.pos, target.pos);
+    if (this.v11 && u.side === 'ally' && (kind === 'skill' || kind === 'attack')) {
+      if (kind === 'skill' && target && dist(u.pos, target.pos) > u.reach) u.stats.lunges = (u.stats.lunges ?? 0) + 1;
+      startMotion(u, u.act, target);
+    }
     this.ev({ t: this.t, k: 'prep', u: u.id, ...(pattern && { pattern }), act: kind, target: target?.id ?? null, ...(extra.skill ? { skill: extra.skill.id } : {}), until });
   }
 
@@ -587,6 +607,7 @@ class Sim {
     u.act.phase = 'recover';
     u.act.until = this.t + ticks(ms);
     this.ev({ t: this.t, k: 'recover', u: u.id, until: u.act.until });
+    if (this.v11 && u.side === 'ally' && (u.act.kind === 'skill' || u.act.kind === 'attack')) afterImpact(this, u, u.act, this.unit(u.act.target));
   }
 
   /* ---------------- allies */
@@ -634,6 +655,7 @@ class Sim {
   separate(u: Unit) {
     const tac = this.tac(u);
     const spacing = C.formationSpacing[tac.formation as keyof typeof C.formationSpacing] ?? C.formationSpacing.line;
+    if (this.v11) return separateBodies(this, u, spacing);
     for (const o of this.allies()) {
       if (o.id === u.id || o.partyId !== u.partyId) continue;
       const d = dist(u.pos, o.pos);
@@ -722,20 +744,28 @@ class Sim {
       if (leash && dist(u.pos, leash.at) > 0.5) this.moveToward(u, leash.at);
       return;
     }
+    // combat-1.1: stepped out after a technique (a ready ally takes the place), or holding a ready one for a chain
+    if (this.v11 && (outTick(this, u, target) || holding(this, u))) {
+      this.separate(u);
+      return;
+    }
     const spot = this.formationSpot(u, target);
     const d = dist(u.pos, target.pos);
     const reach = u.role === 'support' ? Math.max(u.reach, 6) : u.reach;
+    // combat-1.1: a ready Sword Skill whose authored reach covers the distance starts from here and closes the gap itself
+    const lungeReady = this.v11 && u.role !== 'support' && d > reach && tac.swordSkill !== 'finisher' && !reservingSkill(this, u)
+      && u.skills.some((sk) => (u.skillReady[sk.id] ?? 0) <= t && d <= skillStartRange(u, sk));
     if (this.v10 && u.role !== 'support' && isBossUnit(target)) {
       // melee around a boss: take a free place on its arc, or wait just outside its reach while every place is taken
       const ap = bossApproach(this, u, target);
-      if (ap.wait || d > reach || dist(u.pos, ap.at) > 0.5) {
+      if (!(lungeReady && !ap.wait) && (ap.wait || d > reach || dist(u.pos, ap.at) > 0.5)) {
         // the tick is spent moving (one step and one separation, never two)
         this.moveToward(u, ap.at);
         this.separate(u);
         return;
       }
     }
-    if (d > reach || (u.role === 'support' && dist(u.pos, spot) > 1.5)) {
+    if (!lungeReady && (d > reach || (u.role === 'support' && dist(u.pos, spot) > 1.5))) {
       this.moveToward(u, u.role === 'support' ? spot : target.pos, u.role === 'support' ? 0 : reach * 0.85);
       this.separate(u);
       return;
@@ -749,19 +779,56 @@ class Sim {
     // when to swing: "틈 노리기" waits for the enemy's opening
     const enemyBusy = target.act?.phase === 'prep' && target.act.target === u.id;
     const window = target.nextAttack - t;
-    if (tac.offense === 'cautious' && !(target.staggerUntil > t || target.act?.phase === 'recover') && (enemyBusy || window < ticks(C.basicPrepMs) + this.openingTicks(target))) return;
+    const visiblyOpen = target.staggerUntil > t || target.act?.phase === 'recover';
+    if (this.v11) {
+      // combat-1.1 reads only what can be seen: a wind-up aimed at this member (never the enemy's hidden next swing)
+      if (tac.offense === 'cautious' && enemyBusy && !visiblyOpen) return;
+    } else if (tac.offense === 'cautious' && !visiblyOpen && (enemyBusy || window < ticks(C.basicPrepMs) + this.openingTicks(target))) return;
     // Sword Skill choice
     // A scheduled action is a preference. Safety, directives and cooldowns retain priority.
     const cursor = u.planStep ?? 0;
     const step = u.npcPlan?.steps[cursor % u.npcPlan.steps.length];
     if (u.npcPlan) u.planStep = cursor + 1;
-    const ready = (!step && u.role === 'support') || (this.v10 && reservingSkill(this, u)) ? [] : u.skills.filter((s) =>
+    let ready = (!step && u.role === 'support') || (this.v10 && reservingSkill(this, u)) ? [] : u.skills.filter((s) =>
       (!step || s.id === step) && (u.skillReady[s.id] ?? 0) <= t);
+    // combat-1.1: a timeline step is a preference. When its step is a basic swing or its technique is not ready while
+    // another is, the member may adapt (adaptability); a rigid novice keeps to the timeline.
+    if (this.v11 && step && !ready.length && u.role !== 'support' && !reservingSkill(this, u)) {
+      const other = u.skills.filter((s) => (u.skillReady[s.id] ?? 0) <= t);
+      const adapt = Math.max(0.1, Math.min(0.9, 0.4 + 0.08 * ((u.attributes?.adaptability ?? BALANCE.creation.baseAttribute) - BALANCE.creation.baseAttribute)));
+      if (other.length && this.rng.next() < adapt) {
+        ready = other;
+        u.stats.planDeviations = (u.stats.planDeviations ?? 0) + 1;
+      }
+    }
+    // combat-1.1: from beyond weapon reach only a technique that closes the distance itself is a choice
+    if (this.v11 && d > reach) ready = ready.filter((s) => d <= skillStartRange(u, s));
     // known affinity steers the pick: a technique the target is weak to first, one it resists only as a last resort
     const skill = this.v2
       ? ready.find((s) => this.knownBand(target, s.pattern) === 'weak') ?? ready.find((s) => this.knownBand(target, s.pattern) !== 'resist') ?? ready[0]
       : ready[0];
-    if (skill) {
+    if (skill && this.v11) {
+      // a visible wind-up at this member that would land before the technique: not now
+      const exposed = enemyBusy && !visiblyOpen && target.act!.until <= t + ticks(skill.startupMs);
+      const use = tac.swordSkill === 'aggressive' ? true
+        : tac.swordSkill === 'finisher' ? this.hpFrac(target) < C.finisherAt
+          : !exposed;
+      const policy = asTimingPolicy(tac.timing);
+      // the opening as this member reads it: a stagger it can see, or a boss recovery it knows (never the hidden end);
+      // landing together only pays when its own impact still falls inside it
+      const openMs = target.staggerUntil > t ? (target.staggerUntil - t) * TICK : isBossUnit(target) ? recoveryOpening(this, u, target) : 0;
+      const burst = openMs >= skill.startupMs;
+      const allowed = use && (policy !== 'opportunistic' || burst || !target.act);
+      if (allowed && d <= skillStartRange(u, skill)) {
+        if (timeTechnique(this, u, target, skill.startupMs, burst) === 'hold') {
+          if (u.npcPlan) u.planStep = cursor;
+          this.separate(u);
+          return;
+        }
+        u.stats.skillsUsed++;
+        return this.begin(u, 'skill', skill.startupMs, target, { skill });
+      }
+    } else if (skill) {
       const preparing = this.v5 && tac.switch !== 'off' ? this.allies().find(a => a.id !== u.id && a.partyId === u.partyId &&
         a.act?.kind === 'skill' && a.act.phase === 'prep' && a.act.target === target.id && a.act.until > t) : undefined;
       const interrupt = this.v5 && target.act?.ability?.swordSkill && target.act.phase === 'prep' && t + ticks(skill.startupMs) < target.act.until;
@@ -782,6 +849,12 @@ class Sim {
         u.stats.skillsUsed++;
         return this.begin(u, 'skill', skill.startupMs, target, { skill });
       }
+    }
+    if (this.v11 && d > reach) {
+      // came for a lunge it did not take after all: close in normally
+      this.moveToward(u, target.pos, reach * 0.85);
+      this.separate(u);
+      return;
     }
     this.begin(u, 'attack', C.basicPrepMs, target);
   }

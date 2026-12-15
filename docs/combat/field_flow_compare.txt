@@ -1,0 +1,6 @@
+solo     combat-0.8 won 11/60 withdrawn 39 lost 10 | downs 0.17 | ticks 199 | basic:skill 1.32 | lunges 0.0 chain holds 0.0 yields 0.0 | skill impacts together 0.0% | 2 ms/battle
+solo     combat-1.1 won 11/60 withdrawn 34 lost 15 | downs 0.25 | ticks 180 | basic:skill 0.38 | lunges 0.9 chain holds 0.0 yields 0.7 | skill impacts together 0.0% | 1 ms/battle
+party 4  combat-0.8 won 42/60 withdrawn 18 lost 0 | downs 0.40 | ticks 391 | basic:skill 2.14 | lunges 0.0 chain holds 0.0 yields 0.0 | skill impacts together 18.3% | 8 ms/battle
+party 4  combat-1.1 won 44/60 withdrawn 16 lost 0 | downs 0.40 | ticks 299 | basic:skill 0.52 | lunges 6.0 chain holds 2.6 yields 0.6 | skill impacts together 15.8% | 6 ms/battle
+party 6  combat-0.8 won 59/60 withdrawn 1 lost 0 | downs 0.08 | ticks 254 | basic:skill 2.15 | lunges 0.0 chain holds 0.0 yields 0.0 | skill impacts together 35.9% | 7 ms/battle
+party 6  combat-1.1 won 60/60 withdrawn 0 lost 0 | downs 0.05 | ticks 188 | basic:skill 0.53 | lunges 5.4 chain holds 4.6 yields 0.2 | skill impacts together 29.2% | 6 ms/battle
