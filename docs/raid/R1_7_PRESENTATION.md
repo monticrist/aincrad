@@ -27,7 +27,7 @@ All anchored to events the viewer is already sent; nothing predicted, no hidden 
 | Blow met together | `guardClash` participants | a line from each member's blade to the enemy, "N명이 함께 막아냄 / 받아냄 / 함께 막기 실패" | float time |
 
 Sword Skill phases (preparation light, strike, follow-through, recovery, cancellation) were already drawn from the
-authoritative phases since R1.5. Tests: `tests/stage-r17.test.mjs`.
+authoritative phases since R1.5. Tests: `apps/web/test/stage-r17.test.ts`.
 
 ## 3. Visual acceptance recordings
 Real engine under combat-1.5, masked by the server's own `viewEvent` (`scripts/r17-fixtures.mjs`), drawn by the
