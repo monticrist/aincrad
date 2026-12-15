@@ -2,7 +2,7 @@ import {
   BALANCE, DEFAULT_DIRECTIVES, affinityBand, basicAttack, playerAttack, type AbilityShape, type AttackPattern, type DirectiveCategory, type MonsterDef, type NpcAdventurerDef, type Role,
   type SwordSkillDef, type WeaponStats,
 } from '@aincrad/game-data';
-import type { Attributes, NpcPlan } from '@aincrad/shared';
+import type { Attributes, LiveOrder, NpcPlan } from '@aincrad/shared';
 import { weaponImpact } from './weapon.ts';
 import { adventurer } from './adventurers.ts';
 import type { NpcCareer } from './npcCareer.ts';
@@ -12,6 +12,10 @@ import { challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { attackIntervalMs, baseDamage } from './hunting.ts';
 import { evadeRating, parryRating, guardActionRating } from './statusRules.ts';
+import {
+  OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
+  type OperationState,
+} from './raidOperation.ts';
 
 /**
  * Tactical party combat (M4). Pure and deterministic: the same init and the same ordered command log always give
@@ -124,9 +128,13 @@ export interface CombatInit {
   knowledge: Record<string, Confidence>;
   /** monster defs needed for summons */
   summons: Record<string, CombatantInit>;
+  /** Raid Operation plan frozen at launch (rules combat-0.9 only; absent = legacy behaviour) */
+  operation?: OperationInit;
 }
 
-export interface Command {
+/** A directive change (every rules version). `kind` is absent in stored legacy commands. */
+export interface DirectiveCommand {
+  kind?: 'directive';
   atTick: number;
   seq: number;
   issuerAccountId: string;
@@ -134,6 +142,22 @@ export interface Command {
   category: DirectiveCategory;
   directiveId: string;
 }
+
+/** A live positioning/mission order to one party (combat-0.9 with an operation plan). */
+export interface OrderCommand {
+  kind: 'order';
+  atTick: number;
+  seq: number;
+  issuerAccountId: string;
+  /** who gave it: the raid commander or the party's own leader */
+  issuerRole: 'raid' | 'party';
+  partyId: string;
+  order: LiveOrder;
+  requestId: string;
+}
+
+export type Command = DirectiveCommand | OrderCommand;
+export const isOrder = (c: Command): c is OrderCommand => c.kind === 'order';
 
 export interface Area {
   shape: AbilityShape['shape'];
@@ -150,6 +174,8 @@ type ActKind = 'attack' | 'skill' | 'heal' | 'potion' | 'ability' | 'taunt';
 interface Act {
   pattern?: AttackPattern;
   kind: ActKind;
+  /** combat-0.9: a taunt reaches only the enemies of the party's mission */
+  pool?: string[];
   phase: 'prep' | 'recover';
   until: number;
   target: string | null;
@@ -228,7 +254,8 @@ export type CombatEvent =
   | { t: number; k: 'phase'; u: string; phase: string }
   | { t: number; k: 'tactic'; party: string; category: DirectiveCategory; directive: string; applyAt: number }
   | { t: number; k: 'tacticApplied'; party: string; category: DirectiveCategory; directive: string }
-  | { t: number; k: 'end'; outcome: CombatOutcome };
+  | { t: number; k: 'end'; outcome: CombatOutcome }
+  | OperationEvent;
 
 /** Compact per-tick snapshot: [id, x×10, y×10, hp, phase, facing×100] */
 export type FrameUnit = [string, number, number, number, Phase, number];
@@ -244,6 +271,8 @@ export interface CombatState {
   outcome: CombatOutcome | null;
   observations: Record<string, number>;
   summonSeq: number;
+  /** combat-0.9: mission runtime (absent for legacy battles) */
+  op?: OperationState;
 }
 
 /* ------------------------------------------------------------ combatant builders */
@@ -371,6 +400,7 @@ export function initCombat(init: CombatInit): CombatState {
   const units: Unit[] = init.combatants.map((c) => toUnit(c));
   return {
     tick: 0, rng: init.seed >>> 0, units, tactics: structuredClone(init.tactics), pending: [], outcome: null, observations: {}, summonSeq: 0,
+    ...(hasOperation(init) ? { op: initOperation(init) } : {}),
   };
 }
 
@@ -391,11 +421,14 @@ class Sim {
   readonly v6: boolean;
   readonly v7: boolean;
   readonly v8: boolean;
+  /** combat-0.9 with a frozen operation plan: missions and live orders */
+  readonly v9: boolean;
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
-    this.v8 = init.rulesVersion === 'combat-0.8';
+    this.v9 = hasOperation(init) && Boolean(s.op);
+    this.v8 = this.v9 || init.rulesVersion === 'combat-0.8' || init.rulesVersion === OPERATION_RULES_VERSION;
     this.v7 = this.v8 || init.rulesVersion === 'combat-0.7';
     this.v6 = this.v7 || init.rulesVersion === 'combat-0.6';
     this.v5 = this.v6 || init.rulesVersion === 'combat-0.5';
@@ -420,6 +453,11 @@ class Sim {
     const t = this.t;
     // 1. directives: issued now, applied after a transition (never instant)
     for (const c of commands) {
+      if (isOrder(c)) {
+        // orders exist only under an operation plan; a stray order in another battle changes nothing
+        if (this.v9) applyOrder(this as never, c.partyId, c.order, c.seq);
+        continue;
+      }
       if (c.scope.kind !== 'party') {
         for (const party of Object.keys(this.s.tactics)) this.queue(party, c.category, c.directiveId);
       } else this.queue(c.scope.partyId, c.category, c.directiveId);
@@ -429,6 +467,8 @@ class Sim {
       this.ev({ t, k: 'tacticApplied', party: p.party, category: p.category, directive: p.directive });
     }
     this.s.pending = this.s.pending.filter((x) => x.applyAt > t);
+    // missions advance on the state left by the previous tick (actual deaths, actual positions)
+    if (this.v9) updateOperation(this as never);
 
     if (this.v6) this.regenerate();
 
@@ -550,8 +590,8 @@ class Sim {
 
   /* ---------------- allies */
 
-  pickTarget(u: Unit): Unit | null {
-    const foes = this.enemies();
+  pickTarget(u: Unit, pool?: Unit[]): Unit | null {
+    const foes = pool ?? this.enemies();
     if (foes.length === 0) return null;
     const tac = this.tac(u);
     if (u.role === 'tank') {
@@ -654,15 +694,31 @@ class Sim {
         .sort((a, b) => this.hpFrac(a) - this.hpFrac(b))[0];
       if (hurt) return this.begin(u, 'heal', C.heal.prepMs, hurt);
     }
+    // combat-0.9: the party's mission decides where to go and which enemies are fair game; never how fast or how
+    // legally (this runs only when the member is free: not in startup, post-motion, stagger or a dodge)
+    const intent = this.v9 ? intentFor(this as never, u) : null;
+    if (intent?.kind === 'idle') return;
+    if (intent?.kind === 'move') {
+      this.moveToward(u, intent.to);
+      this.separate(u);
+      return;
+    }
+    const leash = intent?.kind === 'fight' ? intent.leash : undefined;
+    const pool = intent?.kind === 'fight'
+      ? intent.pool.filter((e) => !leash || dist(e.pos, leash.at) <= leash.r + u.reach) : undefined;
     if (u.role === 'tank' && t >= u.tauntReady) {
-      const loose = this.enemies().some((e) => {
+      const loose = (pool ?? this.enemies()).some((e) => {
         const top = Object.entries(e.threat).sort((a, b) => b[1] - a[1])[0];
         return top && top[0] !== u.id && dist(e.pos, u.pos) < 6;
       });
-      if (loose) return this.begin(u, 'taunt', 300, null);
+      if (loose) return this.begin(u, 'taunt', 300, null, pool ? { pool: pool.map((e) => e.id) } : {});
     }
-    const target = this.pickTarget(u);
-    if (!target) return;
+    const target = this.pickTarget(u, pool);
+    if (!target) {
+      // nothing allowed in range: return to the post instead of wandering
+      if (leash && dist(u.pos, leash.at) > 0.5) this.moveToward(u, leash.at);
+      return;
+    }
     const spot = this.formationSpot(u, target);
     const d = dist(u.pos, target.pos);
     const reach = u.role === 'support' ? Math.max(u.reach, 6) : u.reach;
@@ -753,7 +809,7 @@ class Sim {
       }
       case 'taunt': {
         u.tauntReady = t + ticks(C.tauntEveryMs);
-        for (const e of this.enemies()) if (dist(e.pos, u.pos) < 6) e.threat[u.id] = (e.threat[u.id] ?? 0) + C.tauntThreat + Math.max(0, ...Object.values(e.threat));
+        for (const e of this.enemies()) if (dist(e.pos, u.pos) < 6 && (!u.act?.pool || u.act.pool.includes(e.id))) e.threat[u.id] = (e.threat[u.id] ?? 0) + C.tauntThreat + Math.max(0, ...Object.values(e.threat));
         this.ev({ t, k: 'taunt', u: u.id });
         return this.recover(u, 300);
       }

@@ -52,9 +52,17 @@ function palette(el: Element): Palette {
  * 2D battlefield. Functional shapes: role glyph inside a party ring, HP arc, facing wedge; telegraphed areas only
  * while observable (from the moment the wind-up starts). Nothing is decided here.
  */
-export function TacticalBattlefield({ field, units, frames, events, tick, highlight, onHover, myPartyId }: {
+/** Raid Operation markers: authored tactical zones and each party's current destination (from the server view). */
+export interface FieldOverlay {
+  zones: { id: string; nameKo: string; x: number; y: number; radius: number }[];
+  destinations: { partyId: string; label: string; x: number; y: number; mine: boolean }[];
+  picked: { x: number; y: number } | null;
+}
+
+export function TacticalBattlefield({ field, units, frames, events, tick, highlight, onHover, myPartyId, overlay, onPickPoint }: {
   field: { w: number; h: number }; units: BattleUnitView[]; frames: BattleFrame[]; events: BattleEventView[]; tick: number;
   highlight: string | null; onHover: (id: string | null) => void; myPartyId: string | null;
+  overlay?: FieldOverlay | null; onPickPoint?: ((p: { x: number; y: number }) => void) | null;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -93,6 +101,7 @@ export function TacticalBattlefield({ field, units, frames, events, tick, highli
     g.fillStyle = P.raised!;
     g.fillRect(0, 0, 0.6 * s, height);
 
+    if (overlay) drawOverlay(g, overlay, units, positions, s, P);
     for (const tg of telegraphs) drawArea(g, tg.area!, s, P, tick, tg);
 
     const r = Math.max(7, 0.55 * s);
@@ -144,7 +153,7 @@ export function TacticalBattlefield({ field, units, frames, events, tick, highli
         g.fillText(u.nameKo, cx, cy + r + 16);
       }
     }
-  }, [width, height, field, units, positions, telegraphs, highlight, tick, myPartyId]);
+  }, [width, height, field, units, positions, telegraphs, highlight, tick, myPartyId, overlay]);
 
   const pick = (ev: React.PointerEvent) => {
     const rect = canvasRef.current!.getBoundingClientRect();
@@ -161,15 +170,82 @@ export function TacticalBattlefield({ field, units, frames, events, tick, highli
   };
 
   const alive = units.filter((u) => positions.get(u.id)?.ph !== 'down' && positions.get(u.id)?.ph !== 'withdrawn');
-  const summary = `${B.field}: ${B.ally} ${alive.filter((u) => u.side === 'ally').length}, ${B.enemy} ${alive.filter((u) => u.side === 'enemy').length}`;
+  const summary = `${B.field}: ${B.ally} ${alive.filter((u) => u.side === 'ally').length}, ${B.enemy} ${alive.filter((u) => u.side === 'enemy').length}`
+    + (overlay ? ` · ${ko.operation.fieldMarkers(overlay.zones.length, overlay.destinations.length)}` : '');
+  const click = (ev: React.MouseEvent) => {
+    if (!onPickPoint) return;
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const s = width / field.w;
+    const x = Math.round(Math.min(field.w, Math.max(0, (ev.clientX - rect.left) / s)) * 2) / 2;
+    const y = Math.round(Math.min(field.h, Math.max(0, (ev.clientY - rect.top) / s)) * 2) / 2;
+    onPickPoint({ x, y });
+  };
   return (
     <div ref={wrapRef} className="bf-wrap">
       <canvas
-        ref={canvasRef} className="bf-canvas" style={{ width, height }} role="img" aria-label={summary}
-        onPointerMove={pick} onPointerLeave={() => onHover(null)}
+        ref={canvasRef} className="bf-canvas" style={{ width, height, cursor: onPickPoint ? 'crosshair' : undefined }} role="img" aria-label={summary}
+        onPointerMove={pick} onPointerLeave={() => onHover(null)} onClick={click}
       />
     </div>
   );
+}
+
+/** Zones as dashed steel circles, destinations as a lozenge with a line from the party's centre. */
+function drawOverlay(g: CanvasRenderingContext2D, o: FieldOverlay, units: BattleUnitView[], positions: Map<string, UnitState>, s: number, P: Palette) {
+  g.save();
+  g.font = `10px ${P.font}`;
+  g.textAlign = 'center';
+  for (const z of o.zones) {
+    g.strokeStyle = P.rule!;
+    g.lineWidth = 1;
+    g.setLineDash([2, 4]);
+    g.beginPath();
+    g.arc(z.x * s, z.y * s, z.radius * s, 0, Math.PI * 2);
+    g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = P.ivory3!;
+    g.fillText(z.nameKo, z.x * s, (z.y - z.radius) * s - 3);
+  }
+  for (const d of o.destinations) {
+    const members = units.filter((u) => u.side === 'ally' && u.partyId === d.partyId).map((u) => positions.get(u.id))
+      .filter((p): p is UnitState => Boolean(p) && p!.ph !== 'down' && p!.ph !== 'withdrawn');
+    const color = d.mine ? P.bronzeBright! : P.steelBright!;
+    if (members.length) {
+      const cx = members.reduce((n, p) => n + p.x, 0) / members.length;
+      const cy = members.reduce((n, p) => n + p.y, 0) / members.length;
+      g.strokeStyle = color;
+      g.globalAlpha = 0.6;
+      g.lineWidth = 1;
+      g.setLineDash([4, 4]);
+      g.beginPath();
+      g.moveTo(cx * s, cy * s);
+      g.lineTo(d.x * s, d.y * s);
+      g.stroke();
+      g.setLineDash([]);
+      g.globalAlpha = 1;
+    }
+    const r = 6;
+    g.fillStyle = color;
+    g.beginPath();
+    g.moveTo(d.x * s, d.y * s - r);
+    g.lineTo(d.x * s + r, d.y * s);
+    g.lineTo(d.x * s, d.y * s + r);
+    g.lineTo(d.x * s - r, d.y * s);
+    g.closePath();
+    g.fill();
+    g.fillStyle = P.ivory2!;
+    g.fillText(d.label, d.x * s, d.y * s + r + 11);
+  }
+  if (o.picked) {
+    g.strokeStyle = P.ivory!;
+    g.lineWidth = 1.5;
+    const x = o.picked.x * s;
+    const y = o.picked.y * s;
+    g.beginPath();
+    g.moveTo(x - 7, y); g.lineTo(x + 7, y); g.moveTo(x, y - 7); g.lineTo(x, y + 7);
+    g.stroke();
+  }
+  g.restore();
 }
 
 function drawArea(g: CanvasRenderingContext2D, a: BattleAreaView, s: number, P: Palette, tick: number, ev: BattleEventView) {
@@ -324,7 +400,7 @@ const FILTERS: Record<Filter, (e: BattleEventView) => boolean> = {
   all: () => true,
   hits: (e) => e.k === 'hit' || e.k === 'switch' || e.k === 'telegraph',
   defense: (e) => e.k === 'avoid' || e.k === 'cut' || (e.k === 'hit' && (e.res === 'guard' || e.res === 'counter' || e.res === 'clash')),
-  tactics: (e) => e.k === 'tactic' || e.k === 'tacticApplied',
+  tactics: (e) => e.k === 'tactic' || e.k === 'tacticApplied' || e.k === 'mission' || e.k === 'order',
   status: (e) => ['down', 'withdraw', 'withdrawn', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k),
 };
 
@@ -353,16 +429,23 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
     case 'tacticApplied': return E.tacticApplied(ko.party.category[e.category!], e.directiveKo ?? '');
     case 'prep': return e.act === 'skill' && e.nameKo ? E.skill(name(e.u), e.nameKo) : null;
     case 'end': return E.end(B.outcome[(e.outcome ?? 'running') as keyof typeof B.outcome]);
+    case 'mission': {
+      const O = ko.operation;
+      // pending → active transitions are noise in the log; the operation panel shows them
+      return O.evMission(name(e.party), O.kinds[e.missionKind ?? ''] ?? '', O.states[e.missionState ?? ''] ?? '', e.reason ? O.reasons[e.reason] ?? '' : '');
+    }
+    case 'order': return ko.operation.evOrder(name(e.party), ko.operation.kinds[e.missionKind ?? ''] ?? '');
     default: return null;
   }
 }
 
-export function CombatEventLog({ units, events, tick, tickMs, highlight, onHover }: {
+export function CombatEventLog({ units, events, tick, tickMs, highlight, onHover, partyName }: {
   units: BattleUnitView[]; events: BattleEventView[]; tick: number; tickMs: number; highlight: string | null; onHover: (id: string | null) => void;
+  partyName?: (id: string) => string | null;
 }) {
   const [filter, setFilter] = useState<Filter>('all');
   const names = useMemo(() => new Map(units.map((u) => [u.id, u.nameKo])), [units]);
-  const name = (id?: string) => (id ? names.get(id) ?? id : '');
+  const name = (id?: string) => (id ? names.get(id) ?? partyName?.(id) ?? id : '');
   const lines = useMemo(() => events.filter((e) => e.t <= tick && FILTERS[filter](e))
     .map((e) => ({ e, text: eventLine(e, name) })).filter((x) => x.text).slice(-80).reverse(), [events, tick, filter]); // eslint-disable-line react-hooks/exhaustive-deps
   return (

@@ -171,3 +171,42 @@
 .preset-actions, .preset-save { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .bt-raid { font-size: var(--fs-sm); color: var(--c-bronze-bright); font-weight: var(--fw-semibold); }
 .clog-text[data-k='phase'] { color: var(--c-caution); font-weight: var(--fw-semibold); }
+
+/* ------------------------------------------------------------ raid operation (R1): missions, orders, plan editor */
+.op-status { display: grid; gap: var(--sp-3); }
+.op-parties { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.op-party { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); background: var(--c-plate-raised); border: 1px solid var(--c-rule); border-left: 2px solid var(--c-steel); }
+.op-party[data-mine] { border-left-color: var(--c-bronze); }
+.op-party-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.op-mission { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); }
+.op-kind { color: var(--c-ivory); font-weight: var(--fw-semibold); }
+.op-progress { color: var(--c-ivory-2); }
+.op-queue { margin: 0; padding-left: var(--sp-4); font-size: var(--fs-xs); color: var(--c-ivory-2); display: grid; gap: 2px; }
+.op-wait { display: block; }
+.op-state { display: inline-flex; align-items: center; gap: 4px; padding: 1px var(--sp-2); font-size: var(--fs-xs); font-weight: var(--fw-semibold); border: 1px solid var(--c-rule-strong); border-radius: var(--r-sm); color: var(--c-ivory-2); white-space: nowrap; }
+.op-state svg { width: 13px; height: 13px; flex: none; }
+.op-state[data-state='mobilizing'] { color: var(--c-steel-bright); border-color: var(--c-steel); }
+.op-state[data-state='executing'] { color: var(--c-bronze-bright); border-color: var(--c-bronze); background: var(--c-bronze-wash); }
+.op-state[data-state='suspended'] { color: var(--c-caution); border-color: var(--c-caution); background: var(--c-caution-wash); }
+.op-state[data-state='completed'] { color: var(--c-safe); border-color: var(--c-safe); background: var(--c-safe-wash); }
+.op-state[data-state='failed'] { color: var(--c-danger); border-color: var(--c-danger); background: var(--c-danger-wash); }
+.op-state[data-state='aborted'], .op-state[data-state='pending'] { color: var(--c-ivory-3); border-style: dashed; }
+.op-orders { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.op-sub { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--c-ivory-2); }
+.op-order-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
+.op-order-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.op-order { border-top: 1px solid var(--c-rule); padding-top: var(--sp-2); }
+.op-order summary { cursor: pointer; font-weight: var(--fw-semibold); color: var(--c-ivory); min-height: var(--hit-min); display: flex; align-items: center; }
+.op-form { display: grid; gap: var(--sp-2); }
+.op-form-grid, .op-step-grid { display: grid; grid-template-columns: minmax(5.5rem, 7rem) minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); align-items: center; font-size: var(--fs-sm); }
+.op-form-grid .select, .op-step-grid .select { width: 100%; min-width: 0; min-height: var(--hit-min); }
+.op-form-actions, .op-step-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.op-help { margin: 0; font-size: var(--fs-xs); }
+.op-plan { display: grid; gap: var(--sp-3); }
+.op-plan-party { display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-plate-raised); border: 1px solid var(--c-rule); border-left: 2px solid var(--c-steel); }
+.op-steps { margin: 0; padding-left: var(--sp-4); display: grid; gap: var(--sp-3); }
+.op-step { display: grid; gap: var(--sp-1); }
+.op-issues { margin: 0; padding-left: var(--sp-4); }
+@media (max-width: 520px) {
+  .op-form-grid, .op-step-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+}

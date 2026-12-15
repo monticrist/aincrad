@@ -155,7 +155,7 @@ describe('raids', () => {
     expect((await other.post(`/api/battles/${battleId}/command`, { category: 'offense', directiveId: 'focus' })).statusCode).toBe(200);
     expect((await lead.post(`/api/battles/${battleId}/command`, { category: 'withdrawal', directiveId: 'together' })).statusCode).toBe(200);
     const [row] = await handle.db.select().from(battles).where(eq(battles.id, battleId));
-    expect(row!.commands.map((c) => c.scope.kind)).toEqual(['party', 'raid']);
+    expect(row!.commands.map((c) => ('scope' in c ? c.scope.kind : c.kind))).toEqual(['party', 'raid']);
 
     advanceSec(400);
     const end = (await lead.get(`/api/battles/${battleId}`)).json() as BattleView;

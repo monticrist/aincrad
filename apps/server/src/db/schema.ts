@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint, bigserial, boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, WeaponType } from '@aincrad/shared';
+import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, OperationPlan, WeaponType } from '@aincrad/shared';
 import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, Tactics, TraceBout, NpcCareer } from '@aincrad/game-engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -330,6 +330,8 @@ export const raids = pgTable('raids', {
   floor: integer('floor').notNull(),
   encounterId: text('encounter_id').notNull(),
   status: text('status', { enum: ['forming', 'in_battle', 'disbanded'] }).notNull().default('forming'),
+  /** party missions edited by the leaders (null = the encounter's authored template); frozen into the battle at start */
+  plan: jsonb('plan').$type<OperationPlan>(),
   createdAt: ts('created_at').notNull().defaultNow(),
 }, (t) => [index('raids_status_idx').on(t.status)]);
 

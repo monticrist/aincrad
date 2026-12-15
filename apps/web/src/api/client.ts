@@ -1,7 +1,7 @@
 import type {
   ApiError, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreaView, HuntingPolicy, InfoPurchaseResult,
   KnowledgeResponse, MarketResponse, MeResponse, ShopItemView, WeaponType, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
-  QuestsResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView,
+  QuestsResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
 } from '@aincrad/shared';
 
 export class ApiFailure extends Error {
@@ -39,6 +39,7 @@ export const api = {
   leaveRaid: () => call<RaidResponse>('POST', '/api/raid/leave', {}),
   setRaidDirective: (category: DirectiveCategoryId, directiveId: string) => call<RaidResponse>('POST', '/api/raid/directive', { category, directiveId }),
   startRaid: () => call<{ battleId: string }>('POST', '/api/raid/start', { acknowledgeRisk: true }),
+  setRaidPlan: (partyId: string, steps: MissionStep[] | null) => call<RaidResponse>('POST', '/api/raid/plan', { partyId, steps }),
   presets: () => call<PresetsResponse>('GET', '/api/presets'),
   createPreset: (name: string) => call<PresetsResponse>('POST', '/api/presets', { name }),
   deletePreset: (id: string) => call<PresetsResponse>('POST', `/api/presets/${encodeURIComponent(id)}/delete`, {}),
@@ -58,6 +59,8 @@ export const api = {
   battle: (id: string, since = 0) => call<BattleView>('GET', `/api/battles/${encodeURIComponent(id)}?since=${since}`),
   battleCommand: (id: string, category: DirectiveCategoryId, directiveId: string) =>
     call<{ ok: true }>('POST', `/api/battles/${encodeURIComponent(id)}/command`, { category, directiveId }),
+  battleOrder: (id: string, partyId: string, order: LiveOrder, requestId: string) =>
+    call<{ seq: number; atTick: number; duplicate: boolean }>('POST', `/api/battles/${encodeURIComponent(id)}/order`, { partyId, order, requestId }),
   devBattleAdvance: (battleId: string, seconds: number) => call<{ ok: true }>('POST', '/api/dev/battle-advance', { battleId, seconds }),
   knowledge: () => call<KnowledgeResponse>('GET', '/api/knowledge'),
   knowledgeSeen: () => call<{ ok: true }>('POST', '/api/knowledge/seen', {}),

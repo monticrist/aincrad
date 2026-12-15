@@ -5,6 +5,7 @@ import { ko, type DirectiveCategoryId, type RaidResponse } from '@aincrad/shared
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
+import { OperationPlanEditor } from '../components/game/RaidOperation.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
@@ -14,6 +15,11 @@ import { StatusLine } from '../components/ui/StatusLine.tsx';
 const K = ko.raid;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 type Msg = { tone: 'success' | 'danger'; text: string } | null;
+
+/** Parties in field order (the raid leader's first), as the server lays out lanes and the template. */
+function orderedParties(raid: NonNullable<RaidResponse['raid']>) {
+  return [...raid.parties.filter((p) => p.isRaidLeaderParty), ...raid.parties.filter((p) => !p.isRaidLeaderParty).sort((a, b) => (a.id < b.id ? -1 : 1))];
+}
 
 export function RaidPage() {
   const { refresh } = useGame();
@@ -88,8 +94,9 @@ export function RaidPage() {
   }
 
   const notReady = raid.parties.filter((p) => !p.ready);
+  const planBlocked = raid.operation && raid.operation.issues.length ? ko.errors.plan_invalid : null;
   const battling = raid.status === 'in_battle' ? ko.party.inBattle : null;
-  const startWhy = !raid.isRaidLeader ? K.leaderOnlyStart : battling ?? (notReady.length ? `${ko.errors.party_not_ready} (${notReady.map((p) => p.name).join(', ')})` : null);
+  const startWhy = !raid.isRaidLeader ? K.leaderOnlyStart : battling ?? (notReady.length ? `${ko.errors.party_not_ready} (${notReady.map((p) => p.name).join(', ')})` : planBlocked);
   const enc = raid.encounter;
   const start = async () => {
     setBusy('start');
@@ -140,6 +147,15 @@ export function RaidPage() {
               {enc.unknownEnemies > 0 && <span>{ko.party.enemyUnknown(enc.unknownEnemies)}</span>}
             </span>
           </Plate>
+
+          {raid.operation && (
+            <Plate id="raid-operation" title={ko.operation.planTitle}>
+              <OperationPlanEditor op={raid.operation} isRaidLeader={raid.isRaidLeader} busy={busy}
+                parties={Object.keys(raid.operation.plan.parties).length ? orderedParties(raid) : raid.parties}
+                onSave={(partyId, steps) => void run(`plan-${partyId}`, () => api.setRaidPlan(partyId, steps), ko.operation.planSaved)}
+                onReset={() => void run('plan-reset', () => api.setRaidPlan(raid.parties[0]!.id, null), ko.operation.planSaved)} />
+            </Plate>
+          )}
 
           <Plate id="raid-directives" title={K.raidDirectives}>
             <p className="muted tac-lead">{K.raidDirectivesLead}</p>

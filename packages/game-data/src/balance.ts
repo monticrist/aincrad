@@ -475,6 +475,23 @@ export const BALANCE = {
     /** boss HP grows with the number of parties so one party cannot carry a raid alone */
     bossHpPerExtraParty: 0.6,
     presetsPerAccount: 10,
+    /** Raid Operation R1 (combat-0.9). Tuning hypotheses, not approved balance. */
+    operation: {
+      /** feature gate: new raid battles run the operation rules (combat-0.9); old battles keep their own version */
+      enabled: true,
+      /** ticks before a live order reaches the party: relayed by the raid commander, or given by its own leader */
+      orderTicks: { raid: 20, party: 10 },
+      /** metres added to the formation width when deciding that a member has arrived */
+      arrivalMargin: 1.5,
+      /** a relative destination is re-aimed only after its reference moved this far (no per-tick zigzag) */
+      relativeHysteresis: 1.5,
+      /** a holding party engages enemies only this far beyond its post (plus reach) */
+      holdLeash: 3,
+      /** a party with no mission left stands and fights only this close to where it stopped */
+      standLeash: 2,
+      /** contact distance (beyond reach) at which a mobilizing fight mission counts as executing */
+      contactMargin: 0.5,
+    },
   },
   frontier: {
     /** XP and proficiency multiplier on floors whose boss has been defeated (late-comers catch up) */

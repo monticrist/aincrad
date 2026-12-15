@@ -26,6 +26,7 @@ Weapon condition uses a native meter with a numeric value on equipment and shop 
 | `ActivityBar` | Persistent top bar: name, level, HP, activity, risk, pending decisions, Col, floor, data age | Built |
 | `AdventurerPortrait` | Shared decorative explorer illustration in character and equipment windows | Built |
 | `CharacterSummary` | Name, current weapon, level, XP progress, HP, Col and skill slots | Built |
+| `MissionStateChip` / `OperationStatus` / `OrderForm` / `OperationPlanEditor` (`RaidOperation.tsx`) | Raid Operation R1: mission state (icon + text), per-party mission/destination/progress/expected-vs-actual, relayed order list, live positioning order form with per-party locks and a map-picked point, and the raid-preparation mission editor with read-only parties and plan issues | Built |
 | `HealthBar` | HP meter: neon green (`--hp-high`) > 50 %, orange (`--hp-mid`) ≤ 50 %, red (`--hp-low`) ≤ 25 % on the dark recess, light damage chip that drains 350 ms after a hit, policy threshold marks; compact variant for the HUD | Built |
 | `AttributeTable` | FM-style attribute grid with bands | Built |
 | `FamiliarityTable` | Personal weapon use, opposing weapons and attack patterns with counts and hit/evasion bonuses | Built |
@@ -63,5 +64,5 @@ Weapon condition uses a native meter with a numeric value on equipment and shop 
 | `QuestSteps` (QuestsPage) | Steps done / current / upcoming (name only), branch choice with requirement state and reward | Built M5 |
 | `CombatTimeline` | Observable preparation/execution/recovery tracks | Built M4 |
 | `CombatLab` | Development-only /combat-lab. Seven deterministic v1 recordings feed the normal HuntingStage, clock controls and a synchronized event inspector. | Phase 01 |
-| `TacticalBattlefield` | 2D canvas battlefield synced with timeline | Built M4 |
+| `TacticalBattlefield` | 2D canvas battlefield synced with timeline; optional raid-operation overlay (zones, party destinations, picked point) and click-to-pick for authorized orders | Built M4, R1 |
 | `CombatEventLog` | Filterable event log | Built M4 |

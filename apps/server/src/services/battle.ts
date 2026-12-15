@@ -7,11 +7,13 @@ import {
 import {
   COMBAT_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   swordSkillEffect, swordSkillRotation, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
-  type Frame,
+  type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder,
 } from '@aincrad/game-engine';
 import {
-  ko, type BattleEventView, type BattleFrame, type BattleUnitReport, type BattleView, type RoleId,
+  OPERATION_ZONES, checkOrder, ko, type BattleEventView, type BattleFrame, type BattleUnitReport, type BattleView, type LiveOrder, type OperationPlan,
+  type RoleId,
 } from '@aincrad/shared';
+import { operationView } from './operationView.ts';
 import type { Db, Tx } from '../db/client.ts';
 import { readNpcCareers } from './npcCareer.ts';
 import { activities, battleParticipants, battles, characterSkills, characters, inventoryItems, parties, partyMembers, raids, worldFloors, type BattleResult } from '../db/schema.ts';
@@ -65,7 +67,7 @@ export async function sharedKnowledge(db: Db | Tx, accountIds: string[], enc: En
 }
 
 /** Builds the combat init for one or more parties (locked, in order) and records the battle. */
-export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: EncounterDef, raidId: string | null, now: Date) {
+export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: EncounterDef, raidId: string | null, now: Date, opts: { operation?: OperationPlan } = {}) {
   const ms = await tx.select().from(partyMembers).where(inArray(partyMembers.partyId, ps.map((p) => p.id))).orderBy(partyMembers.joinedAt);
   const ids = ms.map((x) => x.characterId).filter((x): x is string => Boolean(x)).sort();
   // lock every player member in id order
@@ -142,12 +144,20 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   const summonIds = new Set(enc.enemies.flatMap((e) => [e.monsterId, ...(getMonster(e.monsterId)!.phases ?? []).flatMap((ph) => (ph.summon ? [ph.summon.monsterId] : []))]));
   const summons = Object.fromEntries([...summonIds].map((id) => [id, monsterCombatant(getMonster(id)!, 'tmpl', { x: 0, y: 0 }, ABILITY_SHAPES)]));
   const leaders = await tx.select({ accountId: characters.accountId }).from(characters).where(inArray(characters.id, ps.map((p) => p.leaderCharacterId)));
+  // Raid Operation (combat-0.9): the plan, the room's tactical markers and the boss/add split are frozen into the battle
+  const zones = OPERATION_ZONES[enc.id];
+  const operation = opts.operation && zones ? {
+    plan: structuredClone(opts.operation), zones: zones.map((z) => ({ ...z })),
+    enemyClass: Object.fromEntries([...summonIds].map((id) => [id, getMonster(id)!.boss ? 'boss' as const : 'add' as const])),
+  } : undefined;
+  const rulesVersion = operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
   const init: CombatInit = {
-    floor: enc.floor, rulesVersion: COMBAT_RULES_VERSION, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
+    floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
     tactics: Object.fromEntries(ps.map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
+    ...(operation ? { operation } : {}),
   };
   const [b] = await tx.insert(battles).values({
-    partyId: ps[0]!.id, raidId, encounterId: enc.id, rulesVersion: COMBAT_RULES_VERSION, init, commands: [], startedAt: now,
+    partyId: ps[0]!.id, raidId, encounterId: enc.id, rulesVersion, init, commands: [], startedAt: now,
   }).returning();
   if (participants.length) await tx.insert(battleParticipants).values(participants.map((x) => ({ ...x, battleId: b!.id })));
   await tx.update(parties).set({ status: 'in_battle' }).where(inArray(parties.id, ps.map((p) => p.id)));
@@ -336,7 +346,7 @@ export async function issueCommand(db: Db, accountId: string, battleId: string, 
     if (!b) throw new GameError('not_found');
     if (b.status !== 'running') throw new GameError('battle_over');
     const rights = await commandRights(tx, b, accountId);
-    let scope: Command['scope'];
+    let scope: DirectiveCommand['scope'];
     if (b.raidId && isRaidCategory(category)) {
       if (!rights.raidLeader) throw new GameError('not_raid_leader');
       scope = { kind: 'raid' };
@@ -356,6 +366,49 @@ export async function issueCommand(db: Db, accountId: string, battleId: string, 
     };
     await tx.update(battles).set({ commands: [...b.commands, cmd] }).where(eq(battles.id, b.id));
     await audit(tx, accountId, 'battle.command', { battleId: b.id, category, directiveId, atTick: cmd.atTick });
+  });
+}
+
+/**
+ * A live positioning/mission order (combat-0.9 raids). The raid commander may order any party, a party leader only
+ * their own. The order joins the battle's command log (so a replay from snapshot + seed + accepted commands is exact)
+ * and reaches the party after a relay delay; it never moves anyone itself — the engine walks them there.
+ */
+export async function issueOrder(db: Db, accountId: string, battleId: string, partyId: string, order: LiveOrder, requestId: string, now: Date) {
+  return db.transaction(async (tx) => {
+    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('update');
+    if (!b) throw new GameError('not_found');
+    const rights = await commandRights(tx, b, accountId);
+    // only people who command something in this battle learn anything about it here
+    if (!rights.ledParty && !rights.raidLeader) throw new GameError('not_leader');
+    if (!b.init.operation) throw new GameError('no_operation');
+    if (b.status !== 'running') throw new GameError('battle_over');
+    const partyIds = Object.keys(b.init.tactics);
+    if (!partyIds.includes(partyId)) throw new GameError('order_invalid');
+    const issuerRole = rights.raidLeader ? 'raid' as const : 'party' as const;
+    if (!rights.raidLeader && rights.ledParty !== partyId) throw new GameError('not_raid_leader');
+    // a retried request is accepted once
+    const dup = b.commands.find((c): c is OrderCommand => isOrder(c) && c.requestId === requestId && c.issuerAccountId === accountId);
+    if (dup) return { seq: dup.seq, atTick: dup.atTick, duplicate: true };
+    if (checkOrder(order, partyId, { partyIds, field: b.init.field, zones: b.init.operation.zones }).length) throw new GameError('order_invalid');
+    const tick = currentTick(b, now);
+    const s = simulate(b, tick).state;
+    if (s.outcome) throw new GameError('battle_over');
+    if (!s.units.some((u) => u.side === 'ally' && u.partyId === partyId && u.state === 'active')) throw new GameError('party_unavailable');
+    if (order.kind === 'reinforce' && order.reinforce) {
+      // two parties must not chase each other: the other party's current or still-pending order says where it is headed
+      const later = b.commands.filter((c): c is OrderCommand => isOrder(c) && c.partyId === order.reinforce && c.atTick > tick).at(-1);
+      const other = s.op?.parties[order.reinforce];
+      const cur = later ? later.order : s.op?.missions.find((m) => m.id === other?.active)?.step;
+      if (cur?.kind === 'reinforce' && cur.reinforce === partyId) throw new GameError('order_conflict');
+    }
+    const cmd: OrderCommand = {
+      kind: 'order', atTick: tick + R.operation.orderTicks[issuerRole], seq: b.commands.length + 1, issuerAccountId: accountId, issuerRole,
+      partyId, order, requestId,
+    };
+    await tx.update(battles).set({ commands: [...b.commands, cmd] }).where(eq(battles.id, b.id));
+    await audit(tx, accountId, 'battle.order', { battleId: b.id, partyId, kind: order.kind, atTick: cmd.atTick });
+    return { seq: cmd.seq, atTick: cmd.atTick, duplicate: false };
   });
 }
 
@@ -435,6 +488,9 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
       parties: rights.leaders.map((l) => ({ id: l.id, name: l.name, isMine: l.id === viewerParty })),
     } : null,
     directives: directiveViews(s.tactics[viewerParty] ?? b.init.tactics[viewerParty]!, enc, b.init.knowledge, pending),
+    operation: b.init.operation && s.op ? operationView(b.init, s, b.commands, {
+      viewerParty, raidLeader: rights.raidLeader, ledParty: rights.ledParty, over: b.status !== 'running', leaders: rights.leaders,
+    }) : null,
     report: b.status === 'running' ? null : report(b, s, mine?.characterId ?? null),
   };
 }
@@ -483,6 +539,10 @@ function viewEvent(
       const ph = phaseOf(e.u, e.phase);
       return { t: e.t, k: e.k, u: e.u, nameKo: ph.nameKo, discovery: ph.discovery };
     }
+    case 'mission':
+      return { t: e.t, k: e.k, party: e.party, mission: e.mission, missionKind: e.kind, missionState: e.state, ...(e.reason ? { reason: e.reason } : {}) };
+    case 'order':
+      return { t: e.t, k: e.k, party: e.party, mission: e.mission, missionKind: e.kind };
   }
 }
 

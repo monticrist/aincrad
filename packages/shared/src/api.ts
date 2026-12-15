@@ -8,6 +8,7 @@ import type { AbilityPractice } from './abilities.ts';
 import type { FeatureId } from './features.ts';
 import type { StatusId } from './statuses.ts';
 import { PARTY_ORDERS } from './partyOrders.ts';
+import type { BattleOperationView, MissionKind, MissionState, RaidOperationView } from './raidOperation.ts';
 import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, PositionId, RiskLevel, WeaponType } from './enums.ts';
 
 /** kinds of Sword Skill side effects (A32), mirrored from game data */
@@ -931,6 +932,12 @@ export interface BattleEventView {
   outcome?: string;
   /** first time this account has seen this ability */
   discovery?: boolean;
+  /** raid operation (combat-0.9): mission transitions and live orders */
+  party?: string;
+  mission?: string;
+  missionKind?: MissionKind;
+  missionState?: MissionState;
+  reason?: string;
 }
 
 export interface BattleUnitReport {
@@ -979,6 +986,8 @@ export interface BattleView {
   lockReasons: Partial<Record<DirectiveCategoryId, string>>;
   raid: { nameKo: string; isRaidLeader: boolean; parties: { id: string; name: string; isMine: boolean }[] } | null;
   directives: DirectiveCategoryView[];
+  /** raid operation (combat-0.9 raids); absent/null for battles without a plan */
+  operation?: BattleOperationView | null;
   report: {
     outcome: string;
     causes: string[];
@@ -1043,6 +1052,8 @@ export interface RaidView {
   /** raid-wide categories, editable by the raid leader only */
   directives: DirectiveCategoryView[];
   battleId: string | null;
+  /** party missions for the boss fight (null when the encounter has no operation map or the feature is off) */
+  operation: RaidOperationView | null;
 }
 export interface OpenRaidView { id: string; name: string; leaderName: string; parties: number; maxParties: number }
 export interface RaidResponse {

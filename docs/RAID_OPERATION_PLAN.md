@@ -224,16 +224,17 @@ Integrate new steps incrementally into Sim.step: apply due commands/message deli
 Each phase: inspect → implement → tests → report → focused commit. No future phase UI that claims absent engine support. P0 = first playable vertical slice; P1 = depth and polished reporting; P2 = future floors.
 
 ### R0 — Baseline audit [P0]
-- [ ] Document current branch/commit, rules version, relevant engine/DTO/DB paths, supported actions, existing metrics and actual status/morale consumers.
-- [ ] Record test/typecheck/build commands from package scripts and baseline results, legacy replay fingerprints. Read choreography and server integration contracts; establish ownership boundaries.
-- [ ] Identify existing knowledge fact IDs and raid-specific gaps; propose compatible migration and feature flag/version. No unrelated edits.
+- [x] Document current branch/commit, rules version, relevant engine/DTO/DB paths, supported actions, existing metrics and actual status/morale consumers.
+- [x] Record test/typecheck/build commands from package scripts and baseline results, legacy replay fingerprints. Read choreography and server integration contracts; establish ownership boundaries.
+- [x] Identify existing knowledge fact IDs and raid-specific gaps; propose compatible migration and feature flag/version. No unrelated edits.
 Gate: explicit audit and reproducible baseline. Unknowns recorded.
 
 ### R1 — Mission and movement vertical slice [P0]
-- [ ] Typed finite graph, validation, runtime and mission-aware targeting. One open arena with tactical zones.
-- [ ] A boss/B adds, B confirmed completion → actual move → arrival → engage. Guard/add target selection remains legal, no premature completion.
-- [ ] Live raid/party movement and formation orders via existing command log, authority/transition/expiry, actual per-unit positions and action locks.
-- [ ] Simple editor and live markers/mission status on existing UI; retain legacy path.
+- [x] Typed finite graph, validation, runtime and mission-aware targeting. One open arena with tactical zones.
+- [x] A boss/B adds, B confirmed completion → actual move → arrival → engage. Guard/add target selection remains legal, no premature completion.
+- [x] Live raid/party movement and formation orders via existing command log, authority/transition/expiry, actual per-unit positions and action locks.
+- [x] Simple editor and live markers/mission status on existing UI; retain legacy path.
+Status: done — see `docs/raid/R0_AUDIT.md` and `docs/raid/R1_MISSIONS.md` (order expiry deferred to R2).
 Gate: tests show add death, movement distance/speed, busy delay, arrival quorum, invalid coordinates, scope, replay and save/restart. Existing Floor 1 can complete under a simple plan.
 
 ### R2 — Conditional timing, reports and reserves [P0]

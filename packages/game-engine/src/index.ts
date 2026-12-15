@@ -23,5 +23,6 @@ export * from './hunting.ts';
 export * from './knowledge.ts';
 export * from './familiarity.ts';
 export * from './combat.ts';
+export * from './raidOperation.ts';
 export * from './timing.ts';
 export const RULES_VERSION = 'rules-0.3';
