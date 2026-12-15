@@ -22,6 +22,7 @@ import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractic
 import { maxHpFor } from './character.ts';
 import { abilityBonus, advanceAbility, analysisBonus, openingMargin, potionCommitmentMs, shouldRestrain } from './abilityPractice.ts';
 import { planTelegraphResponse } from './telegraphResponse.ts';
+import { decideEmergency, emptyDecisionSummary, recordDecision, selectAutomaticAction, takeTimetableStep, type Decision, type DecisionSummary, type ReactiveAssessment, type TechniqueJudgment } from './decision.ts';
 import { attackBonus, learnAttack, learnRegeneration, regenerationEffect, swordSkillEffect, type AttackFamiliarity, type FamiliarityStat } from './familiarity.ts';
 import { gainFieldProficiency, nextSwordSkill, unlockedSwordSkills, type RecentUse } from './proficiency.ts';
 import type { SwordSkillUnlock } from './activity.ts';
@@ -348,6 +349,10 @@ export interface HuntResult {
   unlocks: SwordSkillUnlock[];
   log: string[];
   deathCause: DeathCause | null;
+  /** Phase 10: how often each decision source produced each action, and the reasons it used. Not an outcome. */
+  decisions: DecisionSummary;
+  /** the last `decisionLog` decisions, oldest first (only when requested; never sent to clients as-is) */
+  decisionLog?: Decision[];
   /** the last `traceBouts` bouts actually played, oldest first (empty when tracing is off) */
   trace: TraceBout[];
   /** Local combat clock within the lethal bout, including earlier fights. */
@@ -398,7 +403,20 @@ class Pass {
     stopReason: null, xpGained: 0, levelsGained: [], col: 0, drops: {}, kills: {}, potionsUsed: 0, crystalsUsed: 0,
     damageTaken: 0, allyDamageTaken: 0, regeneration: 0, allyRegeneration: 0, predictedEvades: 0, attackStats: {}, breaks: 0, readMisses: 0, switches: 0, linkedHits: 0, packs: 0, largestPack: 0, allyDmg: 0, aids: 0, aimed: [0, 0], allyHp: {},
     minHpFraction: 1, fragments: [], observations: {}, unlocks: [], log: [], deathCause: null, trace: [],
+    decisions: emptyDecisionSummary(),
   };
+  /** how many recent decisions to keep in `r.decisionLog` (0 = counters only) */
+  keepDecisions = 0;
+  /** Record a decision. Pure bookkeeping: never reads or spends RNG, never changes state. */
+  decide(d: Omit<Decision, 't'> & { t?: number }) {
+    const rec: Decision = { ...d, t: this.tBase + (d.t ?? this.now) };
+    recordDecision(this.r.decisions, rec);
+    if (this.keepDecisions > 0) {
+      const log = this.r.decisionLog ??= [];
+      log.push({ ...rec, bout: this.bout });
+      if (log.length > this.keepDecisions) log.shift();
+    }
+  }
   /** trace of the bout being simulated, when it falls inside the recorded window */
   cur: TraceBout | null = null;
   /** fight clock, so events can be stamped from helper methods */
@@ -587,20 +605,35 @@ class Pass {
    */
   skillOpening(skill: SwordSkillDef, t: number, threatAt: number, monId: string, marginAdjMs: number,
     breaks: (startupMs: number) => boolean) {
+    return this.openingKind(skill, t, threatAt, monId, marginAdjMs, breaks) !== null;
+  }
+  /** Which opening the character sees: clear of the next blow, or a wind-up it expects to break. */
+  openingKind(skill: SwordSkillDef, t: number, threatAt: number, monId: string, marginAdjMs: number,
+    breaks: (startupMs: number) => boolean): 'safeOpening' | 'expectedBreak' | null {
     const timing = swordSkillEffect(this.s.familiarity, skill);
     const confidence = this.known(`monster:${monId}:interval`);
     const margin = openingMargin(this.s.familiarity.abilityPractice, confidence, BALANCE.knowledge.openingMarginMs[confidence ?? 'unknown'], marginAdjMs);
-    return threatAt - t >= timing.startupMs + timing.postMotionDelayMs + margin || breaks(timing.startupMs);
+    if (threatAt - t >= timing.startupMs + timing.postMotionDelayMs + margin) return 'safeOpening';
+    return breaks(timing.startupMs) ? 'expectedBreak' : null;
   }
 
   wantsSwordSkill(
     skill: SwordSkillDef, attacks: number, t: number, threatAt: number, monFrac: number, monId: string, p: HuntingPolicy,
     marginAdjMs = 0, breaks: (startupMs: number) => boolean = () => false, recordPractice = true,
   ): boolean {
+    return this.judgeSwordSkill(skill, attacks, t, threatAt, monFrac, monId, p, marginAdjMs, breaks, recordPractice).use;
+  }
+
+  /** The usage rule's verdict, with the reason that actually decided it. */
+  judgeSwordSkill(
+    skill: SwordSkillDef, attacks: number, t: number, threatAt: number, monFrac: number, monId: string, p: HuntingPolicy,
+    marginAdjMs = 0, breaks: (startupMs: number) => boolean = () => false, recordPractice = true,
+  ): TechniqueJudgment {
     const mode = this.usageNow(p);
-    if (mode === 'none') return false;
+    if (mode === 'none') return { use: false, reason: 'usageNone' };
     const timing = swordSkillEffect(this.s.familiarity, skill);
-    const opening = this.skillOpening(skill,t,threatAt,monId,marginAdjMs,breaks);
+    const kind = this.openingKind(skill,t,threatAt,monId,marginAdjMs,breaks);
+    const opening = kind !== null;
     const finisher = monFrac <= H.finisherAt;
     const cadenceDue = mode === 'balanced' && attacks % H.swordSkillEvery.balanced === 0;
     const threatened = Number.isFinite(threatAt) && threatAt - t < timing.startupMs + timing.postMotionDelayMs;
@@ -609,12 +642,15 @@ class Pass {
     if (recordPractice && !opening && threatened && (mode === 'opportunistic' || (mode === 'balanced' && (!cadenceDue || restraint || featureRestraint)))) {
       this.practice?.addAbility('attackRestraint', 0.5);
     }
-    if (restraint || featureRestraint) return false;
+    if (restraint || featureRestraint) return { use: false, reason: 'restraint' };
     switch (mode) {
-      case 'finisher': return finisher;
-      case 'opportunistic': return opening;
-      case 'balanced': return opening || attacks % H.swordSkillEvery.balanced === 0;
-      case 'aggressive': return opening || attacks % H.swordSkillEvery.aggressive === 0;
+      case 'finisher': return { use: finisher, reason: finisher ? 'finisher' : 'noOpening' };
+      case 'opportunistic': return { use: opening, reason: kind ?? 'noOpening' };
+      case 'balanced':
+      case 'aggressive': {
+        const cadence = attacks % H.swordSkillEvery[mode] === 0;
+        return { use: opening || cadence, reason: kind ?? (cadence ? 'cadence' : 'noOpening') };
+      }
     }
   }
 
@@ -1147,7 +1183,10 @@ class Pass {
       reservedUntil = pair.until;
       for (const [i, at] of [[pair.from, pair.first], [pair.to, pair.second]] as const) {
         const start = Math.max(t, Math.ceil(dueAt(i) / H.tickMs) * H.tickMs);
-        if (at > start) this.ev({ t: start, k: 'act', a: 'wait', d: at - start, ...(i ? { i } : {}) });
+        if (at > start) {
+          this.ev({ t: start, k: 'act', a: 'wait', d: at - start, ...(i ? { i } : {}) });
+          this.decide({ t: start, actor: i, action: 'wait', source: 'relay', reasons: ['timetableStep'], target: i === pair.from ? pair.to : pair.from });
+        }
         if (i) allies[i - 1]!.next = at;
         else { charNext = at; forceSkill = true; }
       }
@@ -1205,6 +1244,7 @@ class Pass {
           hs[from]!.counterUntil = from === 0 ? stiffUntil : allies[from - 1]!.stiff;
           hs[from]!.counterMult = 1 + out.counter;
         }
+        this.decide({ actor: to, action: 'switch', source: 'party', target: from, reasons: chained ? ['chainedHit'] : [] });
         this.ev({ t, k: 'switch', from, to, ...(incoming && { prepared: 1 as const }) });
         return;
       }
@@ -1361,6 +1401,7 @@ class Pass {
           handOver(from, to);
           hate[from] = hate[from]! * (1 - H.switch.hateDrop);
           this.r.switches++;
+          this.decide({ actor: to, action: 'cover', source: 'party', target: from, reasons: ['lowHpPartner'] });
           this.ev({ t, k: 'switch', from, to, cover: 1 });
         }
       }
@@ -1430,14 +1471,21 @@ class Pass {
         const pct = this.hpFrac * 100;
         const p = policy;
         const retreat = returning || (p.retreatAt > 0 && pct <= p.retreatAt);
-        if (p.crystalAt !== null && pct <= p.crystalAt && this.s.crystals > 0 && this.area.crystalAllowed && this.react(true)) {
+        const emergency = decideEmergency({
+          hpPct: pct, returning, scouting, scoutRetryDue: t >= scoutRetryAt,
+          crystalAt: p.crystalAt, retreatAt: p.retreatAt, potionAt: p.potionAt,
+          crystals: this.s.crystals, crystalAllowed: !!this.area.crystalAllowed, potions: this.s.potions, potionActive: this.s.hotMs > 0,
+          react: (urgent) => this.react(urgent),
+        });
+        if (emergency) this.decide({ actor: 0, action: emergency.action, source: 'emergency', reasons: emergency.reasons });
+        if (emergency?.action === 'crystal') {
           this.s.crystals -= 1;
           this.r.crystalsUsed += 1;
           castEnd = t + H.crystal.castMs;
           busyUntil = castEnd;
           this.ev({ t, k: 'crystal', done: false });
           this.log(`전이 크리스털 발동 시도 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
-        } else if ((scouting && t >= scoutRetryAt) || (retreat && this.react(true))) {
+        } else if (emergency?.action === 'retreat') {
           this.grow('hiding', H.profPerFlee, challenge(), `flee:${mon.id}`);
           this.addFragment(`monster:${mon.id}:pursuit`);
           if (this.rng.next() < this.fleeChance(mon) * H.field.escapeFactor ** flankTimers.filter(f => !f.target || !alive(f.target)).length) {
@@ -1450,7 +1498,7 @@ class Pass {
           this.log(`이탈 실패 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
           scoutRetryAt = t + H.scouting.retryMs;
           busyUntil = t + 800;
-        } else if (p.potionAt > 0 && pct <= p.potionAt && this.s.potions > 0 && this.s.hotMs <= 0 && this.react()) {
+        } else if (emergency?.action === 'potion') {
           this.drinkPotion();
           busyUntil = t + potionCommitmentMs(this.s.familiarity.abilityPractice, H.potion.drinkMs, H.tickMs);
         }
@@ -1507,18 +1555,20 @@ class Pass {
         if (chainMode) {
           // The timeline is a timetable: each step runs when its turn comes, whatever the monster is doing. Only the
           // low-HP rule (a safety line) can turn a technique step into a basic attack.
-          const chain = policy.chain!;
-          const step = chain[chainIdx % chain.length]!;
-          chainIdx += 1;
-          if (step === CHAIN_WAIT) {
+          const step = takeTimetableStep(policy.chain!, chainIdx, (id) => {
+            const cand = unlocked.find((s) => s.id === id);
+            return !cand ? { blocked: 'skillNotUnlocked' } : this.usageNow(policy) === 'none' ? { blocked: 'skillsDisallowed' } : { skill: cand };
+          });
+          chainIdx = step.next;
+          if (step.action === 'wait') {
             waitUntil = t + H.wait.ms;
             charNext = waitUntil;
             this.ev({ t, k: 'act', a: 'wait', d: H.wait.ms });
             attacks -= 1;
             holding = true;
-          }
-          const cand = holding ? undefined : unlocked.find((s) => s.id === step);
-          if (cand && this.usageNow(policy) !== 'none') ss = cand;
+          } else if (step.skill) ss = step.skill;
+          this.decide({ actor: 0, action: step.action, source: 'timetable', reasons: step.reasons, step: step.step,
+            ...(step.entry !== CHAIN_WAIT && step.entry !== CHAIN_BASIC && { skillId: step.entry }) });
         } else {
           // When will an attack reach the character? Not while another hunter holds the monster's attention, unless
           // this Sword Skill's hate would pull it over.
@@ -1552,7 +1602,7 @@ class Pass {
           }
           // Reactive counter selection is distinct from the ordinary rotation.
           // A pinned skill or 'never' weight is still binding. With no explicit selection, all learned techniques are eligible.
-          let interrupt: SwordSkillDef | undefined;
+          let reactive: ReactiveAssessment<SwordSkillDef> = { status: 'none' };
           const cue = cast;
           if (!forced && allowSkills && reactiveEnabled && cue?.ability?.swordSkill === true &&
               cue.landAt > t && mode !== 'none' && (mode !== 'finisher' || monHp/mon.hp <= H.finisherAt)) {
@@ -1570,43 +1620,51 @@ class Pass {
                   canBreakKnownUnbreakable: skill.effect.kind === 'crush' || (hs[0]!.switchIn && !!styles[0]!.switchIn?.crush),
                 })),
               });
-              if (plan.waiting) {
-                // Hold an already-free action until recognition completes, without granting the deliberate-wait dodge bonus.
-                charNext = plan.readyAt;
-                this.ev({ t, k: 'act', a: 'wait', d: plan.readyAt - t });
-                attacks -= 1;
-                holding = true;
-              } else if (t >= plan.readyAt) {
+              const timing = { recallMs: plan.recallMs, judgmentMs: plan.judgmentMs, reactionMs: plan.reactionMs,
+                readyAt: plan.readyAt, deadline: cue.landAt, ...(plan.impactAt !== null && { startupMs: plan.impactAt - plan.startAt }) };
+              if (plan.waiting) reactive = { status: 'recognizing', timing };
+              else if (t >= plan.readyAt) {
                 if (!cue.responseChecked) {
                   cue.responseChecked = true;
                   this.practice?.add('judgment', 0.6);
                   if (confidence) this.practice?.addAbility('memory');
                 }
-                interrupt = plan.skill;
-                if (interrupt) this.practice?.add('reaction', 0.6);
+                if (plan.skill) this.practice?.add('reaction', 0.6);
+                reactive = { status: 'assessed', skill: plan.skill, timing };
               }
             }
           }
-          if (!holding) {
-            ss = interrupt ?? (candidate && (wants(candidate) || forced) ? candidate : undefined);
+          const choice = selectAutomaticAction({
+            reactive, candidate, forced,
+            judge: (sk) => this.judgeSwordSkill(sk, attacks, t, threatAt(sk), monHp / mon.hp, mon.id, usage, stance.marginMs, breaks, !forced),
             // A visible attack can justify waiting instead of a blind basic attack. Never override an explicit sequence.
-            if (!ss && cue && contextualFeatures) {
+            observationHold: () => {
+              if (!cue || !contextualFeatures) return 0;
               const delay = observationHoldMs({features:this.s.features,mode,now:t,deadline:cue.landAt,tickMs:H.tickMs,
                 visible:cue.startedAt<=t && cue.landAt>t,targeted:cue.tgt===0,alreadyHeld:!!cue.featureHeld,
                 constrained:forced||returning||t<=reservedUntil||this.hpFrac*100<=policy.disengageAt,
                 safeTechnique:hasSafeTechnique});
               if (delay) {
-                cue.featureHeld=true;
-                charNext=t+delay;
-                this.ev({t,k:'act',a:'wait',d:delay});
-                attacks-=1;
-                holding=true;
-                this.practice?.add('judgment',0.25);
-                this.practice?.addAbility('attackRestraint',0.5);
+                cue.featureHeld = true;
+                this.practice?.add('judgment', 0.25);
+                this.practice?.addAbility('attackRestraint', 0.5);
               }
-            }
-            if (ss) ssTurn += 1;
+              return delay;
+            },
+          });
+          if (choice.action === 'wait') {
+            // Recognition: hold an already-free action without the deliberate-wait dodge bonus.
+            const d = choice.source === 'recognition' ? choice.until! - t : choice.ms!;
+            charNext = t + d;
+            this.ev({ t, k: 'act', a: 'wait', d });
+            attacks -= 1;
+            holding = true;
+          } else if (choice.action === 'swordSkill') {
+            ss = choice.skill;
+            ssTurn += 1;
           }
+          this.decide({ actor: 0, action: choice.action, source: choice.source, reasons: choice.reasons,
+            ...(choice.action === 'swordSkill' && { skillId: choice.skill.id }), ...(choice.timing && { timing: choice.timing }) });
         }
         if (!holding) {
           const pen = this.composurePenalty();
@@ -1703,22 +1761,27 @@ class Pass {
           vitals.hotRate = (aidTarget ? allies[aidTarget - 1]!.a.maxHp : this.s.maxHp) * P.aidHeal / vitals.hotMs;
           addHate(i, H.hate.aid);
           this.r.aids += 1;
+          this.decide({ actor: i, action: 'aid', source: 'party', reasons: ['woundedAlly'], target: aidTarget });
           this.ev({ t, k: 'aid', i, h: Math.round(this.s.hp), tgt: aidTarget });
           continue;
         }
         if (t < al.next || al.pending || t < al.stiff) continue;
         // The timeline is a timetable, exactly as for the character.
-        const chain = al.a.chain;
-        const step = chain[al.step % chain.length]!;
-        al.step += 1;
+        const step = takeTimetableStep(al.a.chain, al.step, (id) => {
+          const skill = al.a.skills.find((s) => s.id === id);
+          return skill ? { skill } : { blocked: 'skillNotUnlocked' };
+        });
+        al.step = step.next;
+        this.decide({ actor: i, action: step.action, source: 'timetable', reasons: step.reasons, step: step.step,
+          ...(step.entry !== CHAIN_WAIT && step.entry !== CHAIN_BASIC && { skillId: step.entry }) });
         const interval = al.a.intervalMs * ivMult(i);
-        if (step === CHAIN_WAIT) {
+        if (step.action === 'wait') {
           al.waitUntil = t + H.wait.ms;
           al.next = al.waitUntil;
           this.ev({ t, k: 'act', a: 'wait', i, d: H.wait.ms });
           continue;
         }
-        const use = al.a.skills.find((s) => s.id === step);
+        const use = step.skill;
         const read = use ? readSkill(i, use.id) * H.learn.perStack : 0;
         const hitRoll = this.rng.next();
         const chance = clamp(P.hitBase + H.perPointAccuracy * d8(al.a.accuracy ?? 8) - mon.evasion + hitBonus(i), 0.3, 0.98);
@@ -1821,6 +1884,7 @@ class Pass {
             handOver(victim, guard);
             hate[victim] = hate[victim]! * (1 - H.switch.hateDrop);
             this.r.switches += 1;
+            this.decide({ actor: guard, action: 'cover', source: 'party', target: victim, reasons: ['targetedPartner', 'lowHpPartner'] });
             this.ev({ t, k: 'switch', from: victim, to: guard, cover: 1 });
           }
           // Count the final target at impact, after any handovers.
@@ -2128,9 +2192,11 @@ class Pass {
  */
 export function simulateHunting(
   state: HuntState, area: HuntingAreaDef, policy: HuntingPolicy, bouts: number, rngState: number,
-  opts: { traceBouts?: number; tailOnly?: boolean } = {},
+  opts: { traceBouts?: number; tailOnly?: boolean; /** keep the last N decisions in `decisionLog` */ decisionLog?: number } = {},
 ): HuntResult {
   const p = new Pass(state, area, policy, rngState);
+  p.keepDecisions = Math.max(0, Math.floor(opts.decisionLog ?? 0));
+  if (p.keepDecisions > 0) p.r.decisionLog = [];
   if (bouts > 0 && state.phase === 'hunting' && !state.knowledge?.[`map:${area.id}:visited`]) p.addFragment(`map:${area.id}:visited`);
   let outcome: HuntOutcome = 'continue';
   let used = 0;

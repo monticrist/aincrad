@@ -1,0 +1,265 @@
+/**
+ * Phase 10 — unified character decision layer.
+ *
+ * One vocabulary and one set of selection rules for the player's character and every companion
+ * (hired NPC, autonomous NPC, other player). Stages:
+ *
+ *   perceive → recall → evaluate → generate legal candidates → constrain (orders, psychology) → score → select
+ *   → execute (hunting.ts) → record (`Decision`)
+ *
+ * This module only SELECTS. It never applies damage, moves clocks, spends supplies or reads hidden monster data.
+ * It owns no randomness: where the existing rules need a latency roll (`react`), the caller passes the roll in as
+ * a callback, and this module calls it at most once per branch, in the same order as the original rules, so the
+ * authoritative RNG stream is unchanged. Execution legality (busy, startup, post-motion, pending skill, cooldowns)
+ * is checked by the caller before a decision is asked for; a decision can never make an illegal action legal.
+ */
+import { CHAIN_BASIC, CHAIN_WAIT } from '@aincrad/shared';
+
+/** Index of the deciding hunter: 0 is the character, i ≥ 1 is party companion i. */
+export type DecisionActor = number;
+
+/** Actions a decision can currently produce in field combat. */
+export type DecisionAction =
+  | 'basic' | 'swordSkill' | 'wait'
+  | 'potion' | 'retreat' | 'crystal'
+  | 'switch' | 'cover' | 'aid';
+
+/**
+ * Actions named in the design (GAME_DESIGN, Phase 10) that are NOT yet chosen by the decision layer.
+ * Guard, evasion and parry are still resolved as responses at impact (hunting.ts), not chosen in advance.
+ * Kept explicit so that reports and UI never present them as decisions.
+ */
+export const PLANNED_DECISION_ACTIONS = [
+  'guard', 'evade', 'parry', 'exploitOpening', 'requestProtection', 'reposition', 'escape', 'resumePlan',
+] as const;
+
+/** Which part of the pipeline produced the decision. */
+export type DecisionSource =
+  /** a safety line from the doctrine: crystal, retreat, potion */
+  | 'emergency'
+  /** an explicit timetable step (policy.chain / a companion's plan) */
+  | 'timetable'
+  /** disciplined relay: a reserved Switch timing */
+  | 'relay'
+  /** stepping in on a Switch: the next technique comes now if an opening exists */
+  | 'switchEntry'
+  /** a recognized enemy Sword Skill answered with a fitting technique */
+  | 'reactive'
+  /** an already-free action held until recognition of a visible cue completes */
+  | 'recognition'
+  /** a feature-driven voluntary hold through one visible attack */
+  | 'observation'
+  /** the automatic rotation under the Sword Skill usage rule */
+  | 'doctrine'
+  /** party behaviour: cover, protective or chained Switch, support aid */
+  | 'party';
+
+/** Evidence actually used by the rule that produced the decision. Never added after the fact. */
+export type DecisionReason =
+  | 'crystalLine' | 'retreatLine' | 'returning' | 'scoutWithdraw' | 'potionLine'
+  | 'timetableStep' | 'timetableWait' | 'timetableBasic' | 'skillNotUnlocked' | 'skillsDisallowed'
+  | 'switchedIn'
+  | 'enemySkillRecognized' | 'recognitionPending' | 'noFittingCounter'
+  | 'visibleAttack'
+  | 'safeOpening' | 'expectedBreak' | 'cadence' | 'finisher' | 'restraint' | 'noOpening' | 'usageNone' | 'noTechnique'
+  | 'lowHpPartner' | 'targetedPartner' | 'chainedHit' | 'woundedAlly';
+
+/** Recognition → decision → initiation, plus the technique's own startup. Only present when the rule used it. */
+export interface DecisionTiming {
+  recallMs: number;
+  judgmentMs: number;
+  reactionMs: number;
+  startupMs?: number;
+  /** when the response could begin (tick-quantized) */
+  readyAt: number;
+  /** when the visible attack lands */
+  deadline: number;
+}
+
+export interface Decision {
+  /** time within the bout (ms) */
+  t: number;
+  /** bout index within the pass (decision logs only) */
+  bout?: number;
+  actor: DecisionActor;
+  action: DecisionAction;
+  source: DecisionSource;
+  reasons: readonly DecisionReason[];
+  /** Sword Skill started (swordSkill) or requested by the timetable step that degraded to a basic attack */
+  skillId?: string;
+  /** partner of a Switch / cover / aid */
+  target?: DecisionActor;
+  /** position within the timetable that produced this action */
+  step?: number;
+  timing?: DecisionTiming;
+}
+
+/** Bounded per-pass counters: how often each source produced each action, and why. */
+export interface DecisionSummary {
+  bySource: Partial<Record<`${DecisionSource}:${DecisionAction}`, number>>;
+  byReason: Partial<Record<DecisionReason, number>>;
+}
+export const emptyDecisionSummary = (): DecisionSummary => ({ bySource: {}, byReason: {} });
+
+export function recordDecision(summary: DecisionSummary, d: Decision): void {
+  const key = `${d.source}:${d.action}` as const;
+  summary.bySource[key] = (summary.bySource[key] ?? 0) + 1;
+  for (const r of d.reasons) summary.byReason[r] = (summary.byReason[r] ?? 0) + 1;
+}
+
+export function mergeDecisionSummary(a: DecisionSummary | undefined, b: DecisionSummary): DecisionSummary {
+  const out: DecisionSummary = { bySource: { ...a?.bySource }, byReason: { ...a?.byReason } };
+  for (const [k, v] of Object.entries(b.bySource) as [keyof DecisionSummary['bySource'], number][]) out.bySource[k] = (out.bySource[k] ?? 0) + v;
+  for (const [k, v] of Object.entries(b.byReason) as [DecisionReason, number][]) out.byReason[k] = (out.byReason[k] ?? 0) + v;
+  return out;
+}
+
+/* ------------------------------------------------------------------ emergency */
+
+export interface EmergencyInput {
+  hpPct: number;
+  returning: boolean;
+  /** reconnaissance: slipping away is the plan, retried after `scoutRetryAt` */
+  scouting: boolean;
+  scoutRetryDue: boolean;
+  crystalAt: number | null;
+  retreatAt: number;
+  potionAt: number;
+  crystals: number;
+  crystalAllowed: boolean;
+  potions: number;
+  /** a potion's regeneration is still running */
+  potionActive: boolean;
+  /**
+   * Decision latency for a crossed line (judgment, emergency response). Spends the caller's RNG.
+   * Called only after a line's conditions hold, at most once per line, in crystal → retreat → potion order.
+   */
+  react: (emergency: boolean) => boolean;
+}
+
+export interface EmergencyDecision {
+  action: 'crystal' | 'retreat' | 'potion';
+  reasons: DecisionReason[];
+}
+
+/**
+ * Safety lines in priority order: crystal, retreat (or a reconnaissance withdrawal), potion.
+ * The caller has already checked that the character is free (not committed, not casting).
+ */
+export function decideEmergency(x: EmergencyInput): EmergencyDecision | null {
+  const retreatLine = x.retreatAt > 0 && x.hpPct <= x.retreatAt;
+  const retreat = x.returning || retreatLine;
+  if (x.crystalAt !== null && x.hpPct <= x.crystalAt && x.crystals > 0 && x.crystalAllowed && x.react(true)) {
+    return { action: 'crystal', reasons: ['crystalLine'] };
+  }
+  if (x.scouting && x.scoutRetryDue) return { action: 'retreat', reasons: ['scoutWithdraw'] };
+  if (retreat && x.react(true)) return { action: 'retreat', reasons: [x.returning ? 'returning' : 'retreatLine'] };
+  if (x.potionAt > 0 && x.hpPct <= x.potionAt && x.potions > 0 && !x.potionActive && x.react(false)) {
+    return { action: 'potion', reasons: ['potionLine'] };
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ timetable */
+
+export type TimetableResolution<T> = { skill: T } | { blocked: 'skillNotUnlocked' | 'skillsDisallowed' };
+
+export interface TimetableStep<T> {
+  /** the action this step produces */
+  action: 'wait' | 'basic' | 'swordSkill';
+  skill?: T;
+  /** the step's raw entry ('wait', 'basic' or a Sword Skill id) */
+  entry: string;
+  /** position within the timetable */
+  step: number;
+  /** cursor after taking this step */
+  next: number;
+  reasons: DecisionReason[];
+}
+
+/**
+ * Takes the current timetable step. The same rule for the character and companions: a 'wait' step holds,
+ * a technique step starts the technique when it is available, and otherwise becomes a basic attack.
+ *
+ * The cursor always advances by exactly one. A step that degrades to a basic attack (technique not unlocked,
+ * Sword Skills disallowed by the low-HP line) is consumed, as in the original timetable rules.
+ */
+export function takeTimetableStep<T>(
+  chain: readonly string[], cursor: number, resolve: (id: string) => TimetableResolution<T>,
+): TimetableStep<T> {
+  const step = cursor % chain.length;
+  const entry = chain[step]!;
+  const base = { entry, step, next: cursor + 1 };
+  if (entry === CHAIN_WAIT) return { ...base, action: 'wait', reasons: ['timetableStep', 'timetableWait'] };
+  if (entry === CHAIN_BASIC) return { ...base, action: 'basic', reasons: ['timetableStep', 'timetableBasic'] };
+  const r = resolve(entry);
+  if ('skill' in r) return { ...base, action: 'swordSkill', skill: r.skill, reasons: ['timetableStep'] };
+  return { ...base, action: 'basic', reasons: ['timetableStep', r.blocked] };
+}
+
+/* ------------------------------------------------------------------ automatic selection */
+
+/** Outcome of the latency-aware reactive check for a visible enemy Sword Skill. */
+export type ReactiveAssessment<T> =
+  | { status: 'none' }
+  /** a fitting technique exists but recognition is still underway: hold the free action until `readyAt` */
+  | { status: 'recognizing'; timing: DecisionTiming }
+  /** recognition complete: `skill` fits before the deadline, or nothing does */
+  | { status: 'assessed'; skill?: T; timing: DecisionTiming };
+
+/** The usage rule's verdict on a technique, with the reason it actually used. */
+export interface TechniqueJudgment {
+  use: boolean;
+  reason: DecisionReason;
+}
+
+export interface AutomaticInput<T extends { id: string }> {
+  reactive: ReactiveAssessment<T>;
+  /** the technique the doctrine would use now (rotation, feature-ranked when contextual) */
+  candidate?: T;
+  /** set by a Switch: the next technique comes now */
+  forced: boolean;
+  /** the usage rule (may record restraint evidence); evaluated at most once, and only when reached */
+  judge: (skill: T) => TechniqueJudgment;
+  /** a voluntary observation hold (ms), evaluated only when no technique was chosen; 0 = none */
+  observationHold: () => number;
+}
+
+export type AutomaticDecision<T> =
+  | { action: 'wait'; source: 'recognition' | 'observation'; until?: number; ms?: number; reasons: DecisionReason[]; timing?: DecisionTiming }
+  | { action: 'swordSkill'; source: 'reactive' | 'switchEntry' | 'doctrine'; skill: T; reasons: DecisionReason[]; timing?: DecisionTiming }
+  | { action: 'basic'; source: 'doctrine'; reasons: DecisionReason[]; timing?: DecisionTiming };
+
+/**
+ * Automatic (non-timetable) selection, in authority order:
+ * 1. hold while recognizing a visible enemy Sword Skill that a fitting technique could answer;
+ * 2. a reactive counter, once recognition is complete;
+ * 3. the doctrine's technique when the usage rule allows it, or immediately after a Switch;
+ * 4. a voluntary observation hold through one visible attack;
+ * 5. a basic attack.
+ */
+export function selectAutomaticAction<T extends { id: string }>(x: AutomaticInput<T>): AutomaticDecision<T> {
+  const r = x.reactive;
+  if (r.status === 'recognizing') {
+    return { action: 'wait', source: 'recognition', until: r.timing.readyAt, reasons: ['enemySkillRecognized', 'recognitionPending'], timing: r.timing };
+  }
+  if (r.status === 'assessed' && r.skill) {
+    return { action: 'swordSkill', source: 'reactive', skill: r.skill, reasons: ['enemySkillRecognized'], timing: r.timing };
+  }
+  const reactiveReasons: DecisionReason[] = r.status === 'assessed' ? ['enemySkillRecognized', 'noFittingCounter'] : [];
+  const reactiveTiming = r.status === 'assessed' ? { timing: r.timing } : {};
+  if (x.candidate) {
+    const verdict = x.judge(x.candidate);
+    if (verdict.use || x.forced) {
+      return {
+        action: 'swordSkill', source: x.forced && !verdict.use ? 'switchEntry' : 'doctrine', skill: x.candidate,
+        reasons: [...reactiveReasons, ...(x.forced ? ['switchedIn' as const] : []), ...(verdict.use ? [verdict.reason] : [])],
+        ...reactiveTiming,
+      };
+    }
+    reactiveReasons.push(verdict.reason);
+  } else reactiveReasons.push('noTechnique');
+  const hold = x.observationHold();
+  if (hold > 0) return { action: 'wait', source: 'observation', ms: hold, reasons: [...reactiveReasons, 'visibleAttack'], ...reactiveTiming };
+  return { action: 'basic', source: 'doctrine', reasons: reactiveReasons, ...reactiveTiming };
+}
