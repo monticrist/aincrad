@@ -4,6 +4,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse } from '@aincrad/shared';
 import { BALANCE } from '@aincrad/game-data';
+import { Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
 import { area, makeState, singleClashSeed } from '../../../packages/game-engine/test/hunting-helpers.ts';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -100,6 +101,15 @@ describe('starter kit, shop and equipment', () => {
 });
 
 // Keep timing and knowledge tests independent of rare triple ambushes.
+/** Starting attributes are rolled at creation; pin them (and the growth seed) so a fixed hunt seed gives one outcome. */
+async function fixCharacter(p: Awaited<ReturnType<typeof player>>, seed = FIXED_CHARACTER_SEED) {
+  const id = (await p.dash()).character!.id;
+  const attributes = startingAttributes('oneHandedSword', new Rng(seed));
+  const maxHp = maxHpFor(1, attributes);
+  await handle.db.update(characters).set({ attributes, hp: maxHp, maxHp, rngSeed: seed }).where(eq(characters.id, id));
+}
+const FIXED_CHARACTER_SEED = 11;
+
 async function seedHunt(p: Awaited<ReturnType<typeof player>>, seed = 4242) {
   const id = (await p.dash()).character!.id;
   await handle.db.update(activities).set({ rngState: seed }).where(eq(activities.characterId, id));
@@ -275,6 +285,7 @@ describe('offline hunting', () => {
 
   it('changes the running hunt\'s doctrine from now on, after settling elapsed time', async () => {
     const p = await player('retune1');
+    await fixCharacter(p);
     expect((await p.post('/api/hunting/policy', { policy: SAFE })).json().error).toBe('not_hunting');
     await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE });
     await seedHunt(p);
@@ -291,6 +302,7 @@ describe('offline hunting', () => {
 
   it('progresses while away, records knowledge, and stays in the field until recalled', async () => {
     const p = await player('hunt1');
+    await fixCharacter(p);
     const start = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE });
     expect(start.statusCode).toBe(200);
     expect((await p.post('/api/shop/buy', { itemId: 'healingPotion', quantity: 1 })).statusCode).toBe(409); // not in town
@@ -480,6 +492,7 @@ describe('party hunting (A30)', () => {
 describe('stress persistence (Phase 12)', () => {
   it('stress eases with time in town, carries into the hunt, and is kept across settlements until the next rest', async () => {
     const p = await player('stressed1');
+    await fixCharacter(p);
     const ch = (await p.dash()).character!;
     const [row] = await handle.db.select().from(characters).where(eq(characters.id, ch.id));
     // Arrived in town an hour ago with 60 stress; a sturdy character so the hunt itself is not the subject.
