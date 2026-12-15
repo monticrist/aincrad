@@ -22,6 +22,7 @@ import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractic
 import { maxHpFor } from './character.ts';
 import { abilityBonus, advanceAbility, analysisBonus, openingMargin, potionCommitmentMs, shouldRestrain } from './abilityPractice.ts';
 import { planTelegraphResponse, responseLatency } from './telegraphResponse.ts';
+import { emptyInterruptReport, perceiveCue, tallyCue, type CueStage, type InterruptReport } from './perception.ts';
 import { decideIntervention, emptyPartyPsycheReport, leaderCoordination, rallyShakenMs, type PartyPsycheReport } from './partyPsyche.ts';
 import { abilityRating } from './abilityPractice.ts';
 import { addStress, RECENT_SHOCKS, emptyPsycheReport, judgeShock, lethalRiskSeen, shockSeverity, shockStress, stressOf, worse, type PsycheReport, type PsychCondition } from './psyche.ts';
@@ -366,6 +367,8 @@ export interface HuntResult {
   partyPsyche: PartyPsycheReport;
   /** Phase 13: each companion's stress after the pass, by ally key */
   allyStress: Record<string, number>;
+  /** Phase 14: enemy Sword Skill wind-ups the character could answer, by the furthest stage reached. Not an outcome. */
+  interrupts: InterruptReport;
   /** the last `decisionLog` decisions, oldest first (only when requested; never sent to clients as-is) */
   decisionLog?: Decision[];
   /** the last `traceBouts` bouts actually played, oldest first (empty when tracing is off) */
@@ -420,7 +423,7 @@ class Pass {
     stopReason: null, xpGained: 0, levelsGained: [], col: 0, drops: {}, kills: {}, potionsUsed: 0, crystalsUsed: 0,
     damageTaken: 0, allyDamageTaken: 0, regeneration: 0, allyRegeneration: 0, predictedEvades: 0, attackStats: {}, breaks: 0, readMisses: 0, switches: 0, linkedHits: 0, packs: 0, largestPack: 0, allyDmg: 0, aids: 0, aimed: [0, 0], allyHp: {},
     minHpFraction: 1, fragments: [], observations: {}, unlocks: [], log: [], deathCause: null, trace: [],
-    decisions: emptyDecisionSummary(), psyche: emptyPsycheReport(), partyPsyche: emptyPartyPsycheReport(), allyStress: {},
+    decisions: emptyDecisionSummary(), psyche: emptyPsycheReport(), partyPsyche: emptyPartyPsycheReport(), allyStress: {}, interrupts: emptyInterruptReport(),
   };
   /** how many recent decisions to keep in `r.decisionLog` (0 = counters only) */
   keepDecisions = 0;
@@ -1075,6 +1078,7 @@ class Pass {
     const frac = () => monHp <= 0 ? 0 : Math.max(0.01, Math.round((monHp / mon.hp) * 100) / 100);
     const end = (res: 'won' | 'fled' | 'crystal' | 'dead' | 'reset' | 'avoided') => {
       settlePractice();
+      for (const c of cues) tallyCue(this.r.interrupts, c.stage!);
       if(res!=='dead'&&res!=='reset'&&this.s.hp>0&&this.s.features?.length&&this.featureEvidence.size){
         const evolved=evolveFeatures(this.s.features,this.s.familiarity.featureHistory,this.featureEvidence,Math.min(1,challengeFor(mon)*growth));
         if(evolved.history)this.s.familiarity.featureHistory=evolved.history;
@@ -1120,7 +1124,7 @@ class Pass {
     let monSwings = 0;
     let scoutRetryAt = 0;
     // the Sword Skill in its startup (lands at landAt) and the technique the character is locked in
-    let pending: { ss: SwordSkillDef; landAt: number; hit: boolean; timedHit: boolean; readMiss: boolean; roll: number; pattern: AttackPattern; mult: number; crush: boolean; sw: boolean } | null = null;
+    let pending: { ss: SwordSkillDef; landAt: number; hit: boolean; timedHit: boolean; readMiss: boolean; roll: number; pattern: AttackPattern; mult: number; crush: boolean; sw: boolean; cue?: Cast } | null = null;
     let lockId: string | null = null;
     let lockHit = false;
     const recordExposure = (damage: number) => {
@@ -1187,7 +1191,13 @@ class Pass {
     let hateShownAt = -1;
 
     // ---- the monster's current attack: wind-up until landAt, aimed at tgt (`cover`: a partner stepped in front)
-    let cast: { ability: MonsterAbility | null; timing: MoveTiming; startedAt: number; landAt: number; tgt: number; cover?: number; responseChecked?: boolean; featureHeld?: boolean; planHeld?: boolean } | null = null;
+    type Cast = { ability: MonsterAbility | null; timing: MoveTiming; startedAt: number; landAt: number; tgt: number; cover?: number; responseChecked?: boolean; featureHeld?: boolean; planHeld?: boolean; stage?: CueStage; errMs?: number };
+    let cast = null as Cast | null;
+    // Phase 14: perception rolls come from their own stream, derived without consuming the combat stream.
+    const perc = new Rng(deriveSeed(this.rng.state, 0x14bea7));
+    const cues: Cast[] = [];
+    /** the reactive assessment behind the action being chosen now (to recognise an attempt) */
+    let lastAssessed = null as { cue: Cast; skill: SwordSkillDef } | null;
     const targeted = (i: number) => (cast?.tgt ?? top()) === i || flankTimers.some(f => f.target === i);
     const handOver = (from: number, to: number) => {
       if (!targeted(from)) return;
@@ -1507,6 +1517,7 @@ class Pass {
         const stat = this.stat(pending.ss.id);
         if (lockHit) stat.countered--;
         stat.cut++;
+        if (pending.cue) pending.cue.stage = 'cut';
         this.ev({ t, k: 'cut', ss: pending.ss.id });
         pending = null;
         lockId = null;
@@ -1773,6 +1784,9 @@ class Pass {
         pending = null;
         const st = this.stat(p.ss.id);
         const connected = p.hit || (p.timedHit && !overlaps(0, p.landAt) && !!punish().punish);
+        const stillWinding = !!p.cue && cast === p.cue;
+        // Same tick as the blow: the weapons meet (contact), which is neither a break nor a miss.
+        if (p.cue) p.cue.stage = !stillWinding ? 'landedFirst' : !connected ? 'missed' : overlaps(0, p.landAt) ? 'clash' : 'unbreakable';
         if (!connected && p.readMiss) this.r.readMisses++;
         if (connected) {
           const fx = p.ss.effect;
@@ -1786,7 +1800,7 @@ class Pass {
           this.ev({ t, k: 'hit', pattern: p.pattern, ...punish(), dmg: Math.round(dmg), ss: p.ss.id, m: frac(), ...affFlag(p.pattern), fx: fx.kind, ...(p.sw ? { sw: 1 as const } : {}) });
           if (blow.resolve?.()) { this.ev({ t, k: 'dead' }); return end('dead'); }
           sideEffect(0, fx, dmg, p.ss.id, stiffUntil);
-          tryBreak(0, p.crush || fx.kind === 'crush');
+          if (tryBreak(0, p.crush || fx.kind === 'crush') && p.cue) p.cue.stage = 'broke';
           // Combination: an immediate follow-up after a connected Sword Skill.
           if (this.rng.next() < clamp(0.1 + 0.03 * d8(a.combination), 0, 0.6)) {
             this.practice!.add('combination');
@@ -1810,6 +1824,7 @@ class Pass {
       // ---- character attack
       if (monHp > 0 && !pending && castEnd === null && t >= charNext && t >= busyUntil && t >= stiffUntil) {
         attacks += 1;
+        lastAssessed = null;
         const unlocked = unlockedNow();
         const forced = forceSkill && this.usageNow(policy) !== 'none';
         forceSkill = false;
@@ -1831,13 +1846,17 @@ class Pass {
           const cue = cast;
           if (!(allowSkills && cue?.ability?.swordSkill === true &&
               cue.landAt > t && mode !== 'none' && (mode !== 'finisher' || monHp/mon.hp <= H.finisherAt))) return { status: 'none' };
+          // Not noticed: nothing to answer.
+          if (cue.stage === 'unnoticed') return { status: 'none' };
+          // The window as the character judges it, not as it is.
+          const perceived = Math.max(t + H.tickMs, Math.round((cue.landAt + (cue.errMs ?? 0)) / H.tickMs) * H.tickMs);
           const fact = `monster:${mon.id}:ability:${cue.ability.id}`;
           const breakFact = this.known(`monster:${mon.id}:break:${cue.ability.id}`);
           const confidence = this.known(fact) ?? breakFact;
           const permitted = policy.swordSkillId || policy.swordSkillWeights ? rotationList : unlocked;
           if (!permitted.length) return { status: 'none' };
           const plan = planTelegraphResponse({
-            now: t, windupAt: cue.startedAt, deadline: cue.landAt, tickMs: H.tickMs,
+            now: t, windupAt: cue.startedAt, deadline: perceived, tickMs: H.tickMs,
             reaction: a.reaction, judgment: this.judgmentNow(), confidence, practice: this.s.familiarity.abilityPractice,
             knownBreakable: atLeast(breakFact, 'inferred') ? cue.timing.breakable : null,
             candidates: [...new Set(permitted)].map(skill => ({
@@ -1846,9 +1865,19 @@ class Pass {
             })),
           });
           const timing = { recallMs: plan.recallMs, judgmentMs: plan.judgmentMs, reactionMs: plan.reactionMs,
-            readyAt: plan.readyAt, deadline: cue.landAt, ...(plan.impactAt !== null && { startupMs: plan.impactAt - plan.startAt }) };
-          if (plan.waiting) return { status: 'recognizing', timing };
+            readyAt: plan.readyAt, deadline: perceived, ...(plan.impactAt !== null && { startupMs: plan.impactAt - plan.startAt }) };
+          const early = (st: CueStage | undefined) => st === 'noticed' || st === 'recognizing' || st === 'noFit' || st === 'fit';
+          if (plan.waiting) { if (early(cue.stage)) cue.stage = 'recognizing'; return { status: 'recognizing', timing }; }
           if (t < plan.readyAt) return { status: 'none' };
+          if (early(cue.stage) && (plan.skill || cue.stage !== 'fit')) {
+            // No technique short enough for the window at all; recognised too slowly for the quickest one;
+            // or recognised in time but the character had no free action then (busy).
+            const quickest = Math.ceil(Math.min(...permitted.map(sk => startupOf(0, swordSkillEffect(this.s.familiarity, sk).startupMs))) / H.tickMs) * H.tickMs;
+            cue.stage = plan.skill ? 'fit'
+              : cue.startedAt + quickest >= perceived ? 'noFit'
+              : plan.readyAt + quickest >= perceived ? 'recognizing' : 'noticed';
+          }
+          if (plan.skill) lastAssessed = { cue, skill: plan.skill };
           if (!cue.responseChecked) {
             cue.responseChecked = true;
             this.practice?.add('judgment', 0.6);
@@ -1972,7 +2001,7 @@ class Pass {
             judge: (sk) => this.judgeSwordSkill(sk, attacks, t, threatAt(sk), monHp / mon.hp, mon.id, usage, stance.marginMs, breaks, !forced),
             // A visible attack can justify waiting instead of a blind basic attack. Never override an explicit sequence.
             observationHold: () => {
-              if (!cue || !contextualFeatures) return 0;
+              if (!cue || !contextualFeatures || cue.stage === 'unnoticed') return 0;
               const delay = observationHoldMs({features:this.s.features,mode,now:t,deadline:cue.landAt,tickMs:H.tickMs,
                 visible:cue.startedAt<=t && cue.landAt>t,targeted:cue.tgt===0,alreadyHeld:!!cue.featureHeld,
                 constrained:forced||returning||t<=reservedUntil||this.hpFrac*100<=policy.disengageAt,
@@ -2022,7 +2051,11 @@ class Pass {
             stiffUntil = t + startup + timing.postMotionDelayMs;
             this.ev({ t, k: 'act', a: 'skill', ss: ss.id, s: Math.round(startup), d: Math.round(startup + timing.postMotionDelayMs) });
             lastStartedSkill=ss.id;
-            pending = { ss, landAt: t + startup, hit, timedHit, readMiss: hitRoll < chance, roll, pattern: attack.pattern, mult, crush: sw && !!styles[0]!.switchIn?.crush, sw };
+            // An answer to the wind-up the character assessed: its outcome is classified when the technique lands.
+            const assessed = lastAssessed as { cue: Cast; skill: SwordSkillDef } | null;
+            const answering = assessed && assessed.cue === cast && assessed.skill.id === ss.id ? assessed.cue : undefined;
+            if (answering) answering.stage = 'attempted';
+            pending = { ss, landAt: t + startup, hit, timedHit, readMiss: hitRoll < chance, roll, pattern: attack.pattern, mult, crush: sw && !!styles[0]!.switchIn?.crush, sw, ...(answering && { cue: answering }) };
             lockId = ss.id;
             lockHit = false;
             const st = this.stat(ss.id);
@@ -2201,6 +2234,15 @@ class Pass {
         const ability = mon.abilities.find((ab) => this.rng.next() < ab.chance) ?? null;
         const timing = ability?.timing ?? mon.timing;
         cast = { ability, timing, startedAt: t, landAt: t + timing.windupMs, tgt: top() };
+        // Phase 14: does the character notice that a technique is being prepared, and when does it think it lands?
+        if (reactiveEnabled && ability?.swordSkill === true) {
+          const seen = perceiveCue(perc, a, this.known(`monster:${mon.id}:ability:${ability.id}`) ?? this.known(`monster:${mon.id}:break:${ability.id}`),
+            this.s.familiarity.abilityPractice, this.condition() === 'shaken');
+          cast.stage = seen.noticed ? 'noticed' : 'unnoticed';
+          cast.errMs = seen.errorMs;
+          if (seen.noticed && BALANCE.statusPipeline.enabled) this.practice?.add('observation', 0.3);
+          cues.push(cast);
+        }
         // Two swings in one fight are enough to time the recovery window once.
         if (++monSwings === 2) this.addFragment(`monster:${mon.id}:interval`);
         if (ability) this.observe(mon, ability, scouting && !survey, tracking);

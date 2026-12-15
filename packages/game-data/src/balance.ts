@@ -280,6 +280,21 @@ export const BALANCE = {
    * Phase 13: whether a party member steps in to protect an endangered partner. Initial values.
    * score = base + feature biases + situation − own wounds; protect when score ≥ 0.
    */
+  /**
+   * Phase 14: perception stages of a reactive response (docs/STATUS_CONTRIBUTIONS_PHASE_14.md).
+   * notice: chance to notice an enemy Sword Skill preparation = base + perPoint × (rating − 8) + knowledge (or the
+   * intuition ability for an unknown move) − shakenPenalty, rating = share × observation + rest × dynamic vision.
+   * estimate: SD of the landing-time estimate = baseMs × knowledge factor × (1 − perPoint × (rating − 8)),
+   * rating = share × anticipation + rest × distance sense. enabled=false restores the exact Phase 13 behaviour.
+   */
+  statusPipeline: {
+    enabled: true,
+    notice: { base: 0.72, perPoint: 0.04, observationShare: 0.6, shakenPenalty: 0.12, min: 0.3, max: 0.97,
+      known: { observed: 0.08, inferred: 0.14, verified: 0.2 } as Record<'observed' | 'inferred' | 'verified', number> },
+    estimate: { baseMs: 140, perPoint: 0.05, anticipationShare: 0.5, minFactor: 0.4, maxFactor: 1.6,
+      knowledge: { unknown: 1, observed: 0.75, inferred: 0.5, verified: 0.3 } as Record<'unknown' | 'observed' | 'inferred' | 'verified', number> },
+  },
+
   partyPsyche: {
     enabled: true,
     /** a member that declined is not asked again for this long */

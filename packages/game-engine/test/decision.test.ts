@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HUNTING_AREAS, NPC_ADVENTURERS } from '@aincrad/game-data';
+import { BALANCE, HUNTING_AREAS, NPC_ADVENTURERS } from '@aincrad/game-data';
 import {
   DEFAULT_POLICY, MAX_STEP_DELAYS, decideDeviation, decideEmergency, effectiveDoctrine, npcAlly, selectAutomaticAction, simulateHunting, takeTimetableStep,
   type Decision, type EmergencyInput, type HuntResult, type ReactiveAssessment,
@@ -194,6 +194,47 @@ describe('decision records in field combat', () => {
 
   it('distinguishes recognizing a cue but being too slow from never trying', () => {
     // Same knowledge, slower recognition and response: the cue is recognized, but no technique fits in time.
+    // With exact timing (Phase 14 perception off) the slow character never tries; see the next test for estimates.
+    const enabled = BALANCE.statusPipeline.enabled;
+    BALANCE.statusPipeline.enabled = false;
+    try { slowNeverTries(); } finally { BALANCE.statusPipeline.enabled = enabled; }
+  });
+
+  it('a slow character that misjudges the window may try; only a blow it really beats is broken', () => {
+    const run = (fast: boolean) => {
+      const tally = { attempts: 0, counters: 0, broke: 0, late: 0, cues: 0 };
+      for (let seed = 1; seed <= 96; seed++) {
+        const v = fast ? 25 : 10;
+        const s = makeState({ prof: 90, armorDef: 4, weapon: 'ironSword', attrs: { reaction: v, judgment: v, endurance: 25 } });
+        s.knowledge = { 'monster:ruinKoboldTrooper:ability:arcCut': fast ? 'verified' : 'observed' };
+        const r = simulateHunting(s, arcField, { ...DEFAULT_POLICY, interrupt: true, swordSkills: 'opportunistic' }, 1, seed, { traceBouts: 1 });
+        const ir = r.interrupts;
+        tally.counters += r.decisions.bySource['reactive:swordSkill'] ?? 0;
+        tally.attempts += ir.attempted;
+        tally.broke += ir.broke;
+        tally.late += ir.late;
+        tally.cues += ir.cues;
+        expect(ir.attempted).toBe(ir.broke + ir.unbreakable + ir.clash + ir.missed + ir.cut + ir.landedFirst);
+        expect(ir.cues).toBe(ir.unnoticed + ir.unavailable + ir.late + ir.noFit + ir.declined + ir.attempted);
+        // A break happens inside the real wind-up, never after the blow (no perfect knowledge, no retroactive break).
+        let wind: { t: number; w: number } | null = null;
+        for (const e of r.trace[0]!.ev) {
+          if (e.k === 'wind') wind = { t: e.t, w: e.w };
+          if (e.k === 'break' && !e.by) expect(e.t).toBeLessThanOrEqual(wind!.t + wind!.w);
+        }
+      }
+      return tally;
+    };
+    const slow = run(false), fast = run(true);
+    // Every reactive counter started is accounted for as an attempt.
+    expect(slow.attempts).toBe(slow.counters);
+    expect(fast.attempts).toBe(fast.counters);
+    // Recognition speed is a real contribution: the slow character is late more often and breaks less.
+    expect(slow.late / slow.cues).toBeGreaterThan(fast.late / fast.cues);
+    expect(fast.broke).toBeGreaterThan(slow.broke);
+  });
+
+  function slowNeverTries() {
     let slow = 0, slowCounters = 0;
     for (let seed = 1; seed <= 96; seed++) {
       const s = makeState({ prof: 90, armorDef: 4, weapon: 'ironSword', attrs: { reaction: 10, judgment: 10, endurance: 25 } });
@@ -209,7 +250,7 @@ describe('decision records in field combat', () => {
     }
     expect(slow).toBeGreaterThan(0);
     expect(slowCounters).toBe(0);
-  });
+  }
 
   it('never decides a reactive counter when the explicit order forbids it', () => {
     for (let seed = 1; seed <= 48; seed++) {
