@@ -190,3 +190,50 @@ Reading:
 - Solo field battles: wipes 15 → 5 of 60 (0.8: 10). A pack can no longer stand in one spot around a lone fighter;
   monster bodies block each other (Phase E investigates further).
 
+## 7. Phase B: impact and poise (combat-1.3)
+
+`packages/game-engine/src/impact.ts`, values `BALANCE.combat.impact` (provisional game design). Damage and impact are
+separate quantities: damage still comes from attack, technique power, affinity and defence; impact from
+- the weapon (mace 1.45, spear 1.1, sword 1, rapier 0.7, dagger 0.6 per blow),
+- the technique (authored for the techniques built to rock a target: Quake, Shatter, Sonic Leap, Charge, Vorpal
+  Strike; otherwise power spread over its hits, shaped by its effect),
+- the body behind it (strength, balance = guarding, execution; bounded 0.7–1.4),
+- what the enemy is doing (a breakable wind-up gives ×1.5, an unbreakable one ×0.35, a boss's committed authored
+  pattern ×0.2, a recovery ×1.2).
+
+Every blow, basic swings included, fills the enemy's poise. Impacts within 400 ms of each other count ×0.7 each
+(48 people hitting at once add up to a bounded amount). A full gauge breaks once: an ordinary enemy staggers
+(700 ms, cutting a breakable wind-up, abilities included); then it is refractory. Enemy profiles: ordinary 2.4
+(wolf 2.0, boar 3.0), elite 4.5 (sentinel), large 7, boss 20 with a 20 s refractory and only a 400 ms flinch. A boss
+cannot flinch during its counter immunity or a stagger. The major stagger remains the counter inside the window
+opened by the cooperative parry (bossCombat.ts), unchanged and never extended. Under combat-1.2 and before, every
+Sword Skill staggered an ordinary enemy for 1.2 s; that rule stays for those versions only.
+
+Chains and Switch no longer depend on the target staggering: a Switch is a technique landing within 800 ms of a
+party partner's technique on the same target, staggered or not (test: most Switches in field battles land on an
+enemy that is not staggered).
+
+Measured (`audit_impact_1_3.txt`, 6 seeds × 3 rooms for field groups, `scripts/impact-audit.mjs`):
+
+| | stagger uptime 1.2 → 1.3 | Switches 1.2 → 1.3 | damage taken 1.2 → 1.3 | won 1.2 → 1.3 |
+|---|---|---|---|---|
+| solo | 5.5 % → 1.9 % | – | 351 → 269 (shorter fights) | 5 → 4 of 18 (lost 1 → 2) |
+| party of 4 | 20.6 % → 5.7 % | 13.5 → 11.6 | 719 → 720 | 13 → 12 of 18 |
+| party of 6 | 35.2 % → 12.1 % | 12.9 → 12.6 | 320 → 406 | 18 → 18 |
+| boss 1×6 | 11 % → 2.9 % | 56 → 85 | 3701 → 3738 | 0 → 2 of 6 |
+| boss 4×6 | 17.1 % → 4.1 % (incl. adds) | 122 → 200 | 9480 → 9951 | 4 → 4 of 4 |
+
+Boss 4×6 under 1.3: 5 flinches and 0.8 major staggers per battle (1.2: 5 and 1.8). Impact per Sword Skill in the
+raid: mace 2.4, sword 1.1, rapier 0.7. Crowding vs exchange under 1.3 (`crowd_vs_exchange_1_3.txt`): boss 4×6
+86.5 vs 141.6 damage per second (1.64×), 8×6 102.8 vs 159.6 (1.55×; the crowd lost 2 of 6), field party of 6
+41.7 vs 52.4. 48 characters: 2.6–3.2 ms per tick.
+
+Reading:
+- Enemies are on their feet far more: a party of 6 keeps a pack staggered 12 % of the time instead of 35 %, and
+  takes 27 % more damage for it. Nothing was added to compensate.
+- Switches did not fall with the staggers; at bosses they rose, because a partner's landing technique is the cue
+  now, not the boss's recovery.
+- Solo: fewer staggers, one more loss in 18 (2 vs 1); the solo death question is Phase E's.
+- Major staggers per 4×6 battle fell (1.8 → 0.8) in these seeds; the parry and counter rules did not change, so
+  the difference is in how often a full cooperative parry is set up (Phase C/E follow this).
+

@@ -321,7 +321,7 @@ after the phases below, each with focused commits, tests, documentation and repr
   stepping aside on request, alternative places, strike lines respecting bodies (weapon clearance; long weapons from a
   second ring), lunges and recoil respecting bodies, giving a place to an ally with a better attack; no fixed attacker
   limit, no proximity damage penalty.
-- [ ] Phase B — poise and impact (rules combat-1.3): damage separate from impact; weapon and technique impact;
+- [x] Phase B — poise and impact (rules combat-1.3; COMBAT_LOOP_AUDIT §7): damage separate from impact; weapon and technique impact;
   enemy poise profiles (ordinary, elite, large, boss) and action-phase resistance; bounded accumulation and recovery;
   chains and Switch without a stagger; the boss's major stagger still only through parry → counter, never refreshed.
 - [ ] Phase C — general cooperative defensive clashes (rules combat-1.4): several members meet one incoming attack,

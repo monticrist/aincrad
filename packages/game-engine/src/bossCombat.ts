@@ -97,6 +97,7 @@ export interface BossSim {
   moveToward(u: Unit, p: Vec, stopAt?: number): boolean;
   /** combat-1.2 occupancy (absent in older rules) */
   readonly v12?: boolean;
+  readonly v13?: boolean;
   reachOf?(u: Unit, t: Unit): number;
   solid?(): Unit[];
 }
@@ -796,6 +797,8 @@ export function bossHitRules(sim: BossSim, u: Unit, act: Act, e: Unit) {
     w.late = true;
     sim.ev({ t, k: 'counter', u: u.id, target: e.id, inst: w.inst, res: 'late' });
   }
+  // combat-1.3: ordinary blows go through the shared impact model (impact.ts) instead
+  if (sim.v13) return;
   // ordinary Sword Skills: poise only
   st.poise = Math.max(0, st.poise - B.poise.regenPerSec * ((t - st.poiseAt) * TICK) / 1000) + act.skill.power * B.poise.perSkillPower;
   st.poiseAt = t;

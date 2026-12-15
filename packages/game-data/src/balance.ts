@@ -496,6 +496,30 @@ export const BALANCE = {
      * swing; a strike line must clear other bodies by the weapon's clearance (a spear thrust passes a shoulder, a
      * sword swing does not). Game design values, provisional; body sizes are not canon claims.
      */
+    /**
+     * R1.6b Phase B impact and poise (combat-1.3). Impact units: a basic one-handed sword blow from an average body
+     * on an idle enemy = 1. Game design values, provisional.
+     */
+    impact: {
+      enabled: true,
+      weapon: { oneHandedSword: 1, rapier: 0.7, dagger: 0.6, mace: 1.45, spear: 1.1 } as Record<string, number>,
+      /** authored technique impact (relative to a basic blow); the rest derive from power, hits and effect shape */
+      skill: { maceQuake: 3.2, maceShatter: 3.4, sonicLeap: 2.9, spearCharge: 2.8, vorpalStrike: 3.6 } as Record<string, number>,
+      shape: { stagger: 1.35, crush: 1.5, opener: 1.15 },
+      perStrength: 0.04, perBalance: 0.02, perExecution: 0.015, bodyMin: 0.7, bodyMax: 1.4,
+      /** how much of a blow the enemy absorbs by what it is doing */
+      phase: { breakableWindup: 1.5, unbreakable: 0.35, committed: 0.2, recover: 1.2 },
+      /** impacts within this window of each other count for less each (pile-ups do not add up) */
+      crowdWindowMs: 400, crowdFalloff: 0.7,
+      profiles: {
+        ordinary: { max: 2.4, regenPerSec: 0.6, staggerMs: 700, refractoryMs: 1600 },
+        elite: { max: 4.5, regenPerSec: 1, staggerMs: 600, refractoryMs: 2600 },
+        large: { max: 7, regenPerSec: 1.5, staggerMs: 500, refractoryMs: 4000 },
+        boss: { max: 20, regenPerSec: 1.5, staggerMs: 400, refractoryMs: 20000 },
+      } as Record<string, { max: number; regenPerSec: number; staggerMs: number; refractoryMs: number }>,
+      enemyClass: { ruinKoboldSentinel: 'elite' } as Record<string, string>,
+      monster: { forestWolf: { max: 2 }, frenzyBoar: { max: 3 } } as Record<string, Partial<{ max: number; regenPerSec: number; staggerMs: number; refractoryMs: number }>>,
+    },
     occupancy: {
       enabled: true,
       allyBody: 0.3,

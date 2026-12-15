@@ -25,7 +25,7 @@ const run = (init) => {
   return { won: r.state.outcome === 'won', ticks: r.state.tick, dealt: s('dmgDealt'), taken: s('dmgTaken'), downs: allies.filter((u) => u.state === 'down').length,
     blocked: s('obstructed') + s('lungesBlocked'), wait: s('waitTicks'), skills: s('skillsUsed'), allyTicks: allies.length * r.state.tick };
 };
-for (const room of Object.keys(rooms)) for (const rules of ['combat-1.1', 'combat-1.2']) for (const [name, tactics] of Object.entries(doctrine)) {
+for (const room of Object.keys(rooms)) for (const rules of (process.env.RULES ?? 'combat-1.1,combat-1.2').split(',')) for (const [name, tactics] of Object.entries(doctrine)) {
   const rows = [];
   for (let seed = 1; seed <= SEEDS; seed++) {
     if (rooms[room]) rows.push(run(rooms[room](seed, rules, tactics)));

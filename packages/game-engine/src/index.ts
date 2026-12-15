@@ -28,5 +28,6 @@ export * from './bossCombat.ts';
 export * from './coordination.ts';
 export { FLOW_RULES_VERSION, OCCUPANCY_RULES_VERSION, skillReach, contactDistance } from './combatFlow.ts';
 export * from './occupancy.ts';
+export * from './impact.ts';
 export * from './timing.ts';
 export const RULES_VERSION = 'rules-0.3';

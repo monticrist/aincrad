@@ -6,6 +6,7 @@ import {
 import { adventurer } from '../src/adventurers.ts';
 import { BOSS_RULES_VERSION, type BossPlan } from '../src/bossCombat.ts';
 import { FLOW_RULES_VERSION, OCCUPANCY_RULES_VERSION } from '../src/combatFlow.ts';
+import { IMPACT_RULES_VERSION } from '../src/impact.ts';
 import { monsterCombatant, playerCombatant, type CombatInit, type CombatantInit } from '../src/combat.ts';
 import { maxHpFor } from '../src/character.ts';
 import type { Confidence } from '../src/knowledge.ts';
@@ -28,7 +29,7 @@ export interface BossTrial {
   knowledge?: Confidence | 'none';
   bossPlan?: BossPlan;
   /** 'combat-0.9' runs the identical room under the previous rules (stagger-lock baseline) */
-  rules?: typeof BOSS_RULES_VERSION | typeof OPERATION_RULES_VERSION | typeof FLOW_RULES_VERSION | typeof OCCUPANCY_RULES_VERSION;
+  rules?: typeof BOSS_RULES_VERSION | typeof OPERATION_RULES_VERSION | typeof FLOW_RULES_VERSION | typeof OCCUPANCY_RULES_VERSION | typeof IMPACT_RULES_VERSION;
   operation?: boolean;
   tactics?: Partial<Record<DirectiveCategory, string>>;
 }
@@ -40,7 +41,7 @@ export function bossRaid(o: BossTrial): CombatInit {
   const enc = getEncounter('f1-boss')!;
   const rules = o.rules ?? BOSS_RULES_VERSION;
   // combat-1.0 and later carry the attribute snapshot and the boss's authored patterns
-  const snapshot = rules === BOSS_RULES_VERSION || rules === FLOW_RULES_VERSION || rules === OCCUPANCY_RULES_VERSION;
+  const snapshot = rules === BOSS_RULES_VERSION || rules === FLOW_RULES_VERSION || rules === OCCUPANCY_RULES_VERSION || rules === IMPACT_RULES_VERSION;
   const npcs = o.npcs ?? ['npc-tank-1', 'npc-striker-1', 'npc-support-1'];
   const lv = o.level ?? 9;
   const d = o.competency ?? 0;
@@ -158,7 +159,7 @@ export interface DuelAlly { id: string; item?: string; role?: 'tank' | 'striker'
 export function bossDuel(o: {
   allies: DuelAlly[]; patterns: string[]; seed?: number; knowledge?: Confidence | 'none'; bossPlan?: BossPlan;
   tactics?: Partial<Record<DirectiveCategory, string>>; cooldownMs?: number; maxTicks?: number;
-  rules?: typeof BOSS_RULES_VERSION | typeof FLOW_RULES_VERSION | typeof OCCUPANCY_RULES_VERSION;
+  rules?: typeof BOSS_RULES_VERSION | typeof FLOW_RULES_VERSION | typeof OCCUPANCY_RULES_VERSION | typeof IMPACT_RULES_VERSION;
 }): CombatInit {
   const lv = 9;
   const combatants: CombatantInit[] = o.allies.map((a) => {

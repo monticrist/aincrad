@@ -1,9 +1,10 @@
 import {
-  BALANCE, DEFAULT_DIRECTIVES, affinityBand, basicAttack, playerAttack, type AbilityShape, type AttackPattern, type DirectiveCategory, type MonsterDef, type NpcAdventurerDef, type Role,
+  BALANCE, DEFAULT_DIRECTIVES, MONSTERS, affinityBand, basicAttack, playerAttack, type AbilityShape, type AttackPattern, type DirectiveCategory, type MonsterDef, type NpcAdventurerDef, type Role,
   type BossPatternDef, type SwordSkillDef, type WeaponStats,
 } from '@aincrad/game-data';
 import type { Attributes, LiveOrder, NpcPlan } from '@aincrad/shared';
 import { weaponImpact } from './weapon.ts';
+import { applyImpact, bodyImpactFactor, freshPoise, IMPACT_RULES_VERSION, phaseFactor, poiseProfile, skillImpactOf, weaponImpactOf, type PoiseState } from './impact.ts';
 import { angDiff, angleTo, dist, escapePoint, inArea, type Area, type Vec } from './geometry.ts';
 import { bodyRadius, choosePlace, freeSpotNear, freeStep, giveWayChance, overlaps, reachTo, rethinkTicks, ringJudgement, settleStep, strikeBlocker, swingRoom } from './occupancy.ts';
 import { afterImpact, asTimingPolicyFlow as asTimingPolicy, FLOW_RULES_VERSION, OCCUPANCY_RULES_VERSION, waitingFor, holding, motionTick, outTick, separateBodies, skillStartRange, startMotion, timeTechnique, type FlowState } from './combatFlow.ts';
@@ -232,6 +233,9 @@ export interface UnitStats {
   rethinks?: number;
   madeWay?: number;
   lungesBlocked?: number;
+  /** combat-1.3: impact delivered to enemy poise (after pile-up falloff), and poise broken */
+  impactDealt?: number;
+  poiseBreaks?: number;
   obstructed?: number;
   blockedTicks?: number;
   placeChanges?: number;
@@ -274,6 +278,8 @@ export interface Unit extends CombatantInit {
   reserve?: number;
   /** combat-1.1: authoritative technique movement, stepping out, holding for a chain */
   flow?: FlowState;
+  /** combat-1.3: impact absorbed by an enemy's poise (enemies only) */
+  poise?: PoiseState;
   counterCue?: { inst: number; caster: string; readyAt: number };
 }
 
@@ -285,7 +291,7 @@ export type CombatEvent =
   | { t: number; k: 'telegraph'; u: string; ability: string; area: Area; until: number }
   | { t: number; k: 'hit'; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect'; skill?: string; ability?: string }
   /** a Sword Skill broken off by a hit during its startup (combat-0.2) */
-  | { t: number; k: 'cut'; u: string; skill: string }
+  | { t: number; k: 'cut'; u: string; skill: string; nameKo?: string }
   | { t: number; k: 'avoid'; u: string; target: string; res: 'evade' | 'parry' | 'dodge' | 'miss' | 'blocked' }
   | { t: number; k: 'recover'; u: string; until: number }
   /** combat-1.0 bosses: `flinch` (poise) or `major` (counter after a cooperative parry) */
@@ -451,11 +457,14 @@ class Sim {
   readonly v11: boolean;
   /** combat-1.2 (R1.6b Phase A): bodies take room, engagement places, strike lines */
   readonly v12: boolean;
+  /** combat-1.3 (R1.6b Phase B): impact and poise separate from damage; chains and Switch without a stagger */
+  readonly v13: boolean;
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
-    this.v12 = init.rulesVersion === OCCUPANCY_RULES_VERSION;
+    this.v13 = init.rulesVersion === IMPACT_RULES_VERSION;
+    this.v12 = this.v13 || init.rulesVersion === OCCUPANCY_RULES_VERSION;
     this.v11 = this.v12 || init.rulesVersion === FLOW_RULES_VERSION;
     this.v10 = this.v11 || init.rulesVersion === BOSS_RULES_VERSION;
     this.v9 = hasOperation(init) && Boolean(s.op);
@@ -1216,10 +1225,12 @@ class Sim {
     else if (punish) dmg *= 1.3;
     if (this.v8) dmg *= weaponImpact(u, clash);
     const bossRules = this.v10 && isBossUnit(target);
+    // combat-1.3: a Switch follows a partner's technique that landed moments ago, whether or not the target staggered
     const previous = !clash && this.v5 && act.skill && this.tac(u).switch !== 'off'
-      && (target.staggerUntil > t || (bossRules && target.act?.phase === 'recover'))
+      && (this.v13 || target.staggerUntil > t || (bossRules && target.act?.phase === 'recover'))
       ? this.allies().find(a => a.id !== u.id && a.partyId === u.partyId && a.act?.kind === 'skill' &&
-          a.act.phase === 'recover' && a.act.target === target.id && a.act.struckAt != null && a.act.struckAt < t)
+          a.act.phase === 'recover' && a.act.target === target.id && a.act.struckAt != null && a.act.struckAt < t
+          && (!this.v13 || t - a.act.struckAt <= ticks(H.switch.windowMs)))
       : undefined;
     if (previous) {
       // A real follow-up occupies the partner's own cooldown and can miss or be interrupted.
@@ -1242,6 +1253,13 @@ class Sim {
         act.struckAt = t;
         bossHitRules(this, u, act, target);
       }
+      if (this.v13 && !clash && target.state === 'active') this.impact(u, act, target, true);
+    } else if (this.v13) {
+      // combat-1.3: every blow carries impact; only a broken poise staggers (and cuts a breakable wind-up)
+      if (!clash && target.state === 'active') {
+        if (act.skill) act.struckAt = t;
+        this.impact(u, act, target, false);
+      }
     } else if (!clash && act.skill && target.state === 'active') {
       // a Sword Skill rocks the enemy: its next swing is delayed and a partner can switch in
       target.staggerUntil = t + ticks(C.staggerMs);
@@ -1255,6 +1273,49 @@ class Sim {
       if (!this.v5 && this.tac(u).switch === 'on') this.trySwitch(u, target);
     }
     this.recover(u, recoverMs);
+  }
+
+  /** combat-1.3: what is this enemy doing, as far as its poise is concerned */
+  enemyPhase(e: Unit): { phase: 'idle' | 'prep' | 'recover'; breakable?: boolean; committed?: boolean } {
+    const a = e.act;
+    if (!a) return { phase: 'idle' };
+    if (a.phase === 'recover') return { phase: 'recover' };
+    if (a.boss) return { phase: 'prep', committed: true };
+    if (a.kind === 'ability' && a.ability) {
+      const def = e.monsterId ? MONSTERS[e.monsterId]?.abilities?.find((x) => x.id === a.ability!.id) : undefined;
+      return { phase: 'prep', breakable: def?.timing?.breakable ?? true };
+    }
+    return { phase: 'prep', breakable: e.monsterId ? MONSTERS[e.monsterId]?.timing?.breakable ?? true : true };
+  }
+
+  /**
+   * combat-1.3 impact: weapon × technique × the body behind it × what the enemy is doing, absorbed by its poise.
+   * Damage plays no part. A broken poise staggers an ordinary enemy (cutting a breakable wind-up); a boss only
+   * flinches, never while its counter immunity or a stagger holds, and its major stagger stays with the counter.
+   */
+  impact(u: Unit, act: Act, e: Unit, boss: boolean) {
+    const t = this.t;
+    const prof = poiseProfile(e.monsterId ?? null, boss);
+    const phase = this.enemyPhase(e);
+    const value = weaponImpactOf(u.weaponType) * skillImpactOf(act.skill) * bodyImpactFactor(u.attributes) * phaseFactor(phase);
+    e.poise ??= freshPoise();
+    const immune = boss && t < (e.boss?.immuneUntil ?? 0);
+    const r = applyImpact(e.poise, prof, t * TICK, value, !immune && t >= e.staggerUntil);
+    u.stats.impactDealt = (u.stats.impactDealt ?? 0) + r.counted;
+    if (!r.breaks) return;
+    u.stats.poiseBreaks = (u.stats.poiseBreaks ?? 0) + 1;
+    e.staggerUntil = t + ticks(prof.staggerMs);
+    e.nextAttack = Math.max(e.nextAttack, e.staggerUntil);
+    if (boss) {
+      if (e.act?.phase === 'prep' && e.act.kind === 'attack') e.act = null;
+      this.ev({ t, k: 'stagger', u: e.id, until: e.staggerUntil, kind: 'flinch' });
+      return;
+    }
+    if (e.act?.phase === 'prep' && phase.breakable) {
+      if (e.act.ability) this.ev({ t, k: 'cut', u: e.id, skill: e.act.ability.id, nameKo: e.act.ability.nameKo });
+      e.act = null;
+    }
+    this.ev({ t, k: 'stagger', u: e.id, until: e.staggerUntil });
   }
 
   trySwitch(u: Unit, target: Unit) {

@@ -1,12 +1,26 @@
 // Replay fingerprint for a spatial rules version from combat-1.0 on (boss raids of several sizes and party
 // encounters), chunked and one-shot. Identical hashes before and after a change mean battles stored under that
 // version replay byte-for-byte. Usage: node --import tsx scripts/flow-fingerprint.mjs <rulesVersion>
+// `--check` runs every pinned version and fails on a difference (run it before committing an engine change).
 import { createHash } from 'node:crypto';
 import { ENCOUNTERS } from '@aincrad/game-data';
 import { initCombat, runCombat, stepCombat } from '@aincrad/game-engine';
 import { bossRaid, PARTY6 } from '../packages/game-engine/test/boss.helpers.ts';
 import { party } from '../packages/game-engine/test/combat.helpers.ts';
 
+/** Released rules versions: their battles must replay unchanged. Pin a new version once its tuning is committed. */
+const PINNED = { 'combat-1.0': '1d495e4dcbf3d702', 'combat-1.1': 'cbc91a53581eaea2', 'combat-1.2': 'eb998e347a695776', 'combat-1.3': '20335be0c2a2680c' };
+if (process.argv[2] === '--check') {
+  const { execFileSync } = await import('node:child_process');
+  let bad = 0;
+  for (const [v, pin] of Object.entries(PINNED)) {
+    const out = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', import.meta.filename, v], { encoding: 'utf8' }));
+    const ok = out.fingerprint === pin;
+    bad += ok ? 0 : 1;
+    console.log(`${v} ${out.fingerprint} ${ok ? 'unchanged' : `CHANGED (pinned ${pin})`}`);
+  }
+  process.exit(bad ? 1 : 0);
+}
 const rules = process.argv[2] ?? 'combat-1.1';
 const hash = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 const rows = {};
