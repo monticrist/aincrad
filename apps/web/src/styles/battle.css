@@ -210,3 +210,23 @@
 @media (max-width: 520px) {
   .op-form-grid, .op-step-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 }
+
+/* R1.5 — animated combat stage (shared renderer) */
+.stg-views { display: flex; gap: var(--sp-1); }
+.stg { display: grid; gap: 0; }
+.stg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--c-rule); }
+.stg-cam { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--c-ivory-2); min-width: 0; }
+.stg-cam select { max-width: 14rem; min-width: 0; }
+.stg-zoom { display: inline-flex; gap: var(--sp-1); }
+.stg-zoom .chip-btn { display: inline-grid; place-items: center; min-width: var(--hit-min); padding: 0; }
+.stg-zoom svg { width: var(--sp-4); height: var(--sp-4); }
+.stg-lod { margin-left: auto; font-size: var(--fs-xs); }
+.stg-wrap { width: 100%; overflow: hidden; }
+.stg-canvas { display: block; touch-action: none; }
+.stg-hint { margin: 0; padding: var(--sp-1) var(--sp-3) var(--sp-2); font-size: var(--fs-xs); }
+@media (max-width: 520px) {
+  .stg-lod { display: none; }
+  .stg-cam select { max-width: 11rem; }
+}
+/* the tactical map keeps its 2:1 field but never grows taller than the viewport allows */
+.bt-field .bf-wrap { max-width: calc(72vh * 2); margin-inline: auto; }

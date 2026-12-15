@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { drawHunter, drawFoe, fieldLayout, makeLandscape } from './fieldScene.ts';
-import { activeStrike, formationAt, playbackDelta, recoil, strikePose } from './combatMotion.ts';
+import { drawDashTrail, drawFloater, drawHunter, drawFoe, drawSlashArc, fieldLayout, makeLandscape, outlinedText } from './fieldScene.ts';
+import {
+  activeStrike, clearanceFor, CONTACT_CLEARANCE, DODGE_STEP, KNOCK, contactPoint, DEATH_FADE_MS, dodgeArc, FLOAT_MS, formationAt, HURT_RECOIL, playbackDelta, recoil, SLASH_MS, strikePose,
+} from './combatMotion.ts';
 import { PlaybackBuffer, SPEED, scheduleBout, type Playing } from './playback.ts';
 import { Crosshair } from 'lucide-react';
 import { ko, type StageEventView, type StageView, type WeaponType } from '@aincrad/shared';
@@ -266,7 +268,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
         }
         case 'break':
           s.wind = null;
-          if (s.monster) { s.monster.flashAt = now; s.monster.knockAt = now; s.monster.knock = 18; }
+          if (s.monster) { s.monster.flashAt = now; s.monster.knockAt = now; s.monster.knock = KNOCK.break; }
           pop(S.breakPop, pal.bronzeBright);
           hitStop(120);
           shake(5);
@@ -280,7 +282,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
           if(e.dmg>0) { s.slashAt=now; s.slashSkill=Boolean(e.skill); }
           if (s.monster) {
             s.monster.frac = e.m;
-            if (e.dmg > 0) { s.monster.flashAt = now; s.monster.knockAt = now; s.monster.knock = e.skill ? 10 : 4; s.monster.chipAt = now; }
+            if (e.dmg > 0) { s.monster.flashAt = now; s.monster.knockAt = now; s.monster.knock = e.skill ? KNOCK.ally.skill : KNOCK.ally.basic; s.monster.chipAt = now; }
           }
           if (e.dmg>0 && !e.skill) { hitStop(35); burst('spark',mx,layout.enemy(0).y-23,5,pal.ivory); }
           if (e.skill) {
@@ -341,7 +343,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
             s.monster.frac = e.m;
             s.monster.flashAt = now;
             s.monster.knockAt = now;
-            s.monster.knock = e.skill ? 16 : 6;
+            s.monster.knock = e.skill ? KNOCK.player.skill : KNOCK.player.basic;
             s.monster.chipAt = now;
           }
           if (e.skill) {
@@ -492,14 +494,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
     /* ---------------------------------------------------------------- drawing */
 
     /** game-style outlined text: the outline is the scene's text colour, so coloured fills read on any backdrop */
-    const outlined = (text: string, x: number, y: number, fill: string, width: number) => {
-      ctx.lineJoin = 'round';
-      ctx.lineWidth = width;
-      ctx.strokeStyle = fill === pal.ivory ? pal.night : pal.ivory;
-      ctx.strokeText(text, x, y);
-      ctx.fillStyle = fill;
-      ctx.fillText(text, x, y);
-    };
+    const outlined = (text: string, x: number, y: number, fill: string, width: number) => outlinedText(ctx, text, x, y, fill, width, pal);
 
     const drawField = (now: number, running: boolean, phase: Phase) => {
       const dir = s.returning && !s.monster ? -1 : 1;
@@ -521,16 +516,11 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
         if(charged) { ctx.fillStyle='#a3f4ff'; ctx.fillRect(x-width/2,y+6,width,2); }
         ctx.restore();
       };
-      const towards = (a: { x:number; y:number }, b: { x:number; y:number }, k: number) =>
-        ({ x:a.x+(b.x-a.x)*k, y:a.y+(b.y-a.y)*k });
-      const arc = (age:number) => reduced || age<0 || age>340 ? 0 : Math.sin(Math.PI*age/340);
+      const arc = (age:number) => dodgeArc(age, reduced);
       const relative=now-(s.playing?.start??now);
       const ranks=formation(now);
       const ground=(i:number)=>ranks[i]?.at??layout.hunter(i);
-      const contact=(a:{x:number;y:number}, b:{x:number;y:number}, reach:number, clearance:number)=>{
-        const d=Math.hypot(b.x-a.x,b.y-a.y);
-        return towards(a,b,d>0?Math.max(0,d-clearance*scale)/d*reach:0);
-      };
+      const contact=(a:{x:number;y:number}, b:{x:number;y:number}, reach:number, clearance:number)=>contactPoint(a,b,reach,clearance,scale);
       const ring = (p:{ x:number; y:number }, color:string, radius:number) => {
         ctx.beginPath(); ctx.ellipse(p.x,p.y, radius*scale,radius*scale*0.43,0,0,Math.PI*2);
         ctx.fillStyle=color+'35'; ctx.fill(); ctx.lineWidth=1.7; ctx.strokeStyle=color; ctx.stroke();
@@ -540,7 +530,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
         const age = now-m.enterAt;
         const entering = reduced ? 0 : 1-easeOut(age/340);
         const leaving = m.leaveAt === null ? 0 : Math.max(0,(now-m.leaveAt)/400);
-        const fade = m.dieAt === null ? leaving : (now-m.dieAt)/300;
+        const fade = m.dieAt === null ? leaving : (now-m.dieAt)/DEATH_FADE_MS;
         if (fade>=1) s.monster = null;
         else {
           for (let i=0;i<m.pack;i++) {
@@ -549,7 +539,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
             const pose=strikePose(stroke,relative);
             const target = ground(stroke?.target ?? (i ? s.flankTargets[i] ?? 0 : m.target));
             const lunge = reduced?0:pose.reach;
-            const at = contact(layout.enemy(i),target,lunge,39);
+            const at = contact(layout.enemy(i),target,lunge,CONTACT_CLEARANCE.monster!);
             if(!i&&!reduced) { const r=recoil(now-m.knockAt); at.x+=m.knock*r*scale; at.y-=m.knock*r*scale*0.45; }
             at.x += (entering+leaving)*layout.rx*0.31;
             at.y -= (entering+leaving)*layout.ry*0.31;
@@ -583,12 +573,12 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
         const lunge = reduced||!m||a?.down||(!i&&s.dead)?0:pose.reach;
         const charge = i ? (s.allyCharge[i] ?? 0)>now : phase==='charge';
         const weapon=a?.weapon??stage.weapon;
-        const at = contact(from,layout.enemy(0),lunge,weapon==='spear'?48:weapon==='dagger'?28:36);
+        const at = contact(from,layout.enemy(0),lunge,clearanceFor(weapon));
         const lift = reduced||!m||a?.down||(!i&&s.dead)?0:Math.max(pose.lift,ranks[i]?.lift??0);
-        if(a&&!reduced) { const r=recoil(now-a.hurtAt); at.x-=12*r*scale; at.y+=5*r*scale; }
+        if(a&&!reduced) { const r=recoil(now-a.hurtAt); at.x-=HURT_RECOIL.back*r*scale; at.y+=HURT_RECOIL.down*r*scale; }
         if (!i) {
-          at.x -= (arc(now-s.dodgeAt)*28 + (reduced?0:recoil(now-s.knockAt))*17)*scale;
-          at.y += arc(now-s.dodgeAt)*11*scale;
+          at.x -= (arc(now-s.dodgeAt)*DODGE_STEP.back + (reduced?0:recoil(now-s.knockAt))*17)*scale;
+          at.y += arc(now-s.dodgeAt)*DODGE_STEP.down*scale;
         }
         const hp = a ? a.hp / Math.max(1,a.maxHp) : s.hp / Math.max(1,s.maxHp);
         jobs.push({ y:at.y, draw:() => {
@@ -599,9 +589,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
           if(!reduced && pose.trail>0 && lunge>0) {
             const dx=layout.enemy(0).x-from.x,dy=layout.enemy(0).y-from.y;
             const d=Math.hypot(dx,dy)||1;
-            ctx.save(); ctx.globalAlpha=pose.trail*0.65;ctx.strokeStyle=stroke?.skill?'#b8faff':'#fff9e5';ctx.lineWidth=2*scale;
-            for(let j=0;j<3;j++){const y=at.y-(12+j*8)*scale;ctx.beginPath();ctx.moveTo(at.x-dx/d*9*scale,y-dy/d*9*scale);ctx.lineTo(at.x-dx/d*(28+j*8)*scale,y-dy/d*(28+j*8)*scale);ctx.stroke();}
-            ctx.restore();
+            drawDashTrail(ctx,at,dx/d,dy/d,pose.trail,Boolean(stroke?.skill),scale);
           }
           drawHunter(ctx,at,scale,i,weapon,clock,running,dir,lunge,
             now-(a?.hurtAt ?? s.charHurtAt)<130,charge,a?.down ?? s.dead,s.resting,motion);
@@ -609,13 +597,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
         }});
       }
       jobs.sort((a,b) => a.y-b.y).forEach((j)=>j.draw());
-      const slash = now-s.slashAt;
-      if (slash < 230 && m) {
-        ctx.save(); ctx.globalAlpha=1-slash/230;
-        ctx.strokeStyle=s.slashSkill?'#fff7b0':'#f0ffff'; ctx.lineWidth=s.slashSkill?6:3;
-        const p=layout.enemy(0); ctx.beginPath(); ctx.arc(p.x,p.y-22*scale,33*scale,-2.4,0.7); ctx.stroke();
-        ctx.restore();
-      }
+      if (m) drawSlashArc(ctx, layout.enemy(0), now-s.slashAt, s.slashSkill, scale, SLASH_MS);
       ctx.save(); ctx.font=`600 12px ${pal.font}`;ctx.textAlign='left';
       ctx.fillStyle='#183546cc'; ctx.fillRect(10,SCENE_H-33,101,23);
       ctx.fillStyle='#ffcb54'; ctx.fillText(dir===1?'↗':'↙',18,SCENE_H-17);
@@ -661,19 +643,9 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
     };
 
     const drawFloaters = (now: number) => {
-      ctx.textAlign = 'center';
-      s.floaters = s.floaters.filter((f) => now - f.born < 1100);
-      for (const f of s.floaters) {
-        const age = now - f.born;
-        const k = age / 1100;
-        // numbers pop in large, settle, then rise and fade
-        const popK = reduced ? 1 : 1 + 0.6 * Math.max(0, 1 - age / 110);
-        ctx.globalAlpha = 1 - k * k;
-        ctx.font = `700 ${Math.round(f.size * popK)}px ${pal.font}`;
-        const y = f.y - (reduced ? 0 : easeOut(k) * 26);
-        outlined(f.text, f.x, y, f.color, f.size >= 20 ? 3 : 2);
-      }
-      ctx.globalAlpha = 1;
+      s.floaters = s.floaters.filter((f) => now - f.born < FLOAT_MS);
+      // numbers pop in large, settle, then rise and fade
+      for (const f of s.floaters) drawFloater(ctx, f.text, f.x, f.y, now - f.born, f.color, f.size, pal.font, pal, reduced, FLOAT_MS);
     };
 
     /** HUD over the scene: Sword Skill name banner, callout pop, combo counter, low-HP edge */

@@ -438,10 +438,15 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   const r = simulate(b, b.status === 'running' ? tick : b.init.maxTicks);
   const s = r.state;
   const known = await knowledgeMap(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`));
-  const units = s.units.map((u) => ({
-    id: u.id, side: u.side, kind: u.kind, role: u.role as RoleId | null, nameKo: u.nameKo, partyId: u.partyId,
-    maxHp: u.side === 'ally' ? u.maxHp : null, isMe: Boolean(mine && mine.unitId === u.id),
-  }));
+  // presentation identity only: what anyone in the room can see (weapon carried, creature appearance, boss size)
+  const units = s.units.map((u) => {
+    const mon = u.monsterId ? getMonster(u.monsterId) : undefined;
+    return {
+      id: u.id, side: u.side, kind: u.kind, role: u.role as RoleId | null, nameKo: u.nameKo, partyId: u.partyId,
+      maxHp: u.side === 'ally' ? u.maxHp : null, isMe: Boolean(mine && mine.unitId === u.id),
+      ...(u.side === 'ally' ? { weapon: u.weaponType ?? null } : { sprite: mon?.sprite ?? null, boss: Boolean(mon?.boss) }),
+    };
+  });
   const enemyIds = new Set(s.units.filter((u) => u.side === 'enemy').map((u) => u.id));
   const maxHp = new Map(s.units.map((u) => [u.id, u.maxHp]));
   const frames: BattleFrame[] = r.frames.filter((f) => f.t >= since && f.t <= s.tick).map((f: Frame) => ({
@@ -482,7 +487,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   return {
     version: 1, id: b.id, encounterNameKo: enc.nameKo, areaNameKo: getHuntingArea(enc.areaId)?.nameKo ?? '', status: b.status,
     startedAt: b.startedAt.toISOString(), serverTime: now.toISOString(), tickMs: C.tickMs, maxTicks: b.init.maxTicks, currentTick: s.tick,
-    field: b.init.field, units, frames, events, isLeader, partyId: viewerParty, lockReasons,
+    field: b.init.field, scene: getHuntingArea(enc.areaId)?.scene ?? 'ruins', units, frames, events, isLeader, partyId: viewerParty, lockReasons,
     raid: b.raidId ? {
       nameKo: rights.raidName ?? '', isRaidLeader: rights.raidLeader,
       parties: rights.leaders.map((l) => ({ id: l.id, name: l.name, isMine: l.id === viewerParty })),
@@ -495,7 +500,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   };
 }
 
-function viewEvent(
+export function viewEvent(
   e: CombatEvent, enemyIds: Set<string>, abilityName: (u: string, a: string) => string, discovered: (u: string, a: string) => boolean,
   phaseOf: (u: string, p: string) => { nameKo: string; discovery: boolean },
 ): BattleEventView {

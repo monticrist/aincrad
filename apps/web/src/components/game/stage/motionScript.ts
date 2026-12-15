@@ -1,0 +1,196 @@
+import type { BattleEventView, BattleUnitView } from '@aincrad/shared';
+
+/**
+ * Compatibility adapter: authoritative, observable battle events → a per-actor motion script.
+ *
+ * The script's vocabulary deliberately mirrors the Combat Choreography integration contract
+ * (`feature/combat-choreography-lab`, docs/choreography/INTEGRATION_CONTRACT.md: AdaptedSkillAction /
+ * AdaptedActorHit / AdaptedSwitch, prep-hit outcomes continue · delay · cancel) so that the choreography system can
+ * consume raid combat once its renderer is integrated, without another protocol. Until then the shared production
+ * renderer (fieldScene + combatMotion) consumes the same script.
+ *
+ * Rules: times are the engine's (tick × tickMs), never shifted; nothing here decides an outcome; nothing here uses
+ * information the viewer was not sent (enemy wind-ups carry no resolve time, so their impact is only known once the
+ * `hit`/`avoid` event itself is reached during sampling).
+ */
+
+export type PrepOutcome = 'continue' | 'delay' | 'cancel';
+export type ActionKind = 'attack' | 'skill' | 'heal' | 'potion' | 'ability' | 'taunt';
+
+export interface ScriptStrike { atMs: number; targetId: string | null; dmg: number; res: string; missed: boolean }
+export interface ScriptPrepHit { atMs: number; byId: string | null; res: string; outcome: PrepOutcome }
+
+export interface ScriptAction {
+  actorId: string;
+  /** index in the actor's action list */
+  seq: number;
+  side: 'ally' | 'enemy';
+  kind: ActionKind;
+  skillId: string | null;
+  /** display name the viewer was sent (Sword Skill, or a known ability) */
+  skillName: string | null;
+  targetId: string | null;
+  startMs: number;
+  /** allies only: the resolve time the viewer can see */
+  expectedImpactMs: number | null;
+  /** first strike result (hit or avoid), once it happened */
+  impactMs: number | null;
+  /** impactMs − startMs (the choreography contract's resolvedStartupMs) */
+  resolvedStartupMs: number | null;
+  /** post-motion delay end (allies only; enemy recovery length is not sent) */
+  committedEndMs: number | null;
+  recoverAtMs: number | null;
+  cancelledAtMs: number | null;
+  prepHits: ScriptPrepHit[];
+  strikes: ScriptStrike[];
+}
+
+export type ReactionKind = 'hit' | 'counter' | 'punish' | 'clash' | 'guard' | 'dodge' | 'parry' | 'evade' | 'miss' | 'stagger' | 'cut';
+export interface ScriptReaction { actorId: string; atMs: number; kind: ReactionKind; byId: string | null; dmg: number; /** struck by a Sword Skill */ skill?: boolean }
+/** `strike`: the engine resolved the switch-in itself as a blow that relocated the partner (legacy Switch, dmg > 0);
+ *  otherwise the event only marks a handover (the blow, if any, is its own hit event; a defensive rotation has none). */
+export interface ScriptSwitch { atMs: number; from: string; to: string; targetId: string | null; strike: boolean }
+
+export interface MotionScript {
+  tickMs: number;
+  /** per actor, sorted by startMs */
+  actions: Map<string, ScriptAction[]>;
+  /** per actor, sorted by atMs (what happened *to* the actor) */
+  reactions: Map<string, ScriptReaction[]>;
+  switches: ScriptSwitch[];
+  downAt: Map<string, number>;
+  /** every reaction of every actor, sorted by atMs (for effect windows) */
+  timeline: ScriptReaction[];
+}
+
+const ACT_KINDS = new Set<ActionKind>(['attack', 'skill', 'heal', 'potion', 'ability', 'taunt']);
+
+/** The action that is open for `actorId` at `atMs` (started, not yet ended by a newer one). */
+function openAction(list: ScriptAction[] | undefined, atMs: number): ScriptAction | undefined {
+  if (!list) return undefined;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const a = list[i]!;
+    if (a.startMs <= atMs) return a;
+  }
+  return undefined;
+}
+
+export function buildMotionScript(units: BattleUnitView[], events: BattleEventView[], tickMs: number): MotionScript {
+  const side = new Map(units.map((u) => [u.id, u.side]));
+  const actions = new Map<string, ScriptAction[]>();
+  const reactions = new Map<string, ScriptReaction[]>();
+  const switches: ScriptSwitch[] = [];
+  const downAt = new Map<string, number>();
+  const cuts = new Set<string>();
+  const staggers = new Set<string>();
+  const react = (r: ScriptReaction) => {
+    const l = reactions.get(r.actorId) ?? [];
+    l.push(r);
+    reactions.set(r.actorId, l);
+  };
+
+  for (const e of events) {
+    const at = e.t * tickMs;
+    const u = e.u;
+    switch (e.k) {
+      case 'prep': {
+        if (!u) break;
+        const list = actions.get(u) ?? [];
+        const kind = (ACT_KINDS.has(e.act as ActionKind) ? e.act : 'attack') as ActionKind;
+        list.push({
+          actorId: u, seq: list.length, side: side.get(u) ?? 'enemy', kind,
+          skillId: e.skillId ?? null, skillName: e.nameKo ?? null, targetId: e.target ?? null, startMs: at,
+          expectedImpactMs: e.until != null ? e.until * tickMs : null, impactMs: null, resolvedStartupMs: null,
+          committedEndMs: null, recoverAtMs: null, cancelledAtMs: null, prepHits: [], strikes: [],
+        });
+        actions.set(u, list);
+        break;
+      }
+      case 'hit':
+      case 'avoid': {
+        if (!u) break;
+        const missed = e.k === 'avoid';
+        const a = openAction(actions.get(u), at);
+        if (a && a.cancelledAtMs === null) {
+          a.strikes.push({ atMs: at, targetId: e.target ?? null, dmg: e.dmg ?? 0, res: e.res ?? (missed ? 'miss' : 'hit'), missed });
+          if (a.impactMs === null) { a.impactMs = at; a.resolvedStartupMs = at - a.startMs; }
+        }
+        if (e.target) {
+          const kind = (missed ? e.res ?? 'miss' : e.res === 'guard' || e.res === 'counter' || e.res === 'punish' || e.res === 'clash' ? e.res : 'hit') as ReactionKind;
+          react({ actorId: e.target, atMs: at, kind, byId: u, dmg: e.dmg ?? 0, skill: a?.kind === 'skill' });
+          // a hit landing while the target is still preparing: the choreography contract's prep-hit
+          const t = openAction(actions.get(e.target), at);
+          if (!missed && t && t.cancelledAtMs === null && at >= t.startMs && (t.impactMs === null || at < t.impactMs)
+            && (t.expectedImpactMs === null || at < t.expectedImpactMs)) {
+            t.prepHits.push({ atMs: at, byId: u, res: e.res ?? 'hit', outcome: 'continue' });
+          }
+        }
+        break;
+      }
+      case 'recover': {
+        if (!u) break;
+        const a = openAction(actions.get(u), at);
+        if (a) { a.recoverAtMs = at; a.committedEndMs = e.until != null ? e.until * tickMs : null; }
+        break;
+      }
+      case 'cut': {
+        if (!u) break;
+        const a = openAction(actions.get(u), at);
+        if (a && a.impactMs === null) a.cancelledAtMs = at;
+        cuts.add(`${u}@${at}`);
+        react({ actorId: u, atMs: at, kind: 'cut', byId: null, dmg: 0 });
+        break;
+      }
+      case 'stagger': {
+        if (!u) break;
+        staggers.add(`${u}@${at}`);
+        react({ actorId: u, atMs: at, kind: 'stagger', byId: null, dmg: 0 });
+        break;
+      }
+      case 'switch': {
+        if (!u || !e.partner) break;
+        const strike = (e.dmg ?? 0) > 0;
+        switches.push({ atMs: at, from: u, to: e.partner, targetId: e.target ?? null, strike });
+        // only the legacy Switch is itself a strike by the partner (relocated next to the target); never invent one
+        if (!strike) break;
+        const list = actions.get(e.partner) ?? [];
+        list.push({
+          actorId: e.partner, seq: list.length, side: 'ally', kind: 'attack', skillId: null, skillName: null, targetId: e.target ?? null,
+          startMs: at, expectedImpactMs: at, impactMs: at, resolvedStartupMs: 0, committedEndMs: null, recoverAtMs: null, cancelledAtMs: null,
+          prepHits: [], strikes: [{ atMs: at, targetId: e.target ?? null, dmg: e.dmg ?? 0, res: 'switch', missed: false }],
+        });
+        actions.set(e.partner, list);
+        if (e.target) react({ actorId: e.target, atMs: at, kind: 'hit', byId: e.partner, dmg: e.dmg ?? 0 });
+        break;
+      }
+      case 'down':
+        if (u && !downAt.has(u)) downAt.set(u, at);
+        break;
+      default:
+        break;
+    }
+  }
+
+  // prep-hit outcomes from the authoritative events at the same instant
+  for (const list of actions.values()) for (const a of list) for (const h of a.prepHits) {
+    const key = `${a.actorId}@${h.atMs}`;
+    h.outcome = cuts.has(key) ? 'cancel' : staggers.has(key) ? 'delay' : 'continue';
+  }
+  for (const l of reactions.values()) l.sort((x, y) => x.atMs - y.atMs);
+  for (const l of actions.values()) { l.sort((x, y) => x.startMs - y.startMs); l.forEach((a, i) => { a.seq = i; }); }
+  const timeline = [...reactions.values()].flat().sort((x, y) => x.atMs - y.atMs);
+  return { tickMs, actions, reactions, switches, downAt, timeline };
+}
+
+/** Latest entry with `key(e) <= t` in a list sorted by key (binary search). */
+export function latestAt<T>(list: readonly T[] | undefined, t: number, key: (e: T) => number): T | undefined {
+  if (!list || list.length === 0) return undefined;
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (key(list[mid]!) <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo > 0 ? list[lo - 1] : undefined;
+}

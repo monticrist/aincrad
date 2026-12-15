@@ -237,6 +237,22 @@ Gate: explicit audit and reproducible baseline. Unknowns recorded.
 Status: done — see `docs/raid/R0_AUDIT.md` and `docs/raid/R1_MISSIONS.md` (order expiry deferred to R2).
 Gate: tests show add death, movement distance/speed, busy delay, arrival quorum, invalid coordinates, scope, replay and save/restart. Existing Floor 1 can complete under a simple plan.
 
+### R1.5 — Unified combat rendering and raid presentation [P0, inserted before R2]
+- [x] Audit the ordinary combat renderer and `feature/combat-choreography-lab`; report integration conflicts before any merge (none merged).
+- [x] Common rendering interface over authoritative state + observable events (`StageActor` sampled per tick), used for party battles and raids; figures drawn by the shared hunting renderer (`fieldScene` + `combatMotion`), no new animation engine.
+- [x] Raid-wide, party-focused and character-tracking cameras, zoom/pan, zoom-dependent detail tiers, tactical-map mode on the same timeline.
+- [x] R1 overlays (zones, destinations, map-picked order point, telegraphs) on a separate layer in both views; map picking works in both.
+- [x] Max raid size (4 × 7 + boss + guards) measured with culling/LOD; simulation untouched (fingerprints unchanged).
+- [x] Choreography compatibility adapter (motion script in the choreography contract's vocabulary) with exact blockers recorded.
+- [x] Acceptance review: shared-code audit with exact imports (hunting and raid now share stroke timing, contact, reactions, slash arc, dash trail and floating text from `combatMotion`/`fieldScene`), motion-quality audit (`scripts/raid-motion-audit.mjs`), same-tick stills and recordings of every mode (`tests/e2e/raid-stage-review.spec.ts`).
+Status: **implemented and reviewed, awaiting approval — R2 does not start before R1.5 is approved.** See `docs/raid/R1_5_RENDERING.md`.
+Open items recorded there (not blockers of the R1.5 presentation contract):
+- choreography branch not integrated (exact blockers listed);
+- boss crowd density: 20 allies within 2 m of the boss, from engine positioning;
+- hunting-only VFX (particles, hit-stop, shake).
+Full E2E: the same 16 pre-existing failures as R1 (familiarity, offline hunting, milestone4, party hunting × 4 viewports); every R1.5 spec passes.
+Gate: same-tick parity between views, no visual influence on outcomes or coordinates, no hidden data, paint budget at max raid size on 4 viewports.
+
 ### R2 — Conditional timing, reports and reserves [P0]
 - [ ] Time/observed event/state/signal conditions, estimates, delay tolerance, fallback/contingency, support request and reserve exclusivity.
 - [ ] Reports and delivered command state; central and local permissions, succession and safe fallback. No omniscient commander or stale-order execution.
@@ -274,7 +290,7 @@ Gate: no dominant doctrine by construction, no trivial farming/exploit, explaina
 - [ ] Data-driven genuine movement attacks, simultaneous devices, reinforcements, multiple objectives and boss phase transitions as authored.
 Gate: small separate labyrinth fixture proves blocked path, known alternative, no wall crossing/hidden shortcut, separated party reports/commands and actual regroup. No content expansion or lore invention ahead of approval.
 
-R0→R1→R2→R3→R4 is the initial engine sequence; core R6 event accounting and immutable clear record must land by the first integrated release, not be postponed until R8. R5/R7 refinement and R8 can be separate later work. If scope becomes too large, finish and test the next bounded milestone rather than adding half-implemented systems.
+R0→R1→R1.5→R2→R3→R4 is the initial engine sequence (R1.5 is presentation only); core R6 event accounting and immutable clear record must land by the first integrated release, not be postponed until R8. R5/R7 refinement and R8 can be separate later work. If scope becomes too large, finish and test the next bounded milestone rather than adding half-implemented systems.
 
 ## 15. Required test cases and delivery report
 

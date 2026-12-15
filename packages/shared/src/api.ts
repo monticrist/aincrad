@@ -891,6 +891,12 @@ export interface BattleUnitView {
   /** allies only; enemy HP is shown as an observable fraction */
   maxHp: number | null;
   isMe: boolean;
+  /** R1.5 presentation: the weapon an ally visibly carries (drives the shared articulated renderer) */
+  weapon?: WeaponType | null;
+  /** R1.5 presentation: what an enemy looks like on sight — appearance only, never stats or abilities */
+  sprite?: 'beast' | 'plant' | 'canine' | 'humanoid' | null;
+  /** R1.5 presentation: a floor boss is drawn at boss scale (its presence is plain to anyone in the room) */
+  boss?: boolean;
 }
 
 /** [unitId, x×10, y×10, hp (allies) or hp‰ rounded to 5% (enemies), phase, facing×100] */
@@ -976,6 +982,8 @@ export interface BattleView {
   /** last tick included in this response */
   currentTick: number;
   field: { w: number; h: number };
+  /** R1.5 presentation: ground art of the area, shared with the hunting stage */
+  scene?: 'meadow' | 'forest' | 'ruins';
   units: BattleUnitView[];
   frames: BattleFrame[];
   events: BattleEventView[];

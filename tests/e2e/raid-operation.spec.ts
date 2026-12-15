@@ -131,6 +131,19 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await expect(form.getByLabel('목적지')).toHaveValue('point');
   await noHorizontalOverflow(page);
   await shot(page, 'op-battle-raid-leader', p);
+  // R1.5: the same overlays (zones, destinations, picked point) on the animated stage and on the tactical map
+  const fieldRegion = page.getByRole('region', { name: '전장' });
+  await expect(fieldRegion.getByRole('button', { name: '전투 화면' })).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(500);
+  await fieldRegion.screenshot({ path: `test-results/screens/${p}/op-stage-overlay.png` });
+  await fieldRegion.getByRole('button', { name: '전술 지도' }).click();
+  await expect(fieldRegion.locator('canvas')).toHaveAttribute('aria-label', /전술 지점 6곳/);
+  await fieldRegion.screenshot({ path: `test-results/screens/${p}/op-tactical-overlay.png` });
+  // a point picked on the tactical map also feeds the order form
+  const tbox = (await fieldRegion.locator('canvas').boundingBox())!;
+  await fieldRegion.locator('canvas').click({ position: { x: tbox.width * 0.4, y: tbox.height * 0.3 } });
+  await expect(form.getByLabel('목적지')).toHaveValue('point');
+  await fieldRegion.getByRole('button', { name: '전투 화면' }).click();
 
   // the second leader may order only their own party; the order shows up for everyone
   await other.goto(page.url());

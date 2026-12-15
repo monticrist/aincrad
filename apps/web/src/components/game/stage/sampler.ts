@@ -1,0 +1,227 @@
+import type { BattleFrame, BattleFrameUnit, BattlePhase, BattleUnitView, WeaponType } from '@aincrad/shared';
+import {
+  clearanceFor, CONTACT_CLEARANCE, contactPoint, dodgeArc, exchangeEase, KNOCK, recoil, strikePose, strokeAround, type Pose, type Strike,
+} from '../combatMotion.ts';
+import { latestAt, type MotionScript, type ScriptAction, type ScriptReaction } from './motionScript.ts';
+import { ACTOR_PX_PER_SCALE } from './projection.ts';
+
+/**
+ * Common rendering interface: one presentation record per combatant at a (fractional) tick.
+ *
+ * Position, facing, phase and HP are the authoritative frame values, interpolated between the 2-tick frames as the
+ * tactical map does. Everything else is presentation derived from events at or before the sampled time, through the
+ * hunting stage's own choreography definitions (`combatMotion`: stroke timing, strike curve, weapon contact
+ * clearance, exchange easing, dodge arc, recoil, knockback). Sampling is pure: the same inputs give the same frame,
+ * so scrubbing, replays and live playback agree.
+ */
+export interface StageActor {
+  id: string;
+  side: 'ally' | 'enemy';
+  name: string;
+  role: BattleUnitView['role'];
+  partyId: string | null;
+  isMe: boolean;
+  weapon: WeaponType | null;
+  sprite: NonNullable<BattleUnitView['sprite']>;
+  boss: boolean;
+  /** coat/hair index for the shared renderer (stable per party member) */
+  look: number;
+  /** authoritative ground position (m) */
+  x: number;
+  y: number;
+  /** authoritative facing (rad) */
+  facing: number;
+  phase: BattlePhase;
+  hpFrac: number;
+  /** shared strike curve, or null when not acting */
+  pose: Pose | null;
+  /** presentation dash toward `toward` (m): stops at the weapon's contact clearance, returns to zero after the stroke */
+  lunge: number;
+  toward: { x: number; y: number } | null;
+  /** the current stroke is a Sword Skill */
+  skillStroke: boolean;
+  /** enemy wind-up 0..1 (grows from the visible wind-up start; its resolve time is not known) */
+  windup: number;
+  /** Sword Skill preparation: blade light */
+  charge: boolean;
+  /** hit reaction 0..1 and where the blow came from */
+  recoil: number;
+  from: { x: number; y: number } | null;
+  /** knockback of a struck monster at renderer scale 1 (px), shared `KNOCK` values */
+  knock: number;
+  hurt: boolean;
+  guard: boolean;
+  flash: boolean;
+  /** evasion backstep arc 0..1 (shared `dodgeArc`), away from `from` */
+  dodge: number;
+  /** lift (px at scale 1) of a Switch-in burst (shared `exchangeEase`) */
+  exchangeLift: number;
+  moving: boolean;
+  down: boolean;
+  /** ms since the observable `down` event (null while standing) */
+  downAge: number | null;
+  /** visible name of the Sword Skill being prepared or just landed, for its short callout */
+  callout: string | null;
+  /** cancelled preparation (prep outcome C): pose collapses */
+  cancelled: boolean;
+}
+
+/** A dash never covers more than this. */
+export const MAX_LUNGE_M = 1.2;
+/** Contact is only drawn when the engine resolved the blow within this distance (m, centre to centre); a support
+ *  striking from its 6 m stand-off does not dash: nothing is invented. */
+export const MELEE_DRAW_M = 2.9;
+const WINDUP_MS = 420;
+/** Extra half-width (px at renderer scale 1) of the boss body over an ordinary monster's at its drawn scale. */
+export const BOSS_BODY_PX = 26;
+
+type FrameState = { x: number; y: number; hp: number; ph: BattlePhase; facing: number; moving: boolean };
+
+/**
+ * Unit state at a fractional tick from frames sorted by t (binary search; frames every 2 ticks). `ease(id, t0, t1)`
+ * may reshape the in-between path of one unit (a Switch-in burst); positions at frame ticks are never changed.
+ */
+export function frameStateAt(frames: BattleFrame[], tick: number, ease?: (id: string, t0: number, t1: number) => ((k: number) => number) | null): Map<string, FrameState> {
+  const out = new Map<string, FrameState>();
+  if (frames.length === 0) return out;
+  let lo = 0;
+  let hi = frames.length;
+  while (lo < hi) { const mid = (lo + hi) >>> 1; if (frames[mid]!.t <= tick) lo = mid + 1; else hi = mid; }
+  const a = frames[Math.max(0, lo - 1)]!;
+  const b = frames[Math.min(frames.length - 1, lo)]!;
+  const k = b.t === a.t ? 0 : Math.min(1, Math.max(0, (tick - a.t) / (b.t - a.t)));
+  const bm = new Map(b.u.map((u) => [u[0], u]));
+  for (const ua of a.u) {
+    const ub: BattleFrameUnit = bm.get(ua[0]) ?? ua;
+    const moved = Math.abs(ub[1] - ua[1]) + Math.abs(ub[2] - ua[2]) > 0.5;
+    const kk = ease?.(ua[0], a.t, b.t)?.(k) ?? k;
+    out.set(ua[0], {
+      x: (ua[1] + (ub[1] - ua[1]) * kk) / 10, y: (ua[2] + (ub[2] - ua[2]) * kk) / 10, hp: ua[3], ph: ua[4], facing: ua[5] / 100,
+      moving: moved || ua[4] === 'move' || ua[4] === 'withdrawing',
+    });
+  }
+  for (const ub of b.u) if (!out.has(ub[0])) out.set(ub[0], { x: ub[1] / 10, y: ub[2] / 10, hp: ub[3], ph: ub[4], facing: ub[5] / 100, moving: false });
+  return out;
+}
+
+/** The shared stroke for an action, using only what is known at `now`. */
+export function strokeFor(a: ScriptAction, now: number, nextStart: number | null): Strike | null {
+  const skill = a.kind === 'skill';
+  if (a.cancelledAtMs !== null && a.cancelledAtMs <= now) return null;
+  if (a.side === 'enemy') {
+    // no anticipation: an enemy's resolve time is not sent, so its swing exists from the hit/avoid itself
+    if (a.impactMs === null || a.impactMs > now) return null;
+    const s = strokeAround(a.impactMs, a.impactMs, skill, 0, true);
+    if (nextStart !== null) s.end = Math.min(s.end, Math.max(s.hold, nextStart));
+    return s;
+  }
+  // an ally's resolve time is visible to the viewer (it is on their timeline); otherwise wait for the result
+  const at = a.impactMs !== null && a.impactMs <= now ? a.impactMs : a.expectedImpactMs;
+  if (at === null) return null;
+  const s = strokeAround(at, a.startMs, skill);
+  if (a.committedEndMs !== null) s.end = Math.max(s.hold + 60, Math.min(s.end, a.committedEndMs));
+  if (nextStart !== null) s.end = Math.min(s.end, Math.max(s.hold, nextStart));
+  return s;
+}
+
+export interface SampleOptions { reduced?: boolean }
+
+const STRUCK = new Set<ScriptReaction['kind']>(['hit', 'counter', 'punish', 'clash', 'stagger', 'cut']);
+const EVADED = new Set<ScriptReaction['kind']>(['dodge', 'evade', 'parry']);
+
+export function sampleStage(
+  units: BattleUnitView[], frames: BattleFrame[], script: MotionScript, tick: number, opts: SampleOptions = {},
+): StageActor[] {
+  const now = tick * script.tickMs;
+  const reduced = Boolean(opts.reduced);
+  // a Switch-in is an instant engine relocation: its in-between frames use the hunting exchange burst
+  const switchIn = new Map<string, number[]>();
+  for (const s of script.switches) { if (!s.strike) continue; const l = switchIn.get(s.to) ?? []; l.push(s.atMs / script.tickMs); switchIn.set(s.to, l); }
+  const ease = (id: string, t0: number, t1: number) => {
+    const l = switchIn.get(id);
+    return l && l.some((t) => t > t0 && t <= t1) ? (k: number) => exchangeEase(k, false, reduced).k : null;
+  };
+  const state = frameStateAt(frames, tick, ease);
+  const byId = new Map(units.map((u) => [u.id, u]));
+  const looks = new Map<string, number>();
+  const out: StageActor[] = [];
+  for (const u of units) {
+    const p = state.get(u.id);
+    if (!p || p.ph === 'withdrawn') continue;
+    const party = u.partyId ?? u.side;
+    const look = looks.get(party) ?? 0;
+    looks.set(party, look + 1);
+    const hpFrac = u.side === 'enemy' ? p.hp / 1000 : p.hp / Math.max(1, u.maxHp ?? 1);
+
+    const list = script.actions.get(u.id);
+    const a = latestAt(list, now, (x) => x.startMs);
+    let pose: Pose | null = null;
+    let lunge = 0;
+    let toward: { x: number; y: number } | null = null;
+    let windup = 0;
+    let charge = false;
+    let callout: string | null = null;
+    let cancelled = false;
+    let skillStroke = false;
+    if (a && p.ph !== 'down') {
+      const next = list && a.seq + 1 < list.length ? list[a.seq + 1]!.startMs : null;
+      const tgt = a.targetId ? state.get(a.targetId) : undefined;
+      if (tgt) toward = { x: tgt.x, y: tgt.y };
+      cancelled = a.cancelledAtMs !== null && a.cancelledAtMs <= now && now - a.cancelledAtMs < 500;
+      const resolved = a.impactMs !== null && a.impactMs <= now;
+      if (a.kind === 'attack' || a.kind === 'skill' || a.kind === 'ability') {
+        const s = strokeFor(a, now, next);
+        if (s && now >= s.start && now < s.end) {
+          pose = strikePose(s, now);
+          skillStroke = s.skill;
+          if (!reduced && tgt && pose.reach > 0) {
+            // the hunting dash: close in to the weapon's contact clearance in front of the target
+            const d = Math.hypot(tgt.x - p.x, tgt.y - p.y);
+            const targetUnit = a.targetId ? byId.get(a.targetId) : undefined;
+            const clearancePx = (u.side === 'enemy' ? CONTACT_CLEARANCE.monster! : clearanceFor(u.weapon)) + (targetUnit?.boss ? BOSS_BODY_PX : 0);
+            if (d <= MELEE_DRAW_M) {
+              const c = contactPoint({ x: p.x, y: p.y }, tgt, pose.reach, clearancePx / ACTOR_PX_PER_SCALE, 1);
+              lunge = Math.min(MAX_LUNGE_M, Math.hypot(c.x - p.x, c.y - p.y));
+            }
+          }
+        }
+        if (a.side === 'enemy' && !resolved && !cancelled && (next === null || now < next)) {
+          windup = Math.min(1, (now - a.startMs) / WINDUP_MS);
+        }
+        if (a.kind === 'skill' && !resolved && a.cancelledAtMs === null && a.side === 'ally') {
+          charge = true;
+          callout = a.skillName;
+        }
+        if (a.kind === 'skill' && resolved && a.impactMs !== null && now - a.impactMs < 650) callout = a.skillName;
+      }
+    }
+    // the burst's hop spans the frame interval in which the engine relocated the partner
+    const swTick = switchIn.get(u.id)?.find((t) => tick > t - 2 && tick <= t);
+    const exchangeLift = swTick !== undefined ? exchangeEase((tick - (swTick - 2)) / 2, false, reduced).lift : 0;
+
+    const r = latestAt(script.reactions.get(u.id), now, (x) => x.atMs);
+    const age = r ? now - r.atMs : Infinity;
+    const struck = Boolean(r && STRUCK.has(r.kind));
+    const evaded = Boolean(r && EVADED.has(r.kind));
+    const attacker = r?.byId ? state.get(r.byId) : undefined;
+    out.push({
+      id: u.id, side: u.side, name: u.nameKo, role: u.role, partyId: u.partyId, isMe: u.isMe,
+      weapon: u.weapon ?? null, sprite: u.sprite ?? 'humanoid', boss: Boolean(u.boss), look,
+      x: p.x, y: p.y, facing: p.facing, phase: p.ph, hpFrac: Math.max(0, Math.min(1, hpFrac)),
+      pose, lunge, toward, skillStroke, windup, charge,
+      recoil: struck && !reduced ? recoil(age) : 0,
+      from: attacker ? { x: attacker.x, y: attacker.y } : null,
+      knock: struck && u.side === 'enemy' && (r?.dmg ?? 0) > 0 ? (r?.skill ? KNOCK.ally.skill : KNOCK.ally.basic) : 0,
+      hurt: struck && age < 130,
+      guard: Boolean(r && (r.kind === 'guard' || r.kind === 'parry') && age < 260),
+      flash: struck && age < 110,
+      dodge: evaded ? dodgeArc(age, reduced) : 0,
+      exchangeLift,
+      moving: p.moving && p.ph !== 'down',
+      down: p.ph === 'down',
+      downAge: p.ph === 'down' ? now - (script.downAt.get(u.id) ?? now) : null,
+      callout, cancelled,
+    });
+  }
+  return out;
+}

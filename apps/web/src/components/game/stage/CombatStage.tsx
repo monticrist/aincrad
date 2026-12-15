@@ -1,0 +1,282 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Scan, ZoomIn, ZoomOut } from 'lucide-react';
+import { ko, type BattleEventView, type BattleFrame, type BattleUnitView } from '@aincrad/shared';
+import { buildMotionScript } from './motionScript.ts';
+import { sampleStage, type StageActor } from './sampler.ts';
+import { ACTOR_PX_PER_SCALE, actorScale, fitCamera, lodFor, SCREEN_UP, unproject, type Camera, type Lod, type Viewport } from './projection.ts';
+import { headHeight, paintActors, paintGround, feetOf, type StagePalette } from './painter.ts';
+import { paintOverlayGround, paintOverlayTop, type StageOverlay } from './overlay.ts';
+import { paintEffects } from './effects.ts';
+
+const S = ko.stage;
+
+export type CameraMode = { kind: 'raid' } | { kind: 'party'; id: string } | { kind: 'unit'; id: string };
+
+interface StageProps {
+  field: { w: number; h: number };
+  scene: 'meadow' | 'forest' | 'ruins';
+  units: BattleUnitView[];
+  frames: BattleFrame[];
+  events: BattleEventView[];
+  /** fractional playback head (the same one the tactical map and timeline use) */
+  tick: number;
+  tickMs: number;
+  highlight: string | null;
+  onHover: (id: string | null) => void;
+  myPartyId: string | null;
+  parties: { id: string; name: string }[];
+  overlay: StageOverlay | null;
+  onPickPoint: ((p: { x: number; y: number }) => void) | null;
+}
+
+function palette(el: Element): StagePalette {
+  const cs = getComputedStyle(el);
+  const v = (n: string) => cs.getPropertyValue(n).trim();
+  return {
+    night: v('--c-night'), plate: v('--c-plate'), rule: v('--c-rule'), ivory: v('--c-ivory'), ivory2: v('--c-ivory-2'), ivory3: v('--c-ivory-3'),
+    steelBright: v('--c-steel-bright'), bronze: v('--c-bronze'), bronzeBright: v('--c-bronze-bright'), caution: v('--c-caution'),
+    cautionWash: v('--c-caution-wash'), danger: v('--c-danger'), raised: v('--c-plate-raised'),
+    hpHigh: v('--hp-high'), hpMid: v('--hp-mid'), hpLow: v('--hp-low'), font: v('--font-ui') || 'sans-serif',
+  };
+}
+
+/** Where the camera wants to be (presentation only; never feeds back into the battle). */
+export function targetCamera(mode: CameraMode, vp: Viewport, field: { w: number; h: number }, actors: StageActor[]): Camera {
+  const whole = fitCamera(vp, { x0: 0, y0: 0, x1: field.w, y1: field.h }, 0.8);
+  if (mode.kind === 'party') {
+    const m = actors.filter((a) => a.side === 'ally' && a.partyId === mode.id && !a.down);
+    if (m.length) {
+      const xs = m.map((a) => a.x), ys = m.map((a) => a.y);
+      const c = fitCamera(vp, { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }, 3.5);
+      return { ...c, s: Math.min(Math.max(c.s, Math.min(16, c.s * 1.6)), Math.max(whole.s * 3, 24)) };
+    }
+  }
+  if (mode.kind === 'unit') {
+    const a = actors.find((x) => x.id === mode.id);
+    // following one character always shows it at full detail, whatever the screen size; the frame centres on the
+    // middle of the figure (a towering boss sits lower than a person), moved along the screen's vertical
+    if (a) {
+      const up = (headHeight(a) * 0.5) / ACTOR_PX_PER_SCALE;
+      return { cx: a.x + SCREEN_UP.x * up, cy: a.y + SCREEN_UP.y * up, s: Math.min(110, Math.max(28, whole.s * 2.8)) };
+    }
+  }
+  return whole;
+}
+
+declare global {
+  interface Window { __aincradStage?: { samples: number[]; drawn: number; culled: number; lod: Lod; actors: number } }
+}
+
+export function CombatStage(props: StageProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [width, setWidth] = useState(800);
+  const [mode, setMode] = useState<CameraMode>({ kind: 'raid' });
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [lod, setLod] = useState<Lod>('nearby');
+  const height = Math.round(Math.min(Math.max(width * (width < 560 ? 0.82 : 0.56), 280), Math.max(320, (typeof window === 'undefined' ? 900 : window.innerHeight) * 0.72)));
+  const script = useMemo(() => buildMotionScript(props.units, props.events, props.tickMs), [props.units, props.events, props.tickMs]);
+
+  // the latest inputs for the paint loop (it reads, never writes, battle data)
+  const live = useRef({ props, script, mode, zoom, pan, width, height });
+  live.current = { props, script, mode, zoom, pan, width, height };
+  const view = useRef<{ cam: Camera | null; actors: StageActor[]; lastKey: string }>({ cam: null, actors: [], lastKey: '' });
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(Math.max(280, Math.floor(el.clientWidth))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // trackpad pinch (ctrl + wheel) zooms; a plain wheel keeps scrolling the page
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const wheel = (ev: WheelEvent) => {
+      if (!ev.ctrlKey) return;
+      ev.preventDefault();
+      setZoom((z) => Math.min(6, Math.max(0.5, z * Math.exp(-ev.deltaY * 0.01))));
+    };
+    cv.addEventListener('wheel', wheel, { passive: false });
+    return () => cv.removeEventListener('wheel', wheel);
+  }, []);
+
+  // a mode change starts from that mode's own framing
+  useEffect(() => { setPan({ x: 0, y: 0 }); setZoom(1); }, [mode]);
+
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const P = palette(cv);
+    let raf = 0;
+    let prev = performance.now();
+    const samples: number[] = [];
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = Math.min(100, now - prev);
+      prev = now;
+      const L = live.current;
+      const vp: Viewport = { w: L.width, h: L.height };
+      const dpr = window.devicePixelRatio || 1;
+      if (cv.width !== Math.round(vp.w * dpr) || cv.height !== Math.round(vp.h * dpr)) {
+        cv.width = Math.round(vp.w * dpr);
+        cv.height = Math.round(vp.h * dpr);
+        view.current.lastKey = '';
+      }
+      const actors = sampleStage(L.props.units, L.props.frames, L.script, L.props.tick, { reduced });
+      const base = targetCamera(L.mode, vp, L.props.field, actors);
+      const target: Camera = { cx: base.cx + L.pan.x, cy: base.cy + L.pan.y, s: base.s * L.zoom };
+      const cur = view.current.cam ?? target;
+      const f = reduced ? 1 : 1 - Math.exp(-dt / 140);
+      const cam: Camera = { cx: cur.cx + (target.cx - cur.cx) * f, cy: cur.cy + (target.cy - cur.cy) * f, s: cur.s + (target.s - cur.s) * f };
+      const settled = Math.abs(target.cx - cam.cx) < 0.01 && Math.abs(target.cy - cam.cy) < 0.01 && Math.abs(target.s - cam.s) < 0.01;
+      const key = `${L.props.tick}|${L.props.highlight}|${vp.w}x${vp.h}|${settled ? `${target.cx},${target.cy},${target.s}` : now}|${L.props.events.length}|${JSON.stringify(L.props.overlay?.picked ?? null)}|${L.props.overlay?.destinations.length ?? 0}`;
+      view.current.cam = settled ? target : cam;
+      view.current.actors = actors;
+      if (key === view.current.lastKey) return;
+      view.current.lastKey = key;
+
+      const t0 = performance.now();
+      const g = cv.getContext('2d');
+      if (!g) return;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const alive = actors.filter((a) => !a.down).length;
+      const tier = lodFor(cam.s, alive);
+      paintGround(g, cam, vp, L.props.field, L.props.scene);
+      const tick = L.props.tick;
+      const telegraphs = L.props.events.filter((e) => e.k === 'telegraph' && e.t <= tick && (e.until ?? 0) > tick);
+      const overlayPaint = { cam, vp, field: L.props.field, P, overlay: L.props.overlay, telegraphs, actors, tick };
+      paintOverlayGround(g, overlayPaint);
+      const st = paintActors(g, { cam, vp, actors, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, focus: L.mode.kind === 'unit' ? L.mode.id : null });
+      paintEffects(g, { cam, vp, actors, feet: st.feet, script: L.script, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, reduced });
+      paintOverlayTop(g, overlayPaint);
+      const ms = performance.now() - t0;
+      setLod((x) => (x === tier ? x : tier));
+      if (import.meta.env.DEV) {
+        samples.push(ms);
+        if (samples.length > 600) samples.shift();
+        window.__aincradStage = { samples, drawn: st.drawn, culled: st.culled, lod: tier, actors: actors.length };
+      }
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // pointer: drag pans, a click picks an order point (when allowed) or follows a character, hover highlights
+  const drag = useRef<{ x: number; y: number; pan: { x: number; y: number }; moved: boolean; id: number } | null>(null);
+  const local = (ev: React.PointerEvent) => {
+    const r = canvasRef.current!.getBoundingClientRect();
+    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+  };
+  const actorAt = (p: { x: number; y: number }): StageActor | null => {
+    const cam = view.current.cam;
+    if (!cam) return null;
+    const vp = { w: width, h: height };
+    const k = actorScale(cam.s);
+    let best: StageActor | null = null;
+    let bd = Infinity;
+    for (const a of view.current.actors) {
+      const f = feetOf(a, cam, vp);
+      const tall = (a.boss ? 110 : 60) * k;
+      const cy = Math.min(f.y, Math.max(f.y - tall, p.y));
+      const d = Math.hypot(p.x - f.x, p.y - cy);
+      const reach = Math.max(12, (a.boss ? 30 : 16) * k);
+      if (d < reach && d < bd) { bd = d; best = a; }
+    }
+    return best;
+  };
+  const onDown = (ev: React.PointerEvent) => {
+    const p = local(ev);
+    drag.current = { ...p, pan: { ...pan }, moved: false, id: ev.pointerId };
+  };
+  const onMove = (ev: React.PointerEvent) => {
+    const p = local(ev);
+    const d = drag.current;
+    const cam = view.current.cam;
+    if (d && cam && (d.moved || Math.hypot(p.x - d.x, p.y - d.y) > 5)) {
+      if (!d.moved) canvasRef.current?.setPointerCapture(d.id);
+      d.moved = true;
+      const vp = { w: width, h: height };
+      const a = unproject(cam, vp, d.x, d.y), b = unproject(cam, vp, p.x, p.y);
+      setPan({ x: d.pan.x + (a.x - b.x), y: d.pan.y + (a.y - b.y) });
+      return;
+    }
+    props.onHover(actorAt(p)?.id ?? null);
+  };
+  const onUp = (ev: React.PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || d.moved) return;
+    const p = local(ev);
+    const cam = view.current.cam;
+    if (!cam) return;
+    if (props.onPickPoint) {
+      const w = unproject(cam, { w: width, h: height }, p.x, p.y);
+      const snap = (v: number, max: number) => Math.round(Math.min(max, Math.max(0, v)) * 2) / 2;
+      props.onPickPoint({ x: snap(w.x, props.field.w), y: snap(w.y, props.field.h) });
+      return;
+    }
+    const a = actorAt(p);
+    if (a) setMode({ kind: 'unit', id: a.id });
+  };
+
+  const allies = props.units.filter((u) => u.side === 'ally');
+  const modeValue = mode.kind === 'raid' ? 'raid' : `${mode.kind}:${mode.id}`;
+  const setModeValue = (v: string) => {
+    if (v === 'raid') return setMode({ kind: 'raid' });
+    const [kind, id] = v.split(':') as ['party' | 'unit', string];
+    setMode({ kind, id });
+  };
+  const me = allies.find((u) => u.isMe);
+  const enemiesAlive = props.units.filter((u) => u.side === 'enemy').length;
+  const summary = S.summary(allies.length, enemiesAlive)
+    + (props.overlay ? ` · ${ko.operation.fieldMarkers(props.overlay.zones.length, props.overlay.destinations.length)}` : '');
+
+  return (
+    <div className="stg">
+      <div className="stg-bar">
+        <label className="stg-cam">
+          <span>{S.camera}</span>
+          <select value={modeValue} onChange={(e) => setModeValue(e.target.value)}>
+            <option value="raid">{S.cameraRaid}</option>
+            {props.parties.length > 0 && (
+              <optgroup label={S.groupParty}>
+                {props.parties.map((p) => <option key={p.id} value={`party:${p.id}`}>{S.cameraParty(p.name)}</option>)}
+              </optgroup>
+            )}
+            <optgroup label={S.groupUnit}>
+              {[...(me ? [me] : []), ...allies.filter((u) => !u.isMe), ...props.units.filter((u) => u.side === 'enemy')].map((u) => (
+                <option key={u.id} value={`unit:${u.id}`}>{S.cameraUnit(u.nameKo)}</option>
+              ))}
+            </optgroup>
+          </select>
+        </label>
+        <div className="stg-zoom" role="group" aria-label={S.zoomGroup}>
+          <button type="button" className="chip-btn" aria-label={S.zoomOut} title={S.zoomOut} onClick={() => setZoom((z) => Math.max(0.5, z / 1.35))}>
+            <ZoomOut aria-hidden="true" strokeWidth={1.75} />
+          </button>
+          <button type="button" className="chip-btn" aria-label={S.zoomIn} title={S.zoomIn} onClick={() => setZoom((z) => Math.min(6, z * 1.35))}>
+            <ZoomIn aria-hidden="true" strokeWidth={1.75} />
+          </button>
+          <button type="button" className="chip-btn" aria-label={S.zoomFit} title={S.zoomFit} onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>
+            <Scan aria-hidden="true" strokeWidth={1.75} />
+          </button>
+        </div>
+        <span className="stg-lod faint">{S.detail(S.lod[lod])}</span>
+      </div>
+      <div ref={wrapRef} className="stg-wrap">
+        <canvas
+          ref={canvasRef} className="stg-canvas" style={{ width, height, cursor: props.onPickPoint ? 'crosshair' : 'grab' }}
+          role="img" aria-label={summary} data-lod={lod}
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={() => props.onHover(null)}
+        />
+      </div>
+      <p className="stg-hint faint">{props.onPickPoint ? S.hintPick : S.hintWatch}</p>
+    </div>
+  );
+}
+

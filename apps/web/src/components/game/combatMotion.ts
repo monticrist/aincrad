@@ -52,14 +52,11 @@ export function buildMotion(events: StageEventView[], times: number[], count: nu
     // Combo traces can contain two damage results on the same beat: retain the stronger stroke.
     if(previous?.at===at) { if(skill) previous.skill=true; return; }
     const afterPrevious=previous ? previous.at+Math.min(45,(at-previous.at)*0.25) : 0;
-    const start=Math.min(at,Math.max(earliest,at-(skill?205:145),afterPrevious));
-    const dash=Math.max(start,at-(skill?105:80));
-    const hold=at+(skill?105:62);
-    const stroke={at,start,dash,hold,end:hold+(enemy?260:skill?345:285),skill,target};
+    const stroke=strokeAround(at,Math.max(earliest,afterPrevious),skill,target,enemy);
     // End the preceding recovery before the next wind-up. No duplicate impacts.
-    if(previous && previous.end>start) {
-      previous.end=start;
-      previous.hold=Math.min(previous.hold,previous.at+(start-previous.at)*0.55);
+    if(previous && previous.end>stroke.start) {
+      previous.end=stroke.start;
+      previous.hold=Math.min(previous.hold,previous.at+(stroke.start-previous.at)*0.55);
     }
     track.push(stroke);
   };
@@ -110,10 +107,8 @@ export function formationAt(plan: MotionPlan, now: number, slot: (i:number)=>Poi
     const p=reduced?1:clamp01((t-m.start)/(m.end-m.start));
     if(p===1) return {at:m.to,lift:0};
     if(p===0) return {at:m.from,lift:0};
-    const k=m.back?smooth(p):out(p);
-    // A slight lateral separation prevents the two silhouettes crossing exactly.
-    const side= reduced?0:Math.sin(Math.PI*p)*(m.back?8:-8);
-    return {at:{x:mix(m.from.x,m.to.x,k),y:mix(m.from.y,m.to.y,k)+side},lift:reduced?0:(m.back?18:4)*4*p*(1-p)};
+    const e=exchangeEase(p,m.back,reduced);
+    return {at:{x:mix(m.from.x,m.to.x,e.k),y:mix(m.from.y,m.to.y,e.k)+e.side},lift:e.lift};
   };
   for(const e of plan.exchanges) {
     if(e.start>now) break;
@@ -139,3 +134,58 @@ export function playbackDelta(previous:number, real:number, freezeUntil:number, 
   const slowed=reduced?0:Math.max(0,Math.min(real,slowUntil)-from);
   return real-from-slowed*0.52;
 }
+
+/* ---------------------------------------------------------------- shared choreography definitions
+ * Used by the hunting stage (bout playback) and the raid stage (spatial battles) alike. */
+
+/** Stroke timing (ms around the impact): lead-in from preparation, explosive dash, follow-through hold, recovery. */
+export const STROKE = {
+  skill: { lead: 205, dash: 105, hold: 105, recover: 345 },
+  basic: { lead: 145, dash: 80, hold: 62, recover: 285 },
+  enemyRecover: 260,
+} as const;
+
+/** The stroke whose impact lands at `at`; it never starts before `floor` (preparation start / previous stroke). */
+export function strokeAround(at: number, floor: number, skill: boolean, target = 0, enemy = false): Strike {
+  const T = skill ? STROKE.skill : STROKE.basic;
+  const start = Math.min(at, Math.max(floor, at - T.lead));
+  const dash = Math.max(start, at - T.dash);
+  const hold = at + T.hold;
+  return { at, start, dash, hold, end: hold + (enemy ? STROKE.enemyRecover : T.recover), skill, target };
+}
+
+/** Formation exchange (Switch) easing: the outgoing fighter eases back with a hop, the incoming one bursts in. */
+export function exchangeEase(p: number, back: boolean, reduced = false): { k: number; side: number; lift: number } {
+  const k = back ? smooth(p) : out(p);
+  // A slight lateral separation prevents the two silhouettes crossing exactly.
+  const side = reduced ? 0 : Math.sin(Math.PI * p) * (back ? 8 : -8);
+  return { k, side, lift: reduced ? 0 : (back ? 18 : 4) * 4 * p * (1 - p) };
+}
+
+/** Evasion backstep arc (0 → 1 → 0 over 340 ms). */
+export const DODGE_MS = 340;
+/** Backstep of an evading fighter at renderer scale 1 (px back, px down) at the arc's peak. */
+export const DODGE_STEP = { back: 28, down: 11 } as const;
+export function dodgeArc(age: number, reduced = false): number {
+  return reduced || age < 0 || age > DODGE_MS ? 0 : Math.sin(Math.PI * age / DODGE_MS);
+}
+
+/** Contact clearance of each weapon at renderer scale 1 (px): where the dash stops in front of the target. */
+export const CONTACT_CLEARANCE: Record<string, number> = { spear: 48, dagger: 28, default: 36, monster: 39 };
+export const clearanceFor = (weapon: string | null | undefined) => CONTACT_CLEARANCE[weapon ?? ''] ?? CONTACT_CLEARANCE.default!;
+
+/** Point `reach` (0..1) of the way from `from` to contact with `to`, stopping `clearance × scale` short of it. */
+export function contactPoint(from: Point, to: Point, reach: number, clearance: number, scale: number): Point {
+  const d = Math.hypot(to.x - from.x, to.y - from.y);
+  const k = d > 0 ? Math.max(0, d - clearance * scale) / d * reach : 0;
+  return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k };
+}
+
+/** A defeated monster fades over this long. */
+export const DEATH_FADE_MS = 300;
+/** Knockback of a struck monster at renderer scale 1 (px), by who struck it. */
+export const KNOCK = { ally: { basic: 4, skill: 10 }, player: { basic: 6, skill: 16 }, break: 18 } as const;
+/** Recoil of a struck fighter at renderer scale 1 (px back, px down) and its slash arc lifetime. */
+export const HURT_RECOIL = { back: 12, down: 5 } as const;
+export const SLASH_MS = 230;
+export const FLOAT_MS = 1100;
