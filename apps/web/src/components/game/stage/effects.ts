@@ -112,6 +112,41 @@ export function paintEffects(g: CanvasRenderingContext2D, o: EffectPaint) {
     drawFloater(g, f.text, f.x, f.y, f.age, f.color, Math.round(f.size * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
   }
 
+  // R1.7 parry results and blows met together, anchored to their own events (never predicted)
+  for (const pr of o.script.parries) {
+    const age = o.now - pr.atMs;
+    if (age < 0 || age >= FLOAT_MS) continue;
+    if (o.lod !== 'primary' && !mine(pr.actorId)) continue;
+    const a = byId.get(pr.actorId);
+    const at = o.feet.get(pr.actorId);
+    if (!a || !at) continue;
+    drawFloater(g, S.parryResult(pr.res), at.x, at.y - head(a) - 38, age, pr.res === 'success' ? o.P.bronzeBright : o.P.ivory3,
+      Math.round(13 * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
+  }
+  for (const gc of o.script.guardClashes) {
+    const age = o.now - gc.atMs;
+    if (age < 0 || age >= FLOAT_MS) continue;
+    const show = o.lod === 'primary' || gc.members.some(mine);
+    const e = o.feet.get(gc.enemyId);
+    if (!show || !e) continue;
+    // the members' blades meet the one blow: a line from each to the enemy, fading
+    if (!o.reduced && o.lod !== 'distant' && gc.res !== 'failed') {
+      g.save();
+      g.globalAlpha = Math.max(0, 1 - age / 600) * 0.8;
+      g.strokeStyle = o.P.bronzeBright; g.lineWidth = 2;
+      for (const id of gc.members) {
+        const m = o.feet.get(id);
+        if (!m) continue;
+        g.beginPath(); g.moveTo(m.x, m.y - 30 * k); g.lineTo(e.x, e.y - 40 * k); g.stroke();
+      }
+      g.restore();
+    }
+    const n = gc.members.length;
+    const where = o.feet.get(gc.members[0]!) ?? e;
+    drawFloater(g, gc.res === 'failed' ? S.metFailed : S.metTogether(n, gc.res === 'full'), where.x, where.y - 66 * k - 52, age,
+      gc.res === 'failed' ? o.P.ivory3 : o.P.bronzeBright, Math.round(14 * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
+  }
+
   // Switch calls between the exchanging pair: always for the viewer's party and the followed unit; for the others
   // only in the close view and only the newest two, since a raid of 28 can exchange several times a second
   let others = 0;

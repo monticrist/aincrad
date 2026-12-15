@@ -1,3 +1,4 @@
+import { ko } from '@aincrad/shared';
 import { drawDashTrail, drawFoe, drawHunter, groundTexture, paintSky, prop } from '../fieldScene.ts';
 import { DODGE_STEP, HURT_RECOIL, type Pose } from '../combatMotion.ts';
 import { actorScale, AXIS_X, AXIS_Y, project, visible, type Camera, type Lod, type Vec, type Viewport } from './projection.ts';
@@ -10,6 +11,7 @@ import type { StageActor } from './sampler.ts';
  */
 
 type Ctx = CanvasRenderingContext2D;
+const S = ko.hunting.stage;
 type Scene = 'meadow' | 'forest' | 'ruins';
 
 /** Token colours resolved from CSS (HUD only; figure art keeps the shared renderer's own palette). */
@@ -75,6 +77,8 @@ export const headHeight = (a: Pick<StageActor, 'side' | 'boss'>) => (a.side === 
 
 const COAT = ['#296aab', '#bb5a40', '#3f8d75', '#9259ac', '#c58b38', '#445386'];
 const IDLE: Pose = { reach: 0, lift: 0, swing: 0, lean: 0, squash: 0, trail: 0 };
+/** R1.7: blade raised across the body, weight back and low, waiting to meet a heavy blow */
+const PARRY_STANCE: Pose = { reach: 0, lift: 0.15, swing: -0.55, lean: -0.22, squash: 0.1, trail: 0 };
 
 /** Screen direction (±1) of a world heading. */
 function screenDir(dx: number, dy: number) {
@@ -110,6 +114,7 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
   const away = a.from ? -screenDir(a.from.x - a.x, a.from.y - a.y) : -dir;
   if (a.side === 'ally') {
     let motion: Pose | undefined = a.pose ?? undefined;
+    if (a.parryStance && !a.pose) motion = PARRY_STANCE;
     if (a.cancelled) motion = { ...(motion ?? IDLE), lean: -0.45, squash: 0.08 };
     if (a.exchangeLift > 0) motion = { ...(motion ?? IDLE), lift: Math.max(motion?.lift ?? 0, a.exchangeLift) };
     // hunting's backstep arc on evasion and its hurt recoil, at this figure's scale
@@ -142,6 +147,13 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
   g.translate(p.x, p.y);
   if (dir > 0) g.scale(-1, 1);
   if (a.down) { g.rotate(-0.9 * (1 - fade * 0.6)); g.translate(0, 6 * (1 - fade) * scale); }
+  // R1.7: a flinch jolts back briefly; reeling (counter window) rocks it back; a major stagger leaves it bent low
+  if (a.reel && !a.down) {
+    const wob = Math.sin(a.reelAge / 90);
+    if (a.reel === 'flinch') g.rotate(0.12 * Math.max(0, 1 - a.reelAge / 450));
+    else if (a.reel === 'reeling') { g.rotate(0.16 + 0.05 * wob); g.translate(4 * scale, 0); }
+    else { g.rotate(0.3 + 0.03 * wob); g.translate(6 * scale, 8 * scale); }
+  }
   const lift = a.windup * 6 + (a.pose ? a.pose.lift * 0.45 : 0);
   drawFoe(g, { x: 0, y: 0 }, scale, a.sprite, now, a.flash, a.moving, lift, a.recoil);
   g.restore();
@@ -214,7 +226,11 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
       ring(g, at, o.cam.s, hl ? o.P.ivory : mine ? o.P.bronzeBright : o.P.steelBright, hl ? 2.5 : 1.6);
       if (a.isMe) ring(g, at, o.cam.s, o.P.ivory, 1, 0.68);
     } else if (hl) ring(g, at, o.cam.s, o.P.ivory, 2.5, a.boss ? 1.3 : 0.6);
-    if (a.guard && o.lod !== 'distant') ring(g, at, o.cam.s, o.P.ivory2, 1.2, 0.8);
+    if ((a.guard || a.parryStance) && o.lod !== 'distant') ring(g, at, o.cam.s, a.parryStance ? o.P.bronzeBright : o.P.ivory2, 1.2, 0.8);
+    // a boss open to a counter: a broken ring under it (its length is not shown)
+    if (a.reel === 'reeling' || a.reel === 'major') {
+      g.save(); g.setLineDash([6, 5]); ring(g, at, o.cam.s, o.P.caution, 2, a.boss ? 1.45 : 0.7); g.restore();
+    }
   }
   // a towering enemy standing in front of the followed or hovered unit is drawn see-through so that unit stays visible
   const watched = placed.filter(({ a }) => a.id === o.focus || a.id === o.highlight);
@@ -249,6 +265,10 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
     const rank = hl ? 0 : a.isMe ? 1 : a.boss ? 2 : own ? 3 : 4;
     const named = hl || a.isMe || a.boss || (o.lod === 'primary' && (!crowded || own));
     if (named) labels.push({ text: a.name, x: at.x, y: top - 12, color: hl ? o.P.ivory : o.P.ivory2, size: 11, rank });
+    // R1.7: what the viewer can see the boss doing right now, under its feet where damage numbers never float
+    if (a.reel && a.boss) labels.push({ text: a.reel === 'reeling' ? S.reeling : a.reel === 'major' ? S.majorStagger : S.flinch,
+      x: at.x, y: at.y + 24, color: o.P.caution, size: 13, rank: 1 });
+    if (a.parryStance && (own || hl) && o.lod === 'primary') labels.push({ text: S.parryHeld, x: at.x, y: top - (named ? 30 : 12), color: o.P.steelBright, size: 11, rank: Math.min(rank, 3) });
     if (!a.callout || o.lod === 'distant') continue;
     if (!hl && !own && (crowded ? ++otherCallouts > 3 : false)) continue;
     labels.push({ text: a.callout, x: at.x, y: top - (named ? 30 : 12), color: o.P.bronzeBright, size: 12, rank: Math.min(rank, 3) });

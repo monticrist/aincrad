@@ -15,7 +15,7 @@ import type { BattleEventView, BattleUnitView } from '@aincrad/shared';
  */
 
 export type PrepOutcome = 'continue' | 'delay' | 'cancel';
-export type ActionKind = 'attack' | 'skill' | 'heal' | 'potion' | 'ability' | 'taunt';
+export type ActionKind = 'attack' | 'skill' | 'heal' | 'potion' | 'ability' | 'taunt' | 'parry';
 
 export interface ScriptStrike { atMs: number; targetId: string | null; dmg: number; res: string; missed: boolean }
 export interface ScriptPrepHit { atMs: number; byId: string | null; res: string; outcome: PrepOutcome }
@@ -51,8 +51,19 @@ export interface ScriptReaction { actorId: string; atMs: number; kind: ReactionK
  *  otherwise the event only marks a handover (the blow, if any, is its own hit event; a defensive rotation has none). */
 export interface ScriptSwitch { atMs: number; from: string; to: string; targetId: string | null; strike: boolean }
 
+/** R1.7 boss rules: a boss seen reeling after a cooperative parry (its length is not sent), a flinch or a major
+ *  stagger. Each lasts until the next thing the viewer can see that boss do. */
+export interface ScriptBossState { atMs: number; kind: 'reeling' | 'flinch' | 'major' }
+/** A blow met together (combat-1.4): who took part, and whether it was deflected outright. */
+export interface ScriptGuardClash { atMs: number; enemyId: string; members: string[]; res: string }
+/** An ally's own parry result (combat-1.0). */
+export interface ScriptParry { atMs: number; actorId: string; res: string }
+
 export interface MotionScript {
   tickMs: number;
+  boss: Map<string, ScriptBossState[]>;
+  guardClashes: ScriptGuardClash[];
+  parries: ScriptParry[];
   /** per actor, sorted by startMs */
   actions: Map<string, ScriptAction[]>;
   /** per actor, sorted by atMs (what happened *to* the actor) */
@@ -63,7 +74,7 @@ export interface MotionScript {
   timeline: ScriptReaction[];
 }
 
-const ACT_KINDS = new Set<ActionKind>(['attack', 'skill', 'heal', 'potion', 'ability', 'taunt']);
+const ACT_KINDS = new Set<ActionKind>(['attack', 'skill', 'heal', 'potion', 'ability', 'taunt', 'parry']);
 
 /** The action that is open for `actorId` at `atMs` (started, not yet ended by a newer one). */
 function openAction(list: ScriptAction[] | undefined, atMs: number): ScriptAction | undefined {
@@ -83,6 +94,10 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
   const downAt = new Map<string, number>();
   const cuts = new Set<string>();
   const staggers = new Set<string>();
+  const boss = new Map<string, ScriptBossState[]>();
+  const guardClashes: ScriptGuardClash[] = [];
+  const parries: ScriptParry[] = [];
+  const bossState = (id: string, s: ScriptBossState) => { const l = boss.get(id) ?? []; l.push(s); boss.set(id, l); };
   const react = (r: ScriptReaction) => {
     const l = reactions.get(r.actorId) ?? [];
     l.push(r);
@@ -94,8 +109,8 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
     const u = e.u;
     switch (e.k) {
       case 'prep': {
-        // R1.6 parry stances (combat-1.0) are drawn from R1.7; until then they are not turned into a swing
-        if (!u || e.act === 'parry') break;
+        // R1.7: a parry stance is its own action (held blade, no swing); its result arrives as a `parry` event
+        if (!u) break;
         const list = actions.get(u) ?? [];
         const kind = (ACT_KINDS.has(e.act as ActionKind) ? e.act : 'attack') as ActionKind;
         list.push({
@@ -147,8 +162,18 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
         if (!u) break;
         staggers.add(`${u}@${at}`);
         react({ actorId: u, atMs: at, kind: 'stagger', byId: null, dmg: 0 });
+        if (e.res === 'flinch' || e.res === 'major') bossState(u, { atMs: at, kind: e.res });
         break;
       }
+      case 'counterWindow':
+        if (u) bossState(u, { atMs: at, kind: 'reeling' });
+        break;
+      case 'parry':
+        if (u && e.res) parries.push({ atMs: at, actorId: u, res: e.res });
+        break;
+      case 'guardClash':
+        if (u && e.participants?.length) guardClashes.push({ atMs: at, enemyId: u, members: e.participants, res: e.res ?? 'partial' });
+        break;
       case 'switch': {
         if (!u || !e.partner) break;
         const strike = (e.dmg ?? 0) > 0;
@@ -181,7 +206,7 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
   for (const l of reactions.values()) l.sort((x, y) => x.atMs - y.atMs);
   for (const l of actions.values()) { l.sort((x, y) => x.startMs - y.startMs); l.forEach((a, i) => { a.seq = i; }); }
   const timeline = [...reactions.values()].flat().sort((x, y) => x.atMs - y.atMs);
-  return { tickMs, actions, reactions, switches, downAt, timeline };
+  return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries };
 }
 
 /** Latest entry with `key(e) <= t` in a list sorted by key (binary search). */

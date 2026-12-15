@@ -64,6 +64,12 @@ export interface StageActor {
   callout: string | null;
   /** cancelled preparation (prep outcome C): pose collapses */
   cancelled: boolean;
+  /** R1.7: blade held across, waiting to parry a boss blow (combat-1.0 parry stance) */
+  parryStance: boolean;
+  /** R1.7 boss state the viewer can see: reeling after a cooperative parry (counter window), a flinch or a major
+   *  stagger, and ms since it began. It lasts until that boss is next seen to act; its true length is not sent. */
+  reel: 'reeling' | 'flinch' | 'major' | null;
+  reelAge: number;
 }
 
 /** A dash never covers more than this. */
@@ -163,7 +169,16 @@ export function sampleStage(
     let callout: string | null = null;
     let cancelled = false;
     let skillStroke = false;
-    if (a && p.ph !== 'down') {
+    let parryStance = false;
+    if (a && a.kind === 'parry' && p.ph !== 'down') {
+      // held until the parry resolves (its result event), the next action, or the stance's visible end
+      const next = list && a.seq + 1 < list.length ? list[a.seq + 1]!.startMs : null;
+      const res = script.parries.find((x) => x.actorId === u.id && x.atMs >= a.startMs && (next === null || x.atMs <= next));
+      const until = res?.atMs ?? next ?? (a.expectedImpactMs !== null ? a.expectedImpactMs + 200 : a.startMs + 1500);
+      parryStance = now < until;
+      if (a.targetId) { const tgt = state.get(a.targetId); if (tgt) toward = { x: tgt.x, y: tgt.y }; }
+    }
+    if (a && a.kind !== 'parry' && p.ph !== 'down') {
       const next = list && a.seq + 1 < list.length ? list[a.seq + 1]!.startMs : null;
       const tgt = a.targetId ? state.get(a.targetId) : undefined;
       if (tgt) toward = { x: tgt.x, y: tgt.y };
@@ -199,6 +214,15 @@ export function sampleStage(
     const swTick = switchIn.get(u.id)?.find((t) => tick > t - 2 && tick <= t);
     const exchangeLift = swTick !== undefined ? exchangeEase((tick - (swTick - 2)) / 2, false, reduced).lift : 0;
 
+    // a boss's visible state ends when it is next seen acting (a new action start) or another state replaces it
+    let reel: StageActor['reel'] = null;
+    let reelAge = 0;
+    const bs = latestAt(script.boss.get(u.id), now, (x) => x.atMs);
+    if (bs && p.ph !== 'down') {
+      const acted = list?.some((x) => x.startMs > bs.atMs && x.startMs <= now);
+      const span = bs.kind === 'flinch' ? 450 : Infinity;
+      if (!acted && now - bs.atMs < span) { reel = bs.kind; reelAge = now - bs.atMs; }
+    }
     const r = latestAt(script.reactions.get(u.id), now, (x) => x.atMs);
     const age = r ? now - r.atMs : Infinity;
     const struck = Boolean(r && STRUCK.has(r.kind));
@@ -220,7 +244,7 @@ export function sampleStage(
       moving: p.moving && p.ph !== 'down',
       down: p.ph === 'down',
       downAge: p.ph === 'down' ? now - (script.downAt.get(u.id) ?? now) : null,
-      callout, cancelled,
+      callout, cancelled, parryStance, reel, reelAge,
     });
   }
   return out;

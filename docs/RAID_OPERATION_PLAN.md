@@ -335,11 +335,11 @@ after the phases below, each with focused commits, tests, documentation and repr
   Switch, survival, duration, 48-character performance), crowding vs exchange, and the solo death rate.
 
 ### R1.7 — Shared choreography and combat presentation [P0]
-- [ ] Bring the choreography work of `feature/combat-choreography-lab` (commits after its baseline snapshot only, never
+- [~] (cherry-picked, lab isolated; production stages not yet on its renderer — docs/raid/R1_7_PRESENTATION.md) Bring the choreography work of `feature/combat-choreography-lab` (commits after its baseline snapshot only, never
   the snapshot) behind the existing stage contract; one choreography for hunting, party hunting and raids.
-- [ ] Sword Skill phases, weapon-specific pre-motion, lunges/steps/jumps, follow-through, recovery and withdrawal drawn
+- [x] (raid/party stage) Sword Skill phases, weapon-specific pre-motion, lunges/steps/jumps, follow-through, recovery and withdrawal drawn
   from the authoritative phases; parry stances, counter window and major stagger drawn for the first time.
-- [ ] Visual acceptance recordings: party chain, party synchronised defence, raid advance/attack/recover/withdraw,
+- [x] (8 recordings, tests/e2e/r17-review.spec.ts) Visual acceptance recordings: party chain, party synchronised defence, raid advance/attack/recover/withdraw,
   continuous raid Sword Skill exchange, several members intercepting a boss attack, successful and failed cooperative
   defence, weapon differences, 48-member raid.
 Status of R1.6a/R1.6b/R1.7: **R2 does not start until the revised combat behaviour and its presentation are reviewed
