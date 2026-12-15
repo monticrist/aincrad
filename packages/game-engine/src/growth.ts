@@ -23,6 +23,6 @@ export function generateGrowthOptions(rng: Rng): GrowthPackage[] {
 
 export function applyGrowth(attrs: Attributes, pkg: GrowthPackage): Attributes {
   const next = { ...attrs };
-  for (const [k, v] of Object.entries(pkg.deltas)) next[k as AttributeKey] += v ?? 0;
+  for (const [k, v] of Object.entries(pkg.deltas)) next[k === 'positioning' ? 'spatialAwareness' : k as AttributeKey] += v ?? 0;
   return next;
 }

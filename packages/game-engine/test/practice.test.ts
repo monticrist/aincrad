@@ -61,11 +61,11 @@ describe('mastery and encounter-specific practice', () => {
     expect(aggressive.strength!).toBeGreaterThan(guard.strength!);
     expect(guard.reaction).toBeGreaterThan(0);
     expect(guard.anticipation).toBeGreaterThan(0);
-    expect(guard.positioning).toBeUndefined();
+    expect(guard.positioning).toBeUndefined(); // retired storage key
     const plant = { ...west, spawns: [{ monsterId: 'littleNepenthes', weight: 1 }] };
     const r = simulateHunting(makeState({ armorDef: 4 }), plant, DEFAULT_POLICY, 60, 9);
-    expect(r.state.familiarity.practice!.positioning).toBeGreaterThan(0);
-    expect(r.state.familiarity.practice!.reaction).toBeUndefined();
+    expect(r.state.familiarity.practice!.spatialAwareness).toBeGreaterThan(0);
+    expect(r.state.familiarity.practice!.positioning).toBeUndefined();
   });
 
   it('a scouting order for this species teaches observation, with no free technique or party credit', () => {

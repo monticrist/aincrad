@@ -1,0 +1,42 @@
+import { ABILITY_MAX, FEATURES, STATUS_GROUPS, STATUS_DEFINITIONS, spatialRating, type CharacterView } from '@aincrad/shared';
+import './ability-catalog.css';
+
+/** Only broad capacities are status rows. Actions, equipment and specific skills are separate. */
+export function AbilityCatalogTable({ c }: { c: CharacterView }) {
+  return (
+    <div className="ability-catalog">
+      <p className="field-hint">개인 능력 30종 · 장비 성능과 스킬 숙련도는 별도 관리</p>
+      <div className="ability-catalog-grid">
+        {STATUS_GROUPS.map(group => (
+          <section key={group.id} className="attr-group">
+            <h3 className="attr-group-title">{group.name}</h3>
+            {group.ids.map(id => {
+              const a = STATUS_DEFINITIONS[id], source = a.source;
+              const stat = source.kind === 'mastery' ? c.abilityPractice?.[source.key] : undefined;
+              const value = source.kind === 'attribute' ? String(id === 'spatialAwareness' ? spatialRating(c.attributes) : c.attributes[source.key])
+                : source.kind === 'mastery' ? (stat?.value ?? 0).toFixed(2) + ' / ' + ABILITY_MAX : '예정';
+              return <details key={id} className="ability-row" data-planned={source.kind === 'planned' || undefined}>
+                <summary><span>{a.name}</span><span className="num">{value}</span></summary>
+                <p>{a.description}</p>
+                {source.kind === 'attribute' && <p>실전 누적 +{(c.practice.points[source.key] ?? 0).toFixed(2)}</p>}
+                {source.kind === 'mastery' && <p>기록된 실전 기회 {stat?.encounters ?? 0}회</p>}
+                {source.kind === 'planned' && <p>아직 게임 판정에 연결되지 않았습니다.</p>}
+              </details>;
+            })}
+          </section>
+        ))}
+      </div>
+      <section className="attr-group">
+        <h3 className="attr-group-title">고유 특성 · Features</h3>
+        {(c.features ?? []).map(id => {
+          const f = FEATURES[id];
+          return f && <details key={id} className="ability-row"><summary><span>{f.name}</span>{c.acquiredFeatures?.includes(id)&&<span className="chip">후천적</span>}</summary>
+            <p>{f.description}</p><p>성장 관심: {Object.keys(f.development).map(k => STATUS_DEFINITIONS[k as keyof typeof STATUS_DEFINITIONS].name).join(' · ')}</p>
+          </details>;
+        })}
+        {!c.features?.length && <p className="field-hint">등록된 특성 없음</p>}
+        <p className="field-hint">특성은 행동 선호이며 명시된 사냥 지시 및 안전 기준을 변경하지 않습니다. 일부 성향은 이후 시스템에서 활용됩니다.</p>
+      </section>
+    </div>
+  );
+}

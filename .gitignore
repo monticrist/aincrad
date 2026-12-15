@@ -10,3 +10,6 @@ test-results/
 playwright-report/
 .claude/settings.local.json
 .impeccable/
+
+# Disposable on-disk restart test databases (including interrupted runs)
+.aincrad-restart-*/

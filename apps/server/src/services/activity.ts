@@ -2,11 +2,12 @@ import { randomInt } from 'node:crypto';
 import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
 import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getNpc, getSkill, weaponSkillFor } from '@aincrad/game-data';
 import {
-  addAttackStats, maxHpFor, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
+  addAttackStats, characterFeatures, maxHpFor, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
   type HuntParty, type HuntSkill, type HuntState,
 } from '@aincrad/game-engine';
 import { ATTRIBUTE_KEYS, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
+import { readNpcCareers } from './npcCareer.ts';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterSkills, characters, partyMembers, type ActivityState } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
@@ -119,6 +120,7 @@ export async function loadHuntState(
     ? await knowledgeMap(tx, ch.accountId, [`map:${area.id}:`, ...area.spawns.map((sp) => `monster:${sp.monsterId}:`)])
     : new Map();
   const state: HuntState = {
+    features: characterFeatures(ch.rngSeed,ch.familiarity.featureHistory),
     formation: st.formation,
     knowledgeCounts: Object.fromEntries([...known].map(([id, k]) => [id, k.observations])),
     knowledge: Object.fromEntries([...known].map(([id, k]) => [id, k.confidence])),
@@ -152,11 +154,13 @@ async function huntPartyFor(tx: Tx, ch: CharacterRow, areaId: string, carried: R
   if (!m) return undefined;
   const rows = await tx.select().from(partyMembers).where(eq(partyMembers.partyId, m.party.id)).orderBy(asc(partyMembers.joinedAt));
   const allies: HuntAlly[] = [];
+  const careers = rows.some(r=>r.npcId) ? await readNpcCareers(tx) : new Map();
   for (const row of rows) {
     if (row.characterId === ch.id) continue;
     if (row.npcId) {
       const npc = getNpc(row.npcId);
-      if (npc) allies.push(npcAlly(npc, row.npcPlan));
+      const career=careers.get(row.npcId);
+      if (npc && career?.activity!=='dead') allies.push(npcAlly(npc, row.npcPlan, career));
       continue;
     }
     const [other] = await tx.select().from(characters).where(eq(characters.id, row.characterId!));
@@ -167,7 +171,7 @@ async function huntPartyFor(tx: Tx, ch: CharacterRow, areaId: string, carried: R
     if (loaded) allies.push(playerAlly(`pc:${other.id}`, other.name, row.role, loaded.state, act.params.policy));
   }
   for (const a of allies) if (carried[a.key] !== undefined) a.hp = carried[a.key];
-  return allies.length ? { role: m.member.role, allies: allies.slice(0, BALANCE.combat.maxMembers - 1) } : undefined;
+  return allies.length ? { leader: m.party.leaderCharacterId===ch.id, role: m.member.role, allies: allies.slice(0, BALANCE.combat.maxMembers - 1) } : undefined;
 }
 
 async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: number, watching: boolean): Promise<SettleResult> {

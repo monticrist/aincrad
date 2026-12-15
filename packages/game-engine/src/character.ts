@@ -10,7 +10,7 @@ export function startingAttributes(weapon: WeaponType, rng: Rng): Attributes {
   const attrs = Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, BALANCE.creation.baseAttribute])) as Attributes;
   const pairs = 4;
   for (let i = 0; i < pairs; i++) {
-    const [up, down] = rng.sample(ATTRIBUTE_KEYS, 2) as [keyof Attributes, keyof Attributes];
+    const [up, down] = rng.sample(ATTRIBUTE_KEYS.filter(k => k !== 'positioning'), 2) as [keyof Attributes, keyof Attributes];
     attrs[up] += BALANCE.creation.jitter;
     attrs[down] -= BALANCE.creation.jitter;
   }

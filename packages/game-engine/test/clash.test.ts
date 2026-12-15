@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { initCombat, stepCombat } from '../src/combat.ts';
-import { simulateHunting, playerAlly } from '../src/hunting.ts';
+import { DEFAULT_POLICY, simulateHunting, playerAlly } from '../src/hunting.ts';
 import { party } from './combat.helpers.ts';
-import { makeState, area, NO_POLICY } from './hunting-helpers.ts';
+import { makeState, area, NO_POLICY, singleClashSeed } from './hunting-helpers.ts';
 
 function duel(opts: { durability?: number; miss?: boolean; delay?: number; lethal?: boolean; reverse?: boolean; legacy?: boolean; skill?: boolean } = {}) {
   const init = party('f1-e3', { npcs: [] });
@@ -79,11 +79,16 @@ describe('reciprocal impacts', () => {
   });
 
   it('persists wear across a field checkpoint without charging the same attack twice', () => {
-    const start = { ...makeState(), weaponDurability: 2 };
-    const field = area('f1-west-field');
-    const policy = { ...NO_POLICY, swordSkills: 'none' as const };
-    const full = simulateHunting(start, field, policy, 2, 71284);
-    const first = simulateHunting(start, field, policy, 1, 71284, { traceBouts: 1 });
+    // The solo relay regression already exercises a Slant/heavy-cleave
+    // reciprocal impact in this encounter. Use the same build and timetable,
+    // with actual wear enabled, instead of hoping a novice basic swing aligns.
+    const start = { ...makeState({ prof: 90, armorDef: 4, weapon: 'ironSword' }), weaponDurability: 2 };
+    const field = { ...area('f1-labyrinth-outskirts'), encounterChance: 1, surroundChance: 0 };
+    const policy = { ...DEFAULT_POLICY, chain: ['slant'], swordSkills: 'aggressive' as const };
+    const seed = singleClashSeed(start, field, policy);
+    const full = simulateHunting(start, field, policy, 2, seed);
+    const first = simulateHunting(start, field, policy, 1, seed, { traceBouts: 1 });
+    expect(first.trace.flatMap(b => b.ev).filter(e => e.k === 'clash' && !e.i)).toHaveLength(1);
     expect(first.state.weaponDurability).toBe(1);
     const next = simulateHunting(first.state, field, policy, 1, first.rngState);
     expect(next.state).toEqual(full.state);

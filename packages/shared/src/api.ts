@@ -4,6 +4,9 @@ import {
   WEAPON_TYPES, POSITION_IDS,
 } from './enums.ts';
 import type { Attributes, AttributeKey } from './attributes.ts';
+import type { AbilityPractice } from './abilities.ts';
+import type { FeatureId } from './features.ts';
+import { PARTY_ORDERS } from './partyOrders.ts';
 import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, PositionId, RiskLevel, WeaponType } from './enums.ts';
 
 /** kinds of Sword Skill side effects (A32), mirrored from game data */
@@ -68,6 +71,7 @@ export const huntingPolicySchema = z.object({
   /** Party hunting Switch. Omitted = 'mutual' (call a Switch after my Sword Skill and step in for others). */
   switch: z.enum(SWITCH_MODES).optional(),
   tempo: z.enum(['efficient', 'disciplined']).optional(),
+  partyOrder: z.enum(PARTY_ORDERS).optional(),
   interrupt: z.boolean().optional(),
   /** Weapon style id (A32); one that does not belong to the equipped weapon means that weapon's first style. */
   style: z.string().min(1).max(32).optional(),
@@ -487,6 +491,10 @@ export interface CharacterView {
   floor: number;
   startingWeapon: WeaponType;
   attributes: Attributes;
+  /** Sparse additional use-based abilities; absent on older servers and saves. */
+  abilityPractice?: AbilityPractice;
+  features?: FeatureId[];
+  acquiredFeatures?: FeatureId[];
   familiarity: FamiliarityView;
   practice: {
     floor: number;
@@ -762,6 +770,10 @@ export interface NpcHireView {
   nameKo: string;
   floor: number;
   strengths: AttributeKey[];
+  features?: FeatureId[];
+  acquiredFeatures?: FeatureId[];
+  /** Solo career state; hired combat remains a separate projection. */
+  career?: {activity:'town'|'training'|'hunting'|'dead';areaId:string|null;areaNameKo:string|null;paused:boolean;steps:number;kills:number;hp:number;xp:number};
   attributes: Attributes;
   weapon: WeaponType;
   equipment: string;

@@ -56,9 +56,17 @@ describe('overlapping sword skills', () => {
     expect(ev[cut - 1]).toMatchObject({ k: 'mon', ab: 'arcCut', startup: 1, res: 'counter' });
     expect(ev[cut]).toMatchObject({ ss: 'slant' });
     expect(ev.slice(cut + 1).find(e => e.k === 'hit' || e.k === 'act')?.k).not.toBe('hit');
-    const counters = (interrupt: boolean) => Array.from({ length: 40 }, (_, i) => solo(i + 1, {
-      interrupt, swordSkills: 'opportunistic',
-    })).flat().filter(e => e.k === 'break' && e.ab === 'arcCut').length;
+    // Novices need not fit an unfamiliar 1250 ms wind-up after recall and judgment.
+    // Exercise reactive counters with a trained, informed hunter; do not grant
+    // confirmed breakability to the ordinary opportunistic rotation.
+    const trained = makeState({ prof: 90, armorDef: 4, weapon: 'ironSword',
+      attrs: { reaction: 25, judgment: 25, endurance: 25 } });
+    trained.knowledge = { 'monster:ruinKoboldTrooper:ability:arcCut': 'verified' };
+    const arcField = { ...field, spawns: [{ monsterId: 'ruinKoboldTrooper', weight: 1 }] };
+    const counters = (interrupt: boolean) => Array.from({ length: 96 }, (_, i) =>
+      simulateHunting(trained, arcField, { ...DEFAULT_POLICY, interrupt, swordSkills: 'opportunistic' },
+        1, i + 1, { traceBouts: 1 }).trace[0]!.ev
+    ).flat().filter(e => e.k === 'break' && e.ab === 'arcCut').length;
     expect(counters(true)).toBeGreaterThan(counters(false));
   });
 });

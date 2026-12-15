@@ -3,7 +3,7 @@ import {
   bigint, bigserial, boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, WeaponType } from '@aincrad/shared';
-import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, Tactics, TraceBout } from '@aincrad/game-engine';
+import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, Tactics, TraceBout, NpcCareer } from '@aincrad/game-engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -181,6 +181,14 @@ export const worldFloors = pgTable('world_floors', {
   openedAt: ts('opened_at'),
   bossDefeatedAt: ts('boss_defeated_at'),
 });
+
+/** One canonical autonomous career per catalogue NPC. Locked before every advancement or hire. */
+export const npcCareers = pgTable('npc_careers', {
+  npcId: text('npc_id').primaryKey(),
+  career: jsonb('career').$type<NpcCareer>().notNull(),
+  nextAt: ts('next_at').notNull(),
+  updatedAt: ts('updated_at').notNull(),
+}, (t) => [index('npc_careers_next_idx').on(t.nextAt)]);
 
 export const auditLog = pgTable('audit_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),

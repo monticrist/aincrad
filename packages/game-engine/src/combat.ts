@@ -5,11 +5,13 @@ import {
 import type { Attributes, NpcPlan } from '@aincrad/shared';
 import { weaponImpact } from './weapon.ts';
 import { adventurer } from './adventurers.ts';
+import type { NpcCareer } from './npcCareer.ts';
 import { Rng, deriveSeed } from './rng.ts';
 import { learnRegeneration, regenerationEffect, type FamiliarityStat } from './familiarity.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { attackIntervalMs, baseDamage } from './hunting.ts';
+import { evadeRating, parryRating, guardActionRating } from './statusRules.ts';
 
 /**
  * Tactical party combat (M4). Pure and deterministic: the same init and the same ordered command log always give
@@ -276,9 +278,9 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec): CombatantInit {
     characterId: p.characterId, monsterId: null, level: p.level, hp: p.hp, maxHp: p.maxHp,
     atk: baseDamage(p.weapon, a, p.proficiency), def: p.armorDef + H.baseDef,
     intervalMs: attackIntervalMs(p.weapon, a), reach: C.reach[p.weapon.type], speed: C.speed.player * clamp(1 + 0.02 * d8(a.agility), 0.8, 1.3),
-    evade: clamp(H.evadeBase + H.perPointEvasion * d8(a.evasion), 0, 0.5),
-    parry: clamp(H.parryBase + H.perPointParry * d8(a.parrying), 0, 0.4),
-    guard: clamp(H.guardBase + H.perPointGuard * d8(a.guarding) + (p.role === 'tank' ? 0.15 : 0), 0, 0.7),
+    evade: clamp(H.evadeBase + H.perPointEvasion * d8(evadeRating(a)), 0, 0.5),
+    parry: clamp(H.parryBase + H.perPointParry * d8(parryRating(a)), 0, 0.4),
+    guard: clamp(H.guardBase + H.perPointGuard * d8(guardActionRating(a)) + (p.role === 'tank' ? 0.15 : 0), 0, 0.7),
     read: clamp(H.telegraphAvoidBase + H.perPointReaction * d8(a.reaction), 0.05, 0.8),
     skills: p.swordSkills.map((s) => combatSkill(p.weapon.type, s)),
     weaponType: p.weapon.type, pattern: playerAttack(p.weapon.type).pattern, regeneration: p.regeneration,
@@ -293,9 +295,10 @@ function combatSkill(weapon: WeaponStats['type'], s: SwordSkillDef): CombatSkill
   };
 }
 
-export function npcCombatant(n: NpcAdventurerDef, id: string, partyId: string, pos: Vec, plan?: NpcPlan | null): CombatantInit {
-  const a = adventurer(n);
-  const base = playerCombatant({ id, partyId, nameKo: n.nameKo, role: a.role, level: n.level, proficiency: n.proficiency,
+export function npcCombatant(n: NpcAdventurerDef, id: string, partyId: string, pos: Vec, plan?: NpcPlan | null, career?: NpcCareer): CombatantInit {
+  const a = adventurer(n,career);
+  const base = playerCombatant({ id, partyId, nameKo: n.nameKo, role: a.role, level: a.level, proficiency: a.proficiency,
+    weaponDurability:career?.hunt.weaponDurability,regeneration:career?.hunt.familiarity.regeneration,
     hp: a.hp, maxHp: a.hp, weapon: a.weapon, armorDef: a.armorDef, attributes: a.attributes, swordSkills: a.skills,
     potions: 2, retreatAt: 0.2, characterId: '', accountId: '' }, pos);
   return { ...base, kind: 'npc', accountId: null, characterId: null, supplies: n.supplies, npcPlan: plan ?? a.plan };
