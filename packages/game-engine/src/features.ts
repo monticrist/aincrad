@@ -14,6 +14,13 @@ export function characterFeatures(seed: number, history?:FeatureHistory): Featur
   for(const id of history?.acquired??[])if(features.length<4&&FEATURES[id]&&features.every(x=>compatibleFeatures(x,id)))features.push(id);
   return features;
 }
+/** Every innate pair the frozen pools can produce, with its exact probability. */
+export function innateFeaturePairs(): { features: [FeatureId, FeatureId]; p: number }[] {
+  return CORE_V1.flatMap((core) => {
+    const second = SECONDARY_V1.filter((x) => compatibleFeatures(core, x));
+    return second.map((x) => ({ features: [core, x] as [FeatureId, FeatureId], p: 1 / CORE_V1.length / second.length }));
+  });
+}
 export function featurePreference(features: readonly FeatureId[] | undefined, action: FeatureAction): number {
   return Math.max(-6,Math.min(6,[...new Set(features??[])].reduce((s,id)=>s+(FEATURES[id]?.preferences[action]??0),0)));
 }

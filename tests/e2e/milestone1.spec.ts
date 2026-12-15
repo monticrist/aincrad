@@ -114,6 +114,7 @@ test('login → character creation → idle training → level-up choice → ski
 test('connection loss shows a reconnection state and recovers', async ({ page }, info) => {
   await devLogin(page, `e2e-net-${info.project.name}-${Date.now()}`);
   await page.getByLabel('이름', { exact: true }).fill(`N${Math.floor(Math.random() * 1e6)}`);
+  await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
   await expect(page.getByRole('heading', { name: '현재 활동' })).toBeVisible();
 
@@ -132,6 +133,7 @@ test('connection loss shows a reconnection state and recovers', async ({ page },
 test('navigation adapts: rail on desktop, tab bar on mobile', async ({ page }, info) => {
   await devLogin(page, `e2e-nav-${info.project.name}-${Date.now()}`);
   await page.getByLabel('이름', { exact: true }).fill(`V${Math.floor(Math.random() * 1e6)}`);
+  await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
   await expect(page.getByRole('heading', { name: '현재 활동' })).toBeVisible();
   const mobile = info.project.name === 'mobile-390';

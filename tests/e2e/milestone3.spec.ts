@@ -21,6 +21,7 @@ async function newCharacter(page: Page, user: string) {
   await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
   const name = `K${Math.floor(Math.random() * 1e7)}`;
   await page.getByLabel('이름', { exact: true }).fill(name);
+  await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   return name;

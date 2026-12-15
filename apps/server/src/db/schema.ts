@@ -198,6 +198,18 @@ export const npcCareers = pgTable('npc_careers', {
   updatedAt: ts('updated_at').notNull(),
 }, (t) => [index('npc_careers_next_idx').on(t.nextAt)]);
 
+/**
+ * The account's next character, revealed before creation and consumed by it (character origins). One row per account:
+ * reading it never changes it, so refreshing, signing in again or retrying creation shows the same profile. The seed
+ * stays on the server and becomes the character's own seed.
+ */
+export const characterOrigins = pgTable('character_origins', {
+  accountId: uuid('account_id').primaryKey().references(() => accounts.id, { onDelete: 'cascade' }),
+  seed: integer('seed').notNull(),
+  version: integer('version').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
+
 export const auditLog = pgTable('audit_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
   accountId: uuid('account_id'),

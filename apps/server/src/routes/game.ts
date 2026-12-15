@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
-import { setNpcPlanSchema, type StageSubscription } from '@aincrad/shared';
+import { setNpcPlanSchema, type OriginView, type StageSubscription } from '@aincrad/shared';
 import { setNpcPlan } from '../services/party.ts';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -18,7 +18,7 @@ import { BALANCE, getHuntingArea, getItem } from '@aincrad/game-data';
 import { maxHpFor } from '@aincrad/game-engine';
 import { GameError } from '../errors.ts';
 import { devAdvance, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
-import { stageBout, buildCharacterView, chooseGrowth, createCharacter, findLivingCharacter, setSkillSlot } from '../services/characters.ts';
+import { stageBout, buildCharacterView, chooseGrowth, createCharacter, findLivingCharacter, readOrigin, setSkillSlot } from '../services/characters.ts';
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
@@ -96,6 +96,10 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     }
   });
 
+  app.get('/api/characters/origin', async (req): Promise<OriginView> => {
+    const account = requireAccount(req);
+    return readOrigin(db, account.id);
+  });
   app.post('/api/characters', mutateLimit, async (req, reply) => {
     const account = requireAccount(req);
     const body = (req.body ?? {}) as Record<string, unknown>;

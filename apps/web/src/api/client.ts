@@ -1,7 +1,7 @@
 import type {
   ApiError, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreaView, HuntingPolicy, InfoPurchaseResult,
   KnowledgeResponse, MarketResponse, MeResponse, ShopItemView, WeaponType, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
-  QuestsResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan,
+  QuestsResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView,
 } from '@aincrad/shared';
 
 export class ApiFailure extends Error {
@@ -74,6 +74,7 @@ export const api = {
   logout: () => call<{ ok: true }>('POST', '/api/auth/logout', {}),
   dashboard: (watch = false, after?: number) => call<DashboardResponse>('GET',
     '/api/dashboard?interest=' + (watch ? 'stage' : 'summary') + (watch && after ? '&after=' + after : '')),
+  origin: () => call<OriginView>('GET', '/api/characters/origin'),
   createCharacter: (name: string, startingWeapon: string) =>
     call<DashboardResponse>('POST', '/api/characters', { name, startingWeapon }),
   chooseGrowth: (choiceId: string, optionIndex: number) =>

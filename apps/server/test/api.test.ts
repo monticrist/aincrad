@@ -157,9 +157,13 @@ describe('idle training, level-ups and proficiency', () => {
 
   it('stores only earned understanding across sparring, solo practice and refresh', async () => {
     const p = req(ctx.app, await login(ctx.app, 'duelist'));
-    const created = (await p.post('/api/characters', {
+    // Client-supplied state is never accepted: the request is refused outright, and nothing is stored.
+    const injected = await p.post('/api/characters', {
       name: 'Duelist', startingWeapon: 'rapier', familiarity: { weapons: { rapier: { use: { value: 20 } } } },
-    })).json() as DashboardResponse;
+    });
+    expect(injected.statusCode).toBe(400);
+    expect(injected.json().error).toBe('invalid_request');
+    const created = (await p.post('/api/characters', { name: 'Duelist', startingWeapon: 'rapier' })).json() as DashboardResponse;
     const initial = created.character!.familiarity;
     expect(initial.use.every((x) => x.rating === 1 && x.seen === 0)).toBe(true);
     expect(initial.face.some((x) => x.id === 'fangs')).toBe(false);

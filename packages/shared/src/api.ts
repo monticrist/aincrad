@@ -6,6 +6,7 @@ import {
 import type { Attributes, AttributeKey } from './attributes.ts';
 import type { AbilityPractice } from './abilities.ts';
 import type { FeatureId } from './features.ts';
+import type { StatusId } from './statuses.ts';
 import { PARTY_ORDERS } from './partyOrders.ts';
 import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, PositionId, RiskLevel, WeaponType } from './enums.ts';
 
@@ -23,6 +24,27 @@ export const createCharacterSchema = z.object({
   startingWeapon: z.enum(WEAPON_TYPES),
 });
 export type CreateCharacterRequest = z.infer<typeof createCharacterSchema>;
+
+/** Character origins: the pending profile revealed before creation (advisory recommendations, no seed). */
+export type WeaponFitBand = 'high' | 'suitable' | 'neutral' | 'low';
+export interface WeaponFitView {
+  weapon: WeaponType;
+  band: WeaponFitBand;
+  /** implemented rules: attack tempo vs an average character with the same weapon */
+  mechanical: { band: WeaponFitBand; tempoPct: number };
+  /** features' preferences vs the weapon's real handling, relative to the typical adventurer */
+  behavioural: { band: WeaponFitBand; score: number };
+  /** starter weapon facts for this character */
+  early: { intervalMs: number; skillId: string; skillMs: number; skillPower: number; atk: number };
+  reasons: { kind: 'tempo' | 'feature'; pct?: number; feature?: FeatureId; trait?: 'short' | 'heavy' | 'basic' | 'evade' | 'variety'; sign?: 1 | -1 }[];
+}
+export interface OriginView {
+  attributes: Attributes;
+  features: FeatureId[];
+  strengths: StatusId[];
+  weaknesses: StatusId[];
+  recommendations: WeaponFitView[];
+}
 
 export const chooseGrowthSchema = z.object({
   choiceId: z.string().uuid(),

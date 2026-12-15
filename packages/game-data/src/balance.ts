@@ -24,6 +24,18 @@ export const BALANCE = {
     /** ±jitter applied per attribute from the creation seed (sum-preserving) */
     jitter: 1,
     startingCol: 500,
+    /**
+     * Natural capability of new player characters (origin v1), independent of the starting weapon.
+     * Total = 19 × base + bonusPoints (the same total the old weapon bias gave). min/max bound each attribute;
+     * spread is the σ of the log-normal shares. Chosen by scripts/origin-distribution.mjs (docs/CHARACTER_ORIGINS.md).
+     */
+    origin: { bonusPoints: 6, min: 4, max: 14, spread: 0.45 },
+    /**
+     * Starting weapon recommendation (advisory). tempoWeight: score per % of attack tempo that differs between weapons;
+     * preferenceWeight: score per standard deviation of the feature preference above the typical adventurer's for that
+     * weapon. featureReasonMin: smallest preference × handling product cited as a reason. bands: [high, suitable, low].
+     */
+    recommend: { tempoWeight: 0.3, preferenceWeight: 1.3, bands: [2.5, 0.8, -0.8] as const, tempoReasonPct: 2, featureReasonMin: 0.5 },
   },
 
   growth: {

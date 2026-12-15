@@ -8,6 +8,7 @@ test('seven hunters meet a full pack on the west field', async ({ page }, info) 
   await page.getByRole('button', { name: '개발용 로그인' }).click();
   const name = `P${Math.floor(Math.random() * 1e7)}`;
   await page.getByLabel('이름', { exact: true }).fill(name);
+  await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
 
