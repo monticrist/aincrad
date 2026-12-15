@@ -9,7 +9,9 @@ import { settleOverdue } from '../../src/services/activity.ts';
 
 const [phase, url] = process.argv.slice(2);
 assert(phase === 'write' || phase === 'resume');
-assert(url?.startsWith('pglite://') && url.includes('.aincrad-restart-'), 'Only disposable test databases are permitted');
+if (typeof url !== 'string' || !url.startsWith('pglite://') || !url.includes('.aincrad-restart-')) {
+  throw new Error('Only disposable test databases are permitted');
+}
 const start = new Date('2026-12-01T00:00:00Z');
 const mark = (stage: string) => console.log(`restart:${phase}:${stage}`);
 mark('open');
