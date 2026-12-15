@@ -3,11 +3,11 @@ import type { FastifyInstance } from 'fastify';
 import { eq, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse } from '@aincrad/shared';
-import { makeState } from '../../../packages/game-engine/test/hunting-helpers.ts';
+import { area, makeState, singleClashSeed } from '../../../packages/game-engine/test/hunting-helpers.ts';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
-import { settleOverdue } from '../src/services/activity.ts';
+import { loadHuntState, settleOverdue } from '../src/services/activity.ts';
 import { seedWorld } from '../src/db/seed.ts';
 import { activities, characters, inventoryItems } from '../src/db/schema.ts';
 
@@ -113,7 +113,14 @@ describe('offline hunting', () => {
     await handle.db.update(characters).set({ attributes: makeState().attributes }).where(eq(characters.id, ch.id));
     const start = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: { ...RECKLESS, swordSkills: 'none' } });
     expect(start.statusCode).toBe(200);
-    await seedHunt(p, 71284);
+    // The current persisted build, including innate traits, determines the combat sequence.
+    // Find a real single-clash scenario without using durability as the selection criterion.
+    const [current] = await handle.db.select().from(characters).where(eq(characters.id, ch.id));
+    const [activity] = await handle.db.select().from(activities).where(eq(activities.characterId, ch.id));
+    const loaded = await loadHuntState(handle.db, current!, activity!);
+    expect(loaded).not.toBeNull();
+    const seed = singleClashSeed(loaded!.state, area('f1-west-field'), activity!.params.policy!);
+    await seedHunt(p, seed);
     t += 15000;
     const reads = await Promise.all([p.dash(), p.dash()]);
     for (const read of reads) {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { initCombat, stepCombat } from '../src/combat.ts';
 import { simulateHunting, playerAlly } from '../src/hunting.ts';
 import { party } from './combat.helpers.ts';
-import { makeState, area, NO_POLICY } from './hunting-helpers.ts';
+import { makeState, area, NO_POLICY, singleClashSeed } from './hunting-helpers.ts';
 
 function duel(opts: { durability?: number; miss?: boolean; delay?: number; lethal?: boolean; reverse?: boolean; legacy?: boolean; skill?: boolean } = {}) {
   const init = party('f1-e3', { npcs: [] });
@@ -82,8 +82,10 @@ describe('reciprocal impacts', () => {
     const start = { ...makeState(), weaponDurability: 2 };
     const field = area('f1-west-field');
     const policy = { ...NO_POLICY, swordSkills: 'none' as const };
-    const full = simulateHunting(start, field, policy, 2, 71284);
-    const first = simulateHunting(start, field, policy, 1, 71284, { traceBouts: 1 });
+    const seed = singleClashSeed(start, field, policy);
+    const full = simulateHunting(start, field, policy, 2, seed);
+    const first = simulateHunting(start, field, policy, 1, seed, { traceBouts: 1 });
+    expect(first.trace.flatMap(b => b.ev).filter(e => e.k === 'clash' && !e.i)).toHaveLength(1);
     expect(first.state.weaponDurability).toBe(1);
     const next = simulateHunting(first.state, field, policy, 1, first.rngState);
     expect(next.state).toEqual(full.state);

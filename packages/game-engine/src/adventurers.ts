@@ -33,8 +33,17 @@ export function adventurer(n: NpcAdventurerDef, career?: NpcCareer) {
     const timing=swordSkillEffect(career.hunt.familiarity,s);
     return {...s,startupMs:timing.startupMs,postMotionDelayMs:timing.postMotionDelayMs};
   });
-  // Internal AI responsibilities are inferred from equipment and attributes, never an NPC class.
+  // Recruitment describes a preferred party responsibility, not a character class.
+  // A growth package or a new trait may change combat capabilities without silently
+  // changing the advertised job. Use the authored development focus first, then
+  // the current capacities when the focus does not distinguish the two roles.
+  const defensiveFocus = n.focus.reduce((sum, k, i) => sum +
+    (k === 'guarding' || k === 'endurance' || k === 'parrying' ? n.focus.length - i : 0), 0);
+  const offensiveFocus = n.focus.reduce((sum, k, i) => sum +
+    (k === 'agility' || k === 'accuracy' || k === 'evasion' || k === 'strength' ||
+      k === 'skillExecution' || k === 'combination' ? n.focus.length - i : 0), 0);
   const role: RoleId = n.supplies > 0 ? 'support'
+    : defensiveFocus !== offensiveFocus ? (defensiveFocus > offensiveFocus ? 'tank' : 'striker')
     : attributes.guarding + attributes.endurance > attributes.agility + attributes.accuracy ? 'tank' : 'striker';
   const first = skills[0]?.id ?? CHAIN_BASIC;
   const last = skills.at(-1)?.id ?? CHAIN_BASIC;

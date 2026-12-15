@@ -50,7 +50,10 @@ describe('weapon skills and individual Sword Skills', () => {
 
   it('credits only the chosen move in the field, through checkpoints, regardless of new unlocks', () => {
     const field = { ...area('f1-west-field'), encounterChance: 1, surroundChance: 0 };
-    const state = makeState({ level: 4, prof: 79, weapon: 'ironSword' });
+    // Start immediately below the real unlock boundary; the purpose here is
+    // selection across an unlock and checkpoint, not a specific rate per bout.
+    const state = makeState({ level: 4, prof: 79.75, weapon: 'ironSword' });
+    expect(state.weaponSkill!.proficiency).toBeLessThan(80);
     const policy = { ...DEFAULT_POLICY, swordSkills: 'aggressive' as const, swordSkillId: 'slant' };
     const run = simulateHunting(state, field, policy, 30, 13);
     const first = simulateHunting(state, field, policy, 2, 13);

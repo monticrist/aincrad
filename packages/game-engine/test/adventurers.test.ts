@@ -3,6 +3,16 @@ import { BALANCE, NPC_ADVENTURERS } from '@aincrad/game-data';
 import { adventurer, attributeTotal, maxHpFor, npcAlly, npcCombatant, Rng, startingAttributes } from '../src/index.ts';
 
 describe('first floor adventurers', () => {
+  it('preserves authored recruitment responsibilities independently of growth-package preferences', () => {
+    expect(NPC_ADVENTURERS.map(n => adventurer(n).role)).toEqual([
+      'tank', 'tank', 'striker', 'striker', 'support', 'support',
+    ]);
+    for (const n of NPC_ADVENTURERS) {
+      const role = adventurer(n).role;
+      expect(npcAlly(n).role).toBe(role);
+      expect(npcCombatant(n, 'npc', 'team', { x: 2, y: 3 }).role).toBe(role);
+    }
+  });
   it('uses a legal growth budget and the same equipment, HP, skills and timing across modes', () => {
     const g = BALANCE.growth;
     for (const n of NPC_ADVENTURERS) {
