@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   CHAIN_MAX, DEFENSE_STYLES, ENGAGE_RULES, LOW_HP_SWORD_SKILL_USAGES, REST_RULES, SWITCH_MODES, SWORD_SKILL_USAGES, SWORD_SKILL_WEIGHTS,
-  WEAPON_TYPES, POSITION_IDS,
+  WEAPON_TYPES, POSITION_IDS, DOCTRINE_MODES, HYBRID_DEVIATIONS,
 } from './enums.ts';
 import type { Attributes, AttributeKey } from './attributes.ts';
 import type { AbilityPractice } from './abilities.ts';
@@ -73,6 +73,11 @@ export const huntingPolicySchema = z.object({
   tempo: z.enum(['efficient', 'disciplined']).optional(),
   partyOrder: z.enum(PARTY_ORDERS).optional(),
   interrupt: z.boolean().optional(),
+  /** Phase 11: timetable priority, hybrid (timetable with authorized deviations) or autonomous. */
+  doctrine: z.enum(DOCTRINE_MODES).optional(),
+  /** Hybrid only: when the character may leave the timetable for one action. Omitted = none. */
+  deviations: z.array(z.enum(HYBRID_DEVIATIONS)).max(HYBRID_DEVIATIONS.length)
+    .refine((d) => new Set(d).size === d.length).optional(),
   /** Weapon style id (A32); one that does not belong to the equipped weapon means that weapon's first style. */
   style: z.string().min(1).max(32).optional(),
   /** Party opening slot (A32). Omitted = by party role (tank: anchor, support: rear, else vanguard). */
@@ -83,6 +88,8 @@ export type HuntingPolicy = z.infer<typeof huntingPolicySchema>;
 export const updateHuntPolicySchema = z.object({ policy: huntingPolicySchema });
 export type UpdateHuntPolicyRequest = z.infer<typeof updateHuntPolicySchema>;
 export type SwordSkillUsage = HuntingPolicy['swordSkills'];
+export type DoctrineMode = (typeof DOCTRINE_MODES)[number];
+export type HybridDeviation = (typeof HYBRID_DEVIATIONS)[number];
 export type LowHpSwordSkillUsage = (typeof LOW_HP_SWORD_SKILL_USAGES)[number];
 export type SwordSkillWeight = (typeof SWORD_SKILL_WEIGHTS)[number];
 export type DefenseStyle = (typeof DEFENSE_STYLES)[number];

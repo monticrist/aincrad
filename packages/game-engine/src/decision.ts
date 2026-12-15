@@ -13,7 +13,7 @@
  * authoritative RNG stream is unchanged. Execution legality (busy, startup, post-motion, pending skill, cooldowns)
  * is checked by the caller before a decision is asked for; a decision can never make an illegal action legal.
  */
-import { CHAIN_BASIC, CHAIN_WAIT } from '@aincrad/shared';
+import { CHAIN_BASIC, CHAIN_WAIT, type DoctrineMode, type HuntingPolicy, type HybridDeviation } from '@aincrad/shared';
 
 /** Index of the deciding hunter: 0 is the character, i ≥ 1 is party companion i. */
 export type DecisionActor = number;
@@ -30,7 +30,7 @@ export type DecisionAction =
  * Kept explicit so that reports and UI never present them as decisions.
  */
 export const PLANNED_DECISION_ACTIONS = [
-  'guard', 'evade', 'parry', 'exploitOpening', 'requestProtection', 'reposition', 'escape', 'resumePlan',
+  'guard', 'evade', 'parry', 'requestProtection', 'reposition', 'escape',
 ] as const;
 
 /** Which part of the pipeline produced the decision. */
@@ -52,7 +52,9 @@ export type DecisionSource =
   /** the automatic rotation under the Sword Skill usage rule */
   | 'doctrine'
   /** party behaviour: cover, protective or chained Switch, support aid */
-  | 'party';
+  | 'party'
+  /** a hybrid doctrine leaving its timetable for one action under an authorized condition */
+  | 'deviation';
 
 /** Evidence actually used by the rule that produced the decision. Never added after the fact. */
 export type DecisionReason =
@@ -62,13 +64,17 @@ export type DecisionReason =
   | 'enemySkillRecognized' | 'recognitionPending' | 'noFittingCounter'
   | 'visibleAttack'
   | 'safeOpening' | 'expectedBreak' | 'cadence' | 'finisher' | 'restraint' | 'noOpening' | 'usageNone' | 'noTechnique'
-  | 'lowHpPartner' | 'targetedPartner' | 'chainedHit' | 'woundedAlly';
+  | 'lowHpPartner' | 'targetedPartner' | 'chainedHit' | 'woundedAlly'
+  /** hybrid doctrine */
+  | 'deviationInterrupt' | 'deviationDelay' | 'deviationExploit' | 'unsafeStep' | 'enemyRecovering' | 'knownBreakable'
+  | 'delayLimit' | 'resumed';
 
 /** Recognition → decision → initiation, plus the technique's own startup. Only present when the rule used it. */
 export interface DecisionTiming {
   recallMs: number;
   judgmentMs: number;
-  reactionMs: number;
+  /** omitted when the rule initiates no action (a hold) */
+  reactionMs?: number;
   startupMs?: number;
   /** when the response could begin (tick-quantized) */
   readyAt: number;
@@ -262,4 +268,74 @@ export function selectAutomaticAction<T extends { id: string }>(x: AutomaticInpu
   const hold = x.observationHold();
   if (hold > 0) return { action: 'wait', source: 'observation', ms: hold, reasons: [...reactiveReasons, 'visibleAttack'], ...reactiveTiming };
   return { action: 'basic', source: 'doctrine', reasons: reactiveReasons, ...reactiveTiming };
+}
+
+/* ------------------------------------------------------------------ doctrine (Phase 11) */
+
+/**
+ * The doctrine in force. Omitted: a saved timetable means timetable priority, none means autonomous.
+ * A timetable or hybrid doctrine with no timetable to follow (e.g. a species rule replaced it) is autonomous.
+ */
+export function effectiveDoctrine(policy: Pick<HuntingPolicy, 'doctrine' | 'chain'>): DoctrineMode {
+  const planned = !!policy.chain?.length;
+  if (!planned) return 'autonomous';
+  return policy.doctrine ?? 'timetable';
+}
+
+/** At most this many delays of one timetable step; then the step runs as written. */
+export const MAX_STEP_DELAYS = 2;
+
+export interface DeviationInput<T> {
+  /** authorized deviations; empty under timetable priority */
+  allowed: ReadonlySet<HybridDeviation>;
+  /** the timetable step that would run now (peeked, not consumed) */
+  step: TimetableStep<T>;
+  /** times this step has already been delayed */
+  delays: number;
+  /** a recognized enemy Sword Skill: evaluated only when 'interrupt' is authorized */
+  reactive: () => ReactiveAssessment<T>;
+  /** a perceived danger to the technique step (hold until, evidence), only for a technique step with 'delayDanger' */
+  danger: () => { until: number; reasons: DecisionReason[]; timing?: DecisionTiming } | null;
+  /** a recognized opening for a technique, only for a basic or wait step with 'exploit' */
+  opening: () => { skill: T; reasons: DecisionReason[]; timing?: DecisionTiming } | null;
+}
+
+export type DeviationDecision<T> =
+  /** pause: hold until `until`, then retry the same step */
+  | { kind: 'hold'; until: number; reasons: DecisionReason[]; timing?: DecisionTiming }
+  /** replace: one technique instead of the step; the step stays next */
+  | { kind: 'replace'; skill: T; reasons: DecisionReason[]; timing?: DecisionTiming };
+
+/**
+ * Whether a hybrid doctrine leaves its timetable for this action. Order: interrupt (a recognized enemy Sword Skill),
+ * delay a dangerous technique step, exploit a recognized opening. Each condition is evaluated lazily and only when
+ * authorized, so an unauthorized deviation never spends evidence or recognition work.
+ *
+ * Rules: a deviation never consumes or advances the timetable. A hold pauses and the same step is retried; a
+ * replacement runs one technique and the same step comes next. A step is delayed at most MAX_STEP_DELAYS times, then
+ * runs as written. Safety lines (potion, retreat, crystal) are decided before this, under every doctrine.
+ */
+export function decideDeviation<T>(x: DeviationInput<T>): DeviationDecision<T> | null {
+  if (!x.allowed.size) return null;
+  if (x.allowed.has('interrupt')) {
+    const r = x.reactive();
+    if (r.status === 'recognizing') {
+      return { kind: 'hold', until: r.timing.readyAt, reasons: ['deviationInterrupt', 'enemySkillRecognized', 'recognitionPending'], timing: r.timing };
+    }
+    if (r.status === 'assessed' && r.skill) {
+      return { kind: 'replace', skill: r.skill, reasons: ['deviationInterrupt', 'enemySkillRecognized'], timing: r.timing };
+    }
+  }
+  if (x.allowed.has('delayDanger') && x.step.action === 'swordSkill') {
+    const danger = x.danger();
+    if (danger) {
+      if (x.delays >= MAX_STEP_DELAYS) return null;
+      return { kind: 'hold', until: danger.until, reasons: ['deviationDelay', ...danger.reasons], ...(danger.timing && { timing: danger.timing }) };
+    }
+  }
+  if (x.allowed.has('exploit') && x.step.action !== 'swordSkill') {
+    const o = x.opening();
+    if (o) return { kind: 'replace', skill: o.skill, reasons: ['deviationExploit', ...o.reasons], ...(o.timing && { timing: o.timing }) };
+  }
+  return null;
 }

@@ -33,6 +33,13 @@ export const CHAIN_BASIC = 'basic';
 /** a hold step in the timeline: no attack, ready stance (better evasion) to line up with the enemy's cycle */
 export const CHAIN_WAIT = 'wait';
 export const CHAIN_MAX = 6;
+/** How strictly a character follows its timetable (Phase 11). Omitted: 'timetable' with a chain, else 'autonomous'. */
+export const DOCTRINE_MODES = ['timetable', 'hybrid', 'autonomous'] as const;
+/**
+ * Conditions under which a hybrid doctrine may leave the timetable for one action. Emergency recovery, retreat and the
+ * existing Switch / cover rules apply under every doctrine and are not listed here.
+ */
+export const HYBRID_DEVIATIONS = ['interrupt', 'exploit', 'delayDanger'] as const;
 /** party opening slots (A32): when each hunter makes its first move and its turn in the Switch rotation */
 export const POSITION_IDS = ['vanguard', 'pivot', 'flank', 'rear', 'anchor'] as const;
 export type PositionId = (typeof POSITION_IDS)[number];

@@ -21,8 +21,8 @@ import { applyXp } from './xp.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractice } from './practice.ts';
 import { maxHpFor } from './character.ts';
 import { abilityBonus, advanceAbility, analysisBonus, openingMargin, potionCommitmentMs, shouldRestrain } from './abilityPractice.ts';
-import { planTelegraphResponse } from './telegraphResponse.ts';
-import { decideEmergency, emptyDecisionSummary, recordDecision, selectAutomaticAction, takeTimetableStep, type Decision, type DecisionSummary, type ReactiveAssessment, type TechniqueJudgment } from './decision.ts';
+import { planTelegraphResponse, responseLatency } from './telegraphResponse.ts';
+import { decideDeviation, effectiveDoctrine, MAX_STEP_DELAYS, decideEmergency, emptyDecisionSummary, recordDecision, selectAutomaticAction, takeTimetableStep, type Decision, type DecisionSummary, type ReactiveAssessment, type TechniqueJudgment } from './decision.ts';
 import { attackBonus, learnAttack, learnRegeneration, regenerationEffect, swordSkillEffect, type AttackFamiliarity, type FamiliarityStat } from './familiarity.ts';
 import { gainFieldProficiency, nextSwordSkill, unlockedSwordSkills, type RecentUse } from './proficiency.ts';
 import type { SwordSkillUnlock } from './activity.ts';
@@ -966,6 +966,8 @@ class Pass {
     const monDef = (pierce = 0) => mon.def * (1 - (t < armor.until ? armor.pct : 0)) * (1 - pierce);
     /** total damage of `hits` equal hits; each hit is reduced by the monster's defence separately */
     let foeRecovery = 0;
+    /** the visible start of the monster's Sword Skill post-motion, and what the character would recall about it */
+    let foeRecoveryCue: { from: number; fact: string } | null = null;
     // Hunters resolve before the enemy within a tick. Even a last-tick strike can punish the wind-up.
     const exposedFoe = () => cast && t <= cast.landAt && cast.ability?.kind !== 'packHowl'
       ? cast.ability?.swordSkill ? H.punish.swordWindup : H.punish.windup
@@ -1007,7 +1009,7 @@ class Pass {
     let hateShownAt = -1;
 
     // ---- the monster's current attack: wind-up until landAt, aimed at tgt (`cover`: a partner stepped in front)
-    let cast: { ability: MonsterAbility | null; timing: MoveTiming; startedAt: number; landAt: number; tgt: number; cover?: number; responseChecked?: boolean; featureHeld?: boolean } | null = null;
+    let cast: { ability: MonsterAbility | null; timing: MoveTiming; startedAt: number; landAt: number; tgt: number; cover?: number; responseChecked?: boolean; featureHeld?: boolean; planHeld?: boolean } | null = null;
     const targeted = (i: number) => (cast?.tgt ?? top()) === i || flankTimers.some(f => f.target === i);
     const handOver = (from: number, to: number) => {
       if (!targeted(from)) return;
@@ -1116,7 +1118,13 @@ class Pass {
     const unlockedNow = () => (this.s.weaponSkill ? unlockedSwordSkills(this.s.weaponSkill.id, this.s.weaponSkill.proficiency) : []);
     // Return ambushes grant no scouting bonus, but still respect a no-engagement order.
     const allowSkills = policy.engage !== 'scout';
-    const chainMode = allowSkills && !!policy.chain?.length;
+    // Phase 11: autonomous ignores a saved timetable; hybrid follows it with authorized deviations.
+    const doctrine = effectiveDoctrine(policy);
+    const chainMode = allowSkills && !!policy.chain?.length && doctrine !== 'autonomous';
+    const deviations = new Set(chainMode && doctrine === 'hybrid' ? policy.deviations ?? [] : []);
+    /** delays of the current timetable step, and whether the plan was left since the last step ran */
+    let stepDelays = 0;
+    let deviated = false;
     const featureFor = (i:number) => i===0 ? this.s.features : allies[i-1]!.a.features;
     const command=effectivePartyOrder(policy.partyOrder,this.s.familiarity.abilityPractice,!!this.s.party?.leader && party && !returning && !scouting);
     const automaticFeatures = allowSkills && !chainMode && !policy.swordSkillId && !policy.swordSkillWeights && !!this.s.features?.length;
@@ -1319,7 +1327,10 @@ class Pass {
       return 1 - c;
     };
     const recoverMonster = (ability: MonsterAbility | null, timing: MoveTiming) => {
-      if (ability?.swordSkill) foeRecovery = t + timing.recoverMs;
+      if (ability?.swordSkill) {
+        foeRecovery = t + timing.recoverMs;
+        foeRecoveryCue = { from: t, fact: `monster:${mon.id}:ability:${ability.id}` };
+      }
       const recovery = Math.max(timing.recoverMs, mon.intervalMs - timing.windupMs);
       monNext = t + recovery * (0.9 + this.rng.next() * 0.2);
       monSeen = t + recovery;
@@ -1566,39 +1577,141 @@ class Pass {
         forceSkill = false;
         let ss: SwordSkillDef | undefined;
         let holding = false;
+        // ---- perception shared by every doctrine (pure: no RNG, no evidence)
+        // When will an attack reach the character? The monster's hate values are not visible; who it is facing is.
+        const charTargeted = cast ? cast.tgt === 0 : top() === 0;
+        const threatAt = (_sk: SwordSkillDef) => (cast && cast.tgt === 0 ? cast.landAt
+          : charTargeted ? Math.max(monSeen, t) + mon.timing.windupMs : Infinity);
+        const breaks = (startup:number) => cast !== null && t + startup + H.breakMarginMs <= cast.landAt && expectsBreak();
+        const rotationList = allowSkills ? swordSkillRotation(policy, unlocked) : [];
+        // (closures update these; read them through a widened type)
+        const key = learnKey as string | null;
+        const readId = key?.startsWith('0:') && (learnStack as number) >= 2 ? key.slice(2) : null;
+        // Reactive counter selection is distinct from the ordinary rotation.
+        // A pinned skill or 'never' weight is still binding. With no explicit selection, all learned techniques are eligible.
+        const assessReactive = (mode: SwordSkillUsage): ReactiveAssessment<SwordSkillDef> => {
+          const cue = cast;
+          if (!(allowSkills && cue?.ability?.swordSkill === true &&
+              cue.landAt > t && mode !== 'none' && (mode !== 'finisher' || monHp/mon.hp <= H.finisherAt))) return { status: 'none' };
+          const fact = `monster:${mon.id}:ability:${cue.ability.id}`;
+          const breakFact = this.known(`monster:${mon.id}:break:${cue.ability.id}`);
+          const confidence = this.known(fact) ?? breakFact;
+          const permitted = policy.swordSkillId || policy.swordSkillWeights ? rotationList : unlocked;
+          if (!permitted.length) return { status: 'none' };
+          const plan = planTelegraphResponse({
+            now: t, windupAt: cue.startedAt, deadline: cue.landAt, tickMs: H.tickMs,
+            reaction: a.reaction, judgment: a.judgment, confidence, practice: this.s.familiarity.abilityPractice,
+            knownBreakable: atLeast(breakFact, 'inferred') ? cue.timing.breakable : null,
+            candidates: [...new Set(permitted)].map(skill => ({
+              skill, startupMs: startupOf(0, swordSkillEffect(this.s.familiarity, skill).startupMs),
+              canBreakKnownUnbreakable: skill.effect.kind === 'crush' || (hs[0]!.switchIn && !!styles[0]!.switchIn?.crush),
+            })),
+          });
+          const timing = { recallMs: plan.recallMs, judgmentMs: plan.judgmentMs, reactionMs: plan.reactionMs,
+            readyAt: plan.readyAt, deadline: cue.landAt, ...(plan.impactAt !== null && { startupMs: plan.impactAt - plan.startAt }) };
+          if (plan.waiting) return { status: 'recognizing', timing };
+          if (t < plan.readyAt) return { status: 'none' };
+          if (!cue.responseChecked) {
+            cue.responseChecked = true;
+            this.practice?.add('judgment', 0.6);
+            if (confidence) this.practice?.addAbility('memory');
+          }
+          if (plan.skill) this.practice?.add('reaction', 0.6);
+          return { status: 'assessed', skill: plan.skill, timing };
+        };
         if (chainMode) {
           // The timeline is a timetable: each step runs when its turn comes, whatever the monster is doing. Only the
-          // low-HP rule (a safety line) can turn a technique step into a basic attack.
-          const step = takeTimetableStep(policy.chain!, chainIdx, (id) => {
+          // low-HP rule (a safety line) can turn a technique step into a basic attack. A hybrid doctrine may leave it
+          // for one action under an authorized condition; the step itself is never skipped or consumed by that.
+          const step = takeTimetableStep<SwordSkillDef>(policy.chain!, chainIdx, (id) => {
             const cand = unlocked.find((s) => s.id === id);
             return !cand ? { blocked: 'skillNotUnlocked' } : this.usageNow(policy) === 'none' ? { blocked: 'skillsDisallowed' } : { skill: cand };
           });
-          chainIdx = step.next;
-          if (step.action === 'wait') {
-            waitUntil = t + H.wait.ms;
-            charNext = waitUntil;
-            this.ev({ t, k: 'act', a: 'wait', d: H.wait.ms });
-            attacks -= 1;
-            holding = true;
-          } else if (step.skill) ss = step.skill;
-          this.decide({ actor: 0, action: step.action, source: 'timetable', reasons: step.reasons, step: step.step,
-            ...(step.entry !== CHAIN_WAIT && step.entry !== CHAIN_BASIC && { skillId: step.entry }) });
+          let dangerSeen = false;
+          const deviation = deviations.size ? decideDeviation<SwordSkillDef>({
+            allowed: deviations, step, delays: stepDelays,
+            reactive: () => assessReactive(this.usageNow(policy)),
+            // A visible blow aimed at me that the technique cannot finish before, once I have seen and judged it.
+            danger: () => {
+              const cue = cast;
+              if (!cue || cue.tgt !== 0 || cue.planHeld || cue.startedAt > t || cue.landAt <= t || !step.skill) return null;
+              const fact = cue.ability ? `monster:${mon.id}:ability:${cue.ability.id}` : `monster:${mon.id}:attack`;
+              const lat = responseLatency(a.reaction, a.judgment, this.known(fact), this.s.familiarity.abilityPractice);
+              const readyAt = Math.ceil((cue.startedAt + lat.recallMs + lat.judgmentMs) / H.tickMs) * H.tickMs;
+              // Not judged in time: the character commits to the step as planned.
+              if (t < readyAt) return null;
+              if (this.openingKind(step.skill, t, cue.landAt, mon.id, stance.marginMs, breaks) !== null) return null;
+              dangerSeen = true;
+              return { until: Math.ceil(cue.landAt / H.tickMs) * H.tickMs + H.tickMs, reasons: ['unsafeStep', 'visibleAttack'],
+                timing: { recallMs: lat.recallMs, judgmentMs: lat.judgmentMs, readyAt, deadline: cue.landAt } };
+            },
+            // A recognized opening: the monster's visible post-motion, or a wind-up it is known to break from.
+            opening: () => {
+              const mode = this.usageNow(policy);
+              if (mode === 'none' || (mode === 'finisher' && monHp / mon.hp > H.finisherAt)) return null;
+              const cue = !cast && t < foeRecovery && foeRecoveryCue ? { from: foeRecoveryCue.from, fact: foeRecoveryCue.fact, reason: 'enemyRecovering' as const, deadline: foeRecovery }
+                : cast && cast.startedAt <= t && t < cast.landAt && cast.timing.breakable
+                  && atLeast(this.known(`monster:${mon.id}:break:${moveKey(cast.ability)}`), 'inferred')
+                  ? { from: cast.startedAt, fact: cast.ability ? `monster:${mon.id}:ability:${cast.ability.id}` : `monster:${mon.id}:attack`, reason: 'knownBreakable' as const, deadline: cast.landAt }
+                  : null;
+              if (!cue) return null;
+              const lat = responseLatency(a.reaction, a.judgment, this.known(cue.fact), this.s.familiarity.abilityPractice);
+              const readyAt = Math.ceil((cue.from + lat.totalMs) / H.tickMs) * H.tickMs;
+              if (t < readyAt) return null;
+              // The quickest permitted technique whose impact lands inside the opening (the recovery, or before a
+              // known-breakable wind-up lands). Being caught in its own post-motion is the accepted trade-off of
+              // authorizing 'exploit'; a visible blow aimed at me that lands before the impact rules it out.
+              const permitted = [...new Set(policy.swordSkillId || policy.swordSkillWeights ? rotationList : unlocked)];
+              const fit = permitted.map(skill => ({ skill, startup: startupOf(0, swordSkillEffect(this.s.familiarity, skill).startupMs) }))
+                .filter(({ startup }) => {
+                  const impact = Math.ceil((t + startup) / H.tickMs) * H.tickMs;
+                  if (cue.reason === 'knownBreakable') return breaks(startup);
+                  return impact <= cue.deadline && !(cast && cast.tgt === 0 && cast.landAt <= impact);
+                })
+                .sort((x, y) => x.startup - y.startup)[0];
+              if (!fit) return null;
+              return { skill: fit.skill, reasons: [cue.reason], timing: { recallMs: lat.recallMs, judgmentMs: lat.judgmentMs, reactionMs: lat.reactionMs,
+                startupMs: fit.startup, readyAt, deadline: cue.deadline } };
+            },
+          }) : null;
+          if (deviation) {
+            deviated = true;
+            if (deviation.kind === 'hold') {
+              // A pause, not a timetable wait step: no deliberate-wait dodge bonus.
+              charNext = deviation.until;
+              this.ev({ t, k: 'act', a: 'wait', d: deviation.until - t });
+              attacks -= 1;
+              holding = true;
+              if (deviation.reasons.includes('deviationDelay')) {
+                stepDelays += 1;
+                if (cast) cast.planHeld = true;
+                this.practice?.add('judgment', 0.25);
+                this.practice?.addAbility('attackRestraint', 0.5);
+              }
+            } else ss = deviation.skill;
+            this.decide({ actor: 0, action: deviation.kind === 'hold' ? 'wait' : 'swordSkill', source: 'deviation', reasons: deviation.reasons,
+              step: step.step, ...(deviation.kind === 'replace' && { skillId: deviation.skill.id }), ...(deviation.timing && { timing: deviation.timing }) });
+          } else {
+            chainIdx = step.next;
+            const limited = dangerSeen && stepDelays >= MAX_STEP_DELAYS;
+            stepDelays = 0;
+            if (step.action === 'wait') {
+              waitUntil = t + H.wait.ms;
+              charNext = waitUntil;
+              this.ev({ t, k: 'act', a: 'wait', d: H.wait.ms });
+              attacks -= 1;
+              holding = true;
+            } else if (step.skill) ss = step.skill;
+            this.decide({ actor: 0, action: step.action, source: 'timetable', step: step.step,
+              reasons: [...step.reasons, ...(deviated ? ['resumed' as const] : []), ...(limited ? ['delayLimit' as const] : [])],
+              ...(step.entry !== CHAIN_WAIT && step.entry !== CHAIN_BASIC && { skillId: step.entry }) });
+            deviated = false;
+          }
         } else {
-          // When will an attack reach the character? Not while another hunter holds the monster's attention, unless
-          // this Sword Skill's hate would pull it over.
-          const charTargeted = cast ? cast.tgt === 0 : top() === 0;
-          const threatAt = (sk: SwordSkillDef) => (cast && cast.tgt === 0 ? cast.landAt
-            // The monster's hate values are not visible; who it is facing is. Judge by the current target alone.
-            : charTargeted ? Math.max(monSeen, t) + mon.timing.windupMs : Infinity);
           // Switched in: the next technique comes now if there is an opening, whatever the usage rule waits for.
           const usage = forced ? { ...policy, swordSkills: 'opportunistic' as const, lowHpSwordSkills: 'same' as const } : policy;
-          const breaks = (startup:number) => cast !== null && t + startup + H.breakMarginMs <= cast.landAt && expectsBreak();
           const wants = (sk: SwordSkillDef, evidence = !forced) => this.wantsSwordSkill(sk, attacks, t, threatAt(sk), monHp / mon.hp, mon.id, usage, stance.marginMs, breaks, evidence);
           const safe = (sk: SwordSkillDef) => this.skillOpening(sk,t,threatAt(sk),mon.id,stance.marginMs,breaks);
-          const rotationList = allowSkills ? swordSkillRotation(policy, unlocked) : [];
-          // (closures update these; read them through a widened type)
-          const key = learnKey as string | null;
-          const readId = key?.startsWith('0:') && (learnStack as number) >= 2 ? key.slice(2) : null;
           let candidate = this.chooseSwordSkill(rotationList, ssTurn, mon, readId);
           // Evaluate without training every hypothetical action. Only the actual choice earns evidence.
           const mode = this.usageNow(usage);
@@ -1614,40 +1727,8 @@ class Pass {
             const preferred = chooseSituationalTechnique(options,this.s.features!,mode,candidate?.id,lastStartedSkill);
             candidate = unlocked.find(s=>s.id===preferred?.id) ?? candidate;
           }
-          // Reactive counter selection is distinct from the ordinary rotation.
-          // A pinned skill or 'never' weight is still binding. With no explicit selection, all learned techniques are eligible.
-          let reactive: ReactiveAssessment<SwordSkillDef> = { status: 'none' };
           const cue = cast;
-          if (!forced && allowSkills && reactiveEnabled && cue?.ability?.swordSkill === true &&
-              cue.landAt > t && mode !== 'none' && (mode !== 'finisher' || monHp/mon.hp <= H.finisherAt)) {
-            const fact = `monster:${mon.id}:ability:${cue.ability.id}`;
-            const breakFact = this.known(`monster:${mon.id}:break:${cue.ability.id}`);
-            const confidence = this.known(fact) ?? breakFact;
-            const permitted = policy.swordSkillId || policy.swordSkillWeights ? rotationList : unlocked;
-            if (permitted.length) {
-              const plan = planTelegraphResponse({
-                now: t, windupAt: cue.startedAt, deadline: cue.landAt, tickMs: H.tickMs,
-                reaction: a.reaction, judgment: a.judgment, confidence, practice: this.s.familiarity.abilityPractice,
-                knownBreakable: atLeast(breakFact, 'inferred') ? cue.timing.breakable : null,
-                candidates: [...new Set(permitted)].map(skill => ({
-                  skill, startupMs: startupOf(0, swordSkillEffect(this.s.familiarity, skill).startupMs),
-                  canBreakKnownUnbreakable: skill.effect.kind === 'crush' || (hs[0]!.switchIn && !!styles[0]!.switchIn?.crush),
-                })),
-              });
-              const timing = { recallMs: plan.recallMs, judgmentMs: plan.judgmentMs, reactionMs: plan.reactionMs,
-                readyAt: plan.readyAt, deadline: cue.landAt, ...(plan.impactAt !== null && { startupMs: plan.impactAt - plan.startAt }) };
-              if (plan.waiting) reactive = { status: 'recognizing', timing };
-              else if (t >= plan.readyAt) {
-                if (!cue.responseChecked) {
-                  cue.responseChecked = true;
-                  this.practice?.add('judgment', 0.6);
-                  if (confidence) this.practice?.addAbility('memory');
-                }
-                if (plan.skill) this.practice?.add('reaction', 0.6);
-                reactive = { status: 'assessed', skill: plan.skill, timing };
-              }
-            }
-          }
+          const reactive: ReactiveAssessment<SwordSkillDef> = !forced && reactiveEnabled ? assessReactive(mode) : { status: 'none' };
           const choice = selectAutomaticAction({
             reactive, candidate, forced,
             judge: (sk) => this.judgeSwordSkill(sk, attacks, t, threatAt(sk), monHp / mon.hp, mon.id, usage, stance.marginMs, breaks, !forced),

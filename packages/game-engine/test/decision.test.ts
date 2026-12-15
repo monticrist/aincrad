@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HUNTING_AREAS, NPC_ADVENTURERS } from '@aincrad/game-data';
 import {
-  DEFAULT_POLICY, decideEmergency, npcAlly, selectAutomaticAction, simulateHunting, takeTimetableStep,
+  DEFAULT_POLICY, MAX_STEP_DELAYS, decideDeviation, decideEmergency, effectiveDoctrine, npcAlly, selectAutomaticAction, simulateHunting, takeTimetableStep,
   type Decision, type EmergencyInput, type HuntResult, type ReactiveAssessment,
 } from '../src/index.ts';
 import { area, makeState } from './hunting-helpers.ts';
@@ -240,5 +240,143 @@ describe('decision records in field combat', () => {
       const kind = d.action === 'swordSkill' ? 'skill' : d.action;
       expect(acts.some(({ bout, e }) => bout === d.bout && e.t === d.t && e.k === 'act' && e.a === kind)).toBe(true);
     }
+  });
+});
+
+describe('doctrine (Phase 11)', () => {
+  const step = <T,>(action: 'wait' | 'basic' | 'swordSkill', skill?: T) => ({ action, skill, entry: skill ? 'x' : action, step: 1, next: 2, reasons: [] });
+  const never = () => { throw new Error('evaluated without authorization'); };
+
+  it('resolves the doctrine in force from saved policies', () => {
+    expect(effectiveDoctrine({})).toBe('autonomous');
+    expect(effectiveDoctrine({ chain: ['slant'] })).toBe('timetable');
+    expect(effectiveDoctrine({ chain: ['slant'], doctrine: 'hybrid' })).toBe('hybrid');
+    expect(effectiveDoctrine({ chain: ['slant'], doctrine: 'autonomous' })).toBe('autonomous');
+    // No plan to follow: a timetable or hybrid doctrine acts autonomously.
+    expect(effectiveDoctrine({ doctrine: 'hybrid' })).toBe('autonomous');
+  });
+
+  it('never evaluates an unauthorized deviation', () => {
+    expect(decideDeviation({ allowed: new Set(), step: step('swordSkill', { id: 'a' }), delays: 0, reactive: never, danger: never, opening: never })).toBeNull();
+    expect(decideDeviation({ allowed: new Set(['exploit']), step: step('swordSkill', { id: 'a' }), delays: 0, reactive: never, danger: never, opening: never })).toBeNull();
+    expect(decideDeviation({ allowed: new Set(['delayDanger']), step: step('basic'), delays: 0, reactive: never, danger: never, opening: never })).toBeNull();
+  });
+
+  it('interrupts first, then delays a dangerous technique step, then exploits an opening', () => {
+    const timing = { recallMs: 85, judgmentMs: 100, reactionMs: 90, readyAt: 750, deadline: 1250 };
+    const all = new Set(['interrupt', 'exploit', 'delayDanger'] as const);
+    const danger = () => ({ until: 1500, reasons: ['unsafeStep' as const] });
+    const opening = () => ({ skill: { id: 'quick' }, reasons: ['enemyRecovering' as const] });
+    expect(decideDeviation({ allowed: all, step: step('swordSkill', { id: 'heavy' }), delays: 0,
+      reactive: () => ({ status: 'recognizing', timing }), danger, opening })).toMatchObject({ kind: 'hold', until: 750 });
+    expect(decideDeviation({ allowed: all, step: step('swordSkill', { id: 'heavy' }), delays: 0,
+      reactive: () => ({ status: 'assessed', skill: { id: 'quick' }, timing }), danger, opening })).toMatchObject({ kind: 'replace', skill: { id: 'quick' } });
+    expect(decideDeviation({ allowed: all, step: step('swordSkill', { id: 'heavy' }), delays: 0,
+      reactive: () => ({ status: 'none' }), danger, opening })).toMatchObject({ kind: 'hold', until: 1500, reasons: ['deviationDelay', 'unsafeStep'] });
+    expect(decideDeviation({ allowed: all, step: step('basic'), delays: 0,
+      reactive: () => ({ status: 'none' }), danger, opening })).toMatchObject({ kind: 'replace', reasons: ['deviationExploit', 'enemyRecovering'] });
+  });
+
+  it('runs a technique step as written after the delay limit', () => {
+    const danger = () => ({ until: 1500, reasons: ['unsafeStep' as const] });
+    expect(decideDeviation({ allowed: new Set(['delayDanger']), step: step('swordSkill', { id: 'heavy' }), delays: MAX_STEP_DELAYS,
+      reactive: () => ({ status: 'none' }), danger, opening: () => null })).toBeNull();
+  });
+});
+
+describe('doctrine in field combat', () => {
+  const chain = ['vertical', 'basic', 'basic'];
+  const learner = (seed: number, stat = 14) => {
+    const s = makeState({ level: 5, prof: 180, weapon: 'ironSword', armorDef: 4, potions: 6 });
+    s.attributes = { ...s.attributes, reaction: stat, judgment: stat };
+    s.knowledge = {};
+    s.knowledgeCounts = {};
+    void seed;
+    return s;
+  };
+  const ruins = area('f1-labyrinth-outskirts');
+  const hybrid = { ...DEFAULT_POLICY, chain, doctrine: 'hybrid' as const, deviations: ['interrupt', 'exploit', 'delayDanger'] as ('interrupt' | 'exploit' | 'delayDanger')[] };
+
+  it('keeps saved timetables unchanged: no doctrine, timetable and hybrid without deviations are identical', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const base = simulateHunting(learner(seed), ruins, { ...DEFAULT_POLICY, chain }, 24, seed);
+      for (const extra of [{ doctrine: 'timetable' as const }, { doctrine: 'hybrid' as const }, { doctrine: 'hybrid' as const, deviations: [] }]) {
+        expect(simulateHunting(learner(seed), ruins, { ...DEFAULT_POLICY, chain, ...extra }, 24, seed)).toEqual(base);
+      }
+    }
+  });
+
+  it('an autonomous doctrine ignores a saved timetable', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      expect(simulateHunting(learner(seed), ruins, { ...DEFAULT_POLICY, chain, doctrine: 'autonomous' }, 24, seed))
+        .toEqual(simulateHunting(learner(seed), ruins, DEFAULT_POLICY, 24, seed));
+    }
+  });
+
+  it('never consumes, skips or advances a timetable step by deviating, and bounds delays', () => {
+    let deviationsSeen = 0;
+    for (let seed = 1; seed <= 32; seed++) {
+      const r = simulateHunting(learner(seed), ruins, hybrid, 48, seed, { decisionLog: 100000 });
+      const mine = r.decisionLog!.filter((d) => d.actor === 0 && (d.source === 'timetable' || d.source === 'deviation'));
+      let delays = 0;
+      for (let i = 0; i < mine.length; i++) {
+        const d = mine[i]!;
+        const next = mine[i + 1];
+        if (d.source === 'deviation') {
+          deviationsSeen++;
+          delays = d.reasons.includes('deviationDelay') ? delays + 1 : delays;
+          expect(delays).toBeLessThanOrEqual(MAX_STEP_DELAYS);
+          // The same step comes next, unless the fight ended (a new fight starts at step 0).
+          if (next && next.bout === d.bout) expect([d.step, 0]).toContain(next.step);
+          if (next?.source === 'timetable' && next.step === d.step && next.bout === d.bout) expect(next.reasons).toContain('resumed');
+        } else {
+          delays = 0;
+          // Steps run in order: the next step, or a new fight from the top.
+          if (next?.source === 'timetable' && next.bout === d.bout) expect([(d.step! + 1) % chain.length, 0]).toContain(next.step);
+        }
+      }
+    }
+    expect(deviationsSeen).toBeGreaterThan(0);
+  });
+
+  it('keeps safety lines under timetable priority', () => {
+    let emergencies = 0;
+    for (let seed = 1; seed <= 32; seed++) {
+      const r = simulateHunting(learner(seed, 8), ruins, { ...DEFAULT_POLICY, chain, doctrine: 'timetable' }, 48, seed);
+      emergencies += (r.decisions.bySource['emergency:potion'] ?? 0) + (r.decisions.bySource['emergency:retreat'] ?? 0);
+      expect(r.decisions.bySource['deviation:wait'] ?? 0).toBe(0);
+      expect(r.decisions.bySource['deviation:swordSkill'] ?? 0).toBe(0);
+    }
+    expect(emergencies).toBeGreaterThan(0);
+  });
+
+  it('a deviation counter starts at the decision time; recognition speed decides how often it is possible', () => {
+    const count = (stat: number) => {
+      let n = 0;
+      for (let seed = 1; seed <= 48; seed++) {
+        const r = simulateHunting(learner(seed, stat), ruins, { ...hybrid, deviations: ['interrupt'] }, 48, seed, { decisionLog: 100000, traceBouts: 48 });
+        const acts = r.trace.flatMap((b) => b.ev.filter((e) => e.k === 'act' && !e.i).map((e) => ({ bout: b.i, e })));
+        for (const d of r.decisionLog!.filter((d) => d.source === 'deviation' && d.action === 'swordSkill')) {
+          n++;
+          expect(acts.some(({ bout, e }) => bout === d.bout && e.t === d.t && e.k === 'act' && e.a === 'skill' && e.ss === d.skillId)).toBe(true);
+          expect(d.t).toBeGreaterThanOrEqual(d.timing!.readyAt);
+        }
+      }
+      return n;
+    };
+    expect(count(16)).toBeGreaterThan(count(8));
+  });
+});
+
+describe('doctrine policy schema', () => {
+  it('accepts doctrine and authorized deviations, and rejects unknown or repeated ones', async () => {
+    const { huntingPolicySchema } = await import('@aincrad/shared');
+    const ok = huntingPolicySchema.parse({ ...DEFAULT_POLICY, chain: ['slant'], doctrine: 'hybrid', deviations: ['interrupt', 'delayDanger'] });
+    expect(ok).toMatchObject({ doctrine: 'hybrid', deviations: ['interrupt', 'delayDanger'] });
+    expect(huntingPolicySchema.safeParse({ ...DEFAULT_POLICY, deviations: ['interrupt', 'interrupt'] }).success).toBe(false);
+    expect(huntingPolicySchema.safeParse({ ...DEFAULT_POLICY, deviations: ['protectAlly'] }).success).toBe(false);
+    expect(huntingPolicySchema.safeParse({ ...DEFAULT_POLICY, doctrine: 'reckless' }).success).toBe(false);
+    // Saved policies without the new fields still parse unchanged.
+    expect(huntingPolicySchema.parse(DEFAULT_POLICY)).not.toHaveProperty('doctrine');
   });
 });
