@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
 import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getNpc, getSkill, weaponSkillFor } from '@aincrad/game-data';
 import {
-  addAttackStats, characterFeatures, enterTown, leaveTown, maxHpFor, mergePsycheReport, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
+  addAttackStats, characterFeatures, enterTown, leaveTown, maxHpFor, mergePartyPsycheReport, mergePsycheReport, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
   type HuntParty, type HuntSkill, type HuntState,
 } from '@aincrad/game-engine';
 import { ATTRIBUTE_KEYS, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
@@ -149,7 +149,10 @@ const addCounts = (a: Record<string, number> = {}, b: Record<string, number>) =>
  * hunting the same area. Another player's character joins as a stand-in built from its own stats and doctrine; its
  * real HP and fate are settled only in that player's own simulation.
  */
-async function huntPartyFor(tx: Tx, ch: CharacterRow, areaId: string, carried: Record<string, number> = {}): Promise<HuntParty | undefined> {
+async function huntPartyFor(
+  tx: Tx, ch: CharacterRow, areaId: string, carried: Record<string, number> = {},
+  carry: { stress?: Record<string, number>; resting?: readonly string[]; tooStressed?: string[] } = {},
+): Promise<HuntParty | undefined> {
   const m = await membershipOf(tx, ch.id);
   if (!m) return undefined;
   const rows = await tx.select().from(partyMembers).where(eq(partyMembers.partyId, m.party.id)).orderBy(asc(partyMembers.joinedAt));
@@ -160,7 +163,12 @@ async function huntPartyFor(tx: Tx, ch: CharacterRow, areaId: string, carried: R
     if (row.npcId) {
       const npc = getNpc(row.npcId);
       const career=careers.get(row.npcId);
-      if (npc && career?.activity!=='dead') allies.push(npcAlly(npc, row.npcPlan, career));
+      if (!npc || career?.activity==='dead' || carry.resting?.includes(`npc:${npc.id}`)) continue;
+      const ally = npcAlly(npc, row.npcPlan, career);
+      // Stress built up on this expedition carries over; an NPC past its limit asks to rest instead of going out.
+      if (ally.mind && carry.stress?.[ally.key] !== undefined) ally.mind = { ...ally.mind, stress: carry.stress[ally.key]! };
+      if ((ally.mind?.stress ?? 0) > BALANCE.psyche.npcRestAbove) { carry.tooStressed?.push(ally.key); continue; }
+      allies.push(ally);
       continue;
     }
     const [other] = await tx.select().from(characters).where(eq(characters.id, row.characterId!));
@@ -183,7 +191,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     await addEvent(tx, ch.id, 'activity_stopped', { reason: 'activity_unavailable' }, act.checkpointAt);
     return { ...NONE, stopped: 'activity_unavailable' };
   }
-  const party = await huntPartyFor(tx, ch, area.id, act.state.allyHp);
+  const party = await huntPartyFor(tx, ch, area.id, act.state.allyHp, { stress: act.state.allyStress, resting: act.state.restingAllies });
   if (party) loaded.state.party = party;
   const r = simulateHunting(loaded.state, area, policy, bouts, act.rngState, { traceBouts: watching ? BALANCE.hunting.traceBouts : 0, tailOnly: true });
   // A field bout is atomic in world time. Record lethal contact within it, capped at
@@ -232,6 +240,9 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   const report: ActivityState = {
     practice, research,
     psyche: mergePsycheReport(prev.psyche, r.psyche),
+    partyPsyche: mergePartyPsycheReport(prev.partyPsyche, r.partyPsyche),
+    allyStress: { ...prev.allyStress, ...r.allyStress },
+    restingAllies: prev.restingAllies,
     kills: addCounts(prev.kills, r.kills),
     drops: addCounts(prev.drops, r.drops),
     potionsUsed: (prev.potionsUsed ?? 0) + r.potionsUsed,
@@ -260,6 +271,12 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     minHpFraction: Math.min(prev.minHpFraction ?? 1, r.minHpFraction),
     stopReason: r.stopReason ?? prev.stopReason ?? null,
   };
+  // A hired NPC pushed past its stress limit asks to rest and leaves the expedition; it is not taken out again.
+  for (const a of party?.allies ?? []) {
+    if (a.kind !== 'npc' || (r.allyStress[a.key] ?? 0) <= BALANCE.psyche.npcRestAbove || report.restingAllies?.includes(a.key)) continue;
+    report.restingAllies = [...report.restingAllies ?? [], a.key];
+    await addEvent(tx, ch.id, 'npc_rest_requested', { name: a.nameKo, stress: Math.round(r.allyStress[a.key]!) }, settledTo);
+  }
   const killsN = Object.values(r.kills).reduce((s, v) => s + v, 0);
   // Live progress is shown by the battle playback; the feed only summarizes catch-up after time away.
   if (r.boutsUsed >= BALANCE.hunting.feedSummaryBouts) {
@@ -423,7 +440,11 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
       throw new GameError('risk_not_acknowledged');
     }
     await replaceActivity(tx, ch, now);
-    const departure = await huntPartyFor(tx, ch, area.id);
+    const tooStressed: string[] = [];
+    const departure = await huntPartyFor(tx, ch, area.id, {}, { tooStressed });
+    for (const key of tooStressed) {
+      await addEvent(tx, ch.id, 'npc_rest_requested', { name: getNpc(key.replace(/^npc:/, ''))?.nameKo ?? key, atDeparture: true }, now);
+    }
     const companions = (departure?.allies ?? []).map((a) => ({
       key: a.key, name: a.nameKo, role: a.role, kind: a.kind, hp: a.hp ?? a.maxHp, maxHp: a.maxHp, timeline: timelineOf(a),
     }));
@@ -431,7 +452,7 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     await tx.insert(activities).values({
       characterId: ch.id, type: 'hunting', params: { areaId: area.id, locationId: area.id, policy: req.policy },
       startedAt: now, checkpointAt: now, rngState: randomInt(0, 2 ** 31 - 1),
-      totals: { xp: 0, proficiency: 0, bouts: 0, col: 0 }, state: { phase: 'hunting', companions },
+      totals: { xp: 0, proficiency: 0, bouts: 0, col: 0 }, state: { phase: 'hunting', companions, ...(tooStressed.length && { restingAllies: tooStressed }) },
     });
     await addEvent(tx, ch.id, 'activity_started', { activity: 'hunting', areaId: area.id, policy: req.policy, risk }, now);
   });

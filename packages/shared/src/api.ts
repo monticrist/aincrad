@@ -222,6 +222,14 @@ export interface HuntReportView {
   allyShare: number;
   /** Phase 12: how the character held up. Panic flights and rational withdrawals are counted apart. */
   psyche?: PsycheReportView;
+  /** Phase 13: protective interventions taken and declined (and why), companions' shocks and panic */
+  partyPsyche?: {
+    protections: number;
+    declined: { panicked: number; excessiveRisk: number; unwilling: number };
+    allyPanics: number;
+    allyShocks: number;
+    rallied: number;
+  };
   /** share of monster attacks aimed at this character (0–1), null without companions */
   aimedAtMe: number | null;
 }

@@ -11,7 +11,8 @@ import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
 const out = process.argv[2];
 // Fields that describe decisions rather than outcomes are excluded so that adding
 // explanation data never masks or fakes an outcome change.
-const EXCLUDED = new Set(['decisions', 'psyche']);
+// `mind` is a companion's input projection (Phase 13), not an outcome.
+const EXCLUDED = new Set(['decisions', 'psyche', 'partyPsyche', 'allyStress', 'mind']);
 const hash = (v) => createHash('sha256').update(JSON.stringify(v, (k, x) => EXCLUDED.has(k) ? undefined : x)).digest('hex').slice(0, 16);
 
 const features = { none: [], counter: ['counterattacker', 'analyst'], hold: ['cautious', 'observer'], heavy: ['heavyHitter', 'rival'], cautious: ['survivalist', 'cautious'], parry: ['deflector', 'pragmatist'] };

@@ -1147,6 +1147,7 @@ export const ko = {
     hunt_withdrawn: '귀환 완료',
     hunt_escaped: '긴급 귀환',
     hunt_recall: '귀환 명령',
+    npc_rest_requested: '동료가 휴식을 요청해 원정에서 빠짐',
     hunt_policy_changed: '운용 변경',
     auction_listed: '경매 등록',
     auction_sold: '경매 낙찰',

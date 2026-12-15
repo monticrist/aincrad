@@ -22,7 +22,9 @@ export type DecisionActor = number;
 export type DecisionAction =
   | 'basic' | 'swordSkill' | 'wait'
   | 'potion' | 'retreat' | 'crystal'
-  | 'switch' | 'cover' | 'aid';
+  | 'switch' | 'cover' | 'aid'
+  /** Phase 13: declined a protective intervention */
+  | 'decline';
 
 /**
  * Actions named in the design (GAME_DESIGN, Phase 10) that are NOT yet chosen by the decision layer.
@@ -71,7 +73,9 @@ export type DecisionReason =
   | 'deviationInterrupt' | 'deviationDelay' | 'deviationExploit' | 'unsafeStep' | 'enemyRecovering' | 'knownBreakable'
   | 'delayLimit' | 'resumed'
   /** Phase 12: panic vs a composed, deliberate choice to survive */
-  | 'panic' | 'shaken' | 'lethalRisk' | 'rationalWithdrawal';
+  | 'panic' | 'shaken' | 'lethalRisk' | 'rationalWithdrawal'
+  /** Phase 13: a member declined a protective intervention */
+  | 'excessiveRisk' | 'unwilling';
 
 /** Recognition → decision → initiation, plus the technique's own startup. Only present when the rule used it. */
 export interface DecisionTiming {

@@ -111,6 +111,12 @@ export interface ActivityState {
   kills?: Record<string, number>;
   /** Phase 12: shocks, panic flights and rational withdrawals since the start */
   psyche?: import('@aincrad/game-engine').PsycheReport;
+  /** Phase 13: protections taken/declined and companions' panic since the start */
+  partyPsyche?: import('@aincrad/game-engine').PartyPsycheReport;
+  /** Phase 13: companions' stress carried between settlements, by ally key */
+  allyStress?: Record<string, number>;
+  /** Phase 13: hired NPCs that asked to rest and left this expedition, by ally key */
+  restingAllies?: string[];
   drops?: Record<string, number>;
   potionsUsed?: number;
   damageTaken?: number;

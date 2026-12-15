@@ -265,6 +265,37 @@ export const BALANCE = {
   },
   shop: { maxQuantity: 99 },
   /**
+   * Phase 13: whether a party member steps in to protect an endangered partner. Initial values.
+   * score = base + feature biases + situation − own wounds; protect when score ≥ 0.
+   */
+  partyPsyche: {
+    enabled: true,
+    /** a member that declined is not asked again for this long */
+    reconsiderMs: 1000,
+    baseWillingness: 2,
+    feature: {
+      selfless: 2, protector: 2, helper: 1, loyal: 1.5,
+      survivalist: -2, survivalistSelfInterest: 1,
+      cautiousUncertain: -2, gamblerUncertain: 1, pragmatist: 1, loneWolf: -2,
+    },
+    /** a selfless member steps in front of a blow down to this multiple of its HP (others: 1) */
+    selflessRiskMargin: 0.7,
+    /** pragmatists cover when at least this much healthier (share of max HP) */
+    pragmaticGap: 0.35,
+    /** a partner under this share of max HP makes the intervention urgent */
+    urgentBelow: 0.25,
+    urgency: 1,
+    /** a coordinating leader adds up to this much willingness */
+    coordination: 1.5,
+    shakenPenalty: 3,
+    /** at 0 % HP the member is this much less willing */
+    ownWoundWeight: 3,
+    /** leadership rating at which coordination reaches 63 % */
+    leadershipScale: 12,
+    /** a full-strength coordinating leader halves the shaken time of party members */
+    rallyReduction: 0.5,
+  },
+  /**
    * Phase 12: persistent stress, acute shock and composure. Initial values, not production-balanced.
    * Stress is 0..100 and separate from HP. A shock is judged only at a meaningful danger event, never per tick.
    */

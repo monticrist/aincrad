@@ -22,6 +22,8 @@ import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractic
 import { maxHpFor } from './character.ts';
 import { abilityBonus, advanceAbility, analysisBonus, openingMargin, potionCommitmentMs, shouldRestrain } from './abilityPractice.ts';
 import { planTelegraphResponse, responseLatency } from './telegraphResponse.ts';
+import { decideIntervention, emptyPartyPsycheReport, leaderCoordination, rallyShakenMs, type PartyPsycheReport } from './partyPsyche.ts';
+import { abilityRating } from './abilityPractice.ts';
 import { addStress, RECENT_SHOCKS, emptyPsycheReport, judgeShock, lethalRiskSeen, shockSeverity, shockStress, stressOf, worse, type PsycheReport, type PsychCondition } from './psyche.ts';
 import { decideDeviation, effectiveDoctrine, MAX_STEP_DELAYS, decideEmergency, emptyDecisionSummary, recordDecision, selectAutomaticAction, takeTimetableStep, type Decision, type DecisionSummary, type ReactiveAssessment, type TechniqueJudgment } from './decision.ts';
 import { attackBonus, learnAttack, learnRegeneration, regenerationEffect, swordSkillEffect, type AttackFamiliarity, type FamiliarityStat } from './familiarity.ts';
@@ -176,6 +178,12 @@ export interface HuntAlly {
   /** weapon style and party opening slot (A32) */
   style: string;
   position: PositionId;
+  /**
+   * Phase 13: the companion's own mind, projected from its real build (never invented): composure and judgment
+   * attributes, persistent stress at departure, and its personality features (independent of an explicit plan).
+   * Absent on older stand-ins: such a companion never shocks and always protects as before.
+   */
+  mind?: { composure: number; judgment: number; stress: number; features?: readonly FeatureId[] };
 }
 
 export interface HuntParty {
@@ -354,6 +362,10 @@ export interface HuntResult {
   decisions: DecisionSummary;
   /** Phase 12: shocks, panic flights vs rational withdrawals, stress change */
   psyche: PsycheReport;
+  /** Phase 13: protective interventions taken and declined, companions' shocks and panic */
+  partyPsyche: PartyPsycheReport;
+  /** Phase 13: each companion's stress after the pass, by ally key */
+  allyStress: Record<string, number>;
   /** the last `decisionLog` decisions, oldest first (only when requested; never sent to clients as-is) */
   decisionLog?: Decision[];
   /** the last `traceBouts` bouts actually played, oldest first (empty when tracing is off) */
@@ -368,6 +380,7 @@ export interface HuntResult {
 const H = BALANCE.hunting;
 const P = H.party;
 const PSY = BALANCE.psyche;
+const PP = BALANCE.partyPsyche;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const d8 = (v: number) => v - BALANCE.creation.baseAttribute;
 
@@ -407,7 +420,7 @@ class Pass {
     stopReason: null, xpGained: 0, levelsGained: [], col: 0, drops: {}, kills: {}, potionsUsed: 0, crystalsUsed: 0,
     damageTaken: 0, allyDamageTaken: 0, regeneration: 0, allyRegeneration: 0, predictedEvades: 0, attackStats: {}, breaks: 0, readMisses: 0, switches: 0, linkedHits: 0, packs: 0, largestPack: 0, allyDmg: 0, aids: 0, aimed: [0, 0], allyHp: {},
     minHpFraction: 1, fragments: [], observations: {}, unlocks: [], log: [], deathCause: null, trace: [],
-    decisions: emptyDecisionSummary(), psyche: emptyPsycheReport(),
+    decisions: emptyDecisionSummary(), psyche: emptyPsycheReport(), partyPsyche: emptyPartyPsycheReport(), allyStress: {},
   };
   /** how many recent decisions to keep in `r.decisionLog` (0 = counters only) */
   keepDecisions = 0;
@@ -500,6 +513,7 @@ class Pass {
       this.s.formation = { roster, slots: roster.map((_, i) => [0,3,1,4,2,5,6][i] ?? i) };
     }
     this.allyHp = allies.map((al) => al.hp ?? al.maxHp);
+    this.allyStress = allies.map((al) => al.mind?.stress ?? 0);
     const carried = this.s.allyRecovery ??= {};
     this.allyRecovery = allies.map(al => carried[al.key] ??= {
       weaponDurability: al.weaponDurability, regeneration: al.regeneration, supplies: al.supplies, hotMs: 0, hotRate: 0,
@@ -507,6 +521,15 @@ class Pass {
   }
   allyHp: number[];
   allyRecovery: AllyRecovery[];
+  /** Phase 13: companions' persistent stress during this pass */
+  allyStress: number[] = [];
+  /** Phase 13: companions' acute state in this encounter (by ally index), and pending onsets for the fight loop */
+  allyPsy: { cond: PsychCondition; until: number; gained: number; lowHp: boolean }[] = [];
+  allyOnset: (PsychCondition | null)[] = [];
+  /** the allies of the current encounter (for psyche bookkeeping in shared methods) */
+  runs: AllyRun[] = [];
+  /** how strongly the character, as composed party leader, coordinates this encounter (0..1) */
+  coordination = 0;
   elapsed = 0;
   /** simulated length of the last fight (ms) */
   lastFightMs = 0;
@@ -557,7 +580,7 @@ class Pass {
   }
   /* ---- Phase 12: stress, shock and composure (no RNG; inert when BALANCE.psyche.enabled is false) */
   /** this encounter's acute state; times are encounter-local (`now`) */
-  psy = { cond: 'composed' as PsychCondition, until: 0, lowHp: false, nearDeath: false, largest: 0, gained: 0, alliesDown: 0 };
+  psy = { cond: 'composed' as PsychCondition, until: 0, lowHp: false, nearDeath: false, largest: 0, gained: 0, alliesDown: 0, largestSeen: 0 };
   /** a shock began this tick: the fight loop applies the hesitation */
   psyOnset: PsychCondition | null = null;
   condition(): PsychCondition {
@@ -617,6 +640,7 @@ class Pass {
   dangerEvent(dmg: number, fact: string, anticipated: boolean) {
     if (!PSY.enabled || this.s.hp <= 0) return;
     this.psy.largest = Math.max(this.psy.largest, dmg);
+    this.psy.largestSeen = Math.max(this.psy.largestSeen, dmg);
     const max = this.s.maxHp;
     const lowNow = !this.psy.lowHp && this.s.hp < max * PSY.shock.triggerHp;
     if (lowNow) this.psy.lowHp = true;
@@ -627,12 +651,66 @@ class Pass {
     const heavy = dmg >= max * PSY.shock.triggerHit;
     if (lowNow || heavy) this.shock(dmg, fact, anticipated, heavy ? 'blow' : 'lowHp');
   }
-  /** a party member was knocked out in front of the character */
-  allyFell() {
-    if (!PSY.enabled || this.s.hp <= 0) return;
+  /** a party member was knocked out in front of the others (`fallen`: its hunter index) */
+  allyFell(fallen: number) {
+    if (!PSY.enabled) return;
     this.psy.alliesDown++;
-    this.stress(PSY.gain.allyDown);
-    this.shock(0, null, true, 'allyDown');
+    if (this.s.hp > 0) {
+      this.stress(PSY.gain.allyDown);
+      this.shock(0, null, true, 'allyDown');
+    }
+    if (PP.enabled) this.runs.forEach((al, j) => {
+      if (j + 1 === fallen || al.down) return;
+      this.allyStress[j] = Math.min(PSY.max, this.allyStress[j]! + PSY.gain.allyDown);
+      this.allyShock(j, 0, true);
+    });
+  }
+  /** a companion's condition now */
+  allyCondition(j: number): PsychCondition {
+    const p = this.allyPsy[j];
+    return p && this.now < p.until ? p.cond : 'composed';
+  }
+  /** hunter i's condition now (0 = the character) */
+  conditionOf(i: number): PsychCondition {
+    return i === 0 ? this.condition() : this.allyCondition(i - 1);
+  }
+  /** after HP was taken from companion j (ally index): a danger event for it, judged once */
+  allyDanger(j: number, dmg: number, anticipated: boolean) {
+    if (!PSY.enabled || !PP.enabled || dmg <= 0) return;
+    const al = this.runs[j];
+    if (!al || al.hp <= 0) return;
+    this.psy.largestSeen = Math.max(this.psy.largestSeen, dmg);
+    const p = this.allyPsy[j]!;
+    const max = al.a.maxHp;
+    const lowNow = !p.lowHp && al.hp < max * PSY.shock.triggerHp;
+    if (lowNow) p.lowHp = true;
+    if (lowNow || dmg >= max * PSY.shock.triggerHit) this.allyShock(j, dmg, anticipated);
+  }
+  /** A companion's shock: its own composure and stress, nothing it could not know. Older stand-ins without a mind are unaffected. */
+  allyShock(j: number, damage: number, anticipated: boolean) {
+    const al = this.runs[j];
+    const mind = al?.a.mind;
+    if (!al || !mind) return;
+    const { severity } = shockSeverity({
+      damage, maxHp: al.a.maxHp, hp: al.hp, knowledge: undefined, anticipated,
+      stress: this.allyStress[j]!, alliesDown: this.psy.alliesDown, escapeOption: false,
+    });
+    const { condition } = judgeShock(severity, mind.composure);
+    const p = this.allyPsy[j]!;
+    const gain = Math.min(shockStress(severity), Math.max(0, PSY.gain.encounterCap - p.gained));
+    p.gained += gain;
+    this.allyStress[j] = Math.min(PSY.max, this.allyStress[j]! + gain);
+    this.r.partyPsyche.allyShocks++;
+    if (condition === 'composed') return;
+    const active = this.now < p.until;
+    const next = worse(active ? p.cond : 'composed', condition);
+    // A composed leader steadies a shaken member sooner; panic is not shortened.
+    const lead = this.condition() === 'composed' ? this.coordination : 0;
+    const shakenMs = rallyShakenMs(PSY.shakenMs, lead);
+    if (next === 'shaken' && lead > 0) this.r.partyPsyche.rallied++;
+    p.cond = next;
+    p.until = Math.max(active ? p.until : 0, this.now + (next === 'panicked' ? PSY.panicMs : shakenMs));
+    this.allyOnset[j] = next;
   }
 
   /** chance per tick to act on a crossed threshold (decision latency) */
@@ -925,7 +1003,7 @@ class Pass {
     const mon = first;
     this.featureEvidence.clear();
     this.lastFeatureHit=undefined;
-    this.psy = { cond: 'composed', until: 0, lowHp: false, nearDeath: false, largest: 0, gained: 0, alliesDown: 0 };
+    this.psy = { cond: 'composed', until: 0, lowHp: false, nearDeath: false, largest: 0, gained: 0, alliesDown: 0, largestSeen: 0 };
     this.psyOnset = null;
     let monHp = mon.hp;
     let extraWolves = 0;
@@ -986,6 +1064,12 @@ class Pass {
     // Companions stay out of a reconnaissance; they walk home with the character.
     const allies = scouting ? [] : this.allyRuns();
     const party = allies.length > 0;
+    this.runs = allies;
+    this.allyPsy = allies.map(() => ({ cond: 'composed' as PsychCondition, until: 0, gained: 0, lowHp: false }));
+    this.allyOnset = allies.map(() => null);
+    // The character as party leader coordinates while it stays composed; its practised leadership sets how well.
+    this.coordination = PP.enabled && PSY.enabled && party && !!this.s.party?.leader && !scouting
+      ? leaderCoordination(abilityRating(this.s.familiarity.abilityPractice?.leadership), 'composed') : 0;
     const n = allies.length + 1;
     this.ev({ t: 0, k: 'enc', mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...(scouting && { scout: true }) });
     const frac = () => monHp <= 0 ? 0 : Math.max(0.01, Math.round((monHp / mon.hp) * 100) / 100);
@@ -1220,6 +1304,30 @@ class Pass {
     let stepDelays = 0;
     let deviated = false;
     const featureFor = (i:number) => i===0 ? this.s.features : allies[i-1]!.a.features;
+    // Phase 13: a member asked to protect decides for itself; a refusal is not asked again for a moment.
+    const declinedUntil = Array<number>(n).fill(0);
+    const willing = (to: number, victim: number, uncertain: boolean): boolean => {
+      const mind = to === 0 ? undefined : allies[to - 1]!.a.mind;
+      if (!PP.enabled || !PSY.enabled || (to !== 0 && !mind)) return true;
+      if (t < declinedUntil[to]!) return false;
+      const standing = Array.from({ length: n }, (_, i) => i).filter(alive).length;
+      const d = decideIntervention({
+        features: to === 0 ? this.s.features : mind!.features, condition: this.conditionOf(to),
+        hp: to === 0 ? this.s.hp : allies[to - 1]!.hp, hpFrac: hpOf(to), victimHpFrac: hpOf(victim),
+        largestBlowSeen: this.psy.largestSeen, uncertain, isolatedIfLost: standing <= 2,
+        victimIsLeader: victim === 0 && !!this.s.party?.leader,
+        coordination: this.condition() === 'composed' ? this.coordination : 0,
+      });
+      if (d.protect) {
+        this.r.partyPsyche.protections++;
+        return true;
+      }
+      declinedUntil[to] = t + PP.reconsiderMs;
+      const why = d.reasons.includes('panicked') ? 'panicked' : d.reasons.includes('excessiveRisk') ? 'excessiveRisk' : 'unwilling';
+      this.r.partyPsyche.declined[why]++;
+      this.decide({ actor: to, action: 'decline', source: 'party', target: victim, reasons: [why === 'panicked' ? 'panic' : why] });
+      return false;
+    };
     const command=effectivePartyOrder(policy.partyOrder,this.s.familiarity.abilityPractice,!!this.s.party?.leader && party && !returning && !scouting);
     const automaticFeatures = allowSkills && !chainMode && !policy.swordSkillId && !policy.swordSkillWeights && !!this.s.features?.length;
     // Disciplined relay timing is an explicit timetable, not an autonomous decision.
@@ -1492,6 +1600,23 @@ class Pass {
         charNext = Math.max(charNext, t + PSY.shakenHesitationMs);
         this.psyOnset = null;
       }
+      for (let j = 0; j < allies.length; j++) {
+        const onset = this.allyOnset[j];
+        if (!onset) continue;
+        this.allyOnset[j] = null;
+        const al = allies[j]!;
+        if (al.down) continue;
+        if (onset === 'shaken') {
+          al.next = Math.max(al.next, t + PSY.shakenHesitationMs);
+          continue;
+        }
+        // Panic: the companion abandons its place in the formation and backs off behind the others until it recovers.
+        al.next = Math.max(al.next, this.allyPsy[j]!.until);
+        hate[j + 1] = 0;
+        this.r.partyPsyche.allyPanics++;
+        this.decide({ actor: j + 1, action: 'retreat', source: 'psyche', reasons: ['panic'] });
+        this.log(`${al.a.nameKo}이(가) 겁에 질려 대열에서 물러남`);
+      }
       // A flank keeps its own clock, even after a switch or the loss of its target.
       for (const wing of flankTimers) if (!alive(wing.target)) wing.target = top();
       for (let i = 0; i < n; i++) {
@@ -1521,7 +1646,7 @@ class Pass {
           if (!alive(from) || !targeted(from) || switchMode(from) === 'off' || hpOf(from) >= H.regen.rotateBelow) continue;
           const to = rotation.filter(i => i !== from && alive(i) && switchMode(i) === 'mutual'
             && freeNow(i) && !targeted(i) && t >= relievedUntil[i]! && hpOf(i) >= hpOf(from) + H.regen.gap)
-            .sort((x, y) => hpOf(y) - hpOf(x))[0];
+            .sort((x, y) => hpOf(y) - hpOf(x)).find((i) => willing(i, from, false));
           if (to === undefined) continue;
           handOver(from, to);
           hate[from] = hate[from]! * (1 - H.switch.hateDrop);
@@ -1555,7 +1680,8 @@ class Pass {
           this.r.allyDamageTaken += dmg;
           this.trainRecovery(tgt, mon, dmg);
           ally.hp = Math.max(0, ally.hp - dmg);
-          if (!ally.hp) { ally.down = true; hate[tgt] = 0; this.ev({ t, k: 'down', i: tgt }); this.allyFell(); }
+          this.allyDanger(tgt - 1, dmg, false);
+          if (!ally.hp) { ally.down = true; hate[tgt] = 0; this.ev({ t, k: 'down', i: tgt }); this.allyFell(tgt); }
         } else {
           if (dmg) this.damage(dmg, mon, null, false);
           this.practice!.defend(mon.attack.pattern, avoided ? 'evade' : guarded ? 'guard' : 'hit', dmg);
@@ -2087,7 +2213,8 @@ class Pass {
             && switchMode(r) === 'mutual' && freeNow(r) && hpOf(r) > hpOf(victim) && hpOf(victim) < (positions[r]!.coverBelow ?? 0));
           const ranked=preferPartyCandidate(eligible,featureFor,'cover');
           if(command==='coverHealthy'||command==='adaptive')ranked.sort((i,j)=>hpOf(j)-hpOf(i));
-          const guard=ranked[0];
+          const unknownMove = !!cast.ability && !this.known(`monster:${mon.id}:ability:${cast.ability.id}`);
+          const guard = ranked.find((r) => willing(r, victim, unknownMove));
           if (guard !== undefined) {
             handOver(victim, guard);
             hate[victim] = hate[victim]! * (1 - H.switch.hateDrop);
@@ -2278,11 +2405,12 @@ class Pass {
     this.r.allyDamageTaken += dealt;
     this.trainRecovery(i, mon, dealt);
     al.hp = Math.max(0, al.hp - dealt);
+    this.allyDanger(i - 1, dealt, true);
     this.ev({ t, k: 'mon', ...(al.pending && { startup: 1 as const }), res, dmg: dealt, ab: ability?.id ?? null, h: Math.round(this.s.hp), tgt: i, ah: Math.round(al.hp) });
     if (al.hp <= 0) {
       al.down = true;
       this.ev({ t, k: 'down', i });
-      this.allyFell();
+      this.allyFell(i);
       this.log(`${al.a.nameKo}이(가) 쓰러져 물러남`);
     }
     return dealt > 0 && res !== 'guard';
@@ -2447,6 +2575,7 @@ export function simulateHunting(
   p.s.hp = Math.round(p.s.hp);
   (state.party?.allies ?? []).forEach((al, j) => {
     p.r.allyHp[al.key] = p.allyHp[j]!;
+    if (al.mind) p.r.allyStress[al.key] = Math.round(p.allyStress[j]! * 10) / 10;
     p.s.party!.allies[j]!.hp = p.allyHp[j]!;
   });
   return { ...p.r, state: p.s, outcome, boutsUsed: used, rngState: p.rng.state };
@@ -2472,6 +2601,7 @@ export function npcAlly(npc: NpcAdventurerDef, plan?: NpcPlan | null, career?: N
   return {
     key: `npc:${npc.id}`, nameKo: npc.nameKo, kind: 'npc', role: build.role, weapon: npc.weapon, level: build.level, maxHp: build.hp,
     ...(!plan && {features:build.features}),
+    mind: { composure: a.composure, judgment: a.judgment, stress: career?.hunt.familiarity.psyche?.stress ?? 0, ...(build.features && { features: build.features }) },
     atk: baseDamage(build.weapon, a, build.proficiency), def: build.armorDef, accuracy: hitRating(a),
     ...(career && {weaponDurability:career.hunt.weaponDurability,regeneration:career.hunt.familiarity.regeneration}),
     intervalMs: attackIntervalMs(build.weapon, a), evade: clamp(H.evadeBase + H.perPointEvasion * d8(evadeRating(a)), 0, 0.6),
@@ -2502,5 +2632,6 @@ export function playerAlly(key: string, nameKo: string, role: RoleId, state: Hun
     read: clamp(H.telegraphAvoidBase + stance.telegraph + H.perPointReaction * d8(a.reaction), 0.05, 0.85),
     skills, chain, switch: policy.switch ?? 'mutual', supplies: 0,
     style: styleFor(state.weapon.type, policy.style, role).id, position: positionFor(policy.position, role).id,
+    mind: { composure: a.composure, judgment: a.judgment, stress: state.familiarity.psyche?.stress ?? 0, ...(state.features && { features: state.features }) },
   };
 }

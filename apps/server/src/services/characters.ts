@@ -239,6 +239,7 @@ function activityView(
       packs: st.packs ?? 0, largestPack: st.largestPack ?? 0,
       aids: st.aids ?? 0,
       ...(st.psyche && { psyche: st.psyche }),
+      ...(st.partyPsyche && { partyPsyche: st.partyPsyche }),
       allyShare: (() => {
         const own = Object.values(st.attackStats ?? {}).reduce((n, s) => n + s.dmg, 0);
         const ally = st.allyDmg ?? 0;

@@ -7,6 +7,7 @@ export * from './features.ts';
 export * from './featureDecision.ts';
 export * from './decision.ts';
 export * from './psyche.ts';
+export * from './partyPsyche.ts';
 export * from './featureEvolution.ts';
 export * from './statusRules.ts';
 export * from './growth.ts';
