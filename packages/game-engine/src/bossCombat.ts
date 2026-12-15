@@ -2,6 +2,7 @@ import { BALANCE, type BossPatternDef } from '@aincrad/game-data';
 import type { Attributes } from '@aincrad/shared';
 import type { Act, ActKind, CombatAbility, CombatEvent, CombatInit, CombatState, ParryResult, Tactics, Unit } from './combat.ts';
 import { angDiff, angleTo, dist, escapePoint, inArea, type Area, type Vec } from './geometry.ts';
+import { bodyRadius, ringJudgement, swingRoom } from './occupancy.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { estimateSpreadMs, noticeChance } from './perception.ts';
 import type { Rng } from './rng.ts';
@@ -94,6 +95,10 @@ export interface BossSim {
   recover(u: Unit, ms: number): void;
   damage(target: Unit, dmg: number, by: Unit): void;
   moveToward(u: Unit, p: Vec, stopAt?: number): boolean;
+  /** combat-1.2 occupancy (absent in older rules) */
+  readonly v12?: boolean;
+  reachOf?(u: Unit, t: Unit): number;
+  solid?(): Unit[];
 }
 
 export const isBossUnit = (u: Unit) => Boolean(u.patterns?.length);
@@ -645,7 +650,7 @@ export function bossAllyDecide(sim: BossSim, u: Unit): boolean {
   }
   const skill = readySkill(u, t);
   if (!skill) { u.counterCue = undefined; return false; }
-  const reach = u.role === 'support' ? Math.max(u.reach, 6) : u.reach;
+  const reach = u.role === 'support' ? Math.max(u.reach, 6) : sim.reachOf ? sim.reachOf(u, boss) : u.reach;
   if (dist(u.pos, boss.pos) > reach) { sim.moveToward(u, boss.pos, reach * 0.85); return true; }
   u.counterCue = undefined;
   u.reserve = undefined;
@@ -674,27 +679,31 @@ export function reservingSkill(sim: BossSim, u: Unit): boolean {
  * formation directive, or the prepared spacing plan). When every slot in reach is taken, a fighter waits just
  * outside the boss's reach and comes in when the boss is recovering or reeling.
  */
-export function bossApproach(sim: BossSim, u: Unit, boss: Unit): { at: Vec; wait: boolean } {
+export function bossApproach(sim: BossSim, u: Unit, boss: Unit): { at: Vec; wait: boolean; hold?: boolean } {
   const S = B.spacing;
   // reading a wind-up it has noticed: hold still until it has decided what to do about it
-  if (u.cue?.noticed && !u.cue.decided && boss.act?.instance === u.cue.inst && boss.act.phase === 'prep') return { at: { ...u.pos }, wait: true };
+  if (u.cue?.noticed && !u.cue.decided && boss.act?.instance === u.cue.inst && boss.act.phase === 'prep') return { at: { ...u.pos }, wait: true, hold: true };
   const p = plan(sim)?.spacing;
   const formation = sim.tac(u).formation;
   const own = u.attributes ? clamp(S.base + S.perPoint * (u.attributes.spatialAwareness - BASE), S.min, S.max) : S.base;
   const spacing = p === 'press' ? S.press : p === 'spaced' ? S.spaced
     : clamp(own * (formation === 'tight' ? 0.8 : formation === 'spread' ? 1.25 : 1), S.min, S.max * 1.25);
-  const r = u.reach * 0.85;
+  // combat-1.2: reach counts the boss's body; a fighter needs the room its weapon swings in; distance sense sets the ring
+  const occ = Boolean(sim.v12);
+  const rOf = (a: Unit) => (occ ? sim.reachOf!(a, boss) : a.reach);
+  const room = occ ? Math.max(spacing, swingRoom(u, formation)) : spacing;
+  const r = rOf(u) * 0.85 * (occ ? ringJudgement(u.attributes) : 1);
   const here = dist(u.pos, boss.pos);
-  const others = sim.allies().filter((a) => a.id !== u.id && a.role !== 'support' && dist(a.pos, boss.pos) <= a.reach + 0.2);
-  const slots = Math.max(3, Math.floor((2 * Math.PI * r) / spacing));
+  const others = sim.allies().filter((a) => a.id !== u.id && a.role !== 'support' && dist(a.pos, boss.pos) <= rOf(a) + 0.2);
+  const slots = Math.max(3, Math.floor((2 * Math.PI * r) / room));
   // a staggered boss draws the waiting fighters in; so does the long recovery after an authored attack, but only for
   // those who know that attack well enough to judge there is time to close in and strike
-  const travelMs = Math.max(0, here - u.reach) / u.speed * 1000;
+  const travelMs = Math.max(0, here - rOf(u)) / u.speed * 1000;
   const open = boss.staggerUntil > sim.t || recoveryOpening(sim, u, boss) >= travelMs + C.basicPrepMs + C.basicFollowMs;
   const theta0 = openSideAngle(sim, u, boss, angleTo(boss.pos, u.pos));
   // more fighters in reach than places: those who can make the least of a place right now step back out between
   // openings (engagement priority; the stable id only breaks exact ties)
-  const crowd = [...others, u].filter((a) => dist(a.pos, boss.pos) <= a.reach + 0.2 || a === u);
+  const crowd = [...others, u].filter((a) => dist(a.pos, boss.pos) <= rOf(a) + 0.2 || a === u);
   const value = new Map(crowd.map((a) => [a.id, engagementValue(sim, a, boss, a === u)]));
   const ahead = (a: Unit) => value.get(a.id)! > value.get(u.id)! || (value.get(a.id) === value.get(u.id) && a.id < u.id);
   // the same ranking decides who waits outside: an incumbent keeps its place unless someone can make clearly more of it
@@ -706,9 +715,17 @@ export function bossApproach(sim: BossSim, u: Unit, boss: Unit): { at: Vec; wait
     const tw = onFieldAngle(sim, boss, theta0, sr);
     return { at: { x: boss.pos.x + Math.cos(tw) * sr, y: boss.pos.y + Math.sin(tw) * sr }, wait: true };
   }
-  const gap = spacing / r;
-  const taken = others.map((a) => angleTo(boss.pos, a.pos));
-  const free = (th: number) => taken.every((x) => angDiff(x, th) >= gap) && inField(sim, { x: boss.pos.x + Math.cos(th) * r, y: boss.pos.y + Math.sin(th) * r }, 0.3);
+  const gap = room / r;
+  // combat-1.2: places others have claimed while walking to them count as taken; nobody else may stand on the spot
+  const claimed = occ ? sim.allies().filter((a) => a.id !== u.id && !others.includes(a) && a.flow?.claim?.target === boss.id && !a.flow.claim.wait
+    && sim.t - a.flow.claim.t <= BALANCE.combat.occupancy.claimTicks).map((a) => a.flow!.claim!.theta) : [];
+  const taken = [...others.map((a) => angleTo(boss.pos, a.pos)), ...claimed];
+  const solid = occ ? sim.solid!().filter((b) => b.id !== u.id && b.id !== boss.id) : [];
+  const free = (th: number) => {
+    const p = { x: boss.pos.x + Math.cos(th) * r, y: boss.pos.y + Math.sin(th) * r };
+    return taken.every((x) => angDiff(x, th) >= gap) && inField(sim, p, 0.3)
+      && solid.every((b) => dist(b.pos, p) >= bodyRadius(u) + bodyRadius(b) - 0.02);
+  };
   let theta = theta0;
   for (let k = 0; k <= 24 && !free(theta); k++) {
     const step = gap / 2 * Math.ceil(k / 2) * (k % 2 ? 1 : -1);

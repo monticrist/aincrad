@@ -1,0 +1,12 @@
+boss 4x6       combat-1.1 crowd    won 6/6 | ticks 1736 | damage per second 98.5 | damage taken 12858 | downs 0.17 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 196
+boss 4x6       combat-1.1 exchange won 6/6 | ticks 1339 | damage per second 127.9 | damage taken 12471 | downs 0.83 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 480
+boss 4x6       combat-1.2 crowd    won 6/6 | ticks 2086 | damage per second 82.1 | damage taken 10256 | downs 0.50 | strikes/lunges blocked 21.2 | waiting 9.3% | skills 172
+boss 4x6       combat-1.2 exchange won 6/6 | ticks 1338 | damage per second 127.7 | damage taken 9583 | downs 0.17 | strikes/lunges blocked 50.3 | waiting 4.8% | skills 495
+boss 8x6       combat-1.1 crowd    won 6/6 | ticks 2215 | damage per second 134.5 | damage taken 35451 | downs 0.83 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 358
+boss 8x6       combat-1.1 exchange won 6/6 | ticks 1653 | damage per second 180.2 | damage taken 28123 | downs 1.83 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 854
+boss 8x6       combat-1.2 crowd    won 6/6 | ticks 2890 | damage per second 103.1 | damage taken 29949 | downs 0.83 | strikes/lunges blocked 72.2 | waiting 25.3% | skills 313
+boss 8x6       combat-1.2 exchange won 6/6 | ticks 1969 | damage per second 151.2 | damage taken 28188 | downs 1.17 | strikes/lunges blocked 236.3 | waiting 15.4% | skills 942
+field party 6  combat-1.1 crowd    won 18/18 | ticks 316 | damage per second 42.8 | damage taken 713 | downs 0.00 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 13
+field party 6  combat-1.1 exchange won 18/18 | ticks 199 | damage per second 56.9 | damage taken 421 | downs 0.06 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 28
+field party 6  combat-1.2 crowd    won 18/18 | ticks 314 | damage per second 40.4 | damage taken 504 | downs 0.00 | strikes/lunges blocked 0.6 | waiting 0.3% | skills 12
+field party 6  combat-1.2 exchange won 18/18 | ticks 204 | damage per second 55.1 | damage taken 320 | downs 0.00 | strikes/lunges blocked 0.7 | waiting 0.7% | skills 29

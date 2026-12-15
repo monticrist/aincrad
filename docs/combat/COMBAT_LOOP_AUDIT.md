@@ -126,3 +126,67 @@ Reading the numbers:
 - Not yet: defensive synchronisation outside the boss signature, cross-party Switch handover, the hunting adapter,
   and the poise/impact extension (which replaces the ordinary-monster Sword Skill stagger).
 
+## 6. Phase A: physical occupancy (combat-1.2)
+
+Primitives `packages/game-engine/src/occupancy.ts` (bodies, reach to a body, weapon room and clearance, free steps
+with detours, strike lines, places, free waiting spots, `ringPlaces` for engines without positions); spatial wiring
+in `combat.ts` / `combatFlow.ts` / `bossCombat.ts`; values `BALANCE.combat.occupancy` (provisional; body sizes are
+game design, not canon). Older versions replay unchanged: 1.1 `cbc91a53581eaea2`, 1.0 `1d495e4dcbf3d702`, 0.8
+`4764f7c1f1577469`, decision `aa9b54da31066ea5`; 1.2 pinned at `eb998e347a695776` (`scripts/flow-fingerprint.mjs`).
+
+How it works:
+- Every standing body (any party, either side) has a radius; a step goes straight, else the smallest detour that
+  still gains ground on the side used before; when every heading is blocked the fighter waits (counted), and after
+  `rethinkTicks` (spatial awareness) it looks for another place. No separation force moves anyone; a residual overlap
+  (a boss landing on a fighter) is settled by at most 6 cm a tick.
+- Reach is authored against a 0.45 m body and grows with bigger bodies. A place is a free arc on the target's ring
+  wide enough for the weapon's swing (formation scales it); claims are honoured while their owner walks; a far place
+  is reached around the outside of the ring; with the ring full, a spear takes a second ring with a clear line, the
+  rest wait on free spots just outside (and stop once there). An ally only waiting steps aside when a passer asks.
+- Strike lines: a body on the line (by the weapon's clearance: a sword the whole body, a spear past a shoulder) means
+  no swing from there (the fighter moves), or, if someone stepped in during the startup, a strike that lands on
+  nothing (`avoid … blocked`). Monsters hit whoever stands in the way.
+- Lunges take a free line (a slight angle at most) and stop at a body; the step back after a technique too.
+- Dodging out of an area through a crowd: blocked for half its rethink time, a fighter picks the way out with the
+  fewest bodies on it.
+- A fighter with nothing ready gives its place to a waiting ally with a ready technique and a better claim
+  (cooperation, composure as restraint), and after a technique it steps out when a ready ally is waiting.
+
+Measurements (8 seeds, `audit_occupancy_1_2.txt`; raid operation layer on):
+
+| | 4×6 1.1 | 4×6 1.2 | 8×6 1.1 | 8×6 1.2 |
+|---|---|---|---|---|
+| outcome | 8 W | 8 W | 8 W | 8 W |
+| overlapping body pairs per 1000 ally-ticks (depth > 5 cm) | 609 (to 1.5 m) | 0.1 | 943 (to 1.5 m) | 0 |
+| battle length (ticks) | 1312 | 1329 | 1629 | 1988 |
+| basic : Sword Skill | 0.60 | 0.77 | 0.53 | 0.77 |
+| stationary while engaged | 35.8 % | 42.3 % | 24.0 % | 31.1 % |
+| places taken (arrivals) / battle | – | 728 | – | 1369 |
+| ally-ticks waiting for a place | – | 1.5 % | – | 15 % |
+| strikes stopped by a body / lunges stopped | – | 15 / 36 | – | 64 / 171 |
+| strike line blocked at decision (moved instead) | – | 155 | – | 557 |
+| places given up after a technique / given to a better claim | 12 / – | 7 / 0.1 | 18 / – | 21 / 0.1 |
+| 48 characters, ms per tick | 1.3–1.6 | 2.6 | | |
+
+Crowding against exchange, matched characters and rooms (`crowd_vs_exchange.txt`, 6 seeds; crowd = Sword Skills only
+as finishers, no timing, tight formation):
+
+| damage per second | 1.1 crowd | 1.1 exchange | ratio | 1.2 crowd | 1.2 exchange | ratio |
+|---|---|---|---|---|---|---|
+| boss 4×6 | 98.5 | 127.9 | 1.30 | 82.1 | 127.7 | 1.56 |
+| boss 8×6 | 134.5 | 180.2 | 1.34 | 103.1 | 151.2 | 1.47 |
+| field, party of 6 (18 rooms) | 42.8 | 56.9 | 1.33 | 40.4 | 55.1 | 1.36 |
+
+Reading:
+- Bodies no longer pass through each other. Crowding pays for itself in waiting, blocked strikes and blocked
+  lunges; under 1.2 the crowd takes 25 % of its time waiting in the 8×6 room against 15 % for the exchange.
+- The exchange's lead over crowding widens where places are scarce (bosses) and stays where they are not (small
+  field packs), with no damage term added anywhere.
+- The 48-character raid is slower under 1.2 (1988 vs 1629 ticks): only so many fit around one boss.
+- Basic swings rose (0.60 → 0.77): a fighter now often stands in reach after a blocked lunge or on a second ring,
+  where its NPC timeline's basic steps fire. Judgment-based substitution of those steps belongs to Phase D/E.
+- Giving a place to a better-placed ally almost never fires (0.1 per battle). Rotation happens through the step-out
+  after a technique and, at a boss, through the existing engagement ranking that sends the lowest claims to wait.
+- Solo field battles: wipes 15 → 5 of 60 (0.8: 10). A pack can no longer stand in one spot around a lone fighter;
+  monster bodies block each other (Phase E investigates further).
+

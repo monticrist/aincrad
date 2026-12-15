@@ -314,6 +314,26 @@ basic:skill 0.6–1.5). The fix is behavioural and physical, not a damage or coo
   types, weapons, competencies and raid sizes; deterministic and versioned.
 Gate: the battlefield no longer reads as a stationary crowd trading basic attacks; numbers above before/after.
 
+**Completion order (owner decision 2026-12-16: combat-1.1 is an intermediate checkpoint).** R1.6b is complete only
+after the phases below, each with focused commits, tests, documentation and representative traces; then R1.7.
+- [x] Phase A — physical collision and engagement occupancy (rules combat-1.2; COMBAT_LOOP_AUDIT §6): bodies across parties and sides,
+  deterministic local avoidance (no separation forces as the mechanism), engagement places and claims, waiting spots,
+  stepping aside on request, alternative places, strike lines respecting bodies (weapon clearance; long weapons from a
+  second ring), lunges and recoil respecting bodies, giving a place to an ally with a better attack; no fixed attacker
+  limit, no proximity damage penalty.
+- [ ] Phase B — poise and impact (rules combat-1.3): damage separate from impact; weapon and technique impact;
+  enemy poise profiles (ordinary, elite, large, boss) and action-phase resistance; bounded accumulation and recovery;
+  chains and Switch without a stagger; the boss's major stagger still only through parry → counter, never refreshed.
+- [ ] Phase C — general cooperative defensive clashes (rules combat-1.4): several members meet one incoming attack,
+  each starting by its own startup toward a shared contact window, judged independently; residual impact shared by
+  real contribution; distinct from the boss signature parry.
+- [ ] Phase D — shared hunting integration: the hunting bout timeline uses the same primitives through an adapter
+  (sequential offence, defensive sync, impact/poise, engagement space, Switch opportunities, individual timing and
+  cooperation, judgment-based substitution), versioned, choreography and look preserved.
+- [ ] Phase E — validation against the combat-1.0 and combat-1.1 baselines (overlap, obstruction, place turnover,
+  skill use, unnecessary basics, impact spacing, defensive sync, mitigation, stagger uptime, boss attack completion,
+  Switch, survival, duration, 48-character performance), crowding vs exchange, and the solo death rate.
+
 ### R1.7 — Shared choreography and combat presentation [P0]
 - [ ] Bring the choreography work of `feature/combat-choreography-lab` (commits after its baseline snapshot only, never
   the snapshot) behind the existing stage contract; one choreography for hunting, party hunting and raids.

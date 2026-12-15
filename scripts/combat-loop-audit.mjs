@@ -4,6 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { initCombat, stepCombat, OPERATION_RULES_VERSION, BOSS_RULES_VERSION, FLOW_RULES_VERSION } from '@aincrad/game-engine';
 import { bossRaid, FULL_PARTY, PARTY6 } from '../packages/game-engine/test/boss.helpers.ts';
+import { bodyRadius, reachTo } from '../packages/game-engine/src/occupancy.ts';
 
 const SEEDS = Number(process.argv[2] ?? 6);
 const OUT = process.argv[3];
@@ -21,6 +22,8 @@ function audit(init) {
   const events = [];
   let prev = new Map(state.units.map((u) => [u.id, { ...u.pos }]));
   const openAt = new Set();
+  const occRules = init.rulesVersion === 'combat-1.2';
+  let overlapPairTicks = 0, overlapMax = 0;
   while (!state.outcome && state.tick < init.maxTicks) {
     const before = new Map(state.units.map((u) => [u.id, { ready: { ...u.skillReady }, reserve: u.reserve, plan: u.npcPlan ? 1 : 0, skills: u.skills.map((s) => s.id) }]));
     const t0 = state.tick;
@@ -35,7 +38,8 @@ function audit(init) {
       const p0 = prev.get(u.id);
       const moved = p0 ? Math.hypot(u.pos.x - p0.x, u.pos.y - p0.y) : 0;
       const near = enemies.reduce((b, e) => { const d = Math.hypot(e.pos.x - u.pos.x, e.pos.y - u.pos.y) - (e.radius ?? 0); return d < b.d ? { d, e } : b; }, { d: Infinity, e: null });
-      const engaged = near.e && near.d <= u.reach + 0.3;
+      // striking distance under the battle's own rules (combat-1.2 counts body sizes)
+      const engaged = near.e && near.d <= (occRules ? reachTo(u, near.e) : u.reach) + 0.3;
       if (engaged) engagedNow++;
       let k;
       if (u.dodgeTo) k = 'evade';
@@ -46,6 +50,12 @@ function audit(init) {
       else k = engaged ? 'idleEngaged' : 'idleAway';
       bump(k);
       if (engaged && moved <= 0.02) stationaryEngaged++;
+    }
+    // physical overlap of bodies, measured with the same body sizes for every rules version
+    const solid = state.units.filter((u) => u.state === 'active' || u.state === 'withdrawing');
+    for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
+      const depth = bodyRadius(solid[i]) + bodyRadius(solid[j]) - Math.hypot(solid[i].pos.x - solid[j].pos.x, solid[i].pos.y - solid[j].pos.y);
+      if (depth > 0.05) { overlapPairTicks++; overlapMax = Math.max(overlapMax, depth); }
     }
     engagedTicks += engagedNow;
     engagedSamples++;
@@ -97,9 +107,9 @@ function audit(init) {
     }
   }
   const end = events.find((e) => e.k === 'end');
-  const flowStats = { lunges: 0, yields: 0, chainHolds: 0, planDeviations: 0 };
+  const flowStats = { lunges: 0, yields: 0, chainHolds: 0, planDeviations: 0, obstructed: 0, lineBlocked: 0, lungesBlocked: 0, placeChanges: 0, waitTicks: 0, gaveWay: 0, blockedTicks: 0 };
   for (const u of state.units) if (u.side === 'ally') for (const k of Object.keys(flowStats)) flowStats[k] += u.stats[k] ?? 0;
-  return { flowStats, outcome: end?.outcome ?? state.outcome, ticks: state.tick, phase, activeAllyTicks, basics, skills, basicWithSkill, switches,
+  return { flowStats, overlapPairTicks, overlapMax, outcome: end?.outcome ?? state.outcome, ticks: state.tick, phase, activeAllyTicks, basics, skills, basicWithSkill, switches,
     engagedMean: engagedTicks / engagedSamples, stationaryEngagedShare: stationaryEngaged / Math.max(1, activeAllyTicks),
     gaps, skillGaps, skillImpacts, burstShare: burst / Math.max(1, skillImpacts), partyBurstShare: partyBurst / Math.max(1, skillImpacts), partyBurstClosedShare: (partyBurst - partyBurstOpen) / Math.max(1, skillImpacts), occupancyMax: Math.max(...occupancy) };
 }
@@ -133,7 +143,9 @@ function scenario(name, make) {
     skillBurstShare: +(100 * sum((r) => r.burstShare) / rows.length).toFixed(1),
     partyBurstShare: +(100 * sum((r) => r.partyBurstShare) / rows.length).toFixed(1),
     partyBurstClosedShare: +(100 * sum((r) => r.partyBurstClosedShare) / rows.length).toFixed(1),
-    perBattle: Object.fromEntries(['lunges', 'yields', 'chainHolds', 'planDeviations'].map((k) => [k, +(sum((r) => r.flowStats[k]) / rows.length).toFixed(1)])),
+    perBattle: Object.fromEntries(['lunges', 'yields', 'chainHolds', 'planDeviations', 'obstructed', 'lineBlocked', 'lungesBlocked', 'placeChanges', 'waitTicks', 'gaveWay', 'blockedTicks'].map((k) => [k, +(sum((r) => r.flowStats[k]) / rows.length).toFixed(1)])),
+    overlapPerKTick: +(1000 * sum((r) => r.overlapPairTicks) / Math.max(1, sum((r) => r.activeAllyTicks))).toFixed(1),
+    overlapMax: +Math.max(...rows.map((r) => r.overlapMax)).toFixed(2),
     downs: +(sum((r) => r.phase.down ? 1 : 0)).toFixed(0),
   };
   console.log(`\n## ${name}  [${res.outcomes}]`);
@@ -141,13 +153,21 @@ function scenario(name, make) {
   console.log(`basic:skill ${res.basicToSkill} (${basics}/${skills}) | basic while a skill was ready ${res.basicWhileSkillReady}% ${JSON.stringify(why)}`);
   console.log(`switch/battle ${res.switchesPerBattle} | engaged mean ${res.engagedMean} max ${res.occupancyMax} | stationary while engaged ${res.stationaryWhileEngaged}%`);
   console.log(`per battle: lunges ${res.perBattle.lunges} | places given up ${res.perBattle.yields} | techniques held for a chain ${res.perBattle.chainHolds} | timeline steps adapted ${res.perBattle.planDeviations} | ticks ${(sum((r) => r.ticks) / rows.length).toFixed(0)}`);
+  console.log(`occupancy: overlapping pairs per 1000 ally-ticks ${res.overlapPerKTick} (deepest ${res.overlapMax} m) | strikes blocked ${res.perBattle.obstructed} | line blocked at decision ${res.perBattle.lineBlocked} | lunges stopped ${res.perBattle.lungesBlocked} | places taken ${res.perBattle.placeChanges} | wait ticks ${res.perBattle.waitTicks} | gave way ${res.perBattle.gaveWay} | blocked ticks ${res.perBattle.blockedTicks}`);
   console.log(`impact gap ms median ${res.impactGapMs.median} p90 ${res.impactGapMs.p90} | skill impact gap median ${res.skillImpactGapMs.median} | skill impacts within 200 ms of another ally's ${res.skillBurstShare}% (same party ${res.partyBurstShare}%, of which outside a visible opening ${res.partyBurstClosedShare}%)`);
   return res;
 }
 
 // AUDIT_SET=flow compares combat-1.0 and combat-1.1 on the same rooms (R1.6b); default = the baseline audit
 const results = [];
-if (process.env.AUDIT_SET === 'flow') {
+if (process.env.AUDIT_SET === 'occ') {
+  for (const [label, o] of [['raid 1x4', { parties: 1, npcs: PARTY6.slice(0, 3) }], ['raid 4x6', { parties: 4, npcs: PARTY6 }], ['raid 8x6', { parties: 8, npcs: PARTY6 }]]) {
+    for (const rules of [FLOW_RULES_VERSION, 'combat-1.2']) results.push(scenario(`${label} ${rules}`, (seed) => bossRaid({ ...o, seed, rules })));
+  }
+  for (const [tag, competency] of [['novice', -3], ['veteran', 3]]) {
+    results.push(scenario(`raid 4x6 combat-1.2 ${tag}`, (seed) => bossRaid({ parties: 4, npcs: PARTY6, seed, competency, rules: 'combat-1.2' })));
+  }
+} else if (process.env.AUDIT_SET === 'flow') {
   for (const [label, o] of [['raid 4x6', { parties: 4, npcs: PARTY6 }], ['raid 8x6', { parties: 8, npcs: PARTY6 }], ['raid 1x4', { parties: 1, npcs: PARTY6.slice(0, 3) }]]) {
     results.push(scenario(`${label} combat-1.0`, (seed) => bossRaid({ ...o, seed, rules: BOSS_RULES_VERSION })));
     results.push(scenario(`${label} combat-1.1`, (seed) => bossRaid({ ...o, seed, rules: FLOW_RULES_VERSION })));

@@ -48,7 +48,7 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
         skill.recent = gain.recent;
       }
     }
-    if (e.target !== unitId || e.res === 'miss' || e.res === 'punish') continue;
+    if (e.target !== unitId || e.res === 'miss' || e.res === 'blocked' || e.res === 'punish') continue;
     const p = opponents.get(e.u);
     if (!p) continue;
     const m = p.monster;

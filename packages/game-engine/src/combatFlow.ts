@@ -2,6 +2,7 @@ import { BALANCE, SWORD_SKILLS } from '@aincrad/game-data';
 import type { Act, CombatInit, CombatState, Tactics, Unit } from './combat.ts';
 import { allyAttention, asTimingPolicy, chainGapMs, impactDelay, impactReadErrMs, shouldYield, skillMotion, type SeenImpact } from './coordination.ts';
 import { angleTo, dist, type Vec } from './geometry.ts';
+import { freeStep, reachTo } from './occupancy.ts';
 import type { Rng } from './rng.ts';
 
 /**
@@ -15,6 +16,8 @@ import type { Rng } from './rng.ts';
  *    lets a ready ally take the place; it comes back when a technique is ready again.
  */
 export const FLOW_RULES_VERSION = 'combat-1.1';
+/** R1.6b Phase A: physical occupancy on top of the combat flow */
+export const OCCUPANCY_RULES_VERSION = 'combat-1.2';
 export { asTimingPolicy as asTimingPolicyFlow } from './coordination.ts';
 
 const F = BALANCE.combat.flow;
@@ -31,6 +34,20 @@ export interface FlowState {
   outUntil?: number;
   /** holding a ready technique to fit a chain until this tick */
   holdUntil?: number;
+  /** combat-1.2: the side it detours to (kept, so it never swings left-right) */
+  side?: 1 | -1;
+  /** combat-1.2: ticks in a row it could not move */
+  blocked?: number;
+  /** combat-1.2: the engagement place it holds or walks to */
+  claim?: { target: string; theta: number; r: number; t: number; wait: boolean };
+  /** combat-1.2: a support's free spot near its formation spot */
+  standAt?: Vec;
+  /** combat-1.2: the free spot it waits on while every place is taken */
+  waitAt?: Vec;
+  /** combat-1.2: the target it holds a place at (set on arrival: engagement turnover) */
+  engagedOn?: string;
+  /** combat-1.2: a passing ally asked it to step aside (heading of the passer, until this tick) */
+  makeWay?: { dir: number; until: number };
 }
 
 export interface FlowSim {
@@ -43,6 +60,9 @@ export interface FlowSim {
   tac(u: Unit): Tactics;
   moveToward(u: Unit, p: Vec, stopAt?: number): boolean;
   hpFrac(u: Unit): number;
+  /** combat-1.2: bodies take room */
+  readonly v12?: boolean;
+  solid?(): Unit[];
 }
 
 const flow = (u: Unit): FlowState => (u.flow ??= {});
@@ -52,7 +72,8 @@ const SKILL_REACH = new Map(SWORD_SKILLS.map((s) => [s.id, s.reach]));
 export const skillReach = (skill: { id: string } | undefined) => (skill ? SKILL_REACH.get(skill.id) : undefined);
 
 /** Contact distance for a technique: where the weapon meets the target. */
-export const contactDistance = (u: Unit) => u.reach * F.contact;
+export const contactDistance = (u: Unit, target?: Unit | null, occupancy = false) =>
+  (occupancy && target ? reachTo(u, target) : u.reach) * F.contact;
 
 /** How far a member may stand from a target and still start this technique (its authored reach). */
 export function skillStartRange(u: Unit, skill: { id: string } | undefined): number {
@@ -60,10 +81,10 @@ export function skillStartRange(u: Unit, skill: { id: string } | undefined): num
 }
 
 /** Set up the authoritative movement of a technique (or basic swing) at its start. */
-export function startMotion(u: Unit, act: Act, target: Unit | null) {
+export function startMotion(u: Unit, act: Act, target: Unit | null, occupancy = false) {
   const f = flow(u);
   const m = skillMotion(u.weaponType, u.reach, skillReach(act.skill), act.kind === 'skill');
-  const gap = target ? Math.max(0, dist(u.pos, target.pos) - contactDistance(u)) : 0;
+  const gap = target ? Math.max(0, dist(u.pos, target.pos) - contactDistance(u, target, occupancy)) : 0;
   f.lungeLeft = act.kind === 'skill' ? Math.min(m.lunge, gap) : 0;
   f.recoilLeft = undefined;
 }
@@ -80,8 +101,17 @@ export function motionTick(sim: FlowSim, u: Unit) {
   const target = sim.unit(act.target);
   if (act.phase === 'prep' && (f.lungeLeft ?? 0) > 0.01 && target && target.state === 'active') {
     const left = Math.max(1, act.until - sim.t);
-    const need = Math.max(0, dist(u.pos, target.pos) - contactDistance(u));
+    const need = Math.max(0, dist(u.pos, target.pos) - contactDistance(u, target, sim.v12));
     const step = Math.min(f.lungeLeft!, need, Math.max((u.speed * TICK) / 1000, need / left));
+    if (sim.v12 && step > 0.001) {
+      // the lunge takes a free line only (a slight angle at most); a body in the way ends it where it stands
+      const r = freeStep(u, target.pos, step, sim.solid!(), sim.init.field, f.side ?? 1, 0.45);
+      if (!r) { f.lungeLeft = 0; u.stats.lungesBlocked = (u.stats.lungesBlocked ?? 0) + 1; return; }
+      u.pos = r.p;
+      u.facing = angleTo(u.pos, target.pos);
+      f.lungeLeft = f.lungeLeft! - step;
+      return;
+    }
     if (step > 0.001) {
       const a = angleTo(u.pos, target.pos);
       u.pos = { x: clamp(u.pos.x + step * Math.cos(a), 0, sim.init.field.w), y: clamp(u.pos.y + step * Math.sin(a), 0, sim.init.field.h) };
@@ -93,6 +123,13 @@ export function motionTick(sim: FlowSim, u: Unit) {
   if (act.phase === 'recover' && (f.recoilLeft ?? 0) > 0.01 && target) {
     const step = Math.min(f.recoilLeft!, (u.speed * TICK) / 1000);
     const a = angleTo(target.pos, u.pos);
+    if (sim.v12) {
+      const away = { x: u.pos.x + Math.cos(a) * 3, y: u.pos.y + Math.sin(a) * 3 };
+      const r = freeStep(u, away, step, sim.solid!(), sim.init.field, f.side ?? 1, 0.9);
+      f.recoilLeft = r ? f.recoilLeft! - step : 0;
+      if (r) u.pos = r.p;
+      return;
+    }
     u.pos = { x: clamp(u.pos.x + step * Math.cos(a), 0, sim.init.field.w), y: clamp(u.pos.y + step * Math.sin(a), 0, sim.init.field.h) };
     f.recoilLeft = f.recoilLeft! - step;
   }
@@ -107,7 +144,18 @@ export function afterImpact(sim: FlowSim, u: Unit, act: Act, target: Unit | null
   const next = Math.min(...u.skills.map((s) => (u.skillReady[s.id] ?? 0)));
   const nextReadyMs = Math.max(0, next - sim.t) * TICK;
   // places are short when more fighters than fit are within reach, or ready allies stand waiting just outside
-  const close = sim.allies().filter((a) => a.id !== u.id && a.role !== 'support' && dist(a.pos, target.pos) <= a.reach + 0.3);
+  const rch = (a: Unit) => (sim.v12 ? reachTo(a, target) : a.reach);
+  const close = sim.allies().filter((a) => a.id !== u.id && a.role !== 'support' && dist(a.pos, target.pos) <= rch(a) + 0.3);
+  if (sim.v12) {
+    // combat-1.2: places are short when an ally with a ready technique is waiting for one on this target
+    const waitingReady = waitingFor(sim, target).filter((a) => a.id !== u.id && a.skills.some((s) => (a.skillReady[s.id] ?? 0) <= sim.t + 3));
+    if (shouldYield({ tank: u.role === 'tank', crowded: waitingReady.length > 0, nextReadyMs, hpFrac: sim.hpFrac(u) })) {
+      f.outUntil = act.until + ticks(Math.min(F.yieldMaxOutMs, Math.max(nextReadyMs, 600)));
+      f.claim = undefined;
+      u.stats.yields = (u.stats.yields ?? 0) + 1;
+    }
+    return;
+  }
   const waiting = sim.allies().filter((a) => a.id !== u.id && a.role !== 'support' && !a.act && dist(a.pos, target.pos) > a.reach + 0.3
     && dist(a.pos, target.pos) <= a.reach + 3 && a.skills.some((s) => (a.skillReady[s.id] ?? 0) <= sim.t));
   const ring = Math.max(3, Math.floor((2 * Math.PI * (u.reach * 0.85)) / 0.8));
@@ -124,7 +172,7 @@ export function outTick(sim: FlowSim, u: Unit, target: Unit): boolean {
   if (!f?.outUntil) return false;
   const ready = u.skills.some((s) => (u.skillReady[s.id] ?? 0) <= sim.t);
   if (sim.t >= f.outUntil || (ready && sim.hpFrac(u) >= 0.35)) { f.outUntil = undefined; return false; }
-  const r = u.reach + F.yieldStandoff;
+  const r = (sim.v12 ? reachTo(u, target) : u.reach) + F.yieldStandoff;
   if (dist(u.pos, target.pos) < r - 0.1) {
     const a = angleTo(target.pos, u.pos);
     sim.moveToward(u, { x: target.pos.x + Math.cos(a) * r, y: target.pos.y + Math.sin(a) * r });
@@ -185,3 +233,10 @@ export function separateBodies(sim: FlowSim, u: Unit, spacing: number) {
     }
   }
 }
+
+/** combat-1.2: allies waiting just outside for a place on this target (their claim says so, and it is fresh). */
+export function waitingFor(sim: FlowSim, target: Unit): Unit[] {
+  const O = BALANCE.combat.occupancy;
+  return sim.allies().filter((a) => a.flow?.claim?.wait && a.flow.claim.target === target.id && sim.t - a.flow.claim.t <= O.claimTicks);
+}
+

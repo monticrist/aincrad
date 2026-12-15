@@ -117,7 +117,8 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
           if (a.impactMs === null) { a.impactMs = at; a.resolvedStartupMs = at - a.startMs; }
         }
         if (e.target) {
-          const kind = (missed ? e.res ?? 'miss' : e.res === 'guard' || e.res === 'counter' || e.res === 'punish' || e.res === 'clash' ? e.res : 'hit') as ReactionKind;
+          // combat-1.2: a strike stopped by a body on its line reads as a miss on stage
+          const kind = (missed ? (e.res === 'blocked' ? 'miss' : e.res ?? 'miss') : e.res === 'guard' || e.res === 'counter' || e.res === 'punish' || e.res === 'clash' ? e.res : 'hit') as ReactionKind;
           react({ actorId: e.target, atMs: at, kind, byId: u, dmg: e.dmg ?? 0, skill: a?.kind === 'skill' });
           // a hit landing while the target is still preparing: the choreography contract's prep-hit
           const t = openAction(actions.get(e.target), at);

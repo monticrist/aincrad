@@ -340,6 +340,7 @@ export const ko = {
       parry: (a: string, b: string) => `${b}이(가) ${a}의 공격을 쳐냄`,
       dodge: (a: string, b: string) => `${b}이(가) ${a}의 범위 공격을 벗어남`,
       miss: (a: string) => `${a}의 공격이 빗나감`,
+      blocked: (a: string) => `${a}의 공격이 앞을 가로막은 몸에 걸림`,
       telegraph: (a: string, ab: string) => `${a}이(가) ${ab} 예비 동작`,
       stagger: (a: string) => `${a} 경직`,
       switch: (a: string, b: string) => `스위치: ${a} → ${b}`,

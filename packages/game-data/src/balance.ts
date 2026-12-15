@@ -490,6 +490,42 @@ export const BALANCE = {
       /** stepping out after a technique when places are short and the next technique is not ready soon */
       yieldNextReadyMs: 1200, yieldStandoff: 1.6, yieldMaxOutMs: 2600,
     },
+    /**
+     * R1.6b Phase A physical occupancy (combat-1.2). Bodies take room across parties and sides; reach is authored
+     * against a body of `refBody` and grows with larger bodies; a weapon needs lateral room on the engagement ring to
+     * swing; a strike line must clear other bodies by the weapon's clearance (a spear thrust passes a shoulder, a
+     * sword swing does not). Game design values, provisional; body sizes are not canon claims.
+     */
+    occupancy: {
+      enabled: true,
+      allyBody: 0.3,
+      refBody: 0.45,
+      monsterBody: { frenzyBoar: 0.55, littleNepenthes: 0.5, forestWolf: 0.45, ruinKoboldTrooper: 0.4, ruinKoboldSentinel: 0.45, koboldLord: 1.1 } as Record<string, number>,
+      monsterBodyDefault: 0.45,
+      /** lateral room (m) a weapon needs on the ring; `tight`/`spread` formations scale it */
+      swing: { oneHandedSword: 1.1, rapier: 0.8, dagger: 0.7, mace: 1.0, spear: 0.75, monster: 1.2 } as Record<string, number>,
+      formationRoom: { tight: 0.85, line: 1, spread: 1.25 } as Record<string, number>,
+      /** fraction of an intervening body's radius a strike line must clear (spear: past a shoulder) */
+      clearance: { oneHandedSword: 1, rapier: 0.85, dagger: 1, mace: 1, spear: 0.3, monster: 1 } as Record<string, number>,
+      /** a weapon this long may strike from a second ring behind the front (reach in m) */
+      secondRingReach: 2.2,
+      /** headings tried when the straight step is blocked (radians, the preferred side first) */
+      detours: [0.45, 0.9, 1.35],
+      /** ticks blocked before choosing another place; spatial awareness shortens it */
+      rethinkTicks: 5, rethinkPerPoint: -0.4, rethinkMin: 2, rethinkMax: 9,
+      /** most a body is moved per tick to settle a residual overlap (never the primary mechanism) */
+      settle: 0.06,
+      /** contact tolerance for a strike that has already started (m beyond reach) */
+      connectTolerance: 0.25,
+      /** a claimed place is honoured this many ticks while its owner walks to it */
+      claimTicks: 12,
+      /** how far out a fighter waits for a place (m beyond its ring) */
+      waitStandoff: 1.4,
+      /** distance sense: how far off the ideal ring a fighter stands (fraction per point below base) */
+      ringErrPerPoint: 0.03,
+      /** willingness to give a place to an ally with a better attack (cooperation, composure as restraint) */
+      giveWay: 0.35, giveWayPerPoint: 0.06,
+    },
     /** minimum HP fraction to join a battle */
     minHpToStart: 0.3,
     /**

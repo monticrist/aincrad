@@ -412,7 +412,7 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
       return E.hit(name(e.u) + (e.nameKo ? ` ${e.nameKo}` : ''), name(e.target), e.dmg ?? 0, how);
     }
     case 'avoid':
-      return e.res === 'miss' ? E.miss(name(e.u)) : (E[e.res as 'evade' | 'parry' | 'dodge'] ?? E.evade)(name(e.u), name(e.target));
+      return e.res === 'miss' ? E.miss(name(e.u)) : e.res === 'blocked' ? E.blocked(name(e.u)) : (E[e.res as 'evade' | 'parry' | 'dodge'] ?? E.evade)(name(e.u), name(e.target));
     case 'telegraph': return E.telegraph(name(e.u), e.nameKo ?? '');
     case 'stagger': return E.stagger(name(e.u));
     case 'cut': return E.cut(name(e.u), e.nameKo ?? '');

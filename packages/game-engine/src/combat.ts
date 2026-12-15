@@ -4,8 +4,9 @@ import {
 } from '@aincrad/game-data';
 import type { Attributes, LiveOrder, NpcPlan } from '@aincrad/shared';
 import { weaponImpact } from './weapon.ts';
-import { angleTo, dist, escapePoint, inArea, type Area, type Vec } from './geometry.ts';
-import { afterImpact, asTimingPolicyFlow as asTimingPolicy, FLOW_RULES_VERSION, holding, motionTick, outTick, separateBodies, skillStartRange, startMotion, timeTechnique, type FlowState } from './combatFlow.ts';
+import { angDiff, angleTo, dist, escapePoint, inArea, type Area, type Vec } from './geometry.ts';
+import { bodyRadius, choosePlace, freeSpotNear, freeStep, giveWayChance, overlaps, reachTo, rethinkTicks, ringJudgement, settleStep, strikeBlocker, swingRoom } from './occupancy.ts';
+import { afterImpact, asTimingPolicyFlow as asTimingPolicy, FLOW_RULES_VERSION, OCCUPANCY_RULES_VERSION, waitingFor, holding, motionTick, outTick, separateBodies, skillStartRange, startMotion, timeTechnique, type FlowState } from './combatFlow.ts';
 import { adventurer } from './adventurers.ts';
 import type { NpcCareer } from './npcCareer.ts';
 import { Rng, deriveSeed } from './rng.ts';
@@ -16,7 +17,7 @@ import { attackIntervalMs, baseDamage } from './hunting.ts';
 import { evadeRating, parryRating, guardActionRating } from './statusRules.ts';
 import {
   allyBossTick, bossAllyDecide, bossApproach, bossHitRules, bossPatternAbility, chooseBossAction, isBossUnit, perceiveBossTelegraph,
-  reservingSkill, resolveBossPattern, BOSS_RULES_VERSION, type BossPlan, type BossUnitState, type Cue, type ParryPlan,
+  engagementValue, reservingSkill, resolveBossPattern, BOSS_RULES_VERSION, type BossPlan, type BossUnitState, type Cue, type ParryPlan,
   recoveryOpening,
 } from './bossCombat.ts';
 import {
@@ -225,6 +226,18 @@ export interface UnitStats {
   lunges?: number;
   /** combat-1.1: timeline steps adapted to a ready technique */
   planDeviations?: number;
+  /** combat-1.2 occupancy: lunges stopped by a body, strikes stopped by a body on the line, ticks unable to move,
+   *  places taken (arrivals: turnover), ticks spent waiting for a place, places given to a better-placed ally,
+   *  new places sought after being blocked, steps aside for a passing ally */
+  rethinks?: number;
+  madeWay?: number;
+  lungesBlocked?: number;
+  obstructed?: number;
+  blockedTicks?: number;
+  placeChanges?: number;
+  waitTicks?: number;
+  gaveWay?: number;
+  lineBlocked?: number;
 }
 
 export interface Unit extends CombatantInit {
@@ -273,7 +286,7 @@ export type CombatEvent =
   | { t: number; k: 'hit'; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect'; skill?: string; ability?: string }
   /** a Sword Skill broken off by a hit during its startup (combat-0.2) */
   | { t: number; k: 'cut'; u: string; skill: string }
-  | { t: number; k: 'avoid'; u: string; target: string; res: 'evade' | 'parry' | 'dodge' | 'miss' }
+  | { t: number; k: 'avoid'; u: string; target: string; res: 'evade' | 'parry' | 'dodge' | 'miss' | 'blocked' }
   | { t: number; k: 'recover'; u: string; until: number }
   /** combat-1.0 bosses: `flinch` (poise) or `major` (counter after a cooperative parry) */
   | { t: number; k: 'stagger'; u: string; until: number; kind?: 'flinch' | 'major' }
@@ -436,11 +449,14 @@ class Sim {
   readonly v10: boolean;
   /** combat-1.1 (R1.6b): technique movement, impact timing against allies, stepping out and back in */
   readonly v11: boolean;
+  /** combat-1.2 (R1.6b Phase A): bodies take room, engagement places, strike lines */
+  readonly v12: boolean;
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
-    this.v11 = init.rulesVersion === FLOW_RULES_VERSION;
+    this.v12 = init.rulesVersion === OCCUPANCY_RULES_VERSION;
+    this.v11 = this.v12 || init.rulesVersion === FLOW_RULES_VERSION;
     this.v10 = this.v11 || init.rulesVersion === BOSS_RULES_VERSION;
     this.v9 = hasOperation(init) && Boolean(s.op);
     this.v8 = this.v10 || this.v9 || init.rulesVersion === 'combat-0.8' || init.rulesVersion === OPERATION_RULES_VERSION;
@@ -504,7 +520,7 @@ class Sim {
       const b = enemy?.act;
       if (!enemy || enemy.side !== 'enemy' || enemy.state !== 'active' ||
           b?.phase !== 'prep' || b.until > t || b.target !== u.id || (this.v10 && b.boss)) continue;
-      const connects = b.kind === 'attack' ? dist(enemy.pos, u.pos) <= enemy.reach * 1.4
+      const connects = b.kind === 'attack' ? dist(enemy.pos, u.pos) <= (this.v12 ? this.reachOf(enemy, u) + BALANCE.combat.occupancy.connectTolerance : enemy.reach * 1.4)
         : b.kind === 'ability' && !b.ability?.unblockable && b.area && inArea(b.area, u.pos);
       if (connects) this.allyStrike(u, a, enemy, true);
     }
@@ -527,7 +543,12 @@ class Sim {
       if (u.state !== 'active') continue;
       if (this.v10 && u.side === 'ally' && allyBossTick(this, u)) continue;
       if (u.dodgeTo) {
-        this.moveToward(u, u.dodgeTo);
+        const moved = this.moveToward(u, u.dodgeTo);
+        // combat-1.2: a way out blocked by bodies: look for an open one (how soon: spatial awareness)
+        if (this.v12 && !moved && (u.flow?.blocked ?? 0) >= Math.max(1, Math.floor(rethinkTicks(u.attributes) / 2))) {
+          const out = this.openEscape(u);
+          if (out) { u.dodgeTo = out; u.flow!.blocked = 0; u.stats.rethinks = (u.stats.rethinks ?? 0) + 1; }
+        }
         if (dist(u.pos, u.dodgeTo) < 0.15) u.dodgeTo = null;
         continue;
       }
@@ -537,6 +558,9 @@ class Sim {
       if (u.side === 'ally') this.allyDecide(u);
       else this.enemyDecide(u);
     }
+
+    // combat-1.2: a residual overlap (a boss landing on a fighter, a summon) is settled a few centimetres a tick
+    if (this.v12) this.settleBodies();
 
     // 4. end conditions
     if (this.enemies().length === 0) this.end('won');
@@ -551,6 +575,127 @@ class Sim {
     }
     this.s.tick = t + 1;
     this.s.rng = this.rng.state;
+  }
+
+  settleBodies() {
+    const solid = this.solid();
+    for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
+      const a = solid[i]!, b = solid[j]!;
+      if (dist(a.pos, b.pos) >= bodyRadius(a) + bodyRadius(b) - 0.005) continue;
+      // the lighter body gives: an ally before an enemy, the smaller enemy, the one not mid-technique, then the id
+      const weight = (x: Unit) => (x.side === 'enemy' ? 10 + bodyRadius(x) : 0) + (x.act ? 1 : 0);
+      const mover = weight(a) < weight(b) || (weight(a) === weight(b) && a.id > b.id) ? a : b;
+      const other = mover === a ? b : a;
+      const p = settleStep(mover, other, this.init.field);
+      if (p) mover.pos = p;
+    }
+  }
+
+  /** Walk toward a place; blocked for longer than its spatial awareness allows, it looks for another (combat-1.2). */
+  approach(u: Unit, p: Vec, stopAt = 0, around?: Unit) {
+    if (this.v12) (u.flow ??= {}).engagedOn = undefined;
+    // combat-1.2: a place on the far side of a target is reached around the outside of the ring, not through it
+    if (this.v12 && around) {
+      const T = around.pos;
+      const thU = angleTo(T, u.pos), thP = angleTo(T, p), rU = dist(u.pos, T), rP = dist(p, T);
+      const diff = angDiff(thU, thP);
+      if (Math.abs(diff) > 0.5 && rU < rP + 1.6) {
+        const sgn = Math.sin(thP - thU) >= 0 ? 1 : -1;
+        const th = thU + sgn * Math.min(0.5, Math.abs(diff));
+        const r = Math.max(rU, rP + 1.0);
+        p = { x: T.x + Math.cos(th) * r, y: T.y + Math.sin(th) * r };
+        stopAt = 0;
+      }
+    }
+    this.moveToward(u, p, stopAt);
+    const f = u.flow;
+    if (this.v12 && f && (f.blocked ?? 0) >= rethinkTicks(u.attributes)) {
+      f.side = f.side === -1 ? 1 : -1;
+      f.claim = undefined;
+      f.blocked = 0;
+      u.stats.rethinks = (u.stats.rethinks ?? 0) + 1;
+    }
+  }
+
+  /** Waiting for a place: stand on a free waiting spot, and stop once there (combat-1.2). */
+  waitAt(u: Unit, target: Unit, at: Vec) {
+    u.stats.waitTicks = (u.stats.waitTicks ?? 0) + 1;
+    const f = (u.flow ??= {});
+    f.engagedOn = undefined;
+    const others = this.allies().filter((a) => a.id !== u.id && a.flow?.claim?.wait && a.flow.claim.target === target.id && a.flow.waitAt)
+      .map((a) => a.flow!.waitAt!);
+    const keep = f.waitAt && dist(f.waitAt, at) < 2.5 && !others.some((q) => dist(q, f.waitAt!) < 0.6) ? f.waitAt : null;
+    const spot = keep ?? freeSpotNear({ a: u, center: target.pos, r: dist(at, target.pos), theta: angleTo(target.pos, at), bodies: this.solid(), taken: others, field: this.init.field, ignore: target.id }).at;
+    f.waitAt = spot;
+    if (dist(u.pos, spot) > 0.4) this.approach(u, spot, 0, target);
+  }
+
+  /**
+   * combat-1.2: the nearest way out of the area threatening `u` along a line with the fewest bodies on it (twelve
+   * headings, in a fixed order), inside the field. Null when nothing threatens it any more.
+   */
+  openEscape(u: Unit): Vec | null {
+    const area = this.enemies().map((e) => e.act?.area).find((a) => a && inArea(a, u.pos));
+    if (!area) return null;
+    const solid = this.solid().filter((b) => b.id !== u.id);
+    const w = this.init.field.w, h = this.init.field.h;
+    let best: { p: Vec; cost: number } | null = null;
+    for (let k = 0; k < 12; k++) {
+      const th = (k * Math.PI) / 6;
+      let p: Vec | null = null;
+      for (let m = 0.3; m <= 7; m += 0.3) {
+        const q = { x: u.pos.x + Math.cos(th) * m, y: u.pos.y + Math.sin(th) * m };
+        if (q.x < 0.6 || q.y < 0.6 || q.x > w - 0.6 || q.y > h - 0.6) break;
+        if (!inArea(area, q)) { p = { x: q.x + Math.cos(th) * 0.4, y: q.y + Math.sin(th) * 0.4 }; break; }
+      }
+      if (!p) continue;
+      const len = dist(u.pos, p);
+      const crowd = solid.filter((b) => {
+        const along = (b.pos.x - u.pos.x) * Math.cos(th) + (b.pos.y - u.pos.y) * Math.sin(th);
+        const across = Math.abs((b.pos.x - u.pos.x) * Math.sin(th) - (b.pos.y - u.pos.y) * Math.cos(th));
+        return along > 0 && along < len + 0.5 && across < bodyRadius(u) + bodyRadius(b);
+      }).length;
+      const cost = len + 1.5 * crowd;
+      if (!best || cost < best.cost - 1e-9) best = { p, cost };
+    }
+    return best?.p ?? null;
+  }
+
+  /** Holding a place at its target: in reach, and not merely waiting or stepped out. */
+  inPlace(u: Unit) {
+    const f = u.flow;
+    return Boolean(f?.engagedOn && !f.outUntil);
+  }
+
+  /** How far from a target a technique can start: its authored reach, plus what larger bodies add (combat-1.2). */
+  startRange(u: Unit, skill: CombatSkill, target: Unit) {
+    return skillStartRange(u, skill) + (this.v12 ? reachTo(u, target) - u.reach : 0);
+  }
+
+  /** Where `u` strikes `t` from (combat-1.2): reach plus what larger bodies add. */
+  reachOf(u: Unit, t: Unit) {
+    return this.v12 ? reachTo(u, t) : u.reach;
+  }
+
+  /** The engagement place `u` holds or should walk to around an ordinary enemy (combat-1.2). */
+  placeFor(u: Unit, target: Unit) {
+    const O = BALANCE.combat.occupancy;
+    const t = this.t;
+    const holders = this.allies().filter((a) => a.id !== u.id && a.role !== 'support').flatMap((a) => {
+      const c = a.flow?.claim;
+      if (a.flow?.outUntil) return [];
+      if (c && c.target === target.id && !c.wait && t - c.t <= O.claimTicks) return [{ theta: c.theta, r: c.r, room: swingRoom(a, this.tac(a).formation) }];
+      const d = dist(a.pos, target.pos);
+      return d <= reachTo(a, target) + 0.2 ? [{ theta: angleTo(target.pos, a.pos), r: d, room: swingRoom(a, this.tac(a).formation) }] : [];
+    });
+    const f = (u.flow ??= {});
+    const prev = f.claim?.target === target.id && !f.claim.wait ? f.claim.theta : undefined;
+    const pl = choosePlace({
+      a: u, t: target, room: swingRoom(u, this.tac(u).formation), holders, bodies: this.solid(), field: this.init.field,
+      bias: f.side ?? 1, judge: ringJudgement(u.attributes), ...(prev !== undefined ? { prefer: prev } : {}),
+    });
+    f.claim = { target: target.id, theta: pl.theta, r: dist(pl.at, target.pos), t, wait: pl.wait };
+    return pl;
   }
 
   queue(party: string, category: DirectiveCategory, directive: string) {
@@ -574,10 +719,36 @@ class Sim {
     this.ev({ t: this.t, k: 'withdraw', u: u.id });
   }
 
+  /** Every body still standing (combat-1.2 obstacles). */
+  solid(): Unit[] {
+    return this.s.units.filter((x) => x.state === 'active' || x.state === 'withdrawing');
+  }
+
   moveToward(u: Unit, p: Vec, stopAt = 0) {
     const d = dist(u.pos, p);
     if (d <= stopAt + 0.01) return false;
     const step = Math.min(d - stopAt, (u.speed * TICK) / 1000);
+    if (this.v12) {
+      // combat-1.2: a free heading or a detour on the side it used before; when every heading is blocked it waits
+      const f = (u.flow ??= {});
+      const r = freeStep(u, p, step, this.solid(), this.init.field, f.side ?? 1);
+      if (!r) {
+        f.blocked = (f.blocked ?? 0) + 1;
+        u.stats.blockedTicks = (u.stats.blockedTicks ?? 0) + 1;
+        // an ally only standing and waiting on the way is asked to step aside (it chooses to; nobody is pushed)
+        const th = angleTo(u.pos, p);
+        const b = overlaps(u, { x: u.pos.x + Math.cos(th) * step, y: u.pos.y + Math.sin(th) * step }, this.solid());
+        if (b && b.side === 'ally' && u.side === 'ally' && !b.act && b.state === 'active' && !this.inPlace(b)) {
+          (b.flow ??= {}).makeWay = { dir: th, until: this.t + 4 };
+        }
+        return false;
+      }
+      f.blocked = 0;
+      f.side = r.side;
+      u.pos = r.p;
+      if (u.state === 'active') u.facing = angleTo(u.pos, p);
+      return true;
+    }
     const a = angleTo(u.pos, p);
     u.pos = {
       x: clamp(u.pos.x + step * Math.cos(a), 0, this.init.field.w),
@@ -597,7 +768,7 @@ class Sim {
     if (target) u.facing = angleTo(u.pos, target.pos);
     if (this.v11 && u.side === 'ally' && (kind === 'skill' || kind === 'attack')) {
       if (kind === 'skill' && target && dist(u.pos, target.pos) > u.reach) u.stats.lunges = (u.stats.lunges ?? 0) + 1;
-      startMotion(u, u.act, target);
+      startMotion(u, u.act, target, this.v12);
     }
     this.ev({ t: this.t, k: 'prep', u: u.id, ...(pattern && { pattern }), act: kind, target: target?.id ?? null, ...(extra.skill ? { skill: extra.skill.id } : {}), until });
   }
@@ -655,6 +826,7 @@ class Sim {
   separate(u: Unit) {
     const tac = this.tac(u);
     const spacing = C.formationSpacing[tac.formation as keyof typeof C.formationSpacing] ?? C.formationSpacing.line;
+    if (this.v12) return;
     if (this.v11) return separateBodies(this, u, spacing);
     for (const o of this.allies()) {
       if (o.id === u.id || o.partyId !== u.partyId) continue;
@@ -719,6 +891,22 @@ class Sim {
     }
     // combat-1.0: a counter opportunity the member has seen (the boss reeling after a cooperative parry)
     if (this.v10 && bossAllyDecide(this, u)) return;
+    // combat-1.2: an ally on its way to a place asked this waiting member to step aside: one step off its path
+    if (this.v12 && u.flow?.makeWay) {
+      const mw = u.flow.makeWay;
+      u.flow.makeWay = undefined;
+      if (t <= mw.until && !this.inPlace(u)) {
+        const side = u.flow.side ?? 1;
+        for (const sgn of [side, -side]) {
+          const th = mw.dir + sgn * Math.PI / 2;
+          if (this.moveToward(u, { x: u.pos.x + Math.cos(th) * 0.9, y: u.pos.y + Math.sin(th) * 0.9 })) {
+            u.stats.madeWay = (u.stats.madeWay ?? 0) + 1;
+            u.flow.waitAt = undefined;
+            return;
+          }
+        }
+      }
+    }
     // combat-0.9: the party's mission decides where to go and which enemies are fair game; never how fast or how
     // legally (this runs only when the member is free: not in startup, post-motion, stagger or a dodge)
     const intent = this.v9 ? intentFor(this as never, u) : null;
@@ -751,26 +939,72 @@ class Sim {
     }
     const spot = this.formationSpot(u, target);
     const d = dist(u.pos, target.pos);
-    const reach = u.role === 'support' ? Math.max(u.reach, 6) : u.reach;
+    const reach = u.role === 'support' ? Math.max(u.reach, 6) : this.reachOf(u, target);
     // combat-1.1: a ready Sword Skill whose authored reach covers the distance starts from here and closes the gap itself
-    const lungeReady = this.v11 && u.role !== 'support' && d > reach && tac.swordSkill !== 'finisher' && !reservingSkill(this, u)
-      && u.skills.some((sk) => (u.skillReady[sk.id] ?? 0) <= t && d <= skillStartRange(u, sk));
+    let lungeReady = this.v11 && u.role !== 'support' && d > reach && tac.swordSkill !== 'finisher' && !reservingSkill(this, u)
+      && u.skills.some((sk) => (u.skillReady[sk.id] ?? 0) <= t && d <= this.startRange(u, sk, target));
     if (this.v10 && u.role !== 'support' && isBossUnit(target)) {
       // melee around a boss: take a free place on its arc, or wait just outside its reach while every place is taken
       const ap = bossApproach(this, u, target);
+      if (this.v12) {
+        const f = (u.flow ??= {});
+        const theta = angleTo(target.pos, ap.at);
+        f.claim = { target: target.id, theta, r: dist(ap.at, target.pos), t, wait: ap.wait };
+        if (ap.wait && !ap.hold) { this.waitAt(u, target, ap.at); this.separate(u); return; }
+      }
       if (!(lungeReady && !ap.wait) && (ap.wait || d > reach || dist(u.pos, ap.at) > 0.5)) {
         // the tick is spent moving (one step and one separation, never two)
-        this.moveToward(u, ap.at);
+        this.approach(u, ap.at, 0, this.v12 ? target : undefined);
         this.separate(u);
         return;
       }
+    } else if (this.v12 && u.role !== 'support') {
+      // combat-1.2 around an ordinary enemy: hold or walk to a free place on its ring, or wait for one just outside
+      const pl = this.placeFor(u, target);
+      if (pl.wait) {
+        this.waitAt(u, target, pl.at);
+        return;
+      }
+      if (pl.ring === 2) lungeReady = false;
+      if (!lungeReady && d > reach) {
+        this.approach(u, pl.at, 0, target);
+        return;
+      }
     }
-    if (!lungeReady && (d > reach || (u.role === 'support' && dist(u.pos, spot) > 1.5))) {
-      this.moveToward(u, u.role === 'support' ? spot : target.pos, u.role === 'support' ? 0 : reach * 0.85);
+    // combat-1.2: in reach but a body stands on the strike line: find another place instead of swinging into it
+    if (this.v12 && u.role !== 'support' && d <= reach && strikeBlocker(u, target, this.solid())) {
+      u.stats.lineBlocked = (u.stats.lineBlocked ?? 0) + 1;
+      const f = (u.flow ??= {});
+      f.side = (f.side === -1 ? 1 : -1);
+      f.claim = undefined;
+      if (!isBossUnit(target)) this.approach(u, this.placeFor(u, target).at, 0, target);
+      else this.approach(u, bossApproach(this, u, target).at, 0, target);
+      return;
+    }
+    if (this.v12 && u.role === 'support') {
+      // combat-1.2: supports of every party stand on free spots near their formation spot, not on one shared point
+      const f = (u.flow ??= {});
+      const others = this.allies().filter((a) => a.id !== u.id && a.flow?.standAt).map((a) => a.flow!.standAt!);
+      const keep = f.standAt && dist(f.standAt, spot) < 1.5 && !others.some((q) => dist(q, f.standAt!) < 0.6) ? f.standAt : null;
+      f.standAt = keep ?? freeSpotNear({ a: u, center: target.pos, r: dist(spot, target.pos), theta: angleTo(target.pos, spot), bodies: this.solid(), taken: others, field: this.init.field, ignore: target.id }).at;
+      if (dist(u.pos, f.standAt) > 0.5 && (d > reach || dist(u.pos, f.standAt) > 1.5)) {
+        this.approach(u, f.standAt);
+        return;
+      }
+    } else if (!lungeReady && (d > reach || (u.role === 'support' && dist(u.pos, spot) > 1.5))) {
+      this.approach(u, u.role === 'support' ? spot : target.pos, u.role === 'support' ? 0 : reach * 0.85);
       this.separate(u);
       return;
     }
     this.separate(u);
+    if (this.v12 && u.role !== 'support') {
+      const f = (u.flow ??= {});
+      if (f.engagedOn !== target.id) {
+        f.engagedOn = target.id;
+        u.stats.placeChanges = (u.stats.placeChanges ?? 0) + 1;
+      }
+      f.waitAt = undefined;
+    }
     if (u.npcPlan && u.planStep === undefined) {
       u.planStep = 0;
       u.nextAttack = Math.max(u.nextAttack, t + u.npcPlan.delayMs / TICK);
@@ -802,7 +1036,22 @@ class Sim {
       }
     }
     // combat-1.1: from beyond weapon reach only a technique that closes the distance itself is a choice
-    if (this.v11 && d > reach) ready = ready.filter((s) => d <= skillStartRange(u, s));
+    if (this.v11 && d > reach) ready = ready.filter((s) => d <= this.startRange(u, s, target));
+    // combat-1.2: nothing ready while an ally with a technique ready waits for a place here: give this one up
+    if (this.v12 && !ready.length && u.role !== 'tank' && u.role !== 'support' && d <= reach && !u.skills.some((s) => (u.skillReady[s.id] ?? 0) <= t)) {
+      const mine = engagementValue(this, u, target, true);
+      const better = waitingFor(this, target).some((a) => a.id !== u.id && a.skills.some((s) => (a.skillReady[s.id] ?? 0) <= t + 3)
+        && engagementValue(this, a, target, false) > mine);
+      if (better && this.rng.next() < giveWayChance(u.attributes)) {
+        const f = (u.flow ??= {});
+        const next = Math.min(...u.skills.map((s) => u.skillReady[s.id] ?? 0));
+        f.outUntil = t + ticks(Math.min(BALANCE.combat.flow.yieldMaxOutMs, Math.max(600, (next - t) * TICK)));
+        f.claim = undefined;
+        u.stats.gaveWay = (u.stats.gaveWay ?? 0) + 1;
+        u.stats.yields = (u.stats.yields ?? 0) + 1;
+        return;
+      }
+    }
     // known affinity steers the pick: a technique the target is weak to first, one it resists only as a last resort
     const skill = this.v2
       ? ready.find((s) => this.knownBand(target, s.pattern) === 'weak') ?? ready.find((s) => this.knownBand(target, s.pattern) !== 'resist') ?? ready[0]
@@ -819,7 +1068,7 @@ class Sim {
       const openMs = target.staggerUntil > t ? (target.staggerUntil - t) * TICK : isBossUnit(target) ? recoveryOpening(this, u, target) : 0;
       const burst = openMs >= skill.startupMs;
       const allowed = use && (policy !== 'opportunistic' || burst || !target.act);
-      if (allowed && d <= skillStartRange(u, skill)) {
+      if (allowed && d <= this.startRange(u, skill, target)) {
         if (timeTechnique(this, u, target, skill.startupMs, burst) === 'hold') {
           if (u.npcPlan) u.planStep = cursor;
           this.separate(u);
@@ -852,7 +1101,8 @@ class Sim {
     }
     if (this.v11 && d > reach) {
       // came for a lunge it did not take after all: close in normally
-      this.moveToward(u, target.pos, reach * 0.85);
+      if (this.v12 && !isBossUnit(target)) this.approach(u, this.placeFor(u, target).at, 0, target);
+      else this.moveToward(u, target.pos, reach * 0.85);
       this.separate(u);
       return;
     }
@@ -919,9 +1169,16 @@ class Sim {
     const recoverMs = act.skill ? act.skill.postMs : C.basicFollowMs;
     if (act.skill) u.skillReady[act.skill.id] = t + ticks((act.skill.startupMs + act.skill.postMs) * C.swordSkillCooldownFactor);
     u.nextAttack = t + ticks(act.skill ? act.skill.postMs : Math.max(TICK, interval - C.basicPrepMs));
-    const reach = u.role === 'support' ? Math.max(u.reach, 6) : u.reach;
-    if (!target || target.state !== 'active' || dist(u.pos, target.pos) > reach * 1.4) {
+    const reach = u.role === 'support' ? Math.max(u.reach, 6) : target ? this.reachOf(u, target) : u.reach;
+    const tolerance = this.v12 && u.role !== 'support' ? reach + BALANCE.combat.occupancy.connectTolerance : reach * 1.4;
+    if (!target || target.state !== 'active' || dist(u.pos, target.pos) > tolerance) {
       this.ev({ t, k: 'avoid', u: u.id, target: act.target ?? '', res: 'miss' });
+      return this.recover(u, recoverMs);
+    }
+    // combat-1.2: a body that moved onto the strike line during the startup takes the blade's path away
+    if (this.v12 && u.role !== 'support' && strikeBlocker(u, target, this.solid())) {
+      u.stats.obstructed = (u.stats.obstructed ?? 0) + 1;
+      this.ev({ t, k: 'avoid', u: u.id, target: target.id, res: 'blocked' });
       return this.recover(u, recoverMs);
     }
     if (this.rng.next() < target.evade) {
@@ -1105,9 +1362,15 @@ class Sim {
       }
     }
     const d = dist(e.pos, target.pos);
-    if (d > e.reach) {
-      this.moveToward(e, target.pos, e.reach * 0.85);
+    const eReach = this.reachOf(e, target);
+    if (d > eReach) {
+      this.moveToward(e, target.pos, eReach * 0.85);
       return;
+    }
+    // combat-1.2: a fighter standing in the way takes the blow meant for the one behind
+    if (this.v12) {
+      const b = strikeBlocker(e, target, this.solid());
+      if (b && b.side === 'ally' && (b.state === 'active' || b.state === 'withdrawing') && dist(e.pos, b.pos) <= this.reachOf(e, b)) target = b;
     }
     e.facing = angleTo(e.pos, target.pos);
     if (t < e.nextAttack) return;
@@ -1175,7 +1438,8 @@ class Sim {
   enemyStrike(e: Unit, target: Unit | null) {
     const t = this.t;
     const recoverMs = 300;
-    if (!target || (target.state !== 'active' && target.state !== 'withdrawing') || dist(e.pos, target.pos) > e.reach * 1.4) {
+    if (!target || (target.state !== 'active' && target.state !== 'withdrawing')
+        || dist(e.pos, target.pos) > (this.v12 ? this.reachOf(e, target) + BALANCE.combat.occupancy.connectTolerance : e.reach * 1.4)) {
       this.ev({ t, k: 'avoid', u: e.id, target: target?.id ?? '', res: 'miss' });
       return this.recover(e, recoverMs);
     }

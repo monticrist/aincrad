@@ -1,0 +1,64 @@
+
+## raid 1x4 combat-1.1  [DDDDDDDD]
+time %: skill:recover 19.4 | approach 19.4 | idleAway 16.4 | skill:prep 12.8 | idleEngaged 8.8 | reposition 8.2 | withdrawing 6.4 | potion:prep 3.4 | attack:prep 2.7 | heal:prep 2 | attack:recover 1.8 | heal:recover 1.3 | evade 1.3 | potion:recover 1.1 | taunt:prep 0.7 | taunt:recover 0.7
+basic:skill 0.42 (71/171) | basic while a skill was ready 88.7% {"npc plan / doctrine: no opening":63}
+switch/battle 11.9 | engaged mean 1.5 max 3 | stationary while engaged 40.2%
+per battle: lunges 5.3 | places given up 1 | techniques held for a chain 2 | timeline steps adapted 6.4 | ticks 360
+occupancy: overlapping pairs per 1000 ally-ticks 1839.8 (deepest 1.55 m) | strikes blocked 0 | line blocked at decision 0 | lunges stopped 0 | places taken 0 | wait ticks 0 | gave way 0 | blocked ticks 0
+impact gap ms median 1100 p90 4200 | skill impact gap median 1300 | skill impacts within 200 ms of another ally's 12.1% (same party 12.1%, of which outside a visible opening 0%)
+
+## raid 1x4 combat-1.2  [DDDDDDDD]
+time %: approach 22.4 | skill:recover 17.8 | idleEngaged 11.7 | skill:prep 11.6 | withdrawing 8.4 | reposition 8.2 | attack:prep 7.1 | idleAway 5.1 | attack:recover 4.7 | evade 4.2 | potion:prep 2.3 | heal:prep 1.6 | heal:recover 1.1 | potion:recover 0.8 | taunt:prep 0.7 | taunt:recover 0.7
+basic:skill 1.21 (244/202) | basic while a skill was ready 97.5% {"npc plan / doctrine: no opening":234,"doctrine: no opening":4}
+switch/battle 18 | engaged mean 1.6 max 3 | stationary while engaged 44.7%
+per battle: lunges 5.8 | places given up 1 | techniques held for a chain 2.1 | timeline steps adapted 6.8 | ticks 466
+occupancy: overlapping pairs per 1000 ally-ticks 0 (deepest 0 m) | strikes blocked 1 | line blocked at decision 0.6 | lunges stopped 0.8 | places taken 36.1 | wait ticks 0 | gave way 0 | blocked ticks 65.8
+impact gap ms median 800 p90 2700 | skill impact gap median 1600 | skill impacts within 200 ms of another ally's 5.8% (same party 5.8%, of which outside a visible opening 0%)
+
+## raid 4x6 combat-1.1  [WWWWWWWW]
+time %: approach 18.9 | skill:recover 17.1 | idleAway 15.1 | reposition 13.2 | idleEngaged 10.1 | skill:prep 9.8 | evade 4 | attack:prep 3.2 | attack:recover 2.1 | heal:prep 1.2 | withdrawing 1.2 | taunt:prep 1.1 | taunt:recover 1.1 | potion:prep 1 | heal:recover 0.8 | parryStance 0.8 | potion:recover 0.3
+basic:skill 0.6 (2287/3834) | basic while a skill was ready 95.2% {"npc plan / doctrine: no opening":2108,"doctrine: no opening":17,"reserved for counter":52}
+switch/battle 129.5 | engaged mean 11.5 max 20 | stationary while engaged 35.8%
+per battle: lunges 95.4 | places given up 11.8 | techniques held for a chain 316.9 | timeline steps adapted 206 | ticks 1312
+occupancy: overlapping pairs per 1000 ally-ticks 608.9 (deepest 1.5 m) | strikes blocked 0 | line blocked at decision 0 | lunges stopped 0 | places taken 0 | wait ticks 0 | gave way 0 | blocked ticks 0
+impact gap ms median 100 p90 500 | skill impact gap median 200 | skill impacts within 200 ms of another ally's 72.8% (same party 32.2%, of which outside a visible opening 16.9%)
+
+## raid 4x6 combat-1.2  [WWWWWWWW]
+time %: approach 20.7 | idleEngaged 17.2 | skill:recover 16.4 | idleAway 14.5 | skill:prep 9.3 | reposition 5.8 | attack:prep 3.9 | evade 3.8 | attack:recover 2.6 | taunt:prep 1.1 | taunt:recover 1.1 | heal:prep 1.1 | withdrawing 0.8 | parryStance 0.7 | heal:recover 0.7 | potion:prep 0.6 | potion:recover 0.2
+basic:skill 0.77 (3042/3952) | basic while a skill was ready 96.5% {"npc plan / doctrine: no opening":2878,"doctrine: no opening":22,"reserved for counter":37}
+switch/battle 116.8 | engaged mean 11.7 max 20 | stationary while engaged 42.3%
+per battle: lunges 417.6 | places given up 7.3 | techniques held for a chain 351 | timeline steps adapted 226.3 | ticks 1329
+occupancy: overlapping pairs per 1000 ally-ticks 0.1 (deepest 1 m) | strikes blocked 14.6 | line blocked at decision 155.1 | lunges stopped 36.3 | places taken 727.8 | wait ticks 1570.1 | gave way 0.1 | blocked ticks 1167.4
+impact gap ms median 100 p90 500 | skill impact gap median 300 | skill impacts within 200 ms of another ally's 72.9% (same party 32.4%, of which outside a visible opening 18%)
+
+## raid 8x6 combat-1.1  [WWWWWWWW]
+time %: approach 32.5 | idleAway 17.6 | skill:recover 11.6 | reposition 11.5 | idleEngaged 7.5 | skill:prep 6.6 | evade 3.2 | attack:prep 2 | heal:prep 1.5 | attack:recover 1.3 | taunt:prep 1.1 | taunt:recover 1.1 | heal:recover 1 | potion:prep 0.8 | withdrawing 0.8 | parryStance 0.5 | potion:recover 0.3
+basic:skill 0.53 (3636/6841) | basic while a skill was ready 97.7% {"npc plan / doctrine: no opening":3427,"reserved for counter":104,"doctrine: no opening":22}
+switch/battle 201.6 | engaged mean 17.1 max 38 | stationary while engaged 24%
+per battle: lunges 192.4 | places given up 17.9 | techniques held for a chain 608.5 | timeline steps adapted 350.5 | ticks 1629
+occupancy: overlapping pairs per 1000 ally-ticks 943.4 (deepest 1.52 m) | strikes blocked 0 | line blocked at decision 0 | lunges stopped 0 | places taken 0 | wait ticks 0 | gave way 0 | blocked ticks 0
+impact gap ms median 100 p90 400 | skill impact gap median 100 | skill impacts within 200 ms of another ally's 84.9% (same party 28.8%, of which outside a visible opening 10.6%)
+
+## raid 8x6 combat-1.2  [WWWWWWWW]
+time %: approach 22.8 | idleAway 21.9 | idleEngaged 14.6 | evade 10.5 | skill:recover 10 | skill:prep 5.7 | reposition 4.9 | attack:prep 2.5 | attack:recover 1.7 | heal:prep 1.2 | taunt:prep 1.1 | taunt:recover 1.1 | heal:recover 0.8 | withdrawing 0.7 | potion:prep 0.6 | parryStance 0.5 | potion:recover 0.2
+basic:skill 0.77 (5817/7536) | basic while a skill was ready 98.1% {"npc plan / doctrine: no opening":5569,"doctrine: no opening":43,"reserved for counter":96}
+switch/battle 134.3 | engaged mean 17.2 max 34 | stationary while engaged 31.1%
+per battle: lunges 838 | places given up 21.1 | techniques held for a chain 811.1 | timeline steps adapted 440.6 | ticks 1988
+occupancy: overlapping pairs per 1000 ally-ticks 0 (deepest 0.8 m) | strikes blocked 63.5 | line blocked at decision 557.3 | lunges stopped 171 | places taken 1368.8 | wait ticks 14250.6 | gave way 0.1 | blocked ticks 12170.9
+impact gap ms median 100 p90 400 | skill impact gap median 200 | skill impacts within 200 ms of another ally's 81.9% (same party 18.5%, of which outside a visible opening 10.7%)
+
+## raid 4x6 combat-1.2 novice  [WWWWWWWW]
+time %: approach 22.1 | idleEngaged 17.2 | skill:recover 15 | idleAway 14.6 | skill:prep 8.5 | reposition 5.9 | attack:prep 4.6 | evade 3.4 | attack:recover 3.1 | withdrawing 1.5 | heal:prep 1.1 | taunt:prep 1 | taunt:recover 1 | potion:prep 0.8 | heal:recover 0.7 | parryStance 0.6 | potion:recover 0.3
+basic:skill 0.97 (3646/3745) | basic while a skill was ready 98.7% {"npc plan / doctrine: no opening":3577,"doctrine: no opening":20}
+switch/battle 106.6 | engaged mean 10.3 max 19 | stationary while engaged 41.2%
+per battle: lunges 397.5 | places given up 6 | techniques held for a chain 173.1 | timeline steps adapted 80.6 | ticks 1544
+occupancy: overlapping pairs per 1000 ally-ticks 0.2 (deepest 1.21 m) | strikes blocked 13 | line blocked at decision 119.3 | lunges stopped 33.8 | places taken 733.3 | wait ticks 1908.8 | gave way 0 | blocked ticks 858.1
+impact gap ms median 100 p90 500 | skill impact gap median 300 | skill impacts within 200 ms of another ally's 70.2% (same party 28.5%, of which outside a visible opening 17.2%)
+
+## raid 4x6 combat-1.2 veteran  [WWWWWWWW]
+time %: approach 21.8 | idleEngaged 17.2 | skill:recover 15.6 | idleAway 14.3 | skill:prep 8.8 | reposition 6.5 | evade 6.1 | attack:prep 2.7 | attack:recover 1.8 | taunt:prep 1.1 | taunt:recover 1.1 | heal:prep 0.9 | parryStance 0.9 | heal:recover 0.6 | potion:prep 0.4 | withdrawing 0.3 | potion:recover 0.1
+basic:skill 0.55 (2312/4166) | basic while a skill was ready 95.5% {"npc plan / doctrine: no opening":1969,"doctrine: no opening":28,"reserved for counter":211}
+switch/battle 122.4 | engaged mean 12.2 max 21 | stationary while engaged 40.9%
+per battle: lunges 431.9 | places given up 6 | techniques held for a chain 676.1 | timeline steps adapted 379.8 | ticks 1395
+occupancy: overlapping pairs per 1000 ally-ticks 0 (deepest 0.53 m) | strikes blocked 26.3 | line blocked at decision 178.6 | lunges stopped 58.3 | places taken 767.4 | wait ticks 2033.6 | gave way 0.1 | blocked ticks 2375.5
+impact gap ms median 200 p90 500 | skill impact gap median 300 | skill impacts within 200 ms of another ally's 69.8% (same party 30.1%, of which outside a visible opening 14.1%)
