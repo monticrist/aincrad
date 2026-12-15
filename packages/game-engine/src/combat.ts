@@ -7,7 +7,7 @@ import { weaponImpact } from './weapon.ts';
 import { GUARD_RULES_VERSION, guardContribution, guardReadErrMs, guardWeight } from './guardClash.ts';
 import { applyImpact, bodyImpactFactor, freshPoise, IMPACT_RULES_VERSION, phaseFactor, poiseProfile, skillImpactOf, weaponImpactOf, type PoiseState } from './impact.ts';
 import { angDiff, angleTo, dist, escapePoint, inArea, type Area, type Vec } from './geometry.ts';
-import { bodyRadius, choosePlace, freeSpotNear, freeStep, giveWayChance, overlaps, reachTo, rethinkTicks, ringJudgement, settleStep, strikeBlocker, swingRoom } from './occupancy.ts';
+import { bodyRadius, choosePlace, freeSpotNear, freeStep, giveWayChance, overlaps, reachTo, rethinkTicks, ringJudgement, settleStep, strikeBlocker, swingRoom, WITHDRAW_RULES_VERSION, withdrawWaypoint } from './occupancy.ts';
 import { afterImpact, asTimingPolicyFlow as asTimingPolicy, FLOW_RULES_VERSION, OCCUPANCY_RULES_VERSION, waitingFor, holding, motionTick, outTick, separateBodies, skillStartRange, startMotion, timeTechnique, type FlowState } from './combatFlow.ts';
 import { adventurer } from './adventurers.ts';
 import type { NpcCareer } from './npcCareer.ts';
@@ -472,11 +472,13 @@ class Sim {
   readonly v13: boolean;
   /** combat-1.4 (R1.6b Phase C): cooperative defensive clashes on ordinary blows */
   readonly v14: boolean;
+  readonly v15: boolean;
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
-    this.v14 = init.rulesVersion === GUARD_RULES_VERSION;
+    this.v15 = init.rulesVersion === WITHDRAW_RULES_VERSION;
+    this.v14 = this.v15 || init.rulesVersion === GUARD_RULES_VERSION;
     this.v13 = this.v14 || init.rulesVersion === IMPACT_RULES_VERSION;
     this.v12 = this.v13 || init.rulesVersion === OCCUPANCY_RULES_VERSION;
     this.v11 = this.v12 || init.rulesVersion === FLOW_RULES_VERSION;
@@ -553,7 +555,14 @@ class Sim {
     for (const u of this.s.units) {
       if (u.state === 'down' || u.state === 'withdrawn') continue;
       if (u.state === 'withdrawing') {
-        this.moveToward(u, { x: 0, y: u.pos.y });
+        const f = this.v15 ? (u.flow ??= {}) : undefined;
+        const moved = this.moveToward(u, f?.withdrawVia ?? { x: 0, y: u.pos.y });
+        if (f?.withdrawVia && dist(u.pos, f.withdrawVia) < 0.2) f.withdrawVia = undefined;
+        // combat-1.5: bodies between it and the way out: go around them (how soon: spatial awareness)
+        if (f && !moved && (f.blocked ?? 0) >= Math.max(1, Math.floor(rethinkTicks(u.attributes) / 2))) {
+          const via = withdrawWaypoint(u, this.solid().filter((b) => b.id !== u.id), this.init.field);
+          if (via) { f.withdrawVia = via; f.blocked = 0; u.stats.rethinks = (u.stats.rethinks ?? 0) + 1; }
+        }
         if (u.pos.x <= 0.3) {
           u.state = 'withdrawn';
           this.ev({ t, k: 'withdrawn', u: u.id });

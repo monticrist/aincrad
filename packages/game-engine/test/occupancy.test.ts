@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { initCombat, runCombat, stepCombat, type CombatEvent, type CombatInit, type CombatState, type Unit } from '../src/combat.ts';
 import { OCCUPANCY_RULES_VERSION, FLOW_RULES_VERSION } from '../src/combatFlow.ts';
 import { dist } from '../src/geometry.ts';
-import { bodyRadius, freeStep, overlaps, reachTo, ringPlaces, strikeBlocker, type Body } from '../src/occupancy.ts';
+import { bodyRadius, freeStep, overlaps, reachTo, ringPlaces, strikeBlocker, WITHDRAW_RULES_VERSION, withdrawWaypoint, type Body } from '../src/occupancy.ts';
+import { GUARD_RULES_VERSION } from '../src/guardClash.ts';
 import { around, bossDuel, bossRaid, PARTY6 } from './boss.helpers.ts';
 
 const body = (id: string, x: number, y: number, o: Partial<Body> = {}): Body => ({ id, side: 'ally', pos: { x, y }, monsterId: null, weaponType: 'oneHandedSword', reach: 1.6, ...o });
@@ -140,5 +141,41 @@ describe('R1.6b Phase A occupancy in the spatial engine (combat-1.2)', () => {
   it('is deterministic', () => {
     const init = bossRaid({ parties: 2, npcs: PARTY6, seed: 4, rules: OCCUPANCY_RULES_VERSION });
     expect(JSON.stringify(runCombat(init, [], 700, 1).events)).toBe(JSON.stringify(runCombat(init, [], 700, 1).events));
+  });
+});
+
+describe('R1.6b Phase E: a withdrawal blocked by bodies (combat-1.5)', () => {
+  const withdrawals = (rules: string) => {
+    const init = bossRaid({ parties: 1, npcs: PARTY6.slice(0, 3), seed: 3, rules: rules as never });
+    const r = runCombat(init, [], init.maxTicks, 50);
+    const start: Record<string, number> = {};
+    const took: number[] = [];
+    for (const e of r.events) {
+      if (e.k === 'withdraw') start[e.u] = e.t;
+      if (e.k === 'withdrawn' && start[e.u] !== undefined) took.push(e.t - start[e.u]!);
+    }
+    return { outcome: r.state.outcome, took };
+  };
+
+  it('combat-1.4 (kept for replays) holds a fighter in place behind enemies until the battle times out', () => {
+    const r = withdrawals(GUARD_RULES_VERSION);
+    expect(r.outcome).toBe('timeout');
+    expect(Math.max(...r.took)).toBeGreaterThan(2000);
+  });
+
+  it('combat-1.5 goes around the bodies: every withdrawal completes and the battle ends', () => {
+    const r = withdrawals(WITHDRAW_RULES_VERSION);
+    expect(r.outcome).not.toBe('timeout');
+    expect(Math.max(...r.took)).toBeLessThan(200);
+  });
+
+  it('the waypoint is a straight run no body crosses, ending clear of every body', () => {
+    const me = body('me', 3, 10);
+    const others = [body('lord', 1.8, 10, { side: 'enemy', monsterId: 'koboldLord' }), body('s1', 2.7, 8.7, { side: 'enemy', monsterId: 'ruinKoboldSentinel' }),
+      body('s2', 2.1, 11.6, { side: 'enemy', monsterId: 'ruinKoboldSentinel' })];
+    const p = withdrawWaypoint(me, others, field)!;
+    expect(p).not.toBeNull();
+    for (const b of others) expect(dist(p, b.pos)).toBeGreaterThanOrEqual(bodyRadius(me) + bodyRadius(b));
+    expect(overlaps(me, p, others)).toBeNull();
   });
 });

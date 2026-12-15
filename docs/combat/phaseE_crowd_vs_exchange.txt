@@ -1,0 +1,36 @@
+boss 4x6       combat-1.0 crowd    won 6/6 | ticks 1783 | damage per second 95.9 | damage taken 13213 | downs 0.67 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 201
+boss 4x6       combat-1.0 exchange won 6/6 | ticks 1375 | damage per second 124.2 | damage taken 12047 | downs 1.00 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 378
+boss 4x6       combat-1.1 crowd    won 6/6 | ticks 1736 | damage per second 98.5 | damage taken 12858 | downs 0.17 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 196
+boss 4x6       combat-1.1 exchange won 6/6 | ticks 1339 | damage per second 127.9 | damage taken 12471 | downs 0.83 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 480
+boss 4x6       combat-1.2 crowd    won 6/6 | ticks 2086 | damage per second 82.1 | damage taken 10256 | downs 0.50 | strikes/lunges blocked 21.2 | waiting 9.3% | skills 172
+boss 4x6       combat-1.2 exchange won 6/6 | ticks 1338 | damage per second 127.7 | damage taken 9583 | downs 0.17 | strikes/lunges blocked 50.3 | waiting 4.8% | skills 495
+boss 4x6       combat-1.3 crowd    won 6/6 | ticks 1977 | damage per second 86.5 | damage taken 9280 | downs 0.50 | strikes/lunges blocked 20.5 | waiting 10.2% | skills 167
+boss 4x6       combat-1.3 exchange won 6/6 | ticks 1205 | damage per second 141.6 | damage taken 9700 | downs 0.50 | strikes/lunges blocked 43.8 | waiting 6.2% | skills 436
+boss 4x6       combat-1.4 crowd    won 6/6 | ticks 1942 | damage per second 88.1 | damage taken 9526 | downs 0.17 | strikes/lunges blocked 26.3 | waiting 10.7% | skills 192
+boss 4x6       combat-1.4 exchange won 6/6 | ticks 1231 | damage per second 138.7 | damage taken 9542 | downs 0.50 | strikes/lunges blocked 47.8 | waiting 6.1% | skills 446
+boss 8x6       combat-1.0 crowd    won 6/6 | ticks 2271 | damage per second 131.1 | damage taken 36516 | downs 0.67 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 363
+boss 8x6       combat-1.0 exchange won 6/6 | ticks 1866 | damage per second 159.5 | damage taken 32147 | downs 1.17 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 674
+boss 8x6       combat-1.1 crowd    won 6/6 | ticks 2215 | damage per second 134.5 | damage taken 35451 | downs 0.83 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 358
+boss 8x6       combat-1.1 exchange won 6/6 | ticks 1653 | damage per second 180.2 | damage taken 28123 | downs 1.83 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 854
+boss 8x6       combat-1.2 crowd    won 6/6 | ticks 2890 | damage per second 103.1 | damage taken 29949 | downs 0.83 | strikes/lunges blocked 72.2 | waiting 25.3% | skills 313
+boss 8x6       combat-1.2 exchange won 6/6 | ticks 1969 | damage per second 151.2 | damage taken 28188 | downs 1.17 | strikes/lunges blocked 236.3 | waiting 15.4% | skills 942
+boss 8x6       combat-1.3 crowd    won 4/6 | ticks 2900 | damage per second 102.8 | damage taken 29961 | downs 1.00 | strikes/lunges blocked 62.8 | waiting 25.0% | skills 286
+boss 8x6       combat-1.3 exchange won 6/6 | ticks 1865 | damage per second 159.6 | damage taken 23804 | downs 0.83 | strikes/lunges blocked 210.2 | waiting 16.1% | skills 892
+boss 8x6       combat-1.4 crowd    won 4/6 | ticks 2828 | damage per second 104.6 | damage taken 28711 | downs 1.17 | strikes/lunges blocked 64.8 | waiting 19.9% | skills 328
+boss 8x6       combat-1.4 exchange won 6/6 | ticks 1943 | damage per second 153.2 | damage taken 26628 | downs 0.83 | strikes/lunges blocked 240.3 | waiting 16.9% | skills 903
+field party 6  combat-1.0 crowd    won 18/18 | ticks 308 | damage per second 41.6 | damage taken 725 | downs 0.00 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 12
+field party 6  combat-1.0 exchange won 18/18 | ticks 274 | damage per second 45.0 | damage taken 610 | downs 0.06 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 19
+field party 6  combat-1.1 crowd    won 18/18 | ticks 316 | damage per second 42.8 | damage taken 713 | downs 0.00 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 13
+field party 6  combat-1.1 exchange won 18/18 | ticks 199 | damage per second 56.9 | damage taken 421 | downs 0.06 | strikes/lunges blocked 0.0 | waiting 0.0% | skills 28
+field party 6  combat-1.2 crowd    won 18/18 | ticks 314 | damage per second 40.4 | damage taken 504 | downs 0.00 | strikes/lunges blocked 0.6 | waiting 0.3% | skills 12
+field party 6  combat-1.2 exchange won 18/18 | ticks 204 | damage per second 55.1 | damage taken 320 | downs 0.00 | strikes/lunges blocked 0.7 | waiting 0.7% | skills 29
+field party 6  combat-1.3 crowd    won 18/18 | ticks 300 | damage per second 41.7 | damage taken 453 | downs 0.00 | strikes/lunges blocked 0.3 | waiting 0.5% | skills 13
+field party 6  combat-1.3 exchange won 18/18 | ticks 223 | damage per second 52.4 | damage taken 406 | downs 0.06 | strikes/lunges blocked 1.1 | waiting 0.6% | skills 29
+field party 6  combat-1.4 crowd    won 18/18 | ticks 323 | damage per second 39.7 | damage taken 453 | downs 0.00 | strikes/lunges blocked 0.6 | waiting 0.5% | skills 16
+field party 6  combat-1.4 exchange won 18/18 | ticks 214 | damage per second 53.5 | damage taken 435 | downs 0.11 | strikes/lunges blocked 1.0 | waiting 0.6% | skills 29
+boss 4x6       combat-1.5 crowd    won 6/6 | ticks 1956 | damage per second 87.5 | damage taken 9515 | downs 0.17 | strikes/lunges blocked 26.2 | waiting 10.9% | skills 192
+boss 4x6       combat-1.5 exchange won 6/6 | ticks 1240 | damage per second 137.8 | damage taken 9493 | downs 1.00 | strikes/lunges blocked 45.8 | waiting 6.0% | skills 446
+boss 8x6       combat-1.5 crowd    won 5/6 | ticks 2803 | damage per second 105.7 | damage taken 28570 | downs 0.83 | strikes/lunges blocked 67.5 | waiting 20.3% | skills 331
+boss 8x6       combat-1.5 exchange won 6/6 | ticks 1907 | damage per second 156.3 | damage taken 25637 | downs 1.33 | strikes/lunges blocked 220.5 | waiting 16.0% | skills 877
+field party 6  combat-1.5 crowd    won 18/18 | ticks 323 | damage per second 39.7 | damage taken 453 | downs 0.00 | strikes/lunges blocked 0.6 | waiting 0.5% | skills 16
+field party 6  combat-1.5 exchange won 18/18 | ticks 214 | damage per second 53.5 | damage taken 435 | downs 0.11 | strikes/lunges blocked 1.0 | waiting 0.6% | skills 29

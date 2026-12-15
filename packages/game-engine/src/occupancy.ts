@@ -81,6 +81,40 @@ export function strikeBlocker<T extends Body>(a: Body, t: Body, others: readonly
  * that still gains ground, trying the side it used last first (no left-right oscillation). Returns the new position,
  * or null when every heading is blocked (the caller waits; it never pushes).
  */
+/**
+ * combat-1.5: rules identical to combat-1.4, plus a way out for a withdrawal blocked by bodies. Before, a withdrawing
+ * fighter only took steps that gained ground toward the exit, so enemies standing between it and the exit held it in
+ * place until the battle timed out (R1.6b Phase E finding).
+ */
+export const WITHDRAW_RULES_VERSION = 'combat-1.5';
+
+/**
+ * A waypoint around the bodies in the way of a withdrawal: a straight run that no body crosses, chosen for the
+ * shortest way to the exit line (x = 0) through it. Null when every run is closed.
+ */
+export function withdrawWaypoint(a: Body, others: readonly Body[], field: { w: number; h: number }): Vec | null {
+  let best: { p: Vec; cost: number } | null = null;
+  for (let k = 0; k < 16; k++) {
+    const th = (k * Math.PI) / 8;
+    const c = Math.cos(th), s = Math.sin(th);
+    for (const m of [1.2, 2.4, 3.6, 4.8]) {
+      const q = { x: a.pos.x + c * m, y: a.pos.y + s * m };
+      if (q.x < 0 || q.y < 0.4 || q.x > field.w - 0.4 || q.y > field.h - 0.4) break;
+      // a body ahead whose edge comes within this fighter's width of the run (end point included)
+      const crossed = others.some((b) => {
+        const along = (b.pos.x - a.pos.x) * c + (b.pos.y - a.pos.y) * s;
+        if (along <= 0) return false;
+        const k2 = Math.min(along, m);
+        return dist(b.pos, { x: a.pos.x + c * k2, y: a.pos.y + s * k2 }) < bodyRadius(a) + bodyRadius(b);
+      });
+      if (crossed) break;
+      const cost = m + q.x;
+      if (!best || cost < best.cost - 1e-9) best = { p: q, cost };
+    }
+  }
+  return best?.p ?? null;
+}
+
 export function freeStep(a: Body, goal: Vec, step: number, others: readonly Body[], field: { w: number; h: number }, side: 1 | -1, maxDetour = Infinity): { p: Vec; side: 1 | -1 } | null {
   const base = angleTo(a.pos, goal);
   const d0 = dist(a.pos, goal);

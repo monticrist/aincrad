@@ -26,6 +26,8 @@ const ticks = (ms: number) => Math.max(1, Math.round(ms / TICK));
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export interface FlowState {
+  /** combat-1.5: a waypoint around bodies blocking a withdrawal */
+  withdrawVia?: Vec;
   /** combat-1.4: the technique meets this enemy's wind-up (key = its contact tick) in a defensive clash */
   guard?: { e: string; key: number; errMs?: number };
   /** combat-1.4: the wind-up (enemy@contact tick) this member already weighed joining */

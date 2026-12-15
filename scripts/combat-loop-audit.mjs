@@ -160,7 +160,15 @@ function scenario(name, make) {
 
 // AUDIT_SET=flow compares combat-1.0 and combat-1.1 on the same rooms (R1.6b); default = the baseline audit
 const results = [];
-if (process.env.AUDIT_SET === 'occ') {
+if (process.env.AUDIT_SET === 'final') {
+  // R1.6b Phase E: every shared-rules step against the combat-1.0 and 1.1 baselines, same rooms and seeds
+  for (const [label, o] of [['raid 1x4', { parties: 1, npcs: PARTY6.slice(0, 3) }], ['raid 4x6', { parties: 4, npcs: PARTY6 }], ['raid 8x6', { parties: 8, npcs: PARTY6 }]]) {
+    for (const rules of [BOSS_RULES_VERSION, FLOW_RULES_VERSION, 'combat-1.2', 'combat-1.3', 'combat-1.4', 'combat-1.5']) results.push(scenario(`${label} ${rules}`, (seed) => bossRaid({ ...o, seed, rules })));
+  }
+  for (const [tag, competency] of [['novice', -3], ['veteran', 3]]) {
+    results.push(scenario(`raid 4x6 combat-1.5 ${tag}`, (seed) => bossRaid({ parties: 4, npcs: PARTY6, seed, competency, rules: 'combat-1.5' })));
+  }
+} else if (process.env.AUDIT_SET === 'occ') {
   for (const [label, o] of [['raid 1x4', { parties: 1, npcs: PARTY6.slice(0, 3) }], ['raid 4x6', { parties: 4, npcs: PARTY6 }], ['raid 8x6', { parties: 8, npcs: PARTY6 }]]) {
     for (const rules of [FLOW_RULES_VERSION, 'combat-1.2']) results.push(scenario(`${label} ${rules}`, (seed) => bossRaid({ ...o, seed, rules })));
   }

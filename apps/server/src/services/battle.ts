@@ -5,7 +5,7 @@ import {
   weaponSkillFor, type DirectiveCategory,
 } from '@aincrad/game-data';
 import {
-  BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
+  BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   swordSkillEffect, swordSkillRotation, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder,
 } from '@aincrad/game-engine';
@@ -102,7 +102,8 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   const patterns = bossMon ? BOSS_PATTERNS[bossMon.id] : undefined;
   const bossRules = Boolean(C.boss.enabled && patterns?.length);
   // R1.6b: every new spatial battle (field, party, raid) runs the shared combat flow with physical occupancy
-  // (combat-1.2), impact/poise separate from damage (combat-1.3) and cooperative defensive clashes (combat-1.4); members carry their attributes
+  // (combat-1.2), impact/poise separate from damage (combat-1.3), cooperative defensive clashes (combat-1.4) and a way around bodies when
+  // withdrawing (combat-1.5); members carry their attributes
   const flowRules = C.flow.enabled;
   const careers=await readNpcCareers(tx);
   const combatants: CombatantInit[] = [];
@@ -168,7 +169,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
     plan: structuredClone(opts.operation), zones: zones.map((z) => ({ ...z })),
     enemyClass: Object.fromEntries([...summonIds].map((id) => [id, getMonster(id)!.boss ? 'boss' as const : 'add' as const])),
   } : undefined;
-  const rulesVersion = flowRules ? (C.guardClash.enabled ? GUARD_RULES_VERSION : C.impact.enabled ? IMPACT_RULES_VERSION : C.occupancy.enabled ? OCCUPANCY_RULES_VERSION : FLOW_RULES_VERSION) : bossRules ? BOSS_RULES_VERSION : operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
+  const rulesVersion = flowRules ? (C.guardClash.enabled ? WITHDRAW_RULES_VERSION : C.impact.enabled ? IMPACT_RULES_VERSION : C.occupancy.enabled ? OCCUPANCY_RULES_VERSION : FLOW_RULES_VERSION) : bossRules ? BOSS_RULES_VERSION : operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
   const init: CombatInit = {
     floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
     tactics: Object.fromEntries(ps.map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
@@ -615,7 +616,7 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
       dmgDealt: u.stats.dmgDealt, dmgTaken: u.stats.dmgTaken, healed: u.stats.healed, kills: u.stats.kills, skillsUsed: u.stats.skillsUsed,
       switches: u.stats.switches, dodges: u.stats.dodges, hitByTelegraph: u.stats.hitByTelegraph, counterHitsTaken: u.stats.counterHitsTaken,
       guarded: u.stats.guarded, potionsUsed: u.stats.potionsUsed + u.stats.suppliesUsed, skillsCut: u.stats.skillsCut ?? 0, notesKo: notes,
-      ...([BOSS_RULES_VERSION, FLOW_RULES_VERSION, OCCUPANCY_RULES_VERSION, IMPACT_RULES_VERSION, GUARD_RULES_VERSION].includes(b.init.rulesVersion) ? { bossCombat: {
+      ...([BOSS_RULES_VERSION, FLOW_RULES_VERSION, OCCUPANCY_RULES_VERSION, IMPACT_RULES_VERSION, GUARD_RULES_VERSION, WITHDRAW_RULES_VERSION].includes(b.init.rulesVersion) ? { bossCombat: {
         parryAttempts: u.stats.parryAttempts ?? 0, parrySuccesses: u.stats.parrySuccesses ?? 0, impactMitigated: u.stats.impactMitigated ?? 0,
         counterWindowsOpened: u.stats.counterWindows ?? 0, counterAttempts: u.stats.counterAttempts ?? 0, staggerCounters: u.stats.staggerCounters ?? 0,
         staggerAssists: u.stats.staggerAssists ?? 0, evadeDecisions: u.stats.evadeDecisions ?? 0,

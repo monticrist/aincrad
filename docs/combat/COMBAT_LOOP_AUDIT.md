@@ -310,3 +310,79 @@ Measured (`hunt_shared_1_4.txt`, 200 one-bout trials per row, fresh characters, 
   0.28 in the outskirts both ways). Nothing was added to compensate.
 - 0.4–1.4 ms per bout, unchanged.
 
+## 10. Phase E: validation against the combat-1.0 and 1.1 baselines
+
+Same rooms, seeds, characters and gear for every version (`phaseE_*.txt`; spatial raids 6 seeds, field battles
+10 seeds × 3 encounters, solo deaths 100 seeds × 3 encounters).
+
+### A bug found and fixed: blocked withdrawals (combat-1.5)
+Since combat-1.2, a withdrawing fighter only took steps that gained ground toward the exit. With enemy bodies between
+it and the exit it waited in place until the battle timed out (raid 1×4 under 1.4: 2 of 6 battles ended in a
+timeout, one fighter withdrawing for 266 s). combat-1.5 = combat-1.4 plus a waypoint: after being blocked for as
+long as its spatial awareness allows, the fighter picks a straight run no body crosses (`withdrawWaypoint`) and goes
+around. No pushing, no separation force. Over 144 mixed battles: longest withdrawal 266 s → 11.6 s, timeouts 3 → 0.
+The server now creates combat-1.5 battles; 1.0–1.4 replays are pinned and unchanged (`flow-fingerprint --check`).
+
+### Spatial raids (boss), per battle
+| | 1.0 | 1.1 | 1.2 | 1.3 | 1.5 |
+|---|---|---|---|---|---|
+| 4×6 outcome | 6 W | 6 W | 6 W | 6 W | 6 W |
+| 4×6 overlapping pairs / 1000 ally-ticks | 737 | 608 | 0.1 | 0 | 0.1 |
+| 4×6 engaged on the boss, mean (max) | 12.9 (22) | 11.3 (20) | 11.7 (20) | 6.3 (15) | 6.3 (16) |
+| 4×6 Switch | 123 | 130 | 118 | 201 | 198 |
+| 4×6 standing still while engaged | 44 % | 36 % | 42 % | 22 % | 22 % |
+| 4×6 same-party skill impacts together (outside a visible opening) | 45 (20) % | 31 (16) % | 34 (19) % | 32 (20) % | 32 (19) % |
+| 4×6 basic : skill | 1.75 | 0.60 | 0.80 | 0.79 | 0.76 |
+| 8×6 overlapping pairs | 1338 | 953 | 0 | 0.1 | 0 |
+| 8×6 engaged mean (max) | 18.2 (46) | 17.0 (38) | 17.3 (34) | 9.3 (29) | 9.6 (27) |
+| 8×6 Switch | 195 | 198 | 131 | 244 | 225 |
+| 1×4 outcome | 6 D | 6 D | 6 D | 6 D | 6 D (1.4: 2 T) |
+
+Boss stagger (impact audit, 4×6): uptime 15 % (1.1) → 4 % (1.5); flinches 5 per battle unchanged; major staggers
+3.3 → 1.0 — only parry→counter makes one now, as Phase B intended; Switches 128 → 197. Defensive clashes 6.3 per
+battle, 1.24 members each, 77 damage mitigated.
+
+### Crowding against exchange (matched characters, exchange ÷ crowd damage per second)
+| | 1.0 | 1.1 | 1.2 | 1.3 | 1.5 |
+|---|---|---|---|---|---|
+| boss 4×6 | 1.30 | 1.30 | 1.56 | 1.64 | 1.57 |
+| boss 8×6 | 1.22 | 1.34 | 1.47 | 1.55 | 1.48 |
+| field party 6 | 1.08 | 1.33 | 1.36 | 1.26 | 1.35 |
+Crowding now costs because bodies take room and wait (8×6 crowd: 20 % of the time waiting, 5 of 6 won), not because
+of a proximity penalty.
+
+### Field battles (10 seeds × 3 encounters)
+| | 0.8 / 1.0 | 1.1 | 1.2 | 1.3 | 1.5 |
+|---|---|---|---|---|---|
+| solo won / withdrew / lost of 30 | 6 / 20 / 4 | 6 / 17 / 7 | 8 / 18 / 3 | 7 / 20 / 3 | 6 / 23 / 1 |
+| party 4 won of 30, downs | 20, 0.43 | 22, 0.47 | 22, 0.50 | 20, 0.57 | 21, 0.40 |
+| party 6 won of 30, downs | 30, 0.03 | 30, 0.10 | 30, 0.00 | 30, 0.03 | 30, 0.07 |
+| party 6 stagger uptime | 35 % (1.1) | | 35 % | 12 % | 13 % |
+| ms per party battle | 9 | 7 | 14 | 16 | 16 |
+48 characters: 2.3–2.6 ms per tick (Phases A–C).
+
+### Hunting (bout timeline, Phase D)
+Unchanged for hunts started before (decision fingerprint `aa9b54da31066ea5`); new hunts: see §9. Solo hunting deaths
+unchanged (labyrinth outskirts 0.28 per bout both ways). The withdrawal bug does not exist there (no positions).
+
+### Solo death rate (`solo_death_audit.txt`, 300 battles per version)
+| | 0.8 / 1.0 | 1.1 | 1.2 | 1.3 | 1.4 / 1.5 |
+|---|---|---|---|---|---|
+| lost | 14.0 % | 16.3 % | 8.7 % | 11.7 % | 11.7 % |
+| won | 23 % | 16 % | 29 % | 27 % | 27 % |
+The earlier "10 → 15 of 60" was a small sample; over 300 battles 1.1 lost 2.3 points more than 0.8, and 1.2–1.5 lose
+fewer than the baseline. Every loss in every version came without a withdrawal: the character went from above its
+25 % threshold to nothing within about a second (two counter-hits during a technique's recovery, or a heavy cleave).
+- **Cause of the 1.1 rise:** combat-0.8/1.0 started a Sword Skill only if the enemy's *hidden* next swing
+  (`nextAttack`) left room for its startup and recovery. 1.1 reads only what can be seen. Solo characters then
+  commit more (skill starts 197 → 279, basics 260 → 105) and take more in recovery (30 → 40 % of damage taken;
+  counter-hits 51 → 65 %).
+- **Size of that cause (measurement only, not committed):** giving the hidden read back cut losses 49 → 27 (1.1) and
+  35 → 16 (1.4). The whole gap is the value of information a player cannot have.
+- **An observable alternative (measurement only, not committed):** holding a technique when the *observed rhythm* of
+  the target (the Phase C reading, with its attribute-based error) predicts a blow inside its recovery: 35 → 30.
+  It helps little because, three against one, the blows come from enemies the character is not watching.
+- **1.2 → 1.3 (26 → 35 lost):** Sword Skills no longer stun ordinary monsters on every hit (poise, Phase B).
+- Nothing was buffed and no hidden timing was restored. The remaining lever is the character's own policy (retreat
+  threshold, Sword Skill policy), which the player sets.
+
