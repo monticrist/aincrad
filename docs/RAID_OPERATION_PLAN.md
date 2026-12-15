@@ -346,6 +346,7 @@ Status of R1.6a/R1.6b/R1.7: **R2 does not start until the revised combat behavio
 and explicitly approved.**
 
 ### R2 — Conditional timing, reports and reserves [P0]
+Handoff for starting R2 in another workspace: `docs/HANDOFF_R2.md`.
 - [ ] Time/observed event/state/signal conditions, estimates, delay tolerance, fallback/contingency, support request and reserve exclusivity.
 - [ ] Reports and delivered command state; central and local permissions, succession and safe fallback. No omniscient commander or stale-order execution.
 Gate: deterministic fixture demonstrates B delayed by actual movement/combat, C committed to one task, A chooses fallback, runtime revision only affects future. Mid-battle command and permission tests.
