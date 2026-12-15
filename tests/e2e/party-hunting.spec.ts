@@ -56,7 +56,7 @@ test('party hunting: technique chain, Switch, companions, hate and monster moves
   await expect(tactics.getByText('기술을 연계하거나 체력이 떨어지면 여유 있는 동료와 교대')).toBeVisible();
   await expect(tactics.getByRole('radio', { name: '효율 중시' })).toBeChecked();
   await tactics.getByRole('radio', { name: '규율 중시' }).check();
-  await tactics.getByRole('checkbox', { name: /적 소드 스킬 끊기 우선/ }).check();
+  await tactics.getByRole('radiogroup', { name: /적 소드 스킬 끊기 우선/ }).getByRole('radio', { name: '사용', exact: true }).check();
   // style and position (A32): three styles for the weapon, five positions; the party timeline lines me up with Baren
   const styles = tactics.getByRole('group', { name: '무기 스타일' });
   await expect(styles.getByRole('radio')).toHaveCount(3);

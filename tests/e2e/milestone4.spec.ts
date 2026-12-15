@@ -59,7 +59,7 @@ test('party: timelines, positions, styles, directives and hunting together', asy
   await expect(baren).not.toContainText('방패병');
   await baren.getByRole('button', { name: '고용' }).click();
   await expect(page.getByText('모험가를 고용했습니다.')).toBeVisible();
-  await expect(baren.getByText('고용 중')).toBeVisible();
+  await expect(baren.getByText('고용 중', { exact: true })).toBeVisible();
   await hire.getByRole('listitem').filter({ hasText: '미오' }).getByRole('button', { name: '고용' }).click();
   await expect(page.getByRole('region', { name: partyName }).getByText('3/7명')).toBeVisible();
   // Every member's timeline on one clock, with the position each one opens from.
