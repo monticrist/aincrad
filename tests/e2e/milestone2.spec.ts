@@ -70,6 +70,8 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   await tactics.getByRole('radiogroup', { name: '사용 성향' }).getByRole('radio', { name: '기회 때만' }).check();
   await expect(tactics.getByText('반격이 오지 않을 틈에만 · 가장 안전', { exact: false })).toBeVisible();
   await tactics.getByRole('radiogroup', { name: '위급할 때' }).getByRole('radio', { name: '사용 안 함' }).check();
+  // per-technique frequencies only show in the manual mix mode (the default picks by situation and traits)
+  await tactics.getByRole('radiogroup', { name: '기술 순서' }).getByRole('radio', { name: '빈도로 섞기' }).check();
   await expect(tactics.getByText('슬랜트')).toBeVisible();
   await expect(tactics.getByText('버티컬 (숙련도 40)', { exact: false })).toBeVisible();
   await tactics.getByRole('radiogroup', { name: /슬랜트/ }).getByRole('radio', { name: '안 씀' }).check();
@@ -185,11 +187,26 @@ test('dangerous area confirmation, low-HP warning and permanent death', async ({
   await dialog.getByRole('button', { name: '위험을 이해하고 시작' }).click();
   await expect(page.getByText('사냥 중 · 미궁 구역 외곽').first()).toBeVisible();
 
-  // Advance until the character dies (a level-1 character with no policy does not survive here).
-  for (let i = 0; i < 6; i++) {
-    if (await page.getByRole('heading', { name: '사망' }).isVisible()) break;
-    await page.getByRole('button', { name: '개발용: 60분 경과' }).click();
-    await page.waitForTimeout(300);
+  // Advance until the character dies. With no safety policy a level-1 character does not survive here, but its own
+  // nerve can still pull it out (panic flight or a rational withdrawal, Phases 12-13): then send it back in.
+  const death = page.getByRole('heading', { name: '사망' });
+  const advance = page.getByRole('button', { name: '개발용: 60분 경과' });
+  for (let i = 0; i < 30; i++) {
+    if (await death.isVisible()) break;
+    if (await advance.isVisible()) {
+      await advance.click();
+      await page.waitForTimeout(300);
+      continue;
+    }
+    // back in town alive: same reckless policy, same area, same confirmation
+    await page.getByLabel('전투 이탈 시도').fill('0');
+    await page.getByLabel('새 교전 중지 · 귀환').fill('0');
+    await page.getByLabel('회복 포션 사용').fill('0');
+    await page.getByRole('checkbox', { name: '위급할 때 전이 크리스털 사용' }).uncheck();
+    await page.getByRole('radio', { name: '미궁 구역 외곽' }).check();
+    await page.getByRole('button', { name: '사냥 시작' }).click();
+    await dialog.getByRole('button', { name: '위험을 이해하고 시작' }).click();
+    await expect(page.getByText('사냥 중 · 미궁 구역 외곽').first()).toBeVisible();
   }
   await expect(page.getByRole('heading', { name: '사망' })).toBeVisible();
   await expect(page.getByText(name, { exact: false }).first()).toBeVisible();

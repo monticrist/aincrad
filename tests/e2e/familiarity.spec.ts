@@ -82,6 +82,8 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   await expect(page.getByText(/무기 스킬 · 세검.*숙련도/)).toBeVisible();
   await page.goto('/hunting');
   const tactics = page.getByRole('region', { name: '전투 운용' });
+  // per-technique frequencies only show in the manual mix mode (the default picks by situation and traits)
+  await tactics.getByRole('radiogroup', { name: '기술 순서' }).getByRole('radio', { name: '빈도로 섞기' }).check();
   await tactics.getByRole('radiogroup', { name: /쌍섬/ }).getByRole('radio', { name: '안 씀' }).check();
   await tactics.getByRole('radiogroup', { name: /리니어/ }).getByRole('radio', { name: '자주' }).check();
   await page.getByRole('button', { name: '사냥 시작', exact: true }).click();
@@ -94,8 +96,11 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   await expect(page.getByText(/예측 회피 \d+회/)).toBeVisible();
   await openRatings.click();
   await expect(page.locator('.attr-practice-note')).toContainText('무기 숙련 300');
-  await expect(page.locator('.attr-practice').first()).toContainText('+');
-  await page.locator('.attr-grid').first().scrollIntoViewIfNeeded();
+  // the 30-ability catalog reports field practice per attribute row: at least one attribute gained from this hunt
+  const catalog = page.locator('.ability-catalog');
+  await expect(catalog.locator('.ability-row p').filter({ hasText: /^실전 누적 \+/ }).filter({ hasNotText: '+0.00' }).first())
+    .toContainText(/실전 누적 \+\d+\.\d{2}/);
+  await catalog.scrollIntoViewIfNeeded();
   await shot('field-practice');
   await row(/상대 무기.*이빨/).click();
   await expect(effect).toContainText(/[1-9]\d*회 상대/);
