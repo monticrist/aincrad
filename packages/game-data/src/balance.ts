@@ -577,6 +577,48 @@ export const BALANCE = {
      * its own flank preference, crowding, walls, the way there and danger it has perceived, and keeps a chosen place
      * (movement intent) until a reason to reconsider appears. Provisional game design values.
      */
+    /**
+     * combat-1.8 Sword Skill assault (packages/game-engine/src/assault.ts): a technique is selected, prepared (its
+     * visible pre-motion), may be held prepared (armed) for a limited time, then committed (lunge and execution to the
+     * impact). Each technique needs its own space (game-data skillSpace.ts); a fighter commits only when its own body
+     * path and weapon corridor are compatible with the actions others have visibly committed to or prepared first.
+     * Characters read openings and allies' preparation from what they can see, with their own reaction and judgment.
+     * Provisional design values (to be checked in the raid lab), not balance constants.
+     */
+    assault: {
+      /** noticing an ally visibly preparing a defensive clash (chance per wind-up: cooperation and observation) */
+      notice: { base: 0.55, perPoint: 0.06, max: 0.95, rangeM: 12 },
+      /** reaction to a visible opening (posture broken): ms, lowered by reaction, never below `reactionMin` */
+      reactionMs: 380, reactionPerPoint: -30, reactionMin: 120,
+      /**
+       * how long a fighter believes a posture break lasts, as a share of the rule it has learned (judgment and
+       * anticipation improve the reading); never the actual remaining time of this window
+       */
+      windowBelief: { base: 0.8, perPoint: 0.03, min: 0.55, max: 1 },
+      /** trust in a defender's clash, enough to prepare a technique for its opening (cooperation, judgment), × its HP */
+      anticipate: { base: 0.5, perPoint: 0.05, min: 0.15, max: 0.9 },
+      /** walking while holding a prepared technique, as a share of walking speed */
+      armedMoveMult: 0.55,
+      /**
+       * an uncommitted technique given up (cancelled) cannot be prepared again for `cancelLockMs`; one held until it
+       * lapsed for `lapseLockMs`; one broken by a blow for `cutLockMs` (never shorter than an existing cooldown)
+       */
+      cancelLockMs: 900, lapseLockMs: 1600, cutLockMs: 1400,
+      /** a technique prepared for an opening that has closed is held at most this long before it is given up */
+      idleHoldMs: 600,
+      /**
+       * choosing a technique: expected damage (power × window multiplier) against blows expected while exposed
+       * (per second in the boss's front arc), the cooldown spent outside an opening, metres to walk, seconds to wait for
+       * room. Risk weight: lower with composure (risk tolerance), never below `riskMin`.
+       */
+      utility: { incomingPerSec: 0.9, offArcIncoming: 0.25, cooldownPerSec: 0.06, movePerM: 0.18, waitPerSec: 0.4, riskBase: 1, riskPerPoint: -0.07, riskMin: 0.4 },
+      /** a fighter who cooperates less weighs the room others prepared for less (never below this share) */
+      courtesyMin: 0.35,
+      /** novice handling margin added to a technique's corridor (share at proficiency 0), gone at `masteryAt` */
+      noviceMargin: 0.35, masteryAt: 400,
+      /** blades meeting the target's own body do not interfere (the last metres before its surface are shared) */
+      sharedTipM: 0.25,
+    },
     front: {
       /** attack places sit at this fraction of the centre reach (distance sense lowers it, as before) */
       attackRing: 0.85,

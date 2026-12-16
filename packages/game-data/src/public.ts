@@ -4,6 +4,7 @@
  * through API views filtered by the account's knowledge (see apps/server/src/services/hunting.ts).
  */
 export * from './skills.ts';
+export * from './skillSpace.ts';
 export * from './styles.ts';
 export * from './archetypes.ts';
 export { BALANCE, fieldPackRange } from './balance.ts';
