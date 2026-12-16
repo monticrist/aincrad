@@ -138,7 +138,7 @@ function DestinationSelect({ id, value, zones, onChange, allowPoint, point }: {
   );
 }
 
-const NEEDS_DEST = (k: MissionKind) => k === 'move' || k === 'hold';
+const NEEDS_DEST = (k: MissionKind) => k === 'move' || k === 'hold' || k === 'standbyAdds';
 
 function destLabel(d: PositionRef | undefined, zones: readonly ZoneDef[]) {
   if (!d) return '—';
@@ -161,6 +161,7 @@ export function OrderForm({ op, picked, busy, onSend, tickMs }: {
   const [kind, setKind] = useState<MissionKind>('move');
   const [dest, setDest] = useState<DestChoice>('');
   const [reinforce, setReinforce] = useState('');
+  const [between, setBetween] = useState<'wait' | 'boss'>('wait');
   // a point picked on the battlefield becomes the destination
   useEffect(() => { if (picked) setDest('point'); }, [picked]);
   const lock = op.parties.find((p) => p.partyId === partyId)?.orderLockKo ?? (allowed.length === 0 ? op.parties[0]?.orderLockKo ?? O.partyLeaderOnlyOrder : null);
@@ -169,6 +170,7 @@ export function OrderForm({ op, picked, busy, onSend, tickMs }: {
     kind,
     ...(NEEDS_DEST(kind) || (kind !== 'reinforce' && effectiveDest) ? (() => { const d = destFrom(effectiveDest, picked); return d ? { destination: d } : {}; })() : {}),
     ...(kind === 'reinforce' && reinforce ? { reinforce } : {}),
+    ...(kind === 'standbyAdds' ? { between } : {}),
   };
   const why = lock
     ?? (NEEDS_DEST(kind) && !order.destination ? O.issues.missingDestination!
@@ -194,10 +196,19 @@ export function OrderForm({ op, picked, busy, onSend, tickMs }: {
               {op.parties.filter((p) => p.partyId !== partyId).map((p) => <option key={p.partyId} value={p.partyId}>{p.name}</option>)}
             </select>
           </>
-        ) : (kind === 'move' || kind === 'hold') && (
+        ) : NEEDS_DEST(kind) && (
           <>
             <label htmlFor="op-dest">{O.orderDestination}</label>
             <DestinationSelect id="op-dest" value={effectiveDest} zones={op.zones} onChange={setDest} allowPoint point={picked} />
+          </>
+        )}
+        {kind === 'standbyAdds' && (
+          <>
+            <label htmlFor="op-between">{O.orderBetween}</label>
+            <select id="op-between" className="select" value={between} onChange={(e) => setBetween(e.target.value as 'wait' | 'boss')}>
+              <option value="wait">{O.between.wait}</option>
+              <option value="boss">{O.between.boss}</option>
+            </select>
           </>
         )}
       </div>
@@ -278,10 +289,20 @@ function PartyPlan({ partyId, name, steps: initial, zones, parties, lock, busy, 
             <div className="op-step-grid">
               <label htmlFor={`${s.id}-kind`}>{O.orderKind}</label>
               <select id={`${s.id}-kind`} className="select" value={s.kind} disabled={Boolean(lock)}
-                onChange={(e) => set(i, { kind: e.target.value as MissionKind, destination: undefined, reinforce: undefined })}>
+                onChange={(e) => set(i, { kind: e.target.value as MissionKind, destination: undefined, reinforce: undefined, between: undefined })}>
                 {MISSION_KINDS.map((k) => <option key={k} value={k}>{O.kinds[k]}</option>)}
               </select>
-              {(s.kind === 'move' || s.kind === 'hold') && (
+              {s.kind === 'standbyAdds' && (
+                <>
+                  <label htmlFor={`${s.id}-between`}>{O.orderBetween}</label>
+                  <select id={`${s.id}-between`} className="select" value={s.between ?? 'wait'} disabled={Boolean(lock)}
+                    onChange={(e) => set(i, { between: e.target.value as 'wait' | 'boss' })}>
+                    <option value="wait">{O.between.wait}</option>
+                    <option value="boss">{O.between.boss}</option>
+                  </select>
+                </>
+              )}
+              {NEEDS_DEST(s.kind) && (
                 <>
                   <label htmlFor={`${s.id}-dest`}>{O.orderDestination}</label>
                   {lock ? <span id={`${s.id}-dest`}>{destLabel(s.destination, zones)}</span>

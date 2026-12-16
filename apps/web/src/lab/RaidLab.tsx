@@ -8,7 +8,7 @@ import './raid-lab.css';
 
 type Strategy='chain'|'crowd'|'independent'|'sync'|'opportunistic';
 type Knowledge='none'|'observed'|'inferred'|'verified';
-type OrderKind='engageBoss'|'clearAdds'|'regroup'|'withdraw'|'hold'|'move';
+type OrderKind='engageBoss'|'clearAdds'|'regroup'|'withdraw'|'hold'|'move'|'standbyNorth'|'standbySouth';
 type Party='A'|'B'|'C'|'D'|'E'|'F'|'G'|'H';
 type LabOrder={issuedTick:number;partyId:Party;kind:OrderKind};
 type Rules='combat-1.5'|'combat-1.6'|'combat-1.7'|'combat-1.8'|'combat-1.9';
@@ -61,7 +61,7 @@ function fromQuery(q:URLSearchParams):{settings:Settings;seed:string|null}{
 }
 const modeLabel:Record<string,string>={attack:'공격 위치',ready:'준비 거리',observe:'관찰 거리'};
 const labels:Record<Strategy,string>={chain:'연속 소드 스킬 교대',crowd:'밀집 평타 중심',independent:'개별 소드 스킬',sync:'동시 기술 타이밍',opportunistic:'틈 노리기'};
-const orders:Record<OrderKind,string>={engageBoss:'보스 교전',clearAdds:'잡몹 정리',regroup:'재집결',withdraw:'철수',hold:'집결지 방어',move:'집결지 이동'};
+const orders:Record<OrderKind,string>={engageBoss:'보스 교전',clearAdds:'잡몹 정리',regroup:'재집결',withdraw:'철수',hold:'집결지 방어',move:'집결지 이동',standbyNorth:'근위병 대기 · 북쪽 안쪽 통로',standbySouth:'근위병 대기 · 남쪽 안쪽 통로'};
 const outcomes={running:'진행 중',won:'승리',lost:'패배',withdrawn:'철수',timeout:'시간 초과'};
 const colors=['#8ac4f1','#93d3ab','#e2c078','#caacee','#70d5cd','#e7a28f','#a9b2f0','#d3d997'];
 const fmt=(n:number)=>n.toLocaleString('ko-KR');
@@ -136,6 +136,8 @@ export default function RaidLab(){
   const [head,setHead]=useState(0),[playing,setPlaying]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [selected,setSelected]=useState(''),[highlight,setHighlight]=useState<string|null>(null);
   const [orderParty,setOrderParty]=useState<Party>('A'),[orderKind,setOrderKind]=useState<OrderKind>('engageBoss');
+  // combat-1.9 rooms have the inner passages the guard waves come through (and a party can wait there)
+  const paced=result?.settings.rules==='combat-1.9'&&result.settings.sentinels&&!result.settings.scenario;
   const lock=useRef(false);
   const duration=result?.view.currentTick??0;
   const patch=<K extends keyof Settings,>(key:K,value:Settings[K])=>setSettings(s=>({...s,[key]:value}));
@@ -215,7 +217,7 @@ export default function RaidLab(){
       {(debug||tactical)&&<DebugMap result={result} tick={head} selected={selected} onSelect={setSelected} overlays={overlays}/>}
     </section><aside className="rl-panel rl-side"><h2>전술 명령 분기</h2><p className="rl-muted">현재 시점에 명령을 내린 것으로 계산합니다. 기존 시드와 앞선 명령을 보존하고 {result.relayTicks}틱 전달 지연을 적용한 뒤 새 리플레이를 생성합니다.</p>
       <label>파티<select value={orderParty} onChange={e=>setOrderParty(e.target.value as Party)}>{view.raid?.parties.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <label>임무<select value={orderKind} onChange={e=>setOrderKind(e.target.value as OrderKind)}>{Object.entries(orders).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+      <label>임무<select value={orderKind} onChange={e=>setOrderKind(e.target.value as OrderKind)}>{Object.entries(orders).filter(([k])=>!k.startsWith('standby')||paced).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
       <button disabled={busy||!result.operationEnabled||head+result.relayTicks>=duration||result.settings.orders.length>=20} title={result.operationEnabled?undefined:'작전 계층이 없는 단독 교전에서는 명령을 내릴 수 없습니다.'} onClick={issue}>현재 시점에서 명령 분기</button>
       {!result.operationEnabled&&<p className="rl-muted">센티널이 없는 단독 교전은 작전 계층이 없어 명령 분기를 쓸 수 없습니다.</p>}
       <ol className="rl-orders">{result.settings.orders.map((o,i)=><li key={i}>{o.issuedTick}틱 → {o.issuedTick+result.relayTicks}틱 · {o.partyId} · {orders[o.kind]}</li>)}</ol>

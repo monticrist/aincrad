@@ -12,16 +12,16 @@ import { z } from 'zod';
  * - stance: a character's personal weapon style — the character's own build, not changed by raid orders.
  */
 
-export const MISSION_KINDS = ['engageBoss', 'clearAdds', 'move', 'hold', 'reinforce', 'regroup', 'withdraw'] as const;
+export const MISSION_KINDS = ['engageBoss', 'clearAdds', 'move', 'hold', 'reinforce', 'regroup', 'withdraw', 'standbyAdds'] as const;
 export type MissionKind = typeof MISSION_KINDS[number];
 
 export const MISSION_STATES = ['pending', 'mobilizing', 'executing', 'suspended', 'completed', 'failed', 'aborted'] as const;
 export type MissionState = typeof MISSION_STATES[number];
 
 /** Missions that never finish on their own; the next step needs an explicit trigger (or a live order). */
-export const PERSISTENT_MISSIONS: readonly MissionKind[] = ['engageBoss', 'hold', 'reinforce'];
+export const PERSISTENT_MISSIONS: readonly MissionKind[] = ['engageBoss', 'hold', 'reinforce', 'standbyAdds'];
 /** Missions that need a destination (reinforce derives it from the reinforced party). */
-export const DESTINATION_MISSIONS: readonly MissionKind[] = ['move', 'hold'];
+export const DESTINATION_MISSIONS: readonly MissionKind[] = ['move', 'hold', 'standbyAdds'];
 
 export const SECTORS = ['front', 'flankN', 'flankS', 'rear'] as const;
 export type Sector = typeof SECTORS[number];
@@ -52,6 +52,12 @@ export interface MissionStep {
   reinforce?: string;
   /** clearAdds: the adds present at activation ('present', default) or every add until none is left ('all') */
   wave?: 'present' | 'all';
+  /**
+   * standbyAdds (combat-1.9 rooms): waits at its destination for adds (a wave of guards); every add that appears is
+   * its target until none is left, then it returns. Between waves it waits there ('wait', default) or fights the boss
+   * ('boss').
+   */
+  between?: 'wait' | 'boss';
   arrival?: ArrivalRule;
   /** extra start conditions; a step also waits for the previous step of its party (unless that one is persistent) */
   start?: Trigger[];
@@ -71,6 +77,7 @@ export interface LiveOrder {
   destination?: PositionRef;
   reinforce?: string;
   arrival?: ArrivalRule;
+  between?: 'wait' | 'boss';
 }
 
 export const OPERATION_LIMITS = { stepsPerParty: 6, steps: 24, triggers: 4, relativeMin: 1, relativeMax: 12 } as const;
@@ -88,6 +95,16 @@ export const FLOOR1_ZONES: readonly ZoneDef[] = [
   { id: 'bossFront', nameKo: '보스 정면', x: 30, y: 10, radius: 3 },
   { id: 'bossFlankN', nameKo: '보스 북측 측면', x: 33, y: 4, radius: 3 },
   { id: 'bossFlankS', nameKo: '보스 남측 측면', x: 33, y: 16, radius: 3 },
+];
+
+/**
+ * combat-1.9: the two passages at the inner end of the boss room where guards come in (a wave at each quarter of the
+ * boss's health), and where a party assigned to them can wait. Architecture, visible to everyone; added to the room's
+ * markers only for battles under combat-1.9 (older battles keep their stored markers).
+ */
+export const FLOOR1_WAVE_ZONES: readonly ZoneDef[] = [
+  { id: 'gateNorth', nameKo: '북쪽 안쪽 통로', x: 35.5, y: 3, radius: 2.5 },
+  { id: 'gateSouth', nameKo: '남쪽 안쪽 통로', x: 35.5, y: 17, radius: 2.5 },
 ];
 
 /** Zones per encounter. Only the boss room has authored markers so far. */
@@ -115,6 +132,7 @@ export const missionStepSchema = z.object({
   destination: positionRefSchema.optional(),
   reinforce: z.string().min(1).max(64).optional(),
   wave: z.enum(['present', 'all']).optional(),
+  between: z.enum(['wait', 'boss']).optional(),
   arrival: arrivalSchema.optional(),
   start: z.array(triggerSchema).max(OPERATION_LIMITS.triggers).optional(),
 });
@@ -127,6 +145,7 @@ export const liveOrderSchema = z.object({
   destination: positionRefSchema.optional(),
   reinforce: z.string().min(1).max(64).optional(),
   arrival: arrivalSchema.optional(),
+  between: z.enum(['wait', 'boss']).optional(),
 });
 export const battleOrderSchema = z.object({
   partyId: z.string().min(1).max(64),
@@ -238,13 +257,19 @@ export function validateOperation(plan: OperationPlan, ctx: OperationContext): O
  * the boss's (current) south flank, a third (if any) holds the rally point in reserve and reinforces the first party once the second
  * has cleared the guards. Further parties also engage the boss.
  */
-export function floor1Template(partyIds: readonly string[]): OperationPlan {
+export function floor1Template(partyIds: readonly string[], o: { waves?: boolean } = {}): OperationPlan {
   const [a, b, c, ...rest] = partyIds;
   const parties: OperationPlan['parties'] = {};
   // one party has nobody to split the work with: it fights as before
   if (partyIds.length < 2) return { version: 1, parties };
   if (a) parties[a] = [{ id: 'a-boss', kind: 'engageBoss' }];
-  if (b) parties[b] = [
+  // combat-1.9 rooms (guards come in waves): the add party clears the first guards, then waits at the north passage
+  // for the next wave; with four parties or more, a second one covers the south passage and fights the boss between waves
+  if (b && o.waves) parties[b] = [
+    { id: 'b-adds', kind: 'clearAdds', wave: 'present' },
+    { id: 'b-watch', kind: 'standbyAdds', destination: { kind: 'zone', zoneId: 'gateNorth' }, between: 'wait' },
+  ];
+  else if (b) parties[b] = [
     { id: 'b-adds', kind: 'clearAdds', wave: 'present' },
     { id: 'b-flank', kind: 'move', destination: { kind: 'relative', ref: 'boss', sector: 'flankS', distance: 3 }, arrival: { quorum: 'majority' } },
     { id: 'b-boss', kind: 'engageBoss' },
@@ -253,7 +278,11 @@ export function floor1Template(partyIds: readonly string[]): OperationPlan {
     { id: 'c-reserve', kind: 'hold', destination: { kind: 'zone', zoneId: 'rally' }, arrival: { quorum: 'majority' } },
     { id: 'c-reinforce', kind: 'reinforce', reinforce: a, start: [{ kind: 'missionComplete', missionId: 'b-adds' }] },
   ];
-  rest.forEach((p, i) => { parties[p] = [{ id: `x${i}-boss`, kind: 'engageBoss' }]; });
+  rest.forEach((p, i) => {
+    parties[p] = o.waves && i === 0
+      ? [{ id: `x${i}-watch`, kind: 'standbyAdds', destination: { kind: 'zone', zoneId: 'gateSouth' }, between: 'boss' }]
+      : [{ id: `x${i}-boss`, kind: 'engageBoss' }];
+  });
   return { version: 1, parties };
 }
 

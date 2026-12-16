@@ -361,6 +361,7 @@ export const ko = {
       taunt: (a: string) => `${a} 도발`,
       down: (a: string) => `${a} 쓰러짐`,
       withdraw: (a: string) => `${a} 후퇴 시작`,
+      fallback: (a: string) => `${a} 안전선 아래 — 뒤로 빠져 회복`,
       withdrawn: (a: string) => `${a} 전장 이탈`,
       summon: (a: string) => `${a} 쪽에 적이 합류`,
       phase: (a: string, p: string) => `${a}: ${p}`,
@@ -1237,7 +1238,7 @@ export const ko = {
     defaultPlan: '아직 아무도 고치지 않아 기본 작전이 적용됩니다.',
     kinds: {
       engageBoss: '보스 교전', clearAdds: '잡몹 정리', move: '지정 위치로 이동', hold: '위치 사수',
-      reinforce: '지원 합류', regroup: '재집결', withdraw: '후퇴',
+      reinforce: '지원 합류', regroup: '재집결', withdraw: '후퇴', standbyAdds: '근위병 대기',
     } as Record<string, string>,
     kindHelp: {
       engageBoss: '보스만 공격합니다. 파티를 직접 공격하는 잡몹은 손이 닿는 범위에서만 받아칩니다.',
@@ -1247,7 +1248,10 @@ export const ko = {
       reinforce: '지정한 파티 곁으로 걸어가 실제로 도착한 뒤 그 파티의 목표를 함께 공격합니다.',
       regroup: '파티원이 지금 위치의 중심으로 다시 모입니다.',
       withdraw: '파티 전원이 입구로 후퇴합니다.',
+      standbyAdds: '지정한 위치(안쪽 통로 등)에서 근위병을 기다립니다. 잡몹이 나타나면 모두 쓰러질 때까지 상대하고, 정리가 끝나면 다시 자리로 돌아갑니다. 웨이브 사이에는 자리에서 기다리거나 보스를 칠 수 있습니다.',
     } as Record<string, string>,
+    /** standbyAdds: what the party does between waves */
+    between: { wait: '웨이브 사이 대기', boss: '웨이브 사이 보스 교전' } as Record<string, string>,
     states: {
       pending: '대기', mobilizing: '이동·준비 중', executing: '수행 중', suspended: '중단됨',
       completed: '완료', failed: '실패', aborted: '취소됨',
@@ -1255,6 +1259,7 @@ export const ko = {
     reasons: {
       objectiveMet: '목표 달성', arrived: '도착', partyLost: '파티 전멸', superseded: '새 명령으로 대체',
       withdrawn: '파티 후퇴', nextStep: '다음 임무로 넘어감', previousFailed: '앞 임무 실패',
+      addsAppeared: '근위병 출현', addsCleared: '근위병 정리 완료',
     } as Record<string, string>,
     sectors: { front: '정면', flankN: '북측 측면', flankS: '남측 측면', rear: '후방' } as Record<string, string>,
     relativeBoss: (sector: string, m: number) => `보스 ${sector} ${m}m`,
@@ -1287,6 +1292,7 @@ export const ko = {
     orderKind: '임무',
     orderDestination: '목적지',
     orderReinforce: '지원할 파티',
+    orderBetween: '웨이브 사이',
     orderSend: '명령 내리기',
     orderSent: '명령을 보냈습니다. 전달되면 전장에 반영됩니다.',
     orderDelay: (s: number) => `전달까지 약 ${s}초`,

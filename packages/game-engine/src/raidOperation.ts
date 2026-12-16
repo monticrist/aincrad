@@ -60,7 +60,7 @@ export interface MissionRuntime {
   resume?: MissionState;
 }
 
-export type MissionReason = 'objectiveMet' | 'arrived' | 'partyLost' | 'superseded' | 'withdrawn' | 'nextStep' | 'previousFailed';
+export type MissionReason = 'objectiveMet' | 'arrived' | 'partyLost' | 'superseded' | 'withdrawn' | 'nextStep' | 'previousFailed' | 'addsAppeared' | 'addsCleared';
 
 export interface PartyOperation {
   /** step ids not yet started, in order */
@@ -262,7 +262,8 @@ export function applyOrder(h: OperationHost & { init: CombatInit & { operation: 
   p.active = null;
   const id = `order-${seq}`;
   const step: MissionStep = { id, kind: order.kind, ...(order.destination ? { destination: order.destination } : {}),
-    ...(order.reinforce ? { reinforce: order.reinforce } : {}), ...(order.arrival ? { arrival: order.arrival } : {}) };
+    ...(order.reinforce ? { reinforce: order.reinforce } : {}), ...(order.arrival ? { arrival: order.arrival } : {}),
+    ...(order.between ? { between: order.between } : {}) };
   const m: MissionRuntime = { id, partyId, kind: order.kind, state: 'pending', source: 'order', step };
   op.missions.push(m);
   h.ev({ t: h.t, k: 'order', party: partyId, mission: id, kind: order.kind, seq } as CombatEvent);
@@ -341,6 +342,21 @@ function advance(h: OperationHost & { init: CombatInit & { operation: OperationI
       }
       return;
     }
+    case 'standbyAdds': {
+      // combat-1.9: adds on the field are its work wherever they are; none: back to its post (or the boss)
+      if (poolOf(h, m).length) {
+        if (m.state !== 'executing') { m.contactAt = h.t; emit(h, m, 'executing', 'addsAppeared'); }
+        return;
+      }
+      if (m.state === 'executing') emit(h, m, 'mobilizing', 'addsCleared');
+      if (m.step.destination?.kind === 'relative') retarget(h, m, ms);
+      if (m.dest) {
+        const { arrived, required } = arrival(h, m, ms);
+        m.arrived = arrived;
+        m.required = required;
+      }
+      return;
+    }
     case 'move':
     case 'regroup':
     case 'hold':
@@ -384,6 +400,7 @@ export function arrival(h: OperationHost, m: MissionRuntime, ms: Unit[]) {
 function poolOf(h: OperationHost & { init: CombatInit & { operation: OperationInit } }, m: MissionRuntime): Unit[] {
   const live = h.s.units.filter((e) => e.side === 'enemy' && e.state === 'active');
   if (m.kind === 'engageBoss') return live.filter((e) => enemyClassOf(h.init, e) === 'boss');
+  if (m.kind === 'standbyAdds') return live.filter((e) => enemyClassOf(h.init, e) === 'add');
   if (m.kind === 'clearAdds') {
     return m.targets ? live.filter((e) => m.targets!.includes(e.id)) : live.filter((e) => enemyClassOf(h.init, e) === 'add');
   }
@@ -433,6 +450,18 @@ export function intentFor(h: OperationHost & { init: CombatInit & { operation: O
     case 'reinforce':
       if (m.state !== 'executing') return m.dest ? { kind: 'move', to: slotFor(h, u, m.dest, m.approach ?? 0) } : { kind: 'idle' };
       return { kind: 'fight', pool: withSelfDefense(h, u, poolOf(h, m)) };
+    case 'standbyAdds': {
+      const adds = poolOf(h, m);
+      if (adds.length) return { kind: 'fight', pool: adds };
+      if (m.step.between === 'boss') {
+        const boss = liveEnemies(h).filter((e) => enemyClassOf(h.init, e) === 'boss');
+        return { kind: 'fight', pool: withSelfDefense(h, u, boss) };
+      }
+      if (!m.dest) return { kind: 'idle' };
+      // waiting at its post: anything that comes into its reach there is fought, nothing is chased
+      const at = slotFor(h, u, m.dest, m.approach ?? 0);
+      return dist(u.pos, at) > O.arrivalMargin * 2 ? { kind: 'move', to: at } : { kind: 'fight', pool: liveEnemies(h), leash: { at, r: 0.5 } };
+    }
   }
 }
 

@@ -1,14 +1,15 @@
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
-import { BALANCE, getMonster } from '@aincrad/game-data';
+import { BALANCE, getMonster, phaseNameKo } from '@aincrad/game-data';
 import { ASSAULT_RULES_VERSION, CALIBRATION_RULES_VERSION, assaultRecorder, bossRaid, illfangScenario, ILLFANG_SCENARIOS, PARTY6, SPATIAL_RULES_VERSION, SWEEP_RULES_VERSION, WITHDRAW_RULES_VERSION, type IllfangScenario, frameOf, hasOperation, initCombat, stepCombat, spatialObserver, bodyRadius, reachTo, swingRoom, type Command, type CombatEvent, type Frame } from '@aincrad/game-engine';
 import type { BattleView, BattleFrame, BattleEventView, LiveOrder } from '@aincrad/shared';
 import { viewEvent } from './battle.ts';
 
 export const labOrderSchema = z.object({
-  issuedTick: z.number().int().min(0).max(BALANCE.raid.bossMaxTicks-1),
+  issuedTick: z.number().int().min(0).max(Math.max(BALANCE.raid.bossMaxTicks,BALANCE.combat.calibration.pacing.maxTicks)-1),
   partyId: z.enum(['A','B','C','D','E','F','G','H']),
-  kind: z.enum(['engageBoss','clearAdds','regroup','withdraw','hold','move']),
+  /** standbyNorth/South (combat-1.9 rooms): wait at an inner passage for the guard waves */
+  kind: z.enum(['engageBoss','clearAdds','regroup','withdraw','hold','move','standbyNorth','standbySouth']),
 });
 export const raidLabSchema = z.object({
   parties: z.number().int().min(1).max(8).default(8),
@@ -28,7 +29,11 @@ export const raidLabSchema = z.object({
   loadout: z.enum(['default','novice','experienced']).default('default'),
 }).superRefine((o,ctx)=>{
   for(const order of o.orders) {
-    if('ABCDEFGH'.indexOf(order.partyId)>=o.parties || order.issuedTick+BALANCE.raid.operation.orderTicks.raid>=BALANCE.raid.bossMaxTicks)
+    // a paced combat-1.9 room runs longer (and has the inner passages); every other room keeps the raid limit
+    const paced=o.rules===CALIBRATION_RULES_VERSION&&o.sentinels&&!o.scenario;
+    const limit=paced?BALANCE.combat.calibration.pacing.maxTicks:BALANCE.raid.bossMaxTicks;
+    if('ABCDEFGH'.indexOf(order.partyId)>=o.parties || order.issuedTick+BALANCE.raid.operation.orderTicks.raid>=limit
+      || ((order.kind==='standbyNorth'||order.kind==='standbySouth')&&!paced))
       ctx.addIssue({code:'custom',message:'invalid party or relay time',path:['orders']});
   }
 });
@@ -57,7 +62,9 @@ export function simulateRaidLab(input: RaidLabInput) {
   const commands:Command[]=input.orders.map((o,seq)=>{
     const order:LiveOrder = o.kind==='move'||o.kind==='hold'
       ? {kind:o.kind,destination:{kind:'zone',zoneId:'rally'},arrival:{quorum:'majority'}}
-      : {kind:o.kind};
+      : o.kind==='standbyNorth'||o.kind==='standbySouth'
+        ? {kind:'standbyAdds',destination:{kind:'zone',zoneId:o.kind==='standbyNorth'?'gateNorth':'gateSouth'},between:'wait'}
+        : {kind:o.kind};
     return {kind:'order',atTick:o.issuedTick+relay,seq:seq+1,issuerAccountId:'raid-lab',
       issuerRole:'raid',partyId:o.partyId,order,requestId:'lab-'+seq};
   });
@@ -87,7 +94,7 @@ export function simulateRaidLab(input: RaidLabInput) {
     ?? byId.get(id)?.patterns?.find(x=>x.id===a)?.nameKo ?? '알 수 없는 능력';
   const events:BattleEventView[]=r.events.map((e,seq)=>{
     const v=viewEvent(e,enemies,abilityName,()=>false,(id,p)=>({
-      nameKo:getMonster(byId.get(id)?.monsterId??'')?.phases?.find(x=>x.id===p)?.nameKo??'',discovery:false}));
+      nameKo:phaseNameKo(getMonster(byId.get(id)?.monsterId??''),p),discovery:false}));
     v.seq=seq;
     if((e.k==='prep'||e.k==='hit')&&e.skill&&!enemies.has(e.u))v.skillId=e.skill;
     return v;

@@ -43,14 +43,16 @@ export function operationView(init: CombatInit, s: CombatState, commands: Comman
         : live.filter((e) => init.operation!.enemyClass[e.monsterId ?? ''] !== 'boss').length;
       if (m.state === 'pending') remaining = null;
     }
-    const movement = m.kind === 'move' || m.kind === 'hold' || m.kind === 'regroup' || m.kind === 'reinforce';
+    // a party waiting for guard waves: the adds on the field it is to deal with
+    if (m.kind === 'standbyAdds' && m.state !== 'pending') remaining = live.filter((e) => init.operation!.enemyClass[e.monsterId ?? ''] === 'add').length;
+    const movement = m.kind === 'move' || m.kind === 'hold' || m.kind === 'regroup' || m.kind === 'reinforce' || m.kind === 'standbyAdds';
     const waiting: string[] = [];
     if (m.state === 'pending') {
       const p = op.parties[m.partyId];
       const active = op.missions.find((x) => x.id === p?.active);
       const running = active && !['completed', 'failed', 'aborted'].includes(active.state);
       // a persistent mission (boss, hold, reinforce) hands over on the next step's own conditions
-      const blocking = running && !['engageBoss', 'hold', 'reinforce'].includes(active.kind);
+      const blocking = running && !['engageBoss', 'hold', 'reinforce', 'standbyAdds'].includes(active.kind);
       if ((p?.queue ?? [])[0] !== m.id || blocking) waiting.push(O.waitPrevious);
       for (const tr of m.step.start ?? []) {
         if (tr.kind === 'elapsed' && s.tick < tr.tick) waiting.push(O.waitTick(Math.round((tr.tick * BALANCE.combat.tickMs) / 1000)));

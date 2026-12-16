@@ -362,7 +362,7 @@ const FILTERS: Record<Filter, (e: BattleEventView) => boolean> = {
   hits: (e) => e.k === 'hit' || e.k === 'switch' || e.k === 'telegraph',
   defense: (e) => e.k === 'avoid' || e.k === 'cut' || e.k === 'guardClash' || e.k === 'clash' || (e.k === 'hit' && (e.res === 'guard' || e.res === 'counter' || e.res === 'clash' || e.res === 'met' || e.res === 'deflect')),
   tactics: (e) => e.k === 'tactic' || e.k === 'tacticApplied' || e.k === 'mission' || e.k === 'order',
-  status: (e) => ['down', 'withdraw', 'withdrawn', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k),
+  status: (e) => ['down', 'withdraw', 'withdrawn', 'fallback', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k),
 };
 
 export function eventLine(e: BattleEventView, name: (id?: string) => string): string | null {
@@ -390,6 +390,7 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
     case 'taunt': return E.taunt(name(e.u));
     case 'down': return E.down(name(e.u));
     case 'withdraw': return E.withdraw(name(e.u));
+    case 'fallback': return E.fallback(name(e.u));
     case 'withdrawn': return E.withdrawn(name(e.u));
     case 'summon': return E.summon(name(e.u));
     case 'phase': return E.phase(name(e.u), e.nameKo ?? '');

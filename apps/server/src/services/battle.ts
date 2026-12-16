@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import {
-  ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc,
+  ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc, phaseNameKo,
   weaponSkillFor, type DirectiveCategory,
 } from '@aincrad/game-data';
 import {
@@ -485,7 +485,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   const phaseOf = (unitId: string, phaseId: string) => {
     const mon = getMonster(s.units.find((x) => x.id === unitId)?.monsterId ?? '');
     const f = known.get(`monster:${mon?.id}:phase:${phaseId}`);
-    return { nameKo: mon?.phases?.find((p) => p.id === phaseId)?.nameKo ?? '', discovery: !f || f.acquiredAt >= b.startedAt };
+    return { nameKo: phaseNameKo(mon, phaseId), discovery: !f || f.acquiredAt >= b.startedAt };
   };
   const events: BattleEventView[] = [];
   for (let seq = 0; seq < r.events.length; seq++) {
@@ -600,6 +600,7 @@ export function viewEvent(
     case 'down':
     case 'withdraw':
     case 'withdrawn':
+    case 'fallback':
     case 'taunt':
     case 'dodgeStart':
       return { t: e.t, k: e.k, u: e.u };
