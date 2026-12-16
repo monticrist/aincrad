@@ -43,6 +43,18 @@ The entry and routine views override the tactical tokens in `tokens.css`.
 | HUD safe, low, uncertain, caution, danger | #9AECB7, #C0E2FF, #DFD1FF, #FFD17A, #FF9C95 |
 | `--rail-w`, `--content-max` | 206px, 1280px |
 
+### Enemy attack telegraph
+
+Ground decal for an enemy's committed attack on the animated stage, the tactical map and the labs (shared painter
+`components/game/telegraph.ts`). Same values in every theme: the decal sits on the battle ground, not on a window.
+
+| Token | Value | Use |
+|---|---|---|
+| `--telegraph-area` | #ED9AA8 at 20 % | attack region fill; characters and ground stay visible through it |
+| `--telegraph-boundary` | #CE677B at 85 % | thin outline of the final reach, present from the first moments |
+| `--telegraph-wave` | #D73F53 | the timing wave travelling from the origin to the boundary; reaches it at impact |
+| `--telegraph-wave-hi` | #FFB3B9 | thin highlight on the wave line |
+
 ## Silver and amber navigation
 
 | Left rail tokens | Values in order |

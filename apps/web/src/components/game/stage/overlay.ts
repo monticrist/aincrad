@@ -1,4 +1,4 @@
-import type { BattleAreaView, BattleEventView } from '@aincrad/shared';
+import { paintTelegraph, type TelegraphSpan, type TelegraphState } from '../telegraph.ts';
 import { project, type Camera, type Vec, type Viewport } from './projection.ts';
 import type { StagePalette } from './painter.ts';
 import type { StageActor } from './sampler.ts';
@@ -19,7 +19,7 @@ export interface StageOverlay {
 
 export interface OverlayPaint {
   cam: Camera; vp: Viewport; field: { w: number; h: number }; P: StagePalette;
-  overlay: StageOverlay | null; telegraphs: BattleEventView[]; actors: StageActor[]; tick: number;
+  overlay: StageOverlay | null; telegraphs: { span: TelegraphSpan; state: TelegraphState }[]; actors: StageActor[]; tick: number;
 }
 
 function path(g: Ctx, pts: Vec[]) {
@@ -36,19 +36,6 @@ function circle(o: OverlayPaint, x: number, y: number, r: number, from = 0, to =
     pts.push(project(o.cam, o.vp, x + Math.cos(a) * r, y + Math.sin(a) * r));
   }
   return pts;
-}
-
-function areaPath(o: OverlayPaint, a: BattleAreaView, scale = 1): Vec[] {
-  if (a.shape === 'circle') return circle(o, a.x, a.y, a.radius * scale);
-  if (a.shape === 'cone') {
-    const half = ((a.angle ?? 60) * Math.PI) / 360;
-    return circle(o, a.x, a.y, a.radius * scale, a.dir - half, a.dir + half, true);
-  }
-  const w = (a.width ?? 1.5) / 2;
-  const len = a.radius * scale;
-  const nx = -Math.sin(a.dir) * w, ny = Math.cos(a.dir) * w;
-  const ex = a.x + Math.cos(a.dir) * len, ey = a.y + Math.sin(a.dir) * len;
-  return [[a.x + nx, a.y + ny], [ex + nx, ey + ny], [ex - nx, ey - ny], [a.x - nx, a.y - ny]].map(([x, y]) => project(o.cam, o.vp, x!, y!));
 }
 
 function label(g: Ctx, P: StagePalette, text: string, p: Vec, color: string) {
@@ -94,18 +81,10 @@ export function paintOverlayGround(g: Ctx, o: OverlayPaint) {
       g.fillStyle = color; g.fill(); g.lineWidth = 1; g.strokeStyle = P.night; g.stroke();
     }
   }
-  // observable telegraphs, filling toward the moment of impact (same rule as the tactical map)
-  for (const t of o.telegraphs) {
-    if (!t.area) continue;
-    const progress = Math.min(1, Math.max(0, (o.tick - t.t) / Math.max(1, (t.until ?? t.t + 1) - t.t)));
-    path(g, areaPath(o, t.area));
-    g.fillStyle = P.cautionWash; g.fill();
-    g.setLineDash([6, 4]); g.lineWidth = 2; g.strokeStyle = P.caution; g.stroke(); g.setLineDash([]);
-    if (t.area.shape !== 'line') {
-      path(g, areaPath(o, t.area, progress));
-      g.globalAlpha = 0.35; g.fillStyle = P.caution; g.fill(); g.globalAlpha = 1;
-    }
-  }
+  // observable enemy telegraphs: shared painter, timed by the battle clock (same rule as the tactical map)
+  const onGround = (p: { x: number; y: number }) => project(o.cam, o.vp, p.x, p.y);
+  const line = Math.min(1.6, Math.max(0.8, o.cam.s / 36));
+  for (const { span, state } of o.telegraphs) paintTelegraph(g, span.area, state, onGround, P.telegraph, line);
   g.restore();
 }
 

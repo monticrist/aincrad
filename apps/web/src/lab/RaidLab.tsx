@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BattleView } from '@aincrad/shared';
 import { CombatStage } from '../components/game/stage/CombatStage.tsx';
 import { CombatEventLog, stateAt } from '../components/game/Battle.tsx';
+import { areaOutline, svgPath, TELEGRAPH, telegraphsAt, telegraphSpans, waveLine } from '../components/game/telegraph.ts';
 import './raid-lab.css';
 
 type Strategy='chain'|'crowd'|'independent'|'sync'|'opportunistic';
@@ -22,6 +23,8 @@ function DebugMap({result,tick,selected,onSelect}:{result:Result;tick:number;sel
   const {view,debug}=result;
   const st=useMemo(()=>stateAt(view.frames,tick),[view.frames,tick]);
   const focus=st.get(selected), data=debug[selected];
+  const spans=useMemo(()=>telegraphSpans(view.events),[view.events]);
+  const telegraphs=telegraphsAt(spans,tick,view.tickMs);
   const history=useMemo(()=>view.frames.filter(f=>f.t<=tick&&f.t>=tick-20).flatMap(f=>{
     const u=f.u.find(x=>x[0]===selected);return u?[[u[1]/10,u[2]/10]]:[];}),[view.frames,tick,selected]);
   return <div className="rl-debug"><h2>실제 좌표 · 충돌 디버그</h2>
@@ -30,6 +33,10 @@ function DebugMap({result,tick,selected,onSelect}:{result:Result;tick:number;sel
       <rect width={view.field.w} height={view.field.h} fill="#233330" stroke="#60736d" strokeWidth=".08"/>
       {Array.from({length:Math.floor(view.field.w/5)+1},(_,i)=><path key={'x'+i} d={`M${i*5} 0 V${view.field.h}`} stroke="#65756c" opacity=".35" strokeWidth=".04"/>)}
       {Array.from({length:Math.floor(view.field.h/5)+1},(_,i)=><path key={'y'+i} d={`M0 ${i*5} H${view.field.w}`} stroke="#65756c" opacity=".35" strokeWidth=".04"/>)}
+      {telegraphs.map(({span,state},i)=><g key={'tg'+i} opacity={state.alpha}>
+        <path d={svgPath(areaOutline(span.area,state.unfold),true)} fill="var(--telegraph-area)" fillOpacity={TELEGRAPH.areaOpacity} stroke="var(--telegraph-boundary)" strokeOpacity={TELEGRAPH.boundaryOpacity} strokeWidth=".07"/>
+        {state.pulse===0&&state.wave>.015&&<path d={svgPath(waveLine(span.area,state.wave),span.area.shape==='circle')} fill="none" stroke="var(--telegraph-wave)" strokeWidth=".14"/>}
+      </g>)}
       {focus&&data&&focus.ph!=='withdrawn'&&focus.ph!=='down'&&<circle cx={focus.x} cy={focus.y} r={data.reachToBoss} fill="#c9d7f5" fillOpacity=".05" stroke="#f0d28b" strokeWidth=".08" strokeDasharray=".3 .2"/>}
       {history.length>1&&<polyline points={history.map(p=>p.join(',')).join(' ')} fill="none" stroke="#fff" strokeWidth=".1" strokeDasharray=".2 .15"/>}
       {view.units.map(u=>{const p=st.get(u.id);const d=debug[u.id];if(!p||!d||p.ph==='withdrawn')return null;const c=u.side==='enemy'?'#e7a18a':colors['ABCDEFGH'.indexOf(u.partyId??'')%8]??'#a2b9cb';

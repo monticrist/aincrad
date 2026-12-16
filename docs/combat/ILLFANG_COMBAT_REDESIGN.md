@@ -151,3 +151,38 @@ pinned fingerprints (`combat-0.8`, flow 1.0–1.5, decision, R1 trace) keep repl
    validation on both field sizes with the same rules.
 
 Each stage reruns `illfang-audit.mjs` on the same seeds and reports the change against this baseline.
+
+## 7. Stage 2 — telegraph presentation (done)
+
+No engine or balance change; fingerprints unchanged (combat 4764f7c1, flow 1.0–1.5, decision aa9b54da).
+
+- `apps/web/src/components/game/telegraph.ts` (new, pure): `telegraphSpans(events)` gives each telegraph its
+  authoritative life — shown from its event, impact at its `until`, or ended by the caster's next `cut`, `phase`,
+  `down`, `withdrawn`, `prep` or `telegraph` event (or the battle's `end`) before the impact; at the impact tick only an
+  event that precedes the resolution counts (F11). `telegraphStateAt(span, tick, tickMs)` derives unfold, wave and
+  pulse from the fractional playback head alone, so pause, scrubbing, frame steps and every speed agree; reduced
+  motion drops the unfold and pulse and keeps the timing wave. `paintTelegraph` draws it under any ground projection.
+- Timing: the area unfolds over 220 ms (or a fifth of a shorter wind-up); the wave then travels origin → boundary and
+  arrives on the impact tick; a 200 ms boundary pulse marks the impact; a cancelled telegraph vanishes at the
+  cancelling event with no pulse. Cone: arc wave, full outline early, three faint trailing echoes, no progressive fill.
+  Circle: expanding ring. Line: transverse line across the full hit width. The wave is only a clock: a single-impact
+  attack still resolves over its whole area at the impact tick (engine unchanged).
+- Colours: tokens `--telegraph-area` #ED9AA8 (20 %), `--telegraph-boundary` #CE677B (85 %), `--telegraph-wave` #D73F53,
+  `--telegraph-wave-hi` #FFB3B9 (`tokens.css`, `DESIGN_TOKENS.md`).
+- Renderers on the shared painter: animated stage (`stage/overlay.ts`, `CombatStage.tsx`), tactical map and its
+  timeline bars (`Battle.tsx`), raid lab debug map (`RaidLab.tsx`, SVG from the same geometry). The hunting stage and
+  the hunting Combat Lab have no ground geometry (the hunting engine has no positions), so no telegraph is drawn there.
+- Tests (`apps/web/test/telegraph.test.ts`, 17): span rules for every ending event; the 1.5 s timeline (unfolded at
+  0.22 s, wave 0.5 at the midpoint, 1 at impact, pulse, gone at +0.2 s); short wind-ups; cancelled telegraphs; state
+  identical for any sweep step and for a direct jump (scrub); geometry equals the hit area (line width and length,
+  cone and circle radii); and, against the engine on combat-1.5 (Illfang, four seeds, 1 × 6 with Sentinels; Frenzy
+  Boar line charges), on every tick a telegraph is shown exactly while its caster performs that wind-up — zero ticks
+  shown while not performed, zero performed while not shown — and every resolved telegraph's caster enters recovery
+  on the impact tick.
+- Visual check (raid lab, Chrome, 1600 × 1000 at 2×, fixed seeds): line (seed 1, ticks 38–49), cone (88–97) and
+  circle (114–128) unfold, the wave advances and the boundary pulses on the tick the damage numbers appear (128); on
+  seed 3 the cone telegraphed at 1074 is gone at 1076, the tick the phase change abandons it (it used to stay to 1083).
+
+Known limits of Stage 2: Illfang's cones (3.6–3.8 m) are partly hidden under his 2.7× figure on the oblique stage —
+the decal is correct, the figure is large (F10, to revisit with the Stage 3 range work). Telegraph timing in the hunting
+stage is out of scope (no geometry there).

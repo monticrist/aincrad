@@ -4,6 +4,7 @@ import {
   ko, type BattleAreaView, type BattleEventView, type BattleFrame, type BattleFrameUnit, type BattlePhase, type BattleUnitView,
 } from '@aincrad/shared';
 import { HealthBar } from './HealthBar.tsx';
+import { paintTelegraph, telegraphColors, telegraphsAt, telegraphSpans } from './telegraph.ts';
 
 const B = ko.battle;
 
@@ -29,8 +30,9 @@ export function stateAt(frames: BattleFrame[], tick: number): Map<string, UnitSt
   return out;
 }
 
+/** Telegraph events still in their wind-up at a tick: a wind-up ended early (cut, phase, caster down) is not. */
 export function activeTelegraphs(events: BattleEventView[], tick: number) {
-  return events.filter((e) => e.k === 'telegraph' && e.t <= tick && (e.until ?? 0) > tick);
+  return telegraphSpans(events).filter((s) => s.start <= tick && tick < s.end).map((s) => s.ev);
 }
 
 interface Palette { [k: string]: string }
@@ -59,8 +61,8 @@ export interface FieldOverlay {
   picked: { x: number; y: number } | null;
 }
 
-export function TacticalBattlefield({ field, units, frames, events, tick, highlight, onHover, myPartyId, overlay, onPickPoint }: {
-  field: { w: number; h: number }; units: BattleUnitView[]; frames: BattleFrame[]; events: BattleEventView[]; tick: number;
+export function TacticalBattlefield({ field, units, frames, events, tick, tickMs = 100, highlight, onHover, myPartyId, overlay, onPickPoint }: {
+  field: { w: number; h: number }; units: BattleUnitView[]; frames: BattleFrame[]; events: BattleEventView[]; tick: number; tickMs?: number;
   highlight: string | null; onHover: (id: string | null) => void; myPartyId: string | null;
   overlay?: FieldOverlay | null; onPickPoint?: ((p: { x: number; y: number }) => void) | null;
 }) {
@@ -69,7 +71,9 @@ export function TacticalBattlefield({ field, units, frames, events, tick, highli
   const [width, setWidth] = useState(600);
   const height = Math.round(width * (field.h / field.w));
   const positions = useMemo(() => stateAt(frames, tick), [frames, tick]);
-  const telegraphs = useMemo(() => activeTelegraphs(events, tick), [events, tick]);
+  const spans = useMemo(() => telegraphSpans(events), [events]);
+  const reduced = useMemo(() => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, []);
+  const telegraphs = useMemo(() => telegraphsAt(spans, tick, tickMs, reduced), [spans, tick, tickMs, reduced]);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -102,7 +106,8 @@ export function TacticalBattlefield({ field, units, frames, events, tick, highli
     g.fillRect(0, 0, 0.6 * s, height);
 
     if (overlay) drawOverlay(g, overlay, units, positions, s, P);
-    for (const tg of telegraphs) drawArea(g, tg.area!, s, P, tick, tg);
+    const C = telegraphColors(getComputedStyle(cv));
+    for (const { span, state } of telegraphs) paintTelegraph(g, span.area, state, (p) => ({ x: p.x * s, y: p.y * s }), C);
 
     const r = Math.max(7, 0.55 * s);
     for (const u of units) {
@@ -248,51 +253,6 @@ function drawOverlay(g: CanvasRenderingContext2D, o: FieldOverlay, units: Battle
   g.restore();
 }
 
-function drawArea(g: CanvasRenderingContext2D, a: BattleAreaView, s: number, P: Palette, tick: number, ev: BattleEventView) {
-  const progress = Math.min(1, Math.max(0, (tick - ev.t) / Math.max(1, (ev.until ?? ev.t + 1) - ev.t)));
-  g.fillStyle = P.cautionWash!;
-  g.strokeStyle = P.caution!;
-  g.lineWidth = 1.5;
-  g.beginPath();
-  if (a.shape === 'circle') g.arc(a.x * s, a.y * s, a.radius * s, 0, Math.PI * 2);
-  else if (a.shape === 'cone') {
-    const half = ((a.angle ?? 60) * Math.PI) / 360;
-    g.moveTo(a.x * s, a.y * s);
-    g.arc(a.x * s, a.y * s, a.radius * s, a.dir - half, a.dir + half);
-    g.closePath();
-  } else {
-    const w = ((a.width ?? 1.5) / 2) * s;
-    const ex = a.x * s + Math.cos(a.dir) * a.radius * s;
-    const ey = a.y * s + Math.sin(a.dir) * a.radius * s;
-    const nx = -Math.sin(a.dir) * w;
-    const ny = Math.cos(a.dir) * w;
-    g.moveTo(a.x * s + nx, a.y * s + ny);
-    g.lineTo(ex + nx, ey + ny);
-    g.lineTo(ex - nx, ey - ny);
-    g.lineTo(a.x * s - nx, a.y * s - ny);
-    g.closePath();
-  }
-  g.fill();
-  g.setLineDash([5, 4]);
-  g.stroke();
-  g.setLineDash([]);
-  // wind-up fill grows toward the moment of impact
-  if (a.shape !== 'line') {
-    g.globalAlpha = 0.35;
-    g.fillStyle = P.caution!;
-    g.beginPath();
-    if (a.shape === 'circle') g.arc(a.x * s, a.y * s, a.radius * s * progress, 0, Math.PI * 2);
-    else {
-      const half = ((a.angle ?? 60) * Math.PI) / 360;
-      g.moveTo(a.x * s, a.y * s);
-      g.arc(a.x * s, a.y * s, a.radius * s * progress, a.dir - half, a.dir + half);
-      g.closePath();
-    }
-    g.fill();
-    g.globalAlpha = 1;
-  }
-}
-
 function drawGlyph(g: CanvasRenderingContext2D, u: BattleUnitView, cx: number, cy: number, r: number, P: Palette) {
   g.strokeStyle = u.side === 'enemy' ? P.ivory2! : P.ivory!;
   g.fillStyle = g.strokeStyle;
@@ -320,6 +280,7 @@ export function CombatTimeline({ units, events, tick, window = 120, highlight, o
   units: BattleUnitView[]; events: BattleEventView[]; tick: number; window?: number; highlight: string | null; onHover: (id: string | null) => void;
 }) {
   const from = Math.max(0, tick - window);
+  const telegraphEnd = useMemo(() => new Map(telegraphSpans(events).map((s) => [s.ev, s.end])), [events]);
   const rows = useMemo(() => {
     const segs = new Map<string, Seg[]>();
     const marks = new Map<string, Mark[]>();
@@ -344,7 +305,7 @@ export function CombatTimeline({ units, events, tick, window = 120, highlight, o
         const s: Seg = { from: e.t, to: e.until ?? tick, kind: 'recover' };
         push(segs, e.u, s);
         if (e.until === undefined) open.set(e.u, s);
-      } else if (e.k === 'telegraph') push(segs, e.u, { from: e.t, to: e.until ?? tick, kind: 'telegraph' });
+      } else if (e.k === 'telegraph') push(segs, e.u, { from: e.t, to: telegraphEnd.get(e) ?? e.until ?? tick, kind: 'telegraph' });
       else if (e.k === 'hit' || e.k === 'avoid') push(marks, e.u, { at: e.t, kind: 'exec' });
       else if (e.k === 'switch') push(marks, e.partner ?? e.u, { at: e.t, kind: 'switch' });
       else if (e.k === 'down') push(marks, e.u, { at: e.t, kind: 'down' });
@@ -356,7 +317,7 @@ export function CombatTimeline({ units, events, tick, window = 120, highlight, o
       }
     }
     return { segs, marks };
-  }, [events, tick]);
+  }, [events, tick, telegraphEnd]);
   const pct = (t: number) => `${(Math.max(0, Math.min(window, t - from)) / window) * 100}%`;
   const width = (a: number, b: number) => `${(Math.max(0, Math.min(tick, b) - Math.max(from, a)) / window) * 100}%`;
   const ordered = [...units.filter((u) => u.side === 'ally'), ...units.filter((u) => u.side === 'enemy')];

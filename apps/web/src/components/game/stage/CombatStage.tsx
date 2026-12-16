@@ -7,6 +7,7 @@ import { ACTOR_PX_PER_SCALE, actorScale, fitCamera, lodFor, SCREEN_UP, unproject
 import { headHeight, paintActors, paintGround, feetOf, type StagePalette } from './painter.ts';
 import { paintOverlayGround, paintOverlayTop, type StageOverlay } from './overlay.ts';
 import { paintEffects } from './effects.ts';
+import { telegraphColors, telegraphsAt, telegraphSpans } from '../telegraph.ts';
 
 const S = ko.stage;
 
@@ -37,6 +38,7 @@ function palette(el: Element): StagePalette {
     steelBright: v('--c-steel-bright'), bronze: v('--c-bronze'), bronzeBright: v('--c-bronze-bright'), caution: v('--c-caution'),
     cautionWash: v('--c-caution-wash'), danger: v('--c-danger'), raised: v('--c-plate-raised'),
     hpHigh: v('--hp-high'), hpMid: v('--hp-mid'), hpLow: v('--hp-low'), font: v('--font-ui') || 'sans-serif',
+    telegraph: telegraphColors(cs),
   };
 }
 
@@ -77,10 +79,12 @@ export function CombatStage(props: StageProps) {
   const [lod, setLod] = useState<Lod>('nearby');
   const height = Math.round(Math.min(Math.max(width * (width < 560 ? 0.82 : 0.56), 280), Math.max(320, (typeof window === 'undefined' ? 900 : window.innerHeight) * 0.72)));
   const script = useMemo(() => buildMotionScript(props.units, props.events, props.tickMs), [props.units, props.events, props.tickMs]);
+  // each telegraph's authoritative life (its impact, or the event that ended its wind-up first)
+  const spans = useMemo(() => telegraphSpans(props.events), [props.events]);
 
   // the latest inputs for the paint loop (it reads, never writes, battle data)
-  const live = useRef({ props, script, mode, zoom, pan, width, height });
-  live.current = { props, script, mode, zoom, pan, width, height };
+  const live = useRef({ props, script, spans, mode, zoom, pan, width, height });
+  live.current = { props, script, spans, mode, zoom, pan, width, height };
   const view = useRef<{ cam: Camera | null; actors: StageActor[]; lastKey: string }>({ cam: null, actors: [], lastKey: '' });
 
   useEffect(() => {
@@ -148,7 +152,7 @@ export function CombatStage(props: StageProps) {
       const tier = lodFor(cam.s, alive);
       paintGround(g, cam, vp, L.props.field, L.props.scene);
       const tick = L.props.tick;
-      const telegraphs = L.props.events.filter((e) => e.k === 'telegraph' && e.t <= tick && (e.until ?? 0) > tick);
+      const telegraphs = telegraphsAt(L.spans, tick, L.props.tickMs, reduced);
       const overlayPaint = { cam, vp, field: L.props.field, P, overlay: L.props.overlay, telegraphs, actors, tick };
       paintOverlayGround(g, overlayPaint);
       const st = paintActors(g, { cam, vp, actors, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, focus: L.mode.kind === 'unit' ? L.mode.id : null });

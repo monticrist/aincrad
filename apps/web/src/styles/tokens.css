@@ -99,6 +99,11 @@
   --hud-danger: #ff9c95;
   --hud-caution: #ffd17a;
   --hud-uncertain: #dfd1ff;
+  /* enemy attack telegraph (ground decal): pale-pink area, thin red boundary, red timing wave and its highlight */
+  --telegraph-area: #ed9aa8;
+  --telegraph-boundary: #ce677b;
+  --telegraph-wave: #d73f53;
+  --telegraph-wave-hi: #ffb3b9;
   --world: url('/skyreach.jpg');
 }
 

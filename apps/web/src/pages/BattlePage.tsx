@@ -228,7 +228,7 @@ export function BattlePage() {
             overlay={overlay} onPickPoint={canOrder ? setPicked : null}
           />
         ) : (
-          <TacticalBattlefield field={view.field} units={view.units} frames={frames} events={events} tick={head} highlight={hl} onHover={setHl} myPartyId={view.partyId}
+          <TacticalBattlefield field={view.field} units={view.units} frames={frames} events={events} tick={head} tickMs={view.tickMs} highlight={hl} onHover={setHl} myPartyId={view.partyId}
             overlay={overlay} onPickPoint={canOrder ? setPicked : null} />
         )}
       </Plate>

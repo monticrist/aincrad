@@ -1,4 +1,5 @@
 import { ko } from '@aincrad/shared';
+import type { TelegraphColors } from '../telegraph.ts';
 import { drawDashTrail, drawFoe, drawHunter, groundTexture, paintSky, prop } from '../fieldScene.ts';
 import { DODGE_STEP, HURT_RECOIL, type Pose } from '../combatMotion.ts';
 import { actorScale, AXIS_X, AXIS_Y, project, visible, type Camera, type Lod, type Vec, type Viewport } from './projection.ts';
@@ -19,6 +20,7 @@ export interface StagePalette {
   night: string; plate: string; rule: string; ivory: string; ivory2: string; ivory3: string; steelBright: string;
   bronze: string; bronzeBright: string; caution: string; cautionWash: string; danger: string; raised: string;
   hpHigh: string; hpMid: string; hpLow: string; font: string;
+  telegraph: TelegraphColors;
 }
 
 export interface PaintStats { drawn: number; culled: number; lod: Lod; ms: number }
