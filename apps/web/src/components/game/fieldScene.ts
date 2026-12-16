@@ -356,12 +356,64 @@ export function drawDashTrail(c: Ctx, at: Point, dx: number, dy: number, trail: 
   c.restore();
 }
 
-/** The blade's arc across a struck target (ground point `p`), fading over `life` ms. */
-export function drawSlashArc(c: Ctx, p: Point, age: number, skill: boolean, scale: number, life = 230) {
+/** How a Sword Skill moves (game-data `SkillMotionKind`): its trail and the slash it leaves on the target. */
+export type SkillMotion = 'thrust' | 'horizontal' | 'vertical' | 'diagonal' | 'rotation' | 'lungeThrust' | 'lungeSlash';
+
+/**
+ * The blade's arc across a struck target (ground point `p`), fading over `life` ms. A Sword Skill's own motion shapes
+ * it: a thrust leaves a short piercing line, a horizontal cut a flat wide arc, a vertical cut a falling line, a
+ * rotation a full ring; a diagonal (and any basic blow) the slanted arc.
+ */
+export function drawSlashArc(c: Ctx, p: Point, age: number, skill: boolean, scale: number, life = 230, motion: SkillMotion | null = null) {
   if (age < 0 || age >= life) return;
   c.save(); c.globalAlpha=1-age/life;
   c.strokeStyle=skill?'#fff7b0':'#f0ffff'; c.lineWidth=skill?6:3;
-  c.beginPath(); c.arc(p.x,p.y-22*scale,33*scale,-2.4,0.7); c.stroke();
+  const y=p.y-22*scale, r=33*scale;
+  c.beginPath();
+  switch (skill ? motion : null) {
+    case 'thrust': case 'lungeThrust': c.moveTo(p.x-r*0.9,y+r*0.12); c.lineTo(p.x+r*0.9,y-r*0.12); break;
+    case 'horizontal': c.ellipse(p.x,y,r*1.35,r*0.38,0,-2.9,0.25); break;
+    case 'vertical': c.moveTo(p.x+r*0.08,y-r*1.05); c.lineTo(p.x-r*0.08,y+r*0.75); break;
+    case 'rotation': c.ellipse(p.x,y+r*0.25,r*1.3,r*0.45,0,0,tau); break;
+    default: c.arc(p.x,y,r,-2.4,0.7);
+  }
+  c.stroke();
+  c.restore();
+}
+
+/**
+ * The trail of a committed Sword Skill behind (and around) the fighter, by its motion: a thrust's single narrow
+ * line, a lunge's long streaks, a horizontal or rotating cut's flat arc around the body, a vertical or diagonal cut's
+ * falling stroke. (dx, dy) = unit screen vector toward the target.
+ */
+export function drawSkillTrail(c: Ctx, at: Point, dx: number, dy: number, trail: number, motion: SkillMotion, scale: number) {
+  c.save(); c.globalAlpha=trail*0.65; c.strokeStyle='#b8faff'; c.lineWidth=2*scale;
+  const y0=at.y-20*scale;
+  c.beginPath();
+  switch (motion) {
+    case 'thrust':
+      c.lineWidth=1.6*scale; c.moveTo(at.x-dx*8*scale,y0-dy*8*scale); c.lineTo(at.x-dx*40*scale,y0-dy*40*scale); break;
+    case 'lungeThrust': case 'lungeSlash':
+      for(let j=0;j<3;j++){const y=at.y-(12+j*8)*scale;c.moveTo(at.x-dx*9*scale,y-dy*9*scale);c.lineTo(at.x-dx*(46+j*10)*scale,y-dy*(46+j*10)*scale);}
+      break;
+    case 'horizontal':
+      c.lineWidth=2.4*scale; c.ellipse(at.x+dx*10*scale,y0,34*scale,10*scale,0,Math.PI*0.15,Math.PI*0.95); break;
+    case 'rotation':
+      c.lineWidth=2.4*scale; c.ellipse(at.x,y0+6*scale,38*scale,12*scale,0,0,tau); break;
+    case 'vertical':
+      c.moveTo(at.x+dx*14*scale,at.y-46*scale); c.lineTo(at.x+dx*18*scale,at.y-6*scale); break;
+    case 'diagonal':
+      c.moveTo(at.x+dx*4*scale-12*scale,at.y-44*scale); c.lineTo(at.x+dx*20*scale+10*scale,at.y-8*scale); break;
+  }
+  c.stroke();
+  c.restore();
+}
+
+/** A held (armed) Sword Skill: a thin ring of the technique's light at the fighter's feet, steady while it waits. */
+export function drawArmedMark(c: Ctx, at: Point, color: string, scale: number, now: number) {
+  c.save(); c.globalAlpha=0.55+0.1*Math.sin(now/240); c.strokeStyle=color; c.lineWidth=1.5*scale;
+  c.setLineDash([5*scale,4*scale]);
+  c.beginPath(); c.ellipse(at.x,at.y+1*scale,15*scale,5*scale,0,0,tau); c.stroke();
   c.restore();
 }
 

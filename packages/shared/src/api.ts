@@ -958,6 +958,8 @@ export interface BattleEventView {
   vuln?: boolean;
   /** combat-1.7: path progress (0–1) where a decisive clash stopped the swing */
   p?: number;
+  /** combat-1.8: a Sword Skill preparation that is held once armed (`until` ends the pre-motion; `commit` gives the impact) */
+  held?: boolean;
 }
 
 /**

@@ -396,6 +396,7 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
     case 'tactic': return E.tactic(ko.party.category[e.category!], e.directiveKo ?? '', (((e.applyAt ?? e.t) - e.t) / 10).toFixed(1));
     case 'tacticApplied': return E.tacticApplied(ko.party.category[e.category!], e.directiveKo ?? '');
     case 'prep': return e.act === 'skill' && e.nameKo ? E.skill(name(e.u), e.nameKo) : null;
+    case 'release': return e.nameKo ? E.release(name(e.u), e.nameKo, E.releaseWhy[e.reason ?? ''] ?? '') : null;
     case 'end': return E.end(B.outcome[(e.outcome ?? 'running') as keyof typeof B.outcome]);
     case 'mission': {
       const O = ko.operation;

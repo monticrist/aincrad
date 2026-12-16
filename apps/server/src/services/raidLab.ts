@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { BALANCE, getMonster } from '@aincrad/game-data';
-import { bossRaid, illfangScenario, ILLFANG_SCENARIOS, PARTY6, SPATIAL_RULES_VERSION, SWEEP_RULES_VERSION, WITHDRAW_RULES_VERSION, type IllfangScenario, frameOf, hasOperation, initCombat, stepCombat, spatialObserver, bodyRadius, reachTo, swingRoom, type Command, type CombatEvent, type Frame } from '@aincrad/game-engine';
+import { ASSAULT_RULES_VERSION, assaultRecorder, bossRaid, illfangScenario, ILLFANG_SCENARIOS, PARTY6, SPATIAL_RULES_VERSION, SWEEP_RULES_VERSION, WITHDRAW_RULES_VERSION, type IllfangScenario, frameOf, hasOperation, initCombat, stepCombat, spatialObserver, bodyRadius, reachTo, swingRoom, type Command, type CombatEvent, type Frame } from '@aincrad/game-engine';
 import type { BattleView, BattleFrame, BattleEventView, LiveOrder } from '@aincrad/shared';
 import { viewEvent } from './battle.ts';
 
@@ -19,8 +19,9 @@ export const raidLabSchema = z.object({
   competency: z.number().int().min(-3).max(3).default(0),
   orders: z.array(labOrderSchema).max(20).default([]),
   /** Illfang Stage 3 review: combat rules (1.6 = spatial combat front), room size, Sentinels and Sword Skill loadout */
-  rules: z.enum([WITHDRAW_RULES_VERSION,SPATIAL_RULES_VERSION,SWEEP_RULES_VERSION]).default(WITHDRAW_RULES_VERSION),
-  /** Illfang Stage 4 controlled experiment (combat-1.7 only): replaces the raid room with a laboratory scenario */
+  rules: z.enum([WITHDRAW_RULES_VERSION,SPATIAL_RULES_VERSION,SWEEP_RULES_VERSION,ASSAULT_RULES_VERSION]).default(WITHDRAW_RULES_VERSION),
+  /** Illfang controlled experiment: replaces the raid room with a laboratory scenario (Stage 4 scenarios under
+   *  combat-1.7, the Sword Skill assault experiments assaultA–H under combat-1.8) */
   scenario: z.enum(ILLFANG_SCENARIOS as [IllfangScenario,...IllfangScenario[]]).optional(),
   field: z.enum(['40x20','60x40']).default('40x20'),
   sentinels: z.boolean().default(true),
@@ -43,7 +44,7 @@ export function simulateRaidLab(input: RaidLabInput) {
     ? {swordSkill:'finisher',timing:'independent',formation:'tight'}
     : {timing:input.strategy};
   // without Sentinels there is nothing to divide among parties: the room is a plain duel (no operation layer)
-  const lab=input.scenario&&input.rules===SWEEP_RULES_VERSION?input.scenario:null;
+  const lab=input.scenario&&input.rules===(input.scenario.startsWith('assault')?ASSAULT_RULES_VERSION:SWEEP_RULES_VERSION)?input.scenario:null;
   const init=lab?illfangScenario(lab,seed):bossRaid({parties:input.parties,npcs:PARTY6.slice(0,input.members-1),
     seed,knowledge:input.knowledge,competency:input.competency,rules:input.rules,
     operation:input.sentinels,sentinels:input.sentinels,field:input.field,
@@ -64,12 +65,15 @@ export function simulateRaidLab(input: RaidLabInput) {
   const s=initCombat(init);
   const bossId=s.units.find(u=>u.monsterId==='koboldLord')!.id;
   const watch=spatialObserver(init,s,bossId);
+  // combat-1.8: every prepared and committed technique's space, for the reservation overlay
+  const assault=init.rulesVersion===ASSAULT_RULES_VERSION?assaultRecorder():null;
   const frames0:Frame[]=[frameOf(s)];
   const evs:CombatEvent[]=[];
   while(s.tick<init.maxTicks&&!s.outcome){
     watch.before();
     const e=stepCombat(init,s,commands,s.tick+1);
     watch.after(e);
+    assault?.step(s);
     for(const x of e)evs.push(x);
     if(s.tick%2===0||s.outcome)frames0.push(frameOf(s));
   }
@@ -100,7 +104,9 @@ export function simulateRaidLab(input: RaidLabInput) {
     frames,events,isLeader:false,partyId:parties[0]??null,lockReasons:{},
     raid:{nameKo:'실험실 레이드',isRaidLeader:false,parties:parties.map((id,i)=>({id,name:id+' 파티',isMine:i===0}))},
     directives:[],operation:null,report:null};
-  const spatial=input.rules===SPATIAL_RULES_VERSION||input.rules===SWEEP_RULES_VERSION;
+  const spatial=input.rules===SPATIAL_RULES_VERSION||input.rules===SWEEP_RULES_VERSION||input.rules===ASSAULT_RULES_VERSION;
+  const sum2=(key:'assaultPrepared'|'assaultAnticipated'|'assaultCommits'|'assaultCancels'|'assaultLapses'|'assaultCuts'|'spaceWaitTicks'|'interference')=>
+    allies.reduce((n,u)=>n+(u.stats[key]??0),0);
   const sum=(key:'dmgDealt'|'dmgTaken'|'skillsUsed'|'switches'|'obstructed'|'lungesBlocked'|'waitTicks')=>
     allies.reduce((n,u)=>n+(u.stats[key]??0),0);
   const debug=Object.fromEntries(s.units.map(u=>[u.id,{
@@ -124,7 +130,13 @@ export function simulateRaidLab(input: RaidLabInput) {
     windows:r.events.filter(e=>e.k==='vulnerable'&&e.res==='open').length,
     windowsRefused:r.events.filter(e=>e.k==='vulnerable'&&e.res==='refractory').length,
     windowHits:r.events.filter(e=>e.k==='hit'&&e.vuln).length,
-    attentionChanges:r.events.filter(e=>e.k==='attention').length};
+    attentionChanges:r.events.filter(e=>e.k==='attention').length,
+    // combat-1.8: Sword Skill preparation (prepared, of which ahead of a clash; committed; given up) and conflicts of space
+    ...(assault?{assaultPrepared:sum2('assaultPrepared'),assaultAnticipated:sum2('assaultAnticipated'),assaultCommits:sum2('assaultCommits'),
+      assaultReleased:sum2('assaultCancels')+sum2('assaultLapses')+sum2('assaultCuts'),spaceWaitTicks:sum2('spaceWaitTicks'),
+      interference:sum2('interference')}:{})};
   return {settings:{...input,seed},rulesVersion:init.rulesVersion,operationEnabled:hasOperation(init),relayTicks:relay,
-    view,debug,metrics,spatial:watch.summary(),intents};
+    view,debug,metrics,spatial:watch.summary(),intents,
+    // combat-1.8 lab overlay: technique spaces over time, and the boss's counter windows (engine truth: laboratory only)
+    ...(assault?{assault:assault.spans,windows:r.events.flatMap(e=>e.k==='vulnerable'&&e.res==='open'?[{t:e.t,until:e.until}]:[])}:{})};
 }

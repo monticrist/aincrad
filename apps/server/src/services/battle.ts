@@ -526,9 +526,16 @@ export function viewEvent(
   switch (e.k) {
     case 'prep':
       // an enemy's basic wind-up is visible, its exact timing is not
-      return { t: e.t, k: e.k, u: e.u, target: e.target ?? undefined, act: e.act, ...(e.skill ? { nameKo: SKILL_NAME(e.skill) } : {}), ...(enemyIds.has(e.u) ? {} : { until: e.until }) };
+      return { t: e.t, k: e.k, u: e.u, target: e.target ?? undefined, act: e.act, ...(e.skill ? { nameKo: SKILL_NAME(e.skill) } : {}), ...(enemyIds.has(e.u) ? {} : { until: e.until }), ...(e.held ? { held: true } : {}) };
     case 'recover':
       return enemyIds.has(e.u) ? { t: e.t, k: e.k, u: e.u } : { t: e.t, k: e.k, u: e.u, until: e.until };
+    // combat-1.8 Sword Skill preparation: armed and held, committed (with its execution end, as a prep's), given up
+    case 'arm':
+      return { t: e.t, k: e.k, u: e.u, target: e.target, nameKo: SKILL_NAME(e.skill) };
+    case 'commit':
+      return { t: e.t, k: e.k, u: e.u, target: e.target, nameKo: SKILL_NAME(e.skill), ...(enemyIds.has(e.u) ? {} : { until: e.until }) };
+    case 'release':
+      return { t: e.t, k: e.k, u: e.u, nameKo: SKILL_NAME(e.skill), reason: e.why };
     case 'telegraph':
       return { t: e.t, k: e.k, u: e.u, nameKo: abilityName(e.u, e.ability), area: e.area, until: e.until, discovery: discovered(e.u, e.ability), ...(e.traj ? { traj: e.traj } : {}) };
     case 'hit':

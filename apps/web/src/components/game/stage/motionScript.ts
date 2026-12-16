@@ -1,4 +1,5 @@
 import type { BattleEventView, BattleUnitView } from '@aincrad/shared';
+import { SWORD_SKILLS } from '@aincrad/game-data/public';
 
 /**
  * Compatibility adapter: authoritative, observable battle events → a per-actor motion script.
@@ -43,10 +44,16 @@ export interface ScriptAction {
   cancelledAtMs: number | null;
   prepHits: ScriptPrepHit[];
   strikes: ScriptStrike[];
+  /**
+   * combat-1.8 held Sword Skill preparation (absent on older rules): its pre-motion ends at `preEndMs`, the armed stance
+   * shows from `armedAtMs`, the lunge and execution from `committedAtMs` (then `expectedImpactMs` is known), and a
+   * technique given up before it committed ends at `releasedAtMs` (`releaseWhy`).
+   */
+  held?: { preEndMs: number; armedAtMs: number | null; committedAtMs: number | null; releasedAtMs: number | null; releaseWhy: string | null };
 }
 
 export type ReactionKind = 'hit' | 'counter' | 'punish' | 'clash' | 'guard' | 'dodge' | 'parry' | 'evade' | 'miss' | 'stagger' | 'cut';
-export interface ScriptReaction { actorId: string; atMs: number; kind: ReactionKind; byId: string | null; dmg: number; /** struck by a Sword Skill */ skill?: boolean }
+export interface ScriptReaction { actorId: string; atMs: number; kind: ReactionKind; byId: string | null; dmg: number; /** struck by a Sword Skill */ skill?: boolean; /** which one (its motion draws the slash) */ skillId?: string | null }
 /** `strike`: the engine resolved the switch-in itself as a blow that relocated the partner (legacy Switch, dmg > 0);
  *  otherwise the event only marks a handover (the blow, if any, is its own hit event; a defensive rotation has none). */
 export interface ScriptSwitch { atMs: number; from: string; to: string; targetId: string | null; strike: boolean }
@@ -115,11 +122,30 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
         const kind = (ACT_KINDS.has(e.act as ActionKind) ? e.act : 'attack') as ActionKind;
         list.push({
           actorId: u, seq: list.length, side: side.get(u) ?? 'enemy', kind,
-          skillId: e.skillId ?? null, skillName: e.nameKo ?? null, targetId: e.target ?? null, startMs: at,
-          expectedImpactMs: e.until != null ? e.until * tickMs : null, impactMs: null, resolvedStartupMs: null,
+          // the Sword Skill's id where only its (public) name was sent: its motion draws its trail and slash
+          skillId: e.skillId ?? (e.act === 'skill' && e.nameKo ? SWORD_SKILLS.find((x) => x.nameKo === e.nameKo)?.id ?? null : null), skillName: e.nameKo ?? null, targetId: e.target ?? null, startMs: at,
+          // a held preparation's `until` ends its pre-motion: its impact is known only once it commits
+          expectedImpactMs: e.until != null && !e.held ? e.until * tickMs : null, impactMs: null, resolvedStartupMs: null,
           committedEndMs: null, recoverAtMs: null, cancelledAtMs: null, prepHits: [], strikes: [],
+          ...(e.held ? { held: { preEndMs: (e.until ?? e.t) * tickMs, armedAtMs: null, committedAtMs: null, releasedAtMs: null, releaseWhy: null } } : {}),
         });
         actions.set(u, list);
+        break;
+      }
+      // combat-1.8: the stages of a held preparation
+      case 'arm': {
+        const a = u ? openAction(actions.get(u), at) : undefined;
+        if (a?.held) a.held.armedAtMs = at;
+        break;
+      }
+      case 'commit': {
+        const a = u ? openAction(actions.get(u), at) : undefined;
+        if (a?.held) { a.held.committedAtMs = at; if (e.until != null) a.expectedImpactMs = e.until * tickMs; }
+        break;
+      }
+      case 'release': {
+        const a = u ? openAction(actions.get(u), at) : undefined;
+        if (a?.held && a.impactMs === null) { a.held.releasedAtMs = at; a.held.releaseWhy = e.reason ?? null; a.cancelledAtMs = at; }
         break;
       }
       case 'hit':
@@ -134,7 +160,7 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
         if (e.target) {
           // combat-1.2: a strike stopped by a body on its line reads as a miss on stage
           const kind = (missed ? (e.res === 'blocked' ? 'miss' : e.res ?? 'miss') : e.res === 'guard' || e.res === 'counter' || e.res === 'punish' || e.res === 'clash' ? e.res : 'hit') as ReactionKind;
-          react({ actorId: e.target, atMs: at, kind, byId: u, dmg: e.dmg ?? 0, skill: a?.kind === 'skill' });
+          react({ actorId: e.target, atMs: at, kind, byId: u, dmg: e.dmg ?? 0, skill: a?.kind === 'skill', skillId: a?.kind === 'skill' ? a.skillId : null });
           // a hit landing while the target is still preparing: the choreography contract's prep-hit
           const t = openAction(actions.get(e.target), at);
           if (!missed && t && t.cancelledAtMs === null && at >= t.startMs && (t.impactMs === null || at < t.impactMs)

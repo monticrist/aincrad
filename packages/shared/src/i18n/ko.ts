@@ -368,6 +368,9 @@ export const ko = {
       tacticApplied: (cat: string, d: string) => `전술 적용: ${cat} → ${d}`,
       skill: (a: string, s: string) => `${a} ${s} 준비`,
       cut: (a: string, s: string) => `${a}의 ${s} — 시동 중에 맞아 끊김`,
+      // combat-1.8: a prepared Sword Skill given up before it committed (why, as the viewer could see it)
+      release: (a: string, s: string, why: string) => `${a} ${s} 준비 해제 · ${why}`,
+      releaseWhy: { cancel: '판단 변경', lapse: '자세 유지 한계', cut: '피격으로 자세 무너짐', danger: '위험 회피', target: '대상 놓침', switch: '다른 기술로 전환' } as Record<string, string>,
       end: (o: string) => `전투 종료 · ${o}`,
       discovery: '새로 발견',
     },

@@ -4,6 +4,8 @@ import {
 } from '../combatMotion.ts';
 import { latestAt, type MotionScript, type ScriptAction, type ScriptReaction } from './motionScript.ts';
 import { ACTOR_PX_PER_SCALE } from './projection.ts';
+import { skillSpace, type SkillMotionKind } from '@aincrad/game-data/public';
+import { sampleHunterPrepVisual, type HunterPrepVisual } from '../swordSkillPrep.ts';
 
 /**
  * Common rendering interface: one presentation record per combatant at a (fractional) tick.
@@ -46,6 +48,15 @@ export interface StageActor {
   windup: number;
   /** Sword Skill preparation: blade light */
   charge: boolean;
+  /**
+   * combat-1.8 held Sword Skill stage: pre-motion (stance forming), armed (held, waiting for its moment), committed
+   * (lunge, execution, contact, post-motion), or a preparation just given up (disengaging); null on older rules
+   */
+  assault: 'pre' | 'armed' | 'committed' | 'release' | null;
+  /** the technique's own Pre-Motion stance and glow while preparing or holding it */
+  prep: HunterPrepVisual | null;
+  /** how the current Sword Skill moves (its trail and slash): thrust, horizontal, vertical, diagonal, rotation, lunge */
+  motionKind: SkillMotionKind | null;
   /** hit reaction 0..1 and where the blow came from */
   recoil: number;
   from: { x: number; y: number } | null;
@@ -123,10 +134,13 @@ export function strokeFor(a: ScriptAction, now: number, nextStart: number | null
     if (nextStart !== null) s.end = Math.min(s.end, Math.max(s.hold, nextStart));
     return s;
   }
+  // combat-1.8: a held preparation has no stroke until it commits; its stroke starts from the commitment
+  const committed = a.held ? a.held.committedAtMs : null;
+  if (a.held && (committed === null || committed > now)) return null;
   // an ally's resolve time is visible to the viewer (it is on their timeline); otherwise wait for the result
   const at = a.impactMs !== null && a.impactMs <= now ? a.impactMs : a.expectedImpactMs;
   if (at === null) return null;
-  const s = strokeAround(at, a.startMs, skill);
+  const s = strokeAround(at, committed ?? a.startMs, skill);
   if (a.committedEndMs !== null) s.end = Math.max(s.hold + 60, Math.min(s.end, a.committedEndMs));
   if (nextStart !== null) s.end = Math.min(s.end, Math.max(s.hold, nextStart));
   return s;
@@ -172,6 +186,9 @@ export function sampleStage(
     let cancelled = false;
     let skillStroke = false;
     let parryStance = false;
+    let assault: StageActor['assault'] = null;
+    let prep: HunterPrepVisual | null = null;
+    const motionKind: SkillMotionKind | null = a?.kind === 'skill' && a.skillId ? skillSpace(a.skillId).motion : null;
     if (a && a.kind === 'parry' && p.ph !== 'down') {
       // held until the parry resolves (its result event), the next action, or the stance's visible end
       const next = list && a.seq + 1 < list.length ? list[a.seq + 1]!.startMs : null;
@@ -205,7 +222,22 @@ export function sampleStage(
         if (a.side === 'enemy' && !resolved && !cancelled && (next === null || now < next)) {
           windup = Math.min(1, (now - a.startMs) / WINDUP_MS);
         }
-        if (a.kind === 'skill' && !resolved && a.cancelledAtMs === null && a.side === 'ally') {
+        const h = a.held;
+        if (h && h.releasedAtMs !== null && h.releasedAtMs <= now) {
+          // given up before it committed: the stance breaks off (disengaging), no strike is drawn
+          if (now - h.releasedAtMs < 500) assault = 'release';
+        } else if (h && (h.committedAtMs === null || h.committedAtMs > now) && (next === null || now < next)) {
+          const pre = now < h.preEndMs;
+          assault = pre ? 'pre' : 'armed';
+          charge = true;
+          callout = a.skillName;
+          // the stance forms over the pre-motion and is then held still (its glow steady) until it commits
+          const k = pre ? (now - a.startMs) / Math.max(1, h.preEndMs - a.startMs) : 1;
+          if (!reduced) prep = sampleHunterPrepVisual(a.skillId ?? undefined, a.skillName ?? undefined, u.weapon ?? null, k, pre ? now : h.preEndMs);
+        } else if (h && h.committedAtMs !== null && h.committedAtMs <= now && (next === null || now < next)) {
+          assault = 'committed';
+          if (!resolved) charge = true;
+        } else if (a.kind === 'skill' && !resolved && a.cancelledAtMs === null && a.side === 'ally') {
           charge = true;
           callout = a.skillName;
         }
@@ -246,7 +278,7 @@ export function sampleStage(
       moving: p.moving && p.ph !== 'down',
       down: p.ph === 'down',
       downAge: p.ph === 'down' ? now - (script.downAt.get(u.id) ?? now) : null,
-      callout, cancelled, parryStance, reel, reelAge,
+      callout, cancelled, parryStance, reel, reelAge, assault, prep, motionKind,
     });
   }
   return out;

@@ -1,6 +1,7 @@
 import { ko } from '@aincrad/shared';
 import { FLOAT_MS, SLASH_MS } from '../combatMotion.ts';
 import { drawFloater, drawSlashArc } from '../fieldScene.ts';
+import { skillSpace } from '@aincrad/game-data/public';
 import type { MotionScript, ScriptReaction } from './motionScript.ts';
 import { actorScale, type Camera, type Lod, type Vec, type Viewport } from './projection.ts';
 import { ENEMY_SCALE, headHeight, type StagePalette } from './painter.ts';
@@ -68,7 +69,7 @@ export function paintEffects(g: CanvasRenderingContext2D, o: EffectPaint) {
       if (tgt.boss && !r.skill && !mine(r.byId)) continue;
       arced.add(r.actorId);
       const big = tgt.boss ? ENEMY_SCALE.boss * 0.45 : tgt.side === 'enemy' ? 1.05 : 0.95;
-      drawSlashArc(g, at, o.now - r.atMs, Boolean(r.skill), k * big, SLASH_MS);
+      drawSlashArc(g, at, o.now - r.atMs, Boolean(r.skill), k * big, SLASH_MS, r.skillId ? skillSpace(r.skillId).motion : null);
     }
   }
 

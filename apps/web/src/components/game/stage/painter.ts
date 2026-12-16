@@ -1,6 +1,6 @@
 import { ko } from '@aincrad/shared';
 import type { TelegraphColors } from '../telegraph.ts';
-import { drawDashTrail, drawFoe, drawHunter, groundTexture, paintSky, prop } from '../fieldScene.ts';
+import { drawArmedMark, drawDashTrail, drawFoe, drawHunter, drawSkillTrail, groundTexture, paintSky, prop } from '../fieldScene.ts';
 import { DODGE_STEP, HURT_RECOIL, type Pose } from '../combatMotion.ts';
 import { actorScale, AXIS_X, AXIS_Y, project, visible, type Camera, type Lod, type Vec, type Viewport } from './projection.ts';
 import type { StageActor } from './sampler.ts';
@@ -130,10 +130,13 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
       const from = project(cam, vp, a.x, a.y);
       const to = project(cam, vp, a.toward.x, a.toward.y);
       const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
-      drawDashTrail(g, p, (to.x - from.x) / d, (to.y - from.y) / d, a.pose.trail, a.skillStroke, k);
+      // combat-1.8: a Sword Skill's trail follows its own motion (thrust, cut, rotation, lunge)
+      if (a.skillStroke && a.motionKind) drawSkillTrail(g, p, (to.x - from.x) / d, (to.y - from.y) / d, a.pose.trail, a.motionKind, k);
+      else drawDashTrail(g, p, (to.x - from.x) / d, (to.y - from.y) / d, a.pose.trail, a.skillStroke, k);
     }
+    if (a.assault === 'armed' && a.prep) drawArmedMark(g, p, a.prep.glowColor, k, now);
     const foot = a.body ? { w: (a.body * 0.95 * cam.s) / k, h: (a.body * 0.43 * cam.s) / k } : undefined;
-    drawHunter(g, p, k, a.look, a.weapon, now, a.moving, dir, 0, a.hurt, a.charge, a.down, false, motion, null, foot);
+    drawHunter(g, p, k, a.look, a.weapon, now, a.moving, dir, 0, a.hurt, a.charge, a.down, false, motion, a.prep, foot);
     return;
   }
   const scale = k * (a.boss ? ENEMY_SCALE.boss : ENEMY_SCALE.other);
