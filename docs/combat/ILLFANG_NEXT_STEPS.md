@@ -79,6 +79,15 @@ with raid health ×1.3, a ×2.5 / 2.6 s break, and guard waves at each quarter t
 wins in 8.8–10.7 min, 8–16 downs of 48. Still open: counters on techniques fired outside the break; the last-quarter
 losses (lordLeap + faster cleave); a larger seed set before freezing combat-1.9's numbers.
 
+### Stage 7 progress — raid cohesion, boss blows, waiting distances, nerve (2026-12-17)
+
+DAMAGE_CALIBRATION §9. The raid no longer moves as one body. Each member waits around where it believes the boss is,
+updated by its own notice and its leader's calls, with its own pace and order uptake. Morale and a per-member nerve
+check follow downs. Boss blows knock back and rock. Illfang swings a wide basic between patterns. Attackers wait at
+twice the defenders' distance, and the waiting group about three times further out. Measured: 6 of 6 wins in
+9.5–10.5 min, 1–10 downs, shadow share 0.31 → 0.11. Open: the waiting ring on the 40 × 20 room; whether the nerve
+numbers should depend on knowledge of the boss.
+
 ## Promotion to production
 
 Not decided. Before any default switch from combat-1.5:

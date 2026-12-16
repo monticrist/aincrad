@@ -413,3 +413,60 @@ waves themselves are A35).
 
 Open: whether the waves should also come back while the boss is still at a threshold (they do not), and whether the
 last quarter needs its own pacing. Both are owner decisions.
+
+## 9. A raid that does not move as one body; boss blows, the basic swing, waiting distances, nerve (combat-1.9, owner direction 2026-12-17)
+
+The owner's direction: when the boss moved, the whole raid moved with it at the same distance, which is not believable.
+Each member should react through its party leader's command, its own readiness to follow, morale and chance. Boss blows
+should rock and push back. The boss should also swing a wide basic attack every one to two seconds. The waiting group
+should stand three times further off, so it is clear who is waiting, and attackers should keep twice the defenders'
+distance except when stepping in for a Sword Skill. The boss is faster than any fighter, so the standing-by defenders
+must be the bodies that block it. A fighter hit by the boss should light up briefly and hop. A defender meeting a blow
+with a Sword Skill should visibly drive into it, so the weapons clearly meet. When a member falls, its party rolls a
+SAN-style check, and each member's composure decides whether it holds.
+
+Cause of the lockstep: waiting places are boss-relative (angle, radius), recomputed from the boss's true position every
+tick with one shared dead band and one speed for everyone.
+
+### What changed (combat-1.9 only; 1.0–1.8 fingerprints unchanged; production battles never use 1.9)
+
+| area | rule | where |
+|---|---|---|
+| believed boss position | each member keeps where it believes the boss stands. It looks again when the boss has drifted past its own dead band (spatial awareness, observation), after its own notice delay (× morale). A party leader that noticed calls it after its command delay (judgment, composure, cooperation). Each follower then rolls to heed the call (cooperation, the leader's command, morale) after its own delay, or ignores it. Waiting places are taken around the believed position. Attack places and danger escapes use the real one. | `cohesion.ts`, `front.ts frontTick`, `calibration.cohesion` |
+| leaders | `partyLeaders` (lab: each party's first member). After a leader falls, the member with the best command leads. | `cohesion.ts leaderOf` |
+| pace and orders | each move has its own pace (morale, agility, spread). A new operation order is taken up after the leader's relay plus the member's own delay. | `cohesion.ts paceOf / orderTaken` |
+| morale | per party, from composure and the leader's command. It falls with downs (own party more), and when a new boss phase begins. It rises when the party's attackers open a break, and slowly settles back. A separate seeded stream (`deriveSeed(seed, 0xc0e5)`), so combat rolls are untouched. | `cohesion.ts updateMorale` |
+| boss blow | a landed boss blow knocks the victim back (`hitReact` 0.35 m + 2 × HP share, ≤ 1.6 m, × 0.35 when its technique met that very blow). It is rocked for 250 ms + 900 × HP share (≤ 700 ms): a basic swing it was starting is lost; a Sword Skill under way is not broken. Event `knock`. | `combat.ts hitReact` |
+| basic swing | `BOSS_BASICS.koboldLord` (도끼 휘두르기): a 120° cone, 2.9 m, wind-up 450 ms, recovery 350 ms, power 0.9, then a 0.5–1.1 s pause. The wind-up is telegraphed and readable like any shape, and guardable. Between the authored patterns, which are spaced `pacing.patternIntervalMult` 2.2 × further apart under 1.9, the boss keeps swinging it. Its own spacing always holds. Server-only data, like the patterns. | `encounters.ts`, `combat.ts bossBasic` |
+| waiting distances | an attacker's ready band starts at `distance.attackerReach` 2.4 × the boss's reach. A defender's ready band is unchanged (it body-blocks). The observation band (waiting group) is `distance.waiting` 4 × the usual. A far ring that runs into the walls tries all the way round, then nearer rings. | `front.ts bandRadii / bestPlace` |
+| nerve check | when a member falls, every standing member of its party rolls. It holds with 0.6 + 0.06 × composure + 0.02 × judgment + 0.4 × (morale − 0.5) + 0.03 × leader command (− 0.2 if already rattled). Otherwise it panics with 0.25 − 0.04 × composure, or is shaken. Shaken (8–15 s): morale −0.25 for its delays and pace, and Sword Skills only into a break. Panicked (4–8 s): backs away from the fight. Event `nerve` (log: 견딤 / 동요 / 공황). | `cohesion.ts nerveChecks`, `combat.ts`, `assault.ts` |
+| stage | a landed boss blow lights the fighter briefly and lifts it (`BOSS_BLOW`, no hop under reduced motion). A blade meeting a boss blow (own clash, defensive clash that held, successful parry) drives into it at the contact: out in 70 ms, held 120 ms, back over 260 ms. A crossed-blade spark and ring mark the meeting point (`BIND`, no dash under reduced motion). Both come from the result events only. | `combatMotion.ts`, `stage/sampler.ts`, `painter.ts`, `effects.ts` |
+
+### Measurements (48 players, 8 parties, knowledge observed, seeds 1–6)
+
+`node --import tsx scripts/calibration-cohesion.mjs 1,2,3,4,5,6 [rules]`. Shadow share: allies not attacking, within
+12 m, moving with the walking boss (cos > 0.9, 0.7–1.3 × its speed). Distances are the mean to the boss by current
+front decision.
+
+| | 1.8 | 1.9 (this change) |
+|---|---|---|
+| shadow share | 0.31 | 0.106 (0.092–0.123) |
+| outcome | — | 6 of 6 won, 9.5–10.5 min (mean 10.1) |
+| downs of 48 | — | 1–10 (mean 5.2) |
+| defenders at the front / standing by | 2.6 / 4.6 m | 3.8 / 6.0 m |
+| attackers stepping in / waiting ready | 3.2 / 4.3 m | 6.6 / 7.3 m |
+| waiting group | 6.6 m | 20.8 m |
+| boss basic swings | — | 18.2 a minute overall (1.3–2.0 s apart between patterns; the rest of the time it walks, recovers, is staggered or runs its patterns) |
+| knock-backs | — | 300–400 a fight |
+| nerve checks | — | held 93, shaken 33, panicked 14 |
+
+Calls heeded vs ignored run about 5:1. Attackers "stepping in" are measured while they hold an attack place, including
+the walk in, so the mean is above the strike distance.
+
+### Limits
+
+- The 1–2 s basic cadence holds between patterns. Over the whole fight the boss swings it about every 3.3 s, because
+  staggers (≈ 18 % of the time), walking and its patterns take the rest. A shorter pause would raise downs.
+- The bind is drawn from the result event. In a live view the dash begins at contact, not before (nothing is predicted).
+- The waiting ring at 4 × does not fit a 40 × 20 room everywhere. It falls back to nearer rings, so measured waiting
+  distance is about 3.2 × the 1.8 value, not 4 ×.
