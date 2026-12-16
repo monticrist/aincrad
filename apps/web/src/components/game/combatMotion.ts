@@ -196,5 +196,21 @@ export const DEATH_FADE_MS = 300;
 export const KNOCK = { ally: { basic: 4, skill: 10 }, player: { basic: 6, skill: 16 }, break: 18 } as const;
 /** Recoil of a struck fighter at renderer scale 1 (px back, px down) and its slash arc lifetime. */
 export const HURT_RECOIL = { back: 12, down: 5 } as const;
+/** A boss's blow that lands: the fighter lights up briefly (ms) and is lifted off its feet (px at scale 1, over ms). */
+export const BOSS_BLOW = { glowMs: 280, hopMs: 300, hopPx: 10 } as const;
+/**
+ * A blade meeting a boss's blow (clash, defensive clash, parry): the fighter drives into it (out over dashMs, held while
+ * the weapons bind, back over backMs), at least minM and at most maxM toward the blow, never past contact.
+ */
+export const BIND = { dashMs: 70, holdMs: 120, backMs: 260, minM: 0.35, maxM: 1.5 } as const;
+
+/** Drive of a bind 0..1 at `age` ms after the contact (fast out, held, eased back). */
+export function bindDrive(age: number): number {
+  if (age < 0) return 0;
+  if (age < BIND.dashMs) return out(age / BIND.dashMs);
+  if (age < BIND.dashMs + BIND.holdMs) return 1;
+  const back = (age - BIND.dashMs - BIND.holdMs) / BIND.backMs;
+  return back >= 1 ? 0 : 1 - smooth(back);
+}
 export const SLASH_MS = 230;
 export const FLOAT_MS = 1100;

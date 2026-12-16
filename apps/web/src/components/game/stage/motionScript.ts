@@ -65,12 +65,19 @@ export interface ScriptBossState { atMs: number; kind: 'reeling' | 'flinch' | 'm
 export interface ScriptGuardClash { atMs: number; enemyId: string; members: string[]; res: string }
 /** An ally's own parry result (combat-1.0). */
 export interface ScriptParry { atMs: number; actorId: string; res: string }
+/**
+ * A fighter's blade met an enemy's blow (its own clash, a defensive clash it joined, or a successful parry): the
+ * moment of contact, from the result event itself. The stage draws the fighter driving into the blow there.
+ */
+export interface ScriptBind { atMs: number; actorId: string; enemyId: string; full: boolean }
 
 export interface MotionScript {
   tickMs: number;
   boss: Map<string, ScriptBossState[]>;
   guardClashes: ScriptGuardClash[];
   parries: ScriptParry[];
+  /** per actor, sorted by atMs */
+  binds: Map<string, ScriptBind[]>;
   /** per actor, sorted by startMs */
   actions: Map<string, ScriptAction[]>;
   /** per actor, sorted by atMs (what happened *to* the actor) */
@@ -104,6 +111,8 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
   const boss = new Map<string, ScriptBossState[]>();
   const guardClashes: ScriptGuardClash[] = [];
   const parries: ScriptParry[] = [];
+  const binds = new Map<string, ScriptBind[]>();
+  const bind = (b: ScriptBind) => { const l = binds.get(b.actorId) ?? []; l.push(b); binds.set(b.actorId, l); };
   const bossState = (id: string, s: ScriptBossState) => { const l = boss.get(id) ?? []; l.push(s); boss.set(id, l); };
   const react = (r: ScriptReaction) => {
     const l = reactions.get(r.actorId) ?? [];
@@ -203,9 +212,15 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
         break;
       case 'parry':
         if (u && e.res) parries.push({ atMs: at, actorId: u, res: e.res });
+        if (u && e.target && e.res === 'success') bind({ atMs: at, actorId: u, enemyId: e.target, full: true });
+        break;
+      case 'clash':
+        // combat-1.7: a defender's own clash against a boss blow (a failed one never met it)
+        if (u && e.target && (e.res === 'full' || e.res === 'partial')) bind({ atMs: at, actorId: u, enemyId: e.target, full: e.res === 'full' });
         break;
       case 'guardClash':
         if (u && e.participants?.length) guardClashes.push({ atMs: at, enemyId: u, members: e.participants, res: e.res ?? 'partial' });
+        if (u && e.participants && e.res !== 'failed') for (const m of e.participants) bind({ atMs: at, actorId: m, enemyId: u, full: e.res === 'full' });
         break;
       case 'switch': {
         if (!u || !e.partner) break;
@@ -239,7 +254,8 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
   for (const l of reactions.values()) l.sort((x, y) => x.atMs - y.atMs);
   for (const l of actions.values()) { l.sort((x, y) => x.startMs - y.startMs); l.forEach((a, i) => { a.seq = i; }); }
   const timeline = [...reactions.values()].flat().sort((x, y) => x.atMs - y.atMs);
-  return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries };
+  for (const l of binds.values()) l.sort((x, y) => x.atMs - y.atMs);
+  return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries, binds };
 }
 
 /** Latest entry with `key(e) <= t` in a list sorted by key (binary search). */

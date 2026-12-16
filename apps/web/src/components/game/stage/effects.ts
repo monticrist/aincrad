@@ -1,8 +1,8 @@
 import { ko } from '@aincrad/shared';
-import { FLOAT_MS, SLASH_MS } from '../combatMotion.ts';
+import { BIND, FLOAT_MS, SLASH_MS } from '../combatMotion.ts';
 import { drawFloater, drawSlashArc } from '../fieldScene.ts';
 import { skillSpace } from '@aincrad/game-data/public';
-import type { MotionScript, ScriptReaction } from './motionScript.ts';
+import { latestAt, type MotionScript, type ScriptReaction } from './motionScript.ts';
 import { actorScale, type Camera, type Lod, type Vec, type Viewport } from './projection.ts';
 import { ENEMY_SCALE, headHeight, type StagePalette } from './painter.ts';
 import type { StageActor } from './sampler.ts';
@@ -148,6 +148,19 @@ export function paintEffects(g: CanvasRenderingContext2D, o: EffectPaint) {
       gc.res === 'failed' ? o.P.ivory3 : o.P.bronzeBright, Math.round(14 * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
   }
 
+  // combat-1.9: blades meeting a boss's blow: a spark where the fighter's weapon met it (each from its own result event)
+  if (o.lod !== 'distant') {
+    for (const a of o.actors) {
+      if (a.bind <= 0) continue;
+      const last = latestAt(o.script.binds.get(a.id), o.now, (x) => x.atMs);
+      const foeAt = last ? o.feet.get(last.enemyId) : undefined;
+      const at = o.feet.get(a.id);
+      if (!last || !foeAt || !at) continue;
+      if (o.lod !== 'primary' && !mine(a.id) && !last.full) continue;
+      paintBind(g, at, foeAt, o.now - last.atMs, a.bindFull, k, o.P, o.reduced);
+    }
+  }
+
   // Switch calls between the exchanging pair: always for the viewer's party and the followed unit; for the others
   // only in the close view and only the newest two, since a raid of 28 can exchange several times a second
   let others = 0;
@@ -162,4 +175,30 @@ export function paintEffects(g: CanvasRenderingContext2D, o: EffectPaint) {
     if (!a || !b) continue;
     drawFloater(g, S.switchCall, (a.x + b.x) / 2, Math.min(a.y, b.y) - 66 * k - 34, age, o.P.bronzeBright, Math.round(15 * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
   }
+}
+
+/** Where a fighter's blade meets a blow: crossed blade glints and a short ring, held while the weapons bind. */
+function paintBind(g: CanvasRenderingContext2D, at: Vec, foe: Vec, age: number, full: boolean, k: number, P: StagePalette, reduced: boolean) {
+  const life = BIND.dashMs + BIND.holdMs + BIND.backMs;
+  if (age < 0 || age >= life) return;
+  const dx = foe.x - at.x, dy = foe.y - at.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const reach = Math.min(d * 0.55, 30 * k);
+  const c = { x: at.x + (dx / d) * reach, y: at.y + (dy / d) * reach - 34 * k };
+  const fade = 1 - age / life;
+  g.save();
+  g.globalAlpha = Math.max(0, fade);
+  g.lineCap = 'round';
+  const arm = (full ? 15 : 11) * k;
+  for (const [w, color] of [[4, P.night], [2, full ? P.bronzeBright : P.ivory]] as const) {
+    g.strokeStyle = color; g.lineWidth = w * Math.max(0.6, k);
+    g.beginPath(); g.moveTo(c.x - arm, c.y - arm * 0.7); g.lineTo(c.x + arm, c.y + arm * 0.7); g.stroke();
+    g.beginPath(); g.moveTo(c.x - arm, c.y + arm * 0.7); g.lineTo(c.x + arm, c.y - arm * 0.7); g.stroke();
+  }
+  if (!reduced) {
+    const r = (6 + 22 * Math.min(1, age / 220)) * k * (full ? 1.15 : 0.9);
+    g.strokeStyle = full ? P.bronzeBright : P.ivory2; g.lineWidth = 2;
+    g.beginPath(); g.ellipse(c.x, c.y, r, r * 0.7, 0, 0, Math.PI * 2); g.stroke();
+  }
+  g.restore();
 }

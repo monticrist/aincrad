@@ -1,6 +1,6 @@
 import type { BattleFrame, BattleFrameUnit, BattlePhase, BattleUnitView, WeaponType } from '@aincrad/shared';
 import {
-  clearanceFor, CONTACT_CLEARANCE, contactPoint, dodgeArc, exchangeEase, KNOCK, recoil, strikePose, strokeAround, type Pose, type Strike,
+  BIND, bindDrive, BOSS_BLOW, clearanceFor, CONTACT_CLEARANCE, contactPoint, dodgeArc, exchangeEase, KNOCK, recoil, strikePose, strokeAround, type Pose, type Strike,
 } from '../combatMotion.ts';
 import { latestAt, type MotionScript, type ScriptAction, type ScriptReaction } from './motionScript.ts';
 import { ACTOR_PX_PER_SCALE } from './projection.ts';
@@ -69,6 +69,12 @@ export interface StageActor {
   dodge: number;
   /** lift (px at scale 1) of a Switch-in burst (shared `exchangeEase`) */
   exchangeLift: number;
+  /** combat-1.9: a boss's blow just landed on this fighter: its light 0..1 and its hop (px at scale 1) */
+  glow: number;
+  hop: number;
+  /** its blade is meeting a boss's blow now (clash, defensive clash, parry): drive 0..1 and whether it held fully */
+  bind: number;
+  bindFull: boolean;
   moving: boolean;
   down: boolean;
   /** ms since the observable `down` event (null while standing) */
@@ -262,6 +268,31 @@ export function sampleStage(
     const struck = Boolean(r && STRUCK.has(r.kind));
     const evaded = Boolean(r && EVADED.has(r.kind));
     const attacker = r?.byId ? state.get(r.byId) : undefined;
+
+    // a blade meeting a boss's blow: the fighter drives into the blow at the contact (from the result event itself)
+    let bind = 0;
+    let bindFull = false;
+    const bd = p.ph !== 'down' ? latestAt(script.binds.get(u.id), now, (x) => x.atMs) : undefined;
+    const foe = bd ? state.get(bd.enemyId) : undefined;
+    if (bd && foe && bindDrive(now - bd.atMs) > 0) {
+      bind = bindDrive(now - bd.atMs);
+      bindFull = bd.full;
+      toward = { x: foe.x, y: foe.y };
+      // the blade thrust out into the blow (its trail only while driving in)
+      pose = { reach: 0.9 * bind, lift: 2 * bind, swing: 0.55, lean: 0.5 * bind, squash: 0, trail: now - bd.atMs < BIND.dashMs + BIND.holdMs ? 0.8 : 0 };
+      skillStroke = true;
+      if (!reduced) {
+        const clearancePx = clearanceFor(u.weapon) + (byId.get(bd.enemyId)?.boss ? BOSS_BODY_PX : 0);
+        const c = contactPoint({ x: p.x, y: p.y }, foe, 1, clearancePx / ACTOR_PX_PER_SCALE, 1);
+        const room = Math.hypot(c.x - p.x, c.y - p.y);
+        lunge = Math.max(lunge, Math.min(BIND.maxM, Math.max(BIND.minM, room), Math.max(0, Math.hypot(foe.x - p.x, foe.y - p.y) - 0.6)) * bind);
+      }
+    }
+    // a boss's blow that lands (not one its blade met at that instant): light and a small hop off its feet
+    const bossBlow = u.side === 'ally' && struck && (r?.dmg ?? 0) > 0 && Boolean(r?.byId && byId.get(r.byId)?.boss)
+      && !(bd && bd.atMs === r!.atMs);
+    const glow = bossBlow ? Math.max(0, 1 - age / BOSS_BLOW.glowMs) : 0;
+    const hop = bossBlow && !reduced && age < BOSS_BLOW.hopMs ? BOSS_BLOW.hopPx * Math.sin((Math.PI * age) / BOSS_BLOW.hopMs) : 0;
     out.push({
       id: u.id, side: u.side, name: u.nameKo, role: u.role, partyId: u.partyId, isMe: u.isMe,
       weapon: u.weapon ?? null, sprite: u.sprite ?? 'humanoid', boss: Boolean(u.boss), body: u.body ?? null, look,
@@ -274,7 +305,7 @@ export function sampleStage(
       guard: Boolean(r && (r.kind === 'guard' || r.kind === 'parry') && age < 260),
       flash: struck && age < 110,
       dodge: evaded ? dodgeArc(age, reduced) : 0,
-      exchangeLift,
+      exchangeLift, glow, hop, bind, bindFull,
       moving: p.moving && p.ph !== 'down',
       down: p.ph === 'down',
       downAge: p.ph === 'down' ? now - (script.downAt.get(u.id) ?? now) : null,

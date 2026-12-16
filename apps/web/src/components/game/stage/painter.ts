@@ -119,6 +119,8 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
     if (a.parryStance && !a.pose) motion = PARRY_STANCE;
     if (a.cancelled) motion = { ...(motion ?? IDLE), lean: -0.45, squash: 0.08 };
     if (a.exchangeLift > 0) motion = { ...(motion ?? IDLE), lift: Math.max(motion?.lift ?? 0, a.exchangeLift) };
+    // combat-1.9: a boss's blow lifts the one it hits a little off its feet
+    if (a.hop > 0) motion = { ...(motion ?? IDLE), lift: Math.max(motion?.lift ?? 0, a.hop) };
     // hunting's backstep arc on evasion and its hurt recoil, at this figure's scale
     const shift = {
       x: away * (a.dodge * DODGE_STEP.back + a.recoil * HURT_RECOIL.back) * k,
@@ -137,6 +139,15 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
     if (a.assault === 'armed' && a.prep) drawArmedMark(g, p, a.prep.glowColor, k, now);
     const foot = a.body ? { w: (a.body * 0.95 * cam.s) / k, h: (a.body * 0.43 * cam.s) / k } : undefined;
     drawHunter(g, p, k, a.look, a.weapon, now, a.moving, dir, 0, a.hurt, a.charge, a.down, false, motion, a.prep, foot);
+    // combat-1.9: the light of a boss's blow on the one it struck (brief, answering the hit)
+    if (a.glow > 0) {
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.42 * a.glow;
+      g.fillStyle = '#ffe9b8';
+      g.beginPath(); g.ellipse(p.x, p.y - (32 + a.hop) * k, 19 * k, 30 * k, 0, 0, Math.PI * 2); g.fill();
+      g.restore();
+    }
     return;
   }
   const scale = k * (a.boss ? ENEMY_SCALE.boss : ENEMY_SCALE.other);
