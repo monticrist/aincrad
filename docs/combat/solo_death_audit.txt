@@ -1,0 +1,32 @@
+
+## combat-0.8: won 70/300 withdrawn 188 lost 42 timeout 0 | ticks 213
+damage taken per battle 277 (19.0 hits) | while in a technique's startup 39%, in recovery 30%, moving 0%, idle 31% | from abilities 25%
+techniques cut 0.06 | potions 1.24 | withdrawals started 188 (0 of them still fell)
+by encounter: f1-e1 lost 0 withdrew 30/100 | f1-e2 lost 12 withdrew 88/100 | f1-e3 lost 30 withdrew 70/100
+
+## combat-1.0: won 70/300 withdrawn 188 lost 42 timeout 0 | ticks 213
+damage taken per battle 277 (19.0 hits) | while in a technique's startup 39%, in recovery 30%, moving 0%, idle 31% | from abilities 25%
+techniques cut 0.06 | potions 1.24 | withdrawals started 188 (0 of them still fell)
+by encounter: f1-e1 lost 0 withdrew 30/100 | f1-e2 lost 12 withdrew 88/100 | f1-e3 lost 30 withdrew 70/100
+
+## combat-1.1: won 47/300 withdrawn 204 lost 49 timeout 0 | ticks 183
+damage taken per battle 264 (15.4 hits) | while in a technique's startup 39%, in recovery 40%, moving 0%, idle 21% | from abilities 28%
+techniques cut 0.08 | potions 0.97 | withdrawals started 204 (0 of them still fell)
+by encounter: f1-e1 lost 1 withdrew 52/100 | f1-e2 lost 12 withdrew 88/100 | f1-e3 lost 36 withdrew 64/100
+
+## combat-1.2: won 86/300 withdrawn 187 lost 26 timeout 1 | ticks 235
+damage taken per battle 277 (16.9 hits) | while in a technique's startup 44%, in recovery 35%, moving 0%, idle 21% | from abilities 28%
+techniques cut 0.10 | potions 1.12 | withdrawals started 188 (0 of them still fell)
+by encounter: f1-e1 lost 0 withdrew 13/100 | f1-e2 lost 7 withdrew 93/100 | f1-e3 lost 19 withdrew 81/100
+
+## combat-1.3: won 81/300 withdrawn 183 lost 35 timeout 1 | ticks 228
+damage taken per battle 283 (17.3 hits) | while in a technique's startup 39%, in recovery 39%, moving 0%, idle 22% | from abilities 30%
+techniques cut 0.09 | potions 1.20 | withdrawals started 184 (0 of them still fell)
+by encounter: f1-e1 lost 1 withdrew 17/100 | f1-e2 lost 8 withdrew 92/100 | f1-e3 lost 26 withdrew 74/100
+
+## combat-1.4: won 80/300 withdrawn 185 lost 35 timeout 0 | ticks 226
+damage taken per battle 274 (16.6 hits) | while in a technique's startup 38%, in recovery 39%, moving 0%, idle 23% | from abilities 29%
+techniques cut 0.09 | potions 1.15 | withdrawals started 185 (0 of them still fell)
+by encounter: f1-e1 lost 1 withdrew 19/100 | f1-e2 lost 8 withdrew 92/100 | f1-e3 lost 26 withdrew 74/100
+
+losses unique to a version: combat-0.8 0 | combat-1.0 0 | combat-1.1 24 | combat-1.2 7 | combat-1.3 14 | combat-1.4 15 | in all 0

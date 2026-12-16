@@ -23,6 +23,7 @@ async function newCharacter(page: Page, user: string) {
   await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
   const name = `P${Math.floor(Math.random() * 1e7)}`;
   await page.getByLabel('이름', { exact: true }).fill(name);
+  await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   return name;
@@ -58,9 +59,9 @@ test('party: timelines, positions, styles, directives and hunting together', asy
   await expect(baren).not.toContainText('방패병');
   await baren.getByRole('button', { name: '고용' }).click();
   await expect(page.getByText('모험가를 고용했습니다.')).toBeVisible();
-  await expect(baren.getByText('고용 중')).toBeVisible();
+  await expect(baren.getByText('고용 중', { exact: true })).toBeVisible();
   await hire.getByRole('listitem').filter({ hasText: '미오' }).getByRole('button', { name: '고용' }).click();
-  await expect(page.getByRole('region', { name: partyName }).getByText('3/7명')).toBeVisible();
+  await expect(page.getByRole('region', { name: partyName }).getByText('3/6명')).toBeVisible();
   // Every member's timeline on one clock, with the position each one opens from.
   const party = page.getByRole('region', { name: '파티 타임라인' });
   await expect(party.getByRole('list', { name: /파티 타임라인, 처음 8초/ }).getByRole('listitem')).toHaveCount(3);

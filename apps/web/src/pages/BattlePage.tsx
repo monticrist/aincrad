@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { FastForward, Pause, Play, Radio } from 'lucide-react';
-import { ko, type BattleEventView, type BattleFrame, type BattleView, type DirectiveCategoryId } from '@aincrad/shared';
+import { ko, type BattleEventView, type BattleFrame, type BattleView, type DirectiveCategoryId, type LiveOrder } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
-import { BattlePartyStatus, CombatEventLog, CombatTimeline, TacticalBattlefield } from '../components/game/Battle.tsx';
+import { BattlePartyStatus, CombatEventLog, CombatTimeline, TacticalBattlefield, type FieldOverlay } from '../components/game/Battle.tsx';
+import { OperationStatus, OrderForm } from '../components/game/RaidOperation.tsx';
+import { CombatStage } from '../components/game/stage/CombatStage.tsx';
 import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
 import { DirectivePresets } from '../components/game/DirectivePresets.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -34,6 +36,10 @@ export function BattlePage() {
   const [hl, setHl] = useState<string | null>(null);
   const [busy, setBusy] = useState<DirectiveCategoryId | null>(null);
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const [picked, setPicked] = useState<{ x: number; y: number } | null>(null);
+  const [ordering, setOrdering] = useState(false);
+  const [opMsg, setOpMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const [fieldView, setFieldView] = useState<'stage' | 'tactical'>('stage');
   const last = useRef(-1);
   const request = useRef(0);
   const status = useRef<BattleView['status'] | null>(null);
@@ -141,6 +147,28 @@ export function BattlePage() {
   };
   const readOnly = !running ? B.overReadOnly : !view.isLeader ? B.watchOnly : null;
   const partyName = (pid: string | null) => view.raid?.parties.find((x) => x.id === pid)?.name ?? null;
+  const op = view.operation ?? null;
+  const canOrder = Boolean(op && running && op.parties.some((p) => p.orderLockKo === null));
+  const overlay: FieldOverlay | null = op ? {
+    zones: op.zones,
+    destinations: op.parties.flatMap((p) => (p.current?.destination && p.current.state !== 'completed'
+      ? [{ partyId: p.partyId, label: ko.operation.destinationOf(p.name), x: p.current.destination.x, y: p.current.destination.y, mine: p.isMine }] : [])),
+    picked: canOrder ? picked : null,
+  } : null;
+  const sendOrder = async (partyId: string, order: LiveOrder, requestId: string) => {
+    setOrdering(true);
+    setOpMsg(null);
+    try {
+      await api.battleOrder(view.id, partyId, order, requestId);
+      setOpMsg({ tone: 'success', text: ko.operation.orderSent });
+      setPicked(null);
+      await load();
+    } catch (e) {
+      setOpMsg({ tone: 'danger', text: errText(e instanceof ApiFailure ? e.code : 'generic') });
+    } finally {
+      setOrdering(false);
+    }
+  };
   const age = Math.max(0, Math.round((Date.now() - fetchedAt) / 1000));
 
   return (
@@ -180,16 +208,51 @@ export function BattlePage() {
 
       {view.report && <BattleReport view={view} />}
 
+      {/* the battlefield gets the full content width; panels follow below it */}
+      <Plate
+        id="battle-field" className="bt-field" title={B.field} flush
+        meta={(
+          <div className="stg-views" role="group" aria-label={ko.stage.viewLabel}>
+            {(['stage', 'tactical'] as const).map((v) => (
+              <button key={v} type="button" className="chip-btn" aria-pressed={fieldView === v} title={ko.stage.viewHelp[v]} onClick={() => setFieldView(v)}>
+                {ko.stage.views[v]}
+              </button>
+            ))}
+          </div>
+        )}
+      >
+        {fieldView === 'stage' ? (
+          <CombatStage
+            field={view.field} scene={view.scene ?? 'ruins'} units={view.units} frames={frames} events={events} tick={head} tickMs={view.tickMs}
+            highlight={hl} onHover={setHl} myPartyId={view.partyId} parties={view.raid?.parties ?? []}
+            overlay={overlay} onPickPoint={canOrder ? setPicked : null}
+          />
+        ) : (
+          <TacticalBattlefield field={view.field} units={view.units} frames={frames} events={events} tick={head} highlight={hl} onHover={setHl} myPartyId={view.partyId}
+            overlay={overlay} onPickPoint={canOrder ? setPicked : null} />
+        )}
+      </Plate>
       <div className="bt-grid">
         <div className="bt-main">
-          <Plate id="battle-field" title={B.field} flush>
-            <TacticalBattlefield field={view.field} units={view.units} frames={frames} events={events} tick={head} highlight={hl} onHover={setHl} myPartyId={view.partyId} />
-          </Plate>
           <Plate id="battle-timeline" title={B.timeline}>
             <CombatTimeline units={view.units} events={events} tick={tick} highlight={hl} onHover={setHl} />
           </Plate>
         </div>
         <div className="bt-side">
+          {op && (
+            <Plate id="battle-operation" title={ko.operation.title}>
+              <OperationStatus op={op} tickMs={view.tickMs} currentTick={view.currentTick} partyName={(pid) => partyName(pid) ?? pid} />
+              {opMsg && <StatusLine tone={opMsg.tone} role={opMsg.tone === 'danger' ? 'alert' : 'status'}>{opMsg.text}</StatusLine>}
+              {canOrder ? (
+                <details className="op-order" open>
+                  <summary>{ko.operation.orderTitle}</summary>
+                  <OrderForm op={op} picked={picked} busy={ordering} tickMs={view.tickMs} onSend={(p, o, r) => void sendOrder(p, o, r)} />
+                </details>
+              ) : (
+                <p className="dir-readonly">{op.parties[0]?.orderLockKo ?? ko.operation.partyLeaderOnlyOrder}</p>
+              )}
+            </Plate>
+          )}
           <Plate id="battle-party" title={B.party}>
             <BattlePartyStatus units={view.units} frames={frames} tick={head} highlight={hl} onHover={setHl} partyName={view.raid ? partyName : undefined} />
           </Plate>
@@ -206,7 +269,7 @@ export function BattlePage() {
             </Plate>
           )}
           <Plate id="battle-log" title={B.log}>
-            <CombatEventLog units={view.units} events={events} tick={tick} tickMs={view.tickMs} highlight={hl} onHover={setHl} />
+            <CombatEventLog units={view.units} events={events} tick={tick} tickMs={view.tickMs} highlight={hl} onHover={setHl} partyName={partyName} />
           </Plate>
         </div>
       </div>

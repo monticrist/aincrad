@@ -1,0 +1,178 @@
+[
+ {
+  "name": "raid 4x7 combat-1.0",
+  "outcomes": "wwwwwwww",
+  "timeShare": {
+   "idleAway": 32,
+   "idleEngaged": 12.8,
+   "approach": 11.5,
+   "skill:recover": 9.7,
+   "reposition": 8.9,
+   "skill:prep": 5.6,
+   "attack:prep": 5.4,
+   "attack:recover": 3.6,
+   "evade": 3.5,
+   "heal:prep": 2.2,
+   "heal:recover": 1.5,
+   "taunt:prep": 0.9,
+   "taunt:recover": 0.9,
+   "parryStance": 0.8,
+   "potion:prep": 0.6,
+   "withdrawing": 0.3,
+   "potion:recover": 0.2
+  },
+  "basicToSkill": 1.75,
+  "basics": 5227,
+  "skills": 2979,
+  "basicWhileSkillReady": 98,
+  "reasons": {
+   "npc plan / doctrine: no opening": 4721,
+   "doctrine: no opening": 358,
+   "reserved for counter": 42
+  },
+  "switchesPerBattle": 120.6,
+  "engagedMean": 12.7,
+  "occupancyMax": 23,
+  "stationaryWhileEngaged": 38.1,
+  "impactGapMs": {
+   "median": 100,
+   "p90": 500
+  },
+  "skillImpactGapMs": {
+   "median": 200,
+   "p90": 1600
+  },
+  "skillBurstShare": 79.6
+ },
+ {
+  "name": "raid 4x7 combat-0.9",
+  "outcomes": "wwwwwwww",
+  "timeShare": {
+   "idleAway": 29.4,
+   "idleEngaged": 19.5,
+   "skill:recover": 17.8,
+   "skill:prep": 10.2,
+   "attack:prep": 7.1,
+   "approach": 5.2,
+   "attack:recover": 4.7,
+   "reposition": 3.3,
+   "taunt:prep": 0.9,
+   "taunt:recover": 0.9,
+   "heal:prep": 0.4,
+   "heal:recover": 0.3,
+   "evade": 0.1,
+   "potion:prep": 0,
+   "potion:recover": 0
+  },
+  "basicToSkill": 1.25,
+  "basics": 4515,
+  "skills": 3605,
+  "basicWhileSkillReady": 91.3,
+  "reasons": {
+   "npc plan / doctrine: no opening": 4048,
+   "doctrine: no opening": 74
+  },
+  "switchesPerBattle": 287.8,
+  "engagedMean": 17.3,
+  "occupancyMax": 20,
+  "stationaryWhileEngaged": 57.8,
+  "impactGapMs": {
+   "median": 100,
+   "p90": 300
+  },
+  "skillImpactGapMs": {
+   "median": 100,
+   "p90": 600
+  },
+  "skillBurstShare": 87.4
+ },
+ {
+  "name": "raid 4x7 combat-1.0 verified",
+  "outcomes": "wwwwwwww",
+  "timeShare": {
+   "idleAway": 31.9,
+   "approach": 12.3,
+   "idleEngaged": 11.2,
+   "skill:recover": 10.2,
+   "reposition": 9.7,
+   "skill:prep": 5.8,
+   "attack:prep": 5.3,
+   "evade": 4.1,
+   "attack:recover": 3.5,
+   "heal:prep": 1.7,
+   "heal:recover": 1.1,
+   "parryStance": 1,
+   "taunt:prep": 0.9,
+   "taunt:recover": 0.9,
+   "potion:prep": 0.4,
+   "potion:recover": 0.1,
+   "withdrawing": 0.1
+  },
+  "basicToSkill": 1.65,
+  "basics": 5040,
+  "skills": 3058,
+  "basicWhileSkillReady": 98,
+  "reasons": {
+   "npc plan / doctrine: no opening": 4421,
+   "doctrine: no opening": 450,
+   "reserved for counter": 66
+  },
+  "switchesPerBattle": 127.4,
+  "engagedMean": 13.4,
+  "occupancyMax": 24,
+  "stationaryWhileEngaged": 36.4,
+  "impactGapMs": {
+   "median": 100,
+   "p90": 500
+  },
+  "skillImpactGapMs": {
+   "median": 100,
+   "p90": 1500
+  },
+  "skillBurstShare": 82.1
+ },
+ {
+  "name": "raid 1x4 combat-1.0",
+  "outcomes": "wwwwwwww",
+  "timeShare": {
+   "idleEngaged": 20.9,
+   "idleAway": 19.1,
+   "approach": 14.8,
+   "skill:recover": 9.6,
+   "attack:prep": 7.6,
+   "withdrawing": 7.2,
+   "skill:prep": 6.5,
+   "reposition": 6,
+   "attack:recover": 5,
+   "potion:prep": 2.7,
+   "evade": 2.1,
+   "heal:prep": 1.9,
+   "heal:recover": 1.3,
+   "potion:recover": 0.9,
+   "taunt:prep": 0.8,
+   "taunt:recover": 0.8
+  },
+  "basicToSkill": 2.25,
+  "basics": 266,
+  "skills": 118,
+  "basicWhileSkillReady": 98.9,
+  "reasons": {
+   "npc plan / doctrine: no opening": 218,
+   "doctrine: no opening": 44,
+   "reserved for counter": 1
+  },
+  "switchesPerBattle": 17.5,
+  "engagedMean": 1.7,
+  "occupancyMax": 3,
+  "stationaryWhileEngaged": 52.1,
+  "impactGapMs": {
+   "median": 1000,
+   "p90": 2900
+  },
+  "skillImpactGapMs": {
+   "median": 1500,
+   "p90": 7000
+  },
+  "skillBurstShare": 21.7
+ }
+]

@@ -1,0 +1,493 @@
+{
+  "rulesVersion": "combat-0.8",
+  "battles": 60,
+  "outcomes": {
+    "won": 33,
+    "lost": 0,
+    "withdrawn": 27,
+    "timeout": 0
+  },
+  "fingerprint": "4764f7c1f1577469",
+  "rows": {
+    "raid:f1-boss:1p:s1:none": {
+      "outcome": "withdrawn",
+      "endTick": 324,
+      "events": 259,
+      "result": "582ba81d1effee94",
+      "frames": "07c76e79c9ee1cf1",
+      "observations": "73078d2d95c1312f"
+    },
+    "raid:f1-boss:1p:s1:live": {
+      "outcome": "withdrawn",
+      "endTick": 456,
+      "events": 400,
+      "result": "1ef6992944c1fcfe",
+      "frames": "24024fab40f07270",
+      "observations": "cf75698525b7c7e2"
+    },
+    "raid:f1-boss:1p:s2:none": {
+      "outcome": "withdrawn",
+      "endTick": 429,
+      "events": 395,
+      "result": "ecfa61e1f23b47a1",
+      "frames": "5404b24a40272eb6",
+      "observations": "a2c2b77c33b4fb02"
+    },
+    "raid:f1-boss:1p:s2:live": {
+      "outcome": "withdrawn",
+      "endTick": 460,
+      "events": 432,
+      "result": "b3ffb19f5c15625c",
+      "frames": "11fbd00efc16bdf6",
+      "observations": "64202fa67b10ecb7"
+    },
+    "raid:f1-boss:1p:s3:none": {
+      "outcome": "withdrawn",
+      "endTick": 418,
+      "events": 369,
+      "result": "0f030f2a3cd1c732",
+      "frames": "f732c4687a61449c",
+      "observations": "eccfcf6e565a204d"
+    },
+    "raid:f1-boss:1p:s3:live": {
+      "outcome": "withdrawn",
+      "endTick": 539,
+      "events": 526,
+      "result": "2ae3021fcb689224",
+      "frames": "4f49d977330ba87b",
+      "observations": "636d4384049f4653"
+    },
+    "raid:f1-boss:1p:s4:none": {
+      "outcome": "withdrawn",
+      "endTick": 424,
+      "events": 378,
+      "result": "757b9a875365de73",
+      "frames": "f663d3a4d1a1883b",
+      "observations": "7e4559d7ed695872"
+    },
+    "raid:f1-boss:1p:s4:live": {
+      "outcome": "withdrawn",
+      "endTick": 431,
+      "events": 377,
+      "result": "24d114b8ee1a5bc5",
+      "frames": "a0efacebe12c5493",
+      "observations": "9f79ea20ff42d1b1"
+    },
+    "raid:f1-boss:1p:s5:none": {
+      "outcome": "withdrawn",
+      "endTick": 421,
+      "events": 391,
+      "result": "37c7e4d7d19c5997",
+      "frames": "5f450336e7f9813b",
+      "observations": "db54ca685bd416f7"
+    },
+    "raid:f1-boss:1p:s5:live": {
+      "outcome": "withdrawn",
+      "endTick": 509,
+      "events": 504,
+      "result": "c00e825535ba6515",
+      "frames": "e02f6c37366227ff",
+      "observations": "968c44acbd4b4f5e"
+    },
+    "raid:f1-boss:1p:s6:none": {
+      "outcome": "withdrawn",
+      "endTick": 427,
+      "events": 323,
+      "result": "a2b396349174d50a",
+      "frames": "0214de6fa6d9f131",
+      "observations": "be25214fc9e1cdc4"
+    },
+    "raid:f1-boss:1p:s6:live": {
+      "outcome": "withdrawn",
+      "endTick": 383,
+      "events": 354,
+      "result": "b86c75ef76dbb906",
+      "frames": "d5633c33adc91b35",
+      "observations": "6ff4a83808fa178b"
+    },
+    "raid:f1-boss:2p:s1:none": {
+      "outcome": "withdrawn",
+      "endTick": 2781,
+      "events": 2118,
+      "result": "d652307fe2665a77",
+      "frames": "8695a9dc3484a3d7",
+      "observations": "4cb464b1f590fbc4"
+    },
+    "raid:f1-boss:2p:s1:live": {
+      "outcome": "won",
+      "endTick": 2797,
+      "events": 4262,
+      "result": "a3016db449cc44fc",
+      "frames": "255e3998222f2369",
+      "observations": "e4a8bddab6273ac2"
+    },
+    "raid:f1-boss:2p:s2:none": {
+      "outcome": "withdrawn",
+      "endTick": 487,
+      "events": 500,
+      "result": "29ec23c50f7017c5",
+      "frames": "34911ef827f5e761",
+      "observations": "77a0da9dc0163235"
+    },
+    "raid:f1-boss:2p:s2:live": {
+      "outcome": "withdrawn",
+      "endTick": 1146,
+      "events": 1025,
+      "result": "4c90c8654c1c5398",
+      "frames": "41273c2cc892d9de",
+      "observations": "ddf10cf0a461eb60"
+    },
+    "raid:f1-boss:2p:s3:none": {
+      "outcome": "withdrawn",
+      "endTick": 2676,
+      "events": 2551,
+      "result": "222486c5bce990b9",
+      "frames": "ad06396b1350bca2",
+      "observations": "6ac40ddd85152f8c"
+    },
+    "raid:f1-boss:2p:s3:live": {
+      "outcome": "won",
+      "endTick": 1915,
+      "events": 3374,
+      "result": "b53a5b2936e1a6fe",
+      "frames": "a00f1d4f76cd934d",
+      "observations": "8ee9438c95116aa3"
+    },
+    "raid:f1-boss:2p:s4:none": {
+      "outcome": "won",
+      "endTick": 2794,
+      "events": 4016,
+      "result": "931c263bd7ae3733",
+      "frames": "6583595612426b54",
+      "observations": "4eac44d2ea44dfdf"
+    },
+    "raid:f1-boss:2p:s4:live": {
+      "outcome": "won",
+      "endTick": 2340,
+      "events": 3346,
+      "result": "6e34899ac7f6758c",
+      "frames": "91f79518d3d2f6ab",
+      "observations": "5ff3eb81487367a1"
+    },
+    "raid:f1-boss:2p:s5:none": {
+      "outcome": "withdrawn",
+      "endTick": 735,
+      "events": 876,
+      "result": "02a0ccf3154a5419",
+      "frames": "a09aeb8dee8936b6",
+      "observations": "289301abecb76247"
+    },
+    "raid:f1-boss:2p:s5:live": {
+      "outcome": "won",
+      "endTick": 2359,
+      "events": 3403,
+      "result": "7a5e2465c3c11ed5",
+      "frames": "a768680cfa315bcf",
+      "observations": "8b6bf381920ae01d"
+    },
+    "raid:f1-boss:2p:s6:none": {
+      "outcome": "won",
+      "endTick": 2671,
+      "events": 3980,
+      "result": "3eda3a4133b8f23a",
+      "frames": "cf7d05552332143d",
+      "observations": "229655e40e67915e"
+    },
+    "raid:f1-boss:2p:s6:live": {
+      "outcome": "withdrawn",
+      "endTick": 2962,
+      "events": 3978,
+      "result": "033f5e29ac8a0c1e",
+      "frames": "d04e82ebe82b14b7",
+      "observations": "fe71c80e83563df2"
+    },
+    "raid:f1-boss:3p:s1:none": {
+      "outcome": "won",
+      "endTick": 1631,
+      "events": 4096,
+      "result": "e8dc81dfc06bb598",
+      "frames": "6a8d60722a88b875",
+      "observations": "199465924a2c4ec6"
+    },
+    "raid:f1-boss:3p:s1:live": {
+      "outcome": "won",
+      "endTick": 2037,
+      "events": 4442,
+      "result": "4eeee5aee2ba6c91",
+      "frames": "0ff57f1c7200a57f",
+      "observations": "9b3f44a76fd24384"
+    },
+    "raid:f1-boss:3p:s2:none": {
+      "outcome": "won",
+      "endTick": 1635,
+      "events": 4116,
+      "result": "2e9e5ca2e72ae44e",
+      "frames": "59e3c99abe86e900",
+      "observations": "b745b3fb55270fe5"
+    },
+    "raid:f1-boss:3p:s2:live": {
+      "outcome": "won",
+      "endTick": 1579,
+      "events": 3916,
+      "result": "7ec14593e0a46ded",
+      "frames": "9f4a8a2b17b891c3",
+      "observations": "623ec98a36e1d30e"
+    },
+    "raid:f1-boss:3p:s3:none": {
+      "outcome": "won",
+      "endTick": 1625,
+      "events": 3946,
+      "result": "fcfef7c63638260b",
+      "frames": "74dab2c57a50b0ee",
+      "observations": "cb6f812c6c246a5a"
+    },
+    "raid:f1-boss:3p:s3:live": {
+      "outcome": "won",
+      "endTick": 1695,
+      "events": 4028,
+      "result": "5011ff2f9c35ab0d",
+      "frames": "80c66cf140e59a37",
+      "observations": "18f9d5c4a6e72986"
+    },
+    "raid:f1-boss:3p:s4:none": {
+      "outcome": "won",
+      "endTick": 1752,
+      "events": 3805,
+      "result": "50e8efa404be62f1",
+      "frames": "ccb562964eeab262",
+      "observations": "4cf208b2d9ccde4c"
+    },
+    "raid:f1-boss:3p:s4:live": {
+      "outcome": "withdrawn",
+      "endTick": 2421,
+      "events": 3315,
+      "result": "dfa658aeae66ba41",
+      "frames": "d975d1cba9853fa1",
+      "observations": "1debd647d93a30e8"
+    },
+    "raid:f1-boss:3p:s5:none": {
+      "outcome": "won",
+      "endTick": 1600,
+      "events": 3973,
+      "result": "a72e89a8af110935",
+      "frames": "38459014107f1089",
+      "observations": "eeda9d17c78b3a89"
+    },
+    "raid:f1-boss:3p:s5:live": {
+      "outcome": "won",
+      "endTick": 1616,
+      "events": 3919,
+      "result": "cc447e07bfbc8f53",
+      "frames": "dc0d8df89d1961f5",
+      "observations": "bd1cb72a458ed9e2"
+    },
+    "raid:f1-boss:3p:s6:none": {
+      "outcome": "won",
+      "endTick": 1586,
+      "events": 3949,
+      "result": "444aea66d3ec63da",
+      "frames": "773c1568a842dc43",
+      "observations": "3e5e9d02d2a56aab"
+    },
+    "raid:f1-boss:3p:s6:live": {
+      "outcome": "won",
+      "endTick": 1610,
+      "events": 3981,
+      "result": "b10e481aa6aab204",
+      "frames": "40a56a29569d3734",
+      "observations": "ae2f9b2113f42f0e"
+    },
+    "party:f1-e1:s1:none": {
+      "outcome": "won",
+      "endTick": 142,
+      "events": 130,
+      "result": "e90f7c3053b264af",
+      "frames": "d8bcdc70460d9c97",
+      "observations": "66b74879f61ffa1b"
+    },
+    "party:f1-e1:s1:live": {
+      "outcome": "won",
+      "endTick": 148,
+      "events": 139,
+      "result": "fd34694cdf82641a",
+      "frames": "cba3bf08b08de9d9",
+      "observations": "66b74879f61ffa1b"
+    },
+    "party:f1-e1:s2:none": {
+      "outcome": "won",
+      "endTick": 148,
+      "events": 143,
+      "result": "d1b40c4a962f9a4f",
+      "frames": "8f8e570cfc1a02d5",
+      "observations": "9e42e99a0ef516e3"
+    },
+    "party:f1-e1:s2:live": {
+      "outcome": "won",
+      "endTick": 148,
+      "events": 147,
+      "result": "62cc01891f684439",
+      "frames": "95001ad403878cbf",
+      "observations": "9e42e99a0ef516e3"
+    },
+    "party:f1-e1:s3:none": {
+      "outcome": "won",
+      "endTick": 165,
+      "events": 148,
+      "result": "a477a723c594a926",
+      "frames": "31097694d4c25f20",
+      "observations": "27afe33a012459f0"
+    },
+    "party:f1-e1:s3:live": {
+      "outcome": "won",
+      "endTick": 183,
+      "events": 164,
+      "result": "747dcdd950d44ece",
+      "frames": "68af61844229616b",
+      "observations": "ae8c506acab69419"
+    },
+    "party:f1-e1:s4:none": {
+      "outcome": "won",
+      "endTick": 180,
+      "events": 162,
+      "result": "53320874eacaf21e",
+      "frames": "c3e0db655cf07eef",
+      "observations": "cf3b9d26c9358a9a"
+    },
+    "party:f1-e1:s4:live": {
+      "outcome": "won",
+      "endTick": 177,
+      "events": 159,
+      "result": "f78d07b6b9a32b0e",
+      "frames": "f8c96ffb6f1c114d",
+      "observations": "59f2bffd40616e34"
+    },
+    "party:f1-e2:s1:none": {
+      "outcome": "withdrawn",
+      "endTick": 405,
+      "events": 455,
+      "result": "65be5dc4dd48680c",
+      "frames": "7f7b8b99fa4c8694",
+      "observations": "faaaa87b2416d439"
+    },
+    "party:f1-e2:s1:live": {
+      "outcome": "withdrawn",
+      "endTick": 592,
+      "events": 819,
+      "result": "2001b27a77a81539",
+      "frames": "cbc81e12c87095e0",
+      "observations": "14e7a9dab217e9de"
+    },
+    "party:f1-e2:s2:none": {
+      "outcome": "won",
+      "endTick": 278,
+      "events": 262,
+      "result": "84538742a98f8d2a",
+      "frames": "2a2cf253beee09bb",
+      "observations": "ad906dec04816867"
+    },
+    "party:f1-e2:s2:live": {
+      "outcome": "won",
+      "endTick": 325,
+      "events": 301,
+      "result": "321992f3f6590510",
+      "frames": "d70120de628e5dbb",
+      "observations": "f86d4be7e7a14c09"
+    },
+    "party:f1-e2:s3:none": {
+      "outcome": "won",
+      "endTick": 809,
+      "events": 964,
+      "result": "eddb6cb76a7af3a1",
+      "frames": "a21e85ee3af3e744",
+      "observations": "cd305d91c429c1cb"
+    },
+    "party:f1-e2:s3:live": {
+      "outcome": "won",
+      "endTick": 1043,
+      "events": 1076,
+      "result": "6cf43590829d5132",
+      "frames": "bbc4873c014f4960",
+      "observations": "72e2eef1c633600d"
+    },
+    "party:f1-e2:s4:none": {
+      "outcome": "won",
+      "endTick": 531,
+      "events": 564,
+      "result": "6121d65f53ecfe61",
+      "frames": "7480d8875b3228be",
+      "observations": "9947e7b672a7dcc3"
+    },
+    "party:f1-e2:s4:live": {
+      "outcome": "won",
+      "endTick": 365,
+      "events": 387,
+      "result": "acd328bc4eb42c54",
+      "frames": "6f6b4f1453969480",
+      "observations": "fc3fe0e4eceec9ec"
+    },
+    "party:f1-e3:s1:none": {
+      "outcome": "withdrawn",
+      "endTick": 354,
+      "events": 219,
+      "result": "d4854fdafbdf6698",
+      "frames": "4688156ae7040c74",
+      "observations": "a8526732fc7b8575"
+    },
+    "party:f1-e3:s1:live": {
+      "outcome": "withdrawn",
+      "endTick": 309,
+      "events": 188,
+      "result": "a6fa28e609b36724",
+      "frames": "8efe2e837a9750ce",
+      "observations": "994ce86a764b3090"
+    },
+    "party:f1-e3:s2:none": {
+      "outcome": "withdrawn",
+      "endTick": 619,
+      "events": 425,
+      "result": "9b4807b08e8bf063",
+      "frames": "badb52c9cb934efd",
+      "observations": "f236f7669d73e4eb"
+    },
+    "party:f1-e3:s2:live": {
+      "outcome": "withdrawn",
+      "endTick": 511,
+      "events": 380,
+      "result": "ec47e13508f28e70",
+      "frames": "8277f69ab86b361a",
+      "observations": "a9d0dc0abe0b55be"
+    },
+    "party:f1-e3:s3:none": {
+      "outcome": "won",
+      "endTick": 521,
+      "events": 516,
+      "result": "d673eb5e44259546",
+      "frames": "7100102713a3eb6f",
+      "observations": "7b1d5a09f269f2c1"
+    },
+    "party:f1-e3:s3:live": {
+      "outcome": "won",
+      "endTick": 467,
+      "events": 467,
+      "result": "e0c83f3dc8789417",
+      "frames": "525a3ebab14951c3",
+      "observations": "bfc80247ff2246b5"
+    },
+    "party:f1-e3:s4:none": {
+      "outcome": "withdrawn",
+      "endTick": 413,
+      "events": 272,
+      "result": "c988f63f2f5a6105",
+      "frames": "e31a255173a2882c",
+      "observations": "a933f1ee9f18cb4a"
+    },
+    "party:f1-e3:s4:live": {
+      "outcome": "withdrawn",
+      "endTick": 456,
+      "events": 284,
+      "result": "a130a60026b3e8cf",
+      "frames": "442297ebadfb38fc",
+      "observations": "7a0812a6735c8477"
+    }
+  }
+}

@@ -127,6 +127,9 @@ export function PartyPage() {
         <div className="hunt-main">
           <Plate id="party-members" title={party.name} headingLevel="h1" meta={<span className="num">{P.membersCount(party.members.length, party.maxMembers)}</span>} flush>
             {msg && <div className="hunt-lead"><StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine></div>}
+            {party.members.length > party.maxMembers && (
+              <div className="hunt-lead"><StatusLine tone="caution">{P.overCapacity(party.members.length, party.maxMembers)}</StatusLine></div>
+            )}
             <p className="hunt-lead faint">{P.huntTogether} <a href="#party-hire">{P.recruit.roster}</a></p>
             <ul className="mk-list">
               {party.members.map((m) => (

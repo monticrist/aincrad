@@ -27,6 +27,70 @@ export const ABILITY_SHAPES: Record<string, AbilityShape> = {
   lordLeap: { shape: 'circle', radius: 3, windupMs: 1500, recoverMs: 1300, at: 'target' },
 };
 
+/**
+ * R1.6 boss attack patterns (rules combat-1.0). Server-only monster data: geometry, timing, damage and the
+ * cooperative-parry requirement of each attack. All values are original provisional hypotheses (A23); the move set
+ * beyond 회전 베기 / 도약 베기 is original design, not a canon claim.
+ */
+export interface BossPatternDef {
+  id: string;
+  nameKo: string;
+  /** fact text revealed once observed (knowledge fragment) */
+  factKo: string;
+  role: 'frontal' | 'overhead' | 'circle' | 'leap' | 'signature';
+  shape: Omit<AbilityShape, 'windupMs' | 'recoverMs'>;
+  windupMs: number;
+  recoverMs: number;
+  /** damage multiplier vs the normal attack */
+  power: number;
+  /** relative choice weight when available */
+  weight: number;
+  cooldownMs: number;
+  /** not before this long into the fight */
+  firstAfterMs?: number;
+  /** only after these boss phases have triggered */
+  phases?: string[];
+  /** chosen only when at least this many allies stand in the area the boss would strike (what it can see) */
+  minTargets?: number;
+  /** an ordinary guard reduces it */
+  guardable: boolean;
+  /** the cooperative-parry rule of a signature attack */
+  parry?: {
+    /** combined defensive contribution needed to deflect it fully */
+    required: number;
+    minContributors: number;
+    /** share of the blow the successful participants still absorb after a full deflection (split by contribution) */
+    residual: number;
+    /** best mitigation of an incomplete parry with enough people / with fewer than `minContributors` */
+    partialCap: number;
+    soloCap: number;
+    /** boss recovery after a full deflection, and the counter window inside it */
+    deflectRecoverMs: number;
+    counterWindowMs: number;
+  };
+}
+
+export const BOSS_PATTERNS: Record<string, BossPatternDef[]> = {
+  koboldLord: [
+    { id: 'lordCleave', nameKo: '전방 휩쓸기', factKo: '도끼를 옆으로 크게 휘둘러 앞쪽 넓은 부채꼴을 벤다. 앞에 몰려 있을수록 많이 맞는다.',
+      role: 'frontal', shape: { shape: 'cone', radius: 3.6, angle: 140 }, windupMs: 900, recoverMs: 900, power: 1.5,
+      weight: 3, cooldownMs: 4000, minTargets: 2, guardable: true },
+    { id: 'lordOverhead', nameKo: '수직 내려치기', factKo: '도끼를 머리 위로 들었다가 노린 방향으로 길게 내려친다. 옆으로 비키면 피할 수 있다.',
+      role: 'overhead', shape: { shape: 'line', radius: 4.5, width: 1.4 }, windupMs: 1100, recoverMs: 1100, power: 2.4,
+      weight: 2.5, cooldownMs: 5000, minTargets: 1, guardable: true },
+    { id: 'lordSweep', nameKo: '회전 베기', factKo: '도끼를 크게 돌려 주변을 한꺼번에 벤다. 예비 동작이 길다.',
+      role: 'circle', shape: { shape: 'circle', radius: 4 }, windupMs: 1400, recoverMs: 1000, power: 2.2,
+      weight: 2, cooldownMs: 7000, minTargets: 4, guardable: true },
+    { id: 'lordLeap', nameKo: '도약 베기', factKo: '뛰어올라 목표 지점을 내려벤다. 착지 지점에 예고가 보인다.',
+      role: 'leap', shape: { shape: 'circle', radius: 3, at: 'target' }, windupMs: 1500, recoverMs: 1300, power: 2.6,
+      weight: 2, cooldownMs: 9000, phases: ['weapon'], minTargets: 1, guardable: true },
+    { id: 'lordCrusher', nameKo: '대지 가르기', factKo: '오래 힘을 모았다가 앞쪽을 땅째 가른다. 혼자서는 받아낼 수 없고, 여럿이 함께 쳐내면 크게 흔들린다.',
+      role: 'signature', shape: { shape: 'cone', radius: 3.8, angle: 100 }, windupMs: 1900, recoverMs: 1400, power: 3.8,
+      weight: 12, cooldownMs: 22000, firstAfterMs: 12000, minTargets: 1, guardable: false,
+      parry: { required: 2.2, minContributors: 2, residual: 0.12, partialCap: 0.55, soloCap: 0.4, deflectRecoverMs: 2200, counterWindowMs: 1100 } },
+  ],
+};
+
 /** Party engagements. Neutral ids and vague names so a list reveals nothing about unmet monsters. */
 export interface EncounterDef {
   id: string;

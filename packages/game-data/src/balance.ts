@@ -3,6 +3,12 @@
  * Keep tunables here instead of scattering literals through the engine.
  */
 export const BALANCE = {
+  /**
+   * Party and raid capacity, the single source for recruitment, validation, placement, rendering and reports
+   * (C17, A34). `legacyPartyMembers` is the old party limit: parties persisted before the change keep every member
+   * (they can no longer recruit, and must be within `partyMembers` to enter a raid).
+   */
+  capacity: { partyMembers: 6, raidParties: 8, raidMembers: 48, legacyPartyMembers: 7 },
   version: 'balance-0.3',
 
   weapon: { maxDurability: 100, clashWear: 1, clashDamage: 0.65, wornDamage: 0.75 },
@@ -24,6 +30,18 @@ export const BALANCE = {
     /** ±jitter applied per attribute from the creation seed (sum-preserving) */
     jitter: 1,
     startingCol: 500,
+    /**
+     * Natural capability of new player characters (origin v1), independent of the starting weapon.
+     * Total = 19 × base + bonusPoints (the same total the old weapon bias gave). min/max bound each attribute;
+     * spread is the σ of the log-normal shares. Chosen by scripts/origin-distribution.mjs (docs/CHARACTER_ORIGINS.md).
+     */
+    origin: { bonusPoints: 6, min: 4, max: 14, spread: 0.45 },
+    /**
+     * Starting weapon recommendation (advisory). tempoWeight: score per % of attack tempo that differs between weapons;
+     * preferenceWeight: score per standard deviation of the feature preference above the typical adventurer's for that
+     * weapon. featureReasonMin: smallest preference × handling product cited as a reason. bands: [high, suitable, low].
+     */
+    recommend: { tempoWeight: 0.3, preferenceWeight: 1.3, bands: [2.5, 0.8, -0.8] as const, tempoReasonPct: 2, featureReasonMin: 0.5 },
   },
 
   growth: {
@@ -264,6 +282,122 @@ export const BALANCE = {
     perPointObservation: 0.03,
   },
   shop: { maxQuantity: 99 },
+  /**
+   * Phase 13: whether a party member steps in to protect an endangered partner. Initial values.
+   * score = base + feature biases + situation − own wounds; protect when score ≥ 0.
+   */
+  /**
+   * Phase 14: perception stages of a reactive response (docs/STATUS_CONTRIBUTIONS_PHASE_14.md).
+   * notice: chance to notice an enemy Sword Skill preparation = base + perPoint × (rating − 8) + knowledge (or the
+   * intuition ability for an unknown move) − shakenPenalty, rating = share × observation + rest × dynamic vision.
+   * estimate: SD of the landing-time estimate = baseMs × knowledge factor × (1 − perPoint × (rating − 8)),
+   * rating = share × anticipation + rest × distance sense. enabled=false restores the exact Phase 13 behaviour.
+   */
+  statusPipeline: {
+    enabled: true,
+    notice: { base: 0.72, perPoint: 0.04, observationShare: 0.6, shakenPenalty: 0.12, min: 0.3, max: 0.97,
+      known: { observed: 0.08, inferred: 0.14, verified: 0.2 } as Record<'observed' | 'inferred' | 'verified', number> },
+    estimate: { baseMs: 140, perPoint: 0.05, anticipationShare: 0.5, minFactor: 0.4, maxFactor: 1.6,
+      knowledge: { unknown: 1, observed: 0.75, inferred: 0.5, verified: 0.3 } as Record<'unknown' | 'observed' | 'inferred' | 'verified', number> },
+  },
+
+  partyPsyche: {
+    enabled: true,
+    /** a member that declined is not asked again for this long */
+    reconsiderMs: 1000,
+    baseWillingness: 2,
+    feature: {
+      selfless: 2, protector: 2, helper: 1, loyal: 1.5,
+      survivalist: -2, survivalistSelfInterest: 1,
+      cautiousUncertain: -2, gamblerUncertain: 1, pragmatist: 1, loneWolf: -2,
+    },
+    /** a selfless member steps in front of a blow down to this multiple of its HP (others: 1) */
+    selflessRiskMargin: 0.7,
+    /** pragmatists cover when at least this much healthier (share of max HP) */
+    pragmaticGap: 0.35,
+    /** a partner under this share of max HP makes the intervention urgent */
+    urgentBelow: 0.25,
+    urgency: 1,
+    /** a coordinating leader adds up to this much willingness */
+    coordination: 1.5,
+    shakenPenalty: 3,
+    /** at 0 % HP the member is this much less willing */
+    ownWoundWeight: 3,
+    /** leadership rating at which coordination reaches 63 % */
+    leadershipScale: 12,
+    /** a full-strength coordinating leader halves the shaken time of party members */
+    rallyReduction: 0.5,
+  },
+  /**
+   * Phase 12: persistent stress, acute shock and composure. Initial values, not production-balanced.
+   * Stress is 0..100 and separate from HP. A shock is judged only at a meaningful danger event, never per tick.
+   */
+  psyche: {
+    enabled: true,
+    max: 100,
+    /** Stress gained by events in the field. */
+    gain: {
+      /** per shock event, scaled by severity / 100 */
+      shock: 6,
+      /** HP first falls below `nearDeathHp` in an encounter */
+      nearDeath: 6,
+      nearDeathHp: 0.2,
+      /** one's own Sword Skill cut off by a hit */
+      cut: 0.5,
+      /** a party member knocked out */
+      allyDown: 3,
+      failedEscape: 2,
+      ambushed: 1,
+      /** a field bout with no potions left and HP under half */
+      lowSupplies: 0.5,
+      /** every field bout of an expedition (prolonged exposure) */
+      perFieldBout: 0.1,
+      /** at most this much stress from one encounter */
+      encounterCap: 15,
+    },
+    /** Stress relieved. Full HP alone never relieves stress. */
+    relief: {
+      /** per hour safe in town (inn, training ground, idle) */
+      townPerHour: 24,
+      /** arriving in town after a withdrawal or escape */
+      safeReturn: 6,
+      /** a rest bout at a known camp spot */
+      campRestBout: 0.3,
+      /** a party member's aid (potion, cover) while in the field */
+      aid: 1,
+    },
+    /** Acute shock severity (0..~100) at a danger event. */
+    shock: {
+      /** a single blow of at least this share of max HP is a danger event */
+      triggerHit: 0.2,
+      /** HP first falling below this share in an encounter is a danger event */
+      triggerHp: 0.35,
+      damageWeight: 110,
+      lowHpWeight: 40,
+      /** the blow came from a move the character had no knowledge of */
+      unknownMove: 10,
+      /** relief from knowing the move */
+      known: { observed: 3, inferred: 6, verified: 10 },
+      stressWeight: 0.35,
+      allyDownWeight: 15,
+      /** a usable crystal is an escape option */
+      escapeOption: 5,
+    },
+    /** Tolerance = base + perComposure × (composure − base attribute). */
+    tolerance: { base: 45, perComposure: 3 },
+    /** severity within this band above tolerance shakes; beyond it panics */
+    shakenBand: 25,
+    shakenMs: 4000,
+    panicMs: 6000,
+    /** shaken: decisions use this many fewer judgment points (slower recognition and decision) */
+    shakenJudgment: 4,
+    /** shaken: the character hesitates this long before its next action */
+    shakenHesitationMs: 500,
+    /** rational withdrawal: HP at or below this multiple of the largest single blow taken in the encounter */
+    rationalWithdrawHits: 1,
+    /** autonomous NPCs stay in town while stress is above this */
+    npcRestAbove: 55,
+  },
   /** knowledge fragments: confidence from observation counts (Milestone 3) */
   knowledge: {
     /** [inferred at, verified at] observations, by fact kind */
@@ -307,7 +441,7 @@ export const BALANCE = {
     basicPrepMs: 250,
     basicFollowMs: 200,
     /** directive change takes effect after this many ticks (people need time to hear and adjust) */
-    transitionTicks: { formation: 40, offense: 20, defense: 20, targetPriority: 15, switch: 15, swordSkill: 15, mechanic: 25, recovery: 10, withdrawal: 20 },
+    transitionTicks: { formation: 40, offense: 20, defense: 20, targetPriority: 15, switch: 15, swordSkill: 15, mechanic: 25, recovery: 10, withdrawal: 20, timing: 15 },
     /** scale on every technique's own `power` (rules combat-0.2; combat-0.1 replays used 2 × the old hit formula) */
     swordSkillPower: 1,
     swordSkillCooldownFactor: 2,
@@ -332,14 +466,171 @@ export const BALANCE = {
     finisherAt: 0.3,
     xpScale: 0.6,
     lootScale: 0.5,
-    maxMembers: 7,
+    /**
+     * R1.6b combat flow (combat-1.1), shared by every spatial battle: authoritative Sword Skill movement, impact
+     * timing against allies, stepping out and back in. Provisional hypotheses.
+     */
+    flow: {
+      enabled: true,
+      /** a Sword Skill may start from as far as its authored reach; the body closes to contact during startup */
+      contact: 0.8,
+      /** metres stepped back during post-motion, by weapon (light weapons disengage further) */
+      recoil: { oneHandedSword: 0.6, rapier: 0.9, dagger: 1.0, mace: 0.35, spear: 0.7 } as Record<string, number>,
+      recoilBasic: 0.15,
+      /** chain: wanted gap after the previous visible impact = hunting's Switch relay gap, tighter with timing sense */
+      chainGapPerTiming: -20, chainGapMin: 250,
+      /** the longest a member will hold a ready technique to fit a chain */
+      chainMaxWaitMs: 900,
+      /** sync: impacts within this window count as together */
+      syncWindowMs: 200,
+      /** reading an ally's impact time: error spread (ms) shrinking with timing sense and cooperation */
+      estimateErrMs: 260, estimateErrPerPoint: -18, estimateErrMin: 40,
+      /** whether a member pays attention to allies' preparation at a given decision */
+      attention: 0.55, attentionPerPoint: 0.06, attentionMax: 0.97,
+      /** stepping out after a technique when places are short and the next technique is not ready soon */
+      yieldNextReadyMs: 1200, yieldStandoff: 1.6, yieldMaxOutMs: 2600,
+    },
+    /**
+     * R1.6b Phase A physical occupancy (combat-1.2). Bodies take room across parties and sides; reach is authored
+     * against a body of `refBody` and grows with larger bodies; a weapon needs lateral room on the engagement ring to
+     * swing; a strike line must clear other bodies by the weapon's clearance (a spear thrust passes a shoulder, a
+     * sword swing does not). Game design values, provisional; body sizes are not canon claims.
+     */
+    /**
+     * R1.6b Phase B impact and poise (combat-1.3). Impact units: a basic one-handed sword blow from an average body
+     * on an idle enemy = 1. Game design values, provisional.
+     */
+    /**
+     * R1.6b Phase C cooperative defensive clash (combat-1.4): members meet one visible wind-up with Sword Skills that
+     * converge on its contact. Weight of a blow (× its power) by enemy class; contribution = weapon (boss.parry.weapon)
+     * × strength/balance/distance (heavyParryRating) × technique impact × timing quality. Provisional game design.
+     */
+    guardClash: {
+      enabled: true,
+      weight: { ordinary: 2.6, elite: 4, large: 5.5, boss: 8 } as Record<string, number>,
+      /** a full deflection leaves this much of the blow, shared by contribution; a partial one mitigates at most partialCap */
+      residual: 0.15, partialCap: 0.75,
+      synergyPerPartner: 0.1, synergyPerCooperation: 0.03, synergyMax: 0.3,
+      /** reading when a visible wind-up lands (ms, ±): timing sense (combination) and observation */
+      readErrMs: 160, readErrPerPoint: -12, readErrMin: 40,
+      /** joining someone else's defence: noticing it (attention), then willingness (cooperation, judgment) */
+      joinBase: 0.5, joinPerCooperation: 0.05, joinPerJudgment: 0.04,
+      /** timing a technique to the next swing from its visible rhythm: wider reading error; holding for the moment (composure) */
+      predictErrMult: 1.6, holdPerComposure: 0.03, holdMaxMs: 600, reserveMaxMs: 2500,
+      /** answering a call: more willing, and the caller's reading replaces most of one's own error */
+      callBonus: 0.2, callErrMult: 0.35,
+      expectedQuality: 0.85, deflectRecoverMs: 600, brokenHoldMs: 300,
+    },
+    impact: {
+      enabled: true,
+      weapon: { oneHandedSword: 1, rapier: 0.7, dagger: 0.6, mace: 1.45, spear: 1.1 } as Record<string, number>,
+      /** authored technique impact (relative to a basic blow); the rest derive from power, hits and effect shape */
+      skill: { maceQuake: 3.2, maceShatter: 3.4, sonicLeap: 2.9, spearCharge: 2.8, vorpalStrike: 3.6 } as Record<string, number>,
+      shape: { stagger: 1.35, crush: 1.5, opener: 1.15 },
+      perStrength: 0.04, perBalance: 0.02, perExecution: 0.015, bodyMin: 0.7, bodyMax: 1.4,
+      /** how much of a blow the enemy absorbs by what it is doing */
+      phase: { breakableWindup: 1.5, unbreakable: 0.35, committed: 0.2, recover: 1.2 },
+      /** impacts within this window of each other count for less each (pile-ups do not add up) */
+      crowdWindowMs: 400, crowdFalloff: 0.7,
+      profiles: {
+        ordinary: { max: 2.4, regenPerSec: 0.6, staggerMs: 700, refractoryMs: 1600 },
+        elite: { max: 4.5, regenPerSec: 1, staggerMs: 600, refractoryMs: 2600 },
+        large: { max: 7, regenPerSec: 1.5, staggerMs: 500, refractoryMs: 4000 },
+        boss: { max: 20, regenPerSec: 1.5, staggerMs: 400, refractoryMs: 20000 },
+      } as Record<string, { max: number; regenPerSec: number; staggerMs: number; refractoryMs: number }>,
+      enemyClass: { ruinKoboldSentinel: 'elite' } as Record<string, string>,
+      monster: { forestWolf: { max: 2 }, frenzyBoar: { max: 3 } } as Record<string, Partial<{ max: number; regenPerSec: number; staggerMs: number; refractoryMs: number }>>,
+    },
+    occupancy: {
+      enabled: true,
+      allyBody: 0.3,
+      refBody: 0.45,
+      monsterBody: { frenzyBoar: 0.55, littleNepenthes: 0.5, forestWolf: 0.45, ruinKoboldTrooper: 0.4, ruinKoboldSentinel: 0.45, koboldLord: 1.1 } as Record<string, number>,
+      monsterBodyDefault: 0.45,
+      /** lateral room (m) a weapon needs on the ring; `tight`/`spread` formations scale it */
+      swing: { oneHandedSword: 1.1, rapier: 0.8, dagger: 0.7, mace: 1.0, spear: 0.75, monster: 1.2 } as Record<string, number>,
+      formationRoom: { tight: 0.85, line: 1, spread: 1.25 } as Record<string, number>,
+      /** fraction of an intervening body's radius a strike line must clear (spear: past a shoulder) */
+      clearance: { oneHandedSword: 1, rapier: 0.85, dagger: 1, mace: 1, spear: 0.3, monster: 1 } as Record<string, number>,
+      /** a weapon this long may strike from a second ring behind the front (reach in m) */
+      secondRingReach: 2.2,
+      /** headings tried when the straight step is blocked (radians, the preferred side first) */
+      detours: [0.45, 0.9, 1.35],
+      /** ticks blocked before choosing another place; spatial awareness shortens it */
+      rethinkTicks: 5, rethinkPerPoint: -0.4, rethinkMin: 2, rethinkMax: 9,
+      /** most a body is moved per tick to settle a residual overlap (never the primary mechanism) */
+      settle: 0.06,
+      /** contact tolerance for a strike that has already started (m beyond reach) */
+      connectTolerance: 0.25,
+      /** a claimed place is honoured this many ticks while its owner walks to it */
+      claimTicks: 12,
+      /** how far out a fighter waits for a place (m beyond its ring) */
+      waitStandoff: 1.4,
+      /** distance sense: how far off the ideal ring a fighter stands (fraction per point below base) */
+      ringErrPerPoint: 0.03,
+      /** willingness to give a place to an ally with a better attack (cooperation, composure as restraint) */
+      giveWay: 0.35, giveWayPerPoint: 0.06,
+    },
     /** minimum HP fraction to join a battle */
     minHpToStart: 0.3,
+    /**
+     * R1.6 boss rules (combat-1.0). Generic rules only: each boss's own attack geometry, timing, damage and parry
+     * requirements are server-only monster data (encounters.ts BOSS_PATTERNS). Provisional balance hypotheses.
+     */
+    boss: {
+      /** feature gate: new battles against a boss with authored patterns run combat-1.0; old battles keep their version */
+      enabled: true,
+      /** ordinary monsters keep the combat-0.9 Sword Skill stagger; this governs bosses only */
+      ordinaryMonsterStagger: true,
+      /** Sword Skills wear down a boss's poise; a full gauge gives one short flinch, then a long refractory period */
+      poise: { threshold: 100, perSkillPower: 4, regenPerSec: 10, flinchMs: 400, cooldownMs: 25000 },
+      /** the only meaningful boss stagger: a Sword Skill landing inside a counter window after a full cooperative parry */
+      majorStaggerMs: 2600,
+      /** after a major stagger the boss cannot be staggered again for this long (no chaining) */
+      staggerImmunityMs: 6000,
+      /** a Sword Skill landing this soon after a window closed is recorded as a late counter */
+      lateCounterGraceMs: 1500,
+      parry: {
+        /** how well each weapon can meet a heavy two-handed blow (shields are not modelled) */
+        weapon: { oneHandedSword: 1, mace: 0.95, spear: 0.75, rapier: 0.45, dagger: 0.3 } as Record<string, number>,
+        /** below this a weapon cannot take part */
+        minWeapon: 0.4,
+        /** timing window (ms, ±) from timing sense (combination) and reflex (reaction) */
+        windowMs: 150, windowPerTiming: 9, windowPerReflex: 4, windowMin: 70, windowMax: 280,
+        /** contribution: weighted strength / balance (guarding) / distance sense (parrying), per point over base */
+        rating: { strength: 0.5, balance: 0.3, distance: 0.2 }, perPoint: 0.06, ratingMin: 0.5, ratingMax: 1.8,
+        tankBonus: 0.15,
+        /** a perfectly timed parry counts fully; one at the edge of the window counts this much */
+        edgeQuality: 0.5,
+        /** cooperation between successful participants */
+        synergyPerPartner: 0.06, synergyPerCooperation: 0.01, synergyMax: 0.3,
+        /** beyond weapon reach a participant may still meet the blade within this margin (body + swing) */
+        reachMargin: 0.6,
+        /** a participant must face the attacker within this half-angle */
+        facingDeg: 60,
+        /** allies within this distance hear a call for a joint parry */
+        callRadius: 8,
+        /** a participant may step at most this far to reach a legal position */
+        stepIn: 1.2,
+        /** mistimed participants are caught off balance */
+        mistimedDamage: 1.3, brokenHoldMs: 700,
+        /** stance recovery after a successful parry */
+        stanceRecoverMs: 250,
+        /** expected timing quality used when judging one's own chances (self-knowledge, not the hidden result) */
+        expectedQuality: 0.75,
+      },
+      /** allies within this distance of a deflected boss may try to counter */
+      counterRadius: 4,
+      /** melee spacing around a boss: arc metres per fighter, from spatial awareness */
+      /** waiting fighters stand `standoff` beyond the boss's reach, or `seenMargin` beyond the widest swing they have seen */
+      spacing: { base: 0.75, perPoint: 0.05, min: 0.55, max: 1.15, press: 0.55, spaced: 1.1, standoff: 1.8, seenMargin: 0.9,
+    // keeping the fight off the walls (spatial awareness): distance from an edge at which a fighter notices, and how
+    // far toward the open side it shifts its place
+    wall: { notice: 7, noticePerPoint: 0.8, noticeMin: 2, noticeMax: 11, shift: 0.45, shiftPerPoint: 0.08, shiftMax: 0.85 } },
+    },
   },
   /** M5: raids, floor bosses, frontier (A23–A26) */
   raid: {
-    /** parties in one raid (canon cap unverified, C17) */
-    maxParties: 4,
     /** directive categories owned by the raid leader; the others belong to each party leader */
     raidCategories: ['formation', 'mechanic', 'withdrawal'] as const,
     /** boss fights may run longer than field fights */
@@ -347,6 +638,23 @@ export const BALANCE = {
     /** boss HP grows with the number of parties so one party cannot carry a raid alone */
     bossHpPerExtraParty: 0.6,
     presetsPerAccount: 10,
+    /** Raid Operation R1 (combat-0.9). Tuning hypotheses, not approved balance. */
+    operation: {
+      /** feature gate: new raid battles run the operation rules (combat-0.9); old battles keep their own version */
+      enabled: true,
+      /** ticks before a live order reaches the party: relayed by the raid commander, or given by its own leader */
+      orderTicks: { raid: 20, party: 10 },
+      /** metres added to the formation width when deciding that a member has arrived */
+      arrivalMargin: 1.5,
+      /** a relative destination is re-aimed only after its reference moved this far (no per-tick zigzag) */
+      relativeHysteresis: 1.5,
+      /** a holding party engages enemies only this far beyond its post (plus reach) */
+      holdLeash: 3,
+      /** a party with no mission left stands and fights only this close to where it stopped */
+      standLeash: 2,
+      /** contact distance (beyond reach) at which a mobilizing fight mission counts as executing */
+      contactMargin: 0.5,
+    },
   },
   frontier: {
     /** XP and proficiency multiplier on floors whose boss has been defeated (late-comers catch up) */

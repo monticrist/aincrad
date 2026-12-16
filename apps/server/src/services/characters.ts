@@ -1,13 +1,15 @@
 import { randomInt } from 'node:crypto';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage } from '@aincrad/shared';
+import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView } from '@aincrad/shared';
 import { BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor } from '@aincrad/game-data';
 import {
-  DEFAULT_POLICY, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor, startingAttributes,
+  DEFAULT_POLICY, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
+  ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponRecommendations,
   regenerationEffect, swordSkillEffect, unlockedSwordSkills, xpForNext, type TraceBout,
+  currentStress,
 } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characterEvents, characterSkills, characters, inventoryItems, levelUpChoices } from '../db/schema.ts';
+import { activities, characterEvents, characterOrigins, characterSkills, characters, inventoryItems, levelUpChoices } from '../db/schema.ts';
 import { GameError, mapDbError } from '../errors.ts';
 import { addEvent, audit } from './events.ts';
 import { familiarityView } from './familiarity.ts';
@@ -16,7 +18,6 @@ import { fragmentSet } from './knowledge.ts';
 
 export type CharacterRow = typeof characters.$inferSelect;
 
-const CREATION_SALT = 0xc4ea7e;
 const GROWTH_SALT = 0x6e0b7;
 
 export async function findLivingCharacter(db: Db | Tx, accountId: string): Promise<CharacterRow | null> {
@@ -33,15 +34,51 @@ export async function lockLivingCharacter(tx: Tx, accountId: string): Promise<Ch
   return row;
 }
 
+/**
+ * The account's pending origin: created once, read many times, consumed by character creation. A concurrent first read
+ * inserts at most one row (primary key); every later read, from any device or session, returns that row.
+ */
+async function pendingOrigin(tx: Tx, accountId: string, lock = false) {
+  await tx.insert(characterOrigins).values({ accountId, seed: randomInt(0, 2 ** 31 - 1), version: ORIGIN_VERSION })
+    .onConflictDoNothing({ target: characterOrigins.accountId });
+  const q = tx.select().from(characterOrigins).where(eq(characterOrigins.accountId, accountId));
+  const [row] = lock ? await q.for('update') : await q;
+  return row!;
+}
+
+/** The profile for an origin row. Only version 1 exists; a later version must keep generating older rows as before. */
+function profileOf(row: { seed: number; version: number }) {
+  if (row.version !== 1) throw new Error(`unknown origin version ${row.version}`);
+  return originProfile(row.seed);
+}
+
+/** What a new adventurer learns about themself before choosing a weapon and a name. Never includes the seed. */
+export async function readOrigin(db: Db, accountId: string): Promise<OriginView> {
+  return db.transaction(async (tx) => {
+    if (await findLivingCharacter(tx, accountId)) throw new GameError('living_character_exists');
+    const profile = profileOf(await pendingOrigin(tx, accountId));
+    return {
+      attributes: profile.attributes,
+      features: profile.features,
+      ...strengthsAndWeaknesses(profile.attributes),
+      recommendations: weaponRecommendations(profile.attributes, profile.features),
+    };
+  });
+}
+
 export async function createCharacter(db: Db, accountId: string, input: CreateCharacterRequest, ip?: string): Promise<string> {
+  // Only a name and a weapon are accepted: attributes, features and seeds come from the server's origin.
+  if (Object.keys(input ?? {}).some((k) => k !== 'name' && k !== 'startingWeapon')) throw new GameError('invalid_request');
   const parsed = createCharacterSchema.safeParse(input);
   if (!parsed.success) throw new GameError('invalid_name');
   const { name, startingWeapon } = parsed.data;
   try {
     return await db.transaction(async (tx) => {
       if (await findLivingCharacter(tx, accountId)) throw new GameError('living_character_exists');
-      const seed = randomInt(0, 2 ** 31 - 1);
-      const attributes = startingAttributes(startingWeapon, new Rng(deriveSeed(seed, CREATION_SALT)));
+      // Locked and consumed here; a failed attempt rolls back and leaves the same origin pending.
+      const origin = await pendingOrigin(tx, accountId, true);
+      const seed = origin.seed;
+      const { attributes } = profileOf(origin);
       const maxHp = maxHpFor(1, attributes);
       const [row] = await tx.insert(characters).values({
         accountId, name, startingWeapon, attributes, rngSeed: seed, hp: maxHp, maxHp, col: BALANCE.creation.startingCol,
@@ -52,6 +89,7 @@ export async function createCharacter(db: Db, accountId: string, input: CreateCh
         ...STARTING_UTILITY_SKILLS.map((skillId) => ({ characterId: id, skillId, slot: null })),
       ]);
       await grantStarterKit(tx, id, startingWeapon);
+      await tx.delete(characterOrigins).where(eq(characterOrigins.accountId, accountId));
       await addEvent(tx, id, 'character_created', { name, startingWeapon });
       await audit(tx, accountId, 'character.create', { characterId: id, name }, ip);
       return id;
@@ -152,6 +190,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     abilityPractice: ch.familiarity.abilityPractice ?? {},
     features: characterFeatures(ch.rngSeed,ch.familiarity.featureHistory),
     acquiredFeatures: ch.familiarity.featureHistory?.acquired??[],
+    stress: Math.round(currentStress(ch.familiarity.psyche, now.getTime()) * 10) / 10,
     practice: { floor, limits: fieldLimits(floor), points: ch.familiarity.practice ?? {} },
     familiarity: familiarityView(ch.familiarity, ch.attributes.anticipation),
     skillSlots: skillSlotsFor(ch.level),
@@ -236,6 +275,8 @@ function activityView(
       switches: st.switches ?? 0, linkedHits: st.linkedHits ?? 0,
       packs: st.packs ?? 0, largestPack: st.largestPack ?? 0,
       aids: st.aids ?? 0,
+      ...(st.psyche && { psyche: st.psyche }),
+      ...(st.partyPsyche && { partyPsyche: st.partyPsyche }),
       allyShare: (() => {
         const own = Object.values(st.attackStats ?? {}).reduce((n, s) => n + s.dmg, 0);
         const ally = st.allyDmg ?? 0;

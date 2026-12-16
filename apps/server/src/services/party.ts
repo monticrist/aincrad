@@ -64,7 +64,7 @@ export async function joinParty(db: Db, accountId: string, partyId: string, role
     const p = await lockParty(tx, partyId);
     if (p.status !== 'forming') throw new GameError('battle_running');
     if (await membershipOf(tx, ch.id)) throw new GameError('already_in_party');
-    if ((await members(tx, p.id)).length >= BALANCE.combat.maxMembers) throw new GameError('party_full');
+    if ((await members(tx, p.id)).length >= BALANCE.capacity.partyMembers) throw new GameError('party_full');
     await tx.insert(partyMembers).values({ partyId: p.id, characterId: ch.id, role });
     await addEvent(tx, p.leaderCharacterId, 'party_joined', { name: ch.name });
   });
@@ -108,7 +108,7 @@ export async function hireNpc(db: Db, accountId: string, npcId: string) {
     if(career.activity==='dead')throw new GameError('not_found');
     const ms = await members(tx, p.id);
     if (ms.some((m) => m.npcId === npcId)) throw new GameError('invalid_request');
-    if (ms.length >= BALANCE.combat.maxMembers) throw new GameError('party_full');
+    if (ms.length >= BALANCE.capacity.partyMembers) throw new GameError('party_full');
     await tx.insert(partyMembers).values({ partyId: p.id, npcId, role: adventurer(npc,career).role });
   });
 }
@@ -239,7 +239,7 @@ export async function partyResponse(db: Db, accountId: string, encounterId?: str
   const [act] = ch ? await db.select({ type: activities.type }).from(activities).where(eq(activities.characterId, ch.id)) : [];
   return {
     party,
-    openParties: open.filter((o) => o.id !== m?.party.id).map((o) => ({ id: o.id, name: o.name, leaderName: o.leader, members: o.n, maxMembers: BALANCE.combat.maxMembers })),
+    openParties: open.filter((o) => o.id !== m?.party.id).map((o) => ({ id: o.id, name: o.name, leaderName: o.leader, members: o.n, maxMembers: BALANCE.capacity.partyMembers })),
     npcs: NPC_ADVENTURERS.filter((n) => n.floor <= floor).map((n) => {
       const career=careers.get(n.id);
       const build = adventurer(n,career);
@@ -308,7 +308,7 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
     };
   });
   return {
-    id: p.id, name: p.name, status: p.status, isLeader, members: views, maxMembers: BALANCE.combat.maxMembers,
+    id: p.id, name: p.name, status: p.status, isLeader, members: views, maxMembers: BALANCE.capacity.partyMembers,
     directives: directiveViews(p.tactics, enc, known), battleId: running?.id ?? null,
     totalFee: views.reduce((s, v) => s + (v.fee ?? 0), 0),
     raidId: p.raidId,

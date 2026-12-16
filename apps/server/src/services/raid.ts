@@ -1,7 +1,9 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { BALANCE, ENCOUNTERS, getDirective, getEncounter, type DirectiveCategory } from '@aincrad/game-data';
 import type { Tactics } from '@aincrad/game-engine';
-import { ko, type RaidResponse, type RaidView } from '@aincrad/shared';
+import {
+  OPERATION_ZONES, floor1Template, ko, validateOperation, type MissionStep, type OperationPlan, type RaidOperationView, type RaidResponse, type RaidView,
+} from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, battles, characters, parties, partyMembers, raids } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
@@ -26,6 +28,62 @@ async function leaderTactics(tx: Db | Tx, leaderCharacterId: string) {
 }
 
 const bossEncounter = (floor: number) => ENCOUNTERS.find((e) => e.boss && e.floor === floor);
+
+/* ------------------------------------------------------------ operation plan (R1) */
+
+/** Party order used for lanes and for the authored template: the raid leader's party first, then by id. */
+const fieldOrder = <T extends { id: string; leaderCharacterId: string }>(ps: T[], raidLeaderId: string) =>
+  [...ps.filter((p) => p.leaderCharacterId === raidLeaderId), ...ps.filter((p) => p.leaderCharacterId !== raidLeaderId).sort((a, b) => (a.id < b.id ? -1 : 1))];
+
+const operationZones = (encounterId: string) => (R.operation.enabled ? OPERATION_ZONES[encounterId] ?? null : null);
+
+/** The plan that would run now: the leaders' edits for parties still in the raid, the template for the rest. */
+function effectivePlan(stored: OperationPlan | null, partyIds: string[]): { plan: OperationPlan; isDefault: boolean } {
+  const template = floor1Template(partyIds);
+  if (!stored) return { plan: template, isDefault: true };
+  const parties: OperationPlan['parties'] = {};
+  for (const id of partyIds) {
+    const steps = stored.parties[id] ?? template.parties[id];
+    if (steps) parties[id] = steps;
+  }
+  return { plan: { version: 1, parties }, isDefault: false };
+}
+
+const planContext = (encounterId: string, partyIds: string[]) => ({ partyIds, field: BALANCE.combat.field, zones: operationZones(encounterId) ?? [] });
+
+/** A leader edits one party's missions: the raid leader any party's, a party leader only their own. */
+export async function setRaidPlan(db: Db, accountId: string, partyId: string, steps: MissionStep[] | null) {
+  return db.transaction(async (tx) => {
+    const ch = await lockLivingCharacter(tx, accountId);
+    const m = await membershipOf(tx, ch.id);
+    if (!m?.party.raidId) throw new GameError('not_in_raid');
+    const [r] = await tx.select().from(raids).where(eq(raids.id, m.party.raidId)).for('update');
+    if (!r || r.status === 'disbanded') throw new GameError('not_in_raid');
+    if (r.status !== 'forming') throw new GameError('battle_running');
+    if (!operationZones(r.encounterId)) throw new GameError('no_operation');
+    const ps = await tx.select({ id: parties.id, leaderCharacterId: parties.leaderCharacterId }).from(parties).where(eq(parties.raidId, r.id));
+    const target = ps.find((p) => p.id === partyId);
+    if (!target) throw new GameError('invalid_request');
+    if (r.leaderCharacterId !== ch.id && target.leaderCharacterId !== ch.id) throw new GameError(target.leaderCharacterId === ch.id ? 'not_leader' : 'not_raid_leader');
+    const ids = fieldOrder(ps, r.leaderCharacterId).map((p) => p.id);
+    let plan: OperationPlan | null;
+    if (steps === null) {
+      // only the raid leader resets the whole plan to the template
+      if (r.leaderCharacterId !== ch.id) throw new GameError('not_raid_leader');
+      plan = null;
+    } else {
+      const cur = effectivePlan(r.plan ?? null, ids).plan;
+      plan = { version: 1, parties: { ...cur.parties, [partyId]: steps } };
+      // problems in the edited steps are refused now; a step of another party left waiting on a removed mission is
+      // kept and shown, and blocks the start until someone fixes it (leaders edit in any order)
+      const own = new Set(steps.map((s) => s.id));
+      const issues = validateOperation(plan, planContext(r.encounterId, ids));
+      if (issues.some((i) => !('missionId' in i) || own.has(i.missionId) || i.code === 'cycle' || i.code === 'duplicateMission')) throw new GameError('plan_invalid');
+    }
+    await tx.update(raids).set({ plan }).where(eq(raids.id, r.id));
+    await audit(tx, accountId, 'raid.plan', { raidId: r.id, partyId, steps: steps?.length ?? null });
+  });
+}
 
 /** The caller as the leader of a forming party (locked). */
 async function leaderParty(tx: Tx, accountId: string) {
@@ -62,7 +120,7 @@ export async function joinRaid(db: Db, accountId: string, raidId: string) {
     if (!r || r.status === 'disbanded') throw new GameError('not_found');
     if (r.status !== 'forming') throw new GameError('battle_running');
     const [n] = await tx.select({ n: sql<number>`count(*)::int` }).from(parties).where(and(eq(parties.raidId, r.id), eq(parties.status, 'forming')));
-    if ((n?.n ?? 0) >= R.maxParties) throw new GameError('raid_full');
+    if ((n?.n ?? 0) >= BALANCE.capacity.raidParties) throw new GameError('raid_full');
     // a joining party takes the raid's current raid-wide directives
     await tx.update(parties).set({ raidId: r.id, tactics: { ...p.tactics, ...raidPart(await leaderTactics(tx, r.leaderCharacterId) ?? p.tactics) } })
       .where(eq(parties.id, p.id));
@@ -129,7 +187,14 @@ export async function startRaid(db: Db, accountId: string, now: Date) {
     const ordered = [...ps.filter((p) => p.leaderCharacterId === ch.id), ...ps.filter((p) => p.leaderCharacterId !== ch.id)]
       // every party fights under the raid leader's raid-wide directives
       .map((p, _i, all) => ({ ...p, tactics: { ...p.tactics, ...raidPart(all[0]!.tactics) } }));
-    const id = await launch(tx, accountId, ordered, enc, r.id, now);
+    let operation: OperationPlan | undefined;
+    if (operationZones(enc.id)) {
+      const ids = ordered.map((p) => p.id);
+      const eff = effectivePlan(r.plan ?? null, ids).plan;
+      if (validateOperation(eff, planContext(enc.id, ids)).length) throw new GameError('plan_invalid');
+      operation = eff;
+    }
+    const id = await launch(tx, accountId, ordered, enc, r.id, now, operation ? { operation } : {});
     await tx.update(raids).set({ status: 'in_battle' }).where(eq(raids.id, r.id));
     return id;
   });
@@ -155,7 +220,7 @@ export async function raidResponse(db: Db, accountId: string): Promise<RaidRespo
   const joinBlockedKo = !m ? K.needParty : !isPartyLeader ? K.needPartyLeader : null;
   return {
     raid,
-    openRaids: open.filter((o) => o.id !== raid?.id).map((o) => ({ id: o.id, name: o.name, leaderName: o.leader, parties: o.n, maxParties: R.maxParties })),
+    openRaids: open.filter((o) => o.id !== raid?.id).map((o) => ({ id: o.id, name: o.name, leaderName: o.leader, parties: o.n, maxParties: BALANCE.capacity.raidParties })),
     createBlockedKo, joinBlockedKo, floorCleared: cleared,
   };
 }
@@ -173,6 +238,19 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string)
   const ready = await partyReadiness(db, ps.map((x) => x.p));
   const leaderParty = ps.find((x) => x.p.leaderCharacterId === r.leaderCharacterId)?.p;
   const [running] = await db.select({ id: battles.id }).from(battles).where(and(eq(battles.raidId, r.id), eq(battles.status, 'running'))).limit(1);
+  let operation: RaidOperationView | null = null;
+  const zones = operationZones(r.encounterId);
+  if (zones) {
+    const ids = fieldOrder(ps.map((x) => x.p), r.leaderCharacterId).map((p) => p.id);
+    const eff = effectivePlan(r.plan ?? null, ids);
+    const isRaidLeader = r.leaderCharacterId === meId;
+    operation = {
+      plan: eff.plan, isDefault: eff.isDefault, zones: zones.map((z) => ({ ...z })),
+      editLockKo: Object.fromEntries(ps.map((x) => [x.p.id,
+        r.status !== 'forming' ? ko.operation.planLocked : isRaidLeader || x.p.leaderCharacterId === meId ? null : ko.operation.planLeaderOnly])),
+      issues: validateOperation(eff.plan, planContext(r.encounterId, ids)),
+    };
+  }
   return {
     id: r.id, name: r.name, status: r.status, isRaidLeader: r.leaderCharacterId === meId,
     isPartyLeader: ps.some((x) => x.p.leaderCharacterId === meId),
@@ -180,10 +258,11 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string)
       id: x.p.id, name: x.p.name, leaderName: x.leaderName, members: ready.get(x.p.id)?.members ?? 0, ready: ready.get(x.p.id)?.ready ?? false,
       isMine: x.p.id === myPartyId, isRaidLeaderParty: x.p.leaderCharacterId === r.leaderCharacterId,
     })),
-    maxParties: R.maxParties,
+    maxParties: BALANCE.capacity.raidParties,
     encounter: encounterView(enc, known),
     directives: directiveViews(leaderParty?.tactics ?? ps[0]!.p.tactics, enc, shared).filter((d) => isRaidCategory(d.category)),
     battleId: running?.id ?? null,
+    operation,
   };
 }
 

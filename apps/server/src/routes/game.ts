@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
-import { setNpcPlanSchema, type StageSubscription } from '@aincrad/shared';
+import { setNpcPlanSchema, type OriginView, type StageSubscription } from '@aincrad/shared';
 import { setNpcPlan } from '../services/party.ts';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  advanceQuestSchema, applyPresetSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema,
+  advanceQuestSchema, applyPresetSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreaView, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse,
   type PresetsResponse, type PresetApplyResult,
@@ -18,16 +18,16 @@ import { BALANCE, getHuntingArea, getItem } from '@aincrad/game-data';
 import { maxHpFor } from '@aincrad/game-engine';
 import { GameError } from '../errors.ts';
 import { devAdvance, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
-import { stageBout, buildCharacterView, chooseGrowth, createCharacter, findLivingCharacter, setSkillSlot } from '../services/characters.ts';
+import { stageBout, buildCharacterView, chooseGrowth, createCharacter, findLivingCharacter, readOrigin, setSkillSlot } from '../services/characters.ts';
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
 import { knowledgeMap } from '../services/knowledge.ts';
 import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
 import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
-import { battleView, settleMembers, devAdvanceBattle, issueCommand, settleBattlesOf, startBattle } from '../services/battle.ts';
+import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
 import { acceptQuest, advanceQuest, questsResponse } from '../services/quests.ts';
-import { createRaid, joinRaid, leaveRaid, raidResponse, setRaidDirective, startRaid } from '../services/raid.ts';
+import { createRaid, joinRaid, leaveRaid, raidResponse, setRaidDirective, setRaidPlan, startRaid } from '../services/raid.ts';
 import { applyPresetInBattle, applyPresetToParty, createPreset, deletePreset, presetsResponse } from '../services/presets.ts';
 import { buyInfo, cancelAuction, closeInfoListing, createAuction, createInfoListing, marketView, placeBid } from '../services/market.ts';
 
@@ -96,6 +96,10 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     }
   });
 
+  app.get('/api/characters/origin', async (req): Promise<OriginView> => {
+    const account = requireAccount(req);
+    return readOrigin(db, account.id);
+  });
   app.post('/api/characters', mutateLimit, async (req, reply) => {
     const account = requireAccount(req);
     const body = (req.body ?? {}) as Record<string, unknown>;
@@ -317,6 +321,13 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     return { ok: true };
   });
 
+  app.post('/api/battles/:id/order', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
+    const account = requireAccount(req);
+    const id = parse(idParam, req.params).id;
+    const body = parse(battleOrderSchema, req.body);
+    return issueOrder(db, account.id, id, body.partyId, body.order, body.requestId, now());
+  });
+
   /* ---------------------------------------------------------------- quests, raids, presets (M5) */
   const questParam = z.object({ id: z.string().max(40) });
   app.get('/api/quests', async (req): Promise<QuestsResponse> => {
@@ -361,6 +372,12 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const account = requireAccount(req);
     const body = parse(raidDirectiveSchema, req.body);
     await setRaidDirective(db, account.id, body.category, body.directiveId);
+    return raidResponse(db, account.id);
+  });
+  app.post('/api/raid/plan', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const body = parse(z.object({ partyId: z.string().min(1).max(64), steps: raidPlanStepsSchema.shape.steps.nullable() }), req.body);
+    await setRaidPlan(db, account.id, body.partyId, body.steps);
     return raidResponse(db, account.id);
   });
   app.post('/api/raid/start', mutateLimit, async (req) => {

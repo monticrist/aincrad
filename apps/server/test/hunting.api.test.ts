@@ -3,13 +3,16 @@ import type { FastifyInstance } from 'fastify';
 import { and, eq, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse } from '@aincrad/shared';
+import { BALANCE, getNpc } from '@aincrad/game-data';
+const NPC_NAME = (id: string) => getNpc(id)!.nameKo;
+import { Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
 import { area, makeState, singleClashSeed } from '../../../packages/game-engine/test/hunting-helpers.ts';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
 import { loadHuntState, settleOverdue } from '../src/services/activity.ts';
 import { seedWorld } from '../src/db/seed.ts';
-import { activities, characters, characterSkills, inventoryItems } from '../src/db/schema.ts';
+import { activities, characters, characterSkills, inventoryItems, npcCareers } from '../src/db/schema.ts';
 
 const config = loadConfig({
   NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
@@ -99,6 +102,15 @@ describe('starter kit, shop and equipment', () => {
 });
 
 // Keep timing and knowledge tests independent of rare triple ambushes.
+/** Starting attributes are rolled at creation; pin them (and the growth seed) so a fixed hunt seed gives one outcome. */
+async function fixCharacter(p: Awaited<ReturnType<typeof player>>, seed = FIXED_CHARACTER_SEED) {
+  const id = (await p.dash()).character!.id;
+  const attributes = startingAttributes('oneHandedSword', new Rng(seed));
+  const maxHp = maxHpFor(1, attributes);
+  await handle.db.update(characters).set({ attributes, hp: maxHp, maxHp, rngSeed: seed }).where(eq(characters.id, id));
+}
+const FIXED_CHARACTER_SEED = 11;
+
 async function seedHunt(p: Awaited<ReturnType<typeof player>>, seed = 4242) {
   const id = (await p.dash()).character!.id;
   await handle.db.update(activities).set({ rngState: seed }).where(eq(activities.characterId, id));
@@ -130,6 +142,9 @@ describe('offline hunting', () => {
     const [activity] = await handle.db.select().from(activities).where(eq(activities.characterId, ch.id));
     const loaded = await loadHuntState(handle.db, current!, activity!);
     expect(loaded).not.toBeNull();
+    // R1.6b Phase D: a hunt started now runs on the shared combat foundations, and its saved state says so
+    expect(activity!.state.combatRules).toBe('combat-1.4');
+    expect(loaded!.state.combatRules).toBe('combat-1.4');
     const seed = singleClashSeed(loaded!.state, area('f1-labyrinth-outskirts'), activity!.params.policy!);
     await seedHunt(p, seed);
     t += 15000;
@@ -274,6 +289,7 @@ describe('offline hunting', () => {
 
   it('changes the running hunt\'s doctrine from now on, after settling elapsed time', async () => {
     const p = await player('retune1');
+    await fixCharacter(p);
     expect((await p.post('/api/hunting/policy', { policy: SAFE })).json().error).toBe('not_hunting');
     await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE });
     await seedHunt(p);
@@ -290,6 +306,7 @@ describe('offline hunting', () => {
 
   it('progresses while away, records knowledge, and stays in the field until recalled', async () => {
     const p = await player('hunt1');
+    await fixCharacter(p);
     const start = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE });
     expect(start.statusCode).toBe(200);
     expect((await p.post('/api/shop/buy', { itemId: 'healingPotion', quantity: 1 })).statusCode).toBe(409); // not in town
@@ -369,6 +386,10 @@ describe('permanent death', () => {
       advance(60);
       d = await p.dash();
       if (!d.character) break;
+      // Even reckless orders can end in a flight home (Phase 12); the player sends the character back out.
+      if (!d.character.activity) {
+        await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-labyrinth-outskirts', policy: RECKLESS, acknowledgeRisk: true });
+      }
     }
     expect(d!.character).toBeNull();
     const death = d!.death!;
@@ -469,5 +490,81 @@ describe('party hunting (A30)', () => {
     const p = await player('chainBad1');
     const res = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: { ...SAFE, chain: ['slant', 'notASkill'] } });
     expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('stress persistence (Phase 12)', () => {
+  it('stress eases with time in town, carries into the hunt, and is kept across settlements until the next rest', async () => {
+    const p = await player('stressed1');
+    await fixCharacter(p);
+    const ch = (await p.dash()).character!;
+    const [row] = await handle.db.select().from(characters).where(eq(characters.id, ch.id));
+    // Arrived in town an hour ago with 60 stress; a sturdy character so the hunt itself is not the subject.
+    await handle.db.update(characters).set({
+      level: 10, hp: 5000, maxHp: 5000, familiarity: { ...row!.familiarity, psyche: { stress: 60, safeSince: t - 60 * 60_000 } },
+    }).where(eq(characters.id, ch.id));
+    const rested = 60 - BALANCE.psyche.relief.townPerHour;
+    const view = (await p.dash()).character!;
+    expect(view.hp).toBe(view.maxHp); // full HP did not reset stress
+    expect(view.stress).toBeCloseTo(rested, 1);
+
+    // Leaving town applies the rest so far and stops the town clock.
+    const started = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE });
+    expect(started.statusCode).toBe(200);
+    const read = async () => (await handle.db.select().from(characters).where(eq(characters.id, ch.id)))[0]!;
+    expect((await read()).familiarity.psyche).toEqual({ stress: rested });
+
+    // Time in the field is settled, not rested: stress never falls as it would in town.
+    advance(10);
+    const hunting = await p.dash();
+    expect(hunting.character!.status).toBe('alive');
+    expect(hunting.character!.activity?.type).toBe('hunting');
+    const inField = (await read()).familiarity.psyche!;
+    expect(inField.safeSince).toBeUndefined();
+    expect(inField.stress).toBeGreaterThanOrEqual(rested);
+    expect(hunting.character!.activity?.report?.psyche?.stressGained).toBeGreaterThan(0);
+
+    // Back in town, the rest clock starts at the arrival.
+    await p.post('/api/activity/stop');
+    advance(30);
+    const home = await p.dash();
+    expect(home.character!.activity).toBeNull();
+    const arrived = (await read()).familiarity.psyche!;
+    expect(arrived.safeSince).toBeTypeOf('number');
+    expect(arrived.safeSince!).toBeLessThanOrEqual(t);
+    expect(home.character!.stress!).toBeLessThan(arrived.stress);
+  });
+});
+
+describe('hired companions under stress (Phase 13)', () => {
+  it('a hired NPC past its stress limit asks to rest instead of going out, and the request is kept for the expedition', async () => {
+    const p = await player('restReq1');
+    await fixCharacter(p);
+    // The subject is the companion, not the hunt: a character that cannot die during it.
+    await handle.db.update(characters).set({ level: 10, hp: 5000, maxHp: 5000 }).where(eq(characters.name, 'restReq1'));
+    expect((await p.post('/api/party', { name: '휴식요청', role: 'striker' })).statusCode).toBe(200);
+    expect((await p.post('/api/party/hire', { npcId: 'npc-tank-1' })).statusCode).toBe(200);
+    const [row] = await handle.db.select().from(npcCareers).where(eq(npcCareers.npcId, 'npc-tank-1'));
+    const original = row!.career;
+    const strained = { ...original, hunt: { ...original.hunt, familiarity: { ...original.hunt.familiarity, psyche: { stress: BALANCE.psyche.npcRestAbove + 20 } } } };
+    await handle.db.update(npcCareers).set({ career: strained }).where(eq(npcCareers.npcId, 'npc-tank-1'));
+    try {
+      const started = await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE });
+      expect(started.statusCode).toBe(200);
+      const d = await p.dash();
+      expect(d.character!.activity!.companions.map((c) => c.name)).not.toContain(NPC_NAME('npc-tank-1'));
+      expect(d.character!.recentEvents.some((e) => e.type === 'npc_rest_requested')).toBe(true);
+      const [act] = await handle.db.select().from(activities).where(eq(activities.characterId, d.character!.id));
+      expect(act!.state.restingAllies).toEqual(['npc:npc-tank-1']);
+      // It stays out for this expedition even once its own career has rested.
+      await handle.db.update(npcCareers).set({ career: original }).where(eq(npcCareers.npcId, 'npc-tank-1'));
+      await seedHunt(p);
+      advance(2);
+      const later = await p.dash();
+      expect(later.character!.activity!.companions.map((c) => c.name)).not.toContain(NPC_NAME('npc-tank-1'));
+    } finally {
+      await handle.db.update(npcCareers).set({ career: original }).where(eq(npcCareers.npcId, 'npc-tank-1'));
+      await p.post('/api/activity/stop');
+    }
   });
 });

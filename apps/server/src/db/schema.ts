@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint, bigserial, boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, WeaponType } from '@aincrad/shared';
+import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, OperationPlan, WeaponType } from '@aincrad/shared';
 import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, Tactics, TraceBout, NpcCareer } from '@aincrad/game-engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -96,6 +96,8 @@ export interface ActivityParams {
 }
 /** Mutable simulation state carried between settlement passes (hunting). */
 export interface ActivityState {
+  /** R1.6b Phase D: shared combat foundations the hunt runs under (set at start; absent = the hunt's original rules) */
+  combatRules?: string;
   formation?: import('@aincrad/game-engine').HuntState['formation'];
   allyRecovery?: import('@aincrad/game-engine').HuntState['allyRecovery'];
   allyDamageTaken?: number;
@@ -109,6 +111,14 @@ export interface ActivityState {
   hotRate?: number;
   /** running report since start */
   kills?: Record<string, number>;
+  /** Phase 12: shocks, panic flights and rational withdrawals since the start */
+  psyche?: import('@aincrad/game-engine').PsycheReport;
+  /** Phase 13: protections taken/declined and companions' panic since the start */
+  partyPsyche?: import('@aincrad/game-engine').PartyPsycheReport;
+  /** Phase 13: companions' stress carried between settlements, by ally key */
+  allyStress?: Record<string, number>;
+  /** Phase 13: hired NPCs that asked to rest and left this expedition, by ally key */
+  restingAllies?: string[];
   drops?: Record<string, number>;
   potionsUsed?: number;
   damageTaken?: number;
@@ -189,6 +199,18 @@ export const npcCareers = pgTable('npc_careers', {
   nextAt: ts('next_at').notNull(),
   updatedAt: ts('updated_at').notNull(),
 }, (t) => [index('npc_careers_next_idx').on(t.nextAt)]);
+
+/**
+ * The account's next character, revealed before creation and consumed by it (character origins). One row per account:
+ * reading it never changes it, so refreshing, signing in again or retrying creation shows the same profile. The seed
+ * stays on the server and becomes the character's own seed.
+ */
+export const characterOrigins = pgTable('character_origins', {
+  accountId: uuid('account_id').primaryKey().references(() => accounts.id, { onDelete: 'cascade' }),
+  seed: integer('seed').notNull(),
+  version: integer('version').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+});
 
 export const auditLog = pgTable('audit_log', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),
@@ -310,6 +332,8 @@ export const raids = pgTable('raids', {
   floor: integer('floor').notNull(),
   encounterId: text('encounter_id').notNull(),
   status: text('status', { enum: ['forming', 'in_battle', 'disbanded'] }).notNull().default('forming'),
+  /** party missions edited by the leaders (null = the encounter's authored template); frozen into the battle at start */
+  plan: jsonb('plan').$type<OperationPlan>(),
   createdAt: ts('created_at').notNull().defaultNow(),
 }, (t) => [index('raids_status_idx').on(t.status)]);
 

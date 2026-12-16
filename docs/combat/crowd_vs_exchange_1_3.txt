@@ -1,0 +1,6 @@
+boss 4x6       combat-1.3 crowd    won 6/6 | ticks 1977 | damage per second 86.5 | damage taken 9280 | downs 0.50 | strikes/lunges blocked 20.5 | waiting 10.2% | skills 167
+boss 4x6       combat-1.3 exchange won 6/6 | ticks 1205 | damage per second 141.6 | damage taken 9700 | downs 0.50 | strikes/lunges blocked 43.8 | waiting 6.2% | skills 436
+boss 8x6       combat-1.3 crowd    won 4/6 | ticks 2900 | damage per second 102.8 | damage taken 29961 | downs 1.00 | strikes/lunges blocked 62.8 | waiting 25.0% | skills 286
+boss 8x6       combat-1.3 exchange won 6/6 | ticks 1865 | damage per second 159.6 | damage taken 23804 | downs 0.83 | strikes/lunges blocked 210.2 | waiting 16.1% | skills 892
+field party 6  combat-1.3 crowd    won 18/18 | ticks 300 | damage per second 41.7 | damage taken 453 | downs 0.00 | strikes/lunges blocked 0.3 | waiting 0.5% | skills 13
+field party 6  combat-1.3 exchange won 18/18 | ticks 223 | damage per second 52.4 | damage taken 406 | downs 0.06 | strikes/lunges blocked 1.1 | waiting 0.6% | skills 29

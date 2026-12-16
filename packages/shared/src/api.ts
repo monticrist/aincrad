@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import {
   CHAIN_MAX, DEFENSE_STYLES, ENGAGE_RULES, LOW_HP_SWORD_SKILL_USAGES, REST_RULES, SWITCH_MODES, SWORD_SKILL_USAGES, SWORD_SKILL_WEIGHTS,
-  WEAPON_TYPES, POSITION_IDS,
+  WEAPON_TYPES, POSITION_IDS, DOCTRINE_MODES, HYBRID_DEVIATIONS,
 } from './enums.ts';
 import type { Attributes, AttributeKey } from './attributes.ts';
 import type { AbilityPractice } from './abilities.ts';
 import type { FeatureId } from './features.ts';
+import type { StatusId } from './statuses.ts';
 import { PARTY_ORDERS } from './partyOrders.ts';
+import type { BattleOperationView, MissionKind, MissionState, RaidOperationView } from './raidOperation.ts';
 import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, PositionId, RiskLevel, WeaponType } from './enums.ts';
 
 /** kinds of Sword Skill side effects (A32), mirrored from game data */
@@ -23,6 +25,27 @@ export const createCharacterSchema = z.object({
   startingWeapon: z.enum(WEAPON_TYPES),
 });
 export type CreateCharacterRequest = z.infer<typeof createCharacterSchema>;
+
+/** Character origins: the pending profile revealed before creation (advisory recommendations, no seed). */
+export type WeaponFitBand = 'high' | 'suitable' | 'neutral' | 'low';
+export interface WeaponFitView {
+  weapon: WeaponType;
+  band: WeaponFitBand;
+  /** implemented rules: attack tempo vs an average character with the same weapon */
+  mechanical: { band: WeaponFitBand; tempoPct: number };
+  /** features' preferences vs the weapon's real handling, relative to the typical adventurer */
+  behavioural: { band: WeaponFitBand; score: number };
+  /** starter weapon facts for this character */
+  early: { intervalMs: number; skillId: string; skillMs: number; skillPower: number; atk: number };
+  reasons: { kind: 'tempo' | 'feature'; pct?: number; feature?: FeatureId; trait?: 'short' | 'heavy' | 'basic' | 'evade' | 'variety'; sign?: 1 | -1 }[];
+}
+export interface OriginView {
+  attributes: Attributes;
+  features: FeatureId[];
+  strengths: StatusId[];
+  weaknesses: StatusId[];
+  recommendations: WeaponFitView[];
+}
 
 export const chooseGrowthSchema = z.object({
   choiceId: z.string().uuid(),
@@ -73,6 +96,11 @@ export const huntingPolicySchema = z.object({
   tempo: z.enum(['efficient', 'disciplined']).optional(),
   partyOrder: z.enum(PARTY_ORDERS).optional(),
   interrupt: z.boolean().optional(),
+  /** Phase 11: timetable priority, hybrid (timetable with authorized deviations) or autonomous. */
+  doctrine: z.enum(DOCTRINE_MODES).optional(),
+  /** Hybrid only: when the character may leave the timetable for one action. Omitted = none. */
+  deviations: z.array(z.enum(HYBRID_DEVIATIONS)).max(HYBRID_DEVIATIONS.length)
+    .refine((d) => new Set(d).size === d.length).optional(),
   /** Weapon style id (A32); one that does not belong to the equipped weapon means that weapon's first style. */
   style: z.string().min(1).max(32).optional(),
   /** Party opening slot (A32). Omitted = by party role (tank: anchor, support: rear, else vanguard). */
@@ -83,6 +111,8 @@ export type HuntingPolicy = z.infer<typeof huntingPolicySchema>;
 export const updateHuntPolicySchema = z.object({ policy: huntingPolicySchema });
 export type UpdateHuntPolicyRequest = z.infer<typeof updateHuntPolicySchema>;
 export type SwordSkillUsage = HuntingPolicy['swordSkills'];
+export type DoctrineMode = (typeof DOCTRINE_MODES)[number];
+export type HybridDeviation = (typeof HYBRID_DEVIATIONS)[number];
 export type LowHpSwordSkillUsage = (typeof LOW_HP_SWORD_SKILL_USAGES)[number];
 export type SwordSkillWeight = (typeof SWORD_SKILL_WEIGHTS)[number];
 export type DefenseStyle = (typeof DEFENSE_STYLES)[number];
@@ -213,6 +243,16 @@ export interface HuntReportView {
   aids: number;
   /** share of the damage dealt by companions (0–1) */
   allyShare: number;
+  /** Phase 12: how the character held up. Panic flights and rational withdrawals are counted apart. */
+  psyche?: PsycheReportView;
+  /** Phase 13: protective interventions taken and declined (and why), companions' shocks and panic */
+  partyPsyche?: {
+    protections: number;
+    declined: { panicked: number; excessiveRisk: number; unwilling: number };
+    allyPanics: number;
+    allyShocks: number;
+    rallied: number;
+  };
   /** share of monster attacks aimed at this character (0–1), null without companions */
   aimedAtMe: number | null;
 }
@@ -478,6 +518,21 @@ export interface FamiliarityView {
   pattern: FamiliarityRowView[];
 }
 
+export interface PsycheReportView {
+  shocks: { composed: number; shaken: number; panicked: number };
+  panicFlights: number;
+  panicEscapes: number;
+  rationalWithdrawals: number;
+  stressGained: number;
+  stressRelieved: number;
+  peakStress: number;
+  recent: {
+    t: number; bout: number; condition: 'composed' | 'shaken' | 'panicked'; severity: number; tolerance: number;
+    cause: 'blow' | 'lowHp' | 'allyDown';
+    factors: { damage: number; lowHp: number; surprise: number; knowledge: number; stress: number; allies: number; escape: number };
+  }[];
+}
+
 export interface CharacterView {
   id: string;
   name: string;
@@ -495,6 +550,8 @@ export interface CharacterView {
   abilityPractice?: AbilityPractice;
   features?: FeatureId[];
   acquiredFeatures?: FeatureId[];
+  /** Phase 12: persistent stress 0–100, counting rest in town up to now; absent on older servers */
+  stress?: number;
   familiarity: FamiliarityView;
   practice: {
     floor: number;
@@ -687,7 +744,7 @@ export interface InfoPurchaseResult {
 /* ---------------------------------------------------------------- tactical combat (M4) */
 export const ROLE_IDS = ['tank', 'striker', 'support'] as const;
 export type RoleId = (typeof ROLE_IDS)[number];
-export const DIRECTIVE_CATEGORY_IDS = ['formation', 'offense', 'defense', 'targetPriority', 'switch', 'swordSkill', 'mechanic', 'recovery', 'withdrawal'] as const;
+export const DIRECTIVE_CATEGORY_IDS = ['formation', 'offense', 'defense', 'targetPriority', 'switch', 'swordSkill', 'mechanic', 'recovery', 'withdrawal', 'timing'] as const;
 export type DirectiveCategoryId = (typeof DIRECTIVE_CATEGORY_IDS)[number];
 
 export const createPartySchema = z.object({ name: z.string().trim().min(1).max(24), role: z.enum(ROLE_IDS) });
@@ -834,6 +891,12 @@ export interface BattleUnitView {
   /** allies only; enemy HP is shown as an observable fraction */
   maxHp: number | null;
   isMe: boolean;
+  /** R1.5 presentation: the weapon an ally visibly carries (drives the shared articulated renderer) */
+  weapon?: WeaponType | null;
+  /** R1.5 presentation: what an enemy looks like on sight — appearance only, never stats or abilities */
+  sprite?: 'beast' | 'plant' | 'canine' | 'humanoid' | null;
+  /** R1.5 presentation: a floor boss is drawn at boss scale (its presence is plain to anyone in the room) */
+  boss?: boolean;
 }
 
 /** [unitId, x×10, y×10, hp (allies) or hp‰ rounded to 5% (enemies), phase, facing×100] */
@@ -875,6 +938,14 @@ export interface BattleEventView {
   outcome?: string;
   /** first time this account has seen this ability */
   discovery?: boolean;
+  /** raid operation (combat-0.9): mission transitions and live orders */
+  party?: string;
+  mission?: string;
+  missionKind?: MissionKind;
+  missionState?: MissionState;
+  reason?: string;
+  /** combat-1.4 defensive clash: the members who met the blow together */
+  participants?: string[];
 }
 
 export interface BattleUnitReport {
@@ -898,6 +969,24 @@ export interface BattleUnitReport {
   potionsUsed: number;
   /** role-based evaluation lines */
   notesKo: string[];
+  /** R1.6 boss combat records (combat-1.0 and later battles), kept for the contribution system (R6) */
+  bossCombat?: BossCombatRecord;
+}
+
+export interface BossCombatRecord {
+  parryAttempts: number;
+  parrySuccesses: number;
+  /** damage of the boss's blows kept off the raid by this unit's share of successful parries */
+  impactMitigated: number;
+  /** counter windows this unit's deflections helped open */
+  counterWindowsOpened: number;
+  counterAttempts: number;
+  /** Sword Skill counters that turned a window into the major stagger */
+  staggerCounters: number;
+  /** major staggers that followed a deflection this unit took part in */
+  staggerAssists: number;
+  /** evasions chosen against a boss attack */
+  evadeDecisions: number;
 }
 
 export interface BattleView {
@@ -913,6 +1002,8 @@ export interface BattleView {
   /** last tick included in this response */
   currentTick: number;
   field: { w: number; h: number };
+  /** R1.5 presentation: ground art of the area, shared with the hunting stage */
+  scene?: 'meadow' | 'forest' | 'ruins';
   units: BattleUnitView[];
   frames: BattleFrame[];
   events: BattleEventView[];
@@ -923,6 +1014,8 @@ export interface BattleView {
   lockReasons: Partial<Record<DirectiveCategoryId, string>>;
   raid: { nameKo: string; isRaidLeader: boolean; parties: { id: string; name: string; isMine: boolean }[] } | null;
   directives: DirectiveCategoryView[];
+  /** raid operation (combat-0.9 raids); absent/null for battles without a plan */
+  operation?: BattleOperationView | null;
   report: {
     outcome: string;
     causes: string[];
@@ -987,6 +1080,8 @@ export interface RaidView {
   /** raid-wide categories, editable by the raid leader only */
   directives: DirectiveCategoryView[];
   battleId: string | null;
+  /** party missions for the boss fight (null when the encounter has no operation map or the feature is off) */
+  operation: RaidOperationView | null;
 }
 export interface OpenRaidView { id: string; name: string; leaderName: string; parties: number; maxParties: number }
 export interface RaidResponse {

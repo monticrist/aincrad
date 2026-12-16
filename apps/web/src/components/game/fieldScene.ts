@@ -39,7 +39,8 @@ export function fieldLayout(width: number, height: number) {
 type Layout = ReturnType<typeof fieldLayout>;
 
 // Bake the floor once. Its horizontal axis becomes the rising diagonal in the projection.
-function groundTexture(scene: Scene) {
+/** Baked 768² ground tile (cached by callers). Shared with the raid stage so both fields are the same ground. */
+export function groundTexture(scene: Scene) {
   const tile = document.createElement('canvas');
   tile.width = tile.height = 768;
   const c = tile.getContext('2d')!;
@@ -81,7 +82,7 @@ function groundTexture(scene: Scene) {
   return tile;
 }
 
-function prop(c: Ctx, scene: Scene, x: number, y: number, size: number, kind: number) {
+export function prop(c: Ctx, scene: Scene, x: number, y: number, size: number, kind: number) {
   c.save(); c.translate(x, y); c.scale(size, size);
   oval(c, '#153d443b', 5, 1, 22, 7);
   if (kind === 0) {
@@ -105,27 +106,32 @@ function prop(c: Ctx, scene: Scene, x: number, y: number, size: number, kind: nu
   c.restore();
 }
 
+/** Sky, distant hills and drifting clouds behind any field (shared by the hunting stage and the raid stage). */
+export function paintSky(c: Ctx, w: number, h: number, scene: Scene, scroll: number) {
+  const sky = c.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, scene === 'ruins' ? '#50718a' : '#7cbbd8');
+  sky.addColorStop(0.52, '#dfefe3'); sky.addColorStop(1, '#89aeba');
+  c.fillStyle = sky; c.fillRect(-10, -10, w + 20, h + 20);
+  for (let j = 0; j < 3; j++) {
+    c.beginPath(); c.moveTo(-10, h);
+    for (let i = -2; i <= 24; i++) {
+      const xx = i * w / 20;
+      c.lineTo(xx, h * (0.34 + j * 0.14 + 0.10 * Math.sin(i * 0.65 + j * 7) + 0.04 * Math.cos(i * 2.1 + j)));
+    }
+    c.lineTo(w + 10, h + 10); c.lineTo(-10,h+10); c.fillStyle = ['#91baca83','#78a8b08c','#5e91958a'][j]!; c.fill();
+  }
+  for (let i = 0; i < 15; i++) {
+    const cx = ((i * 321 - scroll * 0.021) % (w + 260) + w + 260) % (w + 260) - 130;
+    oval(c, '#ffffff40', cx, (i * 79 % 100) / 100 * h, 95, 10 + i % 4 * 3, -0.07);
+  }
+}
+
 export function makeLandscape(scene: Scene) {
   const texture = groundTexture(scene);
   return (c: Ctx, l: Layout, scroll: number, direction: number) => {
     const { x, y, rx, ry, point } = l;
     const w = x * 2, h = y / 0.52;
-    const sky = c.createLinearGradient(0, 0, 0, h);
-    sky.addColorStop(0, scene === 'ruins' ? '#50718a' : '#7cbbd8');
-    sky.addColorStop(0.52, '#dfefe3'); sky.addColorStop(1, '#89aeba');
-    c.fillStyle = sky; c.fillRect(-10, -10, w + 20, h + 20);
-    for (let j = 0; j < 3; j++) {
-      c.beginPath(); c.moveTo(-10, h);
-      for (let i = -2; i <= 24; i++) {
-        const xx = i * w / 20;
-        c.lineTo(xx, h * (0.34 + j * 0.14 + 0.10 * Math.sin(i * 0.65 + j * 7) + 0.04 * Math.cos(i * 2.1 + j)));
-      }
-      c.lineTo(w + 10, h + 10); c.lineTo(-10,h+10); c.fillStyle = ['#91baca83','#78a8b08c','#5e91958a'][j]!; c.fill();
-    }
-    for (let i = 0; i < 15; i++) {
-      const cx = ((i * 321 - scroll * 0.021) % (w + 260) + w + 260) % (w + 260) - 130;
-      oval(c, '#ffffff40', cx, (i * 79 % 100) / 100 * h, 95, 10 + i % 4 * 3, -0.07);
-    }
+    paintSky(c, w, h, scene, scroll);
     const deep = Math.min(23, ry * 0.14);
     poly(c, '#456657', x - rx, y, x, y + ry, x, y + ry + deep, x - rx, y + deep);
     poly(c, '#344853', x, y + ry, x + rx, y, x + rx, y + deep, x, y + ry + deep);
@@ -333,5 +339,47 @@ export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: 
     if(!wolf) poly(c,'#fff6d1',-19,-10,-11,-15,-12,-21,-16,-16,-23,-14);
   }
   if (flash) oval(c,'#ffefbf88',-1,-22,25,18);
+  c.restore();
+}
+
+/* ---------------------------------------------------------------- shared impact effects (hunting + raid stages) */
+
+/** Short directional smear behind a dashing fighter (belongs to the dash, not the retreat). (dx, dy) = unit vector toward the target. */
+export function drawDashTrail(c: Ctx, at: Point, dx: number, dy: number, trail: number, skill: boolean, scale: number) {
+  c.save(); c.globalAlpha=trail*0.65; c.strokeStyle=skill?'#b8faff':'#fff9e5'; c.lineWidth=2*scale;
+  for(let j=0;j<3;j++){const y=at.y-(12+j*8)*scale;c.beginPath();c.moveTo(at.x-dx*9*scale,y-dy*9*scale);c.lineTo(at.x-dx*(28+j*8)*scale,y-dy*(28+j*8)*scale);c.stroke();}
+  c.restore();
+}
+
+/** The blade's arc across a struck target (ground point `p`), fading over `life` ms. */
+export function drawSlashArc(c: Ctx, p: Point, age: number, skill: boolean, scale: number, life = 230) {
+  if (age < 0 || age >= life) return;
+  c.save(); c.globalAlpha=1-age/life;
+  c.strokeStyle=skill?'#fff7b0':'#f0ffff'; c.lineWidth=skill?6:3;
+  c.beginPath(); c.arc(p.x,p.y-22*scale,33*scale,-2.4,0.7); c.stroke();
+  c.restore();
+}
+
+/** Game-style outlined text: the outline is the scene's text colour, so coloured fills read on any backdrop. */
+export function outlinedText(c: Ctx, text: string, x: number, y: number, fill: string, width: number, ink: { ivory: string; night: string }) {
+  c.lineJoin = 'round';
+  c.lineWidth = width;
+  c.strokeStyle = fill === ink.ivory ? ink.night : ink.ivory;
+  c.strokeText(text, x, y);
+  c.fillStyle = fill;
+  c.fillText(text, x, y);
+}
+
+/** A floating number/call: pops in large, settles, then rises and fades over `life` ms. */
+export function drawFloater(c: Ctx, text: string, x: number, y: number, age: number, color: string, size: number, font: string,
+  ink: { ivory: string; night: string }, reduced = false, life = 1100) {
+  if (age < 0 || age >= life) return;
+  const k = age / life;
+  const popK = reduced ? 1 : 1 + 0.6 * Math.max(0, 1 - age / 110);
+  c.save();
+  c.textAlign = 'center';
+  c.globalAlpha = 1 - k * k;
+  c.font = `700 ${Math.round(size * popK)}px ${font}`;
+  outlinedText(c, text, x, y - (reduced ? 0 : (1 - (1 - k) ** 3) * 26), color, size >= 20 ? 3 : 2, ink);
   c.restore();
 }

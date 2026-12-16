@@ -71,6 +71,20 @@
       "when": 1797350000000,
       "tag": "0009_npc_careers",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797307418336,
+      "tag": "0010_character_origins",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797333165634,
+      "tag": "0011_raid_operation_plan",
+      "breakpoints": true
     }
   ]
 }

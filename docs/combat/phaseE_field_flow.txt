@@ -1,0 +1,21 @@
+solo     combat-0.8 won 6/30 withdrawn 20 lost 4 | downs 0.13 | ticks 204 | basic:skill 1.40 | lunges 0.0 chain holds 0.0 yields 0.0 | skill impacts together 0.0% | strikes blocked 0.0 | 2 ms/battle
+solo     combat-1.0 won 6/30 withdrawn 20 lost 4 | downs 0.13 | ticks 204 | basic:skill 1.40 | lunges 0.0 chain holds 0.0 yields 0.0 | skill impacts together 0.0% | strikes blocked 0.0 | 2 ms/battle
+solo     combat-1.1 won 6/30 withdrawn 17 lost 7 | downs 0.23 | ticks 186 | basic:skill 0.33 | lunges 1.0 chain holds 0.0 yields 0.7 | skill impacts together 0.0% | strikes blocked 0.0 | 2 ms/battle
+solo     combat-1.2 won 8/30 withdrawn 18 lost 3 | downs 0.10 | ticks 272 | basic:skill 0.28 | lunges 2.5 chain holds 0.0 yields 0.4 | skill impacts together 0.0% | strikes blocked 0.0 | 5 ms/battle
+solo     combat-1.3 won 7/30 withdrawn 20 lost 3 | downs 0.10 | ticks 203 | basic:skill 0.42 | lunges 2.9 chain holds 0.0 yields 0.6 | skill impacts together 0.0% | strikes blocked 0.0 | 4 ms/battle
+solo     combat-1.4 won 6/30 withdrawn 23 lost 1 | downs 0.03 | ticks 206 | basic:skill 0.46 | lunges 2.7 chain holds 0.0 yields 0.4 | skill impacts together 0.0% | strikes blocked 0.0 | 5 ms/battle
+solo     combat-1.5 won 6/30 withdrawn 23 lost 1 | downs 0.03 | ticks 206 | basic:skill 0.46 | lunges 2.7 chain holds 0.0 yields 0.4 | skill impacts together 0.0% | strikes blocked 0.0 | 4 ms/battle
+party 4  combat-0.8 won 20/30 withdrawn 10 lost 0 | downs 0.43 | ticks 407 | basic:skill 2.24 | lunges 0.0 chain holds 0.0 yields 0.0 | skill impacts together 18.5% | strikes blocked 0.0 | 11 ms/battle
+party 4  combat-1.0 won 20/30 withdrawn 10 lost 0 | downs 0.43 | ticks 407 | basic:skill 2.24 | lunges 0.0 chain holds 0.0 yields 0.0 | skill impacts together 18.5% | strikes blocked 0.0 | 10 ms/battle
+party 4  combat-1.1 won 22/30 withdrawn 8 lost 0 | downs 0.47 | ticks 291 | basic:skill 0.54 | lunges 5.3 chain holds 2.7 yields 0.4 | skill impacts together 16.3% | strikes blocked 0.0 | 9 ms/battle
+party 4  combat-1.2 won 22/30 withdrawn 7 lost 1 | downs 0.50 | ticks 327 | basic:skill 0.76 | lunges 6.3 chain holds 3.0 yields 0.5 | skill impacts together 12.1% | strikes blocked 0.4 | 16 ms/battle
+party 4  combat-1.3 won 20/30 withdrawn 10 lost 0 | downs 0.57 | ticks 316 | basic:skill 0.87 | lunges 6.3 chain holds 2.6 yields 0.4 | skill impacts together 12.5% | strikes blocked 0.5 | 15 ms/battle
+party 4  combat-1.4 won 21/30 withdrawn 9 lost 0 | downs 0.40 | ticks 352 | basic:skill 0.95 | lunges 7.1 chain holds 2.8 yields 0.4 | skill impacts together 9.2% | strikes blocked 0.4 | 16 ms/battle
+party 4  combat-1.5 won 21/30 withdrawn 9 lost 0 | downs 0.40 | ticks 352 | basic:skill 0.95 | lunges 7.1 chain holds 2.8 yields 0.4 | skill impacts together 9.2% | strikes blocked 0.4 | 17 ms/battle
+party 6  combat-0.8 won 30/30 withdrawn 0 lost 0 | downs 0.03 | ticks 254 | basic:skill 2.33 | lunges 0.0 chain holds 0.0 yields 0.0 | skill impacts together 35.1% | strikes blocked 0.0 | 9 ms/battle
+party 6  combat-1.0 won 30/30 withdrawn 0 lost 0 | downs 0.03 | ticks 254 | basic:skill 2.33 | lunges 0.0 chain holds 0.0 yields 0.0 | skill impacts together 35.1% | strikes blocked 0.0 | 10 ms/battle
+party 6  combat-1.1 won 30/30 withdrawn 0 lost 0 | downs 0.10 | ticks 198 | basic:skill 0.55 | lunges 5.6 chain holds 4.6 yields 0.2 | skill impacts together 27.3% | strikes blocked 0.0 | 8 ms/battle
+party 6  combat-1.2 won 30/30 withdrawn 0 lost 0 | downs 0.00 | ticks 204 | basic:skill 0.67 | lunges 6.3 chain holds 5.6 yields 0.2 | skill impacts together 29.7% | strikes blocked 0.3 | 15 ms/battle
+party 6  combat-1.3 won 30/30 withdrawn 0 lost 0 | downs 0.03 | ticks 217 | basic:skill 0.70 | lunges 6.7 chain holds 7.5 yields 0.2 | skill impacts together 21.2% | strikes blocked 0.7 | 14 ms/battle
+party 6  combat-1.4 won 30/30 withdrawn 0 lost 0 | downs 0.07 | ticks 217 | basic:skill 0.65 | lunges 7.4 chain holds 7.1 yields 0.3 | skill impacts together 21.0% | strikes blocked 0.6 | 17 ms/battle
+party 6  combat-1.5 won 30/30 withdrawn 0 lost 0 | downs 0.07 | ticks 217 | basic:skill 0.65 | lunges 7.4 chain holds 7.1 yields 0.3 | skill impacts together 21.0% | strikes blocked 0.6 | 16 ms/battle

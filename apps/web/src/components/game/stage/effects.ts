@@ -1,0 +1,164 @@
+import { ko } from '@aincrad/shared';
+import { FLOAT_MS, SLASH_MS } from '../combatMotion.ts';
+import { drawFloater, drawSlashArc } from '../fieldScene.ts';
+import type { MotionScript, ScriptReaction } from './motionScript.ts';
+import { actorScale, type Camera, type Lod, type Vec, type Viewport } from './projection.ts';
+import { ENEMY_SCALE, headHeight, type StagePalette } from './painter.ts';
+import type { StageActor } from './sampler.ts';
+
+/**
+ * Impact effects of the animated stage, drawn with the hunting stage's own painters (`fieldScene.drawSlashArc`,
+ * `drawFloater`) and lifetimes (`combatMotion.SLASH_MS`, `FLOAT_MS`). Every effect is anchored to an observable event
+ * already sent to this viewer (hit/avoid/switch/cut with the damage the combat log shows); nothing is predicted.
+ *
+ * Density follows the level of detail so a 28-member raid stays readable: the close view shows every number, the
+ * middle view only the viewer's party, the highlighted unit, Sword Skills and blows on allies, the overview only Switch
+ * calls of the viewer's party and the highlighted unit.
+ */
+
+const S = ko.hunting.stage;
+
+export interface EffectPaint {
+  cam: Camera; vp: Viewport; actors: StageActor[]; feet: Map<string, Vec>; script: MotionScript; now: number; lod: Lod;
+  P: StagePalette; highlight: string | null; myPartyId: string | null; reduced: boolean;
+}
+
+/** Index of the first reaction at or after `t` (timeline sorted by atMs). */
+function firstAfter(list: ScriptReaction[], t: number) {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) { const mid = (lo + hi) >>> 1; if (list[mid]!.atMs < t) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
+/** Deterministic small horizontal spread (−2..2) so simultaneous numbers on one target do not stack. */
+function lane(id: string) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return (Math.abs(h) % 5) - 2;
+}
+
+const MAX_PER_TARGET = 4;
+
+export function paintEffects(g: CanvasRenderingContext2D, o: EffectPaint) {
+  const k = actorScale(o.cam.s);
+  const byId = new Map(o.actors.map((a) => [a.id, a]));
+  const mine = (id: string | null) => {
+    const a = id ? byId.get(id) : undefined;
+    return Boolean(a && (a.isMe || (a.partyId !== null && a.partyId === o.myPartyId) || a.id === o.highlight));
+  };
+  const textScale = Math.max(0.75, Math.min(1.15, k + 0.25));
+  const ink = { ivory: o.P.ivory, night: o.P.night };
+  const head = (a: StageActor) => headHeight(a) * k;
+
+  // slash arcs: the blade's arc across a struck target (close and middle views), the newest one per target; on a
+  // target many fighters strike at once only Sword Skills and the viewer's own blows draw one
+  if (o.lod !== 'distant') {
+    const tl = o.script.timeline;
+    const arced = new Set<string>();
+    const lo = firstAfter(tl, o.now - SLASH_MS);
+    let i = lo;
+    while (i < tl.length && tl[i]!.atMs <= o.now) i++;
+    for (i--; i >= lo; i--) {
+      const r = tl[i]!;
+      if (r.dmg <= 0 || r.kind === 'guard' || r.kind === 'stagger' || r.kind === 'cut' || arced.has(r.actorId)) continue;
+      const tgt = byId.get(r.actorId);
+      const at = o.feet.get(r.actorId);
+      if (!tgt || !at || tgt.down) continue;
+      if (tgt.boss && !r.skill && !mine(r.byId)) continue;
+      arced.add(r.actorId);
+      const big = tgt.boss ? ENEMY_SCALE.boss * 0.45 : tgt.side === 'enemy' ? 1.05 : 0.95;
+      drawSlashArc(g, at, o.now - r.atMs, Boolean(r.skill), k * big, SLASH_MS);
+    }
+  }
+
+  // floating numbers and calls (hunting colours: Sword Skill bronze, ally blows ivory/steel, blows on allies red)
+  const tl = o.script.timeline;
+  const floats: { id: string; text: string; x: number; y: number; age: number; color: string; size: number }[] = [];
+  for (let i = firstAfter(tl, o.now - FLOAT_MS); i < tl.length && tl[i]!.atMs <= o.now; i++) {
+    const r = tl[i]!;
+    const tgt = byId.get(r.actorId);
+    const at = o.feet.get(r.actorId);
+    if (!tgt || !at) continue;
+    const onAlly = tgt.side === 'ally';
+    const show = o.lod === 'primary' || mine(r.actorId) || mine(r.byId)
+      || (o.lod === 'nearby' && (Boolean(r.skill) || (onAlly && r.dmg > 0) || r.kind === 'cut'));
+    if (!show) continue;
+    let text: string;
+    let color: string;
+    let size: number;
+    switch (r.kind) {
+      case 'miss': text = S.miss; color = o.P.ivory3; size = 12; break;
+      case 'evade': case 'dodge': case 'parry': text = S[r.kind]; color = o.P.steelBright; size = 13; break;
+      case 'guard': text = r.dmg > 0 ? `${S.guard} -${r.dmg}` : S.guard; color = o.P.steelBright; size = 13; break;
+      case 'cut': text = S.cut; color = o.P.hpMid; size = 13; break;
+      case 'clash': text = S.clash; color = o.P.bronzeBright; size = 14; break;
+      case 'stagger': continue;
+      default:
+        if (r.dmg <= 0) continue;
+        text = onAlly ? `-${r.dmg}` : String(r.dmg);
+        color = onAlly ? o.P.hpLow : r.skill ? o.P.bronzeBright : mine(r.byId) ? o.P.ivory : o.P.steelBright;
+        size = onAlly ? 15 : r.skill ? 18 : 13;
+    }
+    floats.push({ id: r.actorId, text, x: at.x + lane(r.byId ?? r.actorId) * 18 * textScale, y: at.y - head(tgt) - 20, age: o.now - r.atMs, color, size });
+  }
+  // newest first per target, at most MAX_PER_TARGET of them
+  const seen = new Map<string, number>();
+  for (let i = floats.length - 1; i >= 0; i--) {
+    const f = floats[i]!;
+    const c = seen.get(f.id) ?? 0;
+    if (c >= MAX_PER_TARGET) continue;
+    seen.set(f.id, c + 1);
+    drawFloater(g, f.text, f.x, f.y, f.age, f.color, Math.round(f.size * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
+  }
+
+  // R1.7 parry results and blows met together, anchored to their own events (never predicted)
+  for (const pr of o.script.parries) {
+    const age = o.now - pr.atMs;
+    if (age < 0 || age >= FLOAT_MS) continue;
+    if (o.lod !== 'primary' && !mine(pr.actorId)) continue;
+    const a = byId.get(pr.actorId);
+    const at = o.feet.get(pr.actorId);
+    if (!a || !at) continue;
+    drawFloater(g, S.parryResult(pr.res), at.x, at.y - head(a) - 38, age, pr.res === 'success' ? o.P.bronzeBright : o.P.ivory3,
+      Math.round(13 * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
+  }
+  for (const gc of o.script.guardClashes) {
+    const age = o.now - gc.atMs;
+    if (age < 0 || age >= FLOAT_MS) continue;
+    const show = o.lod === 'primary' || gc.members.some(mine);
+    const e = o.feet.get(gc.enemyId);
+    if (!show || !e) continue;
+    // the members' blades meet the one blow: a line from each to the enemy, fading
+    if (!o.reduced && o.lod !== 'distant' && gc.res !== 'failed') {
+      g.save();
+      g.globalAlpha = Math.max(0, 1 - age / 600) * 0.8;
+      g.strokeStyle = o.P.bronzeBright; g.lineWidth = 2;
+      for (const id of gc.members) {
+        const m = o.feet.get(id);
+        if (!m) continue;
+        g.beginPath(); g.moveTo(m.x, m.y - 30 * k); g.lineTo(e.x, e.y - 40 * k); g.stroke();
+      }
+      g.restore();
+    }
+    const n = gc.members.length;
+    const where = o.feet.get(gc.members[0]!) ?? e;
+    drawFloater(g, gc.res === 'failed' ? S.metFailed : S.metTogether(n, gc.res === 'full'), where.x, where.y - 66 * k - 52, age,
+      gc.res === 'failed' ? o.P.ivory3 : o.P.bronzeBright, Math.round(14 * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
+  }
+
+  // Switch calls between the exchanging pair: always for the viewer's party and the followed unit; for the others
+  // only in the close view and only the newest two, since a raid of 28 can exchange several times a second
+  let others = 0;
+  for (let i = o.script.switches.length - 1; i >= 0; i--) {
+    const sw = o.script.switches[i]!;
+    const age = o.now - sw.atMs;
+    if (age < 0) continue;
+    if (age >= FLOAT_MS) break;
+    if (!mine(sw.from) && !mine(sw.to) && (o.lod !== 'primary' || ++others > 2)) continue;
+    const a = o.feet.get(sw.from);
+    const b = o.feet.get(sw.to);
+    if (!a || !b) continue;
+    drawFloater(g, S.switchCall, (a.x + b.x) / 2, Math.min(a.y, b.y) - 66 * k - 34, age, o.P.bronzeBright, Math.round(15 * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
+  }
+}

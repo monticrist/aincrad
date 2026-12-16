@@ -14,6 +14,7 @@ test('skill selection opens the matching training setup without starting it', as
   await page.getByLabel('개발용 표시 이름').fill(`window-${project}-${Date.now()}`);
   await page.getByRole('button', { name: '개발용 로그인' }).click();
   await page.getByLabel('이름', { exact: true }).fill(`하늘${project.split('-').pop()}`);
+  await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
   await expect(page.locator('.adventurer-portrait img')).toBeVisible();
   await page.locator('.adventurer-portrait img').evaluate((el: HTMLImageElement) => el.decode());
