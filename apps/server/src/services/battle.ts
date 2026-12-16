@@ -474,7 +474,8 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   }));
   const abilityName = (unitId: string, abilityId: string) => {
     const u = s.units.find((x) => x.id === unitId);
-    return u?.abilities.find((a) => a.id === abilityId)?.nameKo ?? u?.patterns?.find((p) => p.id === abilityId)?.nameKo ?? ko.party.unknownAbility;
+    return u?.abilities.find((a) => a.id === abilityId)?.nameKo ?? u?.patterns?.find((p) => p.id === abilityId)?.nameKo
+      ?? (u?.bossBasic?.id === abilityId ? u.bossBasic.nameKo : undefined) ?? ko.party.unknownAbility;
   };
   const discovered = (unitId: string, abilityId: string) => {
     const u = s.units.find((x) => x.id === unitId);
@@ -601,11 +602,14 @@ export function viewEvent(
     case 'withdraw':
     case 'withdrawn':
     case 'fallback':
+    case 'knock':
     case 'taunt':
     case 'dodgeStart':
       return { t: e.t, k: e.k, u: e.u };
     case 'summon':
       return { t: e.t, k: e.k, u: e.u, target: e.unit };
+    case 'nerve':
+      return { t: e.t, k: e.k, u: e.u, res: e.res, target: e.cause };
     case 'phase': {
       const ph = phaseOf(e.u, e.phase);
       return { t: e.t, k: e.k, u: e.u, nameKo: ph.nameKo, discovery: ph.discovery };

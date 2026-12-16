@@ -83,6 +83,8 @@ export interface BossUnitState {
   /** combat-1.7: the counter vulnerability (open window) and when the next one may open (refractory) */
   vuln?: VulnState;
   vulnReadyAt?: number;
+  /** combat-1.9: when its next basic swing may start */
+  basicReadyAt?: number;
   /** combat-1.7 lab: next scripted pattern */
   labNext?: number;
 }
@@ -116,7 +118,7 @@ export interface BossSim {
 
 export const isBossUnit = (u: Unit) => Boolean(u.patterns?.length);
 
-function bossState(e: Unit): BossUnitState {
+export function bossState(e: Unit): BossUnitState {
   return e.boss ??= { patternReady: {}, seq: 0, poise: 0, poiseAt: 0, flinchReadyAt: 0, immuneUntil: 0, fightStart: null };
 }
 

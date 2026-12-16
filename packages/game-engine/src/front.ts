@@ -6,6 +6,7 @@ import { bodyRadius, reachTo, rethinkTicks, ringJudgement, strikeBlocker, swingR
 import { vulnerable } from './sweep.ts';
 import { assaultRoom } from './assault.ts';
 import { enduranceCall, failLossOf, strikerMustStepBack } from './calibration.ts';
+import { bossSeenBy } from './cohesion.ts';
 
 /**
  * Illfang Stage 3 (rules combat-1.6): the combat front around a boss.
@@ -134,7 +135,14 @@ export function bandRadii(sim: FrontSim, u: Unit, boss: Unit) {
   const seen = (boss.patterns ?? []).filter((p) => (p.role === 'circle' || p.role === 'frontal') && atLeast(confidence(sim, boss, p.id), 'observed'));
   const wide = seen.length ? Math.max(...seen.map((p) => p.shape.radius)) + B.spacing.seenMargin : 0;
   const observe = Math.max(wide, ready + FR.observeMin) + FR.observeSpread * taste(u.id, 3) + bodyRadius(u);
-  return { attack, ready, observe };
+  if (!sim.v19) return { attack, ready, observe };
+  // combat-1.9: an attacker waits well clear of the boss (it is faster than any fighter and its basic swing is wide):
+  // at least `attackerReach` × the boss's reach, until it steps in for a technique. The defenders standing by keep
+  // the near band: they are the bodies the boss meets first. The waiting group (neither defending nor about to
+  // strike: resting, recharging) stands `waiting` × further off, plainly apart from the fight.
+  const D = BALANCE.combat.calibration.distance;
+  const ready19 = isDefender(u) ? ready : Math.max(ready, D.attackerReach * bossReach + FR.readySpread * taste(u.id, 2));
+  return { attack, ready: ready19, observe: Math.max(observe * D.waiting, ready19 + FR.observeMin) };
 }
 
 /** The one the boss is fighting, as seen: the target of what it is doing, else the one it goes for. */
@@ -310,16 +318,28 @@ function bestPlace(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, c: Ctx):
   const radii = bandRadii(sim, u, boss);
   const rs = mode === 'attack' ? [radii.attack] : mode === 'ready' ? [radii.ready, radii.ready + 0.7, radii.ready + 1.4] : [radii.observe, radii.observe + 0.9, radii.observe + 1.8];
   const bearing = angleTo(boss.pos, u.pos);
-  let best: { theta: number; r: number; cost: number } | null = null;
-  for (let k = 0; k <= 2 * FR.samples; k++) {
-    const th = bearing + FR.sampleStep * Math.ceil(k / 2) * (k % 2 ? 1 : -1);
-    for (const r of rs) {
-      if (blockedAt(sim, u, boss, mode, th, r, c)) continue;
-      const cost = costAt(sim, u, boss, mode, th, r, c);
-      if (!best || cost < best.cost - 1e-9) best = { theta: th, r, cost };
+  const ring = (rs: number[], samples: number) => {
+    let best: { theta: number; r: number; cost: number } | null = null;
+    for (let k = 0; k <= 2 * samples; k++) {
+      const th = bearing + FR.sampleStep * Math.ceil(k / 2) * (k % 2 ? 1 : -1);
+      for (const r of rs) {
+        if (blockedAt(sim, u, boss, mode, th, r, c)) continue;
+        const cost = costAt(sim, u, boss, mode, th, r, c);
+        if (!best || cost < best.cost - 1e-9) best = { theta: th, r, cost };
+      }
     }
+    return best;
+  };
+  const best = ring(rs, FR.samples);
+  if (best || !sim.v19 || mode !== 'observe') return best;
+  // combat-1.9: the far waiting ring may run into the walls: all the way round, then nearer rings, never into the ready band
+  const D = BALANCE.combat.calibration.distance;
+  for (const k of D.fallbackRings) {
+    const r = Math.max(radii.ready + FR.observeMin, radii.observe * k);
+    const found = ring([r], Math.ceil(Math.PI / FR.sampleStep));
+    if (found) return found;
   }
-  return best;
+  return null;
 }
 
 function count(u: Unit, reason: ReplanReason) {
@@ -504,7 +524,10 @@ export function frontTick(sim: FrontSim, u: Unit, boss: Unit, want: FrontWant): 
       }
     }
   }
-  const at = placeOf(boss, it.theta, it.r);
+  // combat-1.9: a waiting place is where it believes the boss stands (its own picture, cohesion.ts). One attacking watches
+  // the boss itself, as does the one the boss is fighting and one stepping out of a seen telegraph
+  const anchor = sim.v19 && !fought && it.mode !== 'attack' && it.why !== 'danger' ? { ...boss, pos: bossSeenBy(u, boss) } : boss;
+  const at = placeOf(anchor, it.theta, it.r);
   const dd = dist(u.pos, at);
   let arrived: boolean;
   if (it.mode === 'attack') {

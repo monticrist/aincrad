@@ -362,6 +362,8 @@ export const ko = {
       down: (a: string) => `${a} 쓰러짐`,
       withdraw: (a: string) => `${a} 후퇴 시작`,
       fallback: (a: string) => `${a} 안전선 아래 — 뒤로 빠져 회복`,
+      nerve: (a: string, fallen: string, res: string) => res === 'panicked' ? `${a} ${fallen}의 쓰러짐에 공황 — 전투에서 물러섬`
+        : res === 'shaken' ? `${a} ${fallen}의 쓰러짐에 동요 — 판단이 느려짐` : `${a} ${fallen}의 쓰러짐을 견딤`,
       withdrawn: (a: string) => `${a} 전장 이탈`,
       summon: (a: string) => `${a} 쪽에 적이 합류`,
       phase: (a: string, p: string) => `${a}: ${p}`,

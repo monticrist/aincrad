@@ -9,6 +9,7 @@ import type { Rng } from './rng.ts';
 import { frontCommit, isDefender } from './front.ts';
 import { vulnerable } from './sweep.ts';
 import { counterStakes } from './calibration.ts';
+import { nerveOf } from './cohesion.ts';
 
 /**
  * combat-1.8 Sword Skill assault: preparation, armed holding, skill-specific space and time, and commitment.
@@ -568,6 +569,8 @@ export function assaultTick(sim: AssaultSim, u: Unit) {
     // a defender spends a technique on the boss only into a real opening (the window a clash opened): its techniques
     // are what it meets the next swing with
     if (isDefender(u) && !opening.amplifies) return release(sim, u, 'cancel');
+    // shaken after a teammate fell: it no longer trusts itself outside a sure opening
+    if (nerveOf(u, sim.t) === 'shaken' && !opening.amplifies) return release(sim, u, 'cancel');
   }
   commit(sim, u, target, pick.res);
 }

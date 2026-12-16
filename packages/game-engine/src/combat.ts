@@ -1,6 +1,6 @@
 import {
   BALANCE, DEFAULT_DIRECTIVES, MONSTERS, affinityBand, basicAttack, playerAttack, type AbilityShape, type AttackPattern, type DirectiveCategory, type MonsterDef, type NpcAdventurerDef, type Role,
-  type BossPatternDef, type SwordSkillDef, type WeaponStats,
+  BOSS_BASICS, type BossBasicDef, type BossPatternDef, type SwordSkillDef, type WeaponStats,
 } from '@aincrad/game-data';
 import type { Attributes, LiveOrder, NpcPlan } from '@aincrad/shared';
 import { weaponImpact } from './weapon.ts';
@@ -20,13 +20,14 @@ import { evadeRating, parryRating, guardActionRating } from './statusRules.ts';
 import {
   allyBossTick, bossAllyDecide, bossApproach, bossHitRules, bossPatternAbility, chooseBossAction, isBossUnit, perceiveBossTelegraph,
   engagementValue, reservingSkill, resolveBossPattern, BOSS_RULES_VERSION, type BossPlan, type BossUnitState, type Cue, type ParryPlan,
-  recoveryOpening, heavyParryRating, parryWindowMs, weaponParry,
+  recoveryOpening, heavyParryRating, parryWindowMs, weaponParry, bossState,
 } from './bossCombat.ts';
 import { allyAttention } from './coordination.ts';
 import { frontCommit, frontMakeWay, frontTick, frontWant, lungeOnPlace, SPATIAL_RULES_VERSION, sweepRole } from './front.ts';
 import { addAttention, attentionTarget, attentionTick, commitAttention, endSweep, sweepTick, SWEEP_RULES_VERSION, trajectoryFor, trajectoryMs, vulnerable, type SweepDefense, type SweepRun } from './sweep.ts';
 import type { TrajectoryView } from './trajectory.ts';
 import { CALIBRATION_RULES_VERSION, noteBlow } from './calibration.ts';
+import { cohesionTick, nerveOf, orderTaken, paceOf, type CohesionState } from './cohesion.ts';
 import { actualInterference, ASSAULT_RULES_VERSION, assaultTick, considerAssault, pickSkill, prepare, seenOpening, type AssaultAct, type ReleaseWhy } from './assault.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
@@ -137,9 +138,13 @@ export interface CombatantInit {
   attributes?: Attributes;
   /** combat-1.0: a boss's authored attack patterns (server-only data frozen into the battle) */
   patterns?: BossPatternDef[];
+  /** combat-1.9: a raid boss's wide basic swing (server-only data frozen into the battle) */
+  bossBasic?: CombatAbility & { gapMs: [number, number] };
 }
 
 export interface CombatInit {
+  /** combat-1.9: each party's leader (unit id); without it, the member best able to command leads */
+  partyLeaders?: Record<string, string>;
   floor?: number;
   rulesVersion: string;
   seed: number;
@@ -280,6 +285,14 @@ export interface UnitStats {
   rotations?: number;
   /** combat-1.9: times it fell back below its retreat line to recover instead of leaving */
   fallbacks?: number;
+  /** combat-1.9: its leader's reposition calls it acted on / let pass */
+  callsHeeded?: number;
+  /** combat-1.9: boss blows that knocked it back */
+  knocked?: number;
+  /** combat-1.9: nerve checks after a teammate fell */
+  nerveHeld?: number;
+  nerveBroke?: number;
+  callsIgnored?: number;
   /** combat-1.8: armed ticks by what it was waiting for; techniques given up by reason and by why they were prepared */
   armedHeld?: Record<string, number>;
   releasedBy?: Record<string, number>;
@@ -434,6 +447,10 @@ export type CombatEvent =
   | { t: number; k: 'phase'; u: string; phase: string }
   /** combat-1.9: a member below its safety line fell back out of reach to recover */
   | { t: number; k: 'fallback'; u: string }
+  /** combat-1.9: a teammate (`cause`) fell; this member's nerve held, or it was shaken or panicked (cohesion.ts) */
+  | { t: number; k: 'nerve'; u: string; res: 'held' | 'shaken' | 'panicked'; cause: string }
+  /** combat-1.9: a boss's blow knocked this member back `m` metres and rocked it for `ms` */
+  | { t: number; k: 'knock'; u: string; by: string; m: number; ms: number }
   | { t: number; k: 'tactic'; party: string; category: DirectiveCategory; directive: string; applyAt: number }
   | { t: number; k: 'tacticApplied'; party: string; category: DirectiveCategory; directive: string }
   | { t: number; k: 'end'; outcome: CombatOutcome }
@@ -445,6 +462,8 @@ export type Phase = 'idle' | 'move' | 'prep' | 'recover' | 'dodge' | 'withdrawin
 export interface Frame { t: number; u: FrameUnit[] }
 
 export interface CombatState {
+  /** combat-1.9: party morale, leaders' calls and the movement random stream (cohesion.ts) */
+  cohesion?: CohesionState;
   tick: number;
   rng: number;
   units: Unit[];
@@ -536,6 +555,10 @@ export function npcCombatant(n: NpcAdventurerDef, id: string, partyId: string, p
  */
 export const raidPaced = (m: MonsterDef, rulesVersion: string) => Boolean(m.boss) && rulesVersion === CALIBRATION_RULES_VERSION;
 
+function basicOf(b: BossBasicDef): CombatAbility & { gapMs: [number, number] } {
+  return { id: b.id, nameKo: b.nameKo, chance: 0, power: b.power, telegraphed: true, unblockable: false, shape: { ...b.shape }, gapMs: [...b.gapMs] as [number, number] };
+}
+
 export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Record<string, AbilityShape>, opts: { hpScale?: number; atkScale?: number; patterns?: BossPatternDef[]; raidPacing?: boolean } = {}): CombatantInit {
   const paced = Boolean(opts.raidPacing && m.boss);
   const hp = Math.round(m.hp * (opts.hpScale ?? C.monsterHpScale) * (m.boss ? 0.87 : 0.8) * (paced ? BALANCE.combat.calibration.pacing.bossHp : 1));
@@ -550,6 +573,7 @@ export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Re
     abilities: m.abilities.map(ability),
     ...(m.affinity ? { affinity: { ...m.affinity } } : {}),
     ...(opts.patterns?.length ? { patterns: structuredClone(opts.patterns) } : {}),
+    ...(paced && BOSS_BASICS[m.id] ? { bossBasic: basicOf(BOSS_BASICS[m.id]!) } : {}),
     pos,
     ...(paced && m.raidWaves ? {
       phases: [
@@ -674,6 +698,11 @@ class Sim {
     this.s.pending = this.s.pending.filter((x) => x.applyAt > t);
     // missions advance on the state left by the previous tick (actual deaths, actual positions)
     if (this.v9) updateOperation(this as never);
+    // combat-1.9: morale, who has noticed the boss move, leaders' calls (cohesion.ts)
+    if (this.v19) {
+      const boss = this.enemies().find((e) => isBossUnit(e));
+      if (boss) cohesionTick(this, boss);
+    }
 
     if (this.v6) this.regenerate();
 
@@ -804,7 +833,7 @@ class Sim {
   }
 
   /** Walk toward a place; blocked for longer than its spatial awareness allows, it looks for another (combat-1.2). */
-  approach(u: Unit, p: Vec, stopAt = 0, around?: Unit) {
+  approach(u: Unit, p: Vec, stopAt = 0, around?: Unit, pace = 1) {
     if (this.v12) (u.flow ??= {}).engagedOn = undefined;
     // combat-1.2: a place on the far side of a target is reached around the outside of the ring, not through it
     if (this.v12 && around) {
@@ -819,7 +848,7 @@ class Sim {
         stopAt = 0;
       }
     }
-    this.moveToward(u, p, stopAt);
+    this.moveToward(u, p, stopAt, pace);
     const f = u.flow;
     if (this.v12 && f && (f.blocked ?? 0) >= rethinkTicks(u.attributes)) {
       f.side = f.side === -1 ? 1 : -1;
@@ -924,6 +953,29 @@ class Sim {
   }
 
   /**
+   * combat-1.9: a boss's blow that lands rocks the one it hits: it is knocked back from the boss (more for a heavier
+   * blow, never off the field) and loses a moment before it can act again (a basic swing it was starting is lost). A
+   * Sword Skill under way is not broken by this (counter hits have their own rule).
+   */
+  hitReact(u: Unit, by: Unit, dmg: number) {
+    if (u.state !== 'active') return;
+    const R = BALANCE.combat.calibration.hitReact;
+    const loss = dmg / Math.max(1, u.maxHp);
+    // a technique driven into this very blow keeps its footing better (the blades took the weight)
+    const met = u.act?.kind === 'skill' && u.act.target === by.id ? R.metKnock : 1;
+    const m = Math.min(R.knockMax, R.knockM + R.knockPerLoss * loss) * met;
+    const ms = Math.min(R.stunMax, R.stunMs + R.stunPerLoss * loss);
+    const a = angleTo(by.pos, u.pos);
+    const { w, h } = this.init.field;
+    u.pos = { x: clamp(u.pos.x + Math.cos(a) * m, 0.3, w - 0.3), y: clamp(u.pos.y + Math.sin(a) * m, 0.3, h - 0.3) };
+    if (u.act?.kind === 'attack' && u.act.phase === 'prep') u.act = null;
+    if (u.act?.kind !== 'skill') u.holdUntil = Math.max(u.holdUntil, this.t + ticks(ms));
+    u.dodgeTo = null;
+    u.stats.knocked = (u.stats.knocked ?? 0) + 1;
+    this.ev({ t: this.t, k: 'knock', u: u.id, by: by.id, m: Math.round(m * 100) / 100, ms: Math.round(ms) });
+  }
+
+  /**
    * combat-1.9: a member below its safety line steps out of every enemy's reach (away from the nearest, towards the
    * entrance side) and recovers there; back in the fight once it holds `resume` above its line. True while it is out.
    */
@@ -932,15 +984,21 @@ class Sim {
     const f = u.flow!;
     if (frac >= Math.min(1, line + FB.resume)) { f.fallback = undefined; return false; }
     if (u.potions > 0 && !u.boost) { this.begin(u, 'potion', C.potion.prepMs, null); return true; }
+    this.backAway(u);
+    return true;
+  }
+
+  /** combat-1.9: a step away from the nearest enemy within reach (towards the entrance side); nothing near: it stands. */
+  backAway(u: Unit) {
+    const FB = BALANCE.combat.calibration.fallback;
     const near = this.enemies().filter((e) => dist(e.pos, u.pos) <= e.reach + FB.clearance)
       .sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos))[0];
-    if (!near) return true;
+    if (!near) return;
     const d = Math.max(0.01, dist(near.pos, u.pos));
     const ax = (u.pos.x - near.pos.x) / d - FB.entranceBias, ay = (u.pos.y - near.pos.y) / d;
     const n = Math.max(0.01, Math.hypot(ax, ay));
     const { w, h } = this.init.field;
     this.moveToward(u, { x: clamp(u.pos.x + (ax / n) * FB.step, 0.5, w - 0.5), y: clamp(u.pos.y + (ay / n) * FB.step, 0.5, h - 0.5) });
-    return true;
   }
 
   startWithdraw(u: Unit) {
@@ -956,10 +1014,10 @@ class Sim {
     return this.s.units.filter((x) => x.state === 'active' || x.state === 'withdrawing');
   }
 
-  moveToward(u: Unit, p: Vec, stopAt = 0) {
+  moveToward(u: Unit, p: Vec, stopAt = 0, pace = 1) {
     const d = dist(u.pos, p);
     if (d <= stopAt + 0.01) return false;
-    const step = Math.min(d - stopAt, (u.speed * TICK) / 1000);
+    const step = Math.min(d - stopAt, (u.speed * pace * TICK) / 1000);
     if (this.v12) {
       // combat-1.2: a free heading or a detour on the side it used before; when every heading is blocked it waits
       const f = (u.flow ??= {});
@@ -1162,6 +1220,8 @@ class Sim {
       if (!f.fallback) { f.fallback = true; u.stats.fallbacks = (u.stats.fallbacks ?? 0) + 1; this.ev({ t, k: 'fallback', u: u.id }); }
     }
     if (this.v19 && u.flow?.fallback && this.fallBack(u, frac, retreatLine)) return;
+    // combat-1.9: panicked after a teammate fell: it backs away from the fight until it pulls itself together
+    if (this.v19 && nerveOf(u, t) === 'panicked') { this.backAway(u); return; }
     const potionAt = C.recoveryAt[tac.recovery as keyof typeof C.recoveryAt] ?? C.recoveryAt.standard;
     if (u.potions > 0 && !u.boost && frac < potionAt) return this.begin(u, 'potion', C.potion.prepMs, null);
     if (u.role === 'support' && u.supplies > 0 && t >= u.healReady) {
@@ -1197,7 +1257,9 @@ class Sim {
     const intent = this.v9 ? intentFor(this as never, u) : null;
     if (intent?.kind === 'idle') return;
     if (intent?.kind === 'move') {
-      this.moveToward(u, intent.to);
+      // combat-1.9: each member takes up a relayed order in its own time, and walks it at its own pace
+      if (this.v19 && !orderTaken(this, u, this.s.op?.parties[u.partyId ?? '']?.active ?? null)) { this.separate(u); return; }
+      this.moveToward(u, intent.to, 0, this.v19 ? paceOf(u) : 1);
       this.separate(u);
       return;
     }
@@ -1254,15 +1316,17 @@ class Sim {
       frontBasic = want.basic;
       // combat-1.8: prepare a technique for an opening it sees, or one it expects from a defender's visible clash
       if (this.v18 && !want.rest && considerAssault(this as never, u, target, { reserving: reservingSkill(this, u) })) return;
+      // combat-1.9: a repositioning walk at its own pace (out of a seen telegraph: at full speed)
+      const pace = this.v19 && ft.intent.why !== 'danger' ? paceOf(u) : 1;
       if (ft.intent.mode !== 'attack') {
-        if (!ft.arrived) this.approach(u, ft.at, 0, target);
+        if (!ft.arrived) this.approach(u, ft.at, 0, target, pace);
         else u.stats.waitTicks = (u.stats.waitTicks ?? 0) + 1;
         return;
       }
       // a lunge only along its own place (never across an ally's)
       lungeReady = lungeReady && lungeOnPlace(u, target, swingRoom(u, tac.formation));
       if (!ft.arrived && !lungeReady) {
-        this.approach(u, ft.at, 0, target);
+        this.approach(u, ft.at, 0, target, pace);
         return;
       }
       if (d <= reach && strikeBlocker(u, target, this.solid())) {
@@ -1955,6 +2019,7 @@ class Sim {
     // (a blow that caught it mid-technique is remembered at what it would have cost otherwise: the counter was its own doing)
     if (this.v19 && target.side === 'ally' && isBossUnit(by) && dmg > 0) {
       noteBlow(target, by.act?.boss?.id ?? 'basic', target.act?.kind === 'skill' ? dmg / BALANCE.hunting.counterHitMult : dmg);
+      this.hitReact(target, by, dmg);
     }
     target.hp = Math.max(0, target.hp - dmg);
     target.stats.dmgTaken += dmg;
@@ -2064,8 +2129,14 @@ class Sim {
       // the committed direction then holds for the whole attack (it is not turned to follow an evading fighter)
       if (!this.turnToward(e, target.pos)) return;
     } else e.facing = angleTo(e.pos, target.pos);
-    if (t < e.nextAttack) return;
-    e.nextAttack = t + ticks(e.intervalMs * (0.9 + this.rng.next() * 0.2));
+    if (t < e.nextAttack) {
+      // combat-1.9: between its patterns a raid boss keeps swinging (its basic, every one to two seconds)
+      if (this.v19 && e.bossBasic && t >= (bossState(e).basicReadyAt ?? 0) && !this.init.lab?.boss?.noBasic) this.bossBasic(e, target);
+      return;
+    }
+    // combat-1.9: a raid boss with a basic swing spaces its authored patterns further apart (the basic fills between)
+    const spacing = this.v19 && e.bossBasic ? BALANCE.combat.calibration.pacing.patternIntervalMult : 1;
+    e.nextAttack = t + ticks(e.intervalMs * (0.9 + this.rng.next() * 0.2) * spacing);
     if (++e.swings === 2) this.obs(`monster:${e.monsterId}:interval`);
     const bossRules = this.v10 && isBossUnit(e);
     const ability = (bossRules ? e.abilities.filter((ab) => ab.summon) : e.abilities).find((ab) => this.rng.next() < ab.chance) ?? null;
@@ -2106,8 +2177,24 @@ class Sim {
       return;
     }
     if (boss17 && this.init.lab?.boss?.noBasic) return;
+    // combat-1.9: no pattern now; its basic swing keeps its own spacing (never sooner than its recovery and pause)
+    if (this.v19 && e.bossBasic) { if (t >= (bossState(e).basicReadyAt ?? 0)) this.bossBasic(e, target); return; }
     this.obs(`monster:${e.monsterId}:attack`);
     this.begin(e, 'attack', 400, target);
+  }
+
+  /** combat-1.9: the raid boss's wide basic swing (in front of it, short visible wind-up), then a short pause. */
+  bossBasic(e: Unit, target: Unit) {
+    const b = e.bossBasic!;
+    const sh = b.shape!;
+    const t = this.t;
+    const area: Area = { shape: sh.shape, x: e.pos.x, y: e.pos.y, dir: e.facing, radius: sh.radius, ...(sh.angle ? { angle: sh.angle } : {}), ...(sh.width ? { width: sh.width } : {}) };
+    this.begin(e, 'ability', sh.windupMs, target, { ability: b, area });
+    e.facing = area.dir;
+    const gap = b.gapMs[0] + this.rng.next() * (b.gapMs[1] - b.gapMs[0]);
+    bossState(e).basicReadyAt = t + ticks(sh.windupMs + sh.recoverMs + gap);
+    this.ev({ t, k: 'telegraph', u: e.id, ability: b.id, area, until: e.act!.until });
+    this.reactToTelegraph(e, b, area);
   }
 
   /**

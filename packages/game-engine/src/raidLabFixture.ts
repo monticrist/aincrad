@@ -124,6 +124,8 @@ export function bossRaid(o: BossTrial): CombatInit {
   return {
     floor: 1, rulesVersion: rules, seed: o.seed ?? 1, field, maxTicks: o.maxTicks ?? (paced ? BALANCE.combat.calibration.pacing.maxTicks : BALANCE.raid.bossMaxTicks), combatants, summons, knowledge,
     ...(o.lab ? { lab: o.lab } : {}),
+    // combat-1.9: the player character leads its party (cohesion.ts)
+    ...(rules === CALIBRATION_RULES_VERSION ? { partyLeaders: Object.fromEntries(ids.map((pid) => [pid, `${pid}-p1`])) } : {}),
     tactics: Object.fromEntries(ids.map((pid) => [pid, { ...DEFAULT_DIRECTIVES, ...o.tactics } as never])),
     ...(o.operation === false ? {} : { operation: { plan: o.plan ?? floor1Template(ids, { waves: paced }), zones: zones.map((z) => (big ? { ...z, x: z.x * sx, y: z.y * sy, radius: z.radius * Math.min(sx, sy) } : { ...z })), enemyClass: { koboldLord: 'boss' as const, ruinKoboldSentinel: 'add' as const } } }),
     ...(o.bossPlan ? { bossPlan: o.bossPlan } : {}),

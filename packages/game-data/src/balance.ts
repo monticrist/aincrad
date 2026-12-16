@@ -682,8 +682,44 @@ export const BALANCE = {
        * (calibration.ts counterStakes): × 1 + weight · min(max, share − from)
        */
       counterStakes: { weight: 2, from: 0.5, max: 1.5 },
+      /**
+       * a raid does not move as one body (cohesion.ts). Attribute terms are per point over the base attribute; `spread`
+       * terms are the seeded random part (uniform 0…spread ms, or ±spread/2 for pace).
+       * - command: a leader's command ability = weighted judgment, composure and cooperation; its call delay
+       * - notice: a fighter's own deadband (m) and reaction (ms) to the boss having moved, by spatial awareness and
+       *   observation
+       * - follow: the chance a follower acts on its leader's call (cooperation, the leader's command, morale) and its delay;
+       *   a follower whose picture is within `alreadyM` needs no telling
+       * - pace: × walking speed for a repositioning move (morale, agility, spread)
+       * - morale: per party, settles at base + composure + command; falls with its own downs, the raid's downs and new boss
+       *   phases, rises with breaks; `slows` stretches every delay at low morale (× 1 + slows · (0.5 − morale))
+       * - order: a relayed party order is taken up through the leader (relay) and then by the member (its cooperation)
+       */
+      cohesion: {
+        command: { judgment: 0.5, composure: 0.3, cooperation: 0.2, baseMs: 900, perPointMs: 80, minMs: 300, maxMs: 1800, spreadMs: 500 },
+        notice: { driftM: 1.4, perPointM: 0.1, minM: 0.6, maxM: 2.5, baseMs: 1100, perPointMs: 70, minMs: 350, maxMs: 2200, spreadMs: 700 },
+        follow: { base: 0.75, perPoint: 0.04, perCommand: 0.03, morale: 0.4, min: 0.25, max: 0.97, baseMs: 450, perPointMs: 40, minMs: 150, maxMs: 1200, spreadMs: 500, alreadyM: 0.5 },
+        pace: { base: 0.85, morale: 0.2, perPoint: 0.02, spread: 0.16, min: 0.6 },
+        morale: { base: 0.6, perComposure: 0.03, perCommand: 0.02, min: 0.3, max: 0.85, partyDown: 0.12, raidDown: 0.02, phase: 0.04, opened: 0.03, raidOpened: 0.005, settlePerSec: 0.01, slows: 0.8 },
+        /**
+         * a teammate falls: each member holds with base + composure + judgment + morale + its leader's command (per point)
+         * − `rattled` if still shaken; failing, it panics with panicBase − composure (+ rattled), else it is shaken. Shaken
+         * or panicked for a random time in the range (ms); its morale is lowered by shakenMorale / panickedMorale meanwhile
+         */
+        nerve: { base: 0.6, perComposure: 0.06, perJudgment: 0.02, morale: 0.4, perCommand: 0.03, rattled: 0.2, min: 0.1, max: 0.95,
+          panicBase: 0.25, panicPerComposure: 0.04, panicMax: 0.7, shakenMs: [8000, 15000], panicMs: [4000, 8000], shakenMorale: 0.25, panickedMorale: 0.5 },
+        order: { relayMs: 700, relayPerPointMs: 60, baseMs: 500, perPointMs: 40, minMs: 150, maxMs: 2000, spreadMs: 900 },
+      },
+      /** a boss's blow that lands knocks its victim back (m) and rocks it (ms), both growing with the share of HP lost */
+      hitReact: { knockM: 0.35, knockPerLoss: 2, knockMax: 1.6, stunMs: 250, stunPerLoss: 900, stunMax: 700, metKnock: 0.35 },
+      /**
+       * where fighters wait at a raid boss: an attacker's ready band starts at `attackerReach` × the boss's reach (a
+       * defender's stays near); the observation band is `waiting` × the usual. A far ring that runs into walls tries all
+       * round, then the nearer rings (× observe)
+       */
+      distance: { attackerReach: 2.4, waiting: 4, fallbackRings: [1, 0.8, 0.65, 0.5, 0.4] },
       fallback: { clearance: 2.5, step: 2, entranceBias: 0.6, resume: 0.35 },
-      pacing: { bossHp: 1.3, swordSkillDamageMultiplier: 2.5, vulnerabilityMs: 2600, maxTicks: 7200 },
+      pacing: { bossHp: 1.15, swordSkillDamageMultiplier: 2.5, vulnerabilityMs: 2600, maxTicks: 7200, patternIntervalMult: 2.2 },
       clash: {
         /** full: × residual, then half the armour; partial: × partialMax (barely) … partialMin (nearly full), then armour */
         fullResidual: 0.333, partialMax: 0.58, partialMin: 0.48,

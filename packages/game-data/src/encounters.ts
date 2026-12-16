@@ -96,6 +96,28 @@ export interface BossPatternDef {
   };
 }
 
+/**
+ * combat-1.9 raid bosses (A36): the boss's ordinary blow is a short wide swing in front of it, every one to two seconds
+ * between its authored patterns. Visible (a short wind-up), guardable, never clashed; it rocks and pushes back whoever
+ * it hits like every boss blow under combat-1.9. Server-only data, like the patterns.
+ */
+export interface BossBasicDef {
+  id: string;
+  nameKo: string;
+  factKo: string;
+  shape: AbilityShape;
+  power: number;
+  /** pause after its recovery before the next basic swing (ms, uniform between the two) */
+  gapMs: [number, number];
+}
+
+export const BOSS_BASICS: Record<string, BossBasicDef> = {
+  koboldLord: {
+    id: 'lordSlash', nameKo: '도끼 휘두르기', factKo: '틈틈이 도끼를 짧게 휘둘러 앞쪽 가까이를 넓게 벤다. 막거나 물러서면 덜 다친다.',
+    shape: { shape: 'cone', radius: 2.9, angle: 120, windupMs: 450, recoverMs: 350 }, power: 0.9, gapMs: [500, 1100],
+  },
+};
+
 export const BOSS_PATTERNS: Record<string, BossPatternDef[]> = {
   koboldLord: [
     { id: 'lordCleave', nameKo: '전방 휩쓸기', factKo: '도끼를 옆으로 크게 휘둘러 앞쪽 넓은 부채꼴을 벤다. 앞에 몰려 있을수록 많이 맞는다.',

@@ -39,6 +39,8 @@ export interface FlowState {
   heavyFail?: number;
   /** combat-1.9: below its safety line, out of reach and recovering (combat.ts fallBack) */
   fallback?: boolean;
+  /** combat-1.9: its own picture of the boss's position, pending reactions, pace and order uptake (cohesion.ts) */
+  coh?: import('./cohesion.ts').MemberCohesion;
   /** combat-1.7: since when it has been out of the fight recovering (front.ts sweepRole) */
   resting?: number;
   /** combat-1.6: movement intent at a boss (front.ts) */

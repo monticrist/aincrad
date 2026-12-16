@@ -91,7 +91,7 @@ export function simulateRaidLab(input: RaidLabInput) {
   const boss=s.units.find(u=>u.monsterId==='koboldLord')!;
   const parties=Object.keys(init.tactics);
   const abilityName=(id:string,a:string)=>byId.get(id)?.abilities.find(x=>x.id===a)?.nameKo
-    ?? byId.get(id)?.patterns?.find(x=>x.id===a)?.nameKo ?? '알 수 없는 능력';
+    ?? byId.get(id)?.patterns?.find(x=>x.id===a)?.nameKo ?? (byId.get(id)?.bossBasic?.id===a?byId.get(id)?.bossBasic?.nameKo:undefined) ?? '알 수 없는 능력';
   const events:BattleEventView[]=r.events.map((e,seq)=>{
     const v=viewEvent(e,enemies,abilityName,()=>false,(id,p)=>({
       nameKo:phaseNameKo(getMonster(byId.get(id)?.monsterId??''),p),discovery:false}));
