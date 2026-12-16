@@ -11,12 +11,14 @@ in §3, stage plan in §6, Stage 4 design and measurements in §9) and `RAID_SIM
 | 2 — telegraph presentation | (no rule change) | done, visual direction approved | 518d52a |
 | 3 — spatial foundation (combat front) | combat-1.6 | done, under review | 5f1ae10 |
 | 4 — directional attacks, momentum, clashes, counter window | combat-1.7 | done, under review | 32ad626 |
-| 5a — Sword Skill preparation, technique space, reservations, coordinated assault | combat-1.8 | done, under review (not pinned) | see `SWORD_SKILL_ASSAULT.md` |
+| 5a — Sword Skill preparation, technique space, reservations, coordinated assault | combat-1.8 | done, pinned (`ddcb7c56490b90b3`) | see `SWORD_SKILL_ASSAULT.md` |
+| 5b — damage calibration, momentum floor, endurance rotation, raid regeneration, correlated exposure | combat-1.9 | done, under review (not pinned) | see `DAMAGE_CALIBRATION.md` |
 
 Production still runs **combat-1.5**. combat-1.8 (Sword Skill preparation and coordinated assault) is described in
 `SWORD_SKILL_ASSAULT.md`; it covers Stage 5 items 3 (openings) and part of 5 (placement by technique space).
-1.0–1.7 are pinned in `scripts/flow-fingerprint.mjs`; every change below goes
-behind a new rules version (combat-1.8 onward) and must leave the pins unchanged. Authored data added for a later
+combat-1.9 (Illfang damage calibration and mandatory frontline rotation) is described in `DAMAGE_CALIBRATION.md`.
+1.0–1.8 are pinned in `scripts/flow-fingerprint.mjs`; every change below goes
+behind a new rules version (combat-1.9 onward) and must leave the pins unchanged. Authored data added for a later
 version is excluded from older versions' hashes by key (`LATER` in the fingerprint script) — add a key there only
 when older rules provably never read it.
 

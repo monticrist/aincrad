@@ -1,0 +1,348 @@
+# Illfang damage calibration and frontline rotation (combat-1.9)
+
+Branch `feature/illfang-combat`. combat-1.9 (`CALIBRATION_RULES_VERSION`, `packages/game-engine/src/calibration.ts`)
+builds on combat-1.8 and changes only what this document describes. combat-1.0–1.8 keep their pinned flow
+fingerprints; combat-1.8 is now pinned too (`ddcb7c56490b90b3`, measured identical before and after this change).
+Production still runs combat-1.5.
+
+The principle: a successful defence turns a catastrophic heavy blow into survivable damage and an opening. It does not
+erase the blow. Successful defence protects the raid; standing behind other fighters does not.
+
+## 1. What changed (combat-1.9 only)
+
+| area | before (1.7/1.8) | combat-1.9 | where |
+|---|---|---|---|
+| full clash | × 0.10, then half the armour | × 0.333, then half the armour | `BALANCE.combat.calibration.clash` |
+| partial clash | × (1 − 0.40…0.70) | × 0.58 (barely partial) … 0.48 (nearly full), then the armour | same |
+| failed clash | × 0.75, the armour ignored when the technique never met the blade | × 1.0, then the armour (no hidden mitigation) | same |
+| ordinary guard vs a heavy swing | reduction 0.55 × weapon × heavy-parry × tank bonus, cap 0.72 | reduction 0.269 × the same factors, cap 0.45 | `calibration.guard` |
+| heavy attack power | `trajectory.power` | `trajectory.calibratedPower` when authored (lordCleave 9.5 → 7.16) | `encounters.ts` |
+| momentum | 1, 0.83, 0.67, 0.58, 0.50, 0.43, 0.35 | the same down to 0.50, never lower while the swing goes on | `momentumFloor`, `sweep.ts momentumLeft` |
+| boss crowd attraction | weight × caught/min | weight × (caught/min)^1.5 | `crowdExponent`, `bossCombat.ts` |
+| defender rotation | HP thresholds (0.55 / 0.30) and "someone fresher by 0.2" | expected loss of the next heavy blow (see §3) | `front.ts sweepRole`, `calibration.ts` |
+| where fighters stand | front cost, crowding within 1.6 m | plus correlated exposure to known wide attacks (see §5) | `front.ts exposures` |
+| raid regeneration | free 1.6 %/s, relieved 5.5 %/s (hunting values) | 0.8 %/s, the relieved bonus removed | `calibration.regen` |
+| potions | 45 % over 9 s | 45 % over 30 s, finite (unchanged counts) | `calibration.potion` |
+
+These are left alone:
+
+- the ×2 vulnerability window (2.2 s, refractory 6 s);
+- interruption (ratio ≥ `interruptAt`; lordCleave 2.6);
+- momentum spent by each result (full 3, partial 1.5, failed 1, guard 1, hit 1);
+- contact order, one contact per fighter per swing;
+- Sword Skill technique space.
+
+Interruption and attenuation are separate. Only a decisive clash stops the blade (`sweepStop`). Attenuation never
+ends a swing and never caps the number of victims.
+
+## 2. Measured first contacts (calibration laboratory)
+
+`node --import tsx scripts/calibration-lab.mjs first 40`. The setup:
+
+- The room is `calibrationRoom`: Illfang's real data, the boss still, one fighter at 2.4 m in front.
+- The fighters are the level-3 NPC profiles:
+  - tank: sword, HP 242, armour 4.4;
+  - rapier striker: HP 242, armour 1.4.
+- Each fighter gives a fixed answer: unprotected, guard, clash (its own perception and timing), evade, or exposed (an
+  offensive technique in startup).
+- 40 seeds. The table gives the mean max-HP loss of the first contact by the result that actually happened.
+
+### lordCleave (the designated heavy attack)
+
+| defender / answer | target | measured (axe and shield) | measured (Nodachi phase, atk ×1.15) |
+|---|---|---|---|
+| tank, full clash | ≈ 30 % | **29.4 %** (n 26) | 33.9 % |
+| tank, partial clash | 40–50 % | **43.0 %** (n 12); spear 45.2 % (n 38) | 49.7 %; spear 52.3 % |
+| tank, ordinary guard | ≈ 60 % | **58.5 %** (sword), 60.0 % (mace) | 67.6 %, 69.3 % |
+| striker, failed clash | ≈ 90 % | **89.8 %** (lethal 10 %) | 103 % (lethal 67 %) |
+| tank, unprotected | ≈ 90 % | **88.6 %** (lethal 5 %) | 102 % (lethal 60 %) |
+| striker, unprotected | ≈ 90 %, can die | **89.9 %** (lethal 10 %) | 103 % (lethal 68 %) |
+| tank, exposed in startup | potentially lethal | **173 %** (lethal 100 %) | 200 % |
+| striker, ordinary guard | — | 78.7 % | 90.6 % |
+| tank, armour ×2, guard | — | 56.8 % | 65.8 % |
+| tank, endurance +6, guard | — | 58.5 % (unchanged) | 67.6 % |
+| tank at 50 % HP, guard | — | 58.5 % (down 100 %) | 67.6 % |
+
+Before combat-1.9, the same tank lost about:
+
+- 2–3 % on a full clash (× 0.10 − half the armour);
+- about 28 % on a guard (reduction 0.68);
+- about 66 % on a failed clash (× 0.75).
+
+The variation comes from:
+
+- the attack's power and the ±15 % swing;
+- momentum;
+- armour (subtracted after the multiplier; half of it for a full clash);
+- the weapon (parry rating: a spear's clash is usually partial, a mace guards a little better);
+- the heavy-parry rating;
+- the tank bonus.
+
+Endurance does not enter the heavy-blow formula: it is HP and recovery, not mitigation. An injured fighter takes the
+same blow and is dead from it.
+
+The partial range was first set at the hypothesis 0.45–0.55. That measured 41 %: most partial clashes are close to
+full. It was moved to 0.48–0.58, giving 43–45 %.
+
+### The other wide attacks (not designated heavy; their power is unchanged)
+
+| pattern | tank unprotected | tank guard | tank full clash | exposed |
+|---|---|---|---|---|
+| lordSweep (rotation, power 5) | 62 % | 41 % | 20 % | 120 % |
+| lordOverhead (thrust, power 4) | 49 % | 32 % | 16 % | 96 % |
+
+Not every attack is equally damaging. Only lordCleave carries `heavy: true`, and only its contacts feed the
+defenders' expectations (§3).
+
+## 3. Rotation by expected damage (no clock)
+
+### How a defender estimates the next blow
+
+A defender keeps its own estimate of what the next heavy blow will cost (`flow.heavyLoss`):
+
+- It starts from a prior of 45 % of max HP.
+- After each heavy contact it takes, it updates a running mean of the loss it actually took (weight 0.35).
+- It never uses outcome probabilities given to it. The rates are whatever its own clashes, guards and failures turned
+  out to be.
+
+E[D] = Σ P(outcome) · D(outcome) is therefore measured from play, not hardcoded. Applied to the laboratory losses, the
+directive's elite example (85 % full / 14 % partial / 1 % failed) gives 0.85 · 29.4 + 0.14 · 43.0 + 0.01 · 89.8 =
+**31.9 %** per heavy attack.
+
+### When it steps out
+
+Each tick the front defender asks what would be left after the next heavy blow: HP − E[D].
+
+| what would be left | call | effect |
+|---|---|---|
+| under 3 % (`mustLeave`) | **must** | it steps out (emergency) |
+| under its margin (12 %, −1 % per composure point over the base, at least 5 %) | **seek** | it steps out if a replacement is ready, near and itself able to take a blow |
+| otherwise | stay | it keeps the front |
+
+A replacement is ready when its technique is ready and it is within 9 m. A defender whose techniques are all spent for
+over 4 s also hands over when a replacement is ready.
+
+It comes back at 80 % HP after at least 3 s of rest. Rotations are counted in `stats.rotations`.
+
+### What this means in HP terms
+
+| defender | seeks a replacement under | steps out under |
+|---|---|---|
+| fresh (prior 45 %) | 57 % | 48 % |
+| elite (32 %) | 44 % | 35 % |
+
+A defender at 40 % HP therefore leaves before the next heavy attack. Rotation follows:
+
+- how often heavy attacks come (each one updates the estimate);
+- cumulative damage;
+- techniques available;
+- replacement readiness.
+
+Nothing in it uses the clock.
+
+## 4. Momentum floor and crowds (addendum)
+
+### Uninterrupted sweeps through packed fighters
+
+`calibration-lab.mjs crowd`: unprotected fighters packed 0.8 m apart filling the reach, versus the same number spread
+2.2 m apart. 10 seeds.
+
+| sweep | fighters | dense: contacts / raid HP lost / last contact % HP | dispersed: contacts / raid HP lost |
+|---|---|---|---|
+| lordSweep (360°) | 5 | 5 / 536 / 30 % | 5 / 536 |
+| | 10 | 10 / 923 / 31 % | 6 / 618 |
+| | 20 | 20 / 1,675 / 31 % | 6 / 622 |
+| | 48 | **48 / 3,827 / 32 %** | 6 / 636 |
+| lordCleave (140°) | 5 | 4 / 666 / 51 % | 2 / 398 |
+| | 10 | 8 / 1,115 / 47 % | 2 / 396 |
+| | 20 | 16 / 1,993 / 45 % | 2 / 404 |
+
+What this shows:
+
+- Every fighter the blade physically reaches is struck. The 6th, 20th and 48th contacts all keep a momentum of
+  0.50, with no victim cap.
+- A dense group loses about six times the HP of a dispersed one to the same attack.
+- Standing behind other fighters does not make anyone safe.
+
+### Five fighters on the heavy sweep's path, by their answers
+
+`variants`, 40 seeds. Each entry is the order of contact: momentum, then % HP lost.
+
+| answers | contacts | raid HP | 1st | 2nd | 3rd | 4th | 5th |
+|---|---|---|---|---|---|---|---|
+| all unprotected | 5 | 784 | 1.00 · 90 % | 0.83 · 76 % | 0.67 · 61 % | 0.58 · 52 % | **0.50 · 45 %** |
+| the first evades | 4 | 679 | 1.00 · 90 % (the 2nd fighter) | 0.83 · 76 % | 0.67 · 61 % | 0.58 · 52 % | — |
+| three guard | 5 | 600 | 1.00 · 60 % guard | 0.83 · 49 % guard | 0.67 · 41 % | 0.58 · 52 % | 0.50 · 45 % |
+| one defender clashes | 5 | 544 | 1.00 · 33 % (full) | 0.60 · 55 % | 0.52 · 47 % | 0.51 · 45 % | 0.50 · 45 % |
+| three defenders clash together | 3.5 | 225 | 1.00 · 33 % | 0.60 · 17 % (full) | 0.59 · 20 % | 10 of 40 · 45 % | 10 of 40 · 44 % |
+
+What the rows show:
+
+- An evader spends no momentum.
+- A full clash that does not interrupt lowers the momentum for those behind it, but the rest of the swing still costs
+  45–55 % each.
+- Three defenders clashing within the cooperation window interrupted the swing in 30 of 40 runs. The fighters behind
+  them were untouched.
+
+### Where fighters choose to stand (`front.ts exposures`, combat-1.9)
+
+A candidate place inside the reach of a wide attack the fighter knows costs more:
+
+| attack | cost of the place |
+|---|---|
+| frontal, in the direction the boss faces | `likelihood × 0.35 × (others in that reach)` |
+| frontal, toward whoever it turned to | half of the above likelihood goes this way instead |
+| rotational | `likelihood × (0.6 + 0.35 × others)` |
+
+The terms in that cost:
+
+- **Others** are counted where allies stand or mean to stand.
+- **Likelihood:** knowledge (observed 0.7 / inferred 0.85 / verified 1) × the fighter's sense (spatial awareness,
+  judgment and cooperation: 0.25–1.4).
+- **A defender in front with a technique ready** lowers the frontal likelihood by 30 %. It is a chance of protection,
+  not immunity.
+- **The holder of the boss** ignores the frontal term on its own attack place, since it stands there by design.
+  Others still count it among those exposed.
+
+A pattern the fighter has not observed weighs nothing. Seeing a wide attack therefore redistributes the raid after the
+fact.
+
+There is no minimum separation and no attacker cap. The existing technique space still decides local compatibility, so
+compatible thrusts can still strike together. The exposure term only decides which free place is better.
+
+The boss sees the same crowd. A wide swing's weight grows as (caught / minimum)^1.5 over who stands in its reach now.
+Cooldowns, facing commitment and recovery are unchanged, and the boss has no view of future movement.
+
+## 5. Raid experiments (48 players, 8 parties)
+
+How the experiments were run:
+
+- Command: `node --import tsx scripts/calibration-raid.mjs 2`. Raw rows are in
+  `docs/combat/calibration/raid19.json` and `exposure.json`.
+- Setup: matched seeds, observed knowledge, the PARTY6 composition (two tanks per party). The 5-minute runs use the
+  real boss HP.
+- `E[D]` is each tank's measured expected loss per heavy contact: Σ (rate of the result it got) × (its mean loss).
+  The tank's position in the contact order is included, so this is not only first contacts.
+
+### 5-minute runs (300 s; real boss HP)
+
+| variant | seed | boss HP left | downs (tanks) | heavy attacks × contacts | tank results (% of contacts · mean loss) | E[D] | tank heavy contacts under 40 % HP | rotations | potions used |
+|---|---|---|---|---|---|---|---|---|---|
+| 1.8 (control) | 1 / 2 | 19.6 / 29.5 % | 6 (3) / 4 (1) | — | (1.8: full × 0.1, guard −68 %) | — | — | — | 9 / 3 |
+| 1.9 | 1 / 2 | 34.9 / 18.5 % | 8 (3) / 6 (2) | 26 × 5.5 / 23 × 3.9 | full 33 % · 21 %, partial 4–9 % · 38–45 %, guard 49–56 % · 30–31 %, unprotected 8–9 % · 56–68 % | 29.8 / 32.2 % | 0 / 0 | 28 / 14 | 46 / 20 |
+| regen 0.6 %/s | 1 / 2 | 28.4 / 20.8 % | 6 / 5 | 29 × 4.0 / 22 × 3.3 | full 45–49 % | 29.7 / 32.9 % | 0 / 0 | 26 / 24 | 35 / 27 |
+| regen 0.9 %/s | 1 / 2 | 20.3 / 27.1 % | 5 / 5 | 29 × 3.8 / 25 × 4.0 | full 32–49 % | 30.7 / 39.8 % | 0 / 0 | 26 / 26 | 29 / 26 |
+| regen 1.0 %/s | 1 / 2 | 18.5 / 13.5 % | 7 / 8 | 25 × 3.6 / 25 × 3.4 | full 50 % | 31.9 / 30.0 % | 0 / 0 | 19 / 18 | 20 / 20 |
+| hunting regen (1.6 %/s, relieved 5.5 %/s) | 1 / 2 | 14.5 / 32.2 % | 8 (4) / 4 (2) | 25 × 3.5 / 26 × 3.6 | full 36–46 % | 38.5 / 38.5 % | 0 / 0 | 14 / 22 | 10 / 15 |
+| one tank per party | 1 / 2 | 20.7 / 27.4 % | 10 / 12 | 23 × 2.8 / 18 × 3.3 | partial 11–22 % | 33.8 / 31.3 % | 0 / 0 | 8 / 11 | 8 / 8 |
+| thrust weapons | 1 / 2 | **4.3 / 5.6 %** | 12 / 11 | 25 × 2.8 / 27 × 3.2 | — | 38.5 / 33.9 % | 0 / 2.3 % | 26 / 26 | 35 / 25 |
+
+Reading the 5-minute runs:
+
+**Per-contact damage**
+
+- Per heavy contact, a tank loses about 30 % of its HP (E[D] 29.7–39.8 %). This sits close to the directive's
+  elite-defender example.
+- The first contact of each heavy attack costs 39–57 % on average: a mix of clashes, guards and unprotected fighters.
+
+**Rotation**
+
+- Tanks almost never take a heavy blow under 40 % HP (0–2.6 % of their heavy contacts). The rotation hands the front
+  over first: 14–28 handovers in 5 minutes with two tanks per party, 8–11 with one.
+- The hunting regeneration's relieved bonus (5.5 %/s) lowered rotations and potion use. HP came back too fast for the
+  defender to feel what it was losing. With the bonus removed, potions are spent (20–46 per raid).
+
+**Outcome**
+
+- The raid deals less than under 1.8 because each defence now costs real HP. The boss is left at 18.5–34.9 % after
+  5 minutes, against 19.6–29.5 % under 1.8.
+- Downs went from 4–6 to 5–12.
+- The regeneration profiles do not order cleanly on two seeds. Raid dynamics diverge chaotically (the 1.0 %/s run
+  happened to do best, the 0.6 %/s one not worst). The default stays at 0.8 %/s until more seeds are run.
+
+### 18-minute encounters (boss HP ×3, laboratory instrument only; 10,800 ticks)
+
+| variant | seed | ended | boss HP left | downs (tanks) | heavy attacks × contacts | E[D] | rotations | potions used / left | windows | interruptions | events | deterministic |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1.9 | 1 | withdrawn 17.9 min | 50.2 % | 15 (6) | 41 × 2.9 | 35.3 % | 42 | 46 / 58 | 117 | 41 | 15,970 | yes |
+| 1.9 | 2 | withdrawn 13.8 min | 46.6 % | 12 (3) | 50 × 2.8 | 30.4 % | 46 | 50 / 54 | 118 | 42 | 17,389 | yes |
+| 1.9, one tank per party | 1 | 18 min (time) | 66.3 % | 18 (4) | 30 × 2.5 | 40.9 % | 18 | 12 / 92 | 68 | 23 | 16,586 | yes |
+| 1.9, one tank per party | 2 | withdrawn 17.9 min | 58.6 % | 21 (5) | 37 × 2.3 | 38.8 % | 19 | 12 / 92 | 68 | 21 | 17,783 | yes |
+| 1.9, hunting regen | 1 | withdrawn 12.8 min | 42.6 % | 14 (5) | 47 × 3.0 | 34.5 % | 35 | 45 / 59 | 114 | 42 | 17,526 | yes |
+| 1.9, hunting regen | 2 | 18 min (time) | 44.3 % | 18 (6) | 57 × 2.5 | 37.8 % | 59 | 41 / 63 | 125 | 41 | 17,189 | yes |
+| 1.8 (control) | 1 | 18 min (time) | 19.0 % | 28 (10) | — | — | — | 37 / 67 | 186 | 104 | 21,736 | yes |
+
+Reading the 18-minute runs:
+
+**The loop and its cost**
+
+- The loop holds over 13–18 minutes: defend, sustain damage, vulnerability window, exploit it, hand over, recover,
+  return. That is 41–57 heavy attacks, 114–125 windows and 35–59 handovers with two tanks per party.
+- Resources run down even for good defenders. Half the potions are gone and 12–18 fighters are down by the end. The
+  raid withdraws before 18 minutes in 4 of 6 runs.
+- One tank per party gets far fewer windows (68 against about 118), takes heavier losses per contact (E[D] about 40 %)
+  and deals less damage.
+
+**Against 1.8 and on boss HP**
+
+- Under 1.8 the same raid deals much more damage (boss at 19 %) but loses 28 fighters, 10 of them tanks. The clash
+  there was nearly free (× 0.1), so the front was held at a lethal cost elsewhere.
+- Boss HP ×3 is too much for a raid to finish in 18 minutes under 1.9: about 50 % is left. To actually last about
+  18 minutes and end in a kill, the real raid boss needs about ×1.6–2 of today's HP. That is a balance decision (§7),
+  not made here.
+
+**Replay**
+
+- Every long run is deterministic: the one-shot run and a chunked run (37 ticks at a time) give identical events and
+  state.
+
+### Correlated exposure on and off (matched seeds 1–3, 5 minutes)
+
+| variant | boss HP left | downs | most fighters caught by one attack | contacts per heavy attack | raid HP lost to directional attacks |
+|---|---|---|---|---|---|
+| exposure on (1.9) | 34.9 / 18.5 / 27.3 % | 8 / 6 / 12 (26) | 15 / 9 / 17 | 5.5 / 3.9 / 3.3 | 22,086 / 13,429 / 17,565 |
+| exposure off | 29.1 / 29.6 / 19.8 % | 9 / 13 / 13 (35) | 15 / 18 / 12 | 5.0 / 4.9 / 3.5 | 18,221 / 18,891 / 15,885 |
+
+The effect is real but modest:
+
+- 26 downs instead of 35 on the same seeds.
+- Similar boss damage.
+- Total HP lost to the boss's swings did not change. The exposure term moves fighters away from crowded reaches when
+  they replan, but the attack ring at the boss is still where they must stand to strike.
+
+Large catches (12–18 fighters) still happen in both. The current front band and the rotating defenders' handovers
+pull fighters together in front. A stronger response would include:
+
+- delaying commitment while many are exposed;
+- a wider waiting band after a severe hit.
+
+That is the next step (§7).
+
+## 6. Instruments
+
+| instrument | what it does |
+|---|---|
+| `lab.contacts: true` | Every directional-attack contact goes into `state.contactLog`: base after momentum, momentum, defence multiplier, armour, final damage, HP before, max HP, result, order, pattern, heavy. The laboratory only; never sent to a client. |
+| `lab.regen`, `lab.potion` | Regeneration and potion profiles for experiments. |
+| `lab.exposure: false` | The correlated-exposure ablation. |
+| `lab.allies[id] = 'exposed'` | A placed fighter starts its scripted technique and makes no defence. |
+| `calibrationRoom`, `packedPlaces` | Controlled rooms (`illfangLab.ts`). |
+| `scripts/calibration-lab.mjs` | First contacts, crowds, path variants. |
+| `scripts/calibration-raid.mjs` | Matched-seed raid variants, regeneration profiles, 18-minute encounters, determinism. |
+| raid lab | `combat-1.9` in the rules list (server enum, web selector; the 1.8 assault and sweep metrics apply). |
+
+## 7. Limits and open balance questions
+
+- Only lordCleave has a calibrated power. lordSweep (62 % unprotected) and lordOverhead (49 %) were left as authored.
+  If either should also count as "heavy", it needs `heavy: true` and a `calibratedPower`.
+- The Nodachi phase multiplies the boss's attack by 1.15 (its data). Its heavy blow is therefore about 15 % above the
+  axe-and-shield targets: an unprotected level-3 fighter dies from it 60–68 % of the time.
+- Endurance does not mitigate a heavy blow. Armour helps little at level 3 (4.4 → 8.8 saves 2 % of max HP).
+- Regeneration profiles diverge chaotically on two seeds. More seeds are needed before choosing between 0.6 and 1.0 %/s
+  (§5). The relieved bonus is clearly too strong for raids: it hides the cost of defending.
+- Boss HP for an 18-minute encounter: ×3 leaves about 50 %. The suggestion is ×1.6–2 of today's raid HP, to be decided
+  on a larger seed set. It must not be used to hide AI problems.
+- Correlated exposure lowers downs (26 against 35) but not the size of the worst catches (12–18). Delaying commitment
+  while many allies are exposed, and widening the waiting band after a severe area hit, are the next steps. Both
+  should come from geometry and judgment, not a spacing rule.
+- The exposure cost is evaluated when a fighter chooses a place (on replanning), not continuously.

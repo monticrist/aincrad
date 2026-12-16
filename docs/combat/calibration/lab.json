@@ -1,0 +1,2162 @@
+{
+ "lordCleave | defender unprotected": {
+  "hit": {
+   "n": 40,
+   "lossPct": 88.6,
+   "minPct": 76.4,
+   "maxPct": 100.8,
+   "base": 219,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 214,
+   "lethal": 5
+  }
+ },
+ "lordCleave | defender guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 58.5,
+   "minPct": 50.4,
+   "maxPct": 66.5,
+   "base": 219,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 142,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 86,
+   "minPct": 79.3,
+   "maxPct": 92.6,
+   "base": 213,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 208,
+   "lethal": 0
+  }
+ },
+ "lordCleave | defender clash": {
+  "clashPartial": {
+   "n": 12,
+   "lossPct": 43,
+   "minPct": 36.8,
+   "maxPct": 47.9,
+   "base": 218,
+   "momentum": 1,
+   "mitig": 0.497,
+   "armor": 4.4,
+   "dmg": 104,
+   "lethal": 0
+  },
+  "clashFull": {
+   "n": 26,
+   "lossPct": 29.4,
+   "minPct": 25.2,
+   "maxPct": 33.5,
+   "base": 220,
+   "momentum": 1,
+   "mitig": 0.33,
+   "armor": 2.2,
+   "dmg": 71,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 86,
+   "minPct": 79.3,
+   "maxPct": 92.6,
+   "base": 213,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 208,
+   "lethal": 0
+  }
+ },
+ "lordCleave | defender exposed": {
+  "counter": {
+   "n": 40,
+   "lossPct": 173.3,
+   "minPct": 147.1,
+   "maxPct": 197.5,
+   "base": 223,
+   "momentum": 1,
+   "mitig": 1.9,
+   "armor": 4.4,
+   "dmg": 420,
+   "lethal": 100
+  }
+ },
+ "lordCleave | striker unprotected": {
+  "hit": {
+   "n": 40,
+   "lossPct": 89.9,
+   "minPct": 77.7,
+   "maxPct": 102.1,
+   "base": 219,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 217,
+   "lethal": 10
+  }
+ },
+ "lordCleave | striker guard": {
+  "guard": {
+   "n": 39,
+   "lossPct": 78.7,
+   "minPct": 68.2,
+   "maxPct": 89.7,
+   "base": 219,
+   "momentum": 1,
+   "mitig": 0.88,
+   "armor": 1.4,
+   "dmg": 190,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 93.8,
+   "minPct": 93.8,
+   "maxPct": 93.8,
+   "base": 228,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 227,
+   "lethal": 0
+  }
+ },
+ "lordCleave | striker clash": {
+  "clashFailed": {
+   "n": 39,
+   "lossPct": 89.8,
+   "minPct": 77.7,
+   "maxPct": 102.1,
+   "base": 219,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 217,
+   "lethal": 10.3
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 93.8,
+   "minPct": 93.8,
+   "maxPct": 93.8,
+   "base": 228,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 227,
+   "lethal": 0
+  }
+ },
+ "lordCleave | defender mace guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 60,
+   "minPct": 51.7,
+   "maxPct": 68.6,
+   "base": 219,
+   "momentum": 1,
+   "mitig": 0.68,
+   "armor": 4.4,
+   "dmg": 145,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 86,
+   "minPct": 79.3,
+   "maxPct": 92.6,
+   "base": 213,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 208,
+   "lethal": 0
+  }
+ },
+ "lordCleave | defender mace clash": {
+  "clashPartial": {
+   "n": 11,
+   "lossPct": 44.1,
+   "minPct": 38,
+   "maxPct": 49.6,
+   "base": 217,
+   "momentum": 1,
+   "mitig": 0.513,
+   "armor": 4.4,
+   "dmg": 107,
+   "lethal": 0
+  },
+  "clashFull": {
+   "n": 27,
+   "lossPct": 29.4,
+   "minPct": 25.2,
+   "maxPct": 33.5,
+   "base": 220,
+   "momentum": 1,
+   "mitig": 0.33,
+   "armor": 2.2,
+   "dmg": 71,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 86,
+   "minPct": 79.3,
+   "maxPct": 92.6,
+   "base": 213,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 208,
+   "lethal": 0
+  }
+ },
+ "lordCleave | defender spear clash": {
+  "clashPartial": {
+   "n": 38,
+   "lossPct": 45.2,
+   "minPct": 37.6,
+   "maxPct": 52.9,
+   "base": 219,
+   "momentum": 1,
+   "mitig": 0.52,
+   "armor": 4.4,
+   "dmg": 109,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 86,
+   "minPct": 79.3,
+   "maxPct": 92.6,
+   "base": 213,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 208,
+   "lethal": 0
+  }
+ },
+ "lordCleave | defender armour x2 guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 56.8,
+   "minPct": 48.3,
+   "maxPct": 64.9,
+   "base": 219,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 8.8,
+   "dmg": 137,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 84.1,
+   "minPct": 77.7,
+   "maxPct": 90.5,
+   "base": 213,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 8.8,
+   "dmg": 204,
+   "lethal": 0
+  }
+ },
+ "lordCleave | defender endurance +6 guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 58.5,
+   "minPct": 50.4,
+   "maxPct": 66.5,
+   "base": 219,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 142,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 86,
+   "minPct": 79.3,
+   "maxPct": 92.6,
+   "base": 213,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 208,
+   "lethal": 0
+  }
+ },
+ "lordCleave | defender injured 50% guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 58.5,
+   "minPct": 50.4,
+   "maxPct": 66.5,
+   "base": 219,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 142,
+   "lethal": 100
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 86,
+   "minPct": 79.3,
+   "maxPct": 92.6,
+   "base": 213,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 208,
+   "lethal": 100
+  }
+ },
+ "lordCleave nodachi | defender unprotected": {
+  "hit": {
+   "n": 40,
+   "lossPct": 102.1,
+   "minPct": 88,
+   "maxPct": 116.5,
+   "base": 252,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 247,
+   "lethal": 60
+  }
+ },
+ "lordCleave nodachi | defender guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 67.6,
+   "minPct": 58.3,
+   "maxPct": 76.9,
+   "base": 252,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 164,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 99.2,
+   "minPct": 91.7,
+   "maxPct": 106.6,
+   "base": 244,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 240,
+   "lethal": 50
+  }
+ },
+ "lordCleave nodachi | defender clash": {
+  "clashPartial": {
+   "n": 12,
+   "lossPct": 49.7,
+   "minPct": 42.6,
+   "maxPct": 55.4,
+   "base": 251,
+   "momentum": 1,
+   "mitig": 0.496,
+   "armor": 4.4,
+   "dmg": 120,
+   "lethal": 0
+  },
+  "clashFull": {
+   "n": 26,
+   "lossPct": 33.9,
+   "minPct": 28.9,
+   "maxPct": 38.4,
+   "base": 253,
+   "momentum": 1,
+   "mitig": 0.33,
+   "armor": 2.2,
+   "dmg": 82,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 99.2,
+   "minPct": 91.7,
+   "maxPct": 106.6,
+   "base": 244,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 240,
+   "lethal": 50
+  }
+ },
+ "lordCleave nodachi | defender exposed": {
+  "counter": {
+   "n": 40,
+   "lossPct": 199.6,
+   "minPct": 169.4,
+   "maxPct": 227.3,
+   "base": 257,
+   "momentum": 1,
+   "mitig": 1.9,
+   "armor": 4.4,
+   "dmg": 483,
+   "lethal": 100
+  }
+ },
+ "lordCleave nodachi | striker unprotected": {
+  "hit": {
+   "n": 40,
+   "lossPct": 103.4,
+   "minPct": 89.3,
+   "maxPct": 117.8,
+   "base": 252,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 250,
+   "lethal": 67.5
+  }
+ },
+ "lordCleave nodachi | striker guard": {
+  "guard": {
+   "n": 39,
+   "lossPct": 90.6,
+   "minPct": 78.5,
+   "maxPct": 103.3,
+   "base": 251,
+   "momentum": 1,
+   "mitig": 0.88,
+   "armor": 1.4,
+   "dmg": 219,
+   "lethal": 10.3
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 107.9,
+   "minPct": 107.9,
+   "maxPct": 107.9,
+   "base": 262,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 261,
+   "lethal": 100
+  }
+ },
+ "lordCleave nodachi | striker clash": {
+  "clashFailed": {
+   "n": 39,
+   "lossPct": 103.3,
+   "minPct": 89.3,
+   "maxPct": 117.8,
+   "base": 251,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 250,
+   "lethal": 66.7
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 107.9,
+   "minPct": 107.9,
+   "maxPct": 107.9,
+   "base": 262,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 261,
+   "lethal": 100
+  }
+ },
+ "lordCleave nodachi | defender mace guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 69.3,
+   "minPct": 59.5,
+   "maxPct": 78.9,
+   "base": 252,
+   "momentum": 1,
+   "mitig": 0.68,
+   "armor": 4.4,
+   "dmg": 168,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 99.2,
+   "minPct": 91.7,
+   "maxPct": 106.6,
+   "base": 244,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 240,
+   "lethal": 50
+  }
+ },
+ "lordCleave nodachi | defender mace clash": {
+  "clashPartial": {
+   "n": 11,
+   "lossPct": 50.9,
+   "minPct": 44.2,
+   "maxPct": 57,
+   "base": 249,
+   "momentum": 1,
+   "mitig": 0.513,
+   "armor": 4.4,
+   "dmg": 123,
+   "lethal": 0
+  },
+  "clashFull": {
+   "n": 27,
+   "lossPct": 33.9,
+   "minPct": 28.9,
+   "maxPct": 38.4,
+   "base": 253,
+   "momentum": 1,
+   "mitig": 0.33,
+   "armor": 2.2,
+   "dmg": 82,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 99.2,
+   "minPct": 91.7,
+   "maxPct": 106.6,
+   "base": 244,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 240,
+   "lethal": 50
+  }
+ },
+ "lordCleave nodachi | defender spear clash": {
+  "clashPartial": {
+   "n": 38,
+   "lossPct": 52.3,
+   "minPct": 43.8,
+   "maxPct": 61.2,
+   "base": 252,
+   "momentum": 1,
+   "mitig": 0.521,
+   "armor": 4.4,
+   "dmg": 126,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 99.2,
+   "minPct": 91.7,
+   "maxPct": 106.6,
+   "base": 244,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 240,
+   "lethal": 50
+  }
+ },
+ "lordCleave nodachi | defender armour x2 guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 65.8,
+   "minPct": 56.2,
+   "maxPct": 75.2,
+   "base": 252,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 8.8,
+   "dmg": 159,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 97.3,
+   "minPct": 89.7,
+   "maxPct": 105,
+   "base": 244,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 8.8,
+   "dmg": 236,
+   "lethal": 50
+  }
+ },
+ "lordCleave nodachi | defender endurance +6 guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 67.6,
+   "minPct": 58.3,
+   "maxPct": 76.9,
+   "base": 252,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 164,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 99.2,
+   "minPct": 91.7,
+   "maxPct": 106.6,
+   "base": 244,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 240,
+   "lethal": 50
+  }
+ },
+ "lordCleave nodachi | defender injured 50% guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 67.6,
+   "minPct": 58.3,
+   "maxPct": 76.9,
+   "base": 252,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 164,
+   "lethal": 100
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 99.2,
+   "minPct": 91.7,
+   "maxPct": 106.6,
+   "base": 244,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 240,
+   "lethal": 100
+  }
+ },
+ "lordSweep | defender unprotected": {
+  "hit": {
+   "n": 40,
+   "lossPct": 61.3,
+   "minPct": 52.9,
+   "maxPct": 69.8,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 148,
+   "lethal": 0
+  }
+ },
+ "lordSweep | defender guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 40.3,
+   "minPct": 34.7,
+   "maxPct": 45.9,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 98,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 59.5,
+   "minPct": 55,
+   "maxPct": 64,
+   "base": 148,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 144,
+   "lethal": 0
+  }
+ },
+ "lordSweep | defender clash": {
+  "clashFull": {
+   "n": 37,
+   "lossPct": 20.2,
+   "minPct": 17.4,
+   "maxPct": 23.1,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 0.332,
+   "armor": 2.2,
+   "dmg": 49,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 59.5,
+   "minPct": 55,
+   "maxPct": 64,
+   "base": 148,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 144,
+   "lethal": 0
+  },
+  "clashPartial": {
+   "n": 1,
+   "lossPct": 30.6,
+   "minPct": 30.6,
+   "maxPct": 30.6,
+   "base": 148,
+   "momentum": 1,
+   "mitig": 0.53,
+   "armor": 4.4,
+   "dmg": 74,
+   "lethal": 0
+  }
+ },
+ "lordSweep | defender exposed": {
+  "counter": {
+   "n": 40,
+   "lossPct": 120.5,
+   "minPct": 102.1,
+   "maxPct": 137.6,
+   "base": 156,
+   "momentum": 1,
+   "mitig": 1.9,
+   "armor": 4.4,
+   "dmg": 292,
+   "lethal": 100
+  }
+ },
+ "lordSweep | striker unprotected": {
+  "hit": {
+   "n": 40,
+   "lossPct": 62.6,
+   "minPct": 54.1,
+   "maxPct": 71.1,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 151,
+   "lethal": 0
+  }
+ },
+ "lordSweep | striker guard": {
+  "guard": {
+   "n": 39,
+   "lossPct": 54.8,
+   "minPct": 47.5,
+   "maxPct": 62.4,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 0.88,
+   "armor": 1.4,
+   "dmg": 133,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 65.3,
+   "minPct": 65.3,
+   "maxPct": 65.3,
+   "base": 159,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 158,
+   "lethal": 0
+  }
+ },
+ "lordSweep | striker clash": {
+  "clashFailed": {
+   "n": 39,
+   "lossPct": 62.5,
+   "minPct": 54.1,
+   "maxPct": 71.1,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 151,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 65.3,
+   "minPct": 65.3,
+   "maxPct": 65.3,
+   "base": 159,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 158,
+   "lethal": 0
+  }
+ },
+ "lordSweep | defender mace guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 41.4,
+   "minPct": 35.5,
+   "maxPct": 47.1,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 0.68,
+   "armor": 4.4,
+   "dmg": 100,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 59.5,
+   "minPct": 55,
+   "maxPct": 64,
+   "base": 148,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 144,
+   "lethal": 0
+  }
+ },
+ "lordSweep | defender mace clash": {
+  "clashFull": {
+   "n": 38,
+   "lossPct": 20.2,
+   "minPct": 17.4,
+   "maxPct": 23.1,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 0.332,
+   "armor": 2.2,
+   "dmg": 49,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 59.5,
+   "minPct": 55,
+   "maxPct": 64,
+   "base": 148,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 144,
+   "lethal": 0
+  }
+ },
+ "lordSweep | defender spear clash": {
+  "clashPartial": {
+   "n": 38,
+   "lossPct": 30.3,
+   "minPct": 26,
+   "maxPct": 34.7,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 0.509,
+   "armor": 4.4,
+   "dmg": 73,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 59.5,
+   "minPct": 55,
+   "maxPct": 64,
+   "base": 148,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 144,
+   "lethal": 0
+  }
+ },
+ "lordSweep | defender armour x2 guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 38.6,
+   "minPct": 32.6,
+   "maxPct": 44.2,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 8.8,
+   "dmg": 93,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 57.9,
+   "minPct": 53.3,
+   "maxPct": 62.4,
+   "base": 148,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 8.8,
+   "dmg": 140,
+   "lethal": 0
+  }
+ },
+ "lordSweep | defender endurance +6 guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 40.3,
+   "minPct": 34.7,
+   "maxPct": 45.9,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 98,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 59.5,
+   "minPct": 55,
+   "maxPct": 64,
+   "base": 148,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 144,
+   "lethal": 0
+  }
+ },
+ "lordSweep | defender injured 50% guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 40.3,
+   "minPct": 34.7,
+   "maxPct": 45.9,
+   "base": 153,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 98,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 59.5,
+   "minPct": 55,
+   "maxPct": 64,
+   "base": 148,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 144,
+   "lethal": 100
+  }
+ },
+ "lordSweep nodachi | defender unprotected": {
+  "hit": {
+   "n": 40,
+   "lossPct": 70.8,
+   "minPct": 61.2,
+   "maxPct": 80.6,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 171,
+   "lethal": 0
+  }
+ },
+ "lordSweep nodachi | defender guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 46.7,
+   "minPct": 40.1,
+   "maxPct": 53.3,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 113,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 68.8,
+   "minPct": 63.6,
+   "maxPct": 74,
+   "base": 171,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 167,
+   "lethal": 0
+  }
+ },
+ "lordSweep nodachi | defender clash": {
+  "clashFull": {
+   "n": 37,
+   "lossPct": 23.3,
+   "minPct": 19.8,
+   "maxPct": 26.4,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 0.333,
+   "armor": 2.2,
+   "dmg": 56,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 68.8,
+   "minPct": 63.6,
+   "maxPct": 74,
+   "base": 171,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 167,
+   "lethal": 0
+  },
+  "clashPartial": {
+   "n": 1,
+   "lossPct": 35.5,
+   "minPct": 35.5,
+   "maxPct": 35.5,
+   "base": 170,
+   "momentum": 1,
+   "mitig": 0.53,
+   "armor": 4.4,
+   "dmg": 86,
+   "lethal": 0
+  }
+ },
+ "lordSweep nodachi | defender exposed": {
+  "counter": {
+   "n": 40,
+   "lossPct": 138.9,
+   "minPct": 117.8,
+   "maxPct": 158.3,
+   "base": 179,
+   "momentum": 1,
+   "mitig": 1.9,
+   "armor": 4.4,
+   "dmg": 336,
+   "lethal": 100
+  }
+ },
+ "lordSweep nodachi | striker unprotected": {
+  "hit": {
+   "n": 40,
+   "lossPct": 72.1,
+   "minPct": 62.4,
+   "maxPct": 81.8,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 174,
+   "lethal": 0
+  }
+ },
+ "lordSweep nodachi | striker guard": {
+  "guard": {
+   "n": 39,
+   "lossPct": 63.1,
+   "minPct": 54.5,
+   "maxPct": 71.9,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 0.88,
+   "armor": 1.4,
+   "dmg": 153,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 75.2,
+   "minPct": 75.2,
+   "maxPct": 75.2,
+   "base": 183,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 182,
+   "lethal": 0
+  }
+ },
+ "lordSweep nodachi | striker clash": {
+  "clashFailed": {
+   "n": 39,
+   "lossPct": 72,
+   "minPct": 62.4,
+   "maxPct": 81.8,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 174,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 75.2,
+   "minPct": 75.2,
+   "maxPct": 75.2,
+   "base": 183,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 182,
+   "lethal": 0
+  }
+ },
+ "lordSweep nodachi | defender mace guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 47.9,
+   "minPct": 41.3,
+   "maxPct": 54.5,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 0.68,
+   "armor": 4.4,
+   "dmg": 116,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 68.8,
+   "minPct": 63.6,
+   "maxPct": 74,
+   "base": 171,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 167,
+   "lethal": 0
+  }
+ },
+ "lordSweep nodachi | defender mace clash": {
+  "clashFull": {
+   "n": 38,
+   "lossPct": 23.3,
+   "minPct": 19.8,
+   "maxPct": 26.4,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 0.333,
+   "armor": 2.2,
+   "dmg": 56,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 68.8,
+   "minPct": 63.6,
+   "maxPct": 74,
+   "base": 171,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 167,
+   "lethal": 0
+  }
+ },
+ "lordSweep nodachi | defender spear clash": {
+  "clashPartial": {
+   "n": 38,
+   "lossPct": 35.1,
+   "minPct": 30.2,
+   "maxPct": 40.1,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 0.509,
+   "armor": 4.4,
+   "dmg": 85,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 68.8,
+   "minPct": 63.6,
+   "maxPct": 74,
+   "base": 171,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 167,
+   "lethal": 0
+  }
+ },
+ "lordSweep nodachi | defender armour x2 guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 44.9,
+   "minPct": 38.4,
+   "maxPct": 51.2,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 8.8,
+   "dmg": 109,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 66.7,
+   "minPct": 61.6,
+   "maxPct": 71.9,
+   "base": 171,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 8.8,
+   "dmg": 162,
+   "lethal": 0
+  }
+ },
+ "lordSweep nodachi | defender endurance +6 guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 46.7,
+   "minPct": 40.1,
+   "maxPct": 53.3,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 113,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 68.8,
+   "minPct": 63.6,
+   "maxPct": 74,
+   "base": 171,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 167,
+   "lethal": 0
+  }
+ },
+ "lordSweep nodachi | defender injured 50% guard": {
+  "guard": {
+   "n": 38,
+   "lossPct": 46.7,
+   "minPct": 40.1,
+   "maxPct": 53.3,
+   "base": 176,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 113,
+   "lethal": 21.1
+  },
+  "hit": {
+   "n": 2,
+   "lossPct": 68.8,
+   "minPct": 63.6,
+   "maxPct": 74,
+   "base": 171,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 167,
+   "lethal": 100
+  }
+ },
+ "lordOverhead | defender unprotected": {
+  "hit": {
+   "n": 64,
+   "lossPct": 48.7,
+   "minPct": 41.7,
+   "maxPct": 56.2,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 118,
+   "lethal": 12.5
+  }
+ },
+ "lordOverhead | defender guard": {
+  "guard": {
+   "n": 60,
+   "lossPct": 31.9,
+   "minPct": 27.3,
+   "maxPct": 36.8,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 77,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 4,
+   "lossPct": 48.5,
+   "minPct": 43.8,
+   "maxPct": 54.1,
+   "base": 121,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 117,
+   "lethal": 25
+  }
+ },
+ "lordOverhead | defender clash": {
+  "clashPartial": {
+   "n": 10,
+   "lossPct": 22.9,
+   "minPct": 19.4,
+   "maxPct": 25.6,
+   "base": 123,
+   "momentum": 1,
+   "mitig": 0.488,
+   "armor": 4.4,
+   "dmg": 55,
+   "lethal": 0
+  },
+  "clashFull": {
+   "n": 29,
+   "lossPct": 15.9,
+   "minPct": 13.6,
+   "maxPct": 18.2,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 0.333,
+   "armor": 2.2,
+   "dmg": 39,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 3,
+   "lossPct": 49.6,
+   "minPct": 43.8,
+   "maxPct": 54.1,
+   "base": 124,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 120,
+   "lethal": 33.3
+  }
+ },
+ "lordOverhead | defender exposed": {
+  "counter": {
+   "n": 40,
+   "lossPct": 96.1,
+   "minPct": 81.4,
+   "maxPct": 109.5,
+   "base": 125,
+   "momentum": 1,
+   "mitig": 1.9,
+   "armor": 4.4,
+   "dmg": 232,
+   "lethal": 37.5
+  }
+ },
+ "lordOverhead | striker unprotected": {
+  "hit": {
+   "n": 64,
+   "lossPct": 50,
+   "minPct": 43,
+   "maxPct": 57.4,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 121,
+   "lethal": 17.2
+  }
+ },
+ "lordOverhead | striker guard": {
+  "guard": {
+   "n": 63,
+   "lossPct": 43.8,
+   "minPct": 37.6,
+   "maxPct": 50.4,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 0.88,
+   "armor": 1.4,
+   "dmg": 106,
+   "lethal": 1.6
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 52.1,
+   "minPct": 52.1,
+   "maxPct": 52.1,
+   "base": 127,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 126,
+   "lethal": 0
+  }
+ },
+ "lordOverhead | striker clash": {
+  "clashFailed": {
+   "n": 63,
+   "lossPct": 49.9,
+   "minPct": 43,
+   "maxPct": 57.4,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 121,
+   "lethal": 17.5
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 52.1,
+   "minPct": 52.1,
+   "maxPct": 52.1,
+   "base": 127,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 126,
+   "lethal": 0
+  }
+ },
+ "lordOverhead | defender mace guard": {
+  "guard": {
+   "n": 60,
+   "lossPct": 32.7,
+   "minPct": 28.1,
+   "maxPct": 37.6,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 0.68,
+   "armor": 4.4,
+   "dmg": 79,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 4,
+   "lossPct": 48.5,
+   "minPct": 43.8,
+   "maxPct": 54.1,
+   "base": 121,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 117,
+   "lethal": 25
+  }
+ },
+ "lordOverhead | defender mace clash": {
+  "clashPartial": {
+   "n": 10,
+   "lossPct": 22.9,
+   "minPct": 20.2,
+   "maxPct": 26.4,
+   "base": 119,
+   "momentum": 1,
+   "mitig": 0.501,
+   "armor": 4.4,
+   "dmg": 55,
+   "lethal": 0
+  },
+  "guard": {
+   "n": 15,
+   "lossPct": 33,
+   "minPct": 28.1,
+   "maxPct": 37.2,
+   "base": 123,
+   "momentum": 1,
+   "mitig": 0.68,
+   "armor": 4.4,
+   "dmg": 80,
+   "lethal": 0
+  },
+  "clashFull": {
+   "n": 20,
+   "lossPct": 15.8,
+   "minPct": 13.6,
+   "maxPct": 18.2,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 0.333,
+   "armor": 2.2,
+   "dmg": 38,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 4,
+   "lossPct": 48.5,
+   "minPct": 43.8,
+   "maxPct": 54.1,
+   "base": 121,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 117,
+   "lethal": 25
+  }
+ },
+ "lordOverhead | defender spear clash": {
+  "clashPartial": {
+   "n": 39,
+   "lossPct": 23.4,
+   "minPct": 19.4,
+   "maxPct": 28.1,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 0.5,
+   "armor": 4.4,
+   "dmg": 57,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 3,
+   "lossPct": 49.6,
+   "minPct": 43.8,
+   "maxPct": 54.1,
+   "base": 124,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 120,
+   "lethal": 33.3
+  }
+ },
+ "lordOverhead | defender armour x2 guard": {
+  "guard": {
+   "n": 60,
+   "lossPct": 30.1,
+   "minPct": 25.6,
+   "maxPct": 35.1,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 8.8,
+   "dmg": 73,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 4,
+   "lossPct": 46.6,
+   "minPct": 41.7,
+   "maxPct": 52.1,
+   "base": 121,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 8.8,
+   "dmg": 113,
+   "lethal": 25
+  }
+ },
+ "lordOverhead | defender endurance +6 guard": {
+  "guard": {
+   "n": 60,
+   "lossPct": 31.9,
+   "minPct": 27.3,
+   "maxPct": 36.8,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 77,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 4,
+   "lossPct": 48.5,
+   "minPct": 43.8,
+   "maxPct": 54.1,
+   "base": 121,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 117,
+   "lethal": 25
+  }
+ },
+ "lordOverhead | defender injured 50% guard": {
+  "guard": {
+   "n": 60,
+   "lossPct": 31.9,
+   "minPct": 27.3,
+   "maxPct": 36.8,
+   "base": 122,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 77,
+   "lethal": 36.7
+  },
+  "hit": {
+   "n": 3,
+   "lossPct": 46.6,
+   "minPct": 43.8,
+   "maxPct": 50.8,
+   "base": 117,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 113,
+   "lethal": 66.7
+  }
+ },
+ "lordOverhead nodachi | defender unprotected": {
+  "hit": {
+   "n": 64,
+   "lossPct": 56.3,
+   "minPct": 48.3,
+   "maxPct": 64.9,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 136,
+   "lethal": 37.5
+  }
+ },
+ "lordOverhead nodachi | defender guard": {
+  "guard": {
+   "n": 60,
+   "lossPct": 36.9,
+   "minPct": 31.8,
+   "maxPct": 42.6,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 89,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 4,
+   "lossPct": 55.9,
+   "minPct": 50.4,
+   "maxPct": 62.4,
+   "base": 140,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 135,
+   "lethal": 25
+  }
+ },
+ "lordOverhead nodachi | defender clash": {
+  "clashPartial": {
+   "n": 10,
+   "lossPct": 26.7,
+   "minPct": 22.7,
+   "maxPct": 29.8,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 0.488,
+   "armor": 4.4,
+   "dmg": 65,
+   "lethal": 0
+  },
+  "clashFull": {
+   "n": 29,
+   "lossPct": 18.4,
+   "minPct": 15.7,
+   "maxPct": 21.1,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 0.332,
+   "armor": 2.2,
+   "dmg": 45,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 3,
+   "lossPct": 57.2,
+   "minPct": 50.4,
+   "maxPct": 62.4,
+   "base": 143,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 138,
+   "lethal": 33.3
+  }
+ },
+ "lordOverhead nodachi | defender exposed": {
+  "counter": {
+   "n": 40,
+   "lossPct": 110.7,
+   "minPct": 93.8,
+   "maxPct": 126.4,
+   "base": 143,
+   "momentum": 1,
+   "mitig": 1.9,
+   "armor": 4.4,
+   "dmg": 268,
+   "lethal": 80
+  }
+ },
+ "lordOverhead nodachi | striker unprotected": {
+  "hit": {
+   "n": 64,
+   "lossPct": 57.6,
+   "minPct": 49.6,
+   "maxPct": 66.1,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 139,
+   "lethal": 37.5
+  }
+ },
+ "lordOverhead nodachi | striker guard": {
+  "guard": {
+   "n": 63,
+   "lossPct": 50.4,
+   "minPct": 43.4,
+   "maxPct": 57.9,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 0.88,
+   "armor": 1.4,
+   "dmg": 122,
+   "lethal": 17.5
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 59.9,
+   "minPct": 59.9,
+   "maxPct": 59.9,
+   "base": 147,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 145,
+   "lethal": 0
+  }
+ },
+ "lordOverhead nodachi | striker clash": {
+  "clashFailed": {
+   "n": 63,
+   "lossPct": 57.5,
+   "minPct": 49.6,
+   "maxPct": 66.1,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 139,
+   "lethal": 38.1
+  },
+  "hit": {
+   "n": 1,
+   "lossPct": 59.9,
+   "minPct": 59.9,
+   "maxPct": 59.9,
+   "base": 147,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 1.4,
+   "dmg": 145,
+   "lethal": 0
+  }
+ },
+ "lordOverhead nodachi | defender mace guard": {
+  "guard": {
+   "n": 60,
+   "lossPct": 37.9,
+   "minPct": 32.6,
+   "maxPct": 43.8,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 0.68,
+   "armor": 4.4,
+   "dmg": 92,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 4,
+   "lossPct": 55.9,
+   "minPct": 50.4,
+   "maxPct": 62.4,
+   "base": 140,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 135,
+   "lethal": 25
+  }
+ },
+ "lordOverhead nodachi | defender mace clash": {
+  "clashPartial": {
+   "n": 10,
+   "lossPct": 26.6,
+   "minPct": 23.6,
+   "maxPct": 31,
+   "base": 136,
+   "momentum": 1,
+   "mitig": 0.503,
+   "armor": 4.4,
+   "dmg": 64,
+   "lethal": 0
+  },
+  "guard": {
+   "n": 15,
+   "lossPct": 38.2,
+   "minPct": 32.6,
+   "maxPct": 43.4,
+   "base": 142,
+   "momentum": 1,
+   "mitig": 0.68,
+   "armor": 4.4,
+   "dmg": 92,
+   "lethal": 0
+  },
+  "clashFull": {
+   "n": 20,
+   "lossPct": 18.3,
+   "minPct": 15.7,
+   "maxPct": 21.1,
+   "base": 140,
+   "momentum": 1,
+   "mitig": 0.332,
+   "armor": 2.2,
+   "dmg": 44,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 4,
+   "lossPct": 55.9,
+   "minPct": 50.4,
+   "maxPct": 62.4,
+   "base": 140,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 135,
+   "lethal": 25
+  }
+ },
+ "lordOverhead nodachi | defender spear clash": {
+  "clashPartial": {
+   "n": 39,
+   "lossPct": 27.2,
+   "minPct": 22.7,
+   "maxPct": 32.2,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 0.499,
+   "armor": 4.4,
+   "dmg": 66,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 3,
+   "lossPct": 57.2,
+   "minPct": 50.4,
+   "maxPct": 62.4,
+   "base": 143,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 138,
+   "lethal": 33.3
+  }
+ },
+ "lordOverhead nodachi | defender armour x2 guard": {
+  "guard": {
+   "n": 60,
+   "lossPct": 35.2,
+   "minPct": 29.8,
+   "maxPct": 40.9,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 8.8,
+   "dmg": 85,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 4,
+   "lossPct": 54.2,
+   "minPct": 48.8,
+   "maxPct": 60.7,
+   "base": 140,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 8.8,
+   "dmg": 131,
+   "lethal": 25
+  }
+ },
+ "lordOverhead nodachi | defender endurance +6 guard": {
+  "guard": {
+   "n": 60,
+   "lossPct": 36.9,
+   "minPct": 31.8,
+   "maxPct": 42.6,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 89,
+   "lethal": 0
+  },
+  "hit": {
+   "n": 4,
+   "lossPct": 55.9,
+   "minPct": 50.4,
+   "maxPct": 62.4,
+   "base": 140,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 135,
+   "lethal": 25
+  }
+ },
+ "lordOverhead nodachi | defender injured 50% guard": {
+  "guard": {
+   "n": 59,
+   "lossPct": 37,
+   "minPct": 31.8,
+   "maxPct": 42.6,
+   "base": 141,
+   "momentum": 1,
+   "mitig": 0.67,
+   "armor": 4.4,
+   "dmg": 89,
+   "lethal": 35.6
+  },
+  "hit": {
+   "n": 3,
+   "lossPct": 53.7,
+   "minPct": 50.4,
+   "maxPct": 58.7,
+   "base": 134,
+   "momentum": 1,
+   "mitig": 1,
+   "armor": 4.4,
+   "dmg": 130,
+   "lethal": 100
+  }
+ },
+ "lordSweep 1 dense": {
+  "placed": 1,
+  "contacts": 1,
+  "minMomentum": 1,
+  "raidHp": 149,
+  "lastContactPct": 61.45000000000001,
+  "downs": 0
+ },
+ "lordSweep 1 dispersed": {
+  "placed": 1,
+  "contacts": 1,
+  "minMomentum": 1,
+  "raidHp": 149,
+  "lastContactPct": 61.45000000000001,
+  "downs": 0
+ },
+ "lordSweep 5 dense": {
+  "placed": 5,
+  "contacts": 5,
+  "minMomentum": 0.5,
+  "raidHp": 536,
+  "lastContactPct": 30.49,
+  "downs": 0
+ },
+ "lordSweep 5 dispersed": {
+  "placed": 5,
+  "contacts": 5,
+  "minMomentum": 0.5,
+  "raidHp": 536,
+  "lastContactPct": 31.75,
+  "downs": 0
+ },
+ "lordSweep 10 dense": {
+  "placed": 10,
+  "contacts": 10,
+  "minMomentum": 0.5,
+  "raidHp": 923,
+  "lastContactPct": 30.540000000000003,
+  "downs": 0
+ },
+ "lordSweep 10 dispersed": {
+  "placed": 10,
+  "contacts": 6,
+  "minMomentum": 0.5,
+  "raidHp": 618,
+  "lastContactPct": 31.21,
+  "downs": 0
+ },
+ "lordSweep 20 dense": {
+  "placed": 20,
+  "contacts": 20,
+  "minMomentum": 0.5,
+  "raidHp": 1675,
+  "lastContactPct": 31.160000000000004,
+  "downs": 0
+ },
+ "lordSweep 20 dispersed": {
+  "placed": 20,
+  "contacts": 6,
+  "minMomentum": 0.5,
+  "raidHp": 622,
+  "lastContactPct": 30.419999999999998,
+  "downs": 0
+ },
+ "lordSweep 48 dense": {
+  "placed": 48,
+  "contacts": 48,
+  "minMomentum": 0.5,
+  "raidHp": 3827,
+  "lastContactPct": 32.029999999999994,
+  "downs": 0
+ },
+ "lordSweep 48 dispersed": {
+  "placed": 48,
+  "contacts": 6,
+  "minMomentum": 0.5,
+  "raidHp": 636,
+  "lastContactPct": 32.35,
+  "downs": 0
+ },
+ "lordCleave 1 dense": {
+  "placed": 1,
+  "contacts": 1,
+  "minMomentum": 1,
+  "raidHp": 215,
+  "lastContactPct": 88.85,
+  "downs": 0
+ },
+ "lordCleave 1 dispersed": {
+  "placed": 1,
+  "contacts": 1,
+  "minMomentum": 1,
+  "raidHp": 215,
+  "lastContactPct": 88.85,
+  "downs": 0
+ },
+ "lordCleave 5 dense": {
+  "placed": 5,
+  "contacts": 4,
+  "minMomentum": 0.58,
+  "raidHp": 666,
+  "lastContactPct": 51.17,
+  "downs": 0.3
+ },
+ "lordCleave 5 dispersed": {
+  "placed": 5,
+  "contacts": 2,
+  "minMomentum": 0.83,
+  "raidHp": 398,
+  "lastContactPct": 73.19,
+  "downs": 0.3
+ },
+ "lordCleave 10 dense": {
+  "placed": 10,
+  "contacts": 8,
+  "minMomentum": 0.5,
+  "raidHp": 1115,
+  "lastContactPct": 47.15,
+  "downs": 0.3
+ },
+ "lordCleave 10 dispersed": {
+  "placed": 10,
+  "contacts": 2,
+  "minMomentum": 0.83,
+  "raidHp": 396,
+  "lastContactPct": 71.39000000000001,
+  "downs": 0.3
+ },
+ "lordCleave 20 dense": {
+  "placed": 20,
+  "contacts": 16,
+  "minMomentum": 0.5,
+  "raidHp": 1993,
+  "lastContactPct": 44.620000000000005,
+  "downs": 0.3
+ },
+ "lordCleave 20 dispersed": {
+  "placed": 20,
+  "contacts": 2,
+  "minMomentum": 0.83,
+  "raidHp": 404,
+  "lastContactPct": 72.31,
+  "downs": 0.3
+ },
+ "variant: all unprotected": {
+  "contacts": 5,
+  "raidHp": 784,
+  "byOrder": [
+   "40× m1 90.2% hit",
+   "40× m0.83 76% hit",
+   "40× m0.67 60.9% hit",
+   "40× m0.58 52.3% hit",
+   "40× m0.5 44.8% hit"
+  ],
+  "interrupted": 0
+ },
+ "variant: first evades": {
+  "contacts": 4.025,
+  "raidHp": 679,
+  "byOrder": [
+   "40× m1 90.2% hit",
+   "40× m0.83 76% hit",
+   "40× m0.67 60.9% hit",
+   "40× m0.58 52.3% hit",
+   "1× m0.5 48.8% hit"
+  ],
+  "interrupted": 0
+ },
+ "variant: several guard": {
+  "contacts": 5,
+  "raidHp": 600,
+  "byOrder": [
+   "40× m1 60.2% guard/hit",
+   "40× m0.83 49.2% guard",
+   "40× m0.67 41.2% hit/guard",
+   "40× m0.58 52.3% hit",
+   "40× m0.5 44.8% hit"
+  ],
+  "interrupted": 0
+ },
+ "variant: first clashes (defender)": {
+  "contacts": 5,
+  "raidHp": 544,
+  "byOrder": [
+   "40× m1 33.2% clashFull/hit/clashPartial",
+   "40× m0.6 54.6% hit",
+   "40× m0.52 46.5% hit",
+   "40× m0.51 45.4% hit",
+   "40× m0.5 45.3% hit"
+  ],
+  "interrupted": 0
+ },
+ "variant: three defenders clash together": {
+  "contacts": 3.5,
+  "raidHp": 225,
+  "byOrder": [
+   "40× m1 33.2% clashFull/hit/clashPartial",
+   "40× m0.6 17.4% clashFull",
+   "40× m0.59 20% hit/clashFull",
+   "10× m0.5 45.2% hit",
+   "10× m0.5 44% hit"
+  ],
+  "interrupted": 30
+ }
+}

@@ -1,0 +1,1026 @@
+[
+ {
+  "variant": "1.8",
+  "seed": 1,
+  "ms": 15497,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 19.6,
+  "down": 6,
+  "downTanks": 3,
+  "withdrawn": 42,
+  "heavyAttacks": 0,
+  "heavyContacts": 0,
+  "perHeavy": 0,
+  "firstContactLossPct": null,
+  "tankOutcomes": {},
+  "tankExpectedLossPct": 0,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 0,
+  "minMomentum": null,
+  "raidHpToAll": 0,
+  "rotations": 0,
+  "potions": 9,
+  "potionsLeft": 95,
+  "windows": 58,
+  "stopped": 34
+ },
+ {
+  "variant": "1.8",
+  "seed": 2,
+  "ms": 13518,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 29.5,
+  "down": 4,
+  "downTanks": 1,
+  "withdrawn": 44,
+  "heavyAttacks": 0,
+  "heavyContacts": 0,
+  "perHeavy": 0,
+  "firstContactLossPct": null,
+  "tankOutcomes": {},
+  "tankExpectedLossPct": 0,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 0,
+  "minMomentum": null,
+  "raidHpToAll": 0,
+  "rotations": 0,
+  "potions": 3,
+  "potionsLeft": 101,
+  "windows": 58,
+  "stopped": 32
+ },
+ {
+  "variant": "1.9",
+  "seed": 1,
+  "ms": 15305,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 34.9,
+  "down": 8,
+  "downTanks": 3,
+  "withdrawn": 40,
+  "heavyAttacks": 26,
+  "heavyContacts": 144,
+  "perHeavy": 5.5,
+  "firstContactLossPct": 49.4,
+  "tankOutcomes": {
+   "clashFull": {
+    "p": 32.5,
+    "loss": 20.9
+   },
+   "guard": {
+    "p": 55.8,
+    "loss": 30.3
+   },
+   "hit": {
+    "p": 7.8,
+    "loss": 56.1
+   },
+   "clashPartial": {
+    "p": 3.9,
+    "loss": 45.2
+   }
+  },
+  "tankExpectedLossPct": 29.8,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 3,
+  "minMomentum": 0.5,
+  "raidHpToAll": 22086,
+  "rotations": 28,
+  "potions": 46,
+  "potionsLeft": 58,
+  "windows": 66,
+  "stopped": 25
+ },
+ {
+  "variant": "1.9",
+  "seed": 2,
+  "ms": 17841,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 18.5,
+  "down": 6,
+  "downTanks": 2,
+  "withdrawn": 42,
+  "heavyAttacks": 23,
+  "heavyContacts": 90,
+  "perHeavy": 3.9,
+  "firstContactLossPct": 52.3,
+  "tankOutcomes": {
+   "clashPartial": {
+    "p": 9.3,
+    "loss": 38.4
+   },
+   "guard": {
+    "p": 48.8,
+    "loss": 31.4
+   },
+   "clashFull": {
+    "p": 32.6,
+    "loss": 21.3
+   },
+   "hit": {
+    "p": 9.3,
+    "loss": 67.8
+   }
+  },
+  "tankExpectedLossPct": 32.2,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 3,
+  "minMomentum": 0.5,
+  "raidHpToAll": 13429,
+  "rotations": 14,
+  "potions": 20,
+  "potionsLeft": 84,
+  "windows": 60,
+  "stopped": 28
+ },
+ {
+  "variant": "regen 0.6",
+  "seed": 1,
+  "ms": 15976,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 28.4,
+  "down": 6,
+  "downTanks": 1,
+  "withdrawn": 42,
+  "heavyAttacks": 29,
+  "heavyContacts": 115,
+  "perHeavy": 4,
+  "firstContactLossPct": 40.7,
+  "tankOutcomes": {
+   "clashFull": {
+    "p": 44.6,
+    "loss": 24.8
+   },
+   "guard": {
+    "p": 44.6,
+    "loss": 28.8
+   },
+   "hit": {
+    "p": 5.4,
+    "loss": 44.1
+   },
+   "clashPartial": {
+    "p": 1.8,
+    "loss": 38.4
+   },
+   "clashFailed": {
+    "p": 1.8,
+    "loss": 42.1
+   },
+   "counter": {
+    "p": 1.8,
+    "loss": 112.3
+   }
+  },
+  "tankExpectedLossPct": 29.7,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 4,
+  "minMomentum": 0.5,
+  "raidHpToAll": 17825,
+  "rotations": 26,
+  "potions": 35,
+  "potionsLeft": 69,
+  "windows": 66,
+  "stopped": 23
+ },
+ {
+  "variant": "regen 0.6",
+  "seed": 2,
+  "ms": 13567,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 20.8,
+  "down": 5,
+  "downTanks": 2,
+  "withdrawn": 43,
+  "heavyAttacks": 22,
+  "heavyContacts": 73,
+  "perHeavy": 3.3,
+  "firstContactLossPct": 39,
+  "tankOutcomes": {
+   "clashPartial": {
+    "p": 12.1,
+    "loss": 42.6
+   },
+   "guard": {
+    "p": 36.4,
+    "loss": 35.2
+   },
+   "clashFull": {
+    "p": 48.5,
+    "loss": 24.8
+   },
+   "clashFailed": {
+    "p": 3,
+    "loss": 96.3
+   }
+  },
+  "tankExpectedLossPct": 32.9,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 3,
+  "minMomentum": 0.5,
+  "raidHpToAll": 13674,
+  "rotations": 24,
+  "potions": 27,
+  "potionsLeft": 77,
+  "windows": 54,
+  "stopped": 18
+ },
+ {
+  "variant": "regen 0.9",
+  "seed": 1,
+  "ms": 32517,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 20.3,
+  "down": 5,
+  "downTanks": 2,
+  "withdrawn": 43,
+  "heavyAttacks": 29,
+  "heavyContacts": 109,
+  "perHeavy": 3.8,
+  "firstContactLossPct": 46.7,
+  "tankOutcomes": {
+   "clashFull": {
+    "p": 49.1,
+    "loss": 23.1
+   },
+   "guard": {
+    "p": 37.7,
+    "loss": 33.5
+   },
+   "hit": {
+    "p": 5.7,
+    "loss": 66.1
+   },
+   "clashPartial": {
+    "p": 7.5,
+    "loss": 39.8
+   }
+  },
+  "tankExpectedLossPct": 30.7,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 6,
+  "minMomentum": 0.5,
+  "raidHpToAll": 19233,
+  "rotations": 26,
+  "potions": 29,
+  "potionsLeft": 75,
+  "windows": 66,
+  "stopped": 23
+ },
+ {
+  "variant": "regen 0.9",
+  "seed": 2,
+  "ms": 29102,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 27.1,
+  "down": 5,
+  "downTanks": 3,
+  "withdrawn": 43,
+  "heavyAttacks": 25,
+  "heavyContacts": 101,
+  "perHeavy": 4,
+  "firstContactLossPct": 51.7,
+  "tankOutcomes": {
+   "clashPartial": {
+    "p": 10.6,
+    "loss": 42.2
+   },
+   "guard": {
+    "p": 36.2,
+    "loss": 36.6
+   },
+   "clashFull": {
+    "p": 31.9,
+    "loss": 24.5
+   },
+   "hit": {
+    "p": 14.9,
+    "loss": 51.5
+   },
+   "clashFailed": {
+    "p": 4.3,
+    "loss": 65.5
+   },
+   "counter": {
+    "p": 2.1,
+    "loss": 176.9
+   }
+  },
+  "tankExpectedLossPct": 39.8,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 3,
+  "minMomentum": 0.5,
+  "raidHpToAll": 16311,
+  "rotations": 26,
+  "potions": 26,
+  "potionsLeft": 78,
+  "windows": 53,
+  "stopped": 26
+ },
+ {
+  "variant": "regen 1.0",
+  "seed": 1,
+  "ms": 17688,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 18.5,
+  "down": 7,
+  "downTanks": 3,
+  "withdrawn": 41,
+  "heavyAttacks": 25,
+  "heavyContacts": 91,
+  "perHeavy": 3.6,
+  "firstContactLossPct": 47,
+  "tankOutcomes": {
+   "clashFull": {
+    "p": 50,
+    "loss": 24.3
+   },
+   "guard": {
+    "p": 34.8,
+    "loss": 32.4
+   },
+   "hit": {
+    "p": 4.3,
+    "loss": 45.8
+   },
+   "clashPartial": {
+    "p": 4.3,
+    "loss": 44.3
+   },
+   "clashFailed": {
+    "p": 6.5,
+    "loss": 70.7
+   }
+  },
+  "tankExpectedLossPct": 31.9,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 4,
+  "minMomentum": 0.5,
+  "raidHpToAll": 15685,
+  "rotations": 19,
+  "potions": 20,
+  "potionsLeft": 84,
+  "windows": 66,
+  "stopped": 32
+ },
+ {
+  "variant": "regen 1.0",
+  "seed": 2,
+  "ms": 18369,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 13.5,
+  "down": 8,
+  "downTanks": 1,
+  "withdrawn": 40,
+  "heavyAttacks": 25,
+  "heavyContacts": 84,
+  "perHeavy": 3.4,
+  "firstContactLossPct": 54.3,
+  "tankOutcomes": {
+   "clashPartial": {
+    "p": 5.9,
+    "loss": 39.1
+   },
+   "guard": {
+    "p": 41.2,
+    "loss": 33.5
+   },
+   "clashFull": {
+    "p": 50,
+    "loss": 25.1
+   },
+   "hit": {
+    "p": 2.9,
+    "loss": 45
+   }
+  },
+  "tankExpectedLossPct": 30,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 6,
+  "minMomentum": 0.5,
+  "raidHpToAll": 16184,
+  "rotations": 18,
+  "potions": 20,
+  "potionsLeft": 84,
+  "windows": 58,
+  "stopped": 24
+ },
+ {
+  "variant": "regen hunting",
+  "seed": 1,
+  "ms": 19859,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 14.5,
+  "down": 8,
+  "downTanks": 4,
+  "withdrawn": 40,
+  "heavyAttacks": 25,
+  "heavyContacts": 87,
+  "perHeavy": 3.5,
+  "firstContactLossPct": 51.7,
+  "tankOutcomes": {
+   "clashFull": {
+    "p": 46.2,
+    "loss": 23.1
+   },
+   "guard": {
+    "p": 30.8,
+    "loss": 36.7
+   },
+   "clashPartial": {
+    "p": 12.8,
+    "loss": 44.2
+   },
+   "clashFailed": {
+    "p": 2.6,
+    "loss": 45
+   },
+   "hit": {
+    "p": 2.6,
+    "loss": 102.1
+   },
+   "counter": {
+    "p": 5.1,
+    "loss": 138.5
+   }
+  },
+  "tankExpectedLossPct": 38.5,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 6,
+  "minMomentum": 0.5,
+  "raidHpToAll": 15638,
+  "rotations": 14,
+  "potions": 10,
+  "potionsLeft": 94,
+  "windows": 57,
+  "stopped": 25
+ },
+ {
+  "variant": "regen hunting",
+  "seed": 2,
+  "ms": 13182,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 32.2,
+  "down": 4,
+  "downTanks": 2,
+  "withdrawn": 44,
+  "heavyAttacks": 26,
+  "heavyContacts": 94,
+  "perHeavy": 3.6,
+  "firstContactLossPct": 52.4,
+  "tankOutcomes": {
+   "clashPartial": {
+    "p": 11.4,
+    "loss": 43.8
+   },
+   "guard": {
+    "p": 36.4,
+    "loss": 36.5
+   },
+   "clashFailed": {
+    "p": 6.8,
+    "loss": 49.3
+   },
+   "clashFull": {
+    "p": 36.4,
+    "loss": 26.5
+   },
+   "hit": {
+    "p": 6.8,
+    "loss": 47
+   },
+   "counter": {
+    "p": 2.3,
+    "loss": 176.2
+   }
+  },
+  "tankExpectedLossPct": 38.5,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 2,
+  "minMomentum": 0.5,
+  "raidHpToAll": 15590,
+  "rotations": 22,
+  "potions": 15,
+  "potionsLeft": 89,
+  "windows": 56,
+  "stopped": 19
+ },
+ {
+  "variant": "one tank",
+  "seed": 1,
+  "ms": 16101,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 20.7,
+  "down": 10,
+  "downTanks": 2,
+  "withdrawn": 38,
+  "heavyAttacks": 23,
+  "heavyContacts": 65,
+  "perHeavy": 2.8,
+  "firstContactLossPct": 57,
+  "tankOutcomes": {
+   "clashPartial": {
+    "p": 22.2,
+    "loss": 38.4
+   },
+   "clashFull": {
+    "p": 38.9,
+    "loss": 26.5
+   },
+   "guard": {
+    "p": 33.3,
+    "loss": 33.5
+   },
+   "hit": {
+    "p": 5.6,
+    "loss": 68.2
+   }
+  },
+  "tankExpectedLossPct": 33.8,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 7,
+  "minMomentum": 0.5,
+  "raidHpToAll": 12762,
+  "rotations": 8,
+  "potions": 8,
+  "potionsLeft": 96,
+  "windows": 54,
+  "stopped": 22
+ },
+ {
+  "variant": "one tank",
+  "seed": 2,
+  "ms": 12965,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 27.4,
+  "down": 12,
+  "downTanks": 1,
+  "withdrawn": 36,
+  "heavyAttacks": 18,
+  "heavyContacts": 60,
+  "perHeavy": 3.3,
+  "firstContactLossPct": 71.2,
+  "tankOutcomes": {
+   "clashPartial": {
+    "p": 10.5,
+    "loss": 31.6
+   },
+   "hit": {
+    "p": 10.5,
+    "loss": 46.1
+   },
+   "guard": {
+    "p": 31.6,
+    "loss": 34
+   },
+   "clashFull": {
+    "p": 42.1,
+    "loss": 24
+   },
+   "clashFailed": {
+    "p": 5.3,
+    "loss": 43.8
+   }
+  },
+  "tankExpectedLossPct": 31.3,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 5,
+  "minMomentum": 0.5,
+  "raidHpToAll": 14256,
+  "rotations": 11,
+  "potions": 8,
+  "potionsLeft": 96,
+  "windows": 55,
+  "stopped": 22
+ },
+ {
+  "variant": "thrust",
+  "seed": 1,
+  "ms": 15194,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 4.3,
+  "down": 12,
+  "downTanks": 4,
+  "withdrawn": 36,
+  "heavyAttacks": 25,
+  "heavyContacts": 69,
+  "perHeavy": 2.8,
+  "firstContactLossPct": 65.6,
+  "tankOutcomes": {
+   "clashFull": {
+    "p": 34.3,
+    "loss": 23.3
+   },
+   "guard": {
+    "p": 42.9,
+    "loss": 33.5
+   },
+   "clashPartial": {
+    "p": 8.6,
+    "loss": 45.9
+   },
+   "hit": {
+    "p": 11.4,
+    "loss": 80.9
+   },
+   "clashFailed": {
+    "p": 2.9,
+    "loss": 105
+   }
+  },
+  "tankExpectedLossPct": 38.5,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 10,
+  "minMomentum": 0.5,
+  "raidHpToAll": 17291,
+  "rotations": 26,
+  "potions": 35,
+  "potionsLeft": 69,
+  "windows": 51,
+  "stopped": 22
+ },
+ {
+  "variant": "thrust",
+  "seed": 2,
+  "ms": 16355,
+  "minutes": 5,
+  "outcome": "timeout",
+  "bossLeftPct": 5.6,
+  "down": 11,
+  "downTanks": 2,
+  "withdrawn": 37,
+  "heavyAttacks": 27,
+  "heavyContacts": 87,
+  "perHeavy": 3.2,
+  "firstContactLossPct": 52.4,
+  "tankOutcomes": {
+   "guard": {
+    "p": 36.4,
+    "loss": 41.8
+   },
+   "clashPartial": {
+    "p": 9.1,
+    "loss": 44.3
+   },
+   "clashFull": {
+    "p": 50,
+    "loss": 21.4
+   },
+   "hit": {
+    "p": 4.5,
+    "loss": 88.6
+   }
+  },
+  "tankExpectedLossPct": 33.9,
+  "tankHeavyUnder40": 2.3,
+  "killedByHeavy": 6,
+  "minMomentum": 0.5,
+  "raidHpToAll": 15575,
+  "rotations": 26,
+  "potions": 25,
+  "potionsLeft": 79,
+  "windows": 55,
+  "stopped": 20
+ },
+ {
+  "variant": "18min",
+  "seed": 1,
+  "ms": 26286,
+  "minutes": 17.9,
+  "outcome": "withdrawn",
+  "bossLeftPct": 50.2,
+  "down": 15,
+  "downTanks": 6,
+  "withdrawn": 33,
+  "heavyAttacks": 41,
+  "heavyContacts": 117,
+  "perHeavy": 2.9,
+  "firstContactLossPct": 46.9,
+  "tankOutcomes": {
+   "clashFull": {
+    "p": 43.8,
+    "loss": 23.6
+   },
+   "guard": {
+    "p": 38.4,
+    "loss": 38.2
+   },
+   "hit": {
+    "p": 2.7,
+    "loss": 77.5
+   },
+   "clashPartial": {
+    "p": 11,
+    "loss": 42
+   },
+   "counter": {
+    "p": 2.7,
+    "loss": 107.3
+   },
+   "clashFailed": {
+    "p": 1.4,
+    "loss": 47.9
+   }
+  },
+  "tankExpectedLossPct": 35.3,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 5,
+  "minMomentum": 0.5,
+  "raidHpToAll": 23668,
+  "rotations": 42,
+  "potions": 46,
+  "potionsLeft": 58,
+  "windows": 117,
+  "stopped": 41,
+  "events": 15970,
+  "deterministic": true
+ },
+ {
+  "variant": "18min",
+  "seed": 2,
+  "ms": 25463,
+  "minutes": 13.8,
+  "outcome": "withdrawn",
+  "bossLeftPct": 46.6,
+  "down": 12,
+  "downTanks": 3,
+  "withdrawn": 36,
+  "heavyAttacks": 50,
+  "heavyContacts": 139,
+  "perHeavy": 2.8,
+  "firstContactLossPct": 49.6,
+  "tankOutcomes": {
+   "clashPartial": {
+    "p": 6.2,
+    "loss": 41.6
+   },
+   "guard": {
+    "p": 33.3,
+    "loss": 33.5
+   },
+   "clashFull": {
+    "p": 53.1,
+    "loss": 24
+   },
+   "hit": {
+    "p": 7.4,
+    "loss": 52.5
+   }
+  },
+  "tankExpectedLossPct": 30.4,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 5,
+  "minMomentum": 0.5,
+  "raidHpToAll": 24990,
+  "rotations": 46,
+  "potions": 50,
+  "potionsLeft": 54,
+  "windows": 118,
+  "stopped": 42,
+  "events": 17389,
+  "deterministic": true
+ },
+ {
+  "variant": "18min one tank",
+  "seed": 1,
+  "ms": 23374,
+  "minutes": 18,
+  "outcome": "timeout",
+  "bossLeftPct": 66.3,
+  "down": 18,
+  "downTanks": 4,
+  "withdrawn": 30,
+  "heavyAttacks": 30,
+  "heavyContacts": 74,
+  "perHeavy": 2.5,
+  "firstContactLossPct": 58.7,
+  "tankOutcomes": {
+   "clashPartial": {
+    "p": 25,
+    "loss": 38.8
+   },
+   "clashFull": {
+    "p": 33.3,
+    "loss": 26.3
+   },
+   "guard": {
+    "p": 37.5,
+    "loss": 38.4
+   },
+   "counter": {
+    "p": 4.2,
+    "loss": 192.6
+   }
+  },
+  "tankExpectedLossPct": 40.9,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 8,
+  "minMomentum": 0.5,
+  "raidHpToAll": 20458,
+  "rotations": 18,
+  "potions": 12,
+  "potionsLeft": 92,
+  "windows": 68,
+  "stopped": 23,
+  "events": 16586,
+  "deterministic": true
+ },
+ {
+  "variant": "18min one tank",
+  "seed": 2,
+  "ms": 19483,
+  "minutes": 17.9,
+  "outcome": "withdrawn",
+  "bossLeftPct": 58.6,
+  "down": 21,
+  "downTanks": 5,
+  "withdrawn": 27,
+  "heavyAttacks": 37,
+  "heavyContacts": 84,
+  "perHeavy": 2.3,
+  "firstContactLossPct": 56.8,
+  "tankOutcomes": {
+   "clashPartial": {
+    "p": 18.8,
+    "loss": 43.9
+   },
+   "hit": {
+    "p": 9.4,
+    "loss": 79.8
+   },
+   "guard": {
+    "p": 18.8,
+    "loss": 38.5
+   },
+   "clashFull": {
+    "p": 50,
+    "loss": 26
+   },
+   "clashFailed": {
+    "p": 3.1,
+    "loss": 93
+   }
+  },
+  "tankExpectedLossPct": 38.8,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 9,
+  "minMomentum": 0.5,
+  "raidHpToAll": 19381,
+  "rotations": 19,
+  "potions": 12,
+  "potionsLeft": 92,
+  "windows": 68,
+  "stopped": 21,
+  "events": 17783,
+  "deterministic": true
+ },
+ {
+  "variant": "18min regen hunting",
+  "seed": 1,
+  "ms": 30363,
+  "minutes": 12.8,
+  "outcome": "withdrawn",
+  "bossLeftPct": 42.6,
+  "down": 14,
+  "downTanks": 5,
+  "withdrawn": 34,
+  "heavyAttacks": 47,
+  "heavyContacts": 143,
+  "perHeavy": 3,
+  "firstContactLossPct": 49.3,
+  "tankOutcomes": {
+   "clashFull": {
+    "p": 48.7,
+    "loss": 22.8
+   },
+   "guard": {
+    "p": 27.6,
+    "loss": 34.9
+   },
+   "clashPartial": {
+    "p": 13.2,
+    "loss": 41.3
+   },
+   "hit": {
+    "p": 7.9,
+    "loss": 67.7
+   },
+   "counter": {
+    "p": 1.3,
+    "loss": 152.3
+   },
+   "clashFailed": {
+    "p": 1.3,
+    "loss": 76.2
+   }
+  },
+  "tankExpectedLossPct": 34.5,
+  "tankHeavyUnder40": 2.6,
+  "killedByHeavy": 7,
+  "minMomentum": 0.5,
+  "raidHpToAll": 28818,
+  "rotations": 35,
+  "potions": 45,
+  "potionsLeft": 59,
+  "windows": 114,
+  "stopped": 42,
+  "events": 17526,
+  "deterministic": true
+ },
+ {
+  "variant": "18min regen hunting",
+  "seed": 2,
+  "ms": 22016,
+  "minutes": 18,
+  "outcome": "timeout",
+  "bossLeftPct": 44.3,
+  "down": 18,
+  "downTanks": 6,
+  "withdrawn": 30,
+  "heavyAttacks": 57,
+  "heavyContacts": 145,
+  "perHeavy": 2.5,
+  "firstContactLossPct": 57.2,
+  "tankOutcomes": {
+   "clashPartial": {
+    "p": 15.4,
+    "loss": 44.5
+   },
+   "guard": {
+    "p": 34.6,
+    "loss": 37.2
+   },
+   "clashFailed": {
+    "p": 2.6,
+    "loss": 53.2
+   },
+   "clashFull": {
+    "p": 39.7,
+    "loss": 25.1
+   },
+   "hit": {
+    "p": 5.1,
+    "loss": 49.4
+   },
+   "counter": {
+    "p": 2.6,
+    "loss": 163.3
+   }
+  },
+  "tankExpectedLossPct": 37.8,
+  "tankHeavyUnder40": 1.3,
+  "killedByHeavy": 11,
+  "minMomentum": 0.5,
+  "raidHpToAll": 31692,
+  "rotations": 59,
+  "potions": 41,
+  "potionsLeft": 63,
+  "windows": 125,
+  "stopped": 41,
+  "events": 17189,
+  "deterministic": true
+ },
+ {
+  "variant": "18min 1.8",
+  "seed": 1,
+  "ms": 30166,
+  "minutes": 18,
+  "outcome": "timeout",
+  "bossLeftPct": 19,
+  "down": 28,
+  "downTanks": 10,
+  "withdrawn": 20,
+  "heavyAttacks": 0,
+  "heavyContacts": 0,
+  "perHeavy": 0,
+  "firstContactLossPct": null,
+  "tankOutcomes": {},
+  "tankExpectedLossPct": 0,
+  "tankHeavyUnder40": 0,
+  "killedByHeavy": 0,
+  "minMomentum": null,
+  "raidHpToAll": 0,
+  "rotations": 0,
+  "potions": 37,
+  "potionsLeft": 67,
+  "windows": 186,
+  "stopped": 104,
+  "events": 21736,
+  "deterministic": true
+ }
+]
