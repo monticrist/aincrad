@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { BALANCE, getMonster } from '@aincrad/game-data';
-import { bossRaid, PARTY6, WITHDRAW_RULES_VERSION, hasOperation, runCombat, bodyRadius, reachTo, swingRoom, type Command } from '@aincrad/game-engine';
+import { bossRaid, PARTY6, SPATIAL_RULES_VERSION, WITHDRAW_RULES_VERSION, frameOf, hasOperation, initCombat, stepCombat, spatialObserver, bodyRadius, reachTo, swingRoom, type Command, type CombatEvent, type Frame } from '@aincrad/game-engine';
 import type { BattleView, BattleFrame, BattleEventView, LiveOrder } from '@aincrad/shared';
 import { viewEvent } from './battle.ts';
 
@@ -18,6 +18,11 @@ export const raidLabSchema = z.object({
   strategy: z.enum(['chain','crowd','independent','sync','opportunistic']).default('chain'),
   competency: z.number().int().min(-3).max(3).default(0),
   orders: z.array(labOrderSchema).max(20).default([]),
+  /** Illfang Stage 3 review: combat rules (1.6 = spatial combat front), room size, Sentinels and Sword Skill loadout */
+  rules: z.enum([WITHDRAW_RULES_VERSION,SPATIAL_RULES_VERSION]).default(WITHDRAW_RULES_VERSION),
+  field: z.enum(['40x20','60x40']).default('40x20'),
+  sentinels: z.boolean().default(true),
+  loadout: z.enum(['default','novice','experienced']).default('default'),
 }).superRefine((o,ctx)=>{
   for(const order of o.orders) {
     if('ABCDEFGH'.indexOf(order.partyId)>=o.parties || order.issuedTick+BALANCE.raid.operation.orderTicks.raid>=BALANCE.raid.bossMaxTicks)
@@ -35,10 +40,12 @@ export function simulateRaidLab(input: RaidLabInput) {
   const tactics = input.strategy==='crowd'
     ? {swordSkill:'finisher',timing:'independent',formation:'tight'}
     : {timing:input.strategy};
+  // without Sentinels there is nothing to divide among parties: the room is a plain duel (no operation layer)
   const init=bossRaid({parties:input.parties,npcs:PARTY6.slice(0,input.members-1),
-    seed,knowledge:input.knowledge,competency:input.competency,rules:WITHDRAW_RULES_VERSION,
-    operation:true,tactics});
-  if(!hasOperation(init)) throw new Error('raid lab requires operations');
+    seed,knowledge:input.knowledge,competency:input.competency,rules:input.rules,
+    operation:input.sentinels,sentinels:input.sentinels,field:input.field,
+    ...(input.loadout==='default'?{}:{loadout:input.loadout}),tactics});
+  if(input.sentinels&&!hasOperation(init)) throw new Error('raid lab requires operations');
   // Keep initial builds and knowledge independent of the chosen timing doctrine.
   // Give each synthetic character a unique display name without changing its ID.
   for(const u of init.combatants) if(u.side==='ally') u.nameKo = u.partyId+' · '+u.nameKo;
@@ -50,8 +57,20 @@ export function simulateRaidLab(input: RaidLabInput) {
     return {kind:'order',atTick:o.issuedTick+relay,seq:seq+1,issuerAccountId:'raid-lab',
       issuerRole:'raid',partyId:o.partyId,order,requestId:'lab-'+seq};
   });
-  const r=runCombat(init,commands,init.maxTicks,2);
-  const s=r.state;
+  // stepped tick by tick (same result as runCombat) so the spatial observer can watch every tick
+  const s=initCombat(init);
+  const bossId=s.units.find(u=>u.monsterId==='koboldLord')!.id;
+  const watch=spatialObserver(init,s,bossId);
+  const frames0:Frame[]=[frameOf(s)];
+  const evs:CombatEvent[]=[];
+  while(s.tick<init.maxTicks&&!s.outcome){
+    watch.before();
+    const e=stepCombat(init,s,commands,s.tick+1);
+    watch.after(e);
+    for(const x of e)evs.push(x);
+    if(s.tick%2===0||s.outcome)frames0.push(frameOf(s));
+  }
+  const r={state:s,events:evs,frames:frames0};
   const byId=new Map(s.units.map(u=>[u.id,u]));
   const enemies=new Set(s.units.filter(u=>u.side==='enemy').map(u=>u.id));
   const allies=s.units.filter(u=>u.side==='ally');
@@ -74,23 +93,26 @@ export function simulateRaidLab(input: RaidLabInput) {
     units:s.units.map(u=>{const m=u.monsterId?getMonster(u.monsterId):undefined;return {
       id:u.id,side:u.side,kind:u.kind,role:u.role,nameKo:u.nameKo,partyId:u.partyId,
       maxHp:u.side==='ally'?u.maxHp:null,isMe:u.id===allies[0]?.id,
-      ...(u.side==='ally'?{weapon:u.weaponType??null}:{sprite:m?.sprite??null,boss:Boolean(m?.boss)})};}),
+      ...(u.side==='ally'?{weapon:u.weaponType??null,body:bodyRadius(u)}:{sprite:m?.sprite??null,boss:Boolean(m?.boss),body:bodyRadius(u)})};}),
     frames,events,isLeader:false,partyId:parties[0]??null,lockReasons:{},
     raid:{nameKo:'실험실 레이드',isRaidLeader:false,parties:parties.map((id,i)=>({id,name:id+' 파티',isMine:i===0}))},
     directives:[],operation:null,report:null};
+  const spatial=input.rules===SPATIAL_RULES_VERSION;
   const sum=(key:'dmgDealt'|'dmgTaken'|'skillsUsed'|'switches'|'obstructed'|'lungesBlocked'|'waitTicks')=>
     allies.reduce((n,u)=>n+(u.stats[key]??0),0);
   const debug=Object.fromEntries(s.units.map(u=>[u.id,{
-    radius:bodyRadius(u),reachToBoss:u.role==='support'?Math.max(u.reach,6):reachTo(u,boss),
+    radius:bodyRadius(u),reachToBoss:u.role==='support'&&!spatial?Math.max(u.reach,6):reachTo(u,boss),
     swingWidth:swingRoom(u,u.partyId?init.tactics[u.partyId]?.formation:undefined),
-    supportException:u.role==='support',
+    supportException:u.role==='support'&&!spatial,
   }]));
+  // combat-1.6: every reconsidered place (attack / ready / observe, boss-relative) for the debug map
+  const intents=watch.intents;
   const metrics={allies:allies.length,down:allies.filter(u=>u.state==='down').length,
     withdrawn:allies.filter(u=>u.state==='withdrawn').length,damage:sum('dmgDealt'),taken:sum('dmgTaken'),
     skills:sum('skillsUsed'),switches:sum('switches'),blocked:sum('obstructed')+sum('lungesBlocked'),
     waitTicks:sum('waitTicks'),groupClashes:r.events.filter(e=>e.k==='guardClash'&&e.participants.length>1).length,
     fullParries:r.events.filter(e=>e.k==='parryResolve'&&e.res==='full').length,
     majorStaggers:r.events.filter(e=>e.k==='stagger'&&e.kind==='major').length};
-  return {settings:{...input,seed},rulesVersion:init.rulesVersion,operationEnabled:true,relayTicks:relay,
-    view,debug,metrics};
+  return {settings:{...input,seed},rulesVersion:init.rulesVersion,operationEnabled:hasOperation(init),relayTicks:relay,
+    view,debug,metrics,spatial:watch.summary(),intents};
 }

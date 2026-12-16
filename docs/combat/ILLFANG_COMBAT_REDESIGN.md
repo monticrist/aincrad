@@ -186,3 +186,153 @@ No engine or balance change; fingerprints unchanged (combat 4764f7c1, flow 1.0�
 Known limits of Stage 2: Illfang's cones (3.6–3.8 m) are partly hidden under his 2.7× figure on the oblique stage —
 the decal is correct, the figure is large (F10, to revisit with the Stage 3 range work). Telegraph timing in the hunting
 stage is out of scope (no geometry there).
+
+## 8. Stage 3 — spatial foundation (combat-1.6, under review)
+
+Production battles stay on combat-1.5 (`battle.ts`); combat-1.6 runs only where it is chosen (raid lab, audit, tests)
+until the spatial behaviour has been reviewed. Fingerprints 1.0–1.5 are unchanged; 1.6 is pinned (`ba72da8e712e87a5`).
+
+### 8.1 Why fighters reversed direction 92 times a minute (combat-1.5)
+
+Measured per reversal (walking heading turning > 120° between moving ticks, cause recorded at the tick):
+
+1. **Target flicker (≈ 65–75 % of reversals in party6/raid48).** `withSelfDefense` put a Sentinel into a fighter's
+   pool only while it was within reach *and* swinging; the moment either stopped, the fighter re-targeted the boss,
+   stepped 0.46 m, saw the Sentinel again and stepped back.
+2. **Wait/engage toggling.** `bossApproach` re-ranked every tick (`engagementValue`, raw reach — F3), so a fighter on
+   the edge of the ranking flipped between its waiting spot and an attack spot.
+3. **Claims on occupied places (F1).** No free place still returned `wait: false`; the claim pointed at a spot a body
+   stood on, a re-think moved the fighter aside and the next tick pointed it back (`claimShift`).
+4. **Make-way ping-pong.** Two fighters each stepping out of the other's lane, then returning.
+
+The radial measure used in Stage 1 also counted fighters fighting Sentinels (it is relative to the boss); Stage 3 adds
+the heading measure above. **Measurement correction:** the Stage 1 audit read contact and lunge distances from live
+unit objects after the step, so the same tick's recoil was counted as distance; positions are now copied before the
+step. With the correction, combat-1.5 hits beyond reach + tolerance are 2.7–22 % (party6) and 7.6–21 % (raid48), all
+by supports; Stage 1's `skillContact` / lunge figures carry that bias.
+
+### 8.2 Design: a combat front, not a bigger ring
+
+`packages/game-engine/src/front.ts` (tuning in `BALANCE.combat.front`). Each fighter at the boss holds one **intent**:
+a mode, a boss-relative place (bearing, distance), the reason it was chosen and what it saw then.
+
+- **Three behavioural distances, personal and asymmetric** (`bandRadii`): *attack* = in its own weapon's reach of the
+  boss (body floor, `reachTo × 0.85 × ring judgement`); *ready* = just outside the boss's reach of it plus a margin
+  and a per-fighter spread; *observe* = beyond the widest frontal/circle pattern it has observed (only what it knows)
+  plus a spread. Places are sampled around the fighter's own bearing and scored by walking cost, bodies on the way,
+  the boss's facing (tanks/the one it fights are drawn to the front, everyone else pays for standing in it), a
+  personal flank preference, crowding and walls. The result is an uneven front around the boss's facing, not a circle.
+- **Attack places are reservations for one action.** Only a fighter with a technique due by arrival, a basic swing
+  worth taking, an opening, or the boss's attention asks for one; it is exclusive (swing room, no overlap) and checked
+  for a clear strike line; it lapses unused after `attackHoldMs`; when the action begins it is committed and released
+  after it, unless the next action follows at once and nobody is waiting. Fighters who find none stay where they
+  wait — looking is not moving — and look again only when a place is released or the boss changes.
+- **Waiting places hold still.** Ready/observe places follow the boss with a deadband (start walking at 1.0 m drift,
+  stop within 0.35 m); a waiting fighter never walks into an attack place.
+- **Reconsideration only for a reason** (`REPLAN_REASONS`): the place became invalid (wall, body staying 3 ticks,
+  reserved, strike line), a perceived telegraph covers it (only one this fighter noticed), the boss changed what it
+  does or turned (move only if the new place is better by `hysteresis`), the fighter was blocked long enough to
+  re-think (then it detours on the other side), a better opportunity (an attack place freed), readiness changed, the
+  action is done, the reservation expired, or it must make way. Every reconsideration is counted by reason.
+- **No reason, no retreat.** A fighter at its attack place keeps it while its next swing comes sooner than stepping
+  back and returning, or within a reservation's length. That includes the one the boss fights: a first version let it
+  step out of reach between swings, and the boss simply followed it — boss and fighter drifted step by step into a
+  wall (duo novice: 34 % of the fight within 3 m of a wall). A perceived telegraph, or the boss winding up at it, still
+  sends it out.
+- **Target hysteresis.** A fighter keeps its target unless another scores better by `targetMargin`; the add it is
+  fighting stays in its pool while within reach + `keepMargin` (fixes the flicker in 8.1).
+- **Support reach exception removed.** Supports strike from their weapon's reach + `connectTolerance`, with the strike
+  line checked; they still support (they ask for an attack place only on an opening; buffs and items unchanged).
+- **The one the boss fights stands its ground.** Found in the visual review, not by the first metrics: with waiting
+  places relative to the boss, a fighter waiting at ready distance stepped back as Illfang walked at it, so boss and
+  raid slid across the room until he was pinned against the west wall (half the front lost). In party6 the same thing
+  happened to a support or a hurt striker: its waiting place became invalid, the new one lay further out, the boss
+  followed, and he was led round the room (60 × 40 default: 45 % of the fight near a wall, 147 m walked per minute).
+  Now the waiting place of whoever the boss fights is the ground it stands on (re-anchored before validity checks);
+  it walks away only out of a telegraph it perceived or out of a lane it was asked to clear. Once he is in reach of a
+  tank, or of anyone who wants to strike, that ground is its attack place (`engaged`, no reservation needed to defend
+  where it stands). A hurt fighter (< 35 % HP) still stands back — unless it is the one he is chasing, which fights
+  on until its withdrawal threshold. "The one the boss fights" is what anyone sees: the target of its action, else
+  the one it walks at. The boss's wall time and walking distance are now measured (`bossNearWallPct`,
+  `bossPathPerMin`) and tested against combat-1.5.
+- **Tanks take the boss only where they can hold it.** Every tank within 6 m taunted whenever it was not the boss's
+  top threat, so 16 raid tanks passed Illfang back and forth (195 target changes in 3 minutes), each pull dragging him
+  toward a tank that might be waiting off the front. Under 1.6 a tank taunts the boss only from within its own reach,
+  and not while another tank holds him in reach (Sentinel taunts unchanged). His own target commitment (F14) remains
+  Stage 4.
+- **Evasion ends with its threat.** A fighter whose escape step is blocked after the attack resolved stops evading
+  (two tanks escaping into each other's place pushed for 60 s in one Stage 3 run).
+
+### 8.3 Contact, bodies and rendering
+
+| quantity | value |
+|---|---|
+| ally body radius / Illfang body radius | 0.30 m / 1.10 m |
+| one-handed sword `reachTo` Illfang (centre) / attack place (centre) | 2.25 m / 1.91 m |
+| Illfang `reachTo` an ally (centre) / ready distance (centre) | 2.45 m / 3.15–3.85 m |
+| Illfang cone / circle patterns (from his centre) | 3.6–3.8 m |
+| measured contact, 1.6 (surface, median / p90, every blow on Illfang) | 0.40–0.53 m / ≤ 0.85 m |
+| measured contact, 1.5 (p90) | up to 4.4 m (supports) |
+
+Rendering (F10): Illfang is drawn at 2.7× (≈ 4.8 m tall, torso ≈ 2.4 m wide — consistent with a 2.2 m body), but
+his ground shadow was 26 px × 2.7 ≈ 2.1 m in radius, so fighters at true contact distance stood inside it; the ally
+shadow (≈ 0.55 m) and party ring (0.5 m) were likewise larger than the 0.3 m body, so shoulder-to-shoulder fighters
+looked overlapped. The battle view now carries each unit's body radius (`BattleUnitView.body`, presentation only, the
+size anyone can see); the stage draws shadows and ground rings at that radius (older views fall back to the previous
+sizes). Telegraphs: the pale area stays on the ground under the figures; over the boss figure the boundary and wave
+are drawn again at 60 % (`paintTelegraphOccluded`), so a cone is never hidden behind him. Stage 2's colours, unfold,
+wave, impact timing, cancellation and determinism are unchanged (same painter, `linesOnly` option).
+
+### 8.4 Before / after (same seeds; full tables in `stage3/summary.txt`, raw in `stage3/*.json`)
+
+Seeds 1–3 (solo, duo, party6) and 1–2 (raid48); rooms 40 × 20 and 60 × 40; loadouts default (NPC templates),
+novice (proficiency 0) and experienced (250). Ranges below span both rooms and all three loadouts.
+
+| metric | party6 1.5 | party6 1.6 | raid48 1.5 | raid48 1.6 |
+|---|---:|---:|---:|---:|
+| heading reversals / ally-min | 43–74 | 2.5–6.1 | 49–69 | 1.7–3.6 |
+| invalid claims (claimer reaching, body standing) | 0.03–0.7 % | 0.2–0.6 % | 16–33 % | 0.9–1.5 % |
+| doubly reserved attack places | 0–0.3 % | 0 | 27–81 % | 0 |
+| blocked ticks | 1.4–4.8 % | 0.4–1.3 % | 10–22 % | 1.7–2.6 % |
+| blows beyond reach + tolerance | 1.9–22 % | 0 | 7.6–21 % | 0 |
+| contact surface p90 | 0.8–3.2 m | 0.54–0.77 m | 1.0–4.4 m | 0.58–0.77 m |
+| out of reach, standing (neutral hold) | 6–10 % | 12–15 % | 14–27 % | 67–69 % |
+| out of reach, moving | 23–28 % | 12–17 % | 20–29 % | 9–16 % |
+| simultaneous attackers (mean) | 0.3–0.5 | 0.4–0.5 | 2.8–5.6 | 1.0–1.8 |
+| boss within 3 m of a wall | 5–23 % | 0–36 % | 0–19 % | 0 |
+| boss path, m per minute | 21–37 | 16–31 | 17–25 | 12–18 |
+
+Solo and duo: reversals 0–2.7 (1.6) vs 0–2.4 (1.5); boss wall time 0 in both; contact p90 ≤ 0.74 m in both.
+
+Boss wall time in party6 1.6 is 0 in the 60 × 40 room for every loadout; in the 40 × 20 room it is 31–36 % (default,
+novice) and 14 % (experienced; 1.5: 8–23 %). There the boss settles 3–5 m from the north wall early and stays (16–21 m
+walked per minute, lower than 1.5) — a narrow room and a front that does not drag him back into the middle, not a
+chase. Left for Stage 4 (his own positioning and target commitment).
+
+**Room size alone is not the improvement.** In combat-1.5 the 60 × 40 room keeps raid48 at 57–63 reversals per
+ally-minute, 18–30 % invalid claims, 42–81 % double reservations and 15–19 % blocked ticks; the 1.6 figures are
+the same in both rooms.
+
+**Replay presets** (raid lab, same seed in both rooms):
+`/raid-lab?preset=solo|duo|party6|raid48&rules=combat-1.6&field=40x20|60x40&loadout=novice|experienced&seed=1`
+(`rules=combat-1.5` for the comparison). Contact sheets of every preset were captured with the dev server
+(stage frames + true-coordinate debug map); they are review material and are not committed.
+
+### 8.5 Limits and what is deferred
+
+- **Raid throughput.** About ten attack places fit around Illfang; in 1.5 up to 18 fighters overlapped on them. In 1.6
+  a raid waits outside (neutral hold 67–69 %), deals damage more slowly and times out at 300 s with default and novice
+  loadouts (experienced: boss down at 226–231 s vs 110–119 s in 1.5). That is the honest capacity of the front;
+  rotating fighters through it is Switch and rotation work (Stages 5–6), and the boss's HP scaling is balance (Stage 7).
+  Not tuned here.
+- Solo fighters still cycle Sword Skills on the legacy cooldown (≈ 17 per minute experienced) — Stage 5 cooldown profiles.
+- Illfang still turns instantly and his ordinary attack has no arc (F12, F13) — Stage 4.
+- Lunges and recoil still stop at a body (F5): the lunge is now only taken toward the fighter's own place, which
+  keeps it off neighbours, but sliding around bodies is not implemented.
+- `engagementValue` (F3) and `bossApproach` (F1) remain as they were for combat-1.5; under 1.6 the front replaces them
+  at the boss. Sentinel fights still use the earlier positioning rules.
+
+Tests: `packages/game-engine/test/front.test.ts` (determinism stepped vs one run in both rooms; no blow beyond reach;
+reversals below a quarter of 1.5 and no double reservations; every reconsideration has a reason, attack places are
+in reach and waiting places outside the boss's unless held by the one he fights; the boss is not dragged round the
+room (wall time and path against 1.5); waiting places differ between fighters; loadouts and room scaling), `apps/server/test/raidLab.test.ts` (Stage 3 settings, support exception off under 1.6).

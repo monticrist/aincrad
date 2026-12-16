@@ -5,7 +5,7 @@ import {
   weaponSkillFor, type DirectiveCategory,
 } from '@aincrad/game-data';
 import {
-  BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
+  bodyRadius, BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   swordSkillEffect, swordSkillRotation, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder,
 } from '@aincrad/game-engine';
@@ -463,7 +463,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
     return {
       id: u.id, side: u.side, kind: u.kind, role: u.role as RoleId | null, nameKo: u.nameKo, partyId: u.partyId,
       maxHp: u.side === 'ally' ? u.maxHp : null, isMe: Boolean(mine && mine.unitId === u.id),
-      ...(u.side === 'ally' ? { weapon: u.weaponType ?? null } : { sprite: mon?.sprite ?? null, boss: Boolean(mon?.boss) }),
+      ...(u.side === 'ally' ? { weapon: u.weaponType ?? null, body: bodyRadius(u) } : { sprite: mon?.sprite ?? null, boss: Boolean(mon?.boss), body: bodyRadius(u) }),
     };
   });
   const enemyIds = new Set(s.units.filter((u) => u.side === 'enemy').map((u) => u.id));

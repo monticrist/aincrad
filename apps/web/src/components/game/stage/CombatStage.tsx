@@ -5,7 +5,7 @@ import { buildMotionScript } from './motionScript.ts';
 import { sampleStage, type StageActor } from './sampler.ts';
 import { ACTOR_PX_PER_SCALE, actorScale, fitCamera, lodFor, SCREEN_UP, unproject, type Camera, type Lod, type Viewport } from './projection.ts';
 import { headHeight, paintActors, paintGround, feetOf, type StagePalette } from './painter.ts';
-import { paintOverlayGround, paintOverlayTop, type StageOverlay } from './overlay.ts';
+import { paintOverlayGround, paintOverlayTop, paintTelegraphOccluded, type StageOverlay } from './overlay.ts';
 import { paintEffects } from './effects.ts';
 import { telegraphColors, telegraphsAt, telegraphSpans } from '../telegraph.ts';
 
@@ -156,6 +156,7 @@ export function CombatStage(props: StageProps) {
       const overlayPaint = { cam, vp, field: L.props.field, P, overlay: L.props.overlay, telegraphs, actors, tick };
       paintOverlayGround(g, overlayPaint);
       const st = paintActors(g, { cam, vp, actors, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, focus: L.mode.kind === 'unit' ? L.mode.id : null });
+      paintTelegraphOccluded(g, overlayPaint, st.feet);
       paintEffects(g, { cam, vp, actors, feet: st.feet, script: L.script, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, reduced });
       paintOverlayTop(g, overlayPaint);
       const ms = performance.now() - t0;

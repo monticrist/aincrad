@@ -25,6 +25,23 @@ describe('isolated raid lab',()=>{
     expect(a.view.raid?.parties).toHaveLength(8);
     expect(a.view.units.every(u=>a.debug[u.id]!.radius>0)).toBe(true);
   },60000);
+  it('Stage 3 review settings: stepped replay equals runCombat, 1.6 drops the support reach exception, duel has no operation',()=>{
+    const duel=simulateRaidLab(raidLabSchema.parse({parties:1,members:2,sentinels:false,rules:'combat-1.6',field:'60x40',loadout:'novice',seed:4}));
+    expect(duel.rulesVersion).toBe('combat-1.6');
+    expect(duel.operationEnabled).toBe(false);
+    expect(duel.view.field).toEqual({w:60,h:40});
+    expect(duel.view.units.filter(u=>u.side==='enemy')).toHaveLength(1);
+    expect(duel.view.units.find(u=>u.boss)?.body).toBeGreaterThan(1);
+    expect(duel.intents.length).toBeGreaterThan(0);
+    expect(duel.spatial.contactBeyondPct).toBe(0);
+    const p6=raidLabSchema.parse({parties:1,members:6,seed:3,rules:'combat-1.6'});
+    const r=simulateRaidLab(p6);
+    expect(Object.values(r.debug).some(d=>d.supportException)).toBe(false);
+    expect(simulateRaidLab(p6)).toEqual(r);
+    const old=simulateRaidLab(raidLabSchema.parse({parties:1,members:6,seed:3}));
+    expect(old.rulesVersion).toBe('combat-1.5');
+    expect(Object.values(old.debug).some(d=>d.supportException)).toBe(true);
+  },60000);
   it('does not register the route in production or without dev login',async()=>{
     for(const config of [{NODE_ENV:'production' as const,devLoginEnabled:true},{NODE_ENV:'development' as const,devLoginEnabled:false}]){
       const app=Fastify();raidLabRoutes(app,config);

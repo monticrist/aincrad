@@ -1,0 +1,495 @@
+import { BALANCE } from '@aincrad/game-data';
+import type { CombatInit, CombatState, Tactics, Unit } from './combat.ts';
+import { angDiff, angleTo, dist, inArea, type Vec } from './geometry.ts';
+import { atLeast, type Confidence } from './knowledge.ts';
+import { bodyRadius, reachTo, rethinkTicks, ringJudgement, strikeBlocker, swingRoom } from './occupancy.ts';
+
+/**
+ * Illfang Stage 3 (rules combat-1.6): the combat front around a boss.
+ *
+ * Bands, not rings. A fighter near a boss is in one of three modes, each with a preferred behavioural distance:
+ *   attack   a place in weapon reach, reserved for one specific attack (or defensive action) and released after it;
+ *   ready    just outside the boss's own reach, a technique due soon, waiting for a place or an opening;
+ *   observe  beyond the wide swings it has seen, reading the boss while nothing is due.
+ * Within a band the place is chosen by cost, not by an angle formula: the boss's facing (the one it is fighting
+ * holds the front, the others prefer flanks and rear), the fighter's own preferred flank, crowding, walls, the walk
+ * there and the danger it has perceived. So the raid forms an uneven front that follows the boss, not a circle.
+ *
+ * Movement intent. The chosen place is kept, relative to the boss, until a reason to reconsider appears: the place
+ * became invalid (a body stays on it, it left the field, its strike line closed), the boss changed what it does or
+ * turned, a perceived attack covers it, the way there is blocked, a better opportunity opened (an attack place freed
+ * while a technique is ready), or its attack is done. Each reconsideration is counted with its reason.
+ *
+ * Reservations. An attack place is held by an attack intent from the moment it is chosen until the attack it was
+ * chosen for has finished (or the reservation lapses unused). Others treat a reserved arc as taken. A fighter that
+ * found no free place waits in the ready band and tries again only when a place is released or the boss changes
+ * what it does: it does not keep walking at an occupied place.
+ *
+ * Perception: a fighter avoids only telegraphs it has noticed (its own cue), and reads only the boss's visible
+ * state (what it is doing, where it faces, whom it attacks). Deterministic: no random draws.
+ */
+export const SPATIAL_RULES_VERSION = 'combat-1.6';
+
+const FR = BALANCE.combat.front;
+const B = BALANCE.combat.boss;
+const TICK = BALANCE.combat.tickMs;
+const BASE = BALANCE.creation.baseAttribute;
+const ticks = (ms: number) => Math.max(1, Math.round(ms / TICK));
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+export type FrontMode = 'attack' | 'ready' | 'observe';
+/**
+ * Why a fighter chose a new place: first time; the place became invalid; the boss changed what it does or turned;
+ * a perceived attack covers the place; the way there is blocked; an attack place opened while it has a reason to
+ * attack; its own technique came due or fell out of reach (readiness); its attack is over; an unused reservation
+ * lapsed; a passing ally asked it to keep its way clear.
+ */
+export type ReplanReason = 'start' | 'invalid' | 'boss' | 'danger' | 'blocked' | 'opportunity' | 'readiness' | 'done' | 'expired' | 'makeWay' | 'engaged';
+export const REPLAN_REASONS: readonly ReplanReason[] = ['start', 'invalid', 'boss', 'danger', 'blocked', 'opportunity', 'readiness', 'done', 'expired', 'makeWay', 'engaged'];
+
+export interface FrontIntent {
+  mode: FrontMode;
+  target: string;
+  /** the place, relative to the boss (it follows the boss without being re-planned) */
+  theta: number;
+  r: number;
+  since: number;
+  /** an attack reservation lapses after this tick unless its attack has begun */
+  until: number;
+  /** the attack it was reserved for has begun */
+  committed?: boolean;
+  /** what the boss was doing and where it faced when the place was chosen */
+  sig: string;
+  facing: number;
+  /** releases seen at the boss when this fighter last looked for an attack place (it retries only after a new one) */
+  releases: number;
+  /** it looked for an attack place and found none (it waits for a release or a change at the boss) */
+  denied?: boolean;
+  /** a lane another fighter asked it to keep clear of (its own place is chosen off it) */
+  clear?: { from: Vec; to: Vec };
+  /** why the place was chosen */
+  why?: ReplanReason;
+}
+
+export interface FrontSim {
+  readonly init: CombatInit;
+  readonly s: CombatState;
+  readonly t: number;
+  allies(): Unit[];
+  solid(): Unit[];
+  tac(u: Unit): Tactics;
+  known(id: string): Confidence | undefined;
+  /** who the boss is going for when it is not acting (what anyone sees it walk at) */
+  enemyTarget?(e: Unit): Unit | null;
+}
+
+/** What a fighter can see of what the boss is doing (its signature changes when it starts or ends something). */
+export function bossSignature(boss: Unit, t: number): string {
+  const a = boss.act;
+  const staggered = boss.staggerUntil > t;
+  return `${a?.kind ?? '-'}:${a?.phase ?? '-'}:${a?.instance ?? a?.boss?.id ?? a?.target ?? ''}:${staggered ? 's' : ''}:${boss.phaseCount}`;
+}
+
+/** Releases of attack places at this boss so far (kept on the boss's own flow state). */
+export function frontReleases(boss: Unit): number {
+  return boss.flow?.frontReleases ?? 0;
+}
+
+function release(sim: FrontSim, u: Unit, boss: Unit) {
+  (boss.flow ??= {}).frontReleases = frontReleases(boss) + 1;
+  void sim;
+  void u;
+}
+
+/** A small deterministic number in [0, 1) from a unit id (its own taste: preferred flank, preferred distance). */
+function taste(id: string, salt: number): number {
+  let h = 2166136261 ^ salt;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 10007) / 10007;
+}
+
+const placeOf = (boss: Unit, theta: number, r: number): Vec => ({ x: boss.pos.x + Math.cos(theta) * r, y: boss.pos.y + Math.sin(theta) * r });
+const inField = (sim: FrontSim, p: Vec, m: number) => p.x >= m && p.y >= m && p.x <= sim.init.field.w - m && p.y <= sim.init.field.h - m;
+
+function confidence(sim: FrontSim, boss: Unit, patternId: string): Confidence | undefined {
+  const id = `monster:${boss.monsterId}:ability:${patternId}`;
+  return sim.known(id) ?? (sim.s.observations[id] ? 'observed' : undefined);
+}
+
+/** Centre distances of the three bands for this fighter (its own preference inside each). */
+export function bandRadii(sim: FrontSim, u: Unit, boss: Unit) {
+  const floor = bodyRadius(u) + bodyRadius(boss) + 0.05;
+  const attack = Math.max(floor, reachTo(u, boss) * FR.attackRing * ringJudgement(u.attributes));
+  // the boss's own reach to this fighter (a body is struck within it): the ready band starts just beyond
+  const bossReach = reachTo(boss, u) + BALANCE.combat.occupancy.connectTolerance;
+  const ready = Math.max(attack + 0.6, bossReach + FR.readyMargin + FR.readySpread * taste(u.id, 2));
+  const seen = (boss.patterns ?? []).filter((p) => (p.role === 'circle' || p.role === 'frontal') && atLeast(confidence(sim, boss, p.id), 'observed'));
+  const wide = seen.length ? Math.max(...seen.map((p) => p.shape.radius)) + B.spacing.seenMargin : 0;
+  const observe = Math.max(wide, ready + FR.observeMin) + FR.observeSpread * taste(u.id, 3) + bodyRadius(u);
+  return { attack, ready, observe };
+}
+
+/** The one the boss is fighting, as seen: the target of what it is doing, else the one it goes for. */
+function holdsBoss(boss: Unit, u: Unit, sim?: FrontSim) {
+  if (boss.act?.target) return boss.act.target === u.id;
+  if (sim?.enemyTarget) return sim.enemyTarget(boss)?.id === u.id;
+  const top = Object.entries(boss.threat).sort((a, b) => b[1] - a[1])[0];
+  return top?.[0] === u.id;
+}
+
+/** Whether a perceived wind-up of the boss covers this point (only a telegraph this fighter has noticed). */
+function perceivedDanger(u: Unit, boss: Unit, p: Vec) {
+  const a = boss.act;
+  if (!a || a.phase !== 'prep' || !a.area) return false;
+  if (a.instance !== undefined && !(u.cue?.noticed && u.cue.inst === a.instance)) return false;
+  return inArea(a.area, p);
+}
+
+interface Taken { theta: number; r: number; room: number }
+
+/** Attack places held at this boss by others: live reservations, and allies striking it from where they stand. */
+function attackHolds(sim: FrontSim, u: Unit, boss: Unit): Taken[] {
+  const out: Taken[] = [];
+  for (const a of sim.allies()) {
+    if (a.id === u.id) continue;
+    const it = a.flow?.intent;
+    const room = swingRoom(a, sim.tac(a).formation);
+    if (it?.target === boss.id && it.mode === 'attack' && (it.committed || sim.t <= it.until)) out.push({ theta: it.theta, r: it.r, room });
+    // where it actually strikes from (a counter, a parry stance, a body a little off its place)
+    if (a.act && a.act.target === boss.id && dist(a.pos, boss.pos) <= reachTo(a, boss) + 0.2) out.push({ theta: angleTo(boss.pos, a.pos), r: dist(a.pos, boss.pos), room });
+  }
+  return out;
+}
+
+/** Points others intend to stand on (any mode), so waiting fighters do not choose the same spot. */
+function intendedSpots(sim: FrontSim, u: Unit, boss: Unit): Vec[] {
+  const out: Vec[] = [];
+  for (const a of sim.allies()) {
+    if (a.id === u.id) continue;
+    const it = a.flow?.intent;
+    if (it?.target === boss.id) out.push(placeOf(boss, it.theta, it.r));
+  }
+  return out;
+}
+
+function nearLane(p: Vec, lane: { from: Vec; to: Vec }, w: number) {
+  const dx = lane.to.x - lane.from.x, dy = lane.to.y - lane.from.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-6) return dist(p, lane.from) < w;
+  const k = clamp(((p.x - lane.from.x) * dx + (p.y - lane.from.y) * dy) / len2, 0, 1);
+  return dist(p, { x: lane.from.x + dx * k, y: lane.from.y + dy * k }) < w;
+}
+
+interface Ctx { holds: Taken[]; spots: Vec[]; solid: Unit[]; room: number; holder: boolean; aware: number; side: number; flank: number; clear?: { from: Vec; to: Vec } }
+
+function context(sim: FrontSim, u: Unit, boss: Unit, clear?: { from: Vec; to: Vec }): Ctx {
+  const sense = u.attributes ? u.attributes.spatialAwareness - BASE : 0;
+  return {
+    holds: attackHolds(sim, u, boss), spots: intendedSpots(sim, u, boss),
+    solid: sim.solid().filter((b) => b.id !== u.id && b.id !== boss.id), room: swingRoom(u, sim.tac(u).formation),
+    holder: u.role === 'tank' || holdsBoss(boss, u, sim),
+    // how strongly it reads the boss's front: a poor sense of space barely avoids it
+    aware: clamp(0.75 + 0.08 * sense, 0.35, 1.3),
+    side: taste(u.id, 1) < 0.5 ? 1 : -1,
+    flank: ((FR.flankDeg + FR.flankSpreadDeg * taste(u.id, 4)) * Math.PI) / 180,
+    ...(clear ? { clear } : {}),
+  };
+}
+
+/** Hard conditions for standing at (theta, r) in a mode; null when allowed, else why not. */
+function blockedAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: number, r: number, c: Ctx): string | null {
+  const p = placeOf(boss, theta, r);
+  if (!inField(sim, p, 0.4)) return 'field';
+  const ra = bodyRadius(u);
+  // a body on the place: not one only passing (walking to its own place elsewhere)
+  const passing = (b: Unit) => b.side === 'ally' && b.state === 'active' && !b.act && Boolean(b.flow?.intent)
+    && dist(placeOf(boss, b.flow!.intent!.theta, b.flow!.intent!.r), b.pos) > 0.6;
+  if (c.solid.some((b) => dist(b.pos, p) < ra + bodyRadius(b) - 0.02 && !passing(b))) return 'body';
+  if (perceivedDanger(u, boss, p)) return 'danger';
+  if (c.clear && nearLane(p, c.clear, ra * 2 + 0.2)) return 'lane';
+  if (mode === 'attack') {
+    for (const h of c.holds) {
+      const sameRing = Math.abs(h.r - r) < ra * 2 + 0.2;
+      if (sameRing && angDiff(h.theta, theta) * Math.min(r, h.r) < (c.room + h.room) / 2) return 'reserved';
+    }
+    if (strikeBlocker({ ...u, pos: p }, boss, c.solid)) return 'line';
+  } else if (c.spots.some((q) => dist(q, p) < ra * 2.1)) return 'spot';
+  return null;
+}
+
+/** Cost of a place (lower is better). */
+function costAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: number, r: number, c: Ctx): number {
+  const p = placeOf(boss, theta, r);
+  const rU = dist(u.pos, boss.pos);
+  const bearing = angleTo(boss.pos, u.pos);
+  // the way there: around the boss at the larger of the two radii, then in or out
+  const walk = Math.abs(rU - r) + angDiff(bearing, theta) * Math.max(r, Math.min(rU, r + 2));
+  let cost = FR.wTravel * walk;
+  // bodies on the straight way there (each one is a detour or a stop on the way)
+  const ra = bodyRadius(u);
+  for (const b of c.solid) if (nearLane(b.pos, { from: u.pos, to: p }, ra + bodyRadius(b)) && dist(b.pos, p) > 0.05) cost += FR.wPath;
+  const front = Math.cos(angDiff(theta, boss.facing));
+  if (c.holder) cost -= FR.wHolderFront * front;
+  else cost += FR.wFront * c.aware * Math.max(0, front - 0.2) * (mode === 'observe' ? 0.5 : 1);
+  // its own flank: some fighters favour the left, some the right, at their own angle from the boss's facing (a taste
+  // that shapes where it waits; for an attack the nearest good place matters more)
+  if (!c.holder) cost -= FR.wPersonal * (mode === 'attack' ? 0.35 : 1) * Math.cos(angDiff(theta, boss.facing + c.side * c.flank));
+  for (const b of c.solid) {
+    if (b.side !== 'ally') continue;
+    const d = dist(b.pos, p);
+    if (d < FR.crowdRadius) cost += FR.wCrowd * (FR.crowdRadius - d);
+  }
+  for (const q of c.spots) {
+    const d = dist(q, p);
+    if (d < FR.crowdRadius) cost += FR.wCrowd * 0.5 * (FR.crowdRadius - d);
+  }
+  const f = sim.init.field;
+  const edge = Math.min(p.x, p.y, f.w - p.x, f.h - p.y);
+  if (edge < FR.wallRadius) cost += FR.wWall * (FR.wallRadius - edge);
+  return cost;
+}
+
+/** The best place in a mode, searched around the fighter's current bearing; null when none is allowed. */
+function bestPlace(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, c: Ctx): { theta: number; r: number; cost: number } | null {
+  const radii = bandRadii(sim, u, boss);
+  const rs = mode === 'attack' ? [radii.attack] : mode === 'ready' ? [radii.ready, radii.ready + 0.7, radii.ready + 1.4] : [radii.observe, radii.observe + 0.9, radii.observe + 1.8];
+  const bearing = angleTo(boss.pos, u.pos);
+  let best: { theta: number; r: number; cost: number } | null = null;
+  for (let k = 0; k <= 2 * FR.samples; k++) {
+    const th = bearing + FR.sampleStep * Math.ceil(k / 2) * (k % 2 ? 1 : -1);
+    for (const r of rs) {
+      if (blockedAt(sim, u, boss, mode, th, r, c)) continue;
+      const cost = costAt(sim, u, boss, mode, th, r, c);
+      if (!best || cost < best.cost - 1e-9) best = { theta: th, r, cost };
+    }
+  }
+  return best;
+}
+
+function count(u: Unit, reason: ReplanReason) {
+  const s = (u.stats.replans ??= {});
+  s[reason] = (s[reason] ?? 0) + 1;
+}
+
+function choose(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, reason: ReplanReason, clear?: { from: Vec; to: Vec }): FrontIntent | null {
+  const c = context(sim, u, boss, clear);
+  let m = mode;
+  let pl = bestPlace(sim, u, boss, m, c);
+  // no attack place free: wait ready (it will try again when one is released or the boss changes what it does)
+  if (!pl && m === 'attack') { m = 'ready'; pl = bestPlace(sim, u, boss, m, c); }
+  if (!pl && m === 'ready') { m = 'observe'; pl = bestPlace(sim, u, boss, m, c); }
+  const f = (u.flow ??= {});
+  const prev = f.intent;
+  if (!pl) {
+    // nowhere free at all (a crowded room): keep standing where it is, relative to the boss
+    pl = { theta: angleTo(boss.pos, u.pos), r: dist(u.pos, boss.pos), cost: 0 };
+  }
+  const travelMs = (Math.max(0, dist(u.pos, placeOf(boss, pl.theta, pl.r)) - 0.3) / Math.max(0.5, u.speed)) * 1000;
+  const it: FrontIntent = {
+    mode: m, target: boss.id, theta: pl.theta, r: pl.r, since: sim.t, until: sim.t + ticks(travelMs + FR.attackHoldMs),
+    sig: bossSignature(boss, sim.t), facing: boss.facing, releases: frontReleases(boss), why: reason, ...(clear ? { clear } : {}),
+    ...(mode === 'attack' && m !== 'attack' ? { denied: true } : {}),
+  };
+  if (prev?.target === boss.id && prev.mode === 'attack') release(sim, u, boss);
+  f.intent = it;
+  f.moving = undefined;
+  count(u, reason);
+  return it;
+}
+
+export interface FrontWant {
+  /** wants an attack place now (a technique ready by the time it gets there, an opening, or holding the boss) */
+  attack: boolean;
+  /** expects a technique soon: waits in the ready band instead of observing */
+  soon: boolean;
+  /** a basic swing is worth taking from an attack place now (an opening, holding the boss, or places to spare) */
+  basic: boolean;
+  /** allies are waiting for an attack place at this boss (they looked and found none) */
+  queue: boolean;
+}
+
+/** Whether allies are waiting for an attack place at this boss (visible: they stand ready and found none). */
+export function placesShort(sim: FrontSim, u: Unit, boss: Unit): boolean {
+  return sim.allies().some((a) => a.id !== u.id && a.flow?.intent?.target === boss.id && a.flow.intent.mode !== 'attack' && a.flow.intent.denied);
+}
+
+/** What a fighter wants at the boss right now, from what it can see and its own cooldowns. */
+export function frontWant(sim: FrontSim & { t: number }, u: Unit, boss: Unit, o: { reserving: boolean; hpFrac: number }): FrontWant {
+  const t = sim.t;
+  const radii = bandRadii(sim, u, boss);
+  const here = dist(u.pos, boss.pos);
+  const travelMs = (Math.max(0, here - radii.attack) / Math.max(0.5, u.speed)) * 1000;
+  const nextSkill = u.skills.length ? Math.min(...u.skills.map((s) => u.skillReady[s.id] ?? 0)) : Infinity;
+  const skillIn = Math.max(0, nextSkill - t) * TICK;
+  const open = boss.staggerUntil > t || boss.act?.phase === 'recover';
+  const exposedFront = boss.act?.phase === 'prep' && boss.act.target === u.id;
+  const tank = u.role === 'tank';
+  // the tank the boss is fighting holds its place; other tanks take turns like everyone else (a Switch, not a crowd)
+  const holding = tank && holdsBoss(boss, u, sim);
+  const support = u.role === 'support';
+  // hurt, it stands back while someone else holds the boss; the one the boss is chasing cannot stand back (it would
+  // only be chased round the room): it fights on until its withdrawal threshold takes it out
+  if (o.hpFrac < 0.35 && !tank && !holdsBoss(boss, u, sim)) return { attack: false, soon: false, basic: false, queue: false };
+  // one already holding an attack place keeps it while its next swing comes sooner than stepping back and returning
+  // would take, or within a reservation's length: walking away for a cooldown and straight back is no tactic. That
+  // includes the one the boss fights: stepping out of its reach only makes the boss follow (measured: the boss and
+  // its target drifted step by step into a wall); a perceived telegraph or the boss winding up at it still sends it out
+  const held = u.flow?.intent?.target === boss.id && u.flow.intent.mode === 'attack';
+  const roundTripMs = (2 * Math.max(0, radii.ready - radii.attack) / Math.max(0.5, u.speed)) * 1000;
+  const horizonMs = Math.max(travelMs, held ? Math.max(roundTripMs, FR.attackHoldMs) : 0);
+  const skill = !support && !o.reserving && skillIn <= horizonMs + TICK;
+  // basic swings between techniques: on an opening, by the one holding the boss, or while nobody is waiting for a place
+  // (places are short: those without a technique due give theirs up and rotate)
+  const queue = placesShort(sim, u, boss);
+  const basic = !support && u.nextAttack <= t + ticks(horizonMs) && !exposedFront && (open || holding || !queue);
+  const supportOpening = support && open && u.nextAttack <= t;
+  return { attack: holding || skill || basic || supportOpening, soon: tank || (!support && skillIn <= FR.readyWithinMs), basic: basic || supportOpening, queue };
+}
+
+/**
+ * One tick of a fighter at the boss: keep (or reconsider) its intent and say where it should be.
+ * `arrived`: it is at its place (an attack place: in reach of the boss); the caller then strikes or waits.
+ */
+export function frontTick(sim: FrontSim, u: Unit, boss: Unit, want: FrontWant): { intent: FrontIntent; at: Vec; arrived: boolean } {
+  const t = sim.t;
+  const f = (u.flow ??= {});
+  let it = f.intent?.target === boss.id ? f.intent : undefined;
+  const wantMode: FrontMode = want.attack ? 'attack' : want.soon ? 'ready' : 'observe';
+  // the one the boss is fighting does not back away from it as it comes (see standGround below): its waiting place is
+  // the ground it stands on, so a boss walking at it cannot push that place off the field and make it run
+  const fought = holdsBoss(boss, u, sim);
+  if (it && fought && it.mode !== 'attack' && !stepping(it, u, boss, f, t)) {
+    it.theta = angleTo(boss.pos, u.pos);
+    it.r = dist(u.pos, boss.pos);
+  }
+  if (!it) it = choose(sim, u, boss, wantMode, 'start')!;
+  else {
+    let reason: ReplanReason | null = null;
+    let mode: FrontMode = it.mode;
+    if (it.mode === 'attack' && it.committed) {
+      // its attack is over: stay for the next one only if it is due at once, else give the place back
+      it.committed = false;
+      if (want.attack && ((u.role === 'tank' && holdsBoss(boss, u, sim)) || nextSkillMs(u, t) <= FR.pressMs || !want.queue)) it.until = t + ticks(FR.attackHoldMs);
+      else { reason = 'done'; mode = want.soon ? 'ready' : 'observe'; }
+    } else if (it.mode === 'attack' && t > it.until) { reason = 'expired'; mode = want.attack ? 'attack' : want.soon ? 'ready' : 'observe'; }
+    else if (it.mode === 'attack' && !want.attack) { reason = 'done'; mode = want.soon ? 'ready' : 'observe'; }
+    if (!reason) {
+      const c = context(sim, u, boss, it.clear);
+      const why = blockedAt(sim, u, boss, it.mode, it.theta, it.r, c);
+      // a body on the place counts only once it stays there (a passer-by is not a reason to move)
+      f.placeBlocked = why === 'body' || why === 'spot' ? (f.placeBlocked ?? 0) + 1 : 0;
+      const changed = bossSignature(boss, t) !== it.sig || angDiff(boss.facing, it.facing) > FR.facingReplan;
+      if (why === 'danger') reason = 'danger';
+      // a place the boss came to (engaged) is held whatever others reserved around it
+      else if (why === 'field' || (why === 'reserved' && it.why !== 'engaged') || why === 'line' || ((why === 'body' || why === 'spot') && f.placeBlocked >= FR.invalidTicks)) reason = 'invalid';
+      else if ((f.blocked ?? 0) >= rethinkTicks(u.attributes)) { reason = 'blocked'; f.side = f.side === -1 ? 1 : -1; f.blocked = 0; }
+      else if (it.mode !== 'attack' && want.attack) {
+        // a reason to attack: look for a place, unless it already found none and nothing has changed since. Finding
+        // none, it stays where it waits (looking is not moving) and remembers what it saw
+        if (!it.denied || it.releases !== frontReleases(boss) || changed) {
+          if (bestPlace(sim, u, boss, 'attack', c)) { reason = 'opportunity'; mode = 'attack'; }
+          else {
+            it.denied = true;
+            it.releases = frontReleases(boss);
+            it.sig = bossSignature(boss, t);
+            it.facing = boss.facing;
+            u.stats.frontDenied = (u.stats.frontDenied ?? 0) + 1;
+          }
+        }
+      } else if (it.mode !== wantMode) { reason = 'readiness'; mode = wantMode; }
+      if (!reason && changed) {
+        // the boss changed what it does (or turned): look again, but move only for a clearly better place
+        it.sig = bossSignature(boss, t);
+        it.facing = boss.facing;
+        if (it.mode !== 'attack') {
+          const best = bestPlace(sim, u, boss, it.mode, c);
+          const now = why ? Infinity : costAt(sim, u, boss, it.mode, it.theta, it.r, c);
+          if (best && best.cost < now - FR.hysteresis) reason = 'boss';
+        }
+      }
+    }
+    if (reason) it = choose(sim, u, boss, mode, reason, reason === 'invalid' ? it.clear : undefined)!;
+  }
+  // the one the boss is fighting does not back away from it as it comes: a waiting place that only keeps its
+  // distance becomes the ground it stands on (a place it chose to step to — out of a telegraph, off a blocked spot,
+  // out of reach after its swing — is still walked to once), and once the boss is in its reach a tank, or anyone who
+  // wants to strike, takes that ground as its attack place (the boss came to it; no reservation is needed to defend
+  // where it stands). Without this, a waiting place relative to the boss retreats as fast as the boss advances.
+  // standGround
+  if (it.mode !== 'attack' && fought) {
+    if (!stepping(it, u, boss, f, t)) {
+      const here = dist(u.pos, boss.pos);
+      if ((u.role === 'tank' || want.attack) && here <= reachTo(u, boss) && !blockedAt(sim, u, boss, 'attack', angleTo(boss.pos, u.pos), here, context(sim, u, boss))?.match(/danger|line/)) {
+        it = { ...it, mode: 'attack', theta: angleTo(boss.pos, u.pos), r: here, since: t, until: t + ticks(FR.attackHoldMs), denied: false, why: 'engaged' };
+        f.intent = it;
+        count(u, 'engaged');
+      } else {
+        it.theta = angleTo(boss.pos, u.pos);
+        it.r = here;
+      }
+    }
+  }
+  const at = placeOf(boss, it.theta, it.r);
+  const dd = dist(u.pos, at);
+  let arrived: boolean;
+  if (it.mode === 'attack') {
+    // an attack place is reached once in reach of the boss on its own arc: any depth in reach (no fine shuffling in
+    // and out), but sideways no further than a quarter of its swing room (never on a neighbour's place)
+    const side = angDiff(angleTo(boss.pos, u.pos), it.theta) * it.r;
+    arrived = dd <= FR.attackArrive || (dist(u.pos, boss.pos) <= reachTo(u, boss) && side <= swingRoom(u, sim.tac(u).formation) / 4);
+  } else {
+    // waiting places follow the boss in steps: start walking only once it has drifted away (deadband)
+    arrived = f.moving ? dd <= FR.arrive : dd <= FR.driftStart;
+  }
+  f.moving = arrived ? undefined : true;
+  // mirror the intent into the engagement claim other rules read (waiting allies, impact timing)
+  f.claim = { target: boss.id, theta: it.theta, r: it.r, t, wait: it.mode !== 'attack' };
+  return { intent: it, at, arrived };
+}
+
+/**
+ * The fighter the boss is fighting is walking to a place it chose to step to: out of a perceived telegraph, or out of
+ * a lane it was asked to clear. Any other reconsidered waiting place (off a spot that became invalid, after a swing)
+ * is not a reason to walk away from a boss that comes at it — it would be chased, its place moving with the boss.
+ */
+function stepping(it: FrontIntent, u: Unit, boss: Unit, f: NonNullable<Unit['flow']>, t: number) {
+  const chosen = it.why === 'danger' || it.why === 'makeWay';
+  return chosen && (it.since === t || (f.moving === true && dist(u.pos, placeOf(boss, it.theta, it.r)) > FR.arrive));
+}
+
+function nextSkillMs(u: Unit, t: number) {
+  if (!u.skills.length) return Infinity;
+  return Math.max(0, Math.min(...u.skills.map((s) => u.skillReady[s.id] ?? 0)) - t) * TICK;
+}
+
+/** The attack it holds a place for has begun: the reservation stays until the attack is over. */
+export function frontCommit(u: Unit, boss: Unit, t: number) {
+  const it = u.flow?.intent;
+  if (!it || it.target !== boss.id) return;
+  if (it.mode !== 'attack') {
+    // a counter or a lunge from a waiting place: the place it strikes from is the one it now holds
+    it.mode = 'attack';
+    it.theta = angleTo(boss.pos, u.pos);
+    it.r = dist(u.pos, boss.pos);
+    it.since = t;
+  }
+  it.committed = true;
+}
+
+/** Whether a lunge from here would end on its own reserved place (not across an ally's). */
+export function lungeOnPlace(u: Unit, boss: Unit, room: number): boolean {
+  const it = u.flow?.intent;
+  if (!it || it.mode !== 'attack' || it.target !== boss.id) return false;
+  return angDiff(angleTo(boss.pos, u.pos), it.theta) * it.r <= room / 2 + 0.15;
+}
+
+/** A passing ally asked it to step aside: choose a place off that ally's way (at most once per cooldown). */
+export function frontMakeWay(sim: FrontSim, u: Unit, boss: Unit, lane: { from: Vec; to: Vec }) {
+  const f = (u.flow ??= {});
+  if ((f.madeWayAt ?? -Infinity) + ticks(FR.makeWayCooldownMs) > sim.t) return false;
+  const it = f.intent;
+  if (!it || it.target !== boss.id || it.mode === 'attack') return false;
+  f.madeWayAt = sim.t;
+  choose(sim, u, boss, it.mode, 'makeWay', lane);
+  return true;
+}

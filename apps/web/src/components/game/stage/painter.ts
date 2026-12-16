@@ -132,7 +132,8 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
       const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
       drawDashTrail(g, p, (to.x - from.x) / d, (to.y - from.y) / d, a.pose.trail, a.skillStroke, k);
     }
-    drawHunter(g, p, k, a.look, a.weapon, now, a.moving, dir, 0, a.hurt, a.charge, a.down, false, motion);
+    const foot = a.body ? { w: (a.body * 0.95 * cam.s) / k, h: (a.body * 0.43 * cam.s) / k } : undefined;
+    drawHunter(g, p, k, a.look, a.weapon, now, a.moving, dir, 0, a.hurt, a.charge, a.down, false, motion, null, foot);
     return;
   }
   const scale = k * (a.boss ? ENEMY_SCALE.boss : ENEMY_SCALE.other);
@@ -157,7 +158,10 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
     else { g.rotate(0.3 + 0.03 * wob); g.translate(6 * scale, 8 * scale); }
   }
   const lift = a.windup * 6 + (a.pose ? a.pose.lift * 0.45 : 0);
-  drawFoe(g, { x: 0, y: 0 }, scale, a.sprite, now, a.flash, a.moving, lift, a.recoil);
+  // its shadow is its body on the ground (the engine's radius, projected like the ground rings), so allies standing at
+  // contact distance stand at the edge of it, not inside a shadow twice its size
+  const foot = a.body ? { w: (a.body * 0.95 * cam.s) / scale, h: (a.body * 0.43 * cam.s) / scale } : undefined;
+  drawFoe(g, { x: 0, y: 0 }, scale, a.sprite, now, a.flash, a.moving, lift, a.recoil, foot);
   g.restore();
 }
 
@@ -223,15 +227,17 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
   for (const { a, at } of placed) {
     if (a.down) continue;
     const hl = o.highlight === a.id;
+    const R = a.body;
     if (a.side === 'ally') {
       const mine = a.partyId !== null && a.partyId === o.myPartyId;
-      ring(g, at, o.cam.s, hl ? o.P.ivory : mine ? o.P.bronzeBright : o.P.steelBright, hl ? 2.5 : 1.6);
-      if (a.isMe) ring(g, at, o.cam.s, o.P.ivory, 1, 0.68);
-    } else if (hl) ring(g, at, o.cam.s, o.P.ivory, 2.5, a.boss ? 1.3 : 0.6);
-    if ((a.guard || a.parryStance) && o.lod !== 'distant') ring(g, at, o.cam.s, a.parryStance ? o.P.bronzeBright : o.P.ivory2, 1.2, 0.8);
+      // rings hug the body (engine radius) so two fighters standing shoulder to shoulder do not look overlapped
+      ring(g, at, o.cam.s, hl ? o.P.ivory : mine ? o.P.bronzeBright : o.P.steelBright, hl ? 2.5 : 1.6, R ? R + 0.04 : 0.5);
+      if (a.isMe) ring(g, at, o.cam.s, o.P.ivory, 1, R ? R + 0.16 : 0.68);
+    } else if (hl) ring(g, at, o.cam.s, o.P.ivory, 2.5, R ? R + 0.2 : a.boss ? 1.3 : 0.6);
+    if ((a.guard || a.parryStance) && o.lod !== 'distant') ring(g, at, o.cam.s, a.parryStance ? o.P.bronzeBright : o.P.ivory2, 1.2, R ? R + 0.3 : 0.8);
     // a boss open to a counter: a broken ring under it (its length is not shown)
     if (a.reel === 'reeling' || a.reel === 'major') {
-      g.save(); g.setLineDash([6, 5]); ring(g, at, o.cam.s, o.P.caution, 2, a.boss ? 1.45 : 0.7); g.restore();
+      g.save(); g.setLineDash([6, 5]); ring(g, at, o.cam.s, o.P.caution, 2, R ? R + 0.35 : a.boss ? 1.45 : 0.7); g.restore();
     }
   }
   // a towering enemy standing in front of the followed or hovered unit is drawn see-through so that unit stays visible

@@ -1,6 +1,7 @@
 import { paintTelegraph, type TelegraphSpan, type TelegraphState } from '../telegraph.ts';
-import { project, type Camera, type Vec, type Viewport } from './projection.ts';
-import type { StagePalette } from './painter.ts';
+import { actorScale, project, type Camera, type Vec, type Viewport } from './projection.ts';
+import { ENEMY_SCALE, type StagePalette } from './painter.ts';
+import { TELEGRAPH } from '../telegraph.ts';
 import type { StageActor } from './sampler.ts';
 
 /**
@@ -85,6 +86,29 @@ export function paintOverlayGround(g: Ctx, o: OverlayPaint) {
   const onGround = (p: { x: number; y: number }) => project(o.cam, o.vp, p.x, p.y);
   const line = Math.min(1.6, Math.max(0.8, o.cam.s / 36));
   for (const { span, state } of o.telegraphs) paintTelegraph(g, span.area, state, onGround, P.telegraph, line);
+  g.restore();
+}
+
+/**
+ * A towering figure (the boss, ~4.8 m tall on screen) hides the part of a telegraph behind it. Over the screen box of
+ * each such figure the boundary and the wave are drawn again, see-through, so the whole warning stays readable; the
+ * pale area itself stays under the figures (it is on the ground).
+ */
+export function paintTelegraphOccluded(g: Ctx, o: OverlayPaint, feet: Map<string, Vec>) {
+  if (!o.telegraphs.length) return;
+  const k = actorScale(o.cam.s) * ENEMY_SCALE.boss;
+  const boxes = o.actors.filter((a) => a.boss && !a.down).flatMap((a) => {
+    const f = feet.get(a.id);
+    return f ? [{ x: f.x - 38 * k, y: f.y - 66 * k, w: 76 * k, h: 74 * k }] : [];
+  });
+  if (!boxes.length) return;
+  g.save();
+  g.beginPath();
+  for (const b of boxes) g.rect(b.x, b.y, b.w, b.h);
+  g.clip();
+  const onGround = (p: { x: number; y: number }) => project(o.cam, o.vp, p.x, p.y);
+  const line = Math.min(1.6, Math.max(0.8, o.cam.s / 36));
+  for (const { span, state } of o.telegraphs) paintTelegraph(g, span.area, state, onGround, o.P.telegraph, line, { linesOnly: true, alpha: TELEGRAPH.occludedAlpha });
   g.restore();
 }
 

@@ -897,6 +897,9 @@ export interface BattleUnitView {
   sprite?: 'beast' | 'plant' | 'canine' | 'humanoid' | null;
   /** R1.5 presentation: a floor boss is drawn at boss scale (its presence is plain to anyone in the room) */
   boss?: boolean;
+  /** Illfang Stage 3 presentation: a unit's body radius on the ground (m; its size is plain to see). The stage draws
+   *  its footprint and ground rings at this size so where bodies and blades meet matches the engine's contact */
+  body?: number;
 }
 
 /** [unitId, x×10, y×10, hp (allies) or hp‰ rounded to 5% (enemies), phase, facing×100] */

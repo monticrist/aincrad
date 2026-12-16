@@ -97,13 +97,15 @@ export interface OperationHost {
   ev(e: CombatEvent): void;
   tac(u: Unit): Tactics;
   startWithdraw(u: Unit): void;
+  /** combat-1.6: target hysteresis */
+  readonly v16?: boolean;
 }
 
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** Rules versions that carry the operation layer (combat-0.9 and every later spatial version). */
-const OPERATION_VERSIONS: readonly string[] = [OPERATION_RULES_VERSION, 'combat-1.0', 'combat-1.1', 'combat-1.2', 'combat-1.3', 'combat-1.4', 'combat-1.5'];
+const OPERATION_VERSIONS: readonly string[] = [OPERATION_RULES_VERSION, 'combat-1.0', 'combat-1.1', 'combat-1.2', 'combat-1.3', 'combat-1.4', 'combat-1.5', 'combat-1.6'];
 
 export function hasOperation(init: CombatInit): init is CombatInit & { operation: OperationInit } {
   // combat-1.0 (R1.6 boss combat) keeps the operation layer
@@ -440,8 +442,11 @@ export function intentFor(h: OperationHost & { init: CombatInit & { operation: O
  */
 function withSelfDefense(h: OperationHost & { init: CombatInit & { operation: OperationInit } }, u: Unit, pool: Unit[]): Unit[] {
   const party = new Set(members(h, u.partyId ?? '').map((x) => x.id));
+  // combat-1.6: an add this member is already fighting stays a target a little beyond reach and between its swings
+  // (before, it dropped out whenever its swing ended or the member stepped back: the member turned every tick)
+  const keep = (e: Unit) => h.v16 && u.flow?.aim?.target === e.id && dist(e.pos, u.pos) <= u.reach + O.contactMargin + BALANCE.combat.front.keepMargin;
   const attackers = liveEnemies(h).filter((e) => !pool.includes(e) && enemyClassOf(h.init, e) === 'add'
-    && e.act?.target !== undefined && e.act.target !== null && party.has(e.act.target) && dist(e.pos, u.pos) <= u.reach + O.contactMargin);
+    && ((e.act?.target !== undefined && e.act.target !== null && party.has(e.act.target) && dist(e.pos, u.pos) <= u.reach + O.contactMargin) || keep(e)));
   return attackers.length ? [...pool, ...attackers] : pool;
 }
 

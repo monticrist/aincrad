@@ -170,7 +170,7 @@ export function makeLandscape(scene: Scene) {
 
 export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weapon: WeaponType | null, now: number,
   running: boolean, direction: number, lunging: number, hurt: boolean, charge: boolean, down: boolean, resting: boolean, motion?: Pose,
-  prep?: HunterPrepVisual | null) {
+  prep?: HunterPrepVisual | null, footprint?: { w: number; h: number }) {
   const colors = ['#296aab', '#bb5a40', '#3f8d75', '#9259ac', '#c58b38', '#445386'];
   const coat = colors[index % colors.length]!;
   // Lock idle sway while the Cardinal System recognizes a Sword Skill Pre-Motion stance
@@ -182,7 +182,9 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
   const glow = prep?.glow ?? (charge ? 0.85 : 0);
   const glowColor = prep?.glowColor ?? '#86f6ff';
   c.save(); c.translate(at.x,at.y); c.scale(direction * scale,scale);
-  oval(c, '#263a4559', 2, 1, 18-lift*0.22, 5-lift*0.06);
+  // the ground shadow: the sprite's own size, or (combat stage) the body's real footprint in this figure's units
+  if (footprint) oval(c, '#263a4559', 0, 1, footprint.w, footprint.h);
+  else oval(c, '#263a4559', 2, 1, 18-lift*0.22, 5-lift*0.06);
   if (down) { c.rotate(-1.25); c.scale(0.65,0.65); c.globalAlpha = 0.55; }
   c.translate(0, -bounce - lift + prepCrouch + (resting ? 8 : 0));
   c.scale(1+squash,1-squash);
@@ -292,9 +294,12 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
   c.restore();
 }
 
-export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: number, flash: boolean, moving: boolean, lift=0, recoil=0) {
+export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: number, flash: boolean, moving: boolean, lift=0, recoil=0,
+  footprint?: { w: number; h: number }) {
   c.save(); c.translate(at.x,at.y); c.scale(scale,scale);
-  oval(c,'#29334561',0,1,26-lift*0.3,7-lift*0.09);
+  // the ground shadow: the sprite's own size, or (combat stage) the body's real footprint in this figure's units
+  if (footprint) oval(c,'#29334561',0,1,footprint.w,footprint.h);
+  else oval(c,'#29334561',0,1,26-lift*0.3,7-lift*0.09);
   const step = moving ? Math.sin(now/58) : 0;
   c.translate(0,-Math.abs(step)*3 + Math.cos(now/245)-lift);
   c.rotate(recoil*0.19);

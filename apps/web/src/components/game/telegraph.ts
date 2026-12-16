@@ -28,6 +28,8 @@ export const TELEGRAPH = {
   /** trailing echoes behind the wave line, as fractions of the full radius (a subtle gradient, not a fill) */
   trail: [0.035, 0.07, 0.11] as readonly number[],
   trailOpacity: [0.4, 0.22, 0.1] as readonly number[],
+  /** boundary and wave drawn again over a towering figure that hides part of the area (strength) */
+  occludedAlpha: 0.6,
 } as const;
 
 export interface TelegraphColors { area: string; boundary: string; wave: string; waveHi: string }
@@ -210,22 +212,27 @@ function trace(g: Ctx, pts: P2[], project: (p: P2) => P2, closed: boolean) {
  * Draw one telegraph on a canvas whose ground plane is given by `project` (world metres → canvas pixels): the oblique
  * stage projection or the top-down tactical scale. Line widths are in canvas pixels.
  */
-export function paintTelegraph(g: Ctx, a: BattleAreaView, st: TelegraphState, project: (p: P2) => P2, C: TelegraphColors, line = 1) {
+export function paintTelegraph(g: Ctx, a: BattleAreaView, st: TelegraphState, project: (p: P2) => P2, C: TelegraphColors, line = 1,
+  opts: { linesOnly?: boolean; alpha?: number } = {}) {
   g.save();
   g.lineJoin = 'round';
   g.lineCap = 'round';
   const outline = areaOutline(a, st.unfold);
   trace(g, outline, project, true);
-  g.globalAlpha = TELEGRAPH.areaOpacity * st.alpha;
-  g.fillStyle = C.area;
-  g.fill();
-  g.globalAlpha = TELEGRAPH.boundaryOpacity * st.alpha;
+  // linesOnly: the boundary and the wave alone, at a reduced strength (drawn again over a figure that hides the decal)
+  const k = opts.alpha ?? 1;
+  if (!opts.linesOnly) {
+    g.globalAlpha = TELEGRAPH.areaOpacity * st.alpha;
+    g.fillStyle = C.area;
+    g.fill();
+  }
+  g.globalAlpha = TELEGRAPH.boundaryOpacity * st.alpha * k;
   g.strokeStyle = C.boundary;
   g.lineWidth = 1.4 * line;
   g.stroke();
   if (st.pulse > 0) {
     // impact: the boundary flashes in the wave colour and fades with the decal
-    g.globalAlpha = st.pulse;
+    g.globalAlpha = st.pulse * k;
     g.strokeStyle = C.wave;
     g.lineWidth = (2 + 2.5 * st.pulse) * line;
     g.stroke();
@@ -235,13 +242,13 @@ export function paintTelegraph(g: Ctx, a: BattleAreaView, st: TelegraphState, pr
       const f = st.wave - d;
       if (f <= 0.01) return;
       trace(g, waveLine(a, f), project, closed);
-      g.globalAlpha = TELEGRAPH.trailOpacity[i]! * st.alpha;
+      g.globalAlpha = TELEGRAPH.trailOpacity[i]! * st.alpha * k;
       g.strokeStyle = C.wave;
       g.lineWidth = 1.6 * line;
       g.stroke();
     });
     trace(g, waveLine(a, st.wave), project, closed);
-    g.globalAlpha = TELEGRAPH.waveOpacity * st.alpha;
+    g.globalAlpha = TELEGRAPH.waveOpacity * st.alpha * k;
     g.strokeStyle = C.wave;
     g.lineWidth = 2.6 * line;
     g.stroke();

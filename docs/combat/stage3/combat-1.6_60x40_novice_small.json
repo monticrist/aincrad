@@ -1,0 +1,789 @@
+{
+  "generatedBy": "scripts/illfang-audit.mjs",
+  "rules": "combat-1.6",
+  "field": "60x40",
+  "loadout": "novice",
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "configs": {
+    "solo": {
+      "config": {
+        "parties": 1,
+        "npcs": 0,
+        "sentinels": false,
+        "operation": false
+      },
+      "runs": 3,
+      "outcomes": {
+        "withdrawn": 3
+      },
+      "seconds": 75.57,
+      "bandsPct": {
+        "close": 86.4,
+        "prepare": 5.8,
+        "neutral": 0.47,
+        "rotation": 1.03,
+        "rear": 6.27
+      },
+      "surface": {
+        "mean": 2.79,
+        "median": 0.77,
+        "p10": 0.51,
+        "p90": 3.05,
+        "n": 2079
+      },
+      "skillStart": {
+        "mean": 0.64,
+        "median": 0.66,
+        "p10": 0.51,
+        "p90": 0.79,
+        "n": 39
+      },
+      "skillLunge": {
+        "mean": 0.22,
+        "median": 0.25,
+        "p10": 0.11,
+        "p90": 0.31,
+        "n": 37
+      },
+      "skillContact": {
+        "mean": 0.42,
+        "median": 0.4,
+        "p10": 0.4,
+        "p90": 0.48,
+        "n": 37
+      },
+      "skillGapMs": {
+        "mean": 5031.82,
+        "median": 4633.33,
+        "p10": 3933.33,
+        "p90": 7500,
+        "n": 36
+      },
+      "disengage15s": {
+        "mean": 1.02,
+        "median": 0.75,
+        "p10": 0.59,
+        "p90": 2.34,
+        "n": 35
+      },
+      "supportHitSurface": {
+        "mean": null,
+        "median": null,
+        "p10": null,
+        "p90": null,
+        "n": 0
+      },
+      "contactSurface": {
+        "mean": 0.53,
+        "median": 0.53,
+        "p10": 0.4,
+        "p90": 0.72,
+        "n": 86
+      },
+      "contactOver": {
+        "mean": -0.32,
+        "median": -0.32,
+        "p10": -0.45,
+        "p90": -0.13,
+        "n": 86
+      },
+      "byWeapon": {
+        "oneHandedSword": {
+          "closePct": 86.4,
+          "surfaceMedian": 0.77
+        }
+      },
+      "skillsPerAllyMin": 10.35,
+      "basicsPerAllyMin": 13.15,
+      "attackersMean": 0.15,
+      "stationaryClosePct": 72.03,
+      "oscillationsPerAllyMin": 10.14,
+      "claimOnBodyPct": 0,
+      "blockedTickPct": 0,
+      "waitTickPct": 1.17,
+      "recoveryWindowsUsedPct": 0,
+      "waitingFeasiblePct": 33.33,
+      "supportFarHitsPct": 0,
+      "hitInPostPct": 23.8,
+      "headingReversalsPerAllyMin": 0.22,
+      "neutralHoldPct": 4.23,
+      "positioningPct": 10.83,
+      "contactBeyondPct": 0,
+      "doubleClaimPct": 0,
+      "claimOnStandingPct": 0,
+      "bossNearWallPct": 0,
+      "bossPathPerMin": 35.1,
+      "attackersMax": 1,
+      "overlapBossTicks": 0,
+      "claimTicks": 2021,
+      "rethinks": 0,
+      "lungesBlocked": 0,
+      "lunges": 39,
+      "obstructed": 0,
+      "lineBlocked": 0,
+      "recoveryWindows": 21,
+      "waitingInRecovery": 1,
+      "telegraphs": 21,
+      "telegraphsAbandoned": 0,
+      "staleTelegraphMs": 0,
+      "supportHits": 0,
+      "hitsOnAllies": 50,
+      "cuts": 0,
+      "switches": 0,
+      "bossPatternHits": 1,
+      "dodges": 20,
+      "hitByTelegraph": 1,
+      "contactHits": 86,
+      "headingCause": {
+        "sameIntent:attack": 0.22
+      },
+      "replansPerAllyMin": {
+        "done": 2.25,
+        "expired": 5.05,
+        "opportunity": 2.25,
+        "start": 0.82
+      },
+      "modesPct": {
+        "attack": 97.37,
+        "ready": 2.63
+      },
+      "blockedByPct": {},
+      "contactByRole": {
+        "striker": {
+          "median": 0.53,
+          "p90": 0.72
+        }
+      },
+      "guard": {
+        "partial": 2
+      },
+      "parry": {
+        "none": 8
+      },
+      "bossAvoided": {
+        "dodge": 20,
+        "parry": 2,
+        "evade": 1
+      }
+    },
+    "duo": {
+      "config": {
+        "parties": 1,
+        "npcs": 1,
+        "sentinels": false,
+        "operation": false
+      },
+      "runs": 3,
+      "outcomes": {
+        "withdrawn": 2,
+        "timeout": 1
+      },
+      "seconds": 215.43,
+      "bandsPct": {
+        "close": 90.7,
+        "prepare": 5.73,
+        "neutral": 0.23,
+        "rotation": 0.43,
+        "rear": 2.8
+      },
+      "surface": {
+        "mean": 1.72,
+        "median": 0.75,
+        "p10": 0.51,
+        "p90": 1.8,
+        "n": 11583
+      },
+      "skillStart": {
+        "mean": 0.65,
+        "median": 0.65,
+        "p10": 0.51,
+        "p90": 0.83,
+        "n": 222
+      },
+      "skillLunge": {
+        "mean": 0.22,
+        "median": 0.26,
+        "p10": 0.11,
+        "p90": 0.32,
+        "n": 216
+      },
+      "skillContact": {
+        "mean": 0.42,
+        "median": 0.4,
+        "p10": 0.4,
+        "p90": 0.51,
+        "n": 216
+      },
+      "skillGapMs": {
+        "mean": 5033.28,
+        "median": 5000,
+        "p10": 3833.33,
+        "p90": 6266.67,
+        "n": 216
+      },
+      "disengage15s": {
+        "mean": 0.89,
+        "median": 0.7,
+        "p10": 0.55,
+        "p90": 1.19,
+        "n": 213
+      },
+      "supportHitSurface": {
+        "mean": null,
+        "median": null,
+        "p10": null,
+        "p90": null,
+        "n": 0
+      },
+      "contactSurface": {
+        "mean": 0.55,
+        "median": 0.55,
+        "p10": 0.4,
+        "p90": 0.72,
+        "n": 569
+      },
+      "contactOver": {
+        "mean": -0.3,
+        "median": -0.3,
+        "p10": -0.45,
+        "p90": -0.13,
+        "n": 569
+      },
+      "byWeapon": {
+        "oneHandedSword": {
+          "closePct": 90.7,
+          "surfaceMedian": 0.75
+        }
+      },
+      "skillsPerAllyMin": 10.03,
+      "basicsPerAllyMin": 15.52,
+      "attackersMean": 0.33,
+      "stationaryClosePct": 75.77,
+      "oscillationsPerAllyMin": 8.37,
+      "claimOnBodyPct": 0,
+      "blockedTickPct": 0,
+      "waitTickPct": 0.1,
+      "recoveryWindowsUsedPct": 0,
+      "waitingFeasiblePct": 0,
+      "supportFarHitsPct": 0,
+      "hitInPostPct": 29.37,
+      "headingReversalsPerAllyMin": 0.7,
+      "neutralHoldPct": 3.47,
+      "positioningPct": 6.3,
+      "contactBeyondPct": 0,
+      "doubleClaimPct": 0,
+      "claimOnStandingPct": 0,
+      "bossNearWallPct": 0,
+      "bossPathPerMin": 13.04,
+      "attackersMax": 2,
+      "overlapBossTicks": 0,
+      "claimTicks": 11564,
+      "rethinks": 0,
+      "lungesBlocked": 0,
+      "lunges": 222,
+      "obstructed": 0,
+      "lineBlocked": 0,
+      "recoveryWindows": 90,
+      "waitingInRecovery": 0,
+      "telegraphs": 90,
+      "telegraphsAbandoned": 0,
+      "staleTelegraphMs": 0,
+      "supportHits": 0,
+      "hitsOnAllies": 143,
+      "cuts": 0,
+      "switches": 78,
+      "bossPatternHits": 17,
+      "dodges": 84,
+      "hitByTelegraph": 17,
+      "contactHits": 569,
+      "headingCause": {
+        "replan:expired": 0.19,
+        "sameIntent:attack": 0.51
+      },
+      "replansPerAllyMin": {
+        "done": 0.16,
+        "expired": 3.32,
+        "opportunity": 0.16,
+        "start": 0.34
+      },
+      "modesPct": {
+        "attack": 99.87,
+        "ready": 0.13
+      },
+      "blockedByPct": {},
+      "contactByRole": {
+        "striker": {
+          "median": 0.54,
+          "p90": 0.76
+        },
+        "tank": {
+          "median": 0.55,
+          "p90": 0.7
+        }
+      },
+      "guard": {
+        "partial": 10
+      },
+      "parry": {
+        "none": 25
+      },
+      "bossAvoided": {
+        "parry": 5,
+        "dodge": 84,
+        "evade": 11
+      }
+    },
+    "party6": {
+      "config": {
+        "parties": 1,
+        "npcs": 5,
+        "sentinels": true,
+        "operation": true
+      },
+      "runs": 3,
+      "outcomes": {
+        "won": 2,
+        "timeout": 1
+      },
+      "seconds": 256.9,
+      "bandsPct": {
+        "close": 63.73,
+        "prepare": 27.67,
+        "neutral": 6.07,
+        "rotation": 0.67,
+        "rear": 1.87
+      },
+      "surface": {
+        "mean": 2.02,
+        "median": 0.99,
+        "p10": 0.38,
+        "p90": 3.68,
+        "n": 40912
+      },
+      "skillStart": {
+        "mean": 0.61,
+        "median": 0.61,
+        "p10": 0.37,
+        "p90": 0.83,
+        "n": 402
+      },
+      "skillLunge": {
+        "mean": 0.21,
+        "median": 0.23,
+        "p10": 0.04,
+        "p90": 0.32,
+        "n": 382
+      },
+      "skillContact": {
+        "mean": 0.41,
+        "median": 0.4,
+        "p10": 0.31,
+        "p90": 0.5,
+        "n": 382
+      },
+      "skillGapMs": {
+        "mean": 7279.89,
+        "median": 5033.33,
+        "p10": 3700,
+        "p90": 12200,
+        "n": 387
+      },
+      "disengage15s": {
+        "mean": 0.99,
+        "median": 0.7,
+        "p10": 0.54,
+        "p90": 2.39,
+        "n": 377
+      },
+      "supportHitSurface": {
+        "mean": 0.46,
+        "median": 0.46,
+        "p10": 0.37,
+        "p90": 0.59,
+        "n": 80
+      },
+      "contactSurface": {
+        "mean": 0.52,
+        "median": 0.51,
+        "p10": 0.32,
+        "p90": 0.74,
+        "n": 994
+      },
+      "contactOver": {
+        "mean": -0.31,
+        "median": -0.31,
+        "p10": -0.46,
+        "p90": -0.07,
+        "n": 994
+      },
+      "byWeapon": {
+        "oneHandedSword": {
+          "closePct": 72,
+          "surfaceMedian": 0.89
+        },
+        "rapier": {
+          "closePct": 56.03,
+          "surfaceMedian": 1.52
+        },
+        "dagger": {
+          "closePct": 31.87,
+          "surfaceMedian": 2.62
+        },
+        "mace": {
+          "closePct": 74.77,
+          "surfaceMedian": 0.7
+        }
+      },
+      "skillsPerAllyMin": 5.36,
+      "basicsPerAllyMin": 8.37,
+      "attackersMean": 0.53,
+      "stationaryClosePct": 47.37,
+      "oscillationsPerAllyMin": 28.74,
+      "claimOnBodyPct": 2.13,
+      "blockedTickPct": 1.3,
+      "waitTickPct": 6.5,
+      "recoveryWindowsUsedPct": 32.9,
+      "waitingFeasiblePct": 28.2,
+      "supportFarHitsPct": 0,
+      "hitInPostPct": 18.03,
+      "headingReversalsPerAllyMin": 6.08,
+      "neutralHoldPct": 14,
+      "positioningPct": 16.83,
+      "contactBeyondPct": 0,
+      "doubleClaimPct": 0,
+      "claimOnStandingPct": 0.4,
+      "bossNearWallPct": 0,
+      "bossPathPerMin": 19.84,
+      "attackersMax": 5,
+      "overlapBossTicks": 0,
+      "claimTicks": 20654,
+      "rethinks": 25,
+      "lungesBlocked": 6,
+      "lunges": 401,
+      "obstructed": 11,
+      "lineBlocked": 111,
+      "recoveryWindows": 158,
+      "waitingInRecovery": 106,
+      "telegraphs": 159,
+      "telegraphsAbandoned": 1,
+      "staleTelegraphMs": 700,
+      "supportHits": 80,
+      "hitsOnAllies": 528,
+      "cuts": 3,
+      "switches": 437,
+      "bossPatternHits": 124,
+      "dodges": 337,
+      "hitByTelegraph": 124,
+      "contactHits": 994,
+      "headingCause": {
+        "claimShift": 0.99,
+        "evade": 0.06,
+        "other": 0.03,
+        "replan:done": 1.09,
+        "replan:expired": 0.2,
+        "replan:invalid": 0.1,
+        "replan:makeWay": 0.02,
+        "replan:opportunity": 0.58,
+        "replan:start": 0.03,
+        "sameIntent:attack": 1.92,
+        "sameIntent:observe": 0.17,
+        "targetChange": 0.35,
+        "waitToggle": 0.53
+      },
+      "replansPerAllyMin": {
+        "blocked": 0.21,
+        "boss": 0.05,
+        "danger": 0.04,
+        "done": 2.58,
+        "expired": 2.73,
+        "invalid": 0.86,
+        "makeWay": 0.07,
+        "opportunity": 2.7,
+        "start": 0.23
+      },
+      "modesPct": {
+        "attack": 79.03,
+        "observe": 11.8,
+        "ready": 0.7
+      },
+      "blockedByPct": {
+        "adds/other": 0.1,
+        "evade": 0.27,
+        "front:attack": 0.77,
+        "front:observe": 0.17
+      },
+      "contactByRole": {
+        "striker": {
+          "median": 0.55,
+          "p90": 0.83
+        },
+        "support": {
+          "median": 0.31,
+          "p90": 0.44
+        },
+        "tank": {
+          "median": 0.52,
+          "p90": 0.7
+        }
+      },
+      "guard": {
+        "partial": 21
+      },
+      "parry": {
+        "partial": 6,
+        "full": 11,
+        "none": 10
+      },
+      "bossAvoided": {
+        "dodge": 337,
+        "evade": 3,
+        "parry": 2,
+        "miss": 1
+      }
+    }
+  },
+  "static": {
+    "ring": {
+      "oneHandedSword": {
+        "reach": 1.6,
+        "reachToBoss": 2.25,
+        "ring": 1.91,
+        "ringLowJudgement": 1.63,
+        "bodyFloor": 1.45,
+        "surfaceReach": 0.85,
+        "rawPriorityInPlace": 1.8
+      },
+      "rapier": {
+        "reach": 1.7,
+        "reachToBoss": 2.35,
+        "ring": 2,
+        "ringLowJudgement": 1.7,
+        "bodyFloor": 1.45,
+        "surfaceReach": 0.95,
+        "rawPriorityInPlace": 1.9
+      },
+      "dagger": {
+        "reach": 1.3,
+        "reachToBoss": 1.95,
+        "ring": 1.66,
+        "ringLowJudgement": 1.41,
+        "bodyFloor": 1.45,
+        "surfaceReach": 0.55,
+        "rawPriorityInPlace": 1.5
+      },
+      "mace": {
+        "reach": 1.5,
+        "reachToBoss": 2.15,
+        "ring": 1.83,
+        "ringLowJudgement": 1.55,
+        "bodyFloor": 1.45,
+        "surfaceReach": 0.75,
+        "rawPriorityInPlace": 1.7
+      },
+      "spear": {
+        "reach": 2.6,
+        "reachToBoss": 3.25,
+        "ring": 2.76,
+        "ringLowJudgement": 2.35,
+        "bodyFloor": 1.45,
+        "surfaceReach": 1.85,
+        "rawPriorityInPlace": 2.8
+      }
+    },
+    "lunge": {
+      "slant": {
+        "unlockAt": 0,
+        "reach": 1.6,
+        "startupMs": 530,
+        "postMs": 950,
+        "legacyCooldownMs": 2960,
+        "lunge": 0.32,
+        "recoil": 0.6
+      },
+      "vertical": {
+        "unlockAt": 40,
+        "reach": 1.6,
+        "startupMs": 570,
+        "postMs": 1010,
+        "legacyCooldownMs": 3160,
+        "lunge": 0.32,
+        "recoil": 0.6
+      },
+      "horizontal": {
+        "unlockAt": 80,
+        "reach": 1.8,
+        "startupMs": 570,
+        "postMs": 1010,
+        "legacyCooldownMs": 3160,
+        "lunge": 0.52,
+        "recoil": 0.6
+      },
+      "rageSpike": {
+        "unlockAt": 150,
+        "reach": 3,
+        "startupMs": 450,
+        "postMs": 1220,
+        "legacyCooldownMs": 3340,
+        "lunge": 1.72,
+        "recoil": 0.6
+      },
+      "sonicLeap": {
+        "unlockAt": 220,
+        "reach": 4,
+        "startupMs": 630,
+        "postMs": 1350,
+        "legacyCooldownMs": 3960,
+        "lunge": 2.72,
+        "recoil": 0.6
+      },
+      "verticalArc": {
+        "unlockAt": 320,
+        "reach": 1.7,
+        "startupMs": 680,
+        "postMs": 1490,
+        "legacyCooldownMs": 4340,
+        "lunge": 0.42,
+        "recoil": 0.6
+      },
+      "horizontalSquare": {
+        "unlockAt": 450,
+        "reach": 1.9,
+        "startupMs": 830,
+        "postMs": 2030,
+        "legacyCooldownMs": 5720,
+        "lunge": 0.62,
+        "recoil": 0.6
+      },
+      "vorpalStrike": {
+        "unlockAt": 600,
+        "reach": 3.2,
+        "startupMs": 1050,
+        "postMs": 2430,
+        "legacyCooldownMs": 6960,
+        "lunge": 1.92,
+        "recoil": 0.6
+      },
+      "linear": {
+        "unlockAt": 0,
+        "reach": 1.9,
+        "startupMs": 380,
+        "postMs": 740,
+        "legacyCooldownMs": 2240,
+        "lunge": 0.54,
+        "recoil": 0.9
+      },
+      "rapierTwinThrust": {
+        "unlockAt": 60,
+        "reach": 1.9,
+        "startupMs": 480,
+        "postMs": 950,
+        "legacyCooldownMs": 2860,
+        "lunge": 0.54,
+        "recoil": 0.9
+      },
+      "rapierRisingPierce": {
+        "unlockAt": 160,
+        "reach": 2.1,
+        "startupMs": 450,
+        "postMs": 1080,
+        "legacyCooldownMs": 3060,
+        "lunge": 0.74,
+        "recoil": 0.9
+      },
+      "rapierStarSplash": {
+        "unlockAt": 400,
+        "reach": 2,
+        "startupMs": 900,
+        "postMs": 2160,
+        "legacyCooldownMs": 6120,
+        "lunge": 0.64,
+        "recoil": 0.9
+      },
+      "daggerVitalThrust": {
+        "unlockAt": 0,
+        "reach": 1.1,
+        "startupMs": 300,
+        "postMs": 610,
+        "legacyCooldownMs": 1820,
+        "lunge": 0.06,
+        "recoil": 1
+      },
+      "daggerTwinFang": {
+        "unlockAt": 70,
+        "reach": 1.1,
+        "startupMs": 390,
+        "postMs": 810,
+        "legacyCooldownMs": 2400,
+        "lunge": 0.06,
+        "recoil": 1
+      },
+      "daggerShadowCut": {
+        "unlockAt": 180,
+        "reach": 1.4,
+        "startupMs": 330,
+        "postMs": 950,
+        "legacyCooldownMs": 2560,
+        "lunge": 0.36,
+        "recoil": 1
+      },
+      "maceDownswing": {
+        "unlockAt": 0,
+        "reach": 1.5,
+        "startupMs": 680,
+        "postMs": 1150,
+        "legacyCooldownMs": 3660,
+        "lunge": 0.3,
+        "recoil": 0.35
+      },
+      "maceShatter": {
+        "unlockAt": 90,
+        "reach": 1.5,
+        "startupMs": 830,
+        "postMs": 1350,
+        "legacyCooldownMs": 4360,
+        "lunge": 0.3,
+        "recoil": 0.35
+      },
+      "maceQuake": {
+        "unlockAt": 240,
+        "reach": 2.4,
+        "startupMs": 1200,
+        "postMs": 2030,
+        "legacyCooldownMs": 6460,
+        "lunge": 1.2,
+        "recoil": 0.35
+      },
+      "spearLineThrust": {
+        "unlockAt": 0,
+        "reach": 3,
+        "startupMs": 570,
+        "postMs": 1010,
+        "legacyCooldownMs": 3160,
+        "lunge": 0.92,
+        "recoil": 0.7
+      },
+      "spearSweep": {
+        "unlockAt": 80,
+        "reach": 2.6,
+        "startupMs": 750,
+        "postMs": 1220,
+        "legacyCooldownMs": 3940,
+        "lunge": 0.52,
+        "recoil": 0.7
+      },
+      "spearCharge": {
+        "unlockAt": 200,
+        "reach": 5,
+        "startupMs": 980,
+        "postMs": 1760,
+        "legacyCooldownMs": 5480,
+        "lunge": 2.92,
+        "recoil": 0.7
+      }
+    }
+  }
+}

@@ -98,6 +98,7 @@ export interface BossSim {
   /** combat-1.2 occupancy (absent in older rules) */
   readonly v12?: boolean;
   readonly v13?: boolean;
+  readonly v16?: boolean;
   reachOf?(u: Unit, t: Unit): number;
   solid?(): Unit[];
 }
@@ -635,7 +636,7 @@ export function bossAllyDecide(sim: BossSim, u: Unit): boolean {
   }
   const skill = readySkill(u, t);
   if (!skill) { u.counterCue = undefined; return false; }
-  const reach = u.role === 'support' ? Math.max(u.reach, 6) : sim.reachOf ? sim.reachOf(u, boss) : u.reach;
+  const reach = u.role === 'support' && !sim.v16 ? Math.max(u.reach, 6) : sim.reachOf ? sim.reachOf(u, boss) : u.reach;
   if (dist(u.pos, boss.pos) > reach) { sim.moveToward(u, boss.pos, reach * 0.85); return true; }
   u.counterCue = undefined;
   u.reserve = undefined;

@@ -9,7 +9,7 @@ import { bossRaid, PARTY6 } from '../packages/game-engine/test/boss.helpers.ts';
 import { party } from '../packages/game-engine/test/combat.helpers.ts';
 
 /** Released rules versions: their battles must replay unchanged. Pin a new version once its tuning is committed. */
-const PINNED = { 'combat-1.0': '1d495e4dcbf3d702', 'combat-1.1': 'cbc91a53581eaea2', 'combat-1.2': 'eb998e347a695776', 'combat-1.3': '20335be0c2a2680c', 'combat-1.4': 'ce1f78178bb9ea06', 'combat-1.5': '4e43f9f412e1bdb1' };
+const PINNED = { 'combat-1.0': '1d495e4dcbf3d702', 'combat-1.1': 'cbc91a53581eaea2', 'combat-1.2': 'eb998e347a695776', 'combat-1.3': '20335be0c2a2680c', 'combat-1.4': 'ce1f78178bb9ea06', 'combat-1.5': '4e43f9f412e1bdb1', 'combat-1.6': 'ba72da8e712e87a5' };
 if (process.argv[2] === '--check') {
   const { execFileSync } = await import('node:child_process');
   let bad = 0;

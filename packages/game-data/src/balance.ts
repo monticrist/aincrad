@@ -571,6 +571,46 @@ export const BALANCE = {
       /** willingness to give a place to an ally with a better attack (cooperation, composure as restraint) */
       giveWay: 0.35, giveWayPerPoint: 0.06,
     },
+    /**
+     * Illfang Stage 3 spatial behaviour (combat-1.6): the combat front around a boss. Distances are preferred
+     * behavioural distances (bands), not formation rings: each fighter scores candidate places by the boss's facing,
+     * its own flank preference, crowding, walls, the way there and danger it has perceived, and keeps a chosen place
+     * (movement intent) until a reason to reconsider appears. Provisional game design values.
+     */
+    front: {
+      /** attack places sit at this fraction of the centre reach (distance sense lowers it, as before) */
+      attackRing: 0.85,
+      /** ready band: just outside the boss's own reach (m beyond it), and how far individual preference spreads it */
+      readyMargin: 0.45, readySpread: 0.7,
+      /** observation band: beyond the widest seen wide swing (seenMargin) or the ready band, plus individual spread */
+      observeMin: 1.6, observeSpread: 1.6,
+      /** a ready (not observing) fighter expects a technique within this time; tanks always stay ready */
+      readyWithinMs: 2600,
+      /** after its attack a fighter stays on its place only if its next technique is this close */
+      pressMs: 700,
+      /** an attack place is held this long beyond the walk to it before the reservation lapses */
+      attackHoldMs: 1500,
+      /** candidate places: angular step (rad) and count each side of the current bearing */
+      sampleStep: 0.2618, samples: 12,
+      /** cost weights: metres walked, each body on the straight way, boss front (non-holders avoid, holders seek), own
+       *  flank, crowding, walls */
+      wTravel: 0.35, wPath: 0.6, wFront: 2.2, wHolderFront: 0.9, wPersonal: 0.7, wCrowd: 0.8, crowdRadius: 1.6, wWall: 0.8, wallRadius: 1.6,
+      /** a fighter's preferred flank: degrees from the boss's facing (plus an individual 0–35°) */
+      flankDeg: 95, flankSpreadDeg: 35,
+      /** re-evaluating a place (boss changed what it does): switch only when a place is better by this cost */
+      hysteresis: 0.8,
+      /** the boss turned this far (rad) since the place was chosen: re-evaluate it */
+      facingReplan: 1.05,
+      /** a body standing on the place this many ticks in a row makes it invalid (a passer-by does not) */
+      invalidTicks: 3,
+      /** walking: start once the place is this far (m), stop within arrive (m); an attack place is reached within
+       *  attackArrive, or anywhere in reach on its own arc */
+      driftStart: 1.0, arrive: 0.35, attackArrive: 0.35,
+      /** target hysteresis: a new target must score better by this much; an add stays in the pool this far beyond reach */
+      targetMargin: 0.6, keepMargin: 1.2,
+      /** being asked to make way again within this time is ignored (no ping-pong) */
+      makeWayCooldownMs: 1500,
+    },
     /** minimum HP fraction to join a battle */
     minHpToStart: 0.3,
     /**

@@ -23,6 +23,7 @@ import {
   recoveryOpening, heavyParryRating, parryWindowMs, weaponParry,
 } from './bossCombat.ts';
 import { allyAttention } from './coordination.ts';
+import { frontCommit, frontMakeWay, frontTick, frontWant, lungeOnPlace, SPATIAL_RULES_VERSION } from './front.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
   type OperationState,
@@ -248,6 +249,11 @@ export interface UnitStats {
   waitTicks?: number;
   gaveWay?: number;
   lineBlocked?: number;
+  /** combat-1.6: new places chosen at a boss, by reason (front.ts), and targets changed */
+  replans?: Record<string, number>;
+  targetSwitches?: number;
+  /** combat-1.6: looked for an attack place at a boss and found none (it keeps waiting where it is) */
+  frontDenied?: number;
 }
 
 export interface Unit extends CombatantInit {
@@ -473,11 +479,14 @@ class Sim {
   /** combat-1.4 (R1.6b Phase C): cooperative defensive clashes on ordinary blows */
   readonly v14: boolean;
   readonly v15: boolean;
+  /** combat-1.6 (Illfang Stage 3): the combat front at a boss, target hysteresis, no support reach exception */
+  readonly v16: boolean;
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
-    this.v15 = init.rulesVersion === WITHDRAW_RULES_VERSION;
+    this.v16 = init.rulesVersion === SPATIAL_RULES_VERSION;
+    this.v15 = this.v16 || init.rulesVersion === WITHDRAW_RULES_VERSION;
     this.v14 = this.v15 || init.rulesVersion === GUARD_RULES_VERSION;
     this.v13 = this.v14 || init.rulesVersion === IMPACT_RULES_VERSION;
     this.v12 = this.v13 || init.rulesVersion === OCCUPANCY_RULES_VERSION;
@@ -583,6 +592,9 @@ class Sim {
           if (out) { u.dodgeTo = out; u.flow!.blocked = 0; u.stats.rethinks = (u.stats.rethinks ?? 0) + 1; }
         }
         if (dist(u.pos, u.dodgeTo) < 0.15) u.dodgeTo = null;
+        // combat-1.6: the attack it escaped has resolved; blocked, there is nothing left to get away from (two fighters
+        // escaping into each other's place would otherwise push forever)
+        else if (this.v16 && !moved && t >= u.holdUntil) u.dodgeTo = null;
         continue;
       }
       if (this.v11 && u.side === 'ally' && u.act) motionTick(this, u);
@@ -772,7 +784,7 @@ class Sim {
         const th = angleTo(u.pos, p);
         const b = overlaps(u, { x: u.pos.x + Math.cos(th) * step, y: u.pos.y + Math.sin(th) * step }, this.solid());
         if (b && b.side === 'ally' && u.side === 'ally' && !b.act && b.state === 'active' && !this.inPlace(b)) {
-          (b.flow ??= {}).makeWay = { dir: th, until: this.t + 4 };
+          (b.flow ??= {}).makeWay = { dir: th, until: this.t + 4, ...(this.v16 ? { lane: { from: { ...u.pos }, to: { ...p } } } : {}) };
         }
         return false;
       }
@@ -798,6 +810,7 @@ class Sim {
       ? basicAttack(u.weaponType, new Rng(deriveSeed(this.rng.state, this.t, this.s.units.indexOf(u), 0xb451c)).next()).pattern
       : this.v7 ? extra.skill?.pattern : undefined;
     u.act = { kind, phase: 'prep', until, target: target?.id ?? null, ...(pattern && { pattern }), ...extra };
+    if (this.v16 && u.side === 'ally' && target && (kind === 'attack' || kind === 'skill') && isBossUnit(target)) frontCommit(u, target, this.t);
     if (target) u.facing = angleTo(u.pos, target.pos);
     if (this.v11 && u.side === 'ally' && (kind === 'skill' || kind === 'attack')) {
       if (kind === 'skill' && target && dist(u.pos, target.pos) > u.reach) u.stats.lunges = (u.stats.lunges ?? 0) + 1;
@@ -862,7 +875,17 @@ class Sim {
       }
       return s + spread * dist(u.pos, e.pos) + (tac.offense === 'focus' ? 0 : 0.001 * foes.indexOf(e));
     };
-    return [...foes].sort((a, b) => score(a) - score(b))[0]!;
+    const best = [...foes].sort((a, b) => score(a) - score(b))[0]!;
+    if (!this.v16) return best;
+    // combat-1.6: keep fighting the current target unless another is clearly better (no turning every tick)
+    const f = (u.flow ??= {});
+    const cur = f.aim ? foes.find((e) => e.id === f.aim!.target) : undefined;
+    if (cur && cur !== best && score(cur) <= score(best) + BALANCE.combat.front.targetMargin) return cur;
+    if (f.aim?.target !== best.id) {
+      if (f.aim) u.stats.targetSwitches = (u.stats.targetSwitches ?? 0) + 1;
+      f.aim = { target: best.id, since: this.t };
+    }
+    return best;
   }
 
   formationSpot(u: Unit, target: Unit): Vec {
@@ -950,7 +973,11 @@ class Sim {
     if (this.v12 && u.flow?.makeWay) {
       const mw = u.flow.makeWay;
       u.flow.makeWay = undefined;
-      if (t <= mw.until && !this.inPlace(u)) {
+      // combat-1.6: a fighter waiting at a boss chooses its waiting place off the passer's way (once per cooldown)
+      const fb = this.v16 && u.flow.intent ? this.unit(u.flow.intent.target) : null;
+      if (fb && t <= mw.until && mw.lane && fb.state === 'active') {
+        if (frontMakeWay(this, u, fb, mw.lane)) u.stats.madeWay = (u.stats.madeWay ?? 0) + 1;
+      } else if (t <= mw.until && !this.inPlace(u)) {
         const side = u.flow.side ?? 1;
         for (const sgn of [side, -side]) {
           const th = mw.dir + sgn * Math.PI / 2;
@@ -975,9 +1002,18 @@ class Sim {
     const pool = intent?.kind === 'fight'
       ? intent.pool.filter((e) => !leash || dist(e.pos, leash.at) <= leash.r + u.reach) : undefined;
     if (u.role === 'tank' && t >= u.tauntReady) {
+      const tol = BALANCE.combat.occupancy.connectTolerance;
       const loose = (pool ?? this.enemies()).some((e) => {
         const top = Object.entries(e.threat).sort((a, b) => b[1] - a[1])[0];
-        return top && top[0] !== u.id && dist(e.pos, u.pos) < 6;
+        if (!top || top[0] === u.id || dist(e.pos, u.pos) >= 6) return false;
+        // combat-1.6: a tank takes the boss only where it can hold it (in its own reach), and not from another tank
+        // already holding it in reach — taunting from a waiting place pulls the boss off the front
+        if (this.v16 && isBossUnit(e)) {
+          if (dist(e.pos, u.pos) > reachTo(u, e) + tol) return false;
+          const holder = this.s.units.find((x) => x.id === top[0]);
+          if (holder && holder.role === 'tank' && holder.state === 'active' && dist(holder.pos, e.pos) <= reachTo(holder, e) + tol) return false;
+        }
+        return true;
       });
       if (loose) return this.begin(u, 'taunt', 300, null, pool ? { pool: pool.map((e) => e.id) } : {});
     }
@@ -994,11 +1030,37 @@ class Sim {
     }
     const spot = this.formationSpot(u, target);
     const d = dist(u.pos, target.pos);
-    const reach = u.role === 'support' ? Math.max(u.reach, 6) : this.reachOf(u, target);
+    // supports struck from 6 m before combat-1.6 (a reach exception); from 1.6 every melee blow needs real reach
+    const supportRange = u.role === 'support' && !this.v16;
+    const reach = supportRange ? Math.max(u.reach, 6) : this.reachOf(u, target);
     // combat-1.1: a ready Sword Skill whose authored reach covers the distance starts from here and closes the gap itself
     let lungeReady = this.v11 && u.role !== 'support' && d > reach && tac.swordSkill !== 'finisher' && !reservingSkill(this, u)
       && u.skills.some((sk) => (u.skillReady[sk.id] ?? 0) <= t && d <= this.startRange(u, sk, target));
-    if (this.v10 && u.role !== 'support' && isBossUnit(target)) {
+    let frontBasic = true;
+    if (this.v16 && isBossUnit(target)) {
+      // combat-1.6: the combat front (front.ts). Reading a noticed wind-up: hold still until it has decided about it
+      if (u.cue?.noticed && !u.cue.decided && target.act?.instance === u.cue.inst && target.act.phase === 'prep') return;
+      const want = frontWant(this, u, target, { reserving: reservingSkill(this, u), hpFrac: frac });
+      const ft = frontTick(this, u, target, want);
+      frontBasic = want.basic;
+      if (ft.intent.mode !== 'attack') {
+        if (!ft.arrived) this.approach(u, ft.at, 0, target);
+        else u.stats.waitTicks = (u.stats.waitTicks ?? 0) + 1;
+        return;
+      }
+      // a lunge only along its own place (never across an ally's)
+      lungeReady = lungeReady && lungeOnPlace(u, target, swingRoom(u, tac.formation));
+      if (!ft.arrived && !lungeReady) {
+        this.approach(u, ft.at, 0, target);
+        return;
+      }
+      if (d <= reach && strikeBlocker(u, target, this.solid())) {
+        // a body on the strike line: this place is no good any more (chosen again next tick)
+        u.stats.lineBlocked = (u.stats.lineBlocked ?? 0) + 1;
+        if (ft.intent.mode === 'attack' && !ft.intent.committed) ft.intent.until = -1;
+        return;
+      }
+    } else if (this.v10 && u.role !== 'support' && isBossUnit(target)) {
       // melee around a boss: take a free place on its arc, or wait just outside its reach while every place is taken
       const ap = bossApproach(this, u, target);
       if (this.v12) {
@@ -1013,7 +1075,7 @@ class Sim {
         this.separate(u);
         return;
       }
-    } else if (this.v12 && u.role !== 'support') {
+    } else if (this.v12 && !supportRange) {
       // combat-1.2 around an ordinary enemy: hold or walk to a free place on its ring, or wait for one just outside
       const pl = this.placeFor(u, target);
       if (pl.wait) {
@@ -1027,7 +1089,7 @@ class Sim {
       }
     }
     // combat-1.2: in reach but a body stands on the strike line: find another place instead of swinging into it
-    if (this.v12 && u.role !== 'support' && d <= reach && strikeBlocker(u, target, this.solid())) {
+    if (this.v12 && !supportRange && !(this.v16 && isBossUnit(target)) && d <= reach && strikeBlocker(u, target, this.solid())) {
       u.stats.lineBlocked = (u.stats.lineBlocked ?? 0) + 1;
       const f = (u.flow ??= {});
       f.side = (f.side === -1 ? 1 : -1);
@@ -1036,7 +1098,7 @@ class Sim {
       else this.approach(u, bossApproach(this, u, target).at, 0, target);
       return;
     }
-    if (this.v12 && u.role === 'support') {
+    if (this.v12 && supportRange) {
       // combat-1.2: supports of every party stand on free spots near their formation spot, not on one shared point
       const f = (u.flow ??= {});
       const others = this.allies().filter((a) => a.id !== u.id && a.flow?.standAt).map((a) => a.flow!.standAt!);
@@ -1046,13 +1108,13 @@ class Sim {
         this.approach(u, f.standAt);
         return;
       }
-    } else if (!lungeReady && (d > reach || (u.role === 'support' && dist(u.pos, spot) > 1.5))) {
-      this.approach(u, u.role === 'support' ? spot : target.pos, u.role === 'support' ? 0 : reach * 0.85);
+    } else if (!lungeReady && (d > reach || (supportRange && dist(u.pos, spot) > 1.5))) {
+      this.approach(u, supportRange ? spot : target.pos, supportRange ? 0 : reach * 0.85);
       this.separate(u);
       return;
     }
     this.separate(u);
-    if (this.v12 && u.role !== 'support') {
+    if (this.v12 && !supportRange) {
       const f = (u.flow ??= {});
       if (f.engagedOn !== target.id) {
         f.engagedOn = target.id;
@@ -1101,7 +1163,7 @@ class Sim {
     // combat-1.1: from beyond weapon reach only a technique that closes the distance itself is a choice
     if (this.v11 && d > reach) ready = ready.filter((s) => d <= this.startRange(u, s, target));
     // combat-1.2: nothing ready while an ally with a technique ready waits for a place here: give this one up
-    if (this.v12 && !ready.length && u.role !== 'tank' && u.role !== 'support' && d <= reach && !u.skills.some((s) => (u.skillReady[s.id] ?? 0) <= t)) {
+    if (this.v12 && !(this.v16 && isBossUnit(target)) && !ready.length && u.role !== 'tank' && u.role !== 'support' && d <= reach && !u.skills.some((s) => (u.skillReady[s.id] ?? 0) <= t)) {
       const mine = engagementValue(this, u, target, true);
       const better = waitingFor(this, target).some((a) => a.id !== u.id && a.skills.some((s) => (a.skillReady[s.id] ?? 0) <= t + 3)
         && engagementValue(this, a, target, false) > mine);
@@ -1164,11 +1226,18 @@ class Sim {
     }
     if (this.v11 && d > reach) {
       // came for a lunge it did not take after all: close in normally
+      if (this.v16 && isBossUnit(target) && u.flow?.intent) {
+        const it = u.flow.intent;
+        this.approach(u, { x: target.pos.x + Math.cos(it.theta) * it.r, y: target.pos.y + Math.sin(it.theta) * it.r }, 0, target);
+        return;
+      }
       if (this.v12 && !isBossUnit(target)) this.approach(u, this.placeFor(u, target).at, 0, target);
       else this.moveToward(u, target.pos, reach * 0.85);
       this.separate(u);
       return;
     }
+    // combat-1.6: at a boss a basic swing is taken on an opening (or by the one holding it), not whenever in reach
+    if (!frontBasic) return;
     this.begin(u, 'attack', C.basicPrepMs, target);
   }
 
@@ -1240,14 +1309,15 @@ class Sim {
     const recoverMs = act.skill ? act.skill.postMs : C.basicFollowMs;
     if (act.skill) u.skillReady[act.skill.id] = t + ticks((act.skill.startupMs + act.skill.postMs) * C.swordSkillCooldownFactor);
     u.nextAttack = t + ticks(act.skill ? act.skill.postMs : Math.max(TICK, interval - C.basicPrepMs));
-    const reach = u.role === 'support' ? Math.max(u.reach, 6) : target ? this.reachOf(u, target) : u.reach;
-    const tolerance = this.v12 && u.role !== 'support' ? reach + BALANCE.combat.occupancy.connectTolerance : reach * 1.4;
+    const supportRange = u.role === 'support' && !this.v16;
+    const reach = supportRange ? Math.max(u.reach, 6) : target ? this.reachOf(u, target) : u.reach;
+    const tolerance = this.v12 && !supportRange ? reach + BALANCE.combat.occupancy.connectTolerance : reach * 1.4;
     if (!target || target.state !== 'active' || dist(u.pos, target.pos) > tolerance) {
       this.ev({ t, k: 'avoid', u: u.id, target: act.target ?? '', res: 'miss' });
       return this.recover(u, recoverMs);
     }
     // combat-1.2: a body that moved onto the strike line during the startup takes the blade's path away
-    if (this.v12 && u.role !== 'support' && strikeBlocker(u, target, this.solid())) {
+    if (this.v12 && !supportRange && strikeBlocker(u, target, this.solid())) {
       u.stats.obstructed = (u.stats.obstructed ?? 0) + 1;
       this.ev({ t, k: 'avoid', u: u.id, target: target.id, res: 'blocked' });
       return this.recover(u, recoverMs);

@@ -26,6 +26,18 @@ const ticks = (ms: number) => Math.max(1, Math.round(ms / TICK));
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export interface FlowState {
+  /** combat-1.6: movement intent at a boss (front.ts) */
+  intent?: import('./front.ts').FrontIntent;
+  /** combat-1.6: walking to the intended place (deadband: started once it drifted, stops on arrival) */
+  moving?: boolean;
+  /** combat-1.6: ticks in a row a body has stood on the intended place */
+  placeBlocked?: number;
+  /** combat-1.6: when it last stepped off an ally's way */
+  madeWayAt?: number;
+  /** combat-1.6 (on a boss): attack places released so far */
+  frontReleases?: number;
+  /** combat-1.6: the target it is fighting and since when (target hysteresis) */
+  aim?: { target: string; since: number };
   /** combat-1.5: a waypoint around bodies blocking a withdrawal */
   withdrawVia?: Vec;
   /** combat-1.4: the technique meets this enemy's wind-up (key = its contact tick) in a defensive clash */
@@ -56,8 +68,8 @@ export interface FlowState {
   waitAt?: Vec;
   /** combat-1.2: the target it holds a place at (set on arrival: engagement turnover) */
   engagedOn?: string;
-  /** combat-1.2: a passing ally asked it to step aside (heading of the passer, until this tick) */
-  makeWay?: { dir: number; until: number };
+  /** combat-1.2: a passing ally asked it to step aside (heading of the passer, until this tick; combat-1.6: its way) */
+  makeWay?: { dir: number; until: number; lane?: { from: Vec; to: Vec } };
 }
 
 export interface FlowSim {
@@ -72,6 +84,8 @@ export interface FlowSim {
   hpFrac(u: Unit): number;
   /** combat-1.2: bodies take room */
   readonly v12?: boolean;
+  /** combat-1.6: the combat front decides when to leave a boss (no automatic yield) */
+  readonly v16?: boolean;
   solid?(): Unit[];
 }
 
@@ -151,6 +165,8 @@ export function afterImpact(sim: FlowSim, u: Unit, act: Act, target: Unit | null
   f.lungeLeft = 0;
   f.recoilLeft = skillMotion(u.weaponType, u.reach, skillReach(act.skill), act.kind === 'skill').recoil;
   if (!act.skill || !target) return;
+  // combat-1.6: at a boss the combat front decides whether it stays or gives its place up (front.ts)
+  if (sim.v16 && target.patterns?.length) return;
   const next = Math.min(...u.skills.map((s) => (u.skillReady[s.id] ?? 0)));
   const nextReadyMs = Math.max(0, next - sim.t) * TICK;
   // places are short when more fighters than fit are within reach, or ready allies stand waiting just outside

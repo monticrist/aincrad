@@ -24,6 +24,8 @@ export interface StageActor {
   weapon: WeaponType | null;
   sprite: NonNullable<BattleUnitView['sprite']>;
   boss: boolean;
+  /** the body radius on the ground (m) when the server sends it: footprint and ground rings are drawn at this size */
+  body: number | null;
   /** coat/hair index for the shared renderer (stable per party member) */
   look: number;
   /** authoritative ground position (m) */
@@ -230,7 +232,7 @@ export function sampleStage(
     const attacker = r?.byId ? state.get(r.byId) : undefined;
     out.push({
       id: u.id, side: u.side, name: u.nameKo, role: u.role, partyId: u.partyId, isMe: u.isMe,
-      weapon: u.weapon ?? null, sprite: u.sprite ?? 'humanoid', boss: Boolean(u.boss), look,
+      weapon: u.weapon ?? null, sprite: u.sprite ?? 'humanoid', boss: Boolean(u.boss), body: u.body ?? null, look,
       x: p.x, y: p.y, facing: p.facing, phase: p.ph, hpFrac: Math.max(0, Math.min(1, hpFrac)),
       pose, lunge, toward, skillStroke, windup, charge,
       recoil: struck && !reduced ? recoil(age) : 0,

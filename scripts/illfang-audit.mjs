@@ -8,7 +8,7 @@
 import { writeFileSync } from 'node:fs';
 import { initCombat, stepCombat, WITHDRAW_RULES_VERSION } from '@aincrad/game-engine';
 import { bossRaid, PARTY6 } from '../packages/game-engine/src/raidLabFixture.ts';
-import { bodyRadius, reachTo } from '../packages/game-engine/src/occupancy.ts';
+import { bodyRadius, reachTo, swingRoom } from '../packages/game-engine/src/occupancy.ts';
 import { BALANCE } from '@aincrad/game-data';
 import { skillMotion } from '../packages/game-engine/src/coordination.ts';
 import { SWORD_SKILLS } from '@aincrad/game-data';
@@ -24,6 +24,7 @@ const stat = (a) => ({ n: a.length, mean: r2(mean(a)), median: r2(median(a)), p1
 
 export const CONFIGS = {
   solo: { parties: 1, npcs: [], sentinels: false, operation: false },
+  duo: { parties: 1, npcs: ['npc-tank-1'], sentinels: false, operation: false },
   trio: { parties: 1, npcs: ['npc-tank-1', 'npc-striker-2'], sentinels: false, operation: false },
   party6: { parties: 1, npcs: PARTY6, sentinels: true, operation: true },
   raid48: { parties: 8, npcs: PARTY6, sentinels: true, operation: true },
@@ -31,7 +32,8 @@ export const CONFIGS = {
 
 /** Same rules as production boss battles and the raid lab (combat-1.5) unless RULES overrides them. */
 export function buildInit(cfg, seed, rules = process.env.RULES ?? WITHDRAW_RULES_VERSION) {
-  const init = bossRaid({ parties: cfg.parties, npcs: cfg.npcs, seed, knowledge: 'verified', operation: cfg.operation, rules });
+  const init = bossRaid({ parties: cfg.parties, npcs: cfg.npcs, seed, knowledge: 'verified', operation: cfg.operation, rules,
+    ...(cfg.field ?? process.env.FIELD ? { field: cfg.field ?? process.env.FIELD } : {}), ...(cfg.loadout ?? process.env.LOADOUT ? { loadout: cfg.loadout ?? process.env.LOADOUT } : {}) });
   if (!cfg.sentinels) {
     init.combatants = init.combatants.filter((c) => c.monsterId !== 'ruinKoboldSentinel');
     init.summons = {};
@@ -39,7 +41,7 @@ export function buildInit(cfg, seed, rules = process.env.RULES ?? WITHDRAW_RULES
   return init;
 }
 
-function audit(init) {
+export function audit(init) {
   const state = initCombat(init);
   const byId = () => new Map(state.units.map((u) => [u.id, u]));
   const surf = (a, b) => Math.max(0, Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y) - bodyRadius(a) - bodyRadius(b));
@@ -53,8 +55,16 @@ function audit(init) {
     telegraphs: 0, telegraphsAbandoned: 0, staleTelegraphMs: 0,
     supportHits: 0, supportFarHits: 0, supportHitSurface: [],
     hitInPost: 0, hitsOnAllies: 0, cuts: 0, switches: 0, guard: {}, parry: {}, bossHits: 0, bossAvoided: {},
-    overlapBossTicks: 0, stationaryClose: 0, oscillation: 0,
+    overlapBossTicks: 0, stationaryClose: 0, oscillation: 0, reversalCause: {},
+    // Stage 3 metrics: heading reversals (any reference), why they happened, contact distance of every melee hit on
+    // the boss, attack places reserved twice, neutral positioning, front modes (combat-1.6)
+    headingRev: 0, headingCause: {}, contactSurface: [], contactOver: [], contactBeyond: 0, contactHits: 0, contactByRole: {},
+    doubleClaimTicks: 0, claimOnStanding: 0, blockedBy: {}, neutralHold: 0, positioning: 0, modes: {}, replans: {},
+    // where the boss is: near a wall (a front cut in half) and how far it walks
+    bossTicks: 0, bossNearWall: 0, bossPath: 0,
   };
+  const prevHead = new Map();
+  const lastReplan = new Map();
   const lastSkillAt = new Map();
   const startPos = new Map(); // u -> {pos, t} at a skill's prep
   const impactAt = new Map(); // u -> {surface, t} last skill impact (for disengagement distance 1.5 s later)
@@ -65,8 +75,11 @@ function audit(init) {
   const boss0 = state.units.find((u) => u.monsterId === 'koboldLord');
   const Sp = BALANCE.combat.boss.spacing;
   while (!state.outcome && state.tick < init.maxTicks) {
-    const before = byId();
-    const snap = new Map(state.units.map((u) => [u.id, { phase: u.act?.phase, kind: u.act?.kind, skill: Boolean(u.act?.skill), claim: u.flow?.claim ? { ...u.flow.claim } : null }]));
+    // positions before this tick (copies: the units themselves move during the step)
+    const before = new Map(state.units.map((u) => [u.id, { ...u, pos: { ...u.pos } }]));
+    const snap = new Map(state.units.map((u) => [u.id, { phase: u.act?.phase, kind: u.act?.kind, skill: Boolean(u.act?.skill), claim: u.flow?.claim ? { ...u.flow.claim } : null,
+      dodge: Boolean(u.dodgeTo), out: Boolean(u.flow?.outUntil), madeWay: u.stats.madeWay ?? 0, aim: u.flow?.aim?.target, blocked: u.stats.blockedTicks ?? 0,
+      replans: { ...(u.stats.replans ?? {}) } }]));
     const evs = stepCombat(init, state, [], state.tick + 1);
     const t = state.tick;
     const units = byId();
@@ -75,9 +88,10 @@ function audit(init) {
     for (const e of evs) {
       if (e.k === 'prep' && e.skill && e.target === boss0.id) {
         const u = units.get(e.u);
-        if (u && boss) {
-          m.skillStart.push(surf(u, boss));
-          startPos.set(u.id, { x: u.pos.x, y: u.pos.y });
+        const u0 = before.get(e.u), b0 = before.get(boss0.id);
+        if (u0 && b0) {
+          m.skillStart.push(surf(u0, b0));
+          startPos.set(u0.id, { x: u0.pos.x, y: u0.pos.y });
           const last = lastSkillAt.get(u.id);
           if (last !== undefined) m.skillGapMs.push((e.t - last) * TICK);
           lastSkillAt.set(u.id, e.t);
@@ -85,12 +99,27 @@ function audit(init) {
         }
       } else if (e.k === 'prep' && !e.skill && e.act === 'attack' && e.target === boss0.id && units.get(e.u)?.side === 'ally') m.basics++;
       if ((e.k === 'hit' || e.k === 'avoid') && e.skill && e.target === boss0.id) {
-        const u = units.get(e.u);
+        // at impact, before this tick's movement (the post-motion step back starts in the same tick)
+        const u = before.get(e.u), b = before.get(boss0.id);
         const p0 = startPos.get(e.u);
-        if (u && boss) {
-          m.skillContact.push(surf(u, boss));
+        if (u && b) {
+          m.skillContact.push(surf(u, b));
           if (p0) m.skillLunge.push(Math.hypot(u.pos.x - p0.x, u.pos.y - p0.y));
           impactAt.set(u.id, { t: e.t });
+        }
+      }
+      if (e.k === 'hit' && e.target === boss0.id && units.get(e.u)?.side === 'ally' && !e.ability) {
+        // where the blow was struck: positions before this tick's movement (allies resolve before moving; the boss
+        // moves after them), so the post-motion step back of the same tick is not counted as reach
+        const u = before.get(e.u), b = before.get(boss0.id);
+        if (u && b) {
+          const sfc = surf(u, b), over = centre(u, b) - reachTo(u, b);
+          m.contactHits++;
+          m.contactSurface.push(sfc);
+          m.contactOver.push(over);
+          if (over > BALANCE.combat.occupancy.connectTolerance + 1e-6) m.contactBeyond++;
+          const r = (m.contactByRole[u.role] ??= []);
+          r.push(sfc);
         }
       }
       if (e.k === 'hit' && e.target === boss0.id) {
@@ -130,6 +159,12 @@ function audit(init) {
     }
     // the boss down ends the measurement (Sentinels left standing are not part of it)
     if (!bossAlive) { m.bossDown = true; break; }
+    {
+      const b0 = before.get(boss.id);
+      m.bossTicks++;
+      if (Math.min(boss.pos.x, boss.pos.y, init.field.w - boss.pos.x, init.field.h - boss.pos.y) < 3) m.bossNearWall++;
+      if (b0) m.bossPath += Math.hypot(boss.pos.x - b0.pos.x, boss.pos.y - b0.pos.y);
+    }
     // boss recovery windows after an authored attack: did a fighter waiting outside use it?
     if (boss.act?.phase === 'recover' && boss.act.boss && !recWin) {
       const waiting = state.units.filter((u) => u.side === 'ally' && u.state === 'active' && u.flow?.claim?.wait && u.flow.claim.target === boss.id);
@@ -159,6 +194,36 @@ function audit(init) {
       if (u.act && u.act.target === boss.id && (u.act.kind === 'attack' || u.act.kind === 'skill') && u.act.phase === 'prep') attackers++;
       const p0 = prevPos.get(u.id);
       const step = p0 ? Math.hypot(u.pos.x - p0.x, u.pos.y - p0.y) : 0;
+      const b0 = snap.get(u.id);
+      // a tick it could not move, by what it was doing (evading, walking at the boss front, fighting an add, other)
+      if ((u.stats.blockedTicks ?? 0) > (b0?.blocked ?? 0)) {
+        const k = b0?.dodge || u.dodgeTo ? 'evade' : u.flow?.intent?.target === boss.id ? `front:${u.flow.intent.mode}` : u.flow?.claim?.target === boss.id ? (u.flow.claim.wait ? 'bossWait' : 'bossPlace') : 'adds/other';
+        m.blockedBy[k] = (m.blockedBy[k] ?? 0) + 1;
+      }
+      const re = Object.entries(u.stats.replans ?? {}).find(([k, v]) => v > (b0?.replans?.[k] ?? 0));
+      if (re) { lastReplan.set(u.id, { k: re[0], t }); m.replans[re[0]] = (m.replans[re[0]] ?? 0) + 1; }
+      const it = u.flow?.intent;
+      if (it && it.target === boss.id) m.modes[it.mode] = (m.modes[it.mode] ?? 0) + 1;
+      // neutral positioning: free (no action, no evasion) and outside its own reach of the boss
+      const free = !u.act && !u.dodgeTo;
+      if (free && centre(u, boss) > reachTo(u, boss) + 0.25) { if (step < 0.02) m.neutralHold++; else m.positioning++; }
+      // heading reversal: the walking direction turns by more than 120° between consecutive moving ticks
+      if (p0 && step > 0.05 && !u.act) {
+        const h = Math.atan2(u.pos.y - p0.y, u.pos.x - p0.x);
+        const ph = prevHead.get(u.id);
+        prevHead.set(u.id, h);
+        if (ph !== undefined && Math.abs(Math.atan2(Math.sin(h - ph), Math.cos(h - ph))) > 2.1) {
+          m.headingRev++;
+          const lr = lastReplan.get(u.id);
+          const c = u.flow?.claim;
+          const cause = b0?.dodge || u.dodgeTo ? 'evade' : lr && t - lr.t <= 3 ? `replan:${lr.k}` : b0?.out || u.flow?.outUntil ? 'stepOut'
+            : (u.stats.madeWay ?? 0) > (b0?.madeWay ?? 0) ? 'makeWay' : (b0?.aim ?? null) !== (u.flow?.aim?.target ?? null) && b0?.aim ? 'targetChange'
+              : Boolean(b0?.claim?.wait) !== Boolean(c?.wait) ? 'waitToggle'
+                : b0?.claim && c && Math.abs(Math.atan2(Math.sin(c.theta - b0.claim.theta), Math.cos(c.theta - b0.claim.theta))) > 0.3 ? 'claimShift'
+                  : it?.target === boss.id ? `sameIntent:${it.mode}` : c?.target === boss.id ? (c.wait ? 'sameClaim:wait' : 'sameClaim:attack') : 'other';
+          m.headingCause[cause] = (m.headingCause[cause] ?? 0) + 1;
+        }
+      } else if (u.act || step <= 0.05) prevHead.delete(u.id);
       if (s < 1.5 && step < 0.02) m.stationaryClose++;
       // oscillation: radial direction toward/away from the boss reverses within consecutive moving ticks
       if (p0 && step > 0.05 && !u.act) {
@@ -173,7 +238,23 @@ function audit(init) {
       if (c && c.target === boss.id && !c.wait) {
         m.claimTicks++;
         const p = { x: boss.pos.x + Math.cos(c.theta) * c.r, y: boss.pos.y + Math.sin(c.theta) * c.r };
-        if (solid.some((b) => b.id !== u.id && b.id !== boss.id && Math.hypot(b.pos.x - p.x, b.pos.y - p.y) < bodyRadius(u) + bodyRadius(b) - 0.02)) m.claimOnBody++;
+        const on = solid.filter((b) => b.id !== u.id && b.id !== boss.id && Math.hypot(b.pos.x - p.x, b.pos.y - p.y) < bodyRadius(u) + bodyRadius(b) - 0.02);
+        if (on.length) m.claimOnBody++;
+        // standing there (it did not move this tick): the place is really occupied, not crossed by a passer-by
+        // ...while the claimer is still trying to reach it (not striking, not there yet): a body pressed against a
+        // claimer that already holds its place is a neighbour, not an invalid claim
+        const reaching = !u.act && Math.hypot(u.pos.x - p.x, u.pos.y - p.y) > BALANCE.combat.front.attackArrive;
+        if (reaching && on.some((b) => { const q = before.get(b.id); return q && Math.hypot(b.pos.x - q.pos.x, b.pos.y - q.pos.y) < 0.02; })) m.claimOnStanding++;
+      }
+      if (c && c.target === boss.id && !c.wait) {
+        const room = swingRoom(u, init.tactics[u.partyId]?.formation);
+        for (const o of state.units) {
+          if (o === u || o.side !== 'ally' || o.state !== 'active' || o.id < u.id) continue;
+          const oc = o.flow?.claim;
+          if (!oc || oc.target !== boss.id || oc.wait || t - oc.t > 1 || t - c.t > 1) continue;
+          const dth = Math.abs(Math.atan2(Math.sin(oc.theta - c.theta), Math.cos(oc.theta - c.theta)));
+          if (Math.abs(oc.r - c.r) < 0.8 && dth * Math.min(c.r, oc.r) < (room + swingRoom(o, init.tactics[o.partyId]?.formation)) / 2 - 0.05) m.doubleClaimTicks++;
+        }
       }
       const imp = impactAt.get(u.id);
       if (imp && t - imp.t === 15) { m.disengage.push(s); impactAt.delete(u.id); }
@@ -194,6 +275,16 @@ function audit(init) {
     skillsPerAllyMin: r2(m.skills / allies.length / minutes), basicsPerAllyMin: r2(m.basics / allies.length / minutes),
     attackersMean: r2(mean(m.attackersPerBossTick)), attackersMax: m.maxAttackers,
     stationaryClosePct: pct(m.stationaryClose, m.allyTicks), oscillationsPerAllyMin: r2(m.oscillation / allies.length / minutes),
+    headingReversalsPerAllyMin: r2(m.headingRev / allies.length / minutes),
+    headingCause: Object.fromEntries(Object.entries(m.headingCause).map(([k, v]) => [k, r2(v / allies.length / minutes)])),
+    replansPerAllyMin: Object.fromEntries(Object.entries(m.replans).map(([k, v]) => [k, r2(v / allies.length / minutes)])),
+    modesPct: Object.fromEntries(Object.entries(m.modes).map(([k, v]) => [k, pct(v, m.allyTicks)])),
+    neutralHoldPct: pct(m.neutralHold, m.allyTicks), positioningPct: pct(m.positioning, m.allyTicks),
+    contactSurface: stat(m.contactSurface), contactOver: stat(m.contactOver), contactBeyondPct: pct(m.contactBeyond, m.contactHits), contactHits: m.contactHits,
+    contactByRole: Object.fromEntries(Object.entries(m.contactByRole).map(([k, a]) => [k, stat(a)])),
+    blockedByPct: Object.fromEntries(Object.entries(m.blockedBy).map(([k, v]) => [k, pct(v, m.allyTicks)])),
+    doubleClaimPct: pct(m.doubleClaimTicks, m.claimTicks), claimOnStandingPct: pct(m.claimOnStanding, m.claimTicks),
+    bossNearWallPct: pct(m.bossNearWall, m.bossTicks), bossPathPerMin: r2(m.bossPath / Math.max(1e-9, (m.bossTicks * TICK) / 60000)),
     overlapBossTicks: m.overlapBossTicks,
     claimOnBodyPct: pct(m.claimOnBody, m.claimTicks), claimTicks: m.claimTicks,
     blockedTickPct: pct(S('blockedTicks'), m.allyTicks), rethinks: S('rethinks'), lungesBlocked: S('lungesBlocked'), lunges: S('lunges'), obstructed: S('obstructed'), lineBlocked: S('lineBlocked'),
@@ -213,14 +304,16 @@ function aggregate(rows) {
   const num = (f) => r2(mean(rows.map(f).filter((x) => x !== null && x !== undefined)));
   out.seconds = num((r) => r.seconds);
   out.bandsPct = Object.fromEntries(BANDS.map(([k]) => [k, num((r) => r.bandsPct[k])]));
-  for (const k of ['surface', 'skillStart', 'skillLunge', 'skillContact', 'skillGapMs', 'disengage15s', 'supportHitSurface']) {
+  for (const k of ['surface', 'skillStart', 'skillLunge', 'skillContact', 'skillGapMs', 'disengage15s', 'supportHitSurface', 'contactSurface', 'contactOver']) {
     out[k] = { mean: num((r) => r[k].mean), median: num((r) => r[k].median), p10: num((r) => r[k].p10), p90: num((r) => r[k].p90), n: rows.reduce((n, r) => n + r[k].n, 0) };
   }
   const weapons = [...new Set(rows.flatMap((r) => Object.keys(r.byWeapon)))];
   out.byWeapon = Object.fromEntries(weapons.map((w) => [w, { closePct: num((r) => r.byWeapon[w]?.closePct), surfaceMedian: num((r) => r.byWeapon[w]?.surface.median) }]));
-  for (const k of ['skillsPerAllyMin', 'basicsPerAllyMin', 'attackersMean', 'stationaryClosePct', 'oscillationsPerAllyMin', 'claimOnBodyPct', 'blockedTickPct', 'waitTickPct', 'recoveryWindowsUsedPct', 'waitingFeasiblePct', 'supportFarHitsPct', 'hitInPostPct']) out[k] = num((r) => r[k]);
+  for (const k of ['skillsPerAllyMin', 'basicsPerAllyMin', 'attackersMean', 'stationaryClosePct', 'oscillationsPerAllyMin', 'claimOnBodyPct', 'blockedTickPct', 'waitTickPct', 'recoveryWindowsUsedPct', 'waitingFeasiblePct', 'supportFarHitsPct', 'hitInPostPct', 'headingReversalsPerAllyMin', 'neutralHoldPct', 'positioningPct', 'contactBeyondPct', 'doubleClaimPct', 'claimOnStandingPct', 'bossNearWallPct', 'bossPathPerMin']) out[k] = num((r) => r[k]);
   out.attackersMax = Math.max(...rows.map((r) => r.attackersMax));
-  for (const k of ['overlapBossTicks', 'claimTicks', 'rethinks', 'lungesBlocked', 'lunges', 'obstructed', 'lineBlocked', 'recoveryWindows', 'waitingInRecovery', 'telegraphs', 'telegraphsAbandoned', 'staleTelegraphMs', 'supportHits', 'hitsOnAllies', 'cuts', 'switches', 'bossPatternHits', 'dodges', 'hitByTelegraph']) out[k] = rows.reduce((n, r) => n + (r[k] ?? 0), 0);
+  for (const k of ['overlapBossTicks', 'claimTicks', 'rethinks', 'lungesBlocked', 'lunges', 'obstructed', 'lineBlocked', 'recoveryWindows', 'waitingInRecovery', 'telegraphs', 'telegraphsAbandoned', 'staleTelegraphMs', 'supportHits', 'hitsOnAllies', 'cuts', 'switches', 'bossPatternHits', 'dodges', 'hitByTelegraph', 'contactHits']) out[k] = rows.reduce((n, r) => n + (r[k] ?? 0), 0);
+  for (const k of ['headingCause', 'replansPerAllyMin', 'modesPct', 'blockedByPct']) out[k] = Object.fromEntries([...new Set(rows.flatMap((r) => Object.keys(r[k])))].sort().map((x) => [x, num((r) => r[k][x] ?? 0)]));
+  out.contactByRole = Object.fromEntries([...new Set(rows.flatMap((r) => Object.keys(r.contactByRole)))].sort().map((x) => [x, { median: num((r) => r.contactByRole[x]?.median), p90: num((r) => r.contactByRole[x]?.p90) }]));
   for (const k of ['guard', 'parry', 'bossAvoided']) out[k] = rows.reduce((o, r) => { for (const [x, v] of Object.entries(r[k])) o[x] = (o[x] ?? 0) + v; return o; }, {});
   return out;
 }
@@ -249,7 +342,7 @@ if (isMain) {
   const seeds = Number(process.argv[3] ?? 6);
   const out = process.argv[4];
   const names = which === 'all' ? Object.keys(CONFIGS) : which.split(',');
-  const result = { generatedBy: 'scripts/illfang-audit.mjs', rules: process.env.RULES ?? WITHDRAW_RULES_VERSION, seeds: Array.from({ length: seeds }, (_, i) => i + 1), configs: {} };
+  const result = { generatedBy: 'scripts/illfang-audit.mjs', rules: process.env.RULES ?? WITHDRAW_RULES_VERSION, field: process.env.FIELD ?? '40x20', loadout: process.env.LOADOUT ?? 'default', seeds: Array.from({ length: seeds }, (_, i) => i + 1), configs: {} };
   for (const name of names) {
     const cfg = CONFIGS[name];
     const n = name === 'raid48' ? Math.min(seeds, 4) : seeds;
