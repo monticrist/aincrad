@@ -80,6 +80,14 @@ describe('isolated raid lab',()=>{
     expect(simulateRaidLab(raidLabSchema.parse({rules:'combat-1.8',scenario:'counter',parties:1,members:2,sentinels:false,seed:5})).view.units.filter(u=>u.side==='ally').length).toBe(2);
     expect(simulateRaidLab(raidLabSchema.parse({rules:'combat-1.7',scenario:'assaultA',parties:1,members:2,sentinels:false,seed:5})).assault).toBeUndefined();
   });
+  it('combat-1.9: the calibrated raid room runs deterministically and keeps the 1.8 lab instruments',()=>{
+    const input=raidLabSchema.parse({rules:'combat-1.9',parties:2,members:6,seed:3});
+    const a=simulateRaidLab(input),b=simulateRaidLab(input);
+    expect(a).toEqual(b);
+    expect(a.rulesVersion).toBe('combat-1.9');
+    expect(a.assault).toBeDefined();
+    expect(a.metrics.contacts).toBeGreaterThan(0);
+  });
   it('does not register the route in production or without dev login',async()=>{
     for(const config of [{NODE_ENV:'production' as const,devLoginEnabled:true},{NODE_ENV:'development' as const,devLoginEnabled:false}]){
       const app=Fastify();raidLabRoutes(app,config);

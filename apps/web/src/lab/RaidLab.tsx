@@ -11,7 +11,7 @@ type Knowledge='none'|'observed'|'inferred'|'verified';
 type OrderKind='engageBoss'|'clearAdds'|'regroup'|'withdraw'|'hold'|'move';
 type Party='A'|'B'|'C'|'D'|'E'|'F'|'G'|'H';
 type LabOrder={issuedTick:number;partyId:Party;kind:OrderKind};
-type Rules='combat-1.5'|'combat-1.6'|'combat-1.7'|'combat-1.8';
+type Rules='combat-1.5'|'combat-1.6'|'combat-1.7'|'combat-1.8'|'combat-1.9';
 /** Illfang controlled experiments (Stage 4 under combat-1.7, Sword Skill assault A–H under combat-1.8): packages/game-engine/src/illfangLab.ts */
 type Scenario=''|'lethal'|'clash'|'ordered'|'evadeFirst'|'counter'|'window'|'rotation'|'failedRotation'|'spin'|'raid48'
   |'assaultA'|'assaultB'|'assaultC'|'assaultD'|'assaultE'|'assaultF'|'assaultG'|'assaultH';
@@ -51,7 +51,7 @@ function fromQuery(q:URLSearchParams):{settings:Settings;seed:string|null}{
   const s={...DEFAULTS};
   const pr=PRESETS[q.get('preset')??''];
   if(pr)Object.assign(s,{parties:pr.parties,members:pr.members,sentinels:pr.sentinels});
-  const rules=q.get('rules');if(rules==='combat-1.5'||rules==='combat-1.6'||rules==='combat-1.7'||rules==='combat-1.8')s.rules=rules;
+  const rules=q.get('rules');if(rules==='combat-1.5'||rules==='combat-1.6'||rules==='combat-1.7'||rules==='combat-1.8'||rules==='combat-1.9')s.rules=rules;
   const sc=q.get('scenario');if(sc&&sc in SCENARIOS)s.scenario=sc as Scenario;
   const field=q.get('field');if(field==='40x20'||field==='60x40')s.field=field;
   const lo=q.get('loadout');if(lo==='novice'||lo==='experienced'||lo==='default')s.loadout=lo;
@@ -190,7 +190,7 @@ export default function RaidLab(){
       <label>보스 지식<select value={settings.knowledge} onChange={e=>patch('knowledge',e.target.value as Knowledge)}><option value="none">미발견</option><option value="observed">관찰</option><option value="inferred">추론</option><option value="verified">검증 완료</option></select></label>
       <label>전술<select value={settings.strategy} onChange={e=>patch('strategy',e.target.value as Strategy)}>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
       <label>검토 프리셋<select value={Object.entries(PRESETS).find(([,p])=>p.parties===settings.parties&&p.members===settings.members&&p.sentinels===settings.sentinels)?.[0]??''} onChange={e=>{const p=PRESETS[e.target.value];if(p)setSettings(s=>({...s,parties:p.parties,members:p.members,sentinels:p.sentinels}));}}><option value="">직접 설정</option>{Object.entries(PRESETS).map(([k,p])=><option key={k} value={k}>{p.label}</option>)}</select></label>
-      <label>전투 규칙<select value={settings.rules} onChange={e=>patch('rules',e.target.value as Rules)}><option value="combat-1.5">combat-1.5 (현재)</option><option value="combat-1.6">combat-1.6 (공간 전선)</option><option value="combat-1.7">combat-1.7 (방향 공격·반격 틈)</option><option value="combat-1.8">combat-1.8 (소드 스킬 준비·공간 예약)</option></select></label>
+      <label>전투 규칙<select value={settings.rules} onChange={e=>patch('rules',e.target.value as Rules)}><option value="combat-1.5">combat-1.5 (현재)</option><option value="combat-1.6">combat-1.6 (공간 전선)</option><option value="combat-1.7">combat-1.7 (방향 공격·반격 틈)</option><option value="combat-1.8">combat-1.8 (소드 스킬 준비·공간 예약)</option><option value="combat-1.9">combat-1.9 (피해 보정·전열 교대)</option></select></label>
       {(settings.rules==='combat-1.7'||settings.rules==='combat-1.8')&&<label>통제 실험<select value={settings.scenario&&scenarioRules(settings.scenario)===settings.rules?settings.scenario:''} onChange={e=>patch('scenario',e.target.value as Scenario)}><option value="">레이드 방 (위 설정)</option>{Object.entries(SCENARIOS).filter(([k])=>scenarioRules(k as Scenario)===settings.rules).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>}
       <label>전장 크기<select value={settings.field} onChange={e=>patch('field',e.target.value as FieldSize)}><option value="40x20">40 × 20 m</option><option value="60x40">60 × 40 m</option></select></label>
       <label>소드 스킬 구성<select value={settings.loadout} onChange={e=>patch('loadout',e.target.value as Loadout)}><option value="default">기본 (NPC 고유)</option><option value="novice">초보 (숙련도 0)</option><option value="experienced">숙련 (숙련도 250)</option></select></label>
@@ -221,8 +221,8 @@ export default function RaidLab(){
       <ol className="rl-orders">{result.settings.orders.map((o,i)=><li key={i}>{o.issuedTick}틱 → {o.issuedTick+result.relayTicks}틱 · {o.partyId} · {orders[o.kind]}</li>)}</ol>
       <h2>전투 로그</h2><CombatEventLog units={view.units} events={view.events} tick={Math.floor(head)} tickMs={view.tickMs} highlight={highlight} onHover={setHighlight}/>
       <details open={head>=duration}><summary>최종 결과 (스포일러)</summary><h3>{outcomes[view.status]}</h3><dl className="rl-metrics">{[['전투원',m.allies],['쓰러짐',m.down],['철수 완료',m.withdrawn],['가한 피해',m.damage],['받은 피해',m.taken],['소드 스킬',m.skills],['스위치',m.switches],['차단된 타격·돌진',m.blocked],['대기 누적 틱',m.waitTicks],['다인 방어 클래시',m.groupClashes],['완전 패링',m.fullParries],['대경직',m.majorStaggers],
-        ...(result.rulesVersion==='combat-1.8'?[['소드 스킬 준비',m.assaultPrepared??0],['클래시 예측 준비',m.assaultAnticipated??0],['발동',m.assaultCommits??0],['준비 해제(취소·만료·끊김)',m.assaultReleased??0],['공간 대기 틱',m.spaceWaitTicks??0],['실제 간섭',m.interference??0]]:[]),
-        ...(result.rulesVersion==='combat-1.7'||result.rulesVersion==='combat-1.8'?[['무기 접촉',m.contacts??0],['완전 클래시',m.clashFull??0],['부분 클래시',m.clashPartial??0],['클래시 실패',m.clashFailed??0],['반격 틈',m.windows??0],['틈 거부(재사용 대기)',m.windowsRefused??0],['틈 안 소드 스킬 적중',m.windowHits??0],['주의 대상 전환',m.attentionChanges??0]]:[])].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{fmt(Number(v))}</dd></div>)}</dl></details>
+        ...(result.rulesVersion==='combat-1.8'||result.rulesVersion==='combat-1.9'?[['소드 스킬 준비',m.assaultPrepared??0],['클래시 예측 준비',m.assaultAnticipated??0],['발동',m.assaultCommits??0],['준비 해제(취소·만료·끊김)',m.assaultReleased??0],['공간 대기 틱',m.spaceWaitTicks??0],['실제 간섭',m.interference??0]]:[]),
+        ...(result.rulesVersion==='combat-1.7'||result.rulesVersion==='combat-1.8'||result.rulesVersion==='combat-1.9'?[['무기 접촉',m.contacts??0],['완전 클래시',m.clashFull??0],['부분 클래시',m.clashPartial??0],['클래시 실패',m.clashFailed??0],['반격 틈',m.windows??0],['틈 거부(재사용 대기)',m.windowsRefused??0],['틈 안 소드 스킬 적중',m.windowHits??0],['주의 대상 전환',m.attentionChanges??0]]:[])].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{fmt(Number(v))}</dd></div>)}</dl></details>
       <details open><summary>공간 지표 (보스 생존 구간)</summary><dl className="rl-metrics">{([
         ['이동 방향 반전 / 인·분',result.spatial.headingReversalsPerAllyMin],['점유된 공격 위치 예약',result.spatial.claimOnStandingPct+'%'],
         ['중복 공격 위치 예약',result.spatial.doubleClaimPct+'%'],['이동 차단 틱',result.spatial.blockedPct+'%'],
