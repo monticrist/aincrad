@@ -1,5 +1,6 @@
-import { ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DEFAULT_DIRECTIVES, NPC_ADVENTURERS, SWORD_SKILLS, getItem, getMonster } from '@aincrad/game-data';
+import { ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DEFAULT_DIRECTIVES, NPC_ADVENTURERS, SWORD_SKILLS, getItem, getMonster, weaponSkillFor } from '@aincrad/game-data';
 import { ASSAULT_RULES_VERSION } from './assault.ts';
+import { CALIBRATION_RULES_VERSION } from './calibration.ts';
 import { adventurer } from './adventurers.ts';
 import { initCombat, monsterCombatant, playerCombatant, stepCombat, type CombatEvent, type CombatInit, type CombatantInit, type Unit } from './combat.ts';
 import { PARTY6, bossRaid } from './raidLabFixture.ts';
@@ -175,6 +176,80 @@ export function illfangScenario(id: IllfangScenario, seed = 1): CombatInit {
     case 'assaultH':
       return bossRaid({ parties: 8, npcs: PARTY6, seed, rules: ASSAULT_RULES_VERSION, knowledge: 'observed' });
   }
+}
+
+/* ------------------------------------------------------------ combat-1.9 damage calibration rooms */
+
+export type CalibrationMode = 'hold' | 'guard' | 'clash' | 'evade' | 'exposed';
+export interface CalibrationFighter {
+  id: string;
+  /** the level-3 tank (sword and shield) or the rapier striker, as the NPC adventurers are */
+  profile: 'defender' | 'striker';
+  mode: CalibrationMode;
+  /** degrees from the boss's facing (+ = its right) and distance (m) */
+  at: [number, number];
+  weapon?: LabWeapon;
+  /** armour (× the profile's), endurance points over the profile's, starting HP fraction */
+  armor?: number;
+  endurance?: number;
+  hpFrac?: number;
+}
+
+/**
+ * A controlled room for the damage calibration: placed fighters answer one pattern of Illfang's (still, no basic
+ * attack) with a fixed defence; `lab.contacts` keeps every contact's breakdown. `nodachi` applies the weapon phase's
+ * attack multiplier (the phase's data) without the guard summon that precedes it.
+ */
+export function calibrationRoom(spec: { seed: number; pattern: string; fighters: CalibrationFighter[]; nodachi?: boolean; rules?: string; maxTicks?: number; strikeAt?: number }): CombatInit {
+  const cs = spec.fighters.map((f) => {
+    const base = f.weapon || f.profile === 'striker' ? fighterOf(f) : npc(f.id, DEFENDER, 'A', around(f.at[0], f.at[1]));
+    const armorDef = (base.def ?? 0) * (f.armor ?? 1);
+    const attributes = f.endurance && base.attributes ? { ...base.attributes, endurance: base.attributes.endurance + f.endurance } : base.attributes;
+    return { ...base, def: armorDef, ...(attributes ? { attributes } : {}), ...(f.hpFrac !== undefined ? { hp: Math.max(1, Math.round(base.maxHp * f.hpFrac)) } : {}) };
+  });
+  const allies = Object.fromEntries(spec.fighters.map((f) => [f.id, f.mode]));
+  const strikes = spec.fighters.filter((f) => f.mode === 'exposed').map((f) => ({ u: f.id, atTick: spec.strikeAt ?? 6 }));
+  const init = room(cs, { allies, boss: { patterns: [spec.pattern], still: true, noBasic: true }, contacts: true, ...(strikes.length ? { strikes } : {}) },
+    spec.seed, spec.maxTicks ?? 40, spec.rules ?? CALIBRATION_RULES_VERSION);
+  if (spec.nodachi) {
+    const m = getMonster('koboldLord')!;
+    const mult = m.phases?.find((p) => p.id === 'weapon')?.atkMult ?? 1;
+    init.combatants = init.combatants.map((c) => (c.id === 'e1' ? { ...c, atk: c.atk * mult } : c));
+  }
+  return init;
+}
+
+function fighterOf(f: CalibrationFighter): CombatantInit {
+  if (f.profile === 'defender') {
+    // the tank's profile with another weapon
+    const n = NPC_ADVENTURERS.find((x) => x.id === DEFENDER)!;
+    const a = adventurer(n);
+    const item = getItem(LAB_ITEM[f.weapon!])!.weapon!;
+    const base = playerCombatant({
+      id: f.id, partyId: 'A', nameKo: n.nameKo, role: a.role, level: a.level, proficiency: a.proficiency, hp: a.hp, maxHp: a.hp,
+      weapon: item, armorDef: a.armorDef, attributes: a.attributes, potions: 2, retreatAt: 0.2, characterId: '', accountId: '',
+      swordSkills: SWORD_SKILLS.filter((s) => s.weaponSkillId === weaponSkillFor(item.type) && s.unlockAt <= a.proficiency),
+    }, around(f.at[0], f.at[1]), { snapshot: true });
+    return { ...base, kind: 'npc', accountId: null, characterId: null, supplies: 0 };
+  }
+  if (!f.weapon) return npc(f.id, STRIKER, 'A', around(f.at[0], f.at[1]));
+  const n = NPC_ADVENTURERS.find((x) => x.id === STRIKER)!;
+  const item = getItem(LAB_ITEM[f.weapon])!.weapon!;
+  return fighter(f.id, f.weapon, SWORD_SKILLS.filter((s) => s.weaponSkillId === weaponSkillFor(item.type) && s.unlockAt <= 250).map((s) => s.id), around(f.at[0], f.at[1]));
+}
+
+/** Rings of fighters filling an attack's reach, nearest first (dense: 0.8 m apart), or spread out (`spacing` m). */
+export function packedPlaces(n: number, arcDeg: number, spacing = 0.8, r0 = 1.4, dr = 0.6): [number, number][] {
+  const out: [number, number][] = [];
+  for (let r = r0; out.length < n; r += dr) {
+    const span = (arcDeg * Math.PI) / 180;
+    const k = Math.max(1, Math.floor((span * r) / spacing));
+    for (let i = 0; i < k && out.length < n; i++) {
+      const a = arcDeg >= 360 ? (360 * i) / k : -arcDeg / 2 + (arcDeg * (i + 0.5)) / k;
+      out.push([Math.round(a * 10) / 10, Math.round(r * 100) / 100]);
+    }
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------ measuring a run */

@@ -3,6 +3,7 @@ import type { Act, CombatEvent, CombatInit, CombatState, Unit } from './combat.t
 import { angDiff, angleTo, dist, type Area, type Vec } from './geometry.ts';
 import { guardContribution } from './guardClash.ts';
 import { bodyRadius } from './occupancy.ts';
+import { clashDamage, guardMult, noteHeavyBlow } from './calibration.ts';
 import { heavyParryRating, parryWindowMs, weaponParry } from './parryRules.ts';
 import type { Rng } from './rng.ts';
 import { contactProgress, contactTick, curveInverse, curveRate, isSweep, strikeProgress, sweepAngles, type TrajectoryView } from './trajectory.ts';
@@ -64,6 +65,9 @@ export interface ContactRecord {
   dmg: number;
   res: 'hit' | 'guard' | 'counter' | 'clashFull' | 'clashPartial' | 'clashFailed';
   ratio?: number;
+  /** combat-1.9 laboratory breakdown: the damage multiplier of the defence (guard, clash, exposure) and the armour taken off */
+  mitig?: number;
+  armor?: number;
 }
 
 /** A trajectory attack under way (on the boss's act). */
@@ -82,6 +86,8 @@ export interface VulnState { from: number; until: number; inst: number; openers:
 
 /** The engine surface these rules use. */
 export interface SweepSim {
+  /** combat-1.9 damage calibration */
+  readonly v19?: boolean;
   readonly init: CombatInit;
   readonly s: CombatState;
   readonly rng: Rng;
@@ -200,7 +206,13 @@ function clashing(u: Unit, e: Unit) {
   return u.state === 'active' && u.act?.kind === 'skill' && u.act.phase === 'prep' && u.act.target === e.id && Boolean(u.act.skill);
 }
 
-function record(run: SweepRun, u: Unit, p: number, base: number, dmg: number, res: ContactRecord['res'], spentBefore: number, ratio?: number) {
+/** Momentum left after this much was spent (combat-1.9: never under the floor while the swing goes on). */
+export function momentumLeft(sim: SweepSim, spent: number): number {
+  const m = momentumMult(spent);
+  return sim.v19 ? Math.max(BALANCE.combat.calibration.momentumFloor, m) : m;
+}
+
+function record(run: SweepRun, u: Unit, p: number, base: number, dmg: number, res: ContactRecord['res'], spentBefore: number, ratio?: number, mitig?: { m: number; armor: number }, mult = momentumMult(spentBefore)) {
   const tr = run.tr;
   const tf = curveInverse(tr.curve, p);
   const durS = ((tr.end - tr.warned) * TICK) / 1000;
@@ -209,12 +221,29 @@ function record(run: SweepRun, u: Unit, p: number, base: number, dmg: number, re
   run.log.push({
     order: run.log.length + 1, u: u.id, at: r2(contactTick(tr, p)), p: r2(p),
     angle: Math.round((Math.atan2(Math.sin(blade - tr.dir), Math.cos(blade - tr.dir)) * 180) / Math.PI), angVel: Math.round(angVel),
-    spentBefore: r2(spentBefore), mult: r2(momentumMult(spentBefore)), base: Math.round(base), dmg, res, ...(ratio !== undefined ? { ratio: r2(ratio) } : {}),
+    spentBefore: r2(spentBefore), mult: r2(mult), base: Math.round(base), dmg, res, ...(ratio !== undefined ? { ratio: r2(ratio) } : {}),
+    ...(mitig ? { mitig: r2(mitig.m), armor: r2(mitig.armor) } : {}),
   });
 }
 
 function baseBlow(sim: SweepSim, e: Unit, u: Unit, power: number, spent: number) {
-  return e.atk * power * (0.85 + sim.rng.next() * 0.3) * momentumMult(spent);
+  return e.atk * power * (0.85 + sim.rng.next() * 0.3) * momentumLeft(sim, spent);
+}
+
+/** The pattern's first-contact power under these rules (combat-1.9: the calibrated power of a heavy attack). */
+const powerOf = (sim: SweepSim, def: NonNullable<BossPatternDef['trajectory']>) => (sim.v19 && def.calibratedPower !== undefined ? def.calibratedPower : def.power);
+
+/** combat-1.9: what a heavy blow cost a defender (its expectation of the next one) and the laboratory's breakdown. */
+function afterContact(sim: SweepSim, e: Unit, run: SweepRun, u: Unit, def: NonNullable<BossPatternDef['trajectory']>, n: number) {
+  if (!sim.v19) return;
+  if (def.heavy) noteHeavyBlow(u, n);
+  if (!sim.init.lab?.contacts) return;
+  const c = run.log.at(-1)!;
+  (sim.s.contactLog ??= []).push({
+    t: sim.t, inst: e.act?.instance ?? -1, pattern: e.act?.boss?.id ?? '', heavy: Boolean(def.heavy), u: u.id, role: u.role ?? null,
+    weapon: u.weaponType ?? null, order: c.order, res: c.res, ...(c.ratio !== undefined ? { ratio: c.ratio } : {}),
+    base: c.base, momentum: c.mult, mitig: c.mitig ?? 1, armor: c.armor ?? 0, dmg: n, hpBefore: u.hp, maxHp: u.maxHp,
+  });
 }
 
 /** A plain contact: a hit, or a guard the defender chose. */
@@ -224,25 +253,29 @@ function strike(sim: SweepSim, e: Unit, run: SweepRun, u: Unit, p: number, mode:
   const pattern = act.boss!;
   const def = pattern.trajectory!;
   const spentBefore = run.spent;
-  const base = baseBlow(sim, e, u, def.power, def.momentum ? spentBefore : 0);
+  const base = baseBlow(sim, e, u, powerOf(sim, def), def.momentum ? spentBefore : 0);
   let dmg = base;
   let res: ContactRecord['res'] = 'hit';
+  let m = 1;
   const exposed = u.act?.kind === 'skill';
   const facing = angDiff(u.facing, angleTo(u.pos, e.pos)) <= (P.facingDeg * Math.PI) / 180;
   if (mode === 'guard' && pattern.guardable && !exposed && facing && t >= u.holdUntil) {
-    dmg *= 1 - sweepGuardReduction(u);
+    m = sim.v19 ? guardMult(u) : 1 - sweepGuardReduction(u);
+    dmg *= m;
     res = 'guard';
     u.stats.guarded++;
   } else if (exposed) {
-    dmg *= u.act!.phase === 'prep' ? BALANCE.hunting.startupHitMult : BALANCE.hunting.counterHitMult;
+    m = u.act!.phase === 'prep' ? BALANCE.hunting.startupHitMult : BALANCE.hunting.counterHitMult;
+    dmg *= m;
     res = 'counter';
     u.stats.counterHitsTaken++;
   }
   const n = Math.max(1, Math.round(dmg - u.def));
   if (def.momentum) run.spent += res === 'guard' ? S.spend.guard : S.spend.hit;
   run.hit.push(u.id);
-  record(run, u, p, base, n, res, spentBefore);
+  record(run, u, p, base, n, res, spentBefore, undefined, sim.v19 ? { m, armor: u.def } : undefined, sim.v19 ? (def.momentum ? momentumLeft(sim, spentBefore) : 1) : undefined);
   u.stats.hitByTelegraph++;
+  afterContact(sim, e, run, u, def, n);
   sim.damage(u, n, e);
   sim.ev({ t, k: 'hit', u: e.id, target: u.id, dmg: n, res: res === 'guard' ? 'guard' : res === 'counter' ? 'counter' : 'hit', ability: pattern.id, at: run.log.at(-1)!.at, order: run.log.length });
   if (res !== 'guard' && u.state === 'active') u.holdUntil = Math.max(u.holdUntil, t + ticks(BALANCE.hunting.hitStaggerMs));
@@ -262,7 +295,7 @@ function resolveClash(sim: SweepSim, e: Unit, run: SweepRun, group: { u: Unit; p
   const def = pattern.trajectory!;
   const tr = run.tr;
   const spentBefore = run.spent;
-  const momentum = def.momentum ? momentumMult(spentBefore) : 1;
+  const momentum = def.momentum ? momentumLeft(sim, spentBefore) : 1;
   const need = def.clash!.need * momentum;
   // each defender judged on its own: timing against its own contact, weapon, facing, balance
   const judged = group.map(({ u, p }) => {
@@ -286,10 +319,13 @@ function resolveClash(sim: SweepSim, e: Unit, run: SweepRun, group: { u: Unit; p
   const interrupt = outcome === 'clashFull' && ratio >= (def.clash?.interruptAt ?? S.clash.interruptAt);
   for (const x of judged) {
     const u = x.u;
-    const base = baseBlow(sim, e, u, def.power, def.momentum ? spentBefore : 0);
+    const base = baseBlow(sim, e, u, powerOf(sim, def), def.momentum ? spentBefore : 0);
     let dmg: number;
     let res: ContactRecord['res'] = outcome;
-    if (x.c <= 0) { dmg = base * S.clash.failedDamage; res = 'clashFailed'; }
+    const closeness = clamp((ratio - S.clash.partialAt) / (1 - S.clash.partialAt), 0, 1);
+    // combat-1.9: a technique that never met the blade, or a failed clash, mitigates nothing
+    if (sim.v19) { if (x.c <= 0) res = 'clashFailed'; dmg = clashDamage(base, u.def, res as 'clashFull' | 'clashPartial' | 'clashFailed', closeness); }
+    else if (x.c <= 0) { dmg = base * S.clash.failedDamage; res = 'clashFailed'; }
     else if (outcome === 'clashFull') dmg = base * S.clash.fullResidual - u.def * 0.5;
     else if (outcome === 'clashPartial') {
       const m = S.clash.partialMin + (S.clash.partialMax - S.clash.partialMin) * clamp((ratio - S.clash.partialAt) / (1 - S.clash.partialAt), 0, 1);
@@ -297,7 +333,8 @@ function resolveClash(sim: SweepSim, e: Unit, run: SweepRun, group: { u: Unit; p
     } else dmg = base * S.clash.failedDamage - u.def;
     const n = Math.max(1, Math.round(dmg));
     run.hit.push(u.id);
-    record(run, u, x.p, base, n, res, spentBefore, ratio);
+    record(run, u, x.p, base, n, res, spentBefore, ratio, sim.v19 ? { m: (n + (res === 'clashFull' ? u.def * 0.5 : u.def)) / Math.max(1, base), armor: res === 'clashFull' ? u.def * 0.5 : u.def } : undefined, sim.v19 ? momentum : undefined);
+    afterContact(sim, e, run, u, def, n);
     u.stats.clashAttempts = (u.stats.clashAttempts ?? 0) + 1;
     const key = res === 'clashFull' ? 'clashFull' : res === 'clashPartial' ? 'clashPartial' : 'clashFailed';
     u.stats[key] = (u.stats[key] ?? 0) + 1;

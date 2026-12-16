@@ -659,6 +659,52 @@ export const BALANCE = {
      * it with a Sword Skill at the moment of contact can deflect it; a full deflection puts the boss off balance and
      * Sword Skills landing in that window deal double. Attention decides whom the boss turns to.
      */
+    /**
+     * combat-1.9 damage calibration (Illfang heavy attacks against a level-3 defender's first full-momentum contact):
+     * full clash ≈30 % HP, partial 40–50 %, ordinary guard ≈60 %, failed clash and unprotected ≈90 %, exposed lethal.
+     * Damage multipliers before armour (initial hypotheses, measured in docs/combat/DAMAGE_CALIBRATION.md); the
+     * heavy attacks' own first-contact power is authored data (`trajectory.calibratedPower`).
+     */
+    calibration: {
+      clash: {
+        /** full: × residual, then half the armour; partial: × partialMax (barely) … partialMin (nearly full), then armour */
+        fullResidual: 0.333, partialMax: 0.58, partialMin: 0.48,
+        /** a failed clash (or one that never met the blade) mitigates nothing */
+        failed: 1,
+      },
+      /** an ordinary guard against a heavy swing: reduction × weapon parry × heavy-parry rating (× tank bonus), capped */
+      guard: { reduction: 0.269, max: 0.45 },
+      /**
+       * a defender's own expectation of the next heavy blow (fraction of its max HP): a prior until it has met one,
+       * then a running mean of what it actually lost (weight per blow); it seeks a replacement when what would be left
+       * is under `margin` (composure ± `marginPerPoint`) and someone can take over, and leaves at once under `mustLeave`
+       */
+      endurance: { prior: 0.45, weight: 0.35, margin: 0.12, marginPerPoint: -0.01, marginMin: 0.05, mustLeave: 0.03, backAt: 0.8 },
+      /** raid regeneration (fraction of max HP per second; the relieved bonus is removed) and finite potions */
+      regen: { free: 0.008, relieved: 0.008 },
+      potion: { healFraction: 0.45, durationMs: 30000 },
+      /**
+       * a continuing swing keeps at least this share of its first-contact momentum, however many it has struck: only a
+       * decisive clash (interruption) stops it; attenuation is not a victim count
+       */
+      momentumFloor: 0.5,
+      /**
+       * Correlated exposure (where fighters choose to stand): a place inside the reach of a wide attack it knows costs
+       * `wGroup` per other ally inside the same reach (`wSelf` for its own place in a rotational one; the frontal one
+       * is the front cost) × how likely the attack goes there × how well it reads space and its allies. An ally ready
+       * to clash the swing in front lowers the frontal likelihood (a chance of protection, not immunity).
+       */
+      exposure: {
+        wGroup: 0.35, wSelf: 0.6, margin: 0.4,
+        likelihood: { frontal: 1, circle: 0.7 }, clashCover: 0.3,
+        sense: { base: 0.7, perPoint: 0.04, min: 0.25, max: 1.4 },
+        knowledge: { observed: 0.7, inferred: 0.85, verified: 1 } as Record<string, number>,
+        /** a boss that turned to someone: half the frontal likelihood goes where that one stands */
+        turnShare: 0.5,
+      },
+      /** the boss's wide swings are drawn to crowds: weight × (caught / minimum) ^ exponent (combat-1.7: 1) */
+      crowdExponent: 1.5,
+    },
     sweep: {
       /** damage by momentum spent (index = contacts' weight so far; fractions interpolate): 1st full, 3rd ≈ ⅔, 5th ½ */
       momentum: [1, 0.83, 0.67, 0.58, 0.5, 0.43, 0.35] as readonly number[],

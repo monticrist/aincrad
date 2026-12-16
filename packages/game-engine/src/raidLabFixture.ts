@@ -11,6 +11,7 @@ import { WITHDRAW_RULES_VERSION } from './occupancy.ts';
 import { SPATIAL_RULES_VERSION } from './front.ts';
 import { SWEEP_RULES_VERSION } from './sweep.ts';
 import { ASSAULT_RULES_VERSION } from './assault.ts';
+import { CALIBRATION_RULES_VERSION } from './calibration.ts';
 import { GUARD_RULES_VERSION } from './guardClash.ts';
 import { monsterCombatant, playerCombatant, type CombatInit, type CombatantInit } from './combat.ts';
 import { maxHpFor } from './character.ts';
@@ -34,7 +35,7 @@ export interface BossTrial {
   knowledge?: Confidence | 'none';
   bossPlan?: BossPlan;
   /** 'combat-0.9' runs the identical room under the previous rules (stagger-lock baseline) */
-  rules?: typeof BOSS_RULES_VERSION | typeof OPERATION_RULES_VERSION | typeof FLOW_RULES_VERSION | typeof OCCUPANCY_RULES_VERSION | typeof IMPACT_RULES_VERSION | typeof GUARD_RULES_VERSION | typeof WITHDRAW_RULES_VERSION | typeof SPATIAL_RULES_VERSION | typeof SWEEP_RULES_VERSION | typeof ASSAULT_RULES_VERSION;
+  rules?: typeof BOSS_RULES_VERSION | typeof OPERATION_RULES_VERSION | typeof FLOW_RULES_VERSION | typeof OCCUPANCY_RULES_VERSION | typeof IMPACT_RULES_VERSION | typeof GUARD_RULES_VERSION | typeof WITHDRAW_RULES_VERSION | typeof SPATIAL_RULES_VERSION | typeof SWEEP_RULES_VERSION | typeof ASSAULT_RULES_VERSION | typeof CALIBRATION_RULES_VERSION;
   operation?: boolean;
   /** battlefield size: the floor-1 room (40 × 20) or a larger review room (60 × 40); positions and zones scale */
   field?: '40x20' | '60x40';
@@ -61,7 +62,7 @@ export function bossRaid(o: BossTrial): CombatInit {
   const enc = getEncounter('f1-boss')!;
   const rules = o.rules ?? BOSS_RULES_VERSION;
   // combat-1.0 and later carry the attribute snapshot and the boss's authored patterns
-  const snapshot = rules === BOSS_RULES_VERSION || rules === FLOW_RULES_VERSION || rules === OCCUPANCY_RULES_VERSION || rules === IMPACT_RULES_VERSION || rules === GUARD_RULES_VERSION || rules === WITHDRAW_RULES_VERSION || rules === SPATIAL_RULES_VERSION || rules === SWEEP_RULES_VERSION || rules === ASSAULT_RULES_VERSION;
+  const snapshot = rules === BOSS_RULES_VERSION || rules === FLOW_RULES_VERSION || rules === OCCUPANCY_RULES_VERSION || rules === IMPACT_RULES_VERSION || rules === GUARD_RULES_VERSION || rules === WITHDRAW_RULES_VERSION || rules === SPATIAL_RULES_VERSION || rules === SWEEP_RULES_VERSION || rules === ASSAULT_RULES_VERSION || rules === CALIBRATION_RULES_VERSION;
   const big = o.field === '60x40';
   const field = big ? { w: 60, h: 40 } : { w: 40, h: 20 };
   // the larger room keeps the same layout, scaled (entrance west, boss east, centred)

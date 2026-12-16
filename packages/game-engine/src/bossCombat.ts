@@ -108,6 +108,8 @@ export interface BossSim {
   readonly v13?: boolean;
   readonly v16?: boolean;
   readonly v17?: boolean;
+  /** combat-1.9 damage calibration and crowd punishment */
+  readonly v19?: boolean;
   reachOf?(u: Unit, t: Unit): number;
   solid?(): Unit[];
 }
@@ -190,7 +192,8 @@ export function chooseBossAction(sim: BossSim, e: Unit, target: Unit, facing?: n
     const min = p.minTargets ?? 1;
     if (n < min) continue;
     // wide swings are drawn to crowds: the more it would catch, the likelier it is
-    const w = p.role === 'circle' || p.role === 'frontal' ? p.weight * (n / min) : p.weight;
+    // combat-1.9: a dense crowd makes them clearly more attractive (only what it sees now: who stands in the reach)
+    const w = p.role === 'circle' || p.role === 'frontal' ? p.weight * (sim.v19 ? (n / min) ** BALANCE.combat.calibration.crowdExponent : n / min) : p.weight;
     cands.push({ ...a, pattern: p, w });
   }
   const basic = 4;
@@ -513,6 +516,7 @@ function decideSweep(sim: BossSim, u: Unit, boss: Unit, c: Cue): 'defend' | 'eva
   if (lab) {
     if (!inside) return 'continue';
     if (lab === 'evade') return 'evade';
+    if (lab === 'exposed') return 'continue';
     if (lab === 'guard') return set('guard');
     return set(skill ? 'clash' : 'guard');
   }

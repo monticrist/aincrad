@@ -26,6 +26,7 @@ import { allyAttention } from './coordination.ts';
 import { frontCommit, frontMakeWay, frontTick, frontWant, lungeOnPlace, SPATIAL_RULES_VERSION, sweepRole } from './front.ts';
 import { addAttention, attentionTarget, attentionTick, commitAttention, endSweep, sweepTick, SWEEP_RULES_VERSION, trajectoryFor, trajectoryMs, vulnerable, type SweepDefense, type SweepRun } from './sweep.ts';
 import type { TrajectoryView } from './trajectory.ts';
+import { CALIBRATION_RULES_VERSION } from './calibration.ts';
 import { actualInterference, ASSAULT_RULES_VERSION, assaultTick, considerAssault, pickSkill, prepare, seenOpening, type AssaultAct, type ReleaseWhy } from './assault.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
@@ -161,7 +162,8 @@ export interface CombatInit {
    * patterns it uses, in order, each time it attacks; `still` never walks; `noBasic` never uses its basic attack.
    */
   lab?: {
-    allies?: Record<string, 'hold' | 'evade' | 'guard' | 'clash'>;
+    /** `exposed` (combat-1.9 calibration): stands still, makes no defence, starts its scripted technique (`strikes`) */
+    allies?: Record<string, 'hold' | 'evade' | 'guard' | 'clash' | 'exposed'>;
     boss?: { patterns?: string[]; still?: boolean; noBasic?: boolean; dummy?: boolean };
     /** a scripted Sword Skill on the boss at a tick (the first ready technique), for window timing experiments */
     strikes?: { u: string; atTick: number }[];
@@ -171,6 +173,16 @@ export interface CombatInit {
      * committing (the actual geometry is still resolved at impact)
      */
     assault?: { prepare?: boolean; reserve?: boolean };
+    /**
+     * combat-1.9 laboratory profiles: raid regeneration (fraction of max HP per second, free and relieved), potions
+     * (heal fraction, length), and `contacts: true` to keep every heavy-swing contact's damage breakdown in
+     * `state.contactLog`
+     */
+    regen?: { free: number; relieved: number };
+    potion?: { healFraction: number; durationMs: number };
+    contacts?: boolean;
+    /** combat-1.9 ablation: `false` fighters ignore correlated exposure when choosing where to stand */
+    exposure?: boolean;
   };
 }
 
@@ -263,6 +275,8 @@ export interface UnitStats {
   /** combat-1.8: ticks an armed technique waited for its space; decisions not to begin one for want of room */
   spaceWaitTicks?: number;
   roomDenied?: number;
+  /** combat-1.9: times a front defender handed over before the next heavy blow */
+  rotations?: number;
   /** combat-1.8: armed ticks by what it was waiting for; techniques given up by reason and by why they were prepared */
   armedHeld?: Record<string, number>;
   releasedBy?: Record<string, number>;
@@ -325,7 +339,7 @@ export interface Unit extends CombatantInit {
   focus?: { id: string; until: number };
   relievedUntil?: number;
   naturalCarry?: number;
-  boost?: { source: string; amount: number; elapsed: number };
+  boost?: { source: string; amount: number; elapsed: number; /** combat-1.9: its length (ticks) when not the hunting default */ ticks?: number };
   facing: number;
   state: 'active' | 'withdrawing' | 'withdrawn' | 'down';
   act: Act | null;
@@ -436,6 +450,17 @@ export interface CombatState {
   summonSeq: number;
   /** combat-0.9: mission runtime (absent for legacy battles) */
   op?: OperationState;
+  /** combat-1.9 laboratory (`lab.contacts`): every heavy-swing contact with its damage breakdown */
+  contactLog?: ContactBreakdown[];
+}
+
+/** One contact of a directional attack, as the damage calibration laboratory reads it. */
+export interface ContactBreakdown {
+  t: number; inst: number; pattern: string; heavy: boolean; u: string; role: string | null; weapon: string | null;
+  order: number; res: string; ratio?: number;
+  /** damage after momentum (base), momentum multiplier, defence multiplier, armour taken off, final damage */
+  base: number; momentum: number; mitig: number; armor: number; dmg: number;
+  hpBefore: number; maxHp: number;
 }
 
 /* ------------------------------------------------------------ combatant builders */
@@ -571,11 +596,14 @@ class Sim {
   /** combat-1.7: directional attacks, weapon momentum, Sword Skill clashes, counter vulnerability, attention */
   readonly v17: boolean;
   readonly v18: boolean;
+  /** combat-1.9: Illfang damage calibration, endurance rotation, raid regeneration and potions (calibration.ts) */
+  readonly v19: boolean;
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
-    this.v18 = init.rulesVersion === ASSAULT_RULES_VERSION;
+    this.v19 = init.rulesVersion === CALIBRATION_RULES_VERSION;
+    this.v18 = this.v19 || init.rulesVersion === ASSAULT_RULES_VERSION;
     this.v17 = this.v18 || init.rulesVersion === SWEEP_RULES_VERSION;
     this.v16 = this.v17 || init.rulesVersion === SPATIAL_RULES_VERSION;
     this.v15 = this.v16 || init.rulesVersion === WITHDRAW_RULES_VERSION;
@@ -1045,7 +1073,7 @@ class Sim {
       if (u.side !== 'ally' || (u.state !== 'active' && u.state !== 'withdrawing')) continue;
       const boost = u.boost;
       if (boost) {
-        const duration = ticks(H.potion.durationMs);
+        const duration = boost.ticks ?? ticks(H.potion.durationMs);
         const step = Math.floor(boost.amount * (boost.elapsed + 1) / duration) - Math.floor(boost.amount * boost.elapsed / duration);
         const healed = Math.min(step, u.maxHp - u.hp);
         u.hp += healed;
@@ -1055,7 +1083,10 @@ class Sim {
       }
       if (targeted.has(u.id) || u.hp >= u.maxHp) { u.naturalCarry = 0; continue; }
       const rates = regenerationEffect(this.v7 ? u.regeneration : undefined);
-      const rate = this.t <= (u.relievedUntil ?? -1) ? rates.relieved : rates.free;
+      // combat-1.9: raid regeneration (no relieved bonus; the laboratory may compare profiles), the character's trained factor kept
+      const rg = this.v19 ? (this.init.lab?.regen ?? BALANCE.combat.calibration.regen) : null;
+      const rate = rg ? (this.t <= (u.relievedUntil ?? -1) ? rg.relieved : rg.free) * rates.factor
+        : this.t <= (u.relievedUntil ?? -1) ? rates.relieved : rates.free;
       const gain = (u.naturalCarry ?? 0) + u.maxHp * rate * TICK / 1000;
       u.naturalCarry = gain - Math.floor(gain);
       u.hp = Math.min(u.maxHp, u.hp + Math.floor(gain));
@@ -1391,12 +1422,14 @@ class Sim {
     switch (act.kind) {
       case 'potion': {
         if (u.boost) return this.recover(u, 300);
-        const amount = Math.round(u.maxHp * (this.v6 ? H.potion.healFraction : C.potion.fraction));
+        // combat-1.9: raid potions are finite and slow (calibration.potion, or the laboratory's profile)
+        const pot = this.v19 ? (this.init.lab?.potion ?? BALANCE.combat.calibration.potion) : null;
+        const amount = Math.round(u.maxHp * (pot ? pot.healFraction : this.v6 ? H.potion.healFraction : C.potion.fraction));
         u.potions--;
         u.stats.potionsUsed++;
-        if (this.v6) u.boost = { source: u.id, amount, elapsed: 0 };
+        if (this.v6) u.boost = { source: u.id, amount, elapsed: 0, ...(pot ? { ticks: ticks(pot.durationMs) } : {}) };
         else u.hp = Math.min(u.maxHp, u.hp + amount);
-        this.ev({ t, k: 'potion', u: u.id, amount, ...(this.v6 && { overMs: H.potion.durationMs }) });
+        this.ev({ t, k: 'potion', u: u.id, amount, ...(this.v6 && { overMs: pot ? pot.durationMs : H.potion.durationMs }) });
         return this.recover(u, 300);
       }
       case 'heal': {
@@ -1405,12 +1438,13 @@ class Sim {
           const amount = Math.round(target.maxHp * C.heal.fraction);
           u.supplies--;
           u.stats.suppliesUsed++;
-          if (this.v6) target.boost = { source: u.id, amount, elapsed: 0 };
+          const potMs = this.v19 ? (this.init.lab?.potion ?? BALANCE.combat.calibration.potion).durationMs : H.potion.durationMs;
+          if (this.v6) target.boost = { source: u.id, amount, elapsed: 0, ...(this.v19 ? { ticks: ticks(potMs) } : {}) };
           else {
             u.stats.healed += Math.min(amount, target.maxHp - target.hp);
             target.hp = Math.min(target.maxHp, target.hp + amount);
           }
-          this.ev({ t, k: 'heal', u: u.id, target: target.id, amount, ...(this.v6 && { overMs: H.potion.durationMs }) });
+          this.ev({ t, k: 'heal', u: u.id, target: target.id, amount, ...(this.v6 && { overMs: potMs }) });
         }
         return this.recover(u, 400);
       }

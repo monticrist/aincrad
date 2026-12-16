@@ -77,6 +77,8 @@ export interface BossPatternDef {
     clash?: { need: number; interruptAt?: number };
     /** the designated heavy attack (lethality reference) */
     heavy?: boolean;
+    /** combat-1.9: the first full-momentum contact's power after calibration (older rules use `power`) */
+    calibratedPower?: number;
   };
   /** the cooperative-parry rule of a signature attack */
   parry?: {
@@ -99,7 +101,7 @@ export const BOSS_PATTERNS: Record<string, BossPatternDef[]> = {
     { id: 'lordCleave', nameKo: '전방 휩쓸기', factKo: '도끼를 옆으로 크게 휘둘러 앞쪽 넓은 부채꼴을 벤다. 앞에 몰려 있을수록 많이 맞는다.',
       role: 'frontal', shape: { shape: 'cone', radius: 3.6, angle: 140 }, windupMs: 900, recoverMs: 900, power: 1.5,
       weight: 3, cooldownMs: 4000, minTargets: 2, guardable: true,
-      trajectory: { kind: 'sweepRL', curve: 'smoothstep', unfoldMs: 220, warnMs: 1080, strikeMs: 400, innerM: 0.6, power: 9.5, momentum: true, clash: { need: 1.8, interruptAt: 2.6 }, heavy: true } },
+      trajectory: { kind: 'sweepRL', curve: 'smoothstep', unfoldMs: 220, warnMs: 1080, strikeMs: 400, innerM: 0.6, power: 9.5, momentum: true, clash: { need: 1.8, interruptAt: 2.6 }, heavy: true, calibratedPower: 7.16 } },
     { id: 'lordOverhead', nameKo: '수직 내려치기', factKo: '도끼를 머리 위로 들었다가 노린 방향으로 길게 내려친다. 옆으로 비키면 피할 수 있다.',
       role: 'overhead', shape: { shape: 'line', radius: 4.5, width: 1.4 }, windupMs: 1100, recoverMs: 1100, power: 2.4,
       weight: 2.5, cooldownMs: 5000, minTargets: 1, guardable: true,

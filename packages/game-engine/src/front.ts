@@ -1,10 +1,11 @@
 import { BALANCE } from '@aincrad/game-data';
 import type { CombatInit, CombatState, Tactics, Unit } from './combat.ts';
-import { angDiff, angleTo, dist, inArea, type Vec } from './geometry.ts';
+import { angDiff, angleTo, dist, inArea, type Area, type Vec } from './geometry.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { bodyRadius, reachTo, rethinkTicks, ringJudgement, strikeBlocker, swingRoom } from './occupancy.ts';
 import { vulnerable } from './sweep.ts';
 import { assaultRoom } from './assault.ts';
+import { enduranceCall } from './calibration.ts';
 
 /**
  * Illfang Stage 3 (rules combat-1.6): the combat front around a boss.
@@ -86,6 +87,8 @@ export interface FrontSim {
   readonly v17?: boolean;
   /** combat-1.8: attack places are as wide as the fighter's narrowest technique needs (assault.ts), not its weapon */
   readonly v18?: boolean;
+  /** combat-1.9: defenders rotate from their expected heavy-blow damage (calibration.ts) */
+  readonly v19?: boolean;
 }
 
 /** What a fighter can see of what the boss is doing (its signature changes when it starts or ends something). */
@@ -187,7 +190,46 @@ function nearLane(p: Vec, lane: { from: Vec; to: Vec }, w: number) {
   return dist(p, { x: lane.from.x + dx * k, y: lane.from.y + dy * k }) < w;
 }
 
-interface Ctx { holds: Taken[]; spots: Vec[]; solid: Unit[]; room: number; holder: boolean; aware: number; side: number; flank: number; clear?: { from: Vec; to: Vec } }
+/** combat-1.9: a known wide attack's reach, how likely it is, and how many others stand (or mean to stand) in it */
+interface Exposure { area: Area; lik: number; others: number; self: number }
+
+interface Ctx { holds: Taken[]; spots: Vec[]; solid: Unit[]; room: number; holder: boolean; aware: number; side: number; flank: number; clear?: { from: Vec; to: Vec }; expo?: Exposure[] }
+
+/**
+ * combat-1.9: the reaches of the boss's wide attacks this fighter knows (where it faces, and where whoever it turned
+ * to stands), with the allies inside each. Its sense of space, judgment and cooperation scale how much it weighs them.
+ */
+function exposures(sim: FrontSim, u: Unit, boss: Unit): Exposure[] {
+  const X = BALANCE.combat.calibration.exposure;
+  const a = u.attributes;
+  const pts = a ? (a.spatialAwareness + a.judgment + a.cooperation) / 3 - BASE : 0;
+  const sense = clamp(X.sense.base + X.sense.perPoint * pts, X.sense.min, X.sense.max);
+  const others = sim.allies().filter((x) => x.id !== u.id && (x.state === 'active' || x.state === 'withdrawing'))
+    .map((x) => (x.flow?.intent?.target === boss.id ? placeOf(boss, x.flow.intent.theta, x.flow.intent.r) : x.pos));
+  const turned = boss.attnTarget ? sim.allies().find((x) => x.id === boss.attnTarget) : undefined;
+  const dirs: [number, number][] = turned && angDiff(angleTo(boss.pos, turned.pos), boss.facing) > 0.35
+    ? [[boss.facing, 1 - X.turnShare], [angleTo(boss.pos, turned.pos), X.turnShare]] : [[boss.facing, 1]];
+  // a defender in front, visibly ready to meet the swing with a technique
+  const cover = sim.allies().some((x) => x.id !== u.id && isDefender(x) && x.flow?.resting === undefined && x.skills.some((s) => (x.skillReady[s.id] ?? 0) <= sim.t)
+    && angDiff(angleTo(boss.pos, x.pos), boss.facing) < 0.6 && dist(x.pos, boss.pos) <= reachTo(x, boss) + 0.5);
+  const out: Exposure[] = [];
+  for (const p of boss.patterns ?? []) {
+    if (p.role !== 'frontal' && p.role !== 'circle') continue;
+    const k = X.knowledge[confidence(sim, boss, p.id) ?? ''];
+    if (!k) continue;
+    const radius = p.shape.radius + X.margin;
+    if (p.role === 'circle') {
+      const area: Area = { shape: 'circle', x: boss.pos.x, y: boss.pos.y, dir: 0, radius };
+      out.push({ area, lik: X.likelihood.circle * k * sense, others: others.filter((q) => inArea(area, q)).length, self: X.wSelf });
+      continue;
+    }
+    for (const [dir, share] of dirs) {
+      const area: Area = { shape: 'cone', x: boss.pos.x, y: boss.pos.y, dir, radius, angle: p.shape.angle ?? 90 };
+      out.push({ area, lik: X.likelihood.frontal * share * k * sense * (cover ? 1 - X.clashCover : 1), others: others.filter((q) => inArea(area, q)).length, self: 0 });
+    }
+  }
+  return out;
+}
 
 function context(sim: FrontSim, u: Unit, boss: Unit, clear?: { from: Vec; to: Vec }): Ctx {
   const sense = u.attributes ? u.attributes.spatialAwareness - BASE : 0;
@@ -200,6 +242,7 @@ function context(sim: FrontSim, u: Unit, boss: Unit, clear?: { from: Vec; to: Ve
     side: taste(u.id, 1) < 0.5 ? 1 : -1,
     flank: ((FR.flankDeg + FR.flankSpreadDeg * taste(u.id, 4)) * Math.PI) / 180,
     ...(clear ? { clear } : {}),
+    ...(sim.v19 && sim.init.lab?.exposure !== false ? { expo: exposures(sim, u, boss) } : {}),
   };
 }
 
@@ -249,6 +292,12 @@ function costAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: numb
   for (const q of c.spots) {
     const d = dist(q, p);
     if (d < FR.crowdRadius) cost += FR.wCrowd * 0.5 * (FR.crowdRadius - d);
+  }
+  // combat-1.9: standing where a known wide attack would also catch many allies (correlated exposure); the one
+  // holding the boss stands in front by design (others weigh it among those exposed)
+  if (c.expo && !(c.holder && mode === 'attack')) {
+    const X = BALANCE.combat.calibration.exposure;
+    for (const e of c.expo) if (inArea(e.area, p)) cost += e.lik * (e.self + X.wGroup * e.others);
   }
   const f = sim.init.field;
   const edge = Math.min(p.x, p.y, f.w - p.x, f.h - p.y);
@@ -517,10 +566,28 @@ export function sweepRole(sim: FrontSim & { t: number }, u: Unit, boss: Unit, hp
   const ready = (x: Unit) => x.skills.some((s) => (x.skillReady[s.id] ?? 0) <= t);
   if (isDefender(u)) {
     if (f.resting !== undefined) {
-      if (t - f.resting < ticks(R.minRestMs) || hpFrac < R.defenderBackAt || skillIn > 0) return 'recover';
+      const backAt = sim.v19 ? BALANCE.combat.calibration.endurance.backAt : R.defenderBackAt;
+      if (t - f.resting < ticks(R.minRestMs) || hpFrac < backAt || skillIn > 0) return 'recover';
       f.resting = undefined;
     }
     // who holds the front: the defender the boss is fighting, else the readiest one nearest to it
+    if (sim.v19) {
+      // combat-1.9: whether it can take the next heavy blow, by what such blows have actually cost it; a replacement
+      // is someone who could take it (its own expectation) and is ready and near
+      const others = sim.allies().filter((x) => x !== u && isDefender(x) && x.flow?.resting === undefined && enduranceCall(x, x.hp / x.maxHp) === 'stay');
+      const relief = others.some((x) => ready(x) && dist(x.pos, boss.pos) <= R.handoverM);
+      const call = enduranceCall(u, hpFrac);
+      if (call === 'must' || (relief && (call === 'seek' || skillIn > R.spentSkillMs))) {
+        f.resting = t;
+        u.stats.rotations = (u.stats.rotations ?? 0) + 1;
+        return 'recover';
+      }
+      const target = boss.attnTarget ? sim.allies().find((x) => x.id === boss.attnTarget) : undefined;
+      if (target && target !== u && isDefender(target) && target.flow?.resting === undefined) return 'standby';
+      if (!target || target === u) return 'defend';
+      const best = [u, ...others].sort((a, b) => dist(a.pos, boss.pos) - dist(b.pos, boss.pos) || (a.id < b.id ? -1 : 1))[0]!;
+      return best === u ? 'defend' : 'standby';
+    }
     const others = sim.allies().filter((x) => x !== u && isDefender(x) && x.flow?.resting === undefined && x.hp / x.maxHp >= R.defenderOutAt);
     const fresher = others.some((x) => x.hp / x.maxHp >= hpFrac + R.fresherBy && ready(x) && dist(x.pos, boss.pos) <= R.handoverM);
     if (hpFrac < R.defenderMustRestAt || (fresher && (hpFrac < R.defenderOutAt || skillIn > R.spentSkillMs))) { f.resting = t; return 'recover'; }

@@ -105,7 +105,7 @@ const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** Rules versions that carry the operation layer (combat-0.9 and every later spatial version). */
-const OPERATION_VERSIONS: readonly string[] = [OPERATION_RULES_VERSION, 'combat-1.0', 'combat-1.1', 'combat-1.2', 'combat-1.3', 'combat-1.4', 'combat-1.5', 'combat-1.6', 'combat-1.8'];
+const OPERATION_VERSIONS: readonly string[] = [OPERATION_RULES_VERSION, 'combat-1.0', 'combat-1.1', 'combat-1.2', 'combat-1.3', 'combat-1.4', 'combat-1.5', 'combat-1.6', 'combat-1.8', 'combat-1.9'];
 
 export function hasOperation(init: CombatInit): init is CombatInit & { operation: OperationInit } {
   // combat-1.0 (R1.6 boss combat) keeps the operation layer

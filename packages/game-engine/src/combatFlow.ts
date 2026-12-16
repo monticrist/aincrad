@@ -30,6 +30,9 @@ export interface FlowState {
   assaultSeen?: number;
   /** combat-1.8: whether it noticed the defender squaring up to that wind-up (decided once) */
   assaultNoticed?: boolean;
+  /** combat-1.9: running mean of what its heavy blows cost it (fraction of max HP), and how many it has met */
+  heavyLoss?: number;
+  heavyBlows?: number;
   /** combat-1.7: since when it has been out of the fight recovering (front.ts sweepRole) */
   resting?: number;
   /** combat-1.6: movement intent at a boss (front.ts) */
