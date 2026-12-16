@@ -1,0 +1,189 @@
+rules: combat-1.5
+
+### solo
+outcomes                {"withdrawn":4,"lost":2}
+seconds                 24.68
+bandsPct                {"close":80.03,"prepare":3.97,"neutral":2.02,"rotation":3,"rear":10.98}
+surface                 med 0.97 mean 3.46 [p10 0.44, p90 12.07] n1323
+skillStart              med 0.78 mean 0.79 [p10 0.57, p90 1.01] n51
+skillLunge              med 0.15 mean 0.15 [p10 0.06, p90 0.32] n48
+skillContact            med 0.89 mean 0.9 [p10 0.86, p90 0.95] n48
+skillGapMs              med 2233.33 mean 2316.25 [p10 1633.33, p90 3416.67] n45
+disengage15s            med 0.69 mean 0.82 [p10 0.4, p90 2] n42
+byWeapon                {"oneHandedSword":{"closePct":80.03,"surfaceMedian":0.97}}
+skillsPerAllyMin        19.93
+basicsPerAllyMin        1.61
+attackersMean           0.21
+attackersMax            1
+stationaryClosePct      61.08
+oscillationsPerAllyMin  8.51
+overlapBossTicks        0
+claimTicks              1229
+claimOnBodyPct          0
+blockedTickPct          0
+waitTickPct             0
+rethinks                0
+lunges                  51
+lungesBlocked           0
+obstructed              0
+lineBlocked             0
+recoveryWindows         15
+recoveryWindowsUsedPct  5.55
+waitingInRecovery       1
+waitingFeasiblePct      16.67
+telegraphs              15
+telegraphsAbandoned     0
+staleTelegraphMs        0
+supportHits             0
+supportFarHitsPct       0
+supportHitSurface       med null mean null [p10 null, p90 null] n0
+hitsOnAllies            35
+hitInPostPct            63.48
+cuts                    0
+switches                0
+guard                   {"partial":3}
+parry                   {"none":4}
+bossPatternHits         6
+bossAvoided             {"dodge":9,"evade":1}
+dodges                  9
+
+### trio
+outcomes                {"withdrawn":4,"won":2}
+seconds                 127.58
+bandsPct                {"close":89.32,"prepare":6.4,"neutral":0.58,"rotation":0.8,"rear":2.87}
+surface                 med 0.84 mean 1.56 [p10 0.42, p90 2.32] n17893
+skillStart              med 0.7 mean 0.72 [p10 0.53, p90 1] n609
+skillLunge              med 0.16 mean 0.19 [p10 0.06, p90 0.33] n597
+skillContact            med 0.86 mean 0.88 [p10 0.85, p90 0.95] n597
+skillGapMs              med 2250 mean 2895.95 [p10 1566.67, p90 5083.33] n591
+disengage15s            med 0.57 mean 0.77 [p10 0.4, p90 1.54] n582
+byWeapon                {"oneHandedSword":{"closePct":89.32,"surfaceMedian":0.84}}
+skillsPerAllyMin        15.4
+basicsPerAllyMin        7.04
+attackersMean           0.54
+attackersMax            3
+stationaryClosePct      71.8
+oscillationsPerAllyMin  7.48
+overlapBossTicks        0
+claimTicks              16947
+claimOnBodyPct          0
+blockedTickPct          0.38
+waitTickPct             0
+rethinks                0
+lunges                  606
+lungesBlocked           0
+obstructed              0
+lineBlocked             0
+recoveryWindows         133
+recoveryWindowsUsedPct  32.5
+waitingInRecovery       67
+waitingFeasiblePct      58.87
+telegraphs              135
+telegraphsAbandoned     2
+staleTelegraphMs        1000
+supportHits             0
+supportFarHitsPct       0
+supportHitSurface       med null mean null [p10 null, p90 null] n0
+hitsOnAllies            208
+hitInPostPct            49.82
+cuts                    3
+switches                233
+guard                   {"partial":17}
+parry                   {"partial":2,"none":25}
+bossPatternHits         65
+bossAvoided             {"dodge":126,"evade":7,"parry":3}
+dodges                  126
+
+### party6
+outcomes                {"withdrawn":4,"won":1,"bossDown":1}
+seconds                 158.27
+bandsPct                {"close":56.37,"prepare":20.55,"neutral":17.63,"rotation":3.63,"rear":1.85}
+surface                 med 1.15 mean 2.56 [p10 0.37, p90 6.02] n43988
+skillStart              med 0.66 mean 0.67 [p10 0.36, p90 0.98] n582
+skillLunge              med 0.19 mean 0.2 [p10 0.05, p90 0.36] n558
+skillContact            med 0.85 mean 0.83 [p10 0.63, p90 0.98] n558
+skillGapMs              med 3316.67 mean 4256.34 [p10 1566.67, p90 7800] n554
+disengage15s            med 0.68 mean 0.87 [p10 0.39, p90 1.86] n523
+byWeapon                {"oneHandedSword":{"closePct":69.08,"surfaceMedian":0.98},"rapier":{"closePct":64.78,"surfaceMedian":1.19},"dagger":{"closePct":3.08,"surfaceMedian":5.8},"mace":{"closePct":80.18,"surfaceMedian":0.66}}
+skillsPerAllyMin        6.19
+basicsPerAllyMin        3.84
+attackersMean           0.47
+attackersMax            5
+stationaryClosePct      43.55
+oscillationsPerAllyMin  86.2
+overlapBossTicks        4
+claimTicks              18145
+claimOnBodyPct          1.78
+blockedTickPct          1.88
+waitTickPct             0.53
+rethinks                56
+lunges                  605
+lungesBlocked           14
+obstructed              14
+lineBlocked             59
+recoveryWindows         174
+recoveryWindowsUsedPct  25.1
+waitingInRecovery       93
+waitingFeasiblePct      33.93
+telegraphs              181
+telegraphsAbandoned     7
+staleTelegraphMs        2800
+supportHits             29
+supportFarHitsPct       100
+supportHitSurface       med 4.18 mean 3.95 [p10 3.61, p90 4.26] n29
+hitsOnAllies            689
+hitInPostPct            30.17
+cuts                    5
+switches                577
+guard                   {"partial":32,"full":1,"failed":1}
+parry                   {"none":23,"partial":7,"full":6}
+bossPatternHits         145
+bossAvoided             {"dodge":263,"evade":8,"miss":9,"parry":4}
+dodges                  263
+
+### raid48
+outcomes                {"bossDown":4}
+seconds                 166.13
+bandsPct                {"close":38.55,"prepare":36.65,"neutral":19.8,"rotation":3.4,"rear":1.65}
+surface                 med 2.56 mean 3.03 [p10 0.5, p90 5.76] n309471
+skillStart              med 0.71 mean 0.72 [p10 0.37, p90 1.06] n3299
+skillLunge              med 0.24 mean 0.24 [p10 0, p90 0.47] n2770
+skillContact            med 0.85 mean 0.8 [p10 0.38, p90 1.21] n2770
+skillGapMs              med 3925 mean 6739.52 [p10 1550, p90 16050] n3138
+disengage15s            med 0.83 mean 1.17 [p10 0.35, p90 2.76] n2601
+byWeapon                {"oneHandedSword":{"closePct":39.72,"surfaceMedian":2.35},"rapier":{"closePct":61.53,"surfaceMedian":1.29},"dagger":{"closePct":0.73,"surfaceMedian":5.43},"mace":{"closePct":50.35,"surfaceMedian":1.45}}
+skillsPerAllyMin        6.21
+basicsPerAllyMin        3.83
+attackersMean           3.54
+attackersMax            18
+stationaryClosePct      30.7
+oscillationsPerAllyMin  92.66
+overlapBossTicks        10
+claimTicks              145909
+claimOnBodyPct          51.3
+blockedTickPct          12.3
+waitTickPct             16.27
+rethinks                2705
+lunges                  3202
+lungesBlocked           723
+obstructed              304
+lineBlocked             2141
+recoveryWindows         183
+recoveryWindowsUsedPct  78.05
+waitingInRecovery       2859
+waitingFeasiblePct      30
+telegraphs              188
+telegraphsAbandoned     5
+staleTelegraphMs        3000
+supportHits             496
+supportFarHitsPct       100
+supportHitSurface       med 4.59 mean 4.57 [p10 4.34, p90 4.74] n496
+hitsOnAllies            1440
+hitInPostPct            21.48
+cuts                    107
+switches                977
+guard                   {"partial":23,"failed":1}
+parry                   {"full":15,"partial":7,"failed":1}
+bossPatternHits         1072
+bossAvoided             {"dodge":2293,"parry":1,"miss":2,"evade":1}
+dodges                  2293
