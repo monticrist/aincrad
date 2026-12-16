@@ -65,6 +65,21 @@ describe('isolated raid lab',()=>{
     const old=simulateRaidLab(raidLabSchema.parse({rules:'combat-1.6',scenario:'counter',parties:1,members:2,sentinels:false,seed:5}));
     expect(old.view.events.some(e=>e.k==='telegraph'&&e.traj)).toBe(false);
   });
+  it('combat-1.8: assault experiments replay deterministically with technique spaces; the view masks enemy timing',()=>{
+    const input=raidLabSchema.parse({rules:'combat-1.8',scenario:'assaultE',seed:2});
+    const a=simulateRaidLab(input),b=simulateRaidLab(input);
+    expect(a).toEqual(b);
+    expect(a.rulesVersion).toBe('combat-1.8');
+    expect(a.assault!.length).toBeGreaterThan(0);
+    expect(a.assault!.every(x=>x.from<=x.to&&(x.state==='tentative'||x.state==='committed'))).toBe(true);
+    const ev=a.view.events;
+    expect(ev.some(e=>e.k==='prep'&&e.held)).toBe(true);
+    expect(ev.some(e=>e.k==='commit'&&e.until!==undefined)).toBe(true);
+    expect(a.metrics.assaultPrepared).toBeGreaterThan(0);
+    // a 1.7 scenario under 1.8 rules (and the reverse) falls back to the raid room
+    expect(simulateRaidLab(raidLabSchema.parse({rules:'combat-1.8',scenario:'counter',parties:1,members:2,sentinels:false,seed:5})).view.units.filter(u=>u.side==='ally').length).toBe(2);
+    expect(simulateRaidLab(raidLabSchema.parse({rules:'combat-1.7',scenario:'assaultA',parties:1,members:2,sentinels:false,seed:5})).assault).toBeUndefined();
+  });
   it('does not register the route in production or without dev login',async()=>{
     for(const config of [{NODE_ENV:'production' as const,devLoginEnabled:true},{NODE_ENV:'development' as const,devLoginEnabled:false}]){
       const app=Fastify();raidLabRoutes(app,config);
