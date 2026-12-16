@@ -71,6 +71,14 @@ when older rules provably never read it.
 Validate on both field sizes (40 × 20, 60 × 40) at 12 and 48 players with the same rules, novice and experienced
 loadouts, several seeds each, and compare against the Stage 1 baseline (`illfang_baseline_40x20.*`).
 
+### Stage 7 progress — combat-1.9 raid pacing (2026-12-16)
+
+The clear-time decision is taken for the lab rules (DAMAGE_CALIBRATION §8). The target is about ten minutes, reached
+with raid health ×1.3, a ×2.5 / 2.6 s break, and guard waves at each quarter through the inner passages, with a
+`standbyAdds` order to wait for them. The safety line now means "fall back and recover", not "leave". Measured: 6 of 6
+wins in 8.8–10.7 min, 8–16 downs of 48. Still open: counters on techniques fired outside the break; the last-quarter
+losses (lordLeap + faster cleave); a larger seed set before freezing combat-1.9's numbers.
+
 ## Promotion to production
 
 Not decided. Before any default switch from combat-1.5:

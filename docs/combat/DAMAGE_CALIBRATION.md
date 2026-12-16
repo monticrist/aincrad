@@ -346,3 +346,70 @@ That is the next step (§7).
   while many allies are exposed, and widening the waiting band after a severe area hit, are the next steps. Both
   should come from geometry and judgment, not a spacing rule.
 - The exposure cost is evaluated when a fighter chooses a place (on replanning), not continuously.
+
+## 8. Raid pacing, guard waves and survival priorities (combat-1.9, owner direction 2026-12-16)
+
+The owner's direction: the 18-minute encounter (§5, boss HP ×3) is too long. The boss should fall in about ten minutes.
+The fix should come from damage, not from tanking: a larger Sword Skill bonus in the break, lower raid health, and guards
+coming in at every quarter. Add parties should be able to wait for the guards on command, and the AI should Switch
+tanks out early enough that they do not go down.
+
+Before this change, the real-HP raid was not short. It stalled: members under their safety line left the raid, the raid
+thinned (seed 2: 34 of 48 out by minute 12), and the encounter ran to its limit with the boss at 4 %. The cause was
+attrition, not boss health.
+
+### What changed (combat-1.9 only; 1.0–1.8 fingerprints unchanged)
+
+| area | rule | where |
+|---|---|---|
+| raid health | a floor boss in a raid under combat-1.9 has `pacing.bossHp` 1.3 × the raid HP (35,758 for 48 players). That is far below the ×3 of the 18-minute run and above the plain raid HP, which a stronger break would melt in five minutes. Lab scenarios and older rules keep the old boss. | `monsterCombatant({ raidPacing })`, `bossRaid` |
+| break window | after a full clash, Sword Skills deal × `pacing.swordSkillDamageMultiplier` 2.5 (was 2) for `pacing.vulnerabilityMs` 2,600 ms (was 2,200). Refractory unchanged. Techniques choose by the same multiplier. | `sweep.ts openVulnerability`, `combat.ts`, `assault.ts pickSkill` |
+| time limit | a paced room runs up to `pacing.maxTicks` 7,200 (12 min) | `bossRaid` |
+| guard waves | `raidWaves` on Illfang: 3 Ruin Kobold Sentinels at 75 %, 50 % and 25 %, through two inner passages behind the boss (`gates`, fractions of the room). The larger share alternates passage by passage. The weapon change at 25 % is unchanged; the old summon phase is replaced. | `monsters.ts`, `combat.ts checkPhase` |
+| passage zones | `gateNorth` (35.5, 3), `gateSouth` (35.5, 17) are added to the room's markers in paced rooms | `FLOOR1_WAVE_ZONES` |
+| add standby | `standbyAdds` mission: wait at a post; every add on the field is the party's work until none is left; then back to its post (`between: 'wait'`) or onto the boss (`'boss'`). It is persistent, needs a destination, and is a live order. Events `addsAppeared` / `addsCleared`. | `raidOperation.ts` (shared, engine), order panel, plan editor, raid lab |
+| template | paced rooms: B clears the opening guards, then waits at the north passage. The fourth party waits at the south passage and fights the boss between waves. | `floor1Template(ids, { waves })` |
+| safety line | below its retreat line a member no longer leaves while it can still recover. It falls back out of every enemy's reach (biased to the entrance) and drinks or regenerates. It returns at line + 35 %. A blow already coming at it with nothing to recover with still sends it out (its policy). Event `fallback`. | `combat.ts fallBack`, `calibration.fallback` |
+| striker rotation | strikers and supports Switch out when one more blow like the worst they have taken would leave them under their margin (was: would finish them). They return only once they could take it again. | `calibration.ts strikerMustStepBack`, `front.ts` |
+| counter discipline | a blow caught mid-technique is remembered at its ordinary cost (÷ counter multiplier). A technique's incoming-risk term is weighted by how much of the remaining HP a counter would take (`counterStakes`, ≥ 1). A defender commits techniques at the boss only into the break. Commit is refused when a seen wind-up covers the strike position as well as the current one. | `calibration.ts`, `assault.ts` |
+| signature parry | joining the cooperative parry weighs what a failed parry would cost (its own experience, else `parryFear` 0.6) against its health | `bossCombat.ts decide` |
+| crash fix | a sweep whose action was replaced mid-swing (a phase change) stops instead of reading a cleared action | `sweep.ts sweepTick` |
+
+### Measurements (48 players, 8 parties, knowledge observed, seeds 1–6)
+
+| step | wins | time (min) | downs |
+|---|---|---|---|
+| before (real HP, ×2 break) | 4 of 6, 1 timeout, 1 withdrawn | 6.6–18 | 4–19 |
+| + fallback instead of leaving | 6 of 6 | 6.9–8.5 | 5–17 |
+| + raid health, ×2.5 / 2.6 s break, 3 waves (bossHp 1.4) | 6 of 6 | 9.1–11.9 | 7–18 |
+| final (bossHp 1.3, striker margin, counter stakes) | 6 of 6 | 8.8–10.7 | 8–16 |
+
+Lab defaults (knowledge verified, chain timing, seeds 1–3, bossHp 1.4): 8.7–9.9 min, 4–8 downs. The browser raid lab,
+seed 3, combat-1.9: won in 554.9 s.
+
+In-window Sword Skill damage is about 43 % of everything the raid deals. Sentinels killed nobody in the final runs.
+
+### The standing order for guard waves (`scripts/calibration-waves.mjs`, seeds 1–6)
+
+| add party B | time | downs | guard lifetime | damage dealt by guards |
+|---|---|---|---|---|
+| waits at the north passage (`between: 'wait'`) | 8.9 min | 13.8 | 33 s | 2,338 |
+| fights the boss between waves (`between: 'boss'`) | 9.0 min | 11.5 | 42 s | 2,889 |
+| no standby (old template: clear, flank, boss) | 11.0 min, 1 timeout | 20.7 | 263 s | 13,368 |
+
+Pre-positioned add duty is the difference between the guards being a sideshow and being the raid's main cause of
+losses. This matches the SAO reading of the floor-1 raid, where one party is assigned to the sentinels (C05 premise; the
+waves themselves are A35).
+
+### What still kills (final runs, 73 downs over 6 seeds, before the last two changes)
+
+- 37 % cleave or crusher counters: fighters caught mid-technique. Mostly 'direct' techniques outside the break, then
+  anticipated ones. A stronger stake (weight 4) made the raid unstable (one timeout, up to 23 downs) and was not kept.
+- 26 % unprotected cleaves on fighters at or near full HP: a telegraph not noticed in time, or a failed dodge. This is
+  the calibrated cost of §2 and is not hidden with numbers.
+- the final phase (lordLeap with the faster cleave) concentrates losses after 6.5 min.
+- Tank downs: about 3 per raid out of 15 tanks. The remaining causes are failed clashes and dodges on full-HP tanks;
+  hurt tanks in front of the boss are rare (5 % of front samples). Tanks rotate up to 33 times each.
+
+Open: whether the waves should also come back while the boss is still at a threshold (they do not), and whether the
+last quarter needs its own pacing. Both are owner decisions.
