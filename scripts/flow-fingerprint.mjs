@@ -24,8 +24,9 @@ if (process.argv[2] === '--check') {
 const rules = process.argv[2] ?? 'combat-1.1';
 // authored pattern fields added for a later rules version (combat-1.7 `trajectory`) ride along in the unit snapshot;
 // rules before it never read them, so they are left out of the hash: the battle itself must still be identical
-const LATER = new Set(['trajectory']);
-const hash = (v) => createHash('sha256').update(JSON.stringify(v, (k, x) => (LATER.has(k) && rules < 'combat-1.7' ? undefined : x))).digest('hex').slice(0, 16);
+// (combat-1.8 `weaponMastery`: the frozen weapon proficiency, read only by the 1.8 assault rules)
+const LATER = { trajectory: 'combat-1.7', weaponMastery: 'combat-1.8' };
+const hash = (v) => createHash('sha256').update(JSON.stringify(v, (k, x) => (Object.hasOwn(LATER, k) && rules < LATER[k] ? undefined : x))).digest('hex').slice(0, 16);
 const rows = {};
 const record = (key, init) => {
   const r = runCombat(init, [], init.maxTicks, 1);

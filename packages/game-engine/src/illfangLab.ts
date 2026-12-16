@@ -1,4 +1,5 @@
-import { ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DEFAULT_DIRECTIVES, NPC_ADVENTURERS, getMonster } from '@aincrad/game-data';
+import { ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DEFAULT_DIRECTIVES, NPC_ADVENTURERS, SWORD_SKILLS, getItem, getMonster } from '@aincrad/game-data';
+import { ASSAULT_RULES_VERSION } from './assault.ts';
 import { adventurer } from './adventurers.ts';
 import { initCombat, monsterCombatant, playerCombatant, stepCombat, type CombatEvent, type CombatInit, type CombatantInit, type Unit } from './combat.ts';
 import { PARTY6, bossRaid } from './raidLabFixture.ts';
@@ -21,8 +22,22 @@ import { SWEEP_RULES_VERSION } from './sweep.ts';
  *   spin            the full rotational sweep through five fighters around the boss (accel / decel)
  *   raid48          the 48-player raid (8 parties of 6) under combat-1.7
  */
-export type IllfangScenario = 'lethal' | 'clash' | 'ordered' | 'evadeFirst' | 'counter' | 'window' | 'rotation' | 'failedRotation' | 'spin' | 'raid48';
-export const ILLFANG_SCENARIOS: readonly IllfangScenario[] = ['lethal', 'clash', 'ordered', 'evadeFirst', 'counter', 'window', 'rotation', 'failedRotation', 'spin', 'raid48'];
+export type IllfangScenario = 'lethal' | 'clash' | 'ordered' | 'evadeFirst' | 'counter' | 'window' | 'rotation' | 'failedRotation' | 'spin' | 'raid48'
+  | 'assaultA' | 'assaultB' | 'assaultC' | 'assaultD' | 'assaultE' | 'assaultF' | 'assaultG' | 'assaultH';
+export const ILLFANG_SCENARIOS: readonly IllfangScenario[] = ['lethal', 'clash', 'ordered', 'evadeFirst', 'counter', 'window', 'rotation', 'failedRotation', 'spin', 'raid48',
+  'assaultA', 'assaultB', 'assaultC', 'assaultD', 'assaultE', 'assaultF', 'assaultG', 'assaultH'];
+/**
+ * combat-1.8 Sword Skill assault experiments (same seeds, real profiles; the boss of A–D is a training dummy that never
+ * attacks, so only space and timing decide):
+ *   assaultA  three adjacent rapier users with Linear
+ *   assaultB  spear users at compatible places and distances; one directly behind an ally
+ *   assaultC  four sword users crowded close together, Horizontal available
+ *   assaultD  rapier, spear, sword, dagger and mace at the same target
+ *   assaultE  a defender clashes Illfang's heavy sweep; mixed strikers prepare for the opening (AI)
+ *   assaultF  as E, the defender is a light striker whose clash usually fails
+ *   assaultG  as E, with two Sentinels in the strikers' way
+ *   assaultH  the 48-player raid under combat-1.8
+ */
 
 const BOSS_AT = { x: 16, y: 10 };
 const deg = (d: number) => (d * Math.PI) / 180;
@@ -39,12 +54,28 @@ function npc(id: string, nid: string, partyId: string, pos: { x: number; y: numb
   return { ...base, kind: 'npc', accountId: null, characterId: null, supplies: n.supplies };
 }
 
-function room(combatants: CombatantInit[], lab: CombatInit['lab'], seed: number, maxTicks: number): CombatInit {
+type LabWeapon = 'sword' | 'rapier' | 'spear' | 'dagger' | 'mace';
+const LAB_ITEM: Record<LabWeapon, string> = { sword: 'ironSword', rapier: 'thinRapier', spear: 'shortSpear', dagger: 'shortDagger', mace: 'woodenMace' };
+
+/** A level-3 striker (the rapier striker's profile) with a given weapon and techniques, for the assault experiments. */
+function fighter(id: string, weapon: LabWeapon, skills: string[], pos: { x: number; y: number }, partyId = 'A'): CombatantInit {
+  const n = NPC_ADVENTURERS.find((x) => x.id === STRIKER)!;
+  const a = adventurer(n);
+  const item = getItem(LAB_ITEM[weapon])!.weapon!;
+  const base = playerCombatant({
+    id, partyId, nameKo: n.nameKo, role: 'striker', level: a.level, proficiency: 250, hp: a.hp, maxHp: a.hp,
+    weapon: item, armorDef: a.armorDef, attributes: a.attributes, potions: 2, retreatAt: 0.2, characterId: '', accountId: '',
+    swordSkills: SWORD_SKILLS.filter((s) => skills.includes(s.id)),
+  }, pos, { snapshot: true });
+  return { ...base, kind: 'npc', accountId: null, characterId: null, supplies: 0 };
+}
+
+function room(combatants: CombatantInit[], lab: CombatInit['lab'], seed: number, maxTicks: number, rules: string = SWEEP_RULES_VERSION, extra: CombatantInit[] = []): CombatInit {
   const m = getMonster('koboldLord')!;
   const boss = monsterCombatant(m, 'e1', { ...BOSS_AT }, ABILITY_SHAPES, { hpScale: BALANCE.combat.monsterHpScale, patterns: BOSS_PATTERNS.koboldLord });
   const parties = [...new Set(combatants.map((c) => c.partyId!))];
   return {
-    floor: 1, rulesVersion: SWEEP_RULES_VERSION, seed, field: { w: 32, h: 20 }, maxTicks, combatants: [...combatants, boss], summons: {},
+    floor: 1, rulesVersion: rules, seed, field: { w: 32, h: 20 }, maxTicks, combatants: [...combatants, boss, ...extra], summons: {},
     knowledge: Object.fromEntries(BOSS_PATTERNS.koboldLord!.map((p) => [`monster:koboldLord:ability:${p.id}`, 'observed' as const])),
     tactics: Object.fromEntries(parties.map((p) => [p, { ...DEFAULT_DIRECTIVES } as never])),
     ...(lab ? { lab } : {}),
@@ -53,6 +84,29 @@ function room(combatants: CombatantInit[], lab: CombatInit['lab'], seed: number,
 
 const STRIKER = 'npc-striker-1';
 const DEFENDER = 'npc-tank-1';
+const DUMMY = { dummy: true, still: true, noBasic: true };
+
+/** Mixed weapons waiting in front of the boss at the ready distance, either side of the defender (angles ±40–65°). */
+function front(r: number): CombatantInit[] {
+  return [
+    fighter('m1', 'rapier', ['linear', 'rapierTwinThrust'], around(-45, r)),
+    fighter('m2', 'spear', ['spearLineThrust', 'spearSweep'], around(-62, r + 0.3)),
+    fighter('m3', 'sword', ['slant', 'vertical', 'horizontal', 'rageSpike'], around(45, r)),
+    fighter('m4', 'dagger', ['daggerVitalThrust', 'daggerTwinFang'], around(62, r - 0.2)),
+    fighter('m5', 'mace', ['maceDownswing', 'maceShatter'], around(-30, r + 0.6)),
+  ];
+}
+
+/** Mixed weapons around the boss's flank and back (out of the heavy sweep's cone), at radius `r`. */
+function mixed(r = 2.7): CombatantInit[] {
+  return [
+    fighter('m1', 'rapier', ['linear', 'rapierTwinThrust'], around(95, r)),
+    fighter('m2', 'spear', ['spearLineThrust', 'spearSweep'], around(120, r + 0.8)),
+    fighter('m3', 'sword', ['slant', 'vertical', 'horizontal', 'rageSpike'], around(145, r)),
+    fighter('m4', 'dagger', ['daggerVitalThrust', 'daggerTwinFang'], around(170, r - 0.2)),
+    fighter('m5', 'mace', ['maceDownswing', 'maceShatter'], around(-160, r)),
+  ];
+}
 
 /** The battle snapshot of a scenario. */
 export function illfangScenario(id: IllfangScenario, seed = 1): CombatInit {
@@ -91,6 +145,35 @@ export function illfangScenario(id: IllfangScenario, seed = 1): CombatInit {
     }
     case 'raid48':
       return bossRaid({ parties: 8, npcs: PARTY6, seed, rules: SWEEP_RULES_VERSION, knowledge: 'observed' });
+    case 'assaultA': {
+      // three rapier users side by side (20° apart at 2.5 m: their lunges converge on the body without touching)
+      const cs = [80, 100, 120].map((a, i) => fighter(`r${i + 1}`, 'rapier', ['linear'], around(a, 2.5)));
+      return room(cs, { boss: DUMMY }, seed, 60, ASSAULT_RULES_VERSION);
+    }
+    case 'assaultB': {
+      // two spears side by side at 3.3 m, a third further out between them, a fourth straight behind the first
+      const cs = [fighter('p1', 'spear', ['spearLineThrust'], around(85, 3.3)), fighter('p2', 'spear', ['spearLineThrust'], around(105, 3.3)),
+        fighter('p3', 'spear', ['spearLineThrust'], around(95, 4.2)), fighter('p4', 'spear', ['spearLineThrust'], around(85, 4.3))];
+      return room(cs, { boss: DUMMY }, seed, 60, ASSAULT_RULES_VERSION);
+    }
+    case 'assaultC': {
+      // four sword users crowded 0.9 m apart; each knows Slant, Vertical and Horizontal
+      const cs = [75, 95, 115, 135].map((a, i) => fighter(`w${i + 1}`, 'sword', ['slant', 'vertical', 'horizontal'], around(a, 2.6)));
+      return room(cs, { boss: DUMMY }, seed, 80, ASSAULT_RULES_VERSION);
+    }
+    case 'assaultD':
+      return room(mixed(), { boss: DUMMY }, seed, 80, ASSAULT_RULES_VERSION);
+    case 'assaultE':
+    case 'assaultF':
+    case 'assaultG': {
+      // the strikers wait at the ready distance beside the defender, inside the boss's front arc but outside the sweep
+      const def = id === 'assaultF' ? npc('d1', STRIKER, 'A', around(0, 2.4)) : npc('d1', DEFENDER, 'A', around(0, 2.4));
+      const cs = [def, ...front(4.2)];
+      const sentinels = id === 'assaultG' ? [-50, 50].map((a, i) => monsterCombatant(getMonster('ruinKoboldSentinel')!, `x${i + 1}`, around(a, 3.0), ABILITY_SHAPES)) : [];
+      return room(cs, { allies: { d1: 'clash' }, boss: { patterns: ['lordCleave'], still: true, noBasic: true } }, seed, 400, ASSAULT_RULES_VERSION, sentinels);
+    }
+    case 'assaultH':
+      return bossRaid({ parties: 8, npcs: PARTY6, seed, rules: ASSAULT_RULES_VERSION, knowledge: 'observed' });
   }
 }
 
@@ -118,6 +201,25 @@ export interface IllfangLabReport {
   ally: { id: string; role: string | null; hp: number; maxHp: number; state: string; regen: number; dmgDealt: number; dmgTaken: number; clashFull: number; clashPartial: number; clashFailed: number; vulnHits: number; engagedTicks: number }[];
   bossHp: [number, number];
   dps: number;
+  /** combat-1.8 Sword Skill assault measures (zero under earlier rules) */
+  assault: AssaultMeasures;
+}
+
+export interface AssaultMeasures {
+  prepared: number; anticipated: number; preparedBeforeWindow: number; commits: number; cancels: number; lapses: number; cuts: number;
+  /** average pre-motion and armed holding per preparation (ms) */
+  preMotionMs: number; armedMs: number;
+  spaceWaitTicks: number; roomDenied: number; conflicts: Record<string, number>; altSkills: number; interference: number; obstructed: number; lungesBlocked: number;
+  avgLungeM: number;
+  /** Sword Skill impacts on the boss: ticks with two or more at once, the most at once, and per skill and per weapon */
+  simultaneousTicks: number; maxSimultaneous: number; bySkill: Record<string, number>; byWeapon: Record<string, number>;
+  /** amplified Sword Skill damage, damage per window, windows without an amplified hit */
+  amplifiedDmg: number; dmgPerWindow: number; missedWindows: number;
+  /** impacts relative to the window they fell nearest to (ticks after it opened): histogram in 5-tick bins */
+  impactBins: number[];
+  /** Sword Skill damage per square metre of committed corridor */
+  dmgPerM2: number;
+  takenPrep: number; takenExec: number; takenPost: number;
 }
 
 /** Runs a scenario tick by tick and records what the weapon met and what followed. */
@@ -166,6 +268,7 @@ export function runIllfangLab(init: CombatInit, scenario = 'custom'): IllfangLab
       return { t: e.t, u: e.u, dmg: e.dmg, vuln: Boolean(e.vuln), window: w ? w.from : null, rel };
     });
   const minutes = Math.max(1, s.tick) * BALANCE.combat.tickMs / 60000;
+  const assault = assaultMeasures(s.units, events, boss.id, windows);
   const dealt = s.units.filter((u) => u.side === 'ally').reduce((n, u) => n + u.stats.dmgDealt, 0);
   return {
     scenario, seed: init.seed, ticks: s.tick, outcome: s.outcome ?? null, contacts, attacks,
@@ -178,6 +281,46 @@ export function runIllfangLab(init: CombatInit, scenario = 'custom'): IllfangLab
       clashFull: u.stats.clashFull ?? 0, clashPartial: u.stats.clashPartial ?? 0, clashFailed: u.stats.clashFailed ?? 0, vulnHits: u.stats.vulnHits ?? 0,
       engagedTicks: engaged.get(u.id) ?? 0,
     })),
-    bossHp: [boss.hp, boss.maxHp], dps: Math.round(dealt / (minutes * 60)),
+    bossHp: [boss.hp, boss.maxHp], dps: Math.round(dealt / (minutes * 60)), assault,
+  };
+}
+
+/** combat-1.8 measures from the units' records and the event stream (what happened, not what was planned). */
+export function assaultMeasures(units: Unit[], events: CombatEvent[], bossId: string, windows: { from: number; until: number }[]): AssaultMeasures {
+  const allies = units.filter((u) => u.side === 'ally');
+  const sum = (k: keyof Unit['stats']) => allies.reduce((n, u) => n + ((u.stats[k] as number | undefined) ?? 0), 0);
+  const conflicts: Record<string, number> = {};
+  for (const u of allies) for (const [k, v] of Object.entries(u.stats.conflicts ?? {})) conflicts[k] = (conflicts[k] ?? 0) + v;
+  const weaponOf = new Map(units.map((u) => [u.id, u.weaponType ?? '-']));
+  const hits = events.filter((e): e is Extract<CombatEvent, { k: 'hit' }> => e.k === 'hit' && e.target === bossId && Boolean(e.skill) && e.res !== 'clash' && e.res !== 'met');
+  const perTick = new Map<number, Set<string>>();
+  const bySkill: Record<string, number> = {};
+  const byWeapon: Record<string, number> = {};
+  for (const h of hits) {
+    (perTick.get(h.t) ?? perTick.set(h.t, new Set()).get(h.t)!).add(h.u);
+    bySkill[h.skill!] = (bySkill[h.skill!] ?? 0) + 1;
+    const w = weaponOf.get(h.u) ?? '-';
+    byWeapon[w] = (byWeapon[w] ?? 0) + 1;
+  }
+  const sizes = [...perTick.values()].map((x) => x.size);
+  const amp = hits.filter((h) => h.vuln);
+  const inWin = (t: number) => windows.find((w) => t >= w.from && t < w.until);
+  const winDmg = hits.filter((h) => inWin(h.t)).reduce((n, h) => n + h.dmg, 0);
+  const bins = Array.from({ length: 6 }, () => 0);
+  for (const h of hits) { const w = inWin(h.t); if (w) bins[Math.min(5, Math.floor((h.t - w.from) / 5))]!++; }
+  const prepared = sum('assaultPrepared');
+  const skillDmg = hits.reduce((n, h) => n + h.dmg, 0);
+  return {
+    prepared, anticipated: sum('assaultAnticipated'), preparedBeforeWindow: sum('preparedBeforeWindow'), commits: sum('assaultCommits'),
+    cancels: sum('assaultCancels'), lapses: sum('assaultLapses'), cuts: sum('assaultCuts'),
+    preMotionMs: prepared ? Math.round((sum('preMotionTicks') * BALANCE.combat.tickMs) / prepared) : 0,
+    armedMs: prepared ? Math.round((sum('armedTicks') * BALANCE.combat.tickMs) / prepared) : 0,
+    spaceWaitTicks: sum('spaceWaitTicks'), roomDenied: sum('roomDenied'), conflicts, altSkills: sum('altSkills'), interference: sum('interference'), obstructed: sum('obstructed'), lungesBlocked: sum('lungesBlocked'),
+    avgLungeM: sum('assaultCommits') ? Math.round((sum('lungeM') / sum('assaultCommits')) * 100) / 100 : 0,
+    simultaneousTicks: sizes.filter((n) => n >= 2).length, maxSimultaneous: Math.max(0, ...sizes), bySkill, byWeapon,
+    amplifiedDmg: amp.reduce((n, h) => n + h.dmg, 0), dmgPerWindow: windows.length ? Math.round(winDmg / windows.length) : 0,
+    missedWindows: windows.filter((w) => !amp.some((h) => h.t >= w.from && h.t < w.until)).length, impactBins: bins,
+    dmgPerM2: sum('spaceM2') ? Math.round((skillDmg / sum('spaceM2')) * 10) / 10 : 0,
+    takenPrep: sum('takenPrep'), takenExec: sum('takenExec'), takenPost: sum('takenPost'),
   };
 }

@@ -4,6 +4,7 @@ import { angDiff, angleTo, dist, inArea, type Vec } from './geometry.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { bodyRadius, reachTo, rethinkTicks, ringJudgement, strikeBlocker, swingRoom } from './occupancy.ts';
 import { vulnerable } from './sweep.ts';
+import { assaultRoom } from './assault.ts';
 
 /**
  * Illfang Stage 3 (rules combat-1.6): the combat front around a boss.
@@ -83,6 +84,8 @@ export interface FrontSim {
   /** who the boss is going for when it is not acting (what anyone sees it walk at) */
   enemyTarget?(e: Unit): Unit | null;
   readonly v17?: boolean;
+  /** combat-1.8: attack places are as wide as the fighter's narrowest technique needs (assault.ts), not its weapon */
+  readonly v18?: boolean;
 }
 
 /** What a fighter can see of what the boss is doing (its signature changes when it starts or ends something). */
@@ -157,7 +160,7 @@ function attackHolds(sim: FrontSim, u: Unit, boss: Unit): Taken[] {
   for (const a of sim.allies()) {
     if (a.id === u.id) continue;
     const it = a.flow?.intent;
-    const room = swingRoom(a, sim.tac(a).formation);
+    const room = sim.v18 ? assaultRoom(a) : swingRoom(a, sim.tac(a).formation);
     if (it?.target === boss.id && it.mode === 'attack' && (it.committed || sim.t <= it.until)) out.push({ theta: it.theta, r: it.r, room });
     // where it actually strikes from (a counter, a parry stance, a body a little off its place)
     if (a.act && a.act.target === boss.id && dist(a.pos, boss.pos) <= reachTo(a, boss) + 0.2) out.push({ theta: angleTo(boss.pos, a.pos), r: dist(a.pos, boss.pos), room });
@@ -190,7 +193,7 @@ function context(sim: FrontSim, u: Unit, boss: Unit, clear?: { from: Vec; to: Ve
   const sense = u.attributes ? u.attributes.spatialAwareness - BASE : 0;
   return {
     holds: attackHolds(sim, u, boss), spots: intendedSpots(sim, u, boss),
-    solid: sim.solid().filter((b) => b.id !== u.id && b.id !== boss.id), room: swingRoom(u, sim.tac(u).formation),
+    solid: sim.solid().filter((b) => b.id !== u.id && b.id !== boss.id), room: sim.v18 ? assaultRoom(u) : swingRoom(u, sim.tac(u).formation),
     holder: u.role === 'tank' || holdsBoss(boss, u, sim),
     // how strongly it reads the boss's front: a poor sense of space barely avoids it
     aware: clamp(0.75 + 0.08 * sense, 0.35, 1.3),

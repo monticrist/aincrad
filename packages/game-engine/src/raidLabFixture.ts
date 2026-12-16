@@ -10,6 +10,7 @@ import { IMPACT_RULES_VERSION } from './impact.ts';
 import { WITHDRAW_RULES_VERSION } from './occupancy.ts';
 import { SPATIAL_RULES_VERSION } from './front.ts';
 import { SWEEP_RULES_VERSION } from './sweep.ts';
+import { ASSAULT_RULES_VERSION } from './assault.ts';
 import { GUARD_RULES_VERSION } from './guardClash.ts';
 import { monsterCombatant, playerCombatant, type CombatInit, type CombatantInit } from './combat.ts';
 import { maxHpFor } from './character.ts';
@@ -33,7 +34,7 @@ export interface BossTrial {
   knowledge?: Confidence | 'none';
   bossPlan?: BossPlan;
   /** 'combat-0.9' runs the identical room under the previous rules (stagger-lock baseline) */
-  rules?: typeof BOSS_RULES_VERSION | typeof OPERATION_RULES_VERSION | typeof FLOW_RULES_VERSION | typeof OCCUPANCY_RULES_VERSION | typeof IMPACT_RULES_VERSION | typeof GUARD_RULES_VERSION | typeof WITHDRAW_RULES_VERSION | typeof SPATIAL_RULES_VERSION | typeof SWEEP_RULES_VERSION;
+  rules?: typeof BOSS_RULES_VERSION | typeof OPERATION_RULES_VERSION | typeof FLOW_RULES_VERSION | typeof OCCUPANCY_RULES_VERSION | typeof IMPACT_RULES_VERSION | typeof GUARD_RULES_VERSION | typeof WITHDRAW_RULES_VERSION | typeof SPATIAL_RULES_VERSION | typeof SWEEP_RULES_VERSION | typeof ASSAULT_RULES_VERSION;
   operation?: boolean;
   /** battlefield size: the floor-1 room (40 × 20) or a larger review room (60 × 40); positions and zones scale */
   field?: '40x20' | '60x40';
@@ -42,6 +43,15 @@ export interface BossTrial {
   /** Sword Skill loadout of every ally: novice (proficiency 0: first technique only), experienced (proficiency 250) */
   loadout?: 'novice' | 'experienced';
   tactics?: Partial<Record<DirectiveCategory, string>>;
+  /** battle length in ticks (default: the server's boss limit, 300 s); long experiments run 18–40 minutes */
+  maxTicks?: number;
+  /** laboratory instrument (combat-1.8 ablations, experiment H) */
+  lab?: CombatInit['lab'];
+  /**
+   * weapon of each party's player character (the NPCs keep their own): one-handed sword (default), or thrusting
+   * weapons (rapier and spear alternating by party) to compare compositions
+   */
+  playerWeapons?: 'sword' | 'thrust';
 }
 
 const shift = (a: Attributes, d: number) => Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, Math.max(1, a[k] + d)])) as Attributes;
@@ -51,7 +61,7 @@ export function bossRaid(o: BossTrial): CombatInit {
   const enc = getEncounter('f1-boss')!;
   const rules = o.rules ?? BOSS_RULES_VERSION;
   // combat-1.0 and later carry the attribute snapshot and the boss's authored patterns
-  const snapshot = rules === BOSS_RULES_VERSION || rules === FLOW_RULES_VERSION || rules === OCCUPANCY_RULES_VERSION || rules === IMPACT_RULES_VERSION || rules === GUARD_RULES_VERSION || rules === WITHDRAW_RULES_VERSION || rules === SPATIAL_RULES_VERSION || rules === SWEEP_RULES_VERSION;
+  const snapshot = rules === BOSS_RULES_VERSION || rules === FLOW_RULES_VERSION || rules === OCCUPANCY_RULES_VERSION || rules === IMPACT_RULES_VERSION || rules === GUARD_RULES_VERSION || rules === WITHDRAW_RULES_VERSION || rules === SPATIAL_RULES_VERSION || rules === SWEEP_RULES_VERSION || rules === ASSAULT_RULES_VERSION;
   const big = o.field === '60x40';
   const field = big ? { w: 60, h: 40 } : { w: 40, h: 20 };
   // the larger room keeps the same layout, scaled (entrance west, boss east, centred)
@@ -68,7 +78,7 @@ export function bossRaid(o: BossTrial): CombatInit {
       ? { x: 2 + Math.floor(pi / 4) * 4.4 + (mi % 3) * 1.3, y: 1.5 + (pi % 4) * 4.6 + Math.floor(mi / 3) * 1.3 }
       : { x: 3 + (mi % 3) * 1.4, y: 2.5 + pi * 4.6 + Math.floor(mi / 3) * 1.2 };
     const pos = (mi: number) => { const p = pos0(mi); return big ? { x: p.x, y: p.y + (field.h - 20) / 2 } : p; };
-    const weapon = getItem('ironSword')!.weapon!;
+    const weapon = getItem(o.playerWeapons === 'thrust' ? (pi % 2 ? 'ironSpear' : 'ironRapier') : 'ironSword')!.weapon!;
     const attributes = shift(Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, BALANCE.creation.baseAttribute + 1])) as Attributes, d);
     const maxHp = maxHpFor(lv, attributes);
     combatants.push(playerCombatant({
@@ -104,7 +114,8 @@ export function bossRaid(o: BossTrial): CombatInit {
     for (const p of BOSS_PATTERNS.koboldLord!) knowledge[`monster:koboldLord:ability:${p.id}`] = o.knowledge;
   }
   return {
-    floor: 1, rulesVersion: rules, seed: o.seed ?? 1, field, maxTicks: BALANCE.raid.bossMaxTicks, combatants, summons, knowledge,
+    floor: 1, rulesVersion: rules, seed: o.seed ?? 1, field, maxTicks: o.maxTicks ?? BALANCE.raid.bossMaxTicks, combatants, summons, knowledge,
+    ...(o.lab ? { lab: o.lab } : {}),
     tactics: Object.fromEntries(ids.map((pid) => [pid, { ...DEFAULT_DIRECTIVES, ...o.tactics } as never])),
     ...(o.operation === false ? {} : { operation: { plan: floor1Template(ids), zones: FLOOR1_ZONES.map((z) => (big ? { ...z, x: z.x * sx, y: z.y * sy, radius: z.radius * Math.min(sx, sy) } : { ...z })), enemyClass: { koboldLord: 'boss' as const, ruinKoboldSentinel: 'add' as const } } }),
     ...(o.bossPlan ? { bossPlan: o.bossPlan } : {}),

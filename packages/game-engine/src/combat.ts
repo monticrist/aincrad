@@ -26,6 +26,7 @@ import { allyAttention } from './coordination.ts';
 import { frontCommit, frontMakeWay, frontTick, frontWant, lungeOnPlace, SPATIAL_RULES_VERSION, sweepRole } from './front.ts';
 import { addAttention, attentionTarget, attentionTick, commitAttention, endSweep, sweepTick, SWEEP_RULES_VERSION, trajectoryFor, trajectoryMs, vulnerable, type SweepDefense, type SweepRun } from './sweep.ts';
 import type { TrajectoryView } from './trajectory.ts';
+import { actualInterference, ASSAULT_RULES_VERSION, assaultTick, considerAssault, pickSkill, prepare, seenOpening, type AssaultAct, type ReleaseWhy } from './assault.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
   type OperationState,
@@ -126,6 +127,8 @@ export interface CombatantInit {
   regenChallenge?: number;
   /** Frozen at entry so a replay never consults the current inventory. */
   weaponType?: WeaponStats['type'];
+  /** combat-1.8: weapon proficiency normalised (0 novice … 1 master), frozen at launch; only the handling margin uses it */
+  weaponMastery?: number;
   /** combat-0.2: damage taken by pattern (monsters) */
   affinity?: Partial<Record<AttackPattern, number>>;
   /** Frozen at entry (allies). Read only by combat-1.0 perception, timing and cooperative parry. */
@@ -159,9 +162,15 @@ export interface CombatInit {
    */
   lab?: {
     allies?: Record<string, 'hold' | 'evade' | 'guard' | 'clash'>;
-    boss?: { patterns?: string[]; still?: boolean; noBasic?: boolean };
+    boss?: { patterns?: string[]; still?: boolean; noBasic?: boolean; dummy?: boolean };
     /** a scripted Sword Skill on the boss at a tick (the first ready technique), for window timing experiments */
     strikes?: { u: string; atTick: number }[];
+    /**
+     * combat-1.8 ablations (raid lab experiment H): `prepare: false` no technique is prepared ahead of an opening
+     * (no anticipation of a defender's clash); `reserve: false` the space others hold is ignored when choosing and
+     * committing (the actual geometry is still resolved at impact)
+     */
+    assault?: { prepare?: boolean; reserve?: boolean };
   };
 }
 
@@ -211,6 +220,8 @@ export interface Act {
   instance?: number;
   /** combat-1.7: the weapon's path and the contacts resolved so far */
   sweep?: SweepRun;
+  /** combat-1.8: a Sword Skill's preparation, armed holding and commitment, and the space it reserves */
+  assault?: AssaultAct;
 }
 
 export interface UnitStats {
@@ -238,6 +249,35 @@ export interface UnitStats {
   guardedByAllies?: number;
   counterWindows?: number;
   counterAttempts?: number;
+  /** combat-1.8 assault records: preparations (anticipated ones), commitments, given up / lapsed / broken, ticks */
+  assaultPrepared?: number;
+  assaultAnticipated?: number;
+  assaultCommits?: number;
+  assaultCancels?: number;
+  assaultLapses?: number;
+  assaultCuts?: number;
+  preparedBeforeWindow?: number;
+  preMotionTicks?: number;
+  armedTicks?: number;
+  /** ticks an opening was seen but the technique's space was taken; conflicts by kind; narrower technique chosen */
+  /** combat-1.8: ticks an armed technique waited for its space; decisions not to begin one for want of room */
+  spaceWaitTicks?: number;
+  roomDenied?: number;
+  /** combat-1.8: armed ticks by what it was waiting for; techniques given up by reason and by why they were prepared */
+  armedHeld?: Record<string, number>;
+  releasedBy?: Record<string, number>;
+  conflicts?: Record<string, number>;
+  altSkills?: number;
+  /** strikes stopped at impact by a body or a blade actually in the way */
+  interference?: number;
+  /** metres of lunge actually covered */
+  lungeM?: number;
+  /** square metres of weapon corridor committed (space-time cost of its techniques) */
+  spaceM2?: number;
+  /** damage taken while preparing or armed, executing, and in post-motion */
+  takenPrep?: number;
+  takenExec?: number;
+  takenPost?: number;
   staggerCounters?: number;
   /** successful parries whose deflection opened a window that a counter turned into a major stagger */
   staggerAssists?: number;
@@ -330,7 +370,7 @@ export type CombatOutcome = 'won' | 'lost' | 'withdrawn' | 'timeout';
 export type ParryResult = 'success' | 'mistimed' | 'outOfReach' | 'outOfArea' | 'facing' | 'weapon' | 'disrupted' | 'abort';
 
 export type CombatEvent =
-  | { t: number; k: 'prep'; u: string; pattern?: AttackPattern; act: ActKind; target: string | null; skill?: string; until: number }
+  | { t: number; k: 'prep'; u: string; pattern?: AttackPattern; act: ActKind; target: string | null; skill?: string; until: number; /** combat-1.8: a held preparation (`until` ends its pre-motion, not at an impact) */ held?: true }
   | { t: number; k: 'telegraph'; u: string; ability: string; area: Area; until: number; traj?: TrajectoryView }
   | { t: number; k: 'hit'; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect' | 'met'; skill?: string; ability?: string; at?: number; order?: number; vuln?: boolean }
   /** combat-1.7: a defender meeting a trajectory attack with a Sword Skill (its own result; ratio and error server-side) */
@@ -341,6 +381,12 @@ export type CombatEvent =
   /** combat-1.7: the counter vulnerability opened (or refused in its refractory period); `steady` when it ends */
   | { t: number; k: 'vulnerable'; u: string; res: 'open' | 'refractory'; until?: number; openers: string[] }
   | { t: number; k: 'steady'; u: string }
+  /** combat-1.8: a prepared Sword Skill is held ready (its pre-motion completed) */
+  | { t: number; k: 'arm'; u: string; skill: string; target: string }
+  /** combat-1.8: the prepared technique is committed (lunge and execution); `until` is its impact */
+  | { t: number; k: 'commit'; u: string; skill: string; target: string; until: number }
+  /** combat-1.8: an uncommitted technique given up, lapsed or broken by a blow */
+  | { t: number; k: 'release'; u: string; skill: string; why: ReleaseWhy }
   /** combat-1.7: the boss turned its attention to another fighter */
   | { t: number; k: 'attention'; u: string; target: string }
   /** a Sword Skill broken off by a hit during its startup (combat-0.2) */
@@ -433,6 +479,8 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot
     weaponType: p.weapon.type, pattern: playerAttack(p.weapon.type).pattern, regeneration: p.regeneration,
     potions: p.potions, supplies: p.role === 'support' ? Math.min(p.potions, 4) : 0, retreatAt: p.retreatAt, abilities: [], pos,
     ...(opts.snapshot ? { attributes: { ...a } } : {}),
+    // combat-1.8 reads the weapon's proficiency as mastery of its techniques' handling (assault.ts); older rules never do
+    ...(opts.snapshot && p.proficiency !== undefined ? { weaponMastery: clamp(p.proficiency / BALANCE.combat.assault.masteryAt, 0, 1) } : {}),
   };
 }
 
@@ -522,11 +570,13 @@ class Sim {
   readonly v16: boolean;
   /** combat-1.7: directional attacks, weapon momentum, Sword Skill clashes, counter vulnerability, attention */
   readonly v17: boolean;
+  readonly v18: boolean;
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
-    this.v17 = init.rulesVersion === SWEEP_RULES_VERSION;
+    this.v18 = init.rulesVersion === ASSAULT_RULES_VERSION;
+    this.v17 = this.v18 || init.rulesVersion === SWEEP_RULES_VERSION;
     this.v16 = this.v17 || init.rulesVersion === SPATIAL_RULES_VERSION;
     this.v15 = this.v16 || init.rulesVersion === WITHDRAW_RULES_VERSION;
     this.v14 = this.v15 || init.rulesVersion === GUARD_RULES_VERSION;
@@ -630,6 +680,12 @@ class Sim {
           this.ev({ t, k: 'withdrawn', u: u.id });
         }
         continue;
+      }
+      // combat-1.8: a technique being prepared or held ready (its lapse, a blow, an opening, room to strike)
+      if (this.v18 && u.state === 'active' && u.act?.assault && u.act.assault.stage !== 'committed') {
+        assaultTick(this as never, u);
+        const still = u.act?.assault?.stage as string | undefined;
+        if (still && still !== 'committed') continue;
       }
       if (u.act && t >= u.act.until) {
         if (u.act.phase === 'prep') this.resolve(u);
@@ -873,13 +929,15 @@ class Sim {
       ? basicAttack(u.weaponType, new Rng(deriveSeed(this.rng.state, this.t, this.s.units.indexOf(u), 0xb451c)).next()).pattern
       : this.v7 ? extra.skill?.pattern : undefined;
     u.act = { kind, phase: 'prep', until, target: target?.id ?? null, ...(pattern && { pattern }), ...extra };
-    if (this.v16 && u.side === 'ally' && target && (kind === 'attack' || kind === 'skill') && isBossUnit(target)) frontCommit(u, target, this.t);
+    // combat-1.8: a prepared technique commits to its place only when it commits (assault.ts)
+    if (this.v16 && u.side === 'ally' && target && (kind === 'attack' || kind === 'skill') && isBossUnit(target) && !extra.assault) frontCommit(u, target, this.t);
     if (target) u.facing = angleTo(u.pos, target.pos);
     if (this.v11 && u.side === 'ally' && (kind === 'skill' || kind === 'attack')) {
-      if (kind === 'skill' && target && dist(u.pos, target.pos) > u.reach) u.stats.lunges = (u.stats.lunges ?? 0) + 1;
-      startMotion(u, u.act, target, this.v12);
+      if (kind === 'skill' && target && dist(u.pos, target.pos) > u.reach && !extra.assault) u.stats.lunges = (u.stats.lunges ?? 0) + 1;
+      if (extra.assault) (u.flow ??= {}).lungeLeft = 0;
+      else startMotion(u, u.act, target, this.v12);
     }
-    this.ev({ t: this.t, k: 'prep', u: u.id, ...(pattern && { pattern }), act: kind, target: target?.id ?? null, ...(extra.skill ? { skill: extra.skill.id } : {}), until });
+    this.ev({ t: this.t, k: 'prep', u: u.id, ...(pattern && { pattern }), act: kind, target: target?.id ?? null, ...(extra.skill ? { skill: extra.skill.id } : {}), until, ...(extra.assault ? { held: true as const } : {}) });
     if (this.v14 && u.side === 'enemy' && !extra.boss) this.enemyWindup(u, until);
   }
 
@@ -1113,6 +1171,8 @@ class Sim {
       const want = frontWant(this, u, target, { reserving: reservingSkill(this, u), hpFrac: frac });
       const ft = frontTick(this, u, target, want);
       frontBasic = want.basic;
+      // combat-1.8: prepare a technique for an opening it sees, or one it expects from a defender's visible clash
+      if (this.v18 && !want.rest && considerAssault(this as never, u, target, { reserving: reservingSkill(this, u) })) return;
       if (ft.intent.mode !== 'attack') {
         if (!ft.arrived) this.approach(u, ft.at, 0, target);
         else u.stats.waitTicks = (u.stats.waitTicks ?? 0) + 1;
@@ -1230,6 +1290,8 @@ class Sim {
     }
     // combat-1.4: a technique kept back for the next swing is not spent on this one
     if (guardReserve) ready = [];
+    // combat-1.8: at a boss, techniques go through preparation (considerAssault above), never straight to execution
+    if (this.v18 && isBossUnit(target)) ready = [];
     // combat-1.1: from beyond weapon reach only a technique that closes the distance itself is a choice
     if (this.v11 && d > reach) ready = ready.filter((s) => d <= this.startRange(u, s, target));
     // combat-1.2: nothing ready while an ally with a technique ready waits for a place here: give this one up
@@ -1269,8 +1331,15 @@ class Sim {
           this.separate(u);
           return;
         }
-        u.stats.skillsUsed++;
-        return this.begin(u, 'skill', skill.startupMs, target, { skill });
+        if (this.v18) {
+          // combat-1.8: the technique whose space is free (a narrower one if the preferred one has no room), prepared
+          const p = pickSkill(this as never, u, target, { opening: seenOpening(this as never, u, target), anticipating: false });
+          if (p && !p.blocked && p.walk <= 0.05) return prepare(this as never, u, target, p, 'direct');
+          if (p?.blocked) u.stats.roomDenied = (u.stats.roomDenied ?? 0) + 1;
+        } else {
+          u.stats.skillsUsed++;
+          return this.begin(u, 'skill', skill.startupMs, target, { skill });
+        }
       }
     } else if (skill) {
       const preparing = this.v5 && tac.switch !== 'off' ? this.allies().find(a => a.id !== u.id && a.partyId === u.partyId &&
@@ -1408,6 +1477,15 @@ class Sim {
       u.stats.obstructed = (u.stats.obstructed ?? 0) + 1;
       this.ev({ t, k: 'avoid', u: u.id, target: target.id, res: 'blocked' });
       return this.recover(u, recoverMs);
+    }
+    // combat-1.8: the technique's actual space at impact: a body or another blade in the way stops it
+    if (this.v18 && act.kind === 'skill' && act.skill && clash !== 'group') {
+      const by = actualInterference(this as never, u, target);
+      if (by) {
+        u.stats.interference = (u.stats.interference ?? 0) + 1;
+        this.ev({ t, k: 'avoid', u: u.id, target: target.id, res: 'blocked' });
+        return this.recover(u, recoverMs);
+      }
     }
     // combat-1.4: a blade met in a defensive clash is not evaded (the enemy is committed to its swing)
     if (clash !== 'group' && this.rng.next() < target.evade) {
@@ -1783,6 +1861,11 @@ class Sim {
   }
 
   damage(target: Unit, dmg: number, by: Unit) {
+    if (this.v18 && target.side === 'ally' && target.act?.kind === 'skill') {
+      const a = target.act;
+      const k = a.phase === 'recover' ? 'takenPost' : a.assault && a.assault.stage !== 'committed' ? 'takenPrep' : 'takenExec';
+      target.stats[k] = (target.stats[k] ?? 0) + Math.min(dmg, target.hp);
+    }
     target.hp = Math.max(0, target.hp - dmg);
     target.stats.dmgTaken += dmg;
     if (this.v7 && target.side === 'ally' && by.side === 'enemy' && dmg > 0) {

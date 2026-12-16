@@ -38,4 +38,5 @@ export * from './raidLabFixture.ts';
 export * from './spatialMetrics.ts';
 export * from './trajectory.ts';
 export * from './sweep.ts';
+export * from './assault.ts';
 export * from './illfangLab.ts';

@@ -168,6 +168,8 @@ export function chooseBossAction(sim: BossSim, e: Unit, target: Unit, facing?: n
   st.fightStart ??= t;
   const allies = sim.allies();
   // combat-1.7 laboratory: the scripted sequence of patterns, one per attack
+  // combat-1.8 laboratory: a training dummy never attacks (space and timing experiments without a threat)
+  if (sim.init.lab?.boss?.dummy) return null;
   const script = sim.init.lab?.boss?.patterns;
   if (script?.length) {
     const id = script[(st.labNext ?? 0) % script.length]!;
