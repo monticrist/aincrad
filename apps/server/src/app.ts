@@ -11,6 +11,7 @@ import { resolveSession } from './auth/sessions.ts';
 import { GameError } from './errors.ts';
 import { authRoutes } from './routes/auth.ts';
 import { gameRoutes } from './routes/game.ts';
+import { raidLabRoutes } from './routes/raidLab.ts';
 
 export interface AppContext {
   db: Db;
@@ -79,6 +80,7 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
 
   await authRoutes(app, ctx);
   await gameRoutes(app, ctx);
+  raidLabRoutes(app, ctx.config);
 
   // Production: serve the built SPA from the same origin.
   const webDist = resolve(process.cwd(), ctx.config.WEB_DIST ?? 'apps/web/dist');

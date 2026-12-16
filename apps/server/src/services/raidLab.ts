@@ -1,0 +1,96 @@
+import { randomInt } from 'node:crypto';
+import { z } from 'zod';
+import { BALANCE, getMonster } from '@aincrad/game-data';
+import { bossRaid, PARTY6, WITHDRAW_RULES_VERSION, hasOperation, runCombat, bodyRadius, reachTo, swingRoom, type Command } from '@aincrad/game-engine';
+import type { BattleView, BattleFrame, BattleEventView, LiveOrder } from '@aincrad/shared';
+import { viewEvent } from './battle.ts';
+
+export const labOrderSchema = z.object({
+  issuedTick: z.number().int().min(0).max(BALANCE.raid.bossMaxTicks-1),
+  partyId: z.enum(['A','B','C','D','E','F','G','H']),
+  kind: z.enum(['engageBoss','clearAdds','regroup','withdraw','hold','move']),
+});
+export const raidLabSchema = z.object({
+  parties: z.number().int().min(1).max(8).default(8),
+  members: z.number().int().min(1).max(6).default(6),
+  seed: z.number().int().min(1).max(2147483646).optional(),
+  knowledge: z.enum(['none','observed','inferred','verified']).default('verified'),
+  strategy: z.enum(['chain','crowd','independent','sync','opportunistic']).default('chain'),
+  competency: z.number().int().min(-3).max(3).default(0),
+  orders: z.array(labOrderSchema).max(20).default([]),
+}).superRefine((o,ctx)=>{
+  for(const order of o.orders) {
+    if('ABCDEFGH'.indexOf(order.partyId)>=o.parties || order.issuedTick+BALANCE.raid.operation.orderTicks.raid>=BALANCE.raid.bossMaxTicks)
+      ctx.addIssue({code:'custom',message:'invalid party or relay time',path:['orders']});
+  }
+});
+export type RaidLabInput = z.infer<typeof raidLabSchema>;
+
+/** Isolated synthetic roster. No database, rewards, account character, or world mutation.
+ * The engine and production view masking are shared; this is a precomputed replay,
+ * not a live multiplayer session. Orders branch the deterministic timeline.
+ */
+export function simulateRaidLab(input: RaidLabInput) {
+  const seed=input.seed ?? randomInt(1,2147483647);
+  const tactics = input.strategy==='crowd'
+    ? {swordSkill:'finisher',timing:'independent',formation:'tight'}
+    : {timing:input.strategy};
+  const init=bossRaid({parties:input.parties,npcs:PARTY6.slice(0,input.members-1),
+    seed,knowledge:input.knowledge,competency:input.competency,rules:WITHDRAW_RULES_VERSION,
+    operation:true,tactics});
+  if(!hasOperation(init)) throw new Error('raid lab requires operations');
+  // Keep initial builds and knowledge independent of the chosen timing doctrine.
+  // Give each synthetic character a unique display name without changing its ID.
+  for(const u of init.combatants) if(u.side==='ally') u.nameKo = u.partyId+' · '+u.nameKo;
+  const relay=BALANCE.raid.operation.orderTicks.raid;
+  const commands:Command[]=input.orders.map((o,seq)=>{
+    const order:LiveOrder = o.kind==='move'||o.kind==='hold'
+      ? {kind:o.kind,destination:{kind:'zone',zoneId:'rally'},arrival:{quorum:'majority'}}
+      : {kind:o.kind};
+    return {kind:'order',atTick:o.issuedTick+relay,seq:seq+1,issuerAccountId:'raid-lab',
+      issuerRole:'raid',partyId:o.partyId,order,requestId:'lab-'+seq};
+  });
+  const r=runCombat(init,commands,init.maxTicks,2);
+  const s=r.state;
+  const byId=new Map(s.units.map(u=>[u.id,u]));
+  const enemies=new Set(s.units.filter(u=>u.side==='enemy').map(u=>u.id));
+  const allies=s.units.filter(u=>u.side==='ally');
+  const boss=s.units.find(u=>u.monsterId==='koboldLord')!;
+  const parties=Object.keys(init.tactics);
+  const abilityName=(id:string,a:string)=>byId.get(id)?.abilities.find(x=>x.id===a)?.nameKo
+    ?? byId.get(id)?.patterns?.find(x=>x.id===a)?.nameKo ?? '알 수 없는 능력';
+  const events:BattleEventView[]=r.events.map((e,seq)=>{
+    const v=viewEvent(e,enemies,abilityName,()=>false,(id,p)=>({
+      nameKo:getMonster(byId.get(id)?.monsterId??'')?.phases?.find(x=>x.id===p)?.nameKo??'',discovery:false}));
+    v.seq=seq;
+    if((e.k==='prep'||e.k==='hit')&&e.skill&&!enemies.has(e.u))v.skillId=e.skill;
+    return v;
+  });
+  const frames:BattleFrame[]=r.frames.map(f=>({t:f.t,u:f.u.map(([id,x,y,hp,ph,fa])=>
+    [id,x,y,enemies.has(id)?Math.round(hp/(byId.get(id)?.maxHp??1)*20)*50:hp,ph,fa])}));
+  const view:BattleView={version:1,id:'raid-lab-'+seed,encounterNameKo:'제1층 보스 방',areaNameKo:'미궁 외곽',
+    status:s.outcome??'running',startedAt:new Date(0).toISOString(),serverTime:new Date(0).toISOString(),
+    tickMs:BALANCE.combat.tickMs,maxTicks:init.maxTicks,currentTick:s.tick,field:init.field,scene:'ruins',
+    units:s.units.map(u=>{const m=u.monsterId?getMonster(u.monsterId):undefined;return {
+      id:u.id,side:u.side,kind:u.kind,role:u.role,nameKo:u.nameKo,partyId:u.partyId,
+      maxHp:u.side==='ally'?u.maxHp:null,isMe:u.id===allies[0]?.id,
+      ...(u.side==='ally'?{weapon:u.weaponType??null}:{sprite:m?.sprite??null,boss:Boolean(m?.boss)})};}),
+    frames,events,isLeader:false,partyId:parties[0]??null,lockReasons:{},
+    raid:{nameKo:'실험실 레이드',isRaidLeader:false,parties:parties.map((id,i)=>({id,name:id+' 파티',isMine:i===0}))},
+    directives:[],operation:null,report:null};
+  const sum=(key:'dmgDealt'|'dmgTaken'|'skillsUsed'|'switches'|'obstructed'|'lungesBlocked'|'waitTicks')=>
+    allies.reduce((n,u)=>n+(u.stats[key]??0),0);
+  const debug=Object.fromEntries(s.units.map(u=>[u.id,{
+    radius:bodyRadius(u),reachToBoss:u.role==='support'?Math.max(u.reach,6):reachTo(u,boss),
+    swingWidth:swingRoom(u,u.partyId?init.tactics[u.partyId]?.formation:undefined),
+    supportException:u.role==='support',
+  }]));
+  const metrics={allies:allies.length,down:allies.filter(u=>u.state==='down').length,
+    withdrawn:allies.filter(u=>u.state==='withdrawn').length,damage:sum('dmgDealt'),taken:sum('dmgTaken'),
+    skills:sum('skillsUsed'),switches:sum('switches'),blocked:sum('obstructed')+sum('lungesBlocked'),
+    waitTicks:sum('waitTicks'),groupClashes:r.events.filter(e=>e.k==='guardClash'&&e.participants.length>1).length,
+    fullParries:r.events.filter(e=>e.k==='parryResolve'&&e.res==='full').length,
+    majorStaggers:r.events.filter(e=>e.k==='stagger'&&e.kind==='major').length};
+  return {settings:{...input,seed},rulesVersion:init.rulesVersion,operationEnabled:true,relayTicks:relay,
+    view,debug,metrics};
+}
