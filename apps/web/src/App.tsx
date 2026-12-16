@@ -81,9 +81,13 @@ function Gate() {
 }
 
 const Lab = import.meta.env.DEV ? lazy(() => import('./lab/CombatLab.tsx')) : null;
+const RaidLab = import.meta.env.DEV ? lazy(() => import('./lab/RaidLab.tsx')) : null;
 const ChoreoLab = import.meta.env.DEV ? lazy(() => import('./lab/choreography/ChoreographyLab.tsx')) : null;
 
 export function App() {
+  if (RaidLab && window.location.pathname === '/raid-lab') {
+    return <Suspense fallback={<Skeleton rows={4} />}><RaidLab /></Suspense>;
+  }
   if (Lab && window.location.pathname === '/combat-lab') {
     return <Suspense fallback={<Skeleton rows={4} />}><Lab /></Suspense>;
   }

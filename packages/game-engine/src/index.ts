@@ -32,3 +32,5 @@ export * from './impact.ts';
 export * from './guardClash.ts';
 export * from './timing.ts';
 export const RULES_VERSION = 'rules-0.3';
+
+export * from './raidLabFixture.ts';
