@@ -18,7 +18,7 @@ import { BALANCE, getHuntingArea, getItem } from '@aincrad/game-data';
 import { maxHpFor } from '@aincrad/game-engine';
 import { GameError } from '../errors.ts';
 import { devAdvance, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
-import { stageBout, buildCharacterView, chooseGrowth, createCharacter, findLivingCharacter, readOrigin, setSkillSlot } from '../services/characters.ts';
+import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOrigin, findLivingCharacter, readOrigin, setSkillSlot } from '../services/characters.ts';
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
@@ -489,10 +489,18 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       await devAdvanceBattle(db, account.id, body.battleId, body.seconds);
       return { ok: true };
     });
+    /** QA only: pin the origin (attributes, features, character seed) of the next character this account creates */
+    app.post('/api/dev/origin', async (req) => {
+      const account = requireAccount(req);
+      const { seed } = parse(z.object({ seed: z.number().int().min(0).max(2 ** 31 - 1) }), req.body);
+      await devPinOrigin(db, account.id, seed);
+      return { ok: true };
+    });
     app.post('/api/dev/advance', async (req) => {
       const account = requireAccount(req);
-      const { minutes } = parse(z.object({ minutes: z.number().int().min(1).max(60 * 24 * 7) }), req.body);
-      await devAdvance(db, account.id, minutes);
+      const { minutes, rngState } = parse(z.object({ minutes: z.number().int().min(1).max(60 * 24 * 7),
+        rngState: z.number().int().min(0).max(2 ** 31 - 1).optional() }), req.body);
+      await devAdvance(db, account.id, minutes, rngState);
       return dashboard(account.id);
     });
   }

@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { advancePinned, pinOrigin } from './fixtures.ts';
+
+/** Pinned character and hunt (dev fixtures): the party survives the field hunts below (checked by running this spec). */
+const PARTY_SEED = 3;
 
 test('party hunting: technique chain, Switch, companions, hate and monster moves', async ({ page }, info) => {
   test.setTimeout(120_000);
@@ -6,6 +10,9 @@ test('party hunting: technique chain, Switch, companions, hate and monster moves
   await page.goto('/');
   await page.getByLabel('개발용 표시 이름').fill(`ph-${project}-${Date.now()}`);
   await page.getByRole('button', { name: '개발용 로그인' }).click();
+  await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
+  await pinOrigin(page, PARTY_SEED);
+  await page.reload();
   const name = `P${Math.floor(Math.random() * 1e7)}`;
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
@@ -69,7 +76,9 @@ test('party hunting: technique chain, Switch, companions, hate and monster moves
   await page.getByRole('button', { name: '사냥 시작' }).click();
   await page.locator('.stage-canvas').evaluate(el => el.scrollIntoView({ block: 'center' }));
   await page.locator('.stage-canvas').screenshot({ path: `test-results/screens/${project}/field.png` });
-  await page.getByRole('button', { name: '개발용: 1분 경과' }).click();
+  await expect(page.getByRole('button', { name: '개발용: 1분 경과' })).toBeVisible();
+  // later time skips continue from the activity's stored random state
+  await advancePinned(page, 1, PARTY_SEED);
 
   // companions, report line, summary
   const companions = page.getByRole('region', { name: '함께 사냥' });

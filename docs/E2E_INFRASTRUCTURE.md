@@ -1,0 +1,74 @@
+# E2E (Playwright) infrastructure notes
+
+Separates test-infrastructure problems from gameplay failures. Written 2026-12-16 on the consolidated
+`checkpoint/codex-architecture` baseline (Windows 11, Node 24, npm 10, Playwright 1.66, Chrome channel).
+
+## Deterministic dev fixtures
+
+Gameplay e2e tests must not depend on luck. Two dev-only server routes (registered only when `DEV_LOGIN=true`
+outside production) pin randomness without changing any rule:
+
+| Route | Pins | Guard |
+|---|---|---|
+| `POST /api/dev/origin {seed}` | the pending origin of the account's next character (attributes, features, character seed) | refused while a living character exists |
+| `POST /api/dev/advance {minutes, rngState?}` | the current activity's random state, together with the time skip | `rngState` refused once any bout has been settled |
+
+Helpers: `tests/e2e/fixtures.ts` (`pinOrigin`, `advancePinned`). Seeds in use:
+
+| Spec | Seed | Outcome under the current rules |
+|---|---|---|
+| `milestone2.spec.ts` death test | 9 | level 1, every threshold 0, labyrinth outskirts: killed by a monster blow in bout 3 |
+| `milestone2.spec.ts` offline hunting | 3 | survives a minute in the west field, meets a Frenzy Boar |
+| `familiarity.spec.ts` | 2 | survives the one-minute hunt, attacked by a fang |
+| `party-hunting.spec.ts` | 3 | the party survives the field hunts; later skips continue from the stored state |
+| `milestone3.spec.ts` | 3 | the ten-minute scouting trip reaches town safely |
+| `monster-rules.spec.ts` | 3 | the scout sights a Frenzy Boar |
+| `party-pack.spec.ts` | 3 | the six-member party meets a full pack |
+
+`apps/server/test/dev-fixture.api.test.ts` checks the death seed (identical death twice, real monster blow, retained
+knowledge), the guards, and that seeds 1 and 2 leave the outskirts alive by panic flight / rational withdrawal with
+every threshold at 0. If a rule or balance change alters an outcome, that test or the e2e spec fails loudly; re-pick
+the seed with the same route sequence. Never weaken the rules or the assertions to keep a seed.
+
+## Silent exit 127
+
+Symptom: `playwright test` exits with code 127 and prints nothing. Seen repeatedly during earlier sessions; the
+underlying node process crashed with `0xC0000409` (STATUS_STACK_BUFFER_OVERRUN).
+
+- Every occurrence was fixed by pointing `PWTEST_CACHE_DIR` at a new empty folder, so the trigger is a corrupted
+  shared transform cache (`%LOCALAPPDATA%\Temp\playwright-transform-cache`), most likely left by a run that was killed
+  mid-write. The user profile path contains non-ASCII characters (`C:\Users\편집자`), which also appears in every cache
+  path. That has not been proven to be involved.
+- Not reproducible on 2026-12-16: the default cache (348 KB) worked, and three full runs used fresh caches.
+- Workaround:
+
+```powershell
+$env:PWTEST_CACHE_DIR = "$env:TEMP\pwcache-$(Get-Date -Format yyyyMMddHHmmss)"; npx playwright test
+```
+
+## Web server lifecycle
+
+`playwright.config.ts` starts its own API server (8799, in-memory PGlite) and Vite (5199) with
+`reuseExistingServer: false`, never touching the developer's servers (8787 / 5180).
+
+- A crashed or aborted run (including the exit 127 above) can leave those two processes running. The next run then
+  fails to start. Stop only the processes holding 8799 and 5199:
+
+```powershell
+Get-NetTCPConnection -LocalPort 8799,5199 -State Listen | ForEach-Object { Stop-Process -Id $_.OwningProcess }
+```
+
+- `ECONNREFUSED` on `/api/me` and `/api/auth/dev-login` midway through one earlier run (isolated fix branch,
+  desktop-1920) means the API server process had exited. Its log is not kept, so the cause is unknown. It did not recur
+  in the three full runs of 2026-12-16 (84 tests each, 9–10 min).
+- One in-memory server serves the whole run. Later tests see the world left by earlier ones (parties, raids, idle
+  hunters), so selectors must stay unique (example: a party name is also an `<option>` in the raid order form).
+
+## Review recordings need ffmpeg
+
+`r17-review`, `raid-boss-r16` and `raid-stage-review` record video (desktop-1366, and mobile-390 for two of them).
+They fail at `browserContext.newPage` when Playwright's ffmpeg (`ms-playwright\ffmpeg-1013`) is not installed:
+
+```powershell
+npx playwright install ffmpeg
+```

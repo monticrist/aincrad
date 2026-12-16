@@ -104,7 +104,8 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await page.getByRole('dialog', { name: '보스 공략을 시작할까요?' }).getByRole('button', { name: '위험을 이해하고 시작' }).click();
   await expect(page).toHaveURL(/\/battle\//);
   const op = page.getByRole('region', { name: '작전' });
-  await expect(op.getByText(leadParty)).toBeVisible();
+  // the party's own mission card (its name is also an <option> of the order form's target list)
+  await expect(op.locator('strong').filter({ hasText: leadParty })).toBeVisible();
   await expect(op.getByText('보스 교전').first()).toBeVisible();
   await expect(op.getByText('잡몹 정리').first()).toBeVisible();
   // live states carry an icon and a word, never colour alone

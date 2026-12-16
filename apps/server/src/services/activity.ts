@@ -508,15 +508,21 @@ export async function updateHuntPolicy(db: Db, accountId: string, policy: Huntin
 }
 
 /** Development only: pretend `minutes` have passed for the current activity. */
-export async function devAdvance(db: Db, accountId: string, minutes: number) {
+/**
+ * QA only: shift the current activity into the past. `rngState` pins the activity's random state so a test fixture
+ * replays exactly under the normal rules; it is refused once any bout has been settled (no mid-activity reseeding).
+ */
+export async function devAdvance(db: Db, accountId: string, minutes: number, rngState?: number) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     const [act] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
     if (!act) throw new GameError('not_found');
+    if (rngState !== undefined && (act.totals?.bouts ?? 0) > 0) throw new GameError('invalid_request');
     const shift = minutes * 60_000;
     await tx.update(activities).set({
       startedAt: new Date(act.startedAt.getTime() - shift),
       checkpointAt: new Date(act.checkpointAt.getTime() - shift),
+      ...(rngState !== undefined && { rngState }),
     }).where(eq(activities.characterId, ch.id));
   });
 }

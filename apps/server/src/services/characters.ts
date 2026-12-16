@@ -46,6 +46,15 @@ async function pendingOrigin(tx: Tx, accountId: string, lock = false) {
   return row!;
 }
 
+/** QA only: pin the pending origin of an account without a living character, so a test character is reproducible. */
+export async function devPinOrigin(db: Db, accountId: string, seed: number) {
+  await db.transaction(async (tx) => {
+    if (await findLivingCharacter(tx, accountId)) throw new GameError('living_character_exists');
+    await tx.insert(characterOrigins).values({ accountId, seed, version: ORIGIN_VERSION })
+      .onConflictDoUpdate({ target: characterOrigins.accountId, set: { seed, version: ORIGIN_VERSION } });
+  });
+}
+
 /** The profile for an origin row. Only version 1 exists; a later version must keep generating older rows as before. */
 function profileOf(row: { seed: number; version: number }) {
   if (row.version !== 1) throw new Error(`unknown origin version ${row.version}`);

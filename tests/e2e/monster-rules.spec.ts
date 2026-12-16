@@ -1,10 +1,17 @@
 import { expect, test } from '@playwright/test';
+import { advancePinned, pinOrigin } from './fixtures.ts';
+
+/** Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. */
+const SCOUT_SEED = 3;
 
 test('scout first, then set, save and clear a discovered species exception', async ({ page }, info) => {
   const project = info.project.name;
   await page.goto('/');
   await page.getByLabel('개발용 표시 이름').fill(`scout-${project}-${Date.now()}`);
   await page.getByRole('button', { name: '개발용 로그인' }).click();
+  await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
+  await pinOrigin(page, SCOUT_SEED);
+  await page.reload();
   const name = `S${Math.floor(Math.random() * 1e7)}`;
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
@@ -20,6 +27,8 @@ test('scout first, then set, save and clear a discovered species exception', asy
   await page.getByRole('button', { name: '사냥 시작' }).click();
   await expect(page.getByText('정보수집 중 · 시작의 도시 서쪽 평원').first()).toBeVisible();
   const sighting = panel.getByRole('group', { name: '프렌지 보어' });
+  await expect(page.getByRole('button', { name: '개발용: 1분 경과' })).toBeVisible();
+  await advancePinned(page, 1, SCOUT_SEED);
   for (let i = 0; i < 4 && !await sighting.isVisible(); i++) {
     await Promise.all([page.waitForResponse(r => r.url().includes('/api/dev/advance')),
       page.getByRole('button', { name: '개발용: 1분 경과' }).click()]);

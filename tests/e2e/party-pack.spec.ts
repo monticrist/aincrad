@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { advancePinned, pinOrigin } from './fixtures.ts';
+
+/** Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. */
+const PACK_SEED = 3;
 
 test('a full party of six meets a full pack on the west field (A34 capacity)', async ({ page }, info) => {
   test.setTimeout(120_000);
@@ -6,6 +10,9 @@ test('a full party of six meets a full pack on the west field (A34 capacity)', a
   await page.goto('/');
   await page.getByLabel('개발용 표시 이름').fill(`full-${project}-${Date.now()}`);
   await page.getByRole('button', { name: '개발용 로그인' }).click();
+  await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
+  await pinOrigin(page, PACK_SEED);
+  await page.reload();
   const name = `P${Math.floor(Math.random() * 1e7)}`;
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
@@ -39,6 +46,8 @@ test('a full party of six meets a full pack on the west field (A34 capacity)', a
   await expect(page.getByRole('region', { name: '함께 사냥' }).getByText('NPC', { exact: true })).toHaveCount(5);
   const advance = page.getByRole('button', { name: '개발용: 1분 경과' });
   const report = page.getByText(/무리 교전 [1-9]\d*회 · 최대 [4-7]마리 동시 조우/);
+  await expect(page.getByRole('button', { name: '개발용: 1분 경과' })).toBeVisible();
+  await advancePinned(page, 1, PACK_SEED);
   for (let i = 0; i < 3 && !await report.isVisible(); i++) {
     await Promise.all([page.waitForResponse(r => r.url().includes('/api/dev/advance')), advance.click()]);
     await expect(advance).toBeEnabled();

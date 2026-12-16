@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { advancePinned, pinOrigin } from './fixtures.ts';
+
+/** Pinned character and hunt (dev fixtures): survives the one-minute hunt and is attacked by a fang (checked by running this spec). */
+const STUDY_SEED = 2;
 
 test('sparring, character ratings and field learning', async ({ page }, info) => {
   const dir = `test-results/screens/${info.project.name}`;
@@ -9,6 +13,9 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   await page.goto('/');
   await page.getByLabel('개발용 표시 이름').fill(`study-${info.project.name}-${Date.now()}`);
   await page.getByRole('button', { name: '개발용 로그인' }).click();
+  await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
+  await pinOrigin(page, STUDY_SEED);
+  await page.reload();
   await page.getByLabel('이름', { exact: true }).fill(`연습${Date.now().toString().slice(-9)}`);
   await page.getByText('레이피어', { exact: true }).click();
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
@@ -88,7 +95,8 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   await tactics.getByRole('radiogroup', { name: /리니어/ }).getByRole('radio', { name: '자주' }).check();
   await page.getByRole('button', { name: '사냥 시작', exact: true }).click();
   await expect(page.getByRole('region', { name: '현재 운용' }).getByText('리니어 자주', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: '개발용: 1분 경과' }).click();
+  await expect(page.getByRole('button', { name: '개발용: 1분 경과' })).toBeVisible();
+  await advancePinned(page, 1, STUDY_SEED);
   await expect(page.locator('.hreport dd').first()).not.toHaveText('0');
   await expect(page.getByRole('link', { name: '이번 사냥의 실전 성장' })).toBeVisible();
   // evade predictions and the ratings link sit with the per-attack details

@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { pinOrigin } from './fixtures.ts';
+
+/** Pinned characters and scouting trip (dev fixtures): the scout reaches town safely (checked by running this spec). */
+const SCOUT_SEED = 3;
 
 /**
  * Milestone 3 browser verification: hunting fills the fog-of-war map and the bestiary with fragments,
@@ -19,6 +23,8 @@ async function newCharacter(page: Page, user: string) {
   await page.getByLabel('개발용 표시 이름').fill(user);
   await page.getByRole('button', { name: '개발용 로그인' }).click();
   await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
+  await pinOrigin(page, SCOUT_SEED);
+  await page.reload();
   const name = `K${Math.floor(Math.random() * 1e7)}`;
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
@@ -40,7 +46,7 @@ async function gotoNav(page: Page, label: string) {
 async function scoutField(page: Page) {
   const policy = { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'opportunistic', engage: 'scout', scoutFocus: 'area' };
   expect((await page.request.post('/api/activity/start', { data: { type: 'hunting', areaId: 'f1-west-field', policy } })).ok()).toBe(true);
-  expect((await page.request.post('/api/dev/advance', { data: { minutes: 10 } })).ok()).toBe(true);
+  expect((await page.request.post('/api/dev/advance', { data: { minutes: 10, rngState: SCOUT_SEED } })).ok()).toBe(true);
   await page.request.post('/api/activity/stop', { data: {} });
   await page.request.post('/api/dev/advance', { data: { minutes: 10 } }).catch(() => undefined);
   const dash = await (await page.request.get('/api/dashboard')).json();

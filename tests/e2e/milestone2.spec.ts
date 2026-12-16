@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { advancePinned, pinOrigin } from './fixtures.ts';
 
 /**
  * Milestone 2 browser verification: offline hunting with a safety policy, low-HP warnings,
@@ -14,11 +15,25 @@ async function noHorizontalOverflow(page: Page) {
   expect(overflow, 'page must not scroll horizontally').toBeLessThanOrEqual(0);
 }
 
-async function newCharacter(page: Page, user: string) {
+/**
+ * Dev-only fixture seeds (see apps/server/test/dev-fixture.api.test.ts, which checks they still produce this outcome):
+ * a pinned origin and hunt seed under which a level-1 character with every safety threshold at 0 is killed in the
+ * labyrinth outskirts by a monster blow under the normal combat rules, before its psyche pulls it out.
+ */
+const DEATH_SEED = 9;
+/** A character that survives a minute in the west field and meets a Frenzy Boar (checked by running this spec). */
+const FIELD_SEED = 3;
+
+async function newCharacter(page: Page, user: string, originSeed?: number) {
   await page.goto('/');
   await page.getByLabel('개발용 표시 이름').fill(user);
   await page.getByRole('button', { name: '개발용 로그인' }).click();
   await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
+  if (originSeed !== undefined) {
+    await pinOrigin(page, originSeed);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
+  }
   const name = `H${Math.floor(Math.random() * 1e7)}`;
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
@@ -39,7 +54,7 @@ async function gotoNav(page: Page, label: string) {
 
 test('offline hunting with a safety policy, shop and equipment', async ({ page }, info) => {
   const p = info.project.name;
-  await newCharacter(page, `m2a-${p}-${Date.now()}`);
+  await newCharacter(page, `m2a-${p}-${Date.now()}`, FIELD_SEED);
 
   await gotoNav(page, '사냥');
   await expect(page.getByRole('heading', { name: '제1층 사냥터' })).toBeVisible();
@@ -113,7 +128,8 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   const stage = page.locator('figure.stage');
   await expect(stage).toBeVisible();
   await expect(stage.getByRole('img', { name: /시작의 도시 서쪽 평원 사냥 장면/ })).toBeVisible();
-  await page.getByRole('button', { name: '개발용: 1분 경과' }).click();
+  await expect(page.getByRole('button', { name: '개발용: 1분 경과' })).toBeVisible();
+  await advancePinned(page, 1, FIELD_SEED);
   await expect(stage.getByText(/프렌지 보어와 교전|프렌지 보어에게 기습당함|프렌지 보어 처치/).first()).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(800);
   await shot(page, '11b-hunting-stage', p);
@@ -166,7 +182,7 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
 
 test('dangerous area confirmation, low-HP warning and permanent death', async ({ page }, info) => {
   const p = info.project.name;
-  const name = await newCharacter(page, `m2b-${p}-${Date.now()}`);
+  const name = await newCharacter(page, `m2b-${p}-${Date.now()}`, DEATH_SEED);
   await gotoNav(page, '사냥');
   await expect(page.getByRole('heading', { name: '제1층 사냥터' })).toBeVisible();
 
@@ -187,27 +203,10 @@ test('dangerous area confirmation, low-HP warning and permanent death', async ({
   await dialog.getByRole('button', { name: '위험을 이해하고 시작' }).click();
   await expect(page.getByText('사냥 중 · 미궁 구역 외곽').first()).toBeVisible();
 
-  // Advance until the character dies. With no safety policy a level-1 character does not survive here, but its own
-  // nerve can still pull it out (panic flight or a rational withdrawal, Phases 12-13): then send it back in.
-  const death = page.getByRole('heading', { name: '사망' });
-  const advance = page.getByRole('button', { name: '개발용: 60분 경과' });
-  for (let i = 0; i < 30; i++) {
-    if (await death.isVisible()) break;
-    if (await advance.isVisible()) {
-      await advance.click();
-      await page.waitForTimeout(300);
-      continue;
-    }
-    // back in town alive: same reckless policy, same area, same confirmation
-    await page.getByLabel('전투 이탈 시도').fill('0');
-    await page.getByLabel('새 교전 중지 · 귀환').fill('0');
-    await page.getByLabel('회복 포션 사용').fill('0');
-    await page.getByRole('checkbox', { name: '위급할 때 전이 크리스털 사용' }).uncheck();
-    await page.getByRole('radio', { name: '미궁 구역 외곽' }).check();
-    await page.getByRole('button', { name: '사냥 시작' }).click();
-    await dialog.getByRole('button', { name: '위험을 이해하고 시작' }).click();
-    await expect(page.getByText('사냥 중 · 미궁 구역 외곽').first()).toBeVisible();
-  }
+  // Advance an hour on the pinned hunt seed: the fixture character dies to a monster blow under the normal rules.
+  // (Thresholds of 0 do not guarantee this for every character: psyche may pull one out, see dev-fixture.api.test.ts.)
+  await expect(page.getByRole('button', { name: '개발용: 60분 경과' })).toBeVisible();
+  await advancePinned(page, 60, DEATH_SEED);
   await expect(page.getByRole('heading', { name: '사망' })).toBeVisible();
   await expect(page.getByText(name, { exact: false }).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: '잃은 것' })).toBeVisible();

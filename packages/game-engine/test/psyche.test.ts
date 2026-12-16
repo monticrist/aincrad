@@ -165,6 +165,32 @@ describe('psyche in field combat', () => {
     }
   });
 
+  it('regression: with every safety threshold at zero, a character can still leave the fight on its own, alive', () => {
+    // The UI's most reckless policy (no potion, disengage or retreat line, crystal off) is an order, not a guarantee:
+    // Phase 12 psyche can override it by panic flight or by a rational withdrawal. Ordinary level-1 characters here.
+    const runs = Array.from({ length: 64 }, (_, i) => {
+      const seed = deriveSeed(1414, i);
+      const s = makeState({ level: 1, weapon: 'smallSword' });
+      s.attributes = startingAttributes(s.weapon.type, new Rng(deriveSeed(seed, 4)));
+      s.hp = s.maxHp = makeState({ level: 1, attrs: s.attributes }).maxHp;
+      return simulateHunting(s, area('f1-labyrinth-outskirts'), NO_POLICY, 48, seed, { decisionLog: 400 });
+    });
+    const panicked = runs.filter((r) => r.outcome !== 'dead' && r.psyche.panicEscapes > 0);
+    const reasoned = runs.filter((r) => r.outcome !== 'dead' && r.psyche.rationalWithdrawals > 0);
+    expect(panicked.length).toBeGreaterThan(0);
+    expect(reasoned.length).toBeGreaterThan(0);
+    for (const r of [...panicked, ...reasoned]) {
+      expect(r.state.hp).toBeGreaterThan(0);
+      // No policy line was involved: the way out came from the psyche or the lethal-risk judgment (later retreats
+      // are only the journey home).
+      const mine = (r.decisionLog ?? []).filter((d) => d.actor === 0);
+      expect(mine.some((d) => d.action === 'retreat' && (d.reasons.includes('panic') || d.reasons.includes('rationalWithdrawal')))).toBe(true);
+      for (const d of mine) for (const line of ['retreatLine', 'crystalLine', 'potionLine'] as const) expect(d.reasons).not.toContain(line);
+    }
+    // And death is still possible under the same orders.
+    expect(runs.some((r) => r.outcome === 'dead')).toBe(true);
+  });
+
   it('disabled psyche spends no randomness and records nothing', () => {
     BALANCE.psyche.enabled = false;
     try {
