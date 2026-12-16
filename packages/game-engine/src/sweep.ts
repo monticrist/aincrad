@@ -3,7 +3,7 @@ import type { Act, CombatEvent, CombatInit, CombatState, Unit } from './combat.t
 import { angDiff, angleTo, dist, type Area, type Vec } from './geometry.ts';
 import { guardContribution } from './guardClash.ts';
 import { bodyRadius } from './occupancy.ts';
-import { clashDamage, guardMult, noteHeavyBlow } from './calibration.ts';
+import { clashDamage, guardMult, noteHeavyBlow, noteHeavyFail } from './calibration.ts';
 import { heavyParryRating, parryWindowMs, weaponParry } from './parryRules.ts';
 import type { Rng } from './rng.ts';
 import { contactProgress, contactTick, curveInverse, curveRate, isSweep, strikeProgress, sweepAngles, type TrajectoryView } from './trajectory.ts';
@@ -179,7 +179,8 @@ export function sweepTick(sim: SweepSim, e: Unit) {
   // real contact order: path progress, then (same blade angle) nearer the hand first, then the stable id
   cands.sort((a, b) => a.p - b.p || a.d - b.d || (a.u.id < b.u.id ? -1 : a.u.id > b.u.id ? 1 : 0));
   for (let i = 0; i < cands.length; i++) {
-    if (run.stopped !== undefined || e.state !== 'active') break;
+    // the swing is over (stopped, the boss down, or its action replaced: a phase change in the middle of the swing)
+    if (run.stopped !== undefined || e.state !== 'active' || e.act !== act) break;
     const c = cands[i]!;
     const at = contactTick(tr, c.p);
     const defense = c.u.sweepDefense?.inst === act.instance && c.u.sweepDefense?.caster === e.id ? c.u.sweepDefense : undefined;
@@ -236,7 +237,11 @@ const powerOf = (sim: SweepSim, def: NonNullable<BossPatternDef['trajectory']>) 
 /** combat-1.9: what a heavy blow cost a defender (its expectation of the next one) and the laboratory's breakdown. */
 function afterContact(sim: SweepSim, e: Unit, run: SweepRun, u: Unit, def: NonNullable<BossPatternDef['trajectory']>, n: number) {
   if (!sim.v19) return;
-  if (def.heavy) noteHeavyBlow(u, n);
+  if (def.heavy) {
+    noteHeavyBlow(u, n);
+    const c = run.log.at(-1)!;
+    if (c.res === 'hit' || c.res === 'clashFailed') noteHeavyFail(u, n);
+  }
   if (!sim.init.lab?.contacts) return;
   const c = run.log.at(-1)!;
   (sim.s.contactLog ??= []).push({
@@ -408,7 +413,9 @@ export function openVulnerability(sim: SweepSim, e: Unit, inst: number, openers:
     return false;
   }
   const V = S.vulnerability;
-  st.vuln = { from: t, until: t + ticks(V.durationMs), inst, openers: [...openers] };
+  // combat-1.9: the raid's break window (the Switch moment) is longer than before; refractory unchanged
+  const lasts = sim.v19 ? BALANCE.combat.calibration.pacing.vulnerabilityMs : V.durationMs;
+  st.vuln = { from: t, until: t + ticks(lasts), inst, openers: [...openers] };
   st.vulnReadyAt = st.vuln.until + ticks(V.refractoryMs);
   e.staggerUntil = Math.max(e.staggerUntil, st.vuln.until);
   e.nextAttack = Math.max(e.nextAttack, st.vuln.until);

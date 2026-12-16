@@ -55,6 +55,17 @@ export interface BossPhaseDef {
   summon?: { monsterId: string; count: number };
 }
 
+/**
+ * combat-1.9 raid pacing (adaptation A38): guards come in through the room's inner passages at each quarter of the
+ * boss's health. Replaces the summon phases of `phases` for battles under combat-1.9 (other phases are kept).
+ */
+export interface RaidWavesDef {
+  monsterId: string;
+  /** passages as fractions of the room (x from the entrance, y from the north wall) */
+  gates: { x: number; y: number }[];
+  waves: { id: string; atHp: number; count: number; nameKo: string; factKo: string }[];
+}
+
 export interface MonsterDef {
   /** Open-field baseline. Tactical encounter templates retain their own scaling. */
   field?: { hp: number; atk: number };
@@ -87,6 +98,7 @@ export interface MonsterDef {
   /** floor boss */
   boss?: boolean;
   phases?: BossPhaseDef[];
+  raidWaves?: RaidWavesDef;
 }
 
 export const MONSTERS: Record<string, MonsterDef> = {
@@ -158,9 +170,23 @@ export const MONSTERS: Record<string, MonsterDef> = {
         abilities: [{ id: 'lordLeap', kind: 'lordLeap', swordSkill: true, attack: { pattern: 'slam', weapon: 'blade' }, nameKo: '도약 베기', factKo: '뛰어올라 목표 지점을 내려벤다. 착지 지점에 예고가 보인다.', chance: 0.3, power: 2.6, telegraphed: true, timing: { windupMs: 1000, recoverMs: 1000, breakable: true } }],
       },
     ],
+    raidWaves: {
+      monsterId: 'ruinKoboldSentinel',
+      gates: [{ x: 0.975, y: 0.12 }, { x: 0.975, y: 0.88 }],
+      waves: [
+        { id: 'guardsFirst', atHp: 0.75, count: 3, nameKo: '근위병 호출', factKo: '체력이 4분의 1 줄어들 때마다 안쪽 통로에서 근위병이 들어온다.' },
+        { id: 'guards', atHp: 0.5, count: 3, nameKo: '근위병 호출', factKo: '체력이 절반 아래로 떨어지면 근위병을 부른다.' },
+        { id: 'guardsLast', atHp: 0.25, count: 3, nameKo: '근위병 호출', factKo: '마지막 4분의 1에서도 안쪽 통로에서 근위병이 들어온다.' },
+      ],
+    },
     canon: true, canonRef: ['C05'],
   },
 };
+
+/** A boss phase by id, including its raid waves (their names and facts). */
+export function phaseNameKo(m: MonsterDef | undefined, phaseId: string): string {
+  return m?.phases?.find((p) => p.id === phaseId)?.nameKo ?? m?.raidWaves?.waves.find((w) => w.id === phaseId)?.nameKo ?? '';
+}
 
 export function getMonster(id: string): MonsterDef | undefined {
   return Object.prototype.hasOwnProperty.call(MONSTERS, id) ? MONSTERS[id] : undefined;

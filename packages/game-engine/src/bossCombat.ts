@@ -460,7 +460,9 @@ function decide(sim: BossSim, u: Unit, boss: Unit, c: Cue): 'parry' | 'evade' | 
       const escape = canEscape(sim, u, area, c.estMs);
       // risk: a member near the end of its health keeps out of a blow it may not survive, if it still can
       const hp = u.hp / u.maxHp;
-      const risk = hp < 0.35 ? 0.8 : hp < 0.6 ? 0.25 : 0;
+      // combat-1.9: by what this blow did to it before (or a cautious guess): it must survive a parry that fails
+      const fear = (u.flow?.blowLoss?.[p.id] ?? BALANCE.combat.calibration.endurance.parryFear) * (1 + BALANCE.combat.calibration.endurance.spread);
+      const risk = sim.v19 ? (hp - fear < 0.1 ? 0.8 : hp - fear < 0.3 ? 0.25 : 0) : hp < 0.35 ? 0.8 : hp < 0.6 ? 0.25 : 0;
       // need: a parry already strong enough does not want more bodies in the blade's path
       const committedValue = committed.reduce((n, x) => n + visibleParryValue(x), 0);
       const stillNeeded = committed.length < p.parry.minContributors || committedValue < p.parry.required * 1.15;

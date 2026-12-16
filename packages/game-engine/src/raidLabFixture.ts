@@ -1,4 +1,4 @@
-import { ATTRIBUTE_KEYS, FLOOR1_ZONES, floor1Template, type Attributes } from '@aincrad/shared';
+import { ATTRIBUTE_KEYS, FLOOR1_WAVE_ZONES, FLOOR1_ZONES, floor1Template, type Attributes, type OperationPlan } from '@aincrad/shared';
 import {
   ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DEFAULT_DIRECTIVES, NPC_ADVENTURERS, SWORD_SKILLS, getEncounter, getItem, getMonster, weaponSkillFor,
   type DirectiveCategory,
@@ -25,6 +25,10 @@ export const PARTY6 = ['npc-tank-1', 'npc-striker-1', 'npc-support-1', 'npc-tank
 
 export interface BossTrial {
   parties: number;
+  /** combat-1.9: false keeps the old boss (no raid health, no waves) for comparison */
+  pacing?: boolean;
+  /** an operation plan in place of the floor-1 template */
+  plan?: OperationPlan;
   /** NPC members per party next to the player (party size = npcs + 1) */
   npcs?: string[];
   seed?: number;
@@ -100,13 +104,16 @@ export function bossRaid(o: BossTrial): CombatInit {
     });
   }
   const hpScale = BALANCE.combat.monsterHpScale * (1 + BALANCE.raid.bossHpPerExtraParty * (o.parties - 1));
+  // combat-1.9 raid pacing (raid health, guard waves through the inner passages); `pacing: false` measures without it
+  const paced = rules === CALIBRATION_RULES_VERSION && o.pacing !== false && o.sentinels !== false;
+  const zones = [...FLOOR1_ZONES, ...(paced ? FLOOR1_WAVE_ZONES : [])];
   let n = 0;
   for (const e of enc.enemies) for (let i = 0; i < e.count; i++) {
     const m = getMonster(e.monsterId)!;
     n++;
     if (!m.boss && o.sentinels === false) continue;
     const pos = m.boss ? { x: 34 * sx, y: 10 * sy } : { x: 29 * sx, y: (3 + ((n - 2) * 7) % 16) * sy };
-    combatants.push(monsterCombatant(m, `e${n}`, pos, ABILITY_SHAPES, m.boss ? { hpScale, ...(snapshot ? { patterns: BOSS_PATTERNS[m.id] } : {}) } : {}));
+    combatants.push(monsterCombatant(m, `e${n}`, pos, ABILITY_SHAPES, m.boss ? { hpScale, ...(snapshot ? { patterns: BOSS_PATTERNS[m.id] } : {}), raidPacing: paced } : {}));
   }
   const summonIds = o.sentinels === false ? [] : ['koboldLord', 'ruinKoboldSentinel'];
   const summons = Object.fromEntries(summonIds.map((id) => [id, monsterCombatant(getMonster(id)!, 'tmpl', { x: 0, y: 0 }, ABILITY_SHAPES)]));
@@ -115,10 +122,10 @@ export function bossRaid(o: BossTrial): CombatInit {
     for (const p of BOSS_PATTERNS.koboldLord!) knowledge[`monster:koboldLord:ability:${p.id}`] = o.knowledge;
   }
   return {
-    floor: 1, rulesVersion: rules, seed: o.seed ?? 1, field, maxTicks: o.maxTicks ?? BALANCE.raid.bossMaxTicks, combatants, summons, knowledge,
+    floor: 1, rulesVersion: rules, seed: o.seed ?? 1, field, maxTicks: o.maxTicks ?? (paced ? BALANCE.combat.calibration.pacing.maxTicks : BALANCE.raid.bossMaxTicks), combatants, summons, knowledge,
     ...(o.lab ? { lab: o.lab } : {}),
     tactics: Object.fromEntries(ids.map((pid) => [pid, { ...DEFAULT_DIRECTIVES, ...o.tactics } as never])),
-    ...(o.operation === false ? {} : { operation: { plan: floor1Template(ids), zones: FLOOR1_ZONES.map((z) => (big ? { ...z, x: z.x * sx, y: z.y * sy, radius: z.radius * Math.min(sx, sy) } : { ...z })), enemyClass: { koboldLord: 'boss' as const, ruinKoboldSentinel: 'add' as const } } }),
+    ...(o.operation === false ? {} : { operation: { plan: o.plan ?? floor1Template(ids, { waves: paced }), zones: zones.map((z) => (big ? { ...z, x: z.x * sx, y: z.y * sy, radius: z.radius * Math.min(sx, sy) } : { ...z })), enemyClass: { koboldLord: 'boss' as const, ruinKoboldSentinel: 'add' as const } } }),
     ...(o.bossPlan ? { bossPlan: o.bossPlan } : {}),
   };
 }

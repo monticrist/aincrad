@@ -666,6 +666,24 @@ export const BALANCE = {
      * heavy attacks' own first-contact power is authored data (`trajectory.calibratedPower`).
      */
     calibration: {
+      /**
+       * combat-1.9 raid pacing (measured in docs/combat/DAMAGE_CALIBRATION.md §9): a raid against a floor boss should be
+       * decided in about ten minutes. The boss's raid health is lower, and the break after a full clash (the SAO Switch
+       * moment) is worth more: Sword Skills landing inside it deal × this, for this long. The blows the boss deals and
+       * the clash/guard calibration are unchanged.
+       */
+      /**
+       * a member below its safety line (combat-1.9) falls back instead of fighting on: it steps `step` cells at a time
+       * out of `clearance` beyond every enemy's reach (biased towards the entrance), and returns once its health stands
+       * `resume` above its line
+       */
+      /**
+       * the risk a technique outside the break carries grows with the share of its health a counter would take
+       * (calibration.ts counterStakes): × 1 + weight · min(max, share − from)
+       */
+      counterStakes: { weight: 2, from: 0.5, max: 1.5 },
+      fallback: { clearance: 2.5, step: 2, entranceBias: 0.6, resume: 0.35 },
+      pacing: { bossHp: 1.3, swordSkillDamageMultiplier: 2.5, vulnerabilityMs: 2600, maxTicks: 7200 },
       clash: {
         /** full: × residual, then half the armour; partial: × partialMax (barely) … partialMin (nearly full), then armour */
         fullResidual: 0.333, partialMax: 0.58, partialMin: 0.48,
@@ -679,7 +697,18 @@ export const BALANCE = {
        * then a running mean of what it actually lost (weight per blow); it seeks a replacement when what would be left
        * is under `margin` (composure ± `marginPerPoint`) and someone can take over, and leaves at once under `mustLeave`
        */
-      endurance: { prior: 0.45, weight: 0.35, margin: 0.12, marginPerPoint: -0.01, marginMin: 0.05, mustLeave: 0.03, backAt: 0.8 },
+      endurance: {
+        prior: 0.45, weight: 0.35, spread: 0.15, margin: 0.12, marginPerPoint: -0.01, marginMin: 0.05, mustLeave: 0.03, backAt: 0.8,
+        /**
+         * Switch discipline: a defender also hands over (when a ready, recovered defender can take its place) once a
+         * heavy swing it fails to meet would leave it under its margin. `failPrior` is that swing undefended, as the
+         * raid's knowledge of the boss reads it (× the knowledge factor of the exposure block); what it has actually
+         * taken undefended replaces it. A relief counts as recovered at `reliefAt`.
+         */
+        failPrior: 0.9, reliefAt: 0.8,
+        /** what a fighter fears a failed cooperative parry of a signature blow costs before it has taken one */
+        parryFear: 0.6,
+      },
       /** raid regeneration (fraction of max HP per second; the relieved bonus is removed) and finite potions */
       regen: { free: 0.008, relieved: 0.008 },
       potion: { healFraction: 0.45, durationMs: 30000 },

@@ -33,6 +33,12 @@ export interface FlowState {
   /** combat-1.9: running mean of what its heavy blows cost it (fraction of max HP), and how many it has met */
   heavyLoss?: number;
   heavyBlows?: number;
+  /** combat-1.9: running mean loss per boss attack it took (pattern id or `basic`) */
+  blowLoss?: Record<string, number>;
+  /** combat-1.9: the worst undefended heavy blow it took (fraction of max HP) */
+  heavyFail?: number;
+  /** combat-1.9: below its safety line, out of reach and recovering (combat.ts fallBack) */
+  fallback?: boolean;
   /** combat-1.7: since when it has been out of the fight recovering (front.ts sweepRole) */
   resting?: number;
   /** combat-1.6: movement intent at a boss (front.ts) */

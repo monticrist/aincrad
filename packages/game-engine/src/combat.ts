@@ -26,7 +26,7 @@ import { allyAttention } from './coordination.ts';
 import { frontCommit, frontMakeWay, frontTick, frontWant, lungeOnPlace, SPATIAL_RULES_VERSION, sweepRole } from './front.ts';
 import { addAttention, attentionTarget, attentionTick, commitAttention, endSweep, sweepTick, SWEEP_RULES_VERSION, trajectoryFor, trajectoryMs, vulnerable, type SweepDefense, type SweepRun } from './sweep.ts';
 import type { TrajectoryView } from './trajectory.ts';
-import { CALIBRATION_RULES_VERSION } from './calibration.ts';
+import { CALIBRATION_RULES_VERSION, noteBlow } from './calibration.ts';
 import { actualInterference, ASSAULT_RULES_VERSION, assaultTick, considerAssault, pickSkill, prepare, seenOpening, type AssaultAct, type ReleaseWhy } from './assault.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
@@ -84,7 +84,8 @@ export interface CombatPhase {
   abilities?: CombatAbility[];
   intervalMult?: number;
   atkMult?: number;
-  summon?: { key: string; count: number };
+  /** gates (combat-1.9 raid waves): where they come in, as fractions of the room; without them, along the inner wall */
+  summon?: { key: string; count: number; gates?: { x: number; y: number }[] };
 }
 
 export interface CombatantInit {
@@ -277,6 +278,8 @@ export interface UnitStats {
   roomDenied?: number;
   /** combat-1.9: times a front defender handed over before the next heavy blow */
   rotations?: number;
+  /** combat-1.9: times it fell back below its retreat line to recover instead of leaving */
+  fallbacks?: number;
   /** combat-1.8: armed ticks by what it was waiting for; techniques given up by reason and by why they were prepared */
   armedHeld?: Record<string, number>;
   releasedBy?: Record<string, number>;
@@ -429,6 +432,8 @@ export type CombatEvent =
   | { t: number; k: 'withdrawn'; u: string }
   | { t: number; k: 'summon'; u: string; unit: string }
   | { t: number; k: 'phase'; u: string; phase: string }
+  /** combat-1.9: a member below its safety line fell back out of reach to recover */
+  | { t: number; k: 'fallback'; u: string }
   | { t: number; k: 'tactic'; party: string; category: DirectiveCategory; directive: string; applyAt: number }
   | { t: number; k: 'tacticApplied'; party: string; category: DirectiveCategory; directive: string }
   | { t: number; k: 'end'; outcome: CombatOutcome }
@@ -525,8 +530,15 @@ export function npcCombatant(n: NpcAdventurerDef, id: string, partyId: string, p
   return { ...base, kind: 'npc', accountId: null, characterId: null, supplies: n.supplies, npcPlan: plan ?? a.plan };
 }
 
-export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Record<string, AbilityShape>, opts: { hpScale?: number; atkScale?: number; patterns?: BossPatternDef[] } = {}): CombatantInit {
-  const hp = Math.round(m.hp * (opts.hpScale ?? C.monsterHpScale) * (m.boss ? 0.87 : 0.8));
+/**
+ * combat-1.9 raid pacing: a floor boss fought by a raid under combat-1.9 has its raid health (`pacing.bossHp`) and its
+ * guards come in waves (`raidWaves`, in place of its summon phases). Older rules and every lab scenario keep the old boss.
+ */
+export const raidPaced = (m: MonsterDef, rulesVersion: string) => Boolean(m.boss) && rulesVersion === CALIBRATION_RULES_VERSION;
+
+export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Record<string, AbilityShape>, opts: { hpScale?: number; atkScale?: number; patterns?: BossPatternDef[]; raidPacing?: boolean } = {}): CombatantInit {
+  const paced = Boolean(opts.raidPacing && m.boss);
+  const hp = Math.round(m.hp * (opts.hpScale ?? C.monsterHpScale) * (m.boss ? 0.87 : 0.8) * (paced ? BALANCE.combat.calibration.pacing.bossHp : 1));
   const ability = (ab: MonsterDef['abilities'][number]): CombatAbility => ({
     id: ab.id, nameKo: ab.nameKo, chance: ab.chance, power: ab.power, telegraphed: Boolean(ab.telegraphed), unblockable: Boolean(ab.unblockable),
     swordSkill: ab.swordSkill, shape: shapes[ab.id] ?? null, ...(ab.kind === 'packHowl' ? { summon: m.id } : {}),
@@ -539,7 +551,15 @@ export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Re
     ...(m.affinity ? { affinity: { ...m.affinity } } : {}),
     ...(opts.patterns?.length ? { patterns: structuredClone(opts.patterns) } : {}),
     pos,
-    ...(m.phases ? {
+    ...(paced && m.raidWaves ? {
+      phases: [
+        ...m.raidWaves.waves.map((w) => ({ id: w.id, atHp: w.atHp, summon: { key: m.raidWaves!.monsterId, count: w.count, gates: m.raidWaves!.gates.map((g) => ({ ...g })) } })),
+        ...(m.phases ?? []).filter((ph) => !ph.summon).map((ph) => ({
+          id: ph.id, atHp: ph.atHp, ...(ph.abilities ? { abilities: ph.abilities.map(ability) } : {}),
+          ...(ph.intervalMult ? { intervalMult: ph.intervalMult } : {}), ...(ph.atkMult ? { atkMult: ph.atkMult } : {}),
+        })),
+      ].sort((a, b) => b.atHp - a.atHp),
+    } : m.phases ? {
       phases: m.phases.map((ph) => ({
         id: ph.id, atHp: ph.atHp, ...(ph.abilities ? { abilities: ph.abilities.map(ability) } : {}),
         ...(ph.intervalMult ? { intervalMult: ph.intervalMult } : {}), ...(ph.atkMult ? { atkMult: ph.atkMult } : {}),
@@ -903,6 +923,26 @@ class Sim {
     this.ev({ t: this.t, k: 'end', outcome });
   }
 
+  /**
+   * combat-1.9: a member below its safety line steps out of every enemy's reach (away from the nearest, towards the
+   * entrance side) and recovers there; back in the fight once it holds `resume` above its line. True while it is out.
+   */
+  fallBack(u: Unit, frac: number, line: number): boolean {
+    const FB = BALANCE.combat.calibration.fallback;
+    const f = u.flow!;
+    if (frac >= Math.min(1, line + FB.resume)) { f.fallback = undefined; return false; }
+    if (u.potions > 0 && !u.boost) { this.begin(u, 'potion', C.potion.prepMs, null); return true; }
+    const near = this.enemies().filter((e) => dist(e.pos, u.pos) <= e.reach + FB.clearance)
+      .sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos))[0];
+    if (!near) return true;
+    const d = Math.max(0.01, dist(near.pos, u.pos));
+    const ax = (u.pos.x - near.pos.x) / d - FB.entranceBias, ay = (u.pos.y - near.pos.y) / d;
+    const n = Math.max(0.01, Math.hypot(ax, ay));
+    const { w, h } = this.init.field;
+    this.moveToward(u, { x: clamp(u.pos.x + (ax / n) * FB.step, 0.5, w - 0.5), y: clamp(u.pos.y + (ay / n) * FB.step, 0.5, h - 0.5) });
+    return true;
+  }
+
   startWithdraw(u: Unit) {
     if (u.state !== 'active') return;
     u.state = 'withdrawing';
@@ -1111,7 +1151,17 @@ class Sim {
     const tac = this.tac(u);
     const frac = this.hpFrac(u);
     const retreatLine = u.retreatAt + (tac.withdrawal === 'early' ? C.withdrawEarly : 0);
-    if (frac < retreatLine) return this.startWithdraw(u);
+    if (frac < retreatLine) {
+      if (!this.v19) return this.startWithdraw(u);
+      // combat-1.9: its safety line takes it out of the fight first: it falls back out of every enemy's reach and
+      // recovers (potion, natural regeneration) before it returns. A blow already coming at it with nothing to recover
+      // with leaves only the way out its policy names: it withdraws.
+      const aimed = this.enemies().some((e) => e.act?.phase === 'prep' && e.act.target === u.id);
+      if (aimed && u.potions === 0 && !u.boost) return this.startWithdraw(u);
+      const f = (u.flow ??= {});
+      if (!f.fallback) { f.fallback = true; u.stats.fallbacks = (u.stats.fallbacks ?? 0) + 1; this.ev({ t, k: 'fallback', u: u.id }); }
+    }
+    if (this.v19 && u.flow?.fallback && this.fallBack(u, frac, retreatLine)) return;
     const potionAt = C.recoveryAt[tac.recovery as keyof typeof C.recoveryAt] ?? C.recoveryAt.standard;
     if (u.potions > 0 && !u.boost && frac < potionAt) return this.begin(u, 'potion', C.potion.prepMs, null);
     if (u.role === 'support' && u.supplies > 0 && t >= u.healReady) {
@@ -1560,7 +1610,8 @@ class Sim {
     const bossRules = this.v10 && isBossUnit(target);
     // combat-1.7: a Sword Skill landing while the boss is off balance after a full clash (never the one that opened it:
     // that resolved at the clash, before the window)
-    const vuln = this.v17 && bossRules && act.skill && clash !== 'group' && vulnerable(target, t) ? BALANCE.combat.sweep.vulnerability.swordSkillDamageMultiplier : 1;
+    const vuln = this.v17 && bossRules && act.skill && clash !== 'group' && vulnerable(target, t)
+      ? (this.v19 ? BALANCE.combat.calibration.pacing.swordSkillDamageMultiplier : BALANCE.combat.sweep.vulnerability.swordSkillDamageMultiplier) : 1;
     dmg *= vuln;
     // combat-1.3: a Switch follows a partner's technique that landed moments ago, whether or not the target staggered
     const previous = !clash && this.v5 && act.skill && this.tac(u).switch !== 'off'
@@ -1900,6 +1951,11 @@ class Sim {
       const k = a.phase === 'recover' ? 'takenPost' : a.assault && a.assault.stage !== 'committed' ? 'takenPrep' : 'takenExec';
       target.stats[k] = (target.stats[k] ?? 0) + Math.min(dmg, target.hp);
     }
+    // combat-1.9: a fighter remembers what each of the boss's attacks cost it (the rotation's expectation)
+    // (a blow that caught it mid-technique is remembered at what it would have cost otherwise: the counter was its own doing)
+    if (this.v19 && target.side === 'ally' && isBossUnit(by) && dmg > 0) {
+      noteBlow(target, by.act?.boss?.id ?? 'basic', target.act?.kind === 'skill' ? dmg / BALANCE.hunting.counterHitMult : dmg);
+    }
     target.hp = Math.max(0, target.hp - dmg);
     target.stats.dmgTaken += dmg;
     if (this.v7 && target.side === 'ally' && by.side === 'enemy' && dmg > 0) {
@@ -1936,9 +1992,15 @@ class Sim {
       this.obs(`monster:${e.monsterId}:phase:${ph.id}`);
       this.ev({ t: this.t, k: 'phase', u: e.id, phase: ph.id });
       const base = ph.summon ? this.init.summons[ph.summon.key] : undefined;
+      const gates = ph.summon?.gates;
       for (let i = 0; base && i < ph.summon!.count; i++) {
         const id = `${e.id}-${++this.s.summonSeq}`;
-        this.s.units.push(toUnit({ ...base, id, pos: { x: this.init.field.w - 0.5, y: clamp(3 + i * 4 + (this.s.summonSeq % 3), 0, this.init.field.h) } }));
+        const { w, h } = this.init.field;
+        // combat-1.9: through the inner passages, alternating which passage takes the larger share wave by wave
+        const g = gates?.length ? gates[(i + e.phaseCount) % gates.length]! : null;
+        const pos = g ? { x: clamp(g.x * w - Math.floor(i / gates!.length) * 1.2, 0, w), y: clamp(g.y * h, 0, h) }
+          : { x: w - 0.5, y: clamp(3 + i * 4 + (this.s.summonSeq % 3), 0, h) };
+        this.s.units.push(toUnit({ ...base, id, pos }));
         this.ev({ t: this.t, k: 'summon', u: e.id, unit: id });
       }
     }

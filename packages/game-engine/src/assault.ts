@@ -8,6 +8,7 @@ import { bodyRadius } from './occupancy.ts';
 import type { Rng } from './rng.ts';
 import { frontCommit, isDefender } from './front.ts';
 import { vulnerable } from './sweep.ts';
+import { counterStakes } from './calibration.ts';
 
 /**
  * combat-1.8 Sword Skill assault: preparation, armed holding, skill-specific space and time, and commitment.
@@ -385,10 +386,13 @@ export function pickSkill(sim: AssaultSim, u: Unit, target: Unit, o: { opening: 
     const blocked = firstConflict(sim, u, res, courtesyOf(u));
     const waitMs = blocked ? (blocked.freeAt === Infinity ? 1500 : Math.max(0, (blocked.freeAt - start) * TICK)) : 0;
     const impactMs = (res.impactAt - t) * TICK + waitMs;
-    const amp = o.opening?.amplifies && impactMs <= o.opening.leftMs ? BALANCE.combat.sweep.vulnerability.swordSkillDamageMultiplier : 1;
+    const v19 = (sim as { v19?: boolean }).v19;
+    const amp = o.opening?.amplifies && impactMs <= o.opening.leftMs
+      ? (v19 ? BALANCE.combat.calibration.pacing.swordSkillDamageMultiplier : BALANCE.combat.sweep.vulnerability.swordSkillDamageMultiplier) : 1;
     const exposed = (preLeft + geo.execMs + skill.postMs) / 1000;
     const frontal = angDiff(target.facing, angleTo(target.pos, res.destination)) <= arc && !(o.opening && o.opening.kind !== 'flank');
-    const incoming = exposed * (frontal && target.patterns?.length ? U.incomingPerSec : U.offArcIncoming) * riskWeight(u);
+    // combat-1.9: what a blow caught mid-technique would cost it, against the health it has left (its own experience)
+    const incoming = exposed * (frontal && target.patterns?.length ? U.incomingPerSec : U.offArcIncoming) * riskWeight(u) * (v19 ? counterStakes(u) : 1);
     const cooldownS = ((skill.startupMs + skill.postMs) * BALANCE.combat.swordSkillCooldownFactor) / 1000;
     const spent = amp === 1 && (o.anticipating || o.opening?.amplifies) ? U.cooldownPerSec * cooldownS * skill.power : 0;
     const utility = skill.power * amp - incoming - spent - U.movePerM * walk - U.waitPerSec * (waitMs / 1000);
@@ -556,6 +560,14 @@ export function assaultTick(sim: AssaultSim, u: Unit) {
     held('lowValue');
     if (danger) return release(sim, u, 'danger');
     return;
+  }
+  if ((sim as { v19?: boolean }).v19) {
+    // combat-1.9: a wind-up it has seen covers its place or the place it would strike from: committing now would
+    // leave it inside the swing mid-technique (startup or post-motion: a counter hit); it breaks off and answers it
+    if (danger || perceivedDanger(u, target, pick.at)) return release(sim, u, 'danger');
+    // a defender spends a technique on the boss only into a real opening (the window a clash opened): its techniques
+    // are what it meets the next swing with
+    if (isDefender(u) && !opening.amplifies) return release(sim, u, 'cancel');
   }
   commit(sim, u, target, pick.res);
 }
