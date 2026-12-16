@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { BALANCE, getMonster } from '@aincrad/game-data';
-import { bossRaid, PARTY6, SPATIAL_RULES_VERSION, WITHDRAW_RULES_VERSION, frameOf, hasOperation, initCombat, stepCombat, spatialObserver, bodyRadius, reachTo, swingRoom, type Command, type CombatEvent, type Frame } from '@aincrad/game-engine';
+import { bossRaid, illfangScenario, ILLFANG_SCENARIOS, PARTY6, SPATIAL_RULES_VERSION, SWEEP_RULES_VERSION, WITHDRAW_RULES_VERSION, type IllfangScenario, frameOf, hasOperation, initCombat, stepCombat, spatialObserver, bodyRadius, reachTo, swingRoom, type Command, type CombatEvent, type Frame } from '@aincrad/game-engine';
 import type { BattleView, BattleFrame, BattleEventView, LiveOrder } from '@aincrad/shared';
 import { viewEvent } from './battle.ts';
 
@@ -19,7 +19,9 @@ export const raidLabSchema = z.object({
   competency: z.number().int().min(-3).max(3).default(0),
   orders: z.array(labOrderSchema).max(20).default([]),
   /** Illfang Stage 3 review: combat rules (1.6 = spatial combat front), room size, Sentinels and Sword Skill loadout */
-  rules: z.enum([WITHDRAW_RULES_VERSION,SPATIAL_RULES_VERSION]).default(WITHDRAW_RULES_VERSION),
+  rules: z.enum([WITHDRAW_RULES_VERSION,SPATIAL_RULES_VERSION,SWEEP_RULES_VERSION]).default(WITHDRAW_RULES_VERSION),
+  /** Illfang Stage 4 controlled experiment (combat-1.7 only): replaces the raid room with a laboratory scenario */
+  scenario: z.enum(ILLFANG_SCENARIOS as [IllfangScenario,...IllfangScenario[]]).optional(),
   field: z.enum(['40x20','60x40']).default('40x20'),
   sentinels: z.boolean().default(true),
   loadout: z.enum(['default','novice','experienced']).default('default'),
@@ -41,11 +43,12 @@ export function simulateRaidLab(input: RaidLabInput) {
     ? {swordSkill:'finisher',timing:'independent',formation:'tight'}
     : {timing:input.strategy};
   // without Sentinels there is nothing to divide among parties: the room is a plain duel (no operation layer)
-  const init=bossRaid({parties:input.parties,npcs:PARTY6.slice(0,input.members-1),
+  const lab=input.scenario&&input.rules===SWEEP_RULES_VERSION?input.scenario:null;
+  const init=lab?illfangScenario(lab,seed):bossRaid({parties:input.parties,npcs:PARTY6.slice(0,input.members-1),
     seed,knowledge:input.knowledge,competency:input.competency,rules:input.rules,
     operation:input.sentinels,sentinels:input.sentinels,field:input.field,
     ...(input.loadout==='default'?{}:{loadout:input.loadout}),tactics});
-  if(input.sentinels&&!hasOperation(init)) throw new Error('raid lab requires operations');
+  if(!lab&&input.sentinels&&!hasOperation(init)) throw new Error('raid lab requires operations');
   // Keep initial builds and knowledge independent of the chosen timing doctrine.
   // Give each synthetic character a unique display name without changing its ID.
   for(const u of init.combatants) if(u.side==='ally') u.nameKo = u.partyId+' · '+u.nameKo;
@@ -97,7 +100,7 @@ export function simulateRaidLab(input: RaidLabInput) {
     frames,events,isLeader:false,partyId:parties[0]??null,lockReasons:{},
     raid:{nameKo:'실험실 레이드',isRaidLeader:false,parties:parties.map((id,i)=>({id,name:id+' 파티',isMine:i===0}))},
     directives:[],operation:null,report:null};
-  const spatial=input.rules===SPATIAL_RULES_VERSION;
+  const spatial=input.rules===SPATIAL_RULES_VERSION||input.rules===SWEEP_RULES_VERSION;
   const sum=(key:'dmgDealt'|'dmgTaken'|'skillsUsed'|'switches'|'obstructed'|'lungesBlocked'|'waitTicks')=>
     allies.reduce((n,u)=>n+(u.stats[key]??0),0);
   const debug=Object.fromEntries(s.units.map(u=>[u.id,{
@@ -112,7 +115,16 @@ export function simulateRaidLab(input: RaidLabInput) {
     skills:sum('skillsUsed'),switches:sum('switches'),blocked:sum('obstructed')+sum('lungesBlocked'),
     waitTicks:sum('waitTicks'),groupClashes:r.events.filter(e=>e.k==='guardClash'&&e.participants.length>1).length,
     fullParries:r.events.filter(e=>e.k==='parryResolve'&&e.res==='full').length,
-    majorStaggers:r.events.filter(e=>e.k==='stagger'&&e.kind==='major').length};
+    majorStaggers:r.events.filter(e=>e.k==='stagger'&&e.kind==='major').length,
+    // combat-1.7: weapon contacts, Sword Skill clashes by result, counter windows (opened / refused) and hits inside them
+    contacts:r.events.filter(e=>e.k==='hit'&&e.order!==undefined).length,
+    clashFull:r.events.filter(e=>e.k==='clash'&&e.res==='full').length,
+    clashPartial:r.events.filter(e=>e.k==='clash'&&e.res==='partial').length,
+    clashFailed:r.events.filter(e=>e.k==='clash'&&e.res==='failed').length,
+    windows:r.events.filter(e=>e.k==='vulnerable'&&e.res==='open').length,
+    windowsRefused:r.events.filter(e=>e.k==='vulnerable'&&e.res==='refractory').length,
+    windowHits:r.events.filter(e=>e.k==='hit'&&e.vuln).length,
+    attentionChanges:r.events.filter(e=>e.k==='attention').length};
   return {settings:{...input,seed},rulesVersion:init.rulesVersion,operationEnabled:hasOperation(init),relayTicks:relay,
     view,debug,metrics,spatial:watch.summary(),intents};
 }

@@ -54,6 +54,30 @@ export interface BossPatternDef {
   minTargets?: number;
   /** an ordinary guard reduces it */
   guardable: boolean;
+  /**
+   * combat-1.7: the weapon's path and timeline (directional telegraph, sequential contacts). Older rules ignore it.
+   * kind/curve: see game-engine trajectory.ts. Timeline: the area unfolds over `unfoldMs`, the warning line previews the
+   * path over `warnMs`, then the weapon itself follows the same path over `strikeMs` and strikes what it meets in order.
+   * `power` replaces the pattern's power under 1.7 (calibrated against real level-3 profiles, docs §9); `momentum`:
+   * whether each contact spends the weapon's momentum (a swung weapon) or not (a ground shock); `clash`: what meeting
+   * it with a Sword Skill takes (`need` × the momentum left), absent when it cannot be met that way.
+   */
+  trajectory?: {
+    kind: 'sweepRL' | 'sweepLR' | 'spin' | 'radial' | 'thrust';
+    curve: 'smoothstep' | 'linear' | 'easeOut' | 'easeIn';
+    unfoldMs: number;
+    warnMs: number;
+    strikeMs: number;
+    /** inner end of the weapon (m from the origin) */
+    innerM: number;
+    power: number;
+    momentum: boolean;
+    /** a Sword Skill clash: the contribution it takes to deflect it (× momentum left), and to stop the rest of the swing
+     *  (a heavy committed swing carries through all but an overwhelming clash; default BALANCE.combat.sweep.clash.interruptAt) */
+    clash?: { need: number; interruptAt?: number };
+    /** the designated heavy attack (lethality reference) */
+    heavy?: boolean;
+  };
   /** the cooperative-parry rule of a signature attack */
   parry?: {
     /** combined defensive contribution needed to deflect it fully */
@@ -74,16 +98,20 @@ export const BOSS_PATTERNS: Record<string, BossPatternDef[]> = {
   koboldLord: [
     { id: 'lordCleave', nameKo: '전방 휩쓸기', factKo: '도끼를 옆으로 크게 휘둘러 앞쪽 넓은 부채꼴을 벤다. 앞에 몰려 있을수록 많이 맞는다.',
       role: 'frontal', shape: { shape: 'cone', radius: 3.6, angle: 140 }, windupMs: 900, recoverMs: 900, power: 1.5,
-      weight: 3, cooldownMs: 4000, minTargets: 2, guardable: true },
+      weight: 3, cooldownMs: 4000, minTargets: 2, guardable: true,
+      trajectory: { kind: 'sweepRL', curve: 'smoothstep', unfoldMs: 220, warnMs: 1080, strikeMs: 400, innerM: 0.6, power: 9.5, momentum: true, clash: { need: 1.8, interruptAt: 2.6 }, heavy: true } },
     { id: 'lordOverhead', nameKo: '수직 내려치기', factKo: '도끼를 머리 위로 들었다가 노린 방향으로 길게 내려친다. 옆으로 비키면 피할 수 있다.',
       role: 'overhead', shape: { shape: 'line', radius: 4.5, width: 1.4 }, windupMs: 1100, recoverMs: 1100, power: 2.4,
-      weight: 2.5, cooldownMs: 5000, minTargets: 1, guardable: true },
+      weight: 2.5, cooldownMs: 5000, minTargets: 1, guardable: true,
+      trajectory: { kind: 'thrust', curve: 'easeIn', unfoldMs: 220, warnMs: 880, strikeMs: 250, innerM: 0.6, power: 4, momentum: true, clash: { need: 1.6 } } },
     { id: 'lordSweep', nameKo: '회전 베기', factKo: '도끼를 크게 돌려 주변을 한꺼번에 벤다. 예비 동작이 길다.',
       role: 'circle', shape: { shape: 'circle', radius: 4 }, windupMs: 1400, recoverMs: 1000, power: 2.2,
-      weight: 2, cooldownMs: 7000, minTargets: 4, guardable: true },
+      weight: 2, cooldownMs: 7000, minTargets: 4, guardable: true,
+      trajectory: { kind: 'spin', curve: 'smoothstep', unfoldMs: 220, warnMs: 1180, strikeMs: 700, innerM: 0.6, power: 5, momentum: true, clash: { need: 1.6, interruptAt: 1.8 } } },
     { id: 'lordLeap', nameKo: '도약 베기', factKo: '뛰어올라 목표 지점을 내려벤다. 착지 지점에 예고가 보인다.',
       role: 'leap', shape: { shape: 'circle', radius: 3, at: 'target' }, windupMs: 1500, recoverMs: 1300, power: 2.6,
-      weight: 2, cooldownMs: 9000, phases: ['weapon'], minTargets: 1, guardable: true },
+      weight: 2, cooldownMs: 9000, phases: ['weapon'], minTargets: 1, guardable: true,
+      trajectory: { kind: 'radial', curve: 'easeOut', unfoldMs: 220, warnMs: 1280, strikeMs: 200, innerM: 0, power: 5, momentum: false } },
     { id: 'lordCrusher', nameKo: '대지 가르기', factKo: '오래 힘을 모았다가 앞쪽을 땅째 가른다. 혼자서는 받아낼 수 없고, 여럿이 함께 쳐내면 크게 흔들린다.',
       role: 'signature', shape: { shape: 'cone', radius: 3.8, angle: 100 }, windupMs: 1900, recoverMs: 1400, power: 3.8,
       weight: 12, cooldownMs: 22000, firstAfterMs: 12000, minTargets: 1, guardable: false,

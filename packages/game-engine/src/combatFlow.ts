@@ -26,6 +26,8 @@ const ticks = (ms: number) => Math.max(1, Math.round(ms / TICK));
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export interface FlowState {
+  /** combat-1.7: since when it has been out of the fight recovering (front.ts sweepRole) */
+  resting?: number;
   /** combat-1.6: movement intent at a boss (front.ts) */
   intent?: import('./front.ts').FrontIntent;
   /** combat-1.6: walking to the intended place (deadband: started once it drifted, stops on arrival) */

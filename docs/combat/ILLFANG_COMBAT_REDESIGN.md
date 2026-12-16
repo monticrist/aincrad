@@ -326,7 +326,7 @@ the same in both rooms.
   rotating fighters through it is Switch and rotation work (Stages 5–6), and the boss's HP scaling is balance (Stage 7).
   Not tuned here.
 - Solo fighters still cycle Sword Skills on the legacy cooldown (≈ 17 per minute experienced) — Stage 5 cooldown profiles.
-- Illfang still turns instantly and his ordinary attack has no arc (F12, F13) — Stage 4.
+- Illfang still turns instantly and his ordinary attack has no arc (F12, F13) — Stage 4 (done for his authored attacks under combat-1.7, §9; his basic attack still has no arc).
 - Lunges and recoil still stop at a body (F5): the lunge is now only taken toward the fighter's own place, which
   keeps it off neighbours, but sliding around bodies is not implemented.
 - `engagementValue` (F3) and `bossApproach` (F1) remain as they were for combat-1.5; under 1.6 the front replaces them
@@ -336,3 +336,137 @@ Tests: `packages/game-engine/test/front.test.ts` (determinism stepped vs one run
 reversals below a quarter of 1.5 and no double reservations; every reconsideration has a reason, attack places are
 in reach and waiting places outside the boss's unless held by the one he fights; the boss is not dragged round the
 room (wall time and path against 1.5); waiting places differ between fighters; loadouts and room scaling), `apps/server/test/raidLab.test.ts` (Stage 3 settings, support exception off under 1.6).
+
+## 9. Stage 4 — directional attacks, weapon momentum and counter windows (combat-1.7, under review)
+
+Continuous melee in front of Illfang was the dominant strategy: a horizontal swing damaged its whole cone at once, the
+same at every point, and nothing it did opened a punishable moment. combat-1.7 (`SWEEP_RULES_VERSION`, `sweep.ts`)
+makes the weapon a physical thing with a path, a speed and a momentum, and turns the defensive Sword Skill clash
+into the source of offensive opportunity. combat-1.5 stays the production rules; 1.0–1.6 replay unchanged
+(fingerprints pinned, `scripts/flow-fingerprint.mjs`), and 1.7 is pinned as of this stage.
+
+### 9.1 One trajectory, shared by the simulation and the renderer
+
+`packages/game-engine/src/trajectory.ts` defines where a weapon is at each moment of an attack, in the boss's local
+frame (right-handed; world y points south, so his right hand is at `dir + π/2`). Kinds: `sweepRL` (forehand, right
+to left), `sweepLR` (backhand, only after a swing that left the weapon on the left), `spin` (a full turn starting
+where a right-handed weapon is drawn back), `radial` (ground shock), `thrust` (along a line). Each authored pattern
+(`BossPatternDef.trajectory`, `encounters.ts`) has a motion curve (smoothstep: accelerate, decelerate), stage lengths
+and power. The telegraph event carries the trajectory (`traj`); the web imports the same module through
+`@aincrad/game-engine/public`, so the warning, the drawn blade and the resolved contacts cannot disagree.
+
+| pattern | kind | curve | unfold / warning / strike (ms) | power | clash need (interrupt at) |
+|---|---|---|---|---|---|
+| 전방 휩쓸기 lordCleave (heavy) | sweepRL | smoothstep | 220 / 1080 / 400 | 9.5 | 1.8 (2.6) |
+| 내려찍기 lordOverhead | thrust | easeIn | 220 / 880 / 250 | 4 | 1.6 (1.6) |
+| 회전 베기 lordSweep | spin | smoothstep | 220 / 1180 / 700 | 5 | 1.6 (1.8) |
+| 도약 lordLeap | radial | easeOut | 220 / 1280 / 200 | 5 | — |
+
+The signature (lordCrusher) keeps its cooperative group parry; under 1.7 a full deflection of it opens the same
+counter vulnerability as a full clash (no separate counter window).
+
+Presentation (`apps/web/src/components/game/telegraph.ts`): the pale-pink cone unfolds by radius at a constant
+angle; a red radial line then travels the path from his right to his left in the swing's own rhythm (the warning,
+harmless: no contact is resolved before it ends); then the blade follows the same path, the swept sector tinted
+behind it. A decisive clash freezes the blade where it was met (`sweepStop`). Overhead and leap keep the travelling
+wave. Verified in the raid lab: the drawn warning line is at −113° (his right; facing 180°) at tick 3, passes 180° at
+tick 9 and ends at 113°; the blade is at −132°, 180°, 132° at ticks 14, 15, 16 — matching the engine's ordered
+contacts at 13.38, 14.28, 14.86, 15.46, 16.15 (`apps/web/test/telegraph.test.ts` asserts the blade is on each struck
+fighter's bearing at the contact's fractional tick).
+
+### 9.2 Sequential contacts and momentum
+
+Each tick before anyone moves, `sweepTick` takes the path progress covered since the last tick and finds every
+fighter whose body the blade crosses in that interval (`contactProgress`, body radius included), ordered by the real
+intersection (path progress, then distance from the hand, then id — never iteration order). Each contact is resolved
+in that order: struck, guarded, or met by a clash; nobody is struck twice by a single-hit attack. Momentum spent
+before a contact sets its multiplier (`BALANCE.combat.sweep.momentum`): 1.00, 0.83, 0.67, 0.58, 0.50, 0.43, 0.35 for
+the 7th and later. The first actual contact always receives full power, wherever it stands in the cone; a fighter
+who got out of the path spends nothing; a guard spends 1, a partial clash 1.5, a full clash 3 (a strong clash costs
+the swing more than a body does). Whether the struck fighter survives does not change the profile.
+
+### 9.3 Lethality (calibrated through the existing damage formula)
+
+Illfang's atk ≈ 31.05; the heavy sweep's power 9.5 × roll 0.85–1.15 × momentum − defence. A representative level-3
+non-tank (npc-striker-1: 242 HP from Endurance, def 1.4) receives 251–310 from an unmitigated first contact
+(12/12 seeds lethal, including the lowest roll). Only the designated heavy attack is lethal; there is no level rule.
+A level-3 defender (npc-tank-1: one-handed sword, def 4.4) meeting the same swing alone with a Sword Skill: 13/20
+full clashes (average residual 27 HP), 7/20 partial (97 HP), 0 deaths. An ordinary guard (weapon parry × heavy-parry
+rating × tank bonus, at most 72 %) leaves about 90.
+
+### 9.4 Sword Skill clashes as active defence
+
+A defender who notices the warning reads when the blade will reach its own place (the warning shows the path; the
+estimate has the perception spread of its attributes, ×0.6 for a traced warning, and a +0.15 notice bonus) and
+starts the technique so that it completes at that moment; a technique ready early holds in the bind until the blade
+arrives or its timing window passes. At contact the clash is judged on weapon compatibility, facing, timing error
+against the parry window, the technique's guard contribution, attributes, and allies meeting the blade within 120 ms
+(strongest in full, each further one ×0.5, plus synergy), against the swing's remaining momentum × the pattern's
+need. Outcomes: full (residual ×0.1; the swing stops if the ratio reaches the pattern's interrupt threshold, else it
+goes on with its momentum spent), partial (40–70 % mitigation, extra momentum spent, no window), failed (×0.75, the
+technique cut and on cooldown, the defender held). A defender who sees an ally ahead of it on the path readying a
+clash leaves the clash to it and guards, keeping its technique for the opening. The defender's own clashing
+technique lands at full damage (`res: 'met'`), never amplified.
+
+### 9.5 Counter vulnerability
+
+A full clash (or a full signature deflection) opens one window when the committed execution ends or the swing is
+stopped: `{ swordSkillDamageMultiplier: 2.0, durationMs: 2200 }`, then a 6 s refractory period in which a further
+full clash only shows that he recovers at once (`vulnerable` with `res: 'refractory'`). Only Sword Skill damage that
+lands inside the window is doubled — not the opener, not a miss, not a hit after it (`steady` marks the end). It is
+drawn as a loss of posture: twisted back toward his weapon side, sunk and swaying, a tight dashed ring and the label
+자세 무너짐 — distinct from the reel of an ordinary recovery. The viewer is not told how long it lasts.
+
+### 9.6 Facing and attention
+
+Illfang turns at 200°/s and starts an attack only once within 25° of his aim; the committed direction then holds for
+the whole attack (asserted every tick in the tests) and he reconsiders after recovery. Whom he fights is attention,
+not a lock: it grows for a fighter engaging him frontally in reach (×1.4 a tank, ×1.6 guarding), from damage (×0.04),
+full and partial clashes (+30 / +12), a taunt or Switch (+18); it decays (9 s, 1.5 s once a fighter has stepped more
+than 1 m beyond his reach) and is discounted 6 per metre beyond reach, with a commitment bonus against flicker.
+
+### 9.7 Tactical intents and rotation (no scripted rotation, no quotas)
+
+`sweepRole` (front.ts) gives each fighter an intent from what it can see and its own resources: the tank holding the
+front keeps its Sword Skills for clashes and holds the place with basic blows; a second tank stands by at the ready
+distance and takes the front (with a taunt) when the holder steps out; a tank steps out when hurt and a fresher tank
+is at hand (or its techniques are spent), or below 30 % whatever; a striker keeps its distance while the boss is
+ready and facing it, commits techniques on visible information (an opening, a reel, or from outside his front arc),
+keeps them when it sees a clash being prepared, and steps out to recover when hurt with techniques spent. Both return
+once recovered (hysteresis). Offenders cannot know a clash will succeed; they see it prepared and its result.
+
+### 9.8 Laboratory (packages/game-engine/src/illfangLab.ts; raid lab 통제 실험; same seeds)
+
+| # | experiment | measured |
+|---|---|---|
+| 1 | level-3 non-tank, unmitigated first contact | 12/12 dead; 251–310 vs 242 HP |
+| 2 | defender clashes the same swing | 13/20 full (avg 27), 7/20 partial (avg 97), 0 dead |
+| 3 | five on the path | s1→s5 at 13.38/14.28/14.86/15.46/16.15; ×1/.83/.67/.58/.50; 266/210/192/174/159; 182→523→352 °/s |
+| 4 | the first evades | s2 becomes first contact at ×1 (266) |
+| 5 | full clash → window | 13/20 seeds open one, 22 ticks long |
+| 6 | Sword Skills before / during / after | before ×1, inside ×2 (vuln), after ×1; opener never amplified |
+| 7 | two tanks rotate (4 seeds, 120 s) | 3 542 boss damage, 31 DPS, 1 down in 4 runs, 7 attention changes, 5 windows, 19 % of technique hits in windows, clashes 6 full / 2 partial / 0 failed |
+| 8 | one tank, no replacement | 2 088 boss damage, 20 DPS, 3 down in 4 runs, attention reaches the strikers, 2 windows, 6 % |
+| 9 | full rotation | five contacts, 437→771→527 °/s, ×1→×0.5 |
+| 10 | 48-player raid (8×6, observed knowledge, 300 s) | 82–84 DPS (1.6: 86–88; 1.5: 152–189 and won), 5–7 down (1.6: 1), 311–353 contacts, clashes 111–119 full / 8–10 partial / 2–3 failed, 27–28 windows (40–43 refused in refractory), 28–32 % of technique hits inside windows, 22 attention changes, 34–39 swings stopped |
+
+Raw output: `node --import tsx` with `runIllfangLab(illfangScenario(id, seed))`, as in the tests
+(`packages/game-engine/test/sweep.test.ts`).
+
+### 9.9 Balancing decisions left open
+
+- **Raid throughput.** Under 1.7 the 48-player raid deals damage at the 1.6 rate and times out at 300 s with 5–7
+  down; boss HP scaling and the raid's DPS target are Stage 7. The causal loop is present (windows come from clashes;
+  a third of technique damage lands inside them), but the raid's cadence is still limited by the front's capacity.
+- **Full-clash rate in a raid** (≈ 90 %) is much higher than a lone level-3 tank's (65 %): eight tanks and
+  cooperation. The refractory period, not the clash, bounds the windows (one per ~11 s). Whether to raise the need
+  per extra clasher or lengthen the refractory period is a balance choice.
+- **Swing interruption.** The heavy cleave carries through all but an overwhelming clash (2.6); spin and overhead
+  stop at 1.8 / 1.6. 34–39 of ~65 swings stop in the raid — mostly spins.
+- **Perception of the traced warning** (+0.15 notice, ×0.6 spread) is a reading of the three-stage warning, not of
+  hidden data; its size is a design choice.
+- **Momentum spend by result** (guard 1, partial 1.5, full 3) and the coop falloff (×0.5) are first values.
+- **Unnoticed warnings** still kill tanks occasionally (a failed perception roll is lethal against the heavy sweep);
+  that is the intended risk of not reading it, but its frequency belongs to the knowledge/perception balance.
+- Strikers' sweep avoidance uses the existing evade decision; a dedicated "stand on the late side of the path"
+  placement preference was not added (the front's danger avoidance and the striker's front-arc rule do this work).

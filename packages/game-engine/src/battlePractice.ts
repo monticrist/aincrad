@@ -58,7 +58,7 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
     const id = e.k === 'hit' ? e.ability : e.res === 'dodge' ? telegraphs.get(e.u) : undefined;
     const attack = id ? [...m.abilities, ...(m.phases ?? []).flatMap((ph) => ph.abilities ?? [])].find((a) => a.id === id)?.attack : m.attack;
     if (attack) familiarity = learnAttack(familiarity, { side: 'face', attack }, attributes.observation, challengeFor(m) * growth, cap);
-    p.defend(attack?.pattern, e.res === 'clash' ? 'hit' : e.res === 'deflect' ? 'parry' : e.res, e.k === 'hit' ? e.dmg : 0);
+    p.defend(attack?.pattern, e.res === 'clash' || e.res === 'met' ? 'hit' : e.res === 'deflect' ? 'parry' : e.res, e.k === 'hit' ? e.dmg : 0);
   }
   for (const p of opponents.values()) p.apply(attributes, familiarity, floor, unit.level);
   return { attributes, familiarity, skill };

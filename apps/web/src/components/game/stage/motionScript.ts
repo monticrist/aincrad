@@ -53,7 +53,7 @@ export interface ScriptSwitch { atMs: number; from: string; to: string; targetId
 
 /** R1.7 boss rules: a boss seen reeling after a cooperative parry (its length is not sent), a flinch or a major
  *  stagger. Each lasts until the next thing the viewer can see that boss do. */
-export interface ScriptBossState { atMs: number; kind: 'reeling' | 'flinch' | 'major' }
+export interface ScriptBossState { atMs: number; kind: 'reeling' | 'flinch' | 'major' | 'broken' | 'steady' }
 /** A blow met together (combat-1.4): who took part, and whether it was deflected outright. */
 export interface ScriptGuardClash { atMs: number; enemyId: string; members: string[]; res: string }
 /** An ally's own parry result (combat-1.0). */
@@ -167,6 +167,13 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
       }
       case 'counterWindow':
         if (u) bossState(u, { atMs: at, kind: 'reeling' });
+        break;
+      // combat-1.7: thrown off balance by a full clash (counter vulnerability) until it is seen to recover its stance
+      case 'vulnerable':
+        if (u && e.res === 'open') bossState(u, { atMs: at, kind: 'broken' });
+        break;
+      case 'steady':
+        if (u) bossState(u, { atMs: at, kind: 'steady' });
         break;
       case 'parry':
         if (u && e.res) parries.push({ atMs: at, actorId: u, res: e.res });

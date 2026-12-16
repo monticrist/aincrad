@@ -23,7 +23,9 @@ import {
   recoveryOpening, heavyParryRating, parryWindowMs, weaponParry,
 } from './bossCombat.ts';
 import { allyAttention } from './coordination.ts';
-import { frontCommit, frontMakeWay, frontTick, frontWant, lungeOnPlace, SPATIAL_RULES_VERSION } from './front.ts';
+import { frontCommit, frontMakeWay, frontTick, frontWant, lungeOnPlace, SPATIAL_RULES_VERSION, sweepRole } from './front.ts';
+import { addAttention, attentionTarget, attentionTick, commitAttention, endSweep, sweepTick, SWEEP_RULES_VERSION, trajectoryFor, trajectoryMs, vulnerable, type SweepDefense, type SweepRun } from './sweep.ts';
+import type { TrajectoryView } from './trajectory.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
   type OperationState,
@@ -149,6 +151,18 @@ export interface CombatInit {
   operation?: OperationInit;
   /** combat-1.0: prepared boss directives (cooperative parry / counter / reserve assignments, spacing, fallback) */
   bossPlan?: BossPlan;
+  /**
+   * Laboratory instrument (raid lab and tests only; never set by a server battle): scripted behaviour for controlled
+   * experiments. Allies: 'hold' stands still and never acts; 'evade' always gets out of a perceived attack; 'guard'
+   * always guards it; 'clash' always meets it with a Sword Skill (its own perception and timing). Boss: the authored
+   * patterns it uses, in order, each time it attacks; `still` never walks; `noBasic` never uses its basic attack.
+   */
+  lab?: {
+    allies?: Record<string, 'hold' | 'evade' | 'guard' | 'clash'>;
+    boss?: { patterns?: string[]; still?: boolean; noBasic?: boolean };
+    /** a scripted Sword Skill on the boss at a tick (the first ready technique), for window timing experiments */
+    strikes?: { u: string; atTick: number }[];
+  };
 }
 
 /** A directive change (every rules version). `kind` is absent in stored legacy commands. */
@@ -195,6 +209,8 @@ export interface Act {
   /** combat-1.0: the boss pattern being executed, its instance number and (leap) the landing target */
   boss?: BossPatternDef;
   instance?: number;
+  /** combat-1.7: the weapon's path and the contacts resolved so far */
+  sweep?: SweepRun;
 }
 
 export interface UnitStats {
@@ -226,6 +242,14 @@ export interface UnitStats {
   /** successful parries whose deflection opened a window that a counter turned into a major stagger */
   staggerAssists?: number;
   evadeDecisions?: number;
+  /** combat-1.7: Sword Skill clashes against trajectory attacks (attempts and results), windows opened, hits inside them */
+  clashAttempts?: number;
+  clashFull?: number;
+  clashPartial?: number;
+  clashFailed?: number;
+  vulnOpened?: number;
+  vulnHits?: number;
+  vulnDamage?: number;
   /** combat-1.1 flow: places given up after a technique, ready techniques held to fit a chain, chains fitted */
   yields?: number;
   chainHolds?: number;
@@ -295,6 +319,11 @@ export interface Unit extends CombatantInit {
   /** combat-1.3: impact absorbed by an enemy's poise (enemies only) */
   poise?: PoiseState;
   counterCue?: { inst: number; caster: string; readyAt: number };
+  /** combat-1.7: a defender's prepared answer to a trajectory attack (clash or guard) */
+  sweepDefense?: SweepDefense;
+  /** combat-1.7 (bosses): attention per ally, and whom it is committed to */
+  attention?: Record<string, number>;
+  attnTarget?: string;
 }
 
 export type CombatOutcome = 'won' | 'lost' | 'withdrawn' | 'timeout';
@@ -302,14 +331,24 @@ export type ParryResult = 'success' | 'mistimed' | 'outOfReach' | 'outOfArea' | 
 
 export type CombatEvent =
   | { t: number; k: 'prep'; u: string; pattern?: AttackPattern; act: ActKind; target: string | null; skill?: string; until: number }
-  | { t: number; k: 'telegraph'; u: string; ability: string; area: Area; until: number }
-  | { t: number; k: 'hit'; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect'; skill?: string; ability?: string }
+  | { t: number; k: 'telegraph'; u: string; ability: string; area: Area; until: number; traj?: TrajectoryView }
+  | { t: number; k: 'hit'; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect' | 'met'; skill?: string; ability?: string; at?: number; order?: number; vuln?: boolean }
+  /** combat-1.7: a defender meeting a trajectory attack with a Sword Skill (its own result; ratio and error server-side) */
+  | { t: number; k: 'clash'; u: string; target: string; inst: number; res: 'full' | 'partial' | 'failed'; at: number; errMs: number; ratio: number }
+  /** combat-1.7: a decisive clash stopped the swing at path progress p (fractional tick `at`) */
+  | { t: number; k: 'sweepStop'; u: string; inst: number; at: number; p: number }
+  | { t: number; k: 'sweepEnd'; u: string; inst: number; contacts: number; full: number; spent: number }
+  /** combat-1.7: the counter vulnerability opened (or refused in its refractory period); `steady` when it ends */
+  | { t: number; k: 'vulnerable'; u: string; res: 'open' | 'refractory'; until?: number; openers: string[] }
+  | { t: number; k: 'steady'; u: string }
+  /** combat-1.7: the boss turned its attention to another fighter */
+  | { t: number; k: 'attention'; u: string; target: string }
   /** a Sword Skill broken off by a hit during its startup (combat-0.2) */
   | { t: number; k: 'cut'; u: string; skill: string; nameKo?: string }
   | { t: number; k: 'avoid'; u: string; target: string; res: 'evade' | 'parry' | 'dodge' | 'miss' | 'blocked' }
   | { t: number; k: 'recover'; u: string; until: number }
   /** combat-1.0 bosses: `flinch` (poise) or `major` (counter after a cooperative parry) */
-  | { t: number; k: 'stagger'; u: string; until: number; kind?: 'flinch' | 'major' }
+  | { t: number; k: 'stagger'; u: string; until: number; kind?: 'flinch' | 'major' | 'counter' }
   /** combat-1.0: cooperative parry and counter (contribution records) */
   | { t: number; k: 'parryCall'; u: string; target: string }
   | { t: number; k: 'parry'; u: string; target: string; inst: number; res: ParryResult; contribution?: number; errMs?: number }
@@ -481,11 +520,14 @@ class Sim {
   readonly v15: boolean;
   /** combat-1.6 (Illfang Stage 3): the combat front at a boss, target hysteresis, no support reach exception */
   readonly v16: boolean;
+  /** combat-1.7: directional attacks, weapon momentum, Sword Skill clashes, counter vulnerability, attention */
+  readonly v17: boolean;
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
-    this.v16 = init.rulesVersion === SPATIAL_RULES_VERSION;
+    this.v17 = init.rulesVersion === SWEEP_RULES_VERSION;
+    this.v16 = this.v17 || init.rulesVersion === SPATIAL_RULES_VERSION;
     this.v15 = this.v16 || init.rulesVersion === WITHDRAW_RULES_VERSION;
     this.v14 = this.v15 || init.rulesVersion === GUARD_RULES_VERSION;
     this.v13 = this.v14 || init.rulesVersion === IMPACT_RULES_VERSION;
@@ -560,6 +602,17 @@ class Sim {
       if (connects) this.allyStrike(u, a, enemy, true);
     }
 
+    // combat-1.7: the boss's attention, then every weapon contact since the last tick in real contact order (before
+    // anyone moves this tick: positions are those everyone ended the last tick at)
+    if (this.v17) for (const e of this.enemies()) {
+      if (!isBossUnit(e)) continue;
+      attentionTick(this, e);
+      const v = e.boss?.vuln;
+      if (v && t === v.until) this.ev({ t, k: 'steady', u: e.id });
+      sweepTick(this, e);
+      if (e.state === 'active' && e.act?.phase === 'prep' && e.act.sweep?.stopped !== undefined) this.enemyAbility(e, e.act);
+    }
+
     // 3. units in fixed order
     for (const u of this.s.units) {
       if (u.state === 'down' || u.state === 'withdrawn') continue;
@@ -583,6 +636,15 @@ class Sim {
         else u.act = null;
       }
       if (u.state !== 'active') continue;
+      // laboratory instrument: scripted allies stand where they were placed and only answer the boss's attacks
+      const labMode = u.side === 'ally' ? this.init.lab?.allies?.[u.id] : undefined;
+      if (labMode === 'hold') continue;
+      if (labMode && this.init.lab?.strikes && !u.act) {
+        const due = this.init.lab.strikes.find((x) => x.u === u.id && x.atTick === t);
+        const boss = due ? this.enemies().find((x) => isBossUnit(x)) : undefined;
+        const sk = boss ? u.skills.find((x) => (u.skillReady[x.id] ?? 0) <= t) : undefined;
+        if (boss && sk) { u.stats.skillsUsed++; this.begin(u, 'skill', sk.startupMs, boss, { skill: sk }); continue; }
+      }
       if (this.v10 && u.side === 'ally' && allyBossTick(this, u)) continue;
       if (u.dodgeTo) {
         const moved = this.moveToward(u, u.dodgeTo);
@@ -600,6 +662,7 @@ class Sim {
       if (this.v11 && u.side === 'ally' && u.act) motionTick(this, u);
       if (u.act) continue;
       if (t < u.holdUntil) continue;
+      if (labMode) continue;
       if (u.side === 'ally') this.allyDecide(u);
       else this.enemyDecide(u);
     }
@@ -943,6 +1006,7 @@ class Sim {
 
   redirect(e: Unit, from: Unit, to: Unit) {
     e.focus = { id: to.id, until: this.t + ticks(H.regen.focusMs) };
+    if (this.v17 && isBossUnit(e)) addAttention(e, to, BALANCE.combat.sweep.attention.taunt);
     from.relievedUntil = this.t + ticks(H.regen.reliefMs);
     to.relievedUntil = 0;
     if (e.act?.phase === 'prep' && e.act.kind === 'attack' && e.act.target === from.id) e.act.target = to.id;
@@ -1004,8 +1068,14 @@ class Sim {
     if (u.role === 'tank' && t >= u.tauntReady) {
       const tol = BALANCE.combat.occupancy.connectTolerance;
       const loose = (pool ?? this.enemies()).some((e) => {
-        const top = Object.entries(e.threat).sort((a, b) => b[1] - a[1])[0];
+        const top = this.v17 && isBossUnit(e) ? (e.attnTarget ? [e.attnTarget] : undefined) : Object.entries(e.threat).sort((a, b) => b[1] - a[1])[0];
         if (!top || top[0] === u.id || dist(e.pos, u.pos) >= 6) return false;
+        // combat-1.7: only the tank taking the front claims the boss (not one resting or standing by)
+        if (this.v17 && isBossUnit(e)) {
+          const holder = this.unit(top[0]!);
+          if (sweepRole(this, u, e, this.hpFrac(u)) !== 'defend') return false;
+          if (holder && holder.role === 'tank' && holder.state === 'active' && holder.flow?.resting === undefined && dist(holder.pos, e.pos) <= reachTo(holder, e) + tol) return false;
+        }
         // combat-1.6: a tank takes the boss only where it can hold it (in its own reach), and not from another tank
         // already holding it in reach — taunting from a waiting place pulls the boss off the front
         if (this.v16 && isBossUnit(e)) {
@@ -1277,12 +1347,29 @@ class Sim {
       }
       case 'taunt': {
         u.tauntReady = t + ticks(C.tauntEveryMs);
-        for (const e of this.enemies()) if (dist(e.pos, u.pos) < 6 && (!u.act?.pool || u.act.pool.includes(e.id))) e.threat[u.id] = (e.threat[u.id] ?? 0) + C.tauntThreat + Math.max(0, ...Object.values(e.threat));
+        for (const e of this.enemies()) if (dist(e.pos, u.pos) < 6 && (!u.act?.pool || u.act.pool.includes(e.id))) {
+          e.threat[u.id] = (e.threat[u.id] ?? 0) + C.tauntThreat + Math.max(0, ...Object.values(e.threat));
+          // combat-1.7: a taunt is a bounded claim on a boss's attention, not a lock
+          if (this.v17 && isBossUnit(e)) addAttention(e, u, BALANCE.combat.sweep.attention.taunt);
+        }
         this.ev({ t, k: 'taunt', u: u.id });
         return this.recover(u, 300);
       }
       case 'attack':
       case 'skill':
+        if (this.v17 && u.side === 'ally' && act.kind === 'skill' && u.sweepDefense?.mode === 'clash' && u.sweepDefense.started) {
+          // combat-1.7: a technique ready before the blade arrives waits in the bind for it, up to its timing window past
+          // the moment the defender expected; then it goes on as an ordinary strike
+          const sd = u.sweepDefense;
+          const boss = this.unit(sd.caster);
+          const run = boss?.act?.sweep;
+          if (boss && run && boss.act!.instance === sd.inst && run.stopped === undefined && !run.hit.includes(u.id)
+              && t * TICK <= sd.atMs + parryWindowMs(u.attributes)) {
+            act.until = t + 1;
+            return;
+          }
+          u.sweepDefense = undefined;
+        }
         if (this.v14 && u.side === 'ally' && act.kind === 'skill' && u.flow?.guard && target?.state === 'active' && target.act?.phase === 'prep'
             && target.act.until === u.flow.guard.key && target.act.until > t && (target.act.until - t) * TICK <= parryWindowMs(u.attributes)) {
           // combat-1.4: early for a defensive clash, within its window: the blade waits in the bind for the blow
@@ -1359,6 +1446,10 @@ class Sim {
     else if (punish) dmg *= 1.3;
     if (this.v8) dmg *= weaponImpact(u, clash !== false);
     const bossRules = this.v10 && isBossUnit(target);
+    // combat-1.7: a Sword Skill landing while the boss is off balance after a full clash (never the one that opened it:
+    // that resolved at the clash, before the window)
+    const vuln = this.v17 && bossRules && act.skill && clash !== 'group' && vulnerable(target, t) ? BALANCE.combat.sweep.vulnerability.swordSkillDamageMultiplier : 1;
+    dmg *= vuln;
     // combat-1.3: a Switch follows a partner's technique that landed moments ago, whether or not the target staggered
     const previous = !clash && this.v5 && act.skill && this.tac(u).switch !== 'off'
       && (this.v13 || target.staggerUntil > t || (bossRules && target.act?.phase === 'recover'))
@@ -1379,7 +1470,10 @@ class Sim {
     }
     dmg = Math.max(1, Math.round(dmg));
     this.damage(target, dmg, u);
-    this.ev({ t, k: 'hit', u: u.id, target: target.id, dmg, res: clash ? 'clash' : punish ? 'punish' : 'hit', ...(act.skill ? { skill: act.skill.id } : {}) });
+    if (vuln > 1) { u.stats.vulnHits = (u.stats.vulnHits ?? 0) + 1; u.stats.vulnDamage = (u.stats.vulnDamage ?? 0) + dmg; }
+    // combat-1.7: a Sword Skill that met the boss's weapon in a clash ('met': full damage, unlike a weapon clash)
+    const res = clash === 'group' && this.v17 ? 'met' as const : clash ? 'clash' as const : punish ? 'punish' as const : 'hit' as const;
+    this.ev({ t, k: 'hit', u: u.id, target: target.id, dmg, res, ...(act.skill ? { skill: act.skill.id } : {}), ...(vuln > 1 ? { vuln: true } : {}) });
     target.threat[u.id] = (target.threat[u.id] ?? 0) + dmg * (u.role === 'tank' ? 1.6 : 1);
     if (bossRules) {
       // combat-1.0 boss: ordinary Sword Skills only wear down poise; a counter inside the window staggers it
@@ -1698,6 +1792,7 @@ class Sim {
     }
     by.stats.dmgDealt += dmg;
     target.lastHitBy = by.id;
+    if (this.v17 && by.side === 'ally' && isBossUnit(target)) addAttention(target, by, dmg * BALANCE.combat.sweep.attention.damage);
     if (target.hp <= 0 && target.state === 'active') {
       target.state = 'down';
       target.act = null;
@@ -1736,13 +1831,16 @@ class Sim {
 
   enemyTarget(e: Unit): Unit | null {
     const foes = this.allies();
-    if (this.v6 && e.focus && e.focus.until > this.t) {
+    // combat-1.7: a Switch on a boss is a claim on its attention (redirect), not a lock on its target
+    if (this.v6 && e.focus && e.focus.until > this.t && !(this.v17 && isBossUnit(e))) {
       const partner = foes.find(a => a.id === e.focus!.id);
       if (partner) return partner;
     }
     const withdrawing = this.s.units.filter((u) => u.side === 'ally' && u.state === 'withdrawing');
     const pool = foes.length ? foes : withdrawing;
     if (pool.length === 0) return null;
+    // combat-1.7: a boss fights whoever holds its attention (sweep.ts), not a damage tally
+    if (this.v17 && isBossUnit(e)) return attentionTarget(this, e, pool);
     return [...pool].sort((a, b) => ((e.threat[b.id] ?? 0) - dist(e.pos, b.pos)) - ((e.threat[a.id] ?? 0) - dist(e.pos, a.pos)))[0]!;
   }
 
@@ -1751,7 +1849,10 @@ class Sim {
     if (t < e.staggerUntil) return;
     let target = this.enemyTarget(e);
     if (!target) return;
-    if (this.v6 && target.state === 'active' && this.tac(target).switch !== 'off'
+    const boss17 = this.v17 && isBossUnit(e);
+    if (boss17 && e.boss?.vuln && t >= e.boss.vuln.until) e.boss.vuln = undefined;
+    if (boss17) commitAttention(this, e, target);
+    if (this.v6 && !boss17 && target.state === 'active' && this.tac(target).switch !== 'off'
         && this.hpFrac(target) < H.regen.rotateBelow && (e.focus?.until ?? 0) <= t) {
       const current = target;
       const next = this.allies().filter(a => a.partyId === current.partyId && !a.act && !a.dodgeTo && a.holdUntil <= t
@@ -1770,7 +1871,8 @@ class Sim {
     const d = dist(e.pos, target.pos);
     const eReach = this.reachOf(e, target);
     if (d > eReach) {
-      this.moveToward(e, target.pos, eReach * 0.85);
+      if (!(boss17 && this.init.lab?.boss?.still)) this.moveToward(e, target.pos, eReach * 0.85);
+      else this.turnToward(e, target.pos);
       return;
     }
     // combat-1.2: a fighter standing in the way takes the blow meant for the one behind
@@ -1778,7 +1880,11 @@ class Sim {
       const b = strikeBlocker(e, target, this.solid());
       if (b && b.side === 'ally' && (b.state === 'active' || b.state === 'withdrawing') && dist(e.pos, b.pos) <= this.reachOf(e, b)) target = b;
     }
-    e.facing = angleTo(e.pos, target.pos);
+    if (boss17) {
+      // combat-1.7: the boss turns at a finite rate and commits an attack only once it faces its aim closely enough;
+      // the committed direction then holds for the whole attack (it is not turned to follow an evading fighter)
+      if (!this.turnToward(e, target.pos)) return;
+    } else e.facing = angleTo(e.pos, target.pos);
     if (t < e.nextAttack) return;
     e.nextAttack = t + ticks(e.intervalMs * (0.9 + this.rng.next() * 0.2));
     if (++e.swings === 2) this.obs(`monster:${e.monsterId}:interval`);
@@ -1804,19 +1910,38 @@ class Sim {
       this.reactToTelegraph(e, ability, area);
       return;
     }
-    const pick = bossRules ? chooseBossAction(this, e, target) : null;
+    const pick = bossRules ? chooseBossAction(this, e, target, boss17 ? e.facing : undefined) : null;
     if (pick) {
       // an authored pattern: visible wind-up, its own geometry, aimed where the boss is looking
       const p = pick.pattern;
       e.facing = pick.area.dir;
       const instance = ++e.boss!.seq;
-      this.begin(e, 'ability', p.windupMs, pick.aim, { ability: bossPatternAbility(p), area: pick.area, boss: p, instance });
-      this.ev({ t, k: 'telegraph', u: e.id, ability: p.id, area: pick.area, until: e.act!.until });
+      // combat-1.7: a pattern with a trajectory unfolds, warns along its path, then the weapon follows that path
+      const tr = boss17 ? trajectoryFor(p, pick.area, t) : null;
+      const sweep: SweepRun | undefined = tr ? { tr, p: 0, spent: 0, hit: [], log: [], full: [] } : undefined;
+      this.begin(e, 'ability', tr ? trajectoryMs(p) : p.windupMs, pick.aim, { ability: bossPatternAbility(p), area: pick.area, boss: p, instance, ...(sweep ? { sweep } : {}) });
+      // combat-1.7: the committed direction holds (begin() turns an actor to its aim; the boss attacks where it faces)
+      if (boss17) e.facing = pick.area.dir;
+      this.ev({ t, k: 'telegraph', u: e.id, ability: p.id, area: pick.area, until: e.act!.until, ...(tr ? { traj: tr } : {}) });
       perceiveBossTelegraph(this, e);
       return;
     }
+    if (boss17 && this.init.lab?.boss?.noBasic) return;
     this.obs(`monster:${e.monsterId}:attack`);
     this.begin(e, 'attack', 400, target);
+  }
+
+  /**
+   * combat-1.7: turn toward a point at the boss's turning rate. True once it faces the point within the commitment
+   * angle (it may start an attack).
+   */
+  turnToward(e: Unit, p: Vec): boolean {
+    const S = BALANCE.combat.sweep;
+    const want = angleTo(e.pos, p);
+    const diff = Math.atan2(Math.sin(want - e.facing), Math.cos(want - e.facing));
+    const step = (S.turnDegPerSec * Math.PI / 180) * (TICK / 1000);
+    e.facing = Math.atan2(Math.sin(e.facing + clamp(diff, -step, step)), Math.cos(e.facing + clamp(diff, -step, step)));
+    return Math.abs(diff) - Math.min(step, Math.abs(diff)) <= (S.commitWithinDeg * Math.PI) / 180;
   }
 
   reactToTelegraph(e: Unit, ability: CombatAbility, area: Area) {

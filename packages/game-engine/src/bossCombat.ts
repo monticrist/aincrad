@@ -3,10 +3,13 @@ import type { Attributes } from '@aincrad/shared';
 import type { Act, ActKind, CombatAbility, CombatEvent, CombatInit, CombatState, ParryResult, Tactics, Unit } from './combat.ts';
 import { angDiff, angleTo, dist, escapePoint, inArea, type Area, type Vec } from './geometry.ts';
 import { bodyRadius, ringJudgement, swingRoom } from './occupancy.ts';
+import { guardContribution } from './guardClash.ts';
+import { sweepReserving } from './front.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { estimateSpreadMs, noticeChance } from './perception.ts';
 import type { Rng } from './rng.ts';
 import { responseLatency } from './telegraphResponse.ts';
+import { contactMsAt, endSweep, openVulnerability, sweepGuardReduction, type SweepSim, type VulnState } from './sweep.ts';
 
 /**
  * R1.6 boss combat (rules combat-1.0). Pure and deterministic; every roll uses the battle's own stream and only in
@@ -77,6 +80,11 @@ export interface BossUnitState {
   counter?: CounterWindow;
   /** the recovery now under way: when it visibly began and after which pattern (its length is not stored here) */
   recovering?: { from: number; pattern: string };
+  /** combat-1.7: the counter vulnerability (open window) and when the next one may open (refractory) */
+  vuln?: VulnState;
+  vulnReadyAt?: number;
+  /** combat-1.7 lab: next scripted pattern */
+  labNext?: number;
 }
 
 /** The engine surface these rules use (the combat simulator). */
@@ -99,6 +107,7 @@ export interface BossSim {
   readonly v12?: boolean;
   readonly v13?: boolean;
   readonly v16?: boolean;
+  readonly v17?: boolean;
   reachOf?(u: Unit, t: Unit): number;
   solid?(): Unit[];
 }
@@ -134,7 +143,7 @@ function phaseReached(e: Unit, phaseId: string) {
   return i >= 0 && i < e.phaseCount;
 }
 
-function areaFor(sim: BossSim, e: Unit, p: BossPatternDef, target: Unit, allies: Unit[]): { area: Area; aim: Unit } | null {
+function areaFor(sim: BossSim, e: Unit, p: BossPatternDef, target: Unit, allies: Unit[], facing?: number): { area: Area; aim: Unit } | null {
   let aim = target;
   if (p.role === 'leap') {
     // the leap lands on a distant group it can see: the ally 5–14 m away with the most allies around it
@@ -145,24 +154,35 @@ function areaFor(sim: BossSim, e: Unit, p: BossPatternDef, target: Unit, allies:
   }
   const at = p.shape.at === 'target' ? aim.pos : e.pos;
   const area: Area = {
-    shape: p.shape.shape, x: at.x, y: at.y, dir: angleTo(e.pos, aim.pos), radius: p.shape.radius,
+    // combat-1.7: an attack from the boss goes where it faces (it turned to commit), a leap toward its landing point
+    shape: p.shape.shape, x: at.x, y: at.y, dir: facing !== undefined && p.shape.at !== 'target' ? facing : angleTo(e.pos, aim.pos), radius: p.shape.radius,
     ...(p.shape.angle ? { angle: p.shape.angle } : {}), ...(p.shape.width ? { width: p.shape.width } : {}),
   };
   return { area, aim };
 }
 
 /** One weighted choice among the basic attack and every available pattern (situational weights from what it sees). */
-export function chooseBossAction(sim: BossSim, e: Unit, target: Unit): { pattern: BossPatternDef; area: Area; aim: Unit } | null {
+export function chooseBossAction(sim: BossSim, e: Unit, target: Unit, facing?: number): { pattern: BossPatternDef; area: Area; aim: Unit } | null {
   const st = bossState(e);
   const t = sim.t;
   st.fightStart ??= t;
   const allies = sim.allies();
+  // combat-1.7 laboratory: the scripted sequence of patterns, one per attack
+  const script = sim.init.lab?.boss?.patterns;
+  if (script?.length) {
+    const id = script[(st.labNext ?? 0) % script.length]!;
+    const p = (e.patterns ?? []).find((x) => x.id === id);
+    const a = p ? areaFor(sim, e, p, target, allies, facing) : null;
+    if (!p || !a) return null;
+    st.labNext = (st.labNext ?? 0) + 1;
+    return { ...a, pattern: p };
+  }
   const cands: { pattern: BossPatternDef; area: Area; aim: Unit; w: number }[] = [];
   for (const p of e.patterns ?? []) {
     if ((st.patternReady[p.id] ?? 0) > t) continue;
     if (p.firstAfterMs && (t - st.fightStart) * TICK < p.firstAfterMs) continue;
     if (p.phases && !p.phases.every((ph) => phaseReached(e, ph))) continue;
-    const a = areaFor(sim, e, p, target, allies);
+    const a = areaFor(sim, e, p, target, allies, facing);
     if (!a) continue;
     const n = allies.filter((x) => inArea(a.area, x.pos)).length;
     const min = p.minTargets ?? 1;
@@ -198,13 +218,21 @@ export function perceiveBossTelegraph(sim: BossSim, e: Unit) {
     // four draws per ally, whatever the outcome, so the stream never depends on who noticed
     const r1 = sim.rng.next(), r2 = 1 - sim.rng.next(), r3 = sim.rng.next();
     sim.rng.next();
-    const noticed = at ? r1 < noticeChance(at, conf, undefined, false) : r1 < clamp(a.read + 0.5, 0.3, 0.97);
+    // combat-1.7: a directional attack warns along its real path (the cone unfolds, then a line travels the path in the
+    // swing's own rhythm): easier to notice, and the moment the blade reaches one's place is read more closely
+    const SP = BALANCE.combat.sweep.perception;
+    const traced = Boolean(act.sweep);
+    const chance = at ? noticeChance(at, conf, undefined, false) : clamp(a.read + 0.5, 0.3, 0.97);
+    const noticed = r1 < (traced ? Math.min(SP.noticeMax, chance + SP.noticeBonus) : chance);
     const z = Math.sqrt(-2 * Math.log(r2)) * Math.cos(2 * Math.PI * r3);
-    const errMs = z * (at ? estimateSpreadMs(at, conf) : BALANCE.statusPipeline.estimate.baseMs);
+    const errMs = z * (at ? estimateSpreadMs(at, conf) : BALANCE.statusPipeline.estimate.baseMs) * (traced ? SP.spreadMult : 1);
     const latency = at ? responseLatency(at.reaction, at.judgment, conf).totalMs : 400;
+    // combat-1.7: what matters to each ally is when the weapon would reach where it stands (the warning line shows the
+    // path); out of the path, the end of the strike
+    const own = act.sweep ? contactMsAt(act.sweep.tr, a.pos, bodyRadius(a)) : null;
     a.cue = {
       inst: act.instance!, caster: e.id, pattern: p.id, signature: p.role === 'signature', noticed,
-      readyAt: sim.t + ticks(latency), estMs: act.until * TICK + errMs, decided: false,
+      readyAt: sim.t + ticks(latency), estMs: (own ?? act.until * TICK) + errMs, decided: false,
     };
   }
 }
@@ -251,6 +279,29 @@ export function allyBossTick(sim: BossSim, u: Unit): boolean {
     u.facing = angleTo(u.pos, boss.pos);
     return true;
   }
+  // combat-1.7: a prepared answer to a trajectory attack: a raised guard holds still facing the boss; a clash starts its
+  // technique so that it completes at the moment the defender expects the blade
+  const sd = u.sweepDefense;
+  if (sim.v17 && sd) {
+    const boss = sim.unit(sd.caster);
+    const live = boss && boss.state === 'active' && boss.act?.instance === sd.inst && boss.act.phase === 'prep' && boss.act.sweep && boss.act.sweep.stopped === undefined;
+    if (!live || !boss) { if (!sd.started) u.sweepDefense = undefined; }
+    else if (!sd.started) {
+      if (u.dodgeTo || t < u.holdUntil || (u.act && !(u.act.kind === 'attack' && u.act.phase === 'prep'))) return false;
+      u.facing = angleTo(u.pos, boss.pos);
+      if (sd.mode === 'guard') return true;
+      const skill = u.skills.find((s) => s.id === sd.skill);
+      if (!skill || (u.skillReady[skill.id] ?? 0) > t) { sd.mode = 'guard'; return true; }
+      if (sd.atMs - t * TICK - skill.startupMs > TICK / 2) return true;
+      if (u.act?.kind === 'attack') u.act = null;
+      sd.started = true;
+      u.stats.skillsUsed++;
+      sim.begin(u, 'skill', skill.startupMs, boss, { skill });
+      // the technique completes its startup at this exact moment (sub-tick); its timing is judged against the real contact
+      sd.releaseMs = t * TICK + skill.startupMs;
+      return true;
+    }
+  }
   const c = u.cue;
   if (!c || c.decided || t < c.readyAt) return false;
   const boss = sim.unit(c.caster);
@@ -262,6 +313,11 @@ export function allyBossTick(sim: BossSim, u: Unit): boolean {
   const busy = (u.act && !(u.act.kind === 'attack' && u.act.phase === 'prep')) || t < u.holdUntil || u.dodgeTo;
   if (busy) return false;
   c.decided = true;
+  if (sim.v17 && boss.act?.sweep) {
+    const choice = decideSweep(sim, u, boss, c);
+    if (choice === 'evade') { startEvade(sim, u, boss); return true; }
+    return choice === 'defend';
+  }
   const choice = decide(sim, u, boss, c);
   if (choice === 'parry') { commitParry(sim, u, boss, c); return true; }
   if (choice === 'evade') { startEvade(sim, u, boss); return true; }
@@ -422,6 +478,68 @@ function decide(sim: BossSim, u: Unit, boss: Unit, c: Cue): 'parry' | 'evade' | 
   return near && !hold ? 'evade' : 'continue';
 }
 
+/**
+ * combat-1.7: answering a trajectory attack the ally has noticed. What it can see: the path (the warning), where it
+ * stands on it, who stands ahead of it on the path, its own weapon and techniques, its health. Defenders (a tank, or a
+ * fighter whose weapon and body can meet a heavy swing) meet the blade with a Sword Skill timed to their own reading of
+ * the contact, or raise a guard and hold the front; everyone else gets out of the path when it can.
+ */
+function decideSweep(sim: BossSim, u: Unit, boss: Unit, c: Cue): 'defend' | 'evade' | 'continue' {
+  const t = sim.t;
+  const act = boss.act!;
+  const p = act.boss!;
+  const def = p.trajectory!;
+  const tr = act.sweep!.tr;
+  const lab = sim.init.lab?.allies?.[u.id];
+  const S = BALANCE.combat.sweep;
+  const own = contactMsAt(tr, u.pos, bodyRadius(u));
+  const inside = own !== null;
+  const area = act.area!;
+  const a = u.attributes;
+  const spatial = a ? clamp(0.06 * (a.spatialAwareness - BASE), -0.3, 0.6) : 0;
+  const near = inside || inArea({ ...area, radius: area.radius + 0.8 + spatial, ...(area.width ? { width: area.width + 1 + spatial } : {}) }, u.pos);
+  const left = c.estMs - t * TICK;
+  // the best technique it could still start in time (its own techniques and their startups are known to it)
+  const fits = u.skills.filter((s) => (u.skillReady[s.id] ?? 0) <= t && s.startupMs + TICK <= left);
+  const skill = fits.length && def.clash && weaponParry(u) >= B.parry.minWeapon
+    ? fits.reduce((best, s) => (guardContribution(u, s, 1) > guardContribution(u, best, 1) ? s : best)) : undefined;
+  const set = (mode: 'clash' | 'guard') => {
+    u.sweepDefense = { inst: act.instance!, caster: boss.id, mode, atMs: c.estMs, ...(mode === 'clash' && skill ? { skill: skill.id } : {}) };
+    return 'defend' as const;
+  };
+  // laboratory script: the answer a placed fighter gives when the path covers it (off the path it does nothing)
+  if (lab) {
+    if (!inside) return 'continue';
+    if (lab === 'evade') return 'evade';
+    if (lab === 'guard') return set('guard');
+    return set(skill ? 'clash' : 'guard');
+  }
+  const hold = sim.tac(u).mechanic === 'hold';
+  if (!inside) return near && !hold ? 'evade' : 'continue';
+  // how much of the swing's momentum is left when it gets here: the bodies it can see ahead of it on the path
+  const mine = contactMsAt(tr, u.pos, bodyRadius(u))!;
+  const ahead = sim.allies().filter((x) => x !== u && (contactMsAt(tr, x.pos, bodyRadius(x)) ?? Infinity) < mine).length;
+  const need = (def.clash?.need ?? Infinity) * (def.momentum ? momentumAhead(ahead) : 1);
+  const self = skill ? guardContribution(u, skill, B.parry.expectedQuality) : 0;
+  const hp = u.hp / u.maxHp;
+  const guardCut = p.guardable ? sweepGuardReduction(u) : 0;
+  const defender = u.role === 'tank' || (weaponParry(u) >= 0.9 && heavyParryRating(a) >= 1);
+  const escape = canEscape(sim, u, area, c.estMs);
+  // a defender who sees an ally ahead of it on the path readying a technique against this swing leaves the clash to
+  // it (visible: the technique readied at the boss), raises its guard and keeps its own Sword Skill for the opening
+  const clashAhead = sim.allies().some((x) => x !== u && x.sweepDefense?.inst === act.instance && x.sweepDefense?.mode === 'clash'
+    && (contactMsAt(tr, x.pos, bodyRadius(x)) ?? Infinity) <= mine);
+  if (skill && defender && !clashAhead && hp >= 0.4 && self >= need * S.clash.partialAt * 1.6) return set('clash');
+  if (defender && hp >= 0.5 && guardCut >= 0.5) return set('guard');
+  if (escape && !hold) return 'evade';
+  return guardCut > 0 ? set('guard') : 'continue';
+}
+
+function momentumAhead(n: number) {
+  const m = BALANCE.combat.sweep.momentum;
+  return m[Math.min(n, m.length - 1)]!;
+}
+
 function startEvade(sim: BossSim, u: Unit, boss: Unit) {
   if (u.act?.phase === 'prep' && u.act.kind === 'attack') u.act = null;
   if (u.act) return;
@@ -468,9 +586,11 @@ export function resolveBossPattern(sim: BossSim, e: Unit, act: Act): number {
   const t = sim.t;
   const inArea_ = sim.s.units.filter((u) => u.side === 'ally' && (u.state === 'active' || u.state === 'withdrawing') && inArea(area, u.pos));
   let recoverMs = p.recoverMs;
-  if (p.role === 'signature' && p.parry) recoverMs = resolveSignature(sim, e, act, inArea_);
+  // combat-1.7: a trajectory attack has struck what it met along its path already (sweep.ts)
+  if (sim.v17 && act.sweep) recoverMs = endSweep(sim as unknown as SweepSim, e, act);
+  else if (p.role === 'signature' && p.parry) recoverMs = resolveSignature(sim, e, act, inArea_);
   else for (const a of inArea_) strikeArea(sim, e, a, p);
-  for (const a of sim.allies()) if (a.dodging === e.id) {
+  if (!(sim.v17 && act.sweep)) for (const a of sim.allies()) if (a.dodging === e.id) {
     a.dodging = null;
     if (!inArea(area, a.pos)) {
       a.stats.dodges++;
@@ -599,6 +719,8 @@ function resolveSignature(sim: BossSim, e: Unit, act: Act, struck: Unit[]): numb
     if (u.act?.kind === 'parry') sim.recover(u, ms);
   }
   if (!full) return p.recoverMs;
+  // combat-1.7: a full deflection opens the same counter vulnerability as a full Sword Skill clash
+  if (sim.v17) return openVulnerability(sim as unknown as SweepSim, e, inst, ok.map((x) => x.u.id)) ? 0 : p.recoverMs;
   // a full deflection: the boss reels; a short, explicit counter window opens once
   const st = bossState(e);
   st.counter = { inst, opensAt: t, until: t + ticks(rule.counterWindowMs), consumed: false, late: false, openers: ok.map((x) => x.u.id) };
@@ -648,6 +770,10 @@ export function bossAllyDecide(sim: BossSim, u: Unit): boolean {
 
 /** True while this ally holds its Sword Skills for a signature counter that has not resolved yet. */
 export function reservingSkill(sim: BossSim, u: Unit): boolean {
+  if (sim.v17 && u.side === 'ally') {
+    const boss = sim.s.units.find((e) => e.side === 'enemy' && e.state === 'active' && isBossUnit(e));
+    if (boss && sweepReserving(sim as never, u, boss)) return true;
+  }
   if (u.reserve === undefined) return false;
   const inst = u.reserve;
   for (const e of sim.s.units) {

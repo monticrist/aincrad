@@ -70,7 +70,7 @@ export interface StageActor {
   parryStance: boolean;
   /** R1.7 boss state the viewer can see: reeling after a cooperative parry (counter window), a flinch or a major
    *  stagger, and ms since it began. It lasts until that boss is next seen to act; its true length is not sent. */
-  reel: 'reeling' | 'flinch' | 'major' | null;
+  reel: 'reeling' | 'flinch' | 'major' | 'broken' | null;
   reelAge: number;
 }
 
@@ -223,7 +223,7 @@ export function sampleStage(
     if (bs && p.ph !== 'down') {
       const acted = list?.some((x) => x.startMs > bs.atMs && x.startMs <= now);
       const span = bs.kind === 'flinch' ? 450 : Infinity;
-      if (!acted && now - bs.atMs < span) { reel = bs.kind; reelAge = now - bs.atMs; }
+      if (!acted && now - bs.atMs < span && bs.kind !== 'steady') { reel = bs.kind; reelAge = now - bs.atMs; }
     }
     const r = latestAt(script.reactions.get(u.id), now, (x) => x.atMs);
     const age = r ? now - r.atMs : Infinity;

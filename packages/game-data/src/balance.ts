@@ -611,6 +611,56 @@ export const BALANCE = {
       /** being asked to make way again within this time is ignored (no ping-pong) */
       makeWayCooldownMs: 1500,
     },
+    /**
+     * Illfang Stage 4 (combat-1.7): directional attacks, weapon momentum and counterattack windows. A swung weapon
+     * strikes what it meets in order of real contact; each contact spends momentum by what it met. A defender who meets
+     * it with a Sword Skill at the moment of contact can deflect it; a full deflection puts the boss off balance and
+     * Sword Skills landing in that window deal double. Attention decides whom the boss turns to.
+     */
+    sweep: {
+      /** damage by momentum spent (index = contacts' weight so far; fractions interpolate): 1st full, 3rd ≈ ⅔, 5th ½ */
+      momentum: [1, 0.83, 0.67, 0.58, 0.5, 0.43, 0.35] as readonly number[],
+      /** momentum each kind of contact spends (in contacts): a strong clash takes more out of the swing */
+      spend: { hit: 1, guard: 1, clashFailed: 1, clashPartial: 1.5, clashFull: 3 },
+      /** an ordinary guard against a heavy swing: reduction × weapon parry × heavy-parry rating (× tank bonus), capped */
+      guard: { reduction: 0.55, max: 0.72 },
+      /** Sword Skill clash: ratio = contribution / (need × momentum left). full ≥ 1, partial ≥ partialAt; damage left */
+      clash: {
+        partialAt: 0.5, fullResidual: 0.1, failedDamage: 0.75,
+        /** a partial clash mitigates between these, by how close it came */
+        partialMin: 0.4, partialMax: 0.7,
+        /** a full clash this decisive stops the rest of the swing (otherwise the swing goes on, its momentum spent) */
+        interruptAt: 1.6, coopFalloff: 0.5,
+        /** defenders whose contacts come within this time of each other meet the swing together */
+        coopMs: 120,
+        /** recovery after meeting it: clean (full), shaken (partial), broken (failed) */
+        cleanMs: 250, shakenMs: 450, brokenMs: 800,
+      },
+      /** counter-induced vulnerability: only Sword Skills that land inside it, never stacked, never chained */
+      vulnerability: { swordSkillDamageMultiplier: 2, durationMs: 2200, refractoryMs: 6000 },
+      /** turning: the boss turns this fast (deg/s) and starts a directional attack only within this angle of its aim */
+      turnDegPerSec: 200, commitWithinDeg: 25,
+      /** reading the three-stage warning of a directional attack (versus a bare area): notice bonus, estimate spread × */
+      perception: { noticeBonus: 0.15, noticeMax: 0.97, spreadMult: 0.6 },
+      /**
+       * rotation from resources (front.ts sweepRole): a defender leaves the front when hurt and a fresher defender is
+       * at hand (or its techniques are all spent), or when badly hurt whatever; a striker steps out when hurt with its
+       * techniques spent; both return once recovered (hysteresis), after a minimum rest
+       */
+      rotation: {
+        defenderOutAt: 0.55, defenderMustRestAt: 0.3, defenderBackAt: 0.8, fresherBy: 0.2, handoverM: 9, spentSkillMs: 4000,
+        strikerOutAt: 0.45, strikerBackAt: 0.75, readyWithinMs: 1500, minRestMs: 3000,
+      },
+      /**
+       * Attention (who the boss fights): gained per second facing it in the front within reach (guarding ×, tanks ×),
+       * per point of damage dealt, per clash; lost over `decayMs` (faster when out of the fight); the current target
+       * keeps a bonus; distance costs per metre. Taunts add `taunt` once (bounded by `cap`).
+       */
+      attention: {
+        frontPerSec: 10, guardMult: 1.6, tankMult: 1.4, frontDeg: 70, damage: 0.04, clashFull: 30, clashPartial: 12, taunt: 18,
+        decayMs: 9000, awayDecayMs: 1500, awayBeyondM: 1, commitBonus: 10, perMetre: 6, cap: 80,
+      },
+    },
     /** minimum HP fraction to join a battle */
     minHpToStart: 0.3,
     /**

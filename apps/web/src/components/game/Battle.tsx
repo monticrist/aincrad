@@ -360,7 +360,7 @@ type Filter = keyof typeof B.filter;
 const FILTERS: Record<Filter, (e: BattleEventView) => boolean> = {
   all: () => true,
   hits: (e) => e.k === 'hit' || e.k === 'switch' || e.k === 'telegraph',
-  defense: (e) => e.k === 'avoid' || e.k === 'cut' || e.k === 'guardClash' || (e.k === 'hit' && (e.res === 'guard' || e.res === 'counter' || e.res === 'clash')),
+  defense: (e) => e.k === 'avoid' || e.k === 'cut' || e.k === 'guardClash' || e.k === 'clash' || (e.k === 'hit' && (e.res === 'guard' || e.res === 'counter' || e.res === 'clash' || e.res === 'met' || e.res === 'deflect')),
   tactics: (e) => e.k === 'tactic' || e.k === 'tacticApplied' || e.k === 'mission' || e.k === 'order',
   status: (e) => ['down', 'withdraw', 'withdrawn', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k),
 };
@@ -369,7 +369,7 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
   const E = B.ev;
   switch (e.k) {
     case 'hit': {
-      const how = e.res === 'clash' ? E.clash : e.res === 'counter' ? E.counter : e.res === 'guard' ? E.guard : e.res === 'punish' ? E.punish : '';
+      const how = e.vuln ? E.vulnHit : e.res === 'clash' ? E.clash : e.res === 'met' ? E.met : e.res === 'deflect' ? E.deflect : e.res === 'counter' ? E.counter : e.res === 'guard' ? E.guard : e.res === 'punish' ? E.punish : '';
       return E.hit(name(e.u) + (e.nameKo ? ` ${e.nameKo}` : ''), name(e.target), e.dmg ?? 0, how);
     }
     case 'avoid':
@@ -379,6 +379,11 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
     case 'cut': return E.cut(name(e.u), e.nameKo ?? '');
     case 'guardClash':
       return e.res === 'failed' ? E.guardFailed(name(e.u)) : E.guardClash((e.participants ?? []).map((p) => name(p)).join('·'), name(e.u), e.res === 'full');
+    case 'clash': return E.sweepClash(name(e.u), name(e.target), e.res ?? 'failed');
+    case 'sweepStop': return E.sweepStop(name(e.u));
+    case 'vulnerable': return e.res === 'open' ? E.postureBroken(name(e.u)) : E.postureKept(name(e.u));
+    case 'steady': return E.steady(name(e.u));
+    case 'attention': return E.attention(name(e.u), name(e.target));
     case 'switch': return E.switch(name(e.u), name(e.partner));
     case 'heal': return E.heal(name(e.u), name(e.target), e.amount ?? 0, e.overMs);
     case 'potion': return E.potion(name(e.u), e.amount ?? 0, e.overMs);

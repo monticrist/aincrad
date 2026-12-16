@@ -3,6 +3,7 @@ import type { CombatInit, CombatState, Tactics, Unit } from './combat.ts';
 import { angDiff, angleTo, dist, inArea, type Vec } from './geometry.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { bodyRadius, reachTo, rethinkTicks, ringJudgement, strikeBlocker, swingRoom } from './occupancy.ts';
+import { vulnerable } from './sweep.ts';
 
 /**
  * Illfang Stage 3 (rules combat-1.6): the combat front around a boss.
@@ -81,6 +82,7 @@ export interface FrontSim {
   known(id: string): Confidence | undefined;
   /** who the boss is going for when it is not acting (what anyone sees it walk at) */
   enemyTarget?(e: Unit): Unit | null;
+  readonly v17?: boolean;
 }
 
 /** What a fighter can see of what the boss is doing (its signature changes when it starts or ends something). */
@@ -132,6 +134,8 @@ export function bandRadii(sim: FrontSim, u: Unit, boss: Unit) {
 /** The one the boss is fighting, as seen: the target of what it is doing, else the one it goes for. */
 function holdsBoss(boss: Unit, u: Unit, sim?: FrontSim) {
   if (boss.act?.target) return boss.act.target === u.id;
+  // combat-1.7: the fighter it is committed to (attention; visible as whom it turns to)
+  if (sim?.v17 && boss.attnTarget) return boss.attnTarget === u.id;
   if (sim?.enemyTarget) return sim.enemyTarget(boss)?.id === u.id;
   const top = Object.entries(boss.threat).sort((a, b) => b[1] - a[1])[0];
   return top?.[0] === u.id;
@@ -306,6 +310,8 @@ export interface FrontWant {
   basic: boolean;
   /** allies are waiting for an attack place at this boss (they looked and found none) */
   queue: boolean;
+  /** combat-1.7: stepping out of the fight to recover (the stand-ground rule no longer holds it) */
+  rest?: boolean;
 }
 
 /** Whether allies are waiting for an attack place at this boss (visible: they stand ready and found none). */
@@ -316,6 +322,17 @@ export function placesShort(sim: FrontSim, u: Unit, boss: Unit): boolean {
 /** What a fighter wants at the boss right now, from what it can see and its own cooldowns. */
 export function frontWant(sim: FrontSim & { t: number }, u: Unit, boss: Unit, o: { reserving: boolean; hpFrac: number }): FrontWant {
   const t = sim.t;
+  let v17Strike = false;
+  if (sim.v17) {
+    const role = sweepRole(sim, u, boss, o.hpFrac);
+    if (role === 'recover') return { attack: false, soon: false, basic: false, queue: false, rest: true };
+    const vuln = vulnerable(boss, t) !== null;
+    // a standby defender waits at the ready distance to take over the front; in a window it strikes like anyone
+    if (role === 'standby' && !vuln) return { attack: false, soon: true, basic: false, queue: false };
+    // the defender holding the front stays at it (its Sword Skills are kept for the boss's swings: sweepReserving)
+    if (role === 'defend') return { attack: true, soon: true, basic: u.nextAttack <= t + ticks(FR.attackHoldMs), queue: placesShort(sim, u, boss) };
+    v17Strike = !vuln && u.role !== 'support';
+  }
   const radii = bandRadii(sim, u, boss);
   const here = dist(u.pos, boss.pos);
   const travelMs = (Math.max(0, here - radii.attack) / Math.max(0.5, u.speed)) * 1000;
@@ -337,11 +354,14 @@ export function frontWant(sim: FrontSim & { t: number }, u: Unit, boss: Unit, o:
   const held = u.flow?.intent?.target === boss.id && u.flow.intent.mode === 'attack';
   const roundTripMs = (2 * Math.max(0, radii.ready - radii.attack) / Math.max(0.5, u.speed)) * 1000;
   const horizonMs = Math.max(travelMs, held ? Math.max(roundTripMs, FR.attackHoldMs) : 0);
-  const skill = !support && !o.reserving && skillIn <= horizonMs + TICK;
+  // combat-1.7: a striker commits a technique on visible information: an opening (the boss recovering or reeling), or
+  // from outside the boss's front arc; facing a boss that is ready, it keeps its distance and its techniques
+  const exposedTo = v17Strike && angDiff(boss.facing, angleTo(boss.pos, u.pos)) <= (BALANCE.combat.sweep.attention.frontDeg * Math.PI) / 180;
+  const skill = !support && !o.reserving && skillIn <= horizonMs + TICK && !(exposedTo && !(boss.staggerUntil > t || boss.act?.phase === 'recover'));
   // basic swings between techniques: on an opening, by the one holding the boss, or while nobody is waiting for a place
   // (places are short: those without a technique due give theirs up and rotate)
   const queue = placesShort(sim, u, boss);
-  const basic = !support && u.nextAttack <= t + ticks(horizonMs) && !exposedFront && (open || holding || !queue);
+  const basic = !support && u.nextAttack <= t + ticks(horizonMs) && !exposedFront && (open || holding || !queue) && !(exposedTo && !open);
   const supportOpening = support && open && u.nextAttack <= t;
   return { attack: holding || skill || basic || supportOpening, soon: tank || (!support && skillIn <= FR.readyWithinMs), basic: basic || supportOpening, queue };
 }
@@ -356,8 +376,9 @@ export function frontTick(sim: FrontSim, u: Unit, boss: Unit, want: FrontWant): 
   let it = f.intent?.target === boss.id ? f.intent : undefined;
   const wantMode: FrontMode = want.attack ? 'attack' : want.soon ? 'ready' : 'observe';
   // the one the boss is fighting does not back away from it as it comes (see standGround below): its waiting place is
-  // the ground it stands on, so a boss walking at it cannot push that place off the field and make it run
-  const fought = holdsBoss(boss, u, sim);
+  // the ground it stands on, so a boss walking at it cannot push that place off the field and make it run. A fighter
+  // rotating out to recover (combat-1.7) does leave: a replacement takes the front, or the boss turns elsewhere
+  const fought = holdsBoss(boss, u, sim) && !want.rest;
   if (it && fought && it.mode !== 'attack' && !stepping(it, u, boss, f, t)) {
     it.theta = angleTo(boss.pos, u.pos);
     it.r = dist(u.pos, boss.pos);
@@ -455,6 +476,65 @@ export function frontTick(sim: FrontSim, u: Unit, boss: Unit, want: FrontWant): 
 function stepping(it: FrontIntent, u: Unit, boss: Unit, f: NonNullable<Unit['flow']>, t: number) {
   const chosen = it.why === 'danger' || it.why === 'makeWay';
   return chosen && (it.since === t || (f.moving === true && dist(u.pos, placeOf(boss, it.theta, it.r)) > FR.arrive));
+}
+
+/**
+ * combat-1.7: Sword Skills kept back. The defender holding the front keeps them to meet the boss's swings (a clash);
+ * a striker who sees a clash being prepared (an ally's technique readied at the boss while it winds up a directional
+ * attack) keeps its own for the opening it may create. In an open window nothing is kept back.
+ */
+export function sweepReserving(sim: FrontSim & { t: number }, u: Unit, boss: Unit): boolean {
+  const t = sim.t;
+  if (vulnerable(boss, t) !== null || u.role === 'support') return false;
+  const hpFrac = u.hp / u.maxHp;
+  const role = sweepRole(sim, u, boss, hpFrac);
+  if (role === 'defend' || role === 'standby') return true;
+  return Boolean(boss.act?.sweep) && boss.act!.phase === 'prep'
+    && sim.allies().some((a) => a !== u && a.sweepDefense?.mode === 'clash' && a.sweepDefense.caster === boss.id);
+}
+
+/**
+ * combat-1.7: a fighter who holds the front and takes turns at it (what others can see: its role). Anyone whose weapon
+ * can meet a heavy swing may clash one that reaches it (bossCombat decideSweep); holding the front is a tank's.
+ */
+export function isDefender(u: Unit) {
+  return u.role === 'tank';
+}
+
+/**
+ * combat-1.7 tactical intent at a boss (not a fixed class): a defender holds the front (or stands by to take it over),
+ * a striker attacks, and anyone whose resources ran down steps out to recover. Rotation comes from resources: health,
+ * techniques ready, someone fresher to take over. Hysteresis: a resting fighter returns only once recovered.
+ */
+export function sweepRole(sim: FrontSim & { t: number }, u: Unit, boss: Unit, hpFrac: number): 'defend' | 'standby' | 'strike' | 'recover' {
+  const t = sim.t;
+  const f = (u.flow ??= {});
+  const skillIn = nextSkillMs(u, t);
+  const R = BALANCE.combat.sweep.rotation;
+  const ready = (x: Unit) => x.skills.some((s) => (x.skillReady[s.id] ?? 0) <= t);
+  if (isDefender(u)) {
+    if (f.resting !== undefined) {
+      if (t - f.resting < ticks(R.minRestMs) || hpFrac < R.defenderBackAt || skillIn > 0) return 'recover';
+      f.resting = undefined;
+    }
+    // who holds the front: the defender the boss is fighting, else the readiest one nearest to it
+    const others = sim.allies().filter((x) => x !== u && isDefender(x) && x.flow?.resting === undefined && x.hp / x.maxHp >= R.defenderOutAt);
+    const fresher = others.some((x) => x.hp / x.maxHp >= hpFrac + R.fresherBy && ready(x) && dist(x.pos, boss.pos) <= R.handoverM);
+    if (hpFrac < R.defenderMustRestAt || (fresher && (hpFrac < R.defenderOutAt || skillIn > R.spentSkillMs))) { f.resting = t; return 'recover'; }
+    const target = boss.attnTarget ? sim.allies().find((x) => x.id === boss.attnTarget) : undefined;
+    if (target && target !== u && isDefender(target) && target.flow?.resting === undefined) return 'standby';
+    if (!target || target === u) return 'defend';
+    // the boss fights someone who is not a defender (or one who is leaving): the nearest ready defender steps in
+    const best = [u, ...others].sort((a, b) => dist(a.pos, boss.pos) - dist(b.pos, boss.pos) || (a.id < b.id ? -1 : 1))[0]!;
+    return best === u ? 'defend' : 'standby';
+  }
+  if (u.role === 'support') return 'strike';
+  if (f.resting !== undefined) {
+    if (t - f.resting < ticks(R.minRestMs) || hpFrac < R.strikerBackAt || skillIn > R.readyWithinMs) return 'recover';
+    f.resting = undefined;
+  }
+  if (hpFrac < R.strikerOutAt && skillIn > R.spentSkillMs) { f.resting = t; return 'recover'; }
+  return 'strike';
 }
 
 function nextSkillMs(u: Unit, t: number) {

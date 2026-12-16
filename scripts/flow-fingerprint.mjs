@@ -9,7 +9,7 @@ import { bossRaid, PARTY6 } from '../packages/game-engine/test/boss.helpers.ts';
 import { party } from '../packages/game-engine/test/combat.helpers.ts';
 
 /** Released rules versions: their battles must replay unchanged. Pin a new version once its tuning is committed. */
-const PINNED = { 'combat-1.0': '1d495e4dcbf3d702', 'combat-1.1': 'cbc91a53581eaea2', 'combat-1.2': 'eb998e347a695776', 'combat-1.3': '20335be0c2a2680c', 'combat-1.4': 'ce1f78178bb9ea06', 'combat-1.5': '4e43f9f412e1bdb1', 'combat-1.6': 'ba72da8e712e87a5' };
+const PINNED = { 'combat-1.0': '1d495e4dcbf3d702', 'combat-1.1': 'cbc91a53581eaea2', 'combat-1.2': 'eb998e347a695776', 'combat-1.3': '20335be0c2a2680c', 'combat-1.4': 'ce1f78178bb9ea06', 'combat-1.5': '4e43f9f412e1bdb1', 'combat-1.6': 'ba72da8e712e87a5', 'combat-1.7': 'ee49b5eb3dfc3f7f' };
 if (process.argv[2] === '--check') {
   const { execFileSync } = await import('node:child_process');
   let bad = 0;
@@ -22,7 +22,10 @@ if (process.argv[2] === '--check') {
   process.exit(bad ? 1 : 0);
 }
 const rules = process.argv[2] ?? 'combat-1.1';
-const hash = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+// authored pattern fields added for a later rules version (combat-1.7 `trajectory`) ride along in the unit snapshot;
+// rules before it never read them, so they are left out of the hash: the battle itself must still be identical
+const LATER = new Set(['trajectory']);
+const hash = (v) => createHash('sha256').update(JSON.stringify(v, (k, x) => (LATER.has(k) && rules < 'combat-1.7' ? undefined : x))).digest('hex').slice(0, 16);
 const rows = {};
 const record = (key, init) => {
   const r = runCombat(init, [], init.maxTicks, 1);

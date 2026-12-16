@@ -530,9 +530,26 @@ export function viewEvent(
     case 'recover':
       return enemyIds.has(e.u) ? { t: e.t, k: e.k, u: e.u } : { t: e.t, k: e.k, u: e.u, until: e.until };
     case 'telegraph':
-      return { t: e.t, k: e.k, u: e.u, nameKo: abilityName(e.u, e.ability), area: e.area, until: e.until, discovery: discovered(e.u, e.ability) };
+      return { t: e.t, k: e.k, u: e.u, nameKo: abilityName(e.u, e.ability), area: e.area, until: e.until, discovery: discovered(e.u, e.ability), ...(e.traj ? { traj: e.traj } : {}) };
     case 'hit':
-      return { t: e.t, k: e.k, u: e.u, target: e.target, dmg: e.dmg, res: e.res, ...(e.skill ? { nameKo: SKILL_NAME(e.skill) } : {}), ...(e.ability ? { nameKo: abilityName(e.u, e.ability) } : {}) };
+      return {
+        t: e.t, k: e.k, u: e.u, target: e.target, dmg: e.dmg, res: e.res, ...(e.skill ? { nameKo: SKILL_NAME(e.skill) } : {}), ...(e.ability ? { nameKo: abilityName(e.u, e.ability) } : {}),
+        ...(e.at !== undefined ? { at: e.at } : {}), ...(e.order !== undefined ? { order: e.order } : {}), ...(e.vuln ? { vuln: true } : {}),
+      };
+    case 'clash':
+      // combat-1.7: a defender's own clash result and the moment of contact; ratio and timing error stay server-side
+      return { t: e.t, k: e.k, u: e.u, target: e.target, res: e.res, at: e.at };
+    case 'sweepStop':
+      return { t: e.t, k: e.k, u: e.u, at: e.at, p: e.p };
+    case 'sweepEnd':
+      return { t: e.t, k: e.k, u: e.u };
+    case 'vulnerable':
+      // the boss is seen thrown off balance (or recovering its stance at once); how long it lasts is not shown
+      return { t: e.t, k: e.k, u: e.u, res: e.res, participants: e.openers };
+    case 'steady':
+      return { t: e.t, k: e.k, u: e.u };
+    case 'attention':
+      return { t: e.t, k: e.k, u: e.u, target: e.target };
     case 'avoid':
       return { t: e.t, k: e.k, u: e.u, target: e.target, res: e.res };
     case 'switch':

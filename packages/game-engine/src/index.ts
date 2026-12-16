@@ -36,3 +36,6 @@ export const RULES_VERSION = 'rules-0.3';
 
 export * from './raidLabFixture.ts';
 export * from './spatialMetrics.ts';
+export * from './trajectory.ts';
+export * from './sweep.ts';
+export * from './illfangLab.ts';

@@ -155,6 +155,8 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
     const wob = Math.sin(a.reelAge / 90);
     if (a.reel === 'flinch') g.rotate(0.12 * Math.max(0, 1 - a.reelAge / 450));
     else if (a.reel === 'reeling') { g.rotate(0.16 + 0.05 * wob); g.translate(4 * scale, 0); }
+    // combat-1.7 posture lost after a full clash: twisted back toward its weapon side, sunk and swaying (not a recovery)
+    else if (a.reel === 'broken') { g.rotate(-0.26 + 0.07 * wob); g.translate(-5 * scale, 7 * scale); }
     else { g.rotate(0.3 + 0.03 * wob); g.translate(6 * scale, 8 * scale); }
   }
   const lift = a.windup * 6 + (a.pose ? a.pose.lift * 0.45 : 0);
@@ -236,8 +238,8 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
     } else if (hl) ring(g, at, o.cam.s, o.P.ivory, 2.5, R ? R + 0.2 : a.boss ? 1.3 : 0.6);
     if ((a.guard || a.parryStance) && o.lod !== 'distant') ring(g, at, o.cam.s, a.parryStance ? o.P.bronzeBright : o.P.ivory2, 1.2, R ? R + 0.3 : 0.8);
     // a boss open to a counter: a broken ring under it (its length is not shown)
-    if (a.reel === 'reeling' || a.reel === 'major') {
-      g.save(); g.setLineDash([6, 5]); ring(g, at, o.cam.s, o.P.caution, 2, R ? R + 0.35 : a.boss ? 1.45 : 0.7); g.restore();
+    if (a.reel === 'reeling' || a.reel === 'major' || a.reel === 'broken') {
+      g.save(); g.setLineDash(a.reel === 'broken' ? [3, 3] : [6, 5]); ring(g, at, o.cam.s, o.P.caution, a.reel === 'broken' ? 2.6 : 2, R ? R + 0.35 : a.boss ? 1.45 : 0.7); g.restore();
     }
   }
   // a towering enemy standing in front of the followed or hovered unit is drawn see-through so that unit stays visible
@@ -274,7 +276,7 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
     const named = hl || a.isMe || a.boss || (o.lod === 'primary' && (!crowded || own));
     if (named) labels.push({ text: a.name, x: at.x, y: top - 12, color: hl ? o.P.ivory : o.P.ivory2, size: 11, rank });
     // R1.7: what the viewer can see the boss doing right now, under its feet where damage numbers never float
-    if (a.reel && a.boss) labels.push({ text: a.reel === 'reeling' ? S.reeling : a.reel === 'major' ? S.majorStagger : S.flinch,
+    if (a.reel && a.boss) labels.push({ text: a.reel === 'reeling' ? S.reeling : a.reel === 'major' ? S.majorStagger : a.reel === 'broken' ? S.postureBroken : S.flinch,
       x: at.x, y: at.y + 24, color: o.P.caution, size: 13, rank: 1 });
     if (a.parryStance && (own || hl) && o.lod === 'primary') labels.push({ text: S.parryHeld, x: at.x, y: top - (named ? 30 : 12), color: o.P.steelBright, size: 11, rank: Math.min(rank, 3) });
     if (!a.callout || o.lod === 'distant') continue;

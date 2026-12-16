@@ -42,6 +42,29 @@ describe('isolated raid lab',()=>{
     expect(old.rulesVersion).toBe('combat-1.5');
     expect(Object.values(old.debug).some(d=>d.supportException)).toBe(true);
   },60000);
+  it('Stage 4 (combat-1.7): controlled experiments replay deterministically and show what a viewer may see',()=>{
+    expect(raidLabSchema.safeParse({rules:'combat-1.7',scenario:'nope'}).success).toBe(false);
+    const input=raidLabSchema.parse({rules:'combat-1.7',scenario:'counter',seed:5});
+    const a=simulateRaidLab(input),b=simulateRaidLab(input);
+    expect(a).toEqual(b);
+    expect(a.rulesVersion).toBe('combat-1.7');
+    expect(a.operationEnabled).toBe(false);
+    expect(a.metrics).toMatchObject({clashFull:1,windows:1});
+    // the warning carries the weapon's path; the clash result is shown, its ratio and timing error are not
+    const tg=a.view.events.find(e=>e.k==='telegraph');
+    expect(tg?.traj).toMatchObject({kind:'sweepRL'});
+    const clash=a.view.events.find(e=>e.k==='clash')!;
+    expect(clash).toMatchObject({res:'full'});
+    expect(Object.keys(clash)).not.toContain('ratio');
+    expect(Object.keys(clash)).not.toContain('errMs');
+    // the vulnerability is visible, its length is not (the 'steady' event marks its end)
+    const v=a.view.events.find(e=>e.k==='vulnerable')!;
+    expect(v.until).toBeUndefined();
+    expect(a.view.events.some(e=>e.k==='steady')).toBe(true);
+    // a scenario is ignored under older rules (the ordinary raid room runs)
+    const old=simulateRaidLab(raidLabSchema.parse({rules:'combat-1.6',scenario:'counter',parties:1,members:2,sentinels:false,seed:5}));
+    expect(old.view.events.some(e=>e.k==='telegraph'&&e.traj)).toBe(false);
+  });
   it('does not register the route in production or without dev login',async()=>{
     for(const config of [{NODE_ENV:'production' as const,devLoginEnabled:true},{NODE_ENV:'development' as const,devLoginEnabled:false}]){
       const app=Fastify();raidLabRoutes(app,config);

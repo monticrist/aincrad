@@ -41,6 +41,18 @@ side panel's 공간 지표 lists direction reversals, invalid and double claims,
 time spent out of reach (standing / moving), and the boss's time within 3 m of a wall and metres walked per minute (a boss led round the room shows here) for the boss's lifetime, measured by the engine's
 `spatialObserver` on the authoritative state each tick.
 
+Illfang Stage 4 (combat-1.7: directional attacks, weapon momentum, Sword Skill clashes, counter vulnerability):
+
+| setting | values | effect |
+|---|---|---|
+| 전투 규칙 | combat-1.7 (방향 공격·반격 틈) | sequential weapon contacts along the attack's path, momentum attenuation, clashes, the counter window, attention-based facing |
+| 통제 실험 (1.7 only) | 1 lethal … 10 raid48 (see ILLFANG_COMBAT_REDESIGN §9.8) | replaces the room with a controlled experiment (`illfangLab.ts`): placed fighters, scripted answers ('hold' / 'evade' / 'guard' / 'clash'), the boss's pattern sequence; 7–10 run the ordinary AI |
+
+e.g. `/raid-lab?rules=combat-1.7&scenario=ordered&seed=1`. Under 1.7 the debug map draws the warning line and the
+blade from the same trajectory the engine resolves; the final metrics add weapon contacts, clashes by result,
+windows opened and refused, Sword Skill hits inside windows and attention changes. The log reads the chain: 몸을 돌림
+→ 예비 동작 → 준비 → 받아쳐 흘려냄 → 자세 무너짐 → (반격) → 자세 회복.
+
 API is registered only outside production with dev login enabled, requires a session,
 validates all inputs, bounds roster and order count, and rate-limits runs.
 Full simulation is synchronous and bounded; not appropriate for production load.

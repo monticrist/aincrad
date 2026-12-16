@@ -166,3 +166,46 @@ it('telegraph opacities are the authored design values', () => {
   expect(TELEGRAPH.boundaryOpacity).toBe(0.85);
   expect(TELEGRAPH.waveOpacity).toBe(1);
 });
+
+describe('directional attacks against the engine (combat-1.7)', () => {
+  it('the warning line and the blade follow the authoritative path; every contact happens where the blade is drawn', async () => {
+    const { illfangScenario, runCombat } = await import('@aincrad/game-engine');
+    const init = illfangScenario('ordered', 1);
+    const r = runCombat(init, [], init.maxTicks, 1);
+    const events = r.events as unknown as BattleEventView[];
+    const [span] = telegraphSpans(events);
+    expect(span?.traj?.kind).toBe('sweepRL');
+    const tr = span!.traj!;
+    // three stages: unfold (no line), the harmless warning travelling right → left, then the blade on the same path
+    expect(telegraphStateAt(span!, tr.start + 1, TICK)!.traj).toMatchObject({ warn: -1, strike: -1 });
+    const warnMid = telegraphStateAt(span!, (tr.unfolded + tr.warned) / 2, TICK)!.traj!;
+    expect(warnMid.warn).toBeCloseTo(0.5, 5);
+    expect(warnMid.strike).toBe(-1);
+    expect(events.some((e) => e.k === 'hit' && e.u === 'e1' && e.t <= tr.warned)).toBe(false);
+    // each contact: the drawn blade at the contact's fractional tick is at the struck fighter's bearing
+    const contacts = events.filter((e) => e.k === 'hit' && e.u === 'e1' && e.order !== undefined);
+    expect(contacts.length).toBe(5);
+    const s0 = initCombat(init);
+    for (const c of contacts) {
+      const st = telegraphStateAt(span!, c.at!, TICK)!.traj!;
+      const blade = tr.a0 + tr.sweep * st.strike;
+      const who = s0.units.find((u) => u.id === c.target)!;
+      const bearing = Math.atan2(who.pos.y - tr.y, who.pos.x - tr.x);
+      const off = Math.abs(Math.atan2(Math.sin(blade - bearing), Math.cos(blade - bearing)));
+      // the blade touches the body's edge (its angular half-width at that distance), not its centre
+      expect(off).toBeLessThan(Math.asin(Math.min(1, 0.45 / Math.hypot(who.pos.x - tr.x, who.pos.y - tr.y))) + 0.02);
+    }
+    // the span lasts to the strike's end; contacts along the way do not end it
+    expect(span).toMatchObject({ impact: tr.end, cancelled: false });
+  }, 60_000);
+
+  it('a decisive clash stops the drawn blade where it was met', () => {
+    const traj = { kind: 'sweepRL' as const, x: 10, y: 10, dir: Math.PI, a0: Math.PI * 1.5, sweep: -Math.PI, half: Math.PI / 2, r0: 0.6, r1: 4,
+      curve: 'smoothstep' as const, start: 0, unfolded: 2.2, warned: 13, end: 17 };
+    const spans = telegraphSpans([{ t: 0, k: 'telegraph', u: 'e1', area: cone, until: 17, traj }, { t: 15, k: 'sweepStop', u: 'e1', at: 14.6, p: 0.3 }]);
+    expect(spans[0]).toMatchObject({ stop: { t: 14.6, p: 0.3 }, cancelled: false });
+    const later = telegraphStateAt(spans[0]!, 14.65, TICK)!;
+    expect(later.traj).toMatchObject({ strike: 0.3, stopped: true });
+    expect(telegraphStateAt(spans[0]!, 14.6 + TELEGRAPH.impactMs / TICK + 0.01, TICK)).toBeNull();
+  });
+});

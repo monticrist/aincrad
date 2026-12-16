@@ -949,6 +949,37 @@ export interface BattleEventView {
   reason?: string;
   /** combat-1.4 defensive clash: the members who met the blow together */
   participants?: string[];
+  /** combat-1.7 directional attack: the weapon's path and its three stages (what the warning shows) */
+  traj?: BattleTrajectoryView;
+  /** combat-1.7: the fractional tick a weapon contact happened, and its place in the swing's contact order */
+  at?: number;
+  order?: number;
+  /** combat-1.7: a Sword Skill hit that landed inside the boss's counter vulnerability */
+  vuln?: boolean;
+  /** combat-1.7: path progress (0–1) where a decisive clash stopped the swing */
+  p?: number;
+}
+
+/**
+ * combat-1.7 attack trajectory as the engine defines it (packages/game-engine trajectory.ts TrajectoryView): kind, the
+ * boss's local frame (origin, facing), the blade's start angle and signed sweep, cone half-width, radii, motion curve and
+ * the stage boundaries in ticks (start → unfolded → warned → end).
+ */
+export interface BattleTrajectoryView {
+  kind: 'sweepRL' | 'sweepLR' | 'spin' | 'radial' | 'thrust';
+  x: number;
+  y: number;
+  dir: number;
+  a0: number;
+  sweep: number;
+  half: number;
+  r0: number;
+  r1: number;
+  curve: 'smoothstep' | 'linear' | 'easeOut' | 'easeIn';
+  start: number;
+  unfolded: number;
+  warned: number;
+  end: number;
 }
 
 export interface BattleUnitReport {

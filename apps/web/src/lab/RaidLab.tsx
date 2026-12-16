@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BattleView } from '@aincrad/shared';
 import { CombatStage } from '../components/game/stage/CombatStage.tsx';
 import { CombatEventLog, stateAt } from '../components/game/Battle.tsx';
-import { areaOutline, svgPath, TELEGRAPH, telegraphsAt, telegraphSpans, waveLine } from '../components/game/telegraph.ts';
+import { areaOutline, bladeLine, passedSector, svgPath, TELEGRAPH, telegraphsAt, telegraphSpans, waveLine } from '../components/game/telegraph.ts';
 import './raid-lab.css';
 
 type Strategy='chain'|'crowd'|'independent'|'sync'|'opportunistic';
@@ -10,30 +10,36 @@ type Knowledge='none'|'observed'|'inferred'|'verified';
 type OrderKind='engageBoss'|'clearAdds'|'regroup'|'withdraw'|'hold'|'move';
 type Party='A'|'B'|'C'|'D'|'E'|'F'|'G'|'H';
 type LabOrder={issuedTick:number;partyId:Party;kind:OrderKind};
-type Rules='combat-1.5'|'combat-1.6';
+type Rules='combat-1.5'|'combat-1.6'|'combat-1.7';
+/** Illfang Stage 4 controlled experiments (combat-1.7): see packages/game-engine/src/illfangLab.ts */
+type Scenario=''|'lethal'|'clash'|'ordered'|'evadeFirst'|'counter'|'window'|'rotation'|'failedRotation'|'spin'|'raid48';
 type FieldSize='40x20'|'60x40';
 type Loadout='default'|'novice'|'experienced';
 type Settings={parties:number;members:number;seed?:number;knowledge:Knowledge;strategy:Strategy;competency:number;orders:LabOrder[];
-  rules:Rules;field:FieldSize;sentinels:boolean;loadout:Loadout};
+  rules:Rules;field:FieldSize;sentinels:boolean;loadout:Loadout;scenario:Scenario};
 type Spatial={headingReversalsPerAllyMin:number;claimOnStandingPct:number;doubleClaimPct:number;blockedPct:number;contactHits:number;
   contactSurfaceMedian:number|null;contactSurfaceP90:number|null;contactBeyondPct:number;neutralHoldPct:number;positioningPct:number;
   modesPct:Record<string,number>;replansPerAllyMin:Record<string,number>;bossNearWallPct:number;bossPathPerMin:number};
 type Intent={t:number;u:string;mode:string;theta:number;r:number;reason:string};
 type Result={settings:Settings & {seed:number};rulesVersion:string;operationEnabled:boolean;relayTicks:number;view:BattleView;
   debug:Record<string,{radius:number;reachToBoss:number;swingWidth:number;supportException:boolean}>;
-  metrics:{allies:number;down:number;withdrawn:number;damage:number;taken:number;skills:number;switches:number;blocked:number;waitTicks:number;groupClashes:number;fullParries:number;majorStaggers:number};
+  metrics:{allies:number;down:number;withdrawn:number;damage:number;taken:number;skills:number;switches:number;blocked:number;waitTicks:number;groupClashes:number;fullParries:number;majorStaggers:number;
+    contacts?:number;clashFull?:number;clashPartial?:number;clashFailed?:number;windows?:number;windowsRefused?:number;windowHits?:number;attentionChanges?:number};
   spatial:Spatial;intents:Intent[]};
 /** Stage 3 review presets: Illfang against 1, 2, 6 and 48 fighters (no Sentinels below a full party) */
 const PRESETS:Record<string,{label:string;parties:number;members:number;sentinels:boolean}>={
   solo:{label:'1명 (일리팡 단독)',parties:1,members:1,sentinels:false},duo:{label:'2명 (일리팡 단독)',parties:1,members:2,sentinels:false},
   party6:{label:'6명 1파티',parties:1,members:6,sentinels:true},raid48:{label:'48명 8파티',parties:8,members:6,sentinels:true}};
-const DEFAULTS:Settings={parties:8,members:6,knowledge:'verified',strategy:'chain',competency:0,orders:[],rules:'combat-1.5',field:'40x20',sentinels:true,loadout:'default'};
+const DEFAULTS:Settings={parties:8,members:6,knowledge:'verified',strategy:'chain',competency:0,orders:[],rules:'combat-1.5',field:'40x20',sentinels:true,loadout:'default',scenario:''};
+const SCENARIOS:Record<Exclude<Scenario,''>,string>={lethal:'1 · 비탱커 무방비 첫 접촉',clash:'2 · 방어자 소드 스킬 클래시',ordered:'3 · 다섯 명 순차 접촉',evadeFirst:'4 · 첫 번째 회피 → 두 번째가 첫 접촉',
+  counter:'5 · 완전 클래시 → 반격 틈',window:'6 · 틈 전·중·후 소드 스킬',rotation:'7 · 방어자 두 명 교대',failedRotation:'8 · 교대 실패 → 공격수에게 전환',spin:'9 · 회전 베기 가감속',raid48:'10 · 48인 레이드'};
 /** Reproducible replays: /raid-lab?preset=duo&rules=combat-1.6&field=60x40&loadout=novice&seed=7 */
 function fromQuery(q:URLSearchParams):{settings:Settings;seed:string|null}{
   const s={...DEFAULTS};
   const pr=PRESETS[q.get('preset')??''];
   if(pr)Object.assign(s,{parties:pr.parties,members:pr.members,sentinels:pr.sentinels});
-  const rules=q.get('rules');if(rules==='combat-1.5'||rules==='combat-1.6')s.rules=rules;
+  const rules=q.get('rules');if(rules==='combat-1.5'||rules==='combat-1.6'||rules==='combat-1.7')s.rules=rules;
+  const sc=q.get('scenario');if(sc&&sc in SCENARIOS)s.scenario=sc as Scenario;
   const field=q.get('field');if(field==='40x20'||field==='60x40')s.field=field;
   const lo=q.get('loadout');if(lo==='novice'||lo==='experienced'||lo==='default')s.loadout=lo;
   const sen=q.get('sentinels');if(sen==='0'||sen==='1')s.sentinels=sen==='1';
@@ -66,7 +72,10 @@ function DebugMap({result,tick,selected,onSelect}:{result:Result;tick:number;sel
       {Array.from({length:Math.floor(view.field.h/5)+1},(_,i)=><path key={'y'+i} d={`M0 ${i*5} H${view.field.w}`} stroke="#65756c" opacity=".35" strokeWidth=".04"/>)}
       {telegraphs.map(({span,state},i)=><g key={'tg'+i} opacity={state.alpha}>
         <path d={svgPath(areaOutline(span.area,state.unfold),true)} fill="var(--telegraph-area)" fillOpacity={TELEGRAPH.areaOpacity} stroke="var(--telegraph-boundary)" strokeOpacity={TELEGRAPH.boundaryOpacity} strokeWidth=".07"/>
-        {state.pulse===0&&state.wave>.015&&<path d={svgPath(waveLine(span.area,state.wave),span.area.shape==='circle')} fill="none" stroke="var(--telegraph-wave)" strokeWidth=".14"/>}
+        {state.traj&&state.traj.strike>.005&&<path d={svgPath(passedSector(state.traj.tr,state.traj.strike),true)} fill="var(--telegraph-wave)" fillOpacity={TELEGRAPH.passedOpacity}/>}
+        {state.traj&&(state.traj.strike>=0||state.traj.warn>=0)&&['sweepRL','sweepLR','spin'].includes(state.traj.tr.kind)
+          ?<path d={svgPath(bladeLine(state.traj.tr,state.traj.tr.a0+state.traj.tr.sweep*(state.traj.strike>=0?state.traj.strike:state.traj.warn)),false)} fill="none" stroke="var(--telegraph-wave)" strokeWidth={state.traj.strike>=0?'.22':'.14'}/>
+          :state.pulse===0&&state.wave>.015&&<path d={svgPath(waveLine(span.area,state.wave),span.area.shape==='circle')} fill="none" stroke="var(--telegraph-wave)" strokeWidth=".14"/>}
       </g>)}
       {focus&&data&&focus.ph!=='withdrawn'&&focus.ph!=='down'&&<circle cx={focus.x} cy={focus.y} r={data.reachToBoss} fill="#c9d7f5" fillOpacity=".05" stroke="#f0d28b" strokeWidth=".08" strokeDasharray=".3 .2"/>}
       {intentsNow.map(i=>{const b=boss&&st.get(boss.id);if(!b)return null;const x=b.x+Math.cos(i.theta)*i.r,y=b.y+Math.sin(i.theta)*i.r;const me=i.u===selected;
@@ -102,7 +111,9 @@ export default function RaidLab(){
     if(lock.current)return;
     lock.current=true;setBusy(true);setPlaying(false);setError('');
     try{
-      const res=await fetch('/api/dev/raid-lab/run',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(input)});
+      const {scenario,...rest}=input;
+      const body=scenario&&input.rules==='combat-1.7'?{...rest,scenario}:rest;
+      const res=await fetch('/api/dev/raid-lab/run',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
       if(!res.ok)throw new Error(res.status===401?'먼저 게임에서 개발용 로그인 후 돌아오세요.':res.status===404?'개발용 서버 또는 DEV_LOGIN=true 설정을 확인하세요.':res.status===429?'요청 제한에 도달했습니다. 잠시 뒤 다시 실행하세요.':`시뮬레이션 오류 (HTTP ${res.status})`);
       const r=await res.json() as Result;
       setResult(r);setSeed(String(r.settings.seed));setHead(Math.min(at,r.view.currentTick));
@@ -147,7 +158,8 @@ export default function RaidLab(){
       <label>보스 지식<select value={settings.knowledge} onChange={e=>patch('knowledge',e.target.value as Knowledge)}><option value="none">미발견</option><option value="observed">관찰</option><option value="inferred">추론</option><option value="verified">검증 완료</option></select></label>
       <label>전술<select value={settings.strategy} onChange={e=>patch('strategy',e.target.value as Strategy)}>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
       <label>검토 프리셋<select value={Object.entries(PRESETS).find(([,p])=>p.parties===settings.parties&&p.members===settings.members&&p.sentinels===settings.sentinels)?.[0]??''} onChange={e=>{const p=PRESETS[e.target.value];if(p)setSettings(s=>({...s,parties:p.parties,members:p.members,sentinels:p.sentinels}));}}><option value="">직접 설정</option>{Object.entries(PRESETS).map(([k,p])=><option key={k} value={k}>{p.label}</option>)}</select></label>
-      <label>전투 규칙<select value={settings.rules} onChange={e=>patch('rules',e.target.value as Rules)}><option value="combat-1.5">combat-1.5 (현재)</option><option value="combat-1.6">combat-1.6 (공간 전선)</option></select></label>
+      <label>전투 규칙<select value={settings.rules} onChange={e=>patch('rules',e.target.value as Rules)}><option value="combat-1.5">combat-1.5 (현재)</option><option value="combat-1.6">combat-1.6 (공간 전선)</option><option value="combat-1.7">combat-1.7 (방향 공격·반격 틈)</option></select></label>
+      {settings.rules==='combat-1.7'&&<label>통제 실험<select value={settings.scenario} onChange={e=>patch('scenario',e.target.value as Scenario)}><option value="">레이드 방 (위 설정)</option>{Object.entries(SCENARIOS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>}
       <label>전장 크기<select value={settings.field} onChange={e=>patch('field',e.target.value as FieldSize)}><option value="40x20">40 × 20 m</option><option value="60x40">60 × 40 m</option></select></label>
       <label>소드 스킬 구성<select value={settings.loadout} onChange={e=>patch('loadout',e.target.value as Loadout)}><option value="default">기본 (NPC 고유)</option><option value="novice">초보 (숙련도 0)</option><option value="experienced">숙련 (숙련도 250)</option></select></label>
       <label><span><input type="checkbox" checked={settings.sentinels} onChange={e=>patch('sentinels',e.target.checked)}/> 센티널 포함</span></label>
@@ -159,7 +171,7 @@ export default function RaidLab(){
     {view&&result&&m?<><section className="rl-panel rl-run" aria-label="실행 정보">
       <strong>SEED {result.settings.seed}</strong><span>{result.rulesVersion} · 작전 {result.operationEnabled?'ON':'OFF'}</span><span>{m.allies}명 · {labels[result.settings.strategy]}</span><button onClick={()=>{setSeedMode('fixed');setSeed(String(result.settings.seed));}}>시드 고정</button>
       <span>{result.settings.field.replace('x',' × ')} m · {result.settings.sentinels?'센티널 포함':'일리팡 단독'} · {result.settings.loadout==='novice'?'초보 구성':result.settings.loadout==='experienced'?'숙련 구성':'기본 구성'}</span>
-      <code className="rl-muted">{`?preset=${Object.entries(PRESETS).find(([,p])=>p.parties===result.settings.parties&&p.members===result.settings.members&&p.sentinels===result.settings.sentinels)?.[0]??'custom'}&rules=${result.settings.rules}&field=${result.settings.field}&loadout=${result.settings.loadout}&seed=${result.settings.seed}`}</code>
+      <code className="rl-muted">{`?preset=${Object.entries(PRESETS).find(([,p])=>p.parties===result.settings.parties&&p.members===result.settings.members&&p.sentinels===result.settings.sentinels)?.[0]??'custom'}&rules=${result.settings.rules}&field=${result.settings.field}&loadout=${result.settings.loadout}${result.settings.scenario?`&scenario=${result.settings.scenario}`:''}&seed=${result.settings.seed}`}</code>
     </section><div className="rl-layout"><section className="rl-panel rl-field" aria-label="전장">
       <div className="rl-toolbar"><button onClick={()=>{if(head>=duration)setHead(0);setPlaying(p=>!p);}} disabled={busy}>{playing?'일시 정지':'재생'}</button><button onClick={()=>seek(0)}>처음</button><button onClick={()=>seek(Math.floor(head)-1)}>−1틱</button><button onClick={()=>seek(Math.floor(head)+1)}>+1틱</button>
       <label>속도 <select value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[.25,.5,1,2,4].map(v=><option key={v} value={v}>{v}×</option>)}</select></label>
@@ -175,7 +187,8 @@ export default function RaidLab(){
       {!result.operationEnabled&&<p className="rl-muted">센티널이 없는 단독 교전은 작전 계층이 없어 명령 분기를 쓸 수 없습니다.</p>}
       <ol className="rl-orders">{result.settings.orders.map((o,i)=><li key={i}>{o.issuedTick}틱 → {o.issuedTick+result.relayTicks}틱 · {o.partyId} · {orders[o.kind]}</li>)}</ol>
       <h2>전투 로그</h2><CombatEventLog units={view.units} events={view.events} tick={Math.floor(head)} tickMs={view.tickMs} highlight={highlight} onHover={setHighlight}/>
-      <details open={head>=duration}><summary>최종 결과 (스포일러)</summary><h3>{outcomes[view.status]}</h3><dl className="rl-metrics">{[['전투원',m.allies],['쓰러짐',m.down],['철수 완료',m.withdrawn],['가한 피해',m.damage],['받은 피해',m.taken],['소드 스킬',m.skills],['스위치',m.switches],['차단된 타격·돌진',m.blocked],['대기 누적 틱',m.waitTicks],['다인 방어 클래시',m.groupClashes],['완전 패링',m.fullParries],['대경직',m.majorStaggers]].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{fmt(Number(v))}</dd></div>)}</dl></details>
+      <details open={head>=duration}><summary>최종 결과 (스포일러)</summary><h3>{outcomes[view.status]}</h3><dl className="rl-metrics">{[['전투원',m.allies],['쓰러짐',m.down],['철수 완료',m.withdrawn],['가한 피해',m.damage],['받은 피해',m.taken],['소드 스킬',m.skills],['스위치',m.switches],['차단된 타격·돌진',m.blocked],['대기 누적 틱',m.waitTicks],['다인 방어 클래시',m.groupClashes],['완전 패링',m.fullParries],['대경직',m.majorStaggers],
+        ...(result.rulesVersion==='combat-1.7'?[['무기 접촉',m.contacts??0],['완전 클래시',m.clashFull??0],['부분 클래시',m.clashPartial??0],['클래시 실패',m.clashFailed??0],['반격 틈',m.windows??0],['틈 거부(재사용 대기)',m.windowsRefused??0],['틈 안 소드 스킬 적중',m.windowHits??0],['주의 대상 전환',m.attentionChanges??0]]:[])].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{fmt(Number(v))}</dd></div>)}</dl></details>
       <details open><summary>공간 지표 (보스 생존 구간)</summary><dl className="rl-metrics">{([
         ['이동 방향 반전 / 인·분',result.spatial.headingReversalsPerAllyMin],['점유된 공격 위치 예약',result.spatial.claimOnStandingPct+'%'],
         ['중복 공격 위치 예약',result.spatial.doubleClaimPct+'%'],['이동 차단 틱',result.spatial.blockedPct+'%'],
