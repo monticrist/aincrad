@@ -72,7 +72,8 @@ describe('dev fixtures', () => {
     expect((await p.post('/api/characters', { name: `Fpin${n}`, startingWeapon: 'oneHandedSword' })).statusCode).toBe(201);
     expect((await p.post('/api/dev/origin', { seed: 6 })).json().error).toBe('living_character_exists');
     expect((await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: (await p.dash()).character!.huntingPolicy })).statusCode).toBe(200);
-    expect((await p.post('/api/dev/advance', { minutes: 1 })).statusCode).toBe(200);
+    // pinned too: an unpinned first minute could end the hunt (or the character) and make this test flaky
+    expect((await p.post('/api/dev/advance', { minutes: 1, rngState: 5 })).statusCode).toBe(200);
     const settled = await p.dash();
     expect(settled.character!.activity).not.toBeNull();
     expect(settled.character!.activity!.totals.bouts).toBeGreaterThan(0);
