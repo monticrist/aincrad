@@ -98,6 +98,40 @@ describe('combat-1.9 relief: leaders ask, the commander decides', () => {
   });
 });
 
+describe('combat-1.9 relief: a post goes only to a party that can hold it', () => {
+  it('a strained party takes over a post only with postQuorum of it still fighting; a broken one is not given it', () => {
+    const plan = { version: 1, parties: {
+      A: [{ id: 'a-boss', kind: 'engageBoss' }],
+      B: [{ id: 'b-watch', kind: 'standbyAdds', destination: { kind: 'zone', zoneId: 'gateNorth' }, between: 'wait' }],
+      C: [{ id: 'c-boss', kind: 'engageBoss' }],
+      D: [{ id: 'd-boss', kind: 'engageBoss' }],
+    } } as OperationPlan;
+    let trades = 0, keptFromBroken = 0;
+    for (const seed of [1, 2, 6]) {
+      const init = bossRaid({ parties: 4, npcs: PARTY6, seed, knowledge: 'observed', rules: CALIBRATION_RULES_VERSION, sentinels: true, plan });
+      // no opening guards: B stays quiet at its post, a party the commander could trade with
+      init.combatants = init.combatants.filter((c) => c.side !== 'enemy' || c.monsterId === 'koboldLord');
+      const s = initCombat(init);
+      while (s.tick < 3000 && !s.outcome) {
+        const ev = stepCombat(init, s, [], s.tick + 1);
+        for (const e of ev) {
+          if (e.k !== 'relief' || e.res === 'request') continue;
+          const mine = s.units.filter((u) => u.side === 'ally' && u.partyId === e.party);
+          const share = mine.filter((u) => u.state === 'active').length / mine.length;
+          const op = s.op!;
+          const post = op.missions.find((m) => m.id === op.parties.B!.active);
+          const tookPost = ev.some((o) => o.k === 'order' && (o as { party: string }).party === e.party && (o as { kind: string }).kind === 'standbyAdds');
+          if (tookPost) { trades++; expect(share).toBeGreaterThanOrEqual(RT.relief.postQuorum); }
+          else if (e.res === 'refused' && share < RT.relief.postQuorum && post?.kind === 'standbyAdds' && post.state !== 'executing') keptFromBroken++;
+        }
+      }
+    }
+    // the rule is live both ways: posts are still traded, and a quiet post is kept from a broken party
+    expect(trades).toBeGreaterThan(0);
+    expect(keptFromBroken).toBeGreaterThan(0);
+  });
+});
+
 describe('combat-1.9 boss bounds', () => {
   it('bounds far faster than a fighter runs; a defender on its path stops it short; older rules walk', () => {
     const bounds = r(ASSAULT_RULES_VERSION);

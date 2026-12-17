@@ -100,9 +100,7 @@ describe('standbyAdds: a party waits at a passage for the guard waves', () => {
       C: [{ id: 'c-boss', kind: 'engageBoss' }],
       D: [{ id: 'd-boss', kind: 'engageBoss' }],
     } };
-    // (seed 2: a raid whose post is not handed to a party already broken by desertion before the wave; that handover is
-    // rout.ts's, tested in raidRout.test.ts)
-    const init = bossRaid({ parties: 4, npcs: PARTY6, seed: 2, knowledge: 'observed', rules: CALIBRATION_RULES_VERSION, sentinels: true, plan });
+    const init = bossRaid({ parties: 4, npcs: PARTY6, seed: 1, knowledge: 'observed', rules: CALIBRATION_RULES_VERSION, sentinels: true, plan });
     // the opening guards are an ordinary add fight: remove them so the passages are the only source of adds
     init.combatants = init.combatants.filter((c) => c.side !== 'enemy' || c.monsterId === 'koboldLord');
     const gate = FLOOR1_WAVE_ZONES[0]!;

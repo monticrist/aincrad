@@ -171,13 +171,16 @@ function relief(sim: RoutSim, st: CohesionState & { relief?: Record<string, Reli
     if (r.decideAt !== undefined && sim.t >= r.decideAt) {
       r.decideAt = undefined;
       const strain = strainOf(sim, p);
+      // can the strained party still hold a post (enough of it on its feet and in the fight)?
+      const mine = sim.s.units.filter((u) => u.side === 'ally' && u.partyId === p);
+      const holds = mine.length > 0 && mine.filter((u) => u.state === 'active').length / mine.length >= L.postQuorum;
       // a party in reserve (holding, moving, regrouping, free) is sent in first; else one whose post is quiet right now
       // (standing by for a wave that has not come, adds cleared, reinforcing) changes places with it. A party in the
       // middle of its own fight (adds under way) is never pulled off
       const fresh = parties
         .filter((q) => q !== p && !rs[q]?.routed && rs[q]?.decideAt === undefined)
         .map((q) => ({ q, m: mission(sim, q) }))
-        .filter((x) => SPARE.has(x.m?.kind ?? null) || (x.m && POSTS.has(x.m.kind) && x.m.state !== 'executing'))
+        .filter((x) => SPARE.has(x.m?.kind ?? null) || (holds && x.m && POSTS.has(x.m.kind) && x.m.state !== 'executing'))
         .filter(({ q }) => {
           const all = sim.s.units.filter((u) => u.side === 'ally' && u.partyId === q);
           return all.length > 0 && all.filter((u) => u.state === 'active').length / all.length >= L.quorum;

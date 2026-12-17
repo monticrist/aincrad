@@ -757,7 +757,9 @@ export const BALANCE = {
         desert: { checkMs: 1000, below: 0.85, hpWeight: 0.2, morale: 0.1, perCommand: 0.012, max: 0.4 },
         relief: {
           checkMs: 2000, wDown: 0.5, wLoss: 0.35, wMorale: 0.3, requestAt: 0.35, breakAt: 0.6, cooldownMs: 15000,
-          decideMs: 2400, decidePerPointMs: 150, decideMinMs: 800, margin: 0.12, quorum: 0.5,
+          // postQuorum: a strained party trades places with a party at a post only while this share of it still fights
+          // (fewer would lose the post: the post holder stays, and only a party in reserve can relieve it)
+          decideMs: 2400, decidePerPointMs: 150, decideMinMs: 800, margin: 0.12, quorum: 0.5, postQuorum: 0.66,
           defyBase: 0.15, defyPerStrain: 1.5, defyPerCommand: 0.03, defyMax: 0.85, collapseMorale: 0.08,
         },
       },
