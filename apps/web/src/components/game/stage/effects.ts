@@ -1,5 +1,5 @@
 import { ko } from '@aincrad/shared';
-import { BIND, FLOAT_MS, SLASH_MS } from '../combatMotion.ts';
+import { BIND_AFTER_MS, FLOAT_MS, SLASH_MS } from '../combatMotion.ts';
 import { drawFloater, drawSlashArc } from '../fieldScene.ts';
 import { skillSpace } from '@aincrad/game-data/public';
 import { latestAt, type MotionScript, type ScriptReaction } from './motionScript.ts';
@@ -148,17 +148,16 @@ export function paintEffects(g: CanvasRenderingContext2D, o: EffectPaint) {
       gc.res === 'failed' ? o.P.ivory3 : o.P.bronzeBright, Math.round(14 * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
   }
 
-  // combat-1.9: blades meeting a boss's blow: a spark where the fighter's weapon met it (each from its own result event)
-  if (o.lod !== 'distant') {
-    for (const a of o.actors) {
-      if (a.bind <= 0) continue;
-      const last = latestAt(o.script.binds.get(a.id), o.now, (x) => x.atMs);
-      const foeAt = last ? o.feet.get(last.enemyId) : undefined;
-      const at = o.feet.get(a.id);
-      if (!last || !foeAt || !at) continue;
-      if (o.lod !== 'primary' && !mine(a.id) && !last.full) continue;
-      paintBind(g, at, foeAt, o.now - last.atMs, a.bindFull, k, o.P, o.reduced);
-    }
+  // combat-1.9: blades meeting a boss's blow: a spark where the fighter's weapon met it, up in the air at the top of its
+  // leap (each from its own result event). In the distant view only the binds that held fully, and the viewer's own
+  for (const a of o.actors) {
+    if (a.bind <= 0) continue;
+    const last = latestAt(o.script.binds.get(a.id), o.now, (x) => x.takeoffMs);
+    const foeAt = last ? o.feet.get(last.enemyId) : undefined;
+    const at = o.feet.get(a.id);
+    if (!last || !foeAt || !at || o.now < last.atMs) continue;
+    if (o.lod !== 'primary' && !mine(a.id) && !last.full) continue;
+    paintBind(g, { x: at.x, y: at.y - a.hop * k }, foeAt, o.now - last.atMs, a.bindFull, k, o.P, o.reduced);
   }
 
   // Switch calls between the exchanging pair: always for the viewer's party and the followed unit; for the others
@@ -179,7 +178,7 @@ export function paintEffects(g: CanvasRenderingContext2D, o: EffectPaint) {
 
 /** Where a fighter's blade meets a blow: crossed blade glints and a short ring, held while the weapons bind. */
 function paintBind(g: CanvasRenderingContext2D, at: Vec, foe: Vec, age: number, full: boolean, k: number, P: StagePalette, reduced: boolean) {
-  const life = BIND.dashMs + BIND.holdMs + BIND.backMs;
+  const life = BIND_AFTER_MS;
   if (age < 0 || age >= life) return;
   const dx = foe.x - at.x, dy = foe.y - at.y;
   const d = Math.hypot(dx, dy) || 1;

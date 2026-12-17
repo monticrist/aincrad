@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { BALANCE } from '@aincrad/game-data';
 import type { OperationPlan } from '@aincrad/shared';
 import {
-  ASSAULT_RULES_VERSION, CALIBRATION_RULES_VERSION, PARTY6, bossRaid, desertChance, distanceFactor, initCombat, stepCombat, wallEscape,
+  ASSAULT_RULES_VERSION, CALIBRATION_RULES_VERSION, PARTY6, bossRaid, desertChance, distanceFactor, initCombat, preyBonus, stepCombat, wallEscape,
   type CombatEvent, type CombatInit, type CombatState, type LeapSim, type Unit,
 } from '../src/index.ts';
 
@@ -112,7 +112,10 @@ describe('combat-1.9 boss bounds', () => {
     // a defender's line meets some of them
     expect(flying.some((e) => e.held)).toBe(true);
     const speed = Math.max(...flying.map((e) => Math.hypot(e.tx - e.x, e.ty - e.y) / (e.ms / 1000)));
-    expect(speed).toBeGreaterThan(2 * BALANCE.combat.speed.player);
+    expect(speed).toBeGreaterThan(2.5 * BALANCE.combat.speed.player);
+    // and over ground, landings included: overwhelmingly faster than anyone runs (no one outruns it)
+    const sustained = ((LP.hopM[0] + LP.hopM[1]) / 2) / ((LP.airMs + LP.landMs) / 1000);
+    expect(sustained).toBeGreaterThan(2.5 * Math.max(BALANCE.combat.speed.player, BALANCE.combat.speed.npc));
   });
 
   function r(rules: string) {
@@ -133,6 +136,35 @@ describe('combat-1.9 boss bounds', () => {
     // not again at once
     boss.flow!.bound = undefined;
     expect(wallEscape(sim, boss)).toBe(false);
+  });
+});
+
+describe('combat-1.9 the boss hunts those who run', () => {
+  it('a fighter running away draws it, the more the more wounded; a wounded one still fighting a little', () => {
+    const u = (hp: number, state: Unit['state']) => ({ hp, maxHp: 100, state }) as unknown as Unit;
+    const sim = {} as LeapSim;
+    expect(preyBonus(sim, u(100, 'active'))).toBe(0);
+    expect(preyBonus(sim, u(60, 'active'))).toBe(0);
+    expect(preyBonus(sim, u(20, 'active'))).toBeCloseTo(LP.chase.wounded * 0.64, 9);
+    expect(preyBonus(sim, u(90, 'withdrawing'))).toBeCloseTo(LP.chase.prey * 1.01, 9);
+    expect(preyBonus(sim, u(20, 'withdrawing'))).toBeCloseTo(LP.chase.prey * 1.64, 9);
+  });
+
+  it('turns on deserters while others still fight; under 1.8 a fighter who runs is safe from it', () => {
+    const hunted = (rules: string) => {
+      const { ev } = run(bossRaid({ parties: 4, npcs: PARTY6, seed: 2, knowledge: 'observed', rules }), 3000);
+      const ran = new Set<string>();
+      let n = 0;
+      for (const e of ev) {
+        if (e.k === 'desert' || e.k === 'withdraw') ran.add(e.u);
+        else if (e.k === 'attention' && ran.has(e.target)) n++;
+      }
+      return { ran: ran.size, n };
+    };
+    const v19 = hunted(CALIBRATION_RULES_VERSION);
+    expect(v19.ran).toBeGreaterThan(0);
+    expect(v19.n).toBeGreaterThan(0);
+    expect(hunted(ASSAULT_RULES_VERSION).n).toBe(0);
   });
 });
 

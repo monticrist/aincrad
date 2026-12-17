@@ -2,7 +2,7 @@
 // into it at the contact. Both come only from the events themselves (nothing predicted).
 import { expect, it as test } from 'vitest';
 import type { BattleEventView, BattleFrame, BattleUnitView } from '@aincrad/shared';
-import { BIND, BOSS_BLOW, bindDrive } from '../src/components/game/combatMotion.ts';
+import { BIND, BIND_AFTER_MS, BOSS_BLOW, bindLeap } from '../src/components/game/combatMotion.ts';
 import { buildMotionScript } from '../src/components/game/stage/motionScript.ts';
 import { sampleStage } from '../src/components/game/stage/sampler.ts';
 
@@ -43,34 +43,65 @@ test('a boss blow lights the fighter it hits and lifts it a little; an ordinary 
   expect(at(10 + BOSS_BLOW.hopMs / 200, 'a', true).hop).toBe(0);
 });
 
-test('a blade meeting the boss\'s blow drives into it at the contact, holds while they bind and comes back', () => {
-  expect(at(19.9, 'd').bind).toBe(0);
-  const hold = at(20 + (BIND.dashMs + BIND.holdMs / 2) / 100, 'd');
-  expect(hold.bind).toBe(1);
-  expect(hold.bindFull).toBe(true);
-  expect(hold.toward).toEqual({ x: 7, y: 10.5 });
-  expect(hold.lunge).toBeGreaterThanOrEqual(BIND.minM);
-  expect(hold.lunge).toBeLessThanOrEqual(BIND.maxM);
-  expect(hold.pose?.reach).toBeGreaterThan(0);
-  expect(at(20 + (BIND.dashMs + BIND.holdMs + BIND.backMs) / 100 + 0.1, 'd').bind).toBe(0);
-  // reduced motion: the bind is still shown, without the dash
-  expect(at(20 + (BIND.dashMs + BIND.holdMs / 2) / 100, 'd', true).lunge).toBe(0);
-  expect(at(20 + (BIND.dashMs + BIND.holdMs / 2) / 100, 'd', true).bind).toBe(1);
+test('a blade meeting the boss\'s blow leaps into it: off the ground before the contact, at the top when they meet, then down', () => {
+  // d has no technique of its own in this script: it leaves the ground minLeadMs before the contact
+  const off = 20 - BIND.minLeadMs / 100;
+  expect(at(off - 0.1, 'd').bind).toBe(0);
+  expect(at(off - 0.1, 'd').hop).toBe(0);
+  const rising = at(off + BIND.minLeadMs / 200, 'd');
+  expect(rising.bind).toBeGreaterThan(0);
+  expect(rising.hop).toBeGreaterThan(0);
+  expect(rising.hop).toBeLessThan(BIND.apexPx);
+  // the weapons meet at the top of the leap, driven fully in
+  const met = at(20, 'd');
+  expect(met.bind).toBe(1);
+  expect(met.hop).toBeCloseTo(BIND.apexPx, 5);
+  expect(met.bindFull).toBe(true);
+  expect(met.toward).toEqual({ x: 7, y: 10.5 });
+  expect(met.lunge).toBeGreaterThanOrEqual(BIND.minM);
+  expect(met.lunge).toBeLessThanOrEqual(BIND.maxM);
+  expect(met.pose?.reach).toBeGreaterThan(0);
+  // hangs while they bind, then lands
+  expect(at(20 + BIND.holdMs / 200, 'd').hop).toBeGreaterThan(BIND.apexPx * 0.8);
+  expect(at(20 + BIND_AFTER_MS / 100 + 0.1, 'd').bind).toBe(0);
+  expect(at(20 + BIND_AFTER_MS / 100 + 0.1, 'd').hop).toBe(0);
+  // reduced motion: the bind is still shown, without the leap or the dash
+  expect(at(20, 'd', true).lunge).toBe(0);
+  expect(at(20, 'd', true).hop).toBe(0);
+  expect(at(20, 'd', true).bind).toBe(1);
+});
+
+test('the leap starts at the technique\'s execution, within the lead window', () => {
+  const ev: BattleEventView[] = [
+    // a technique let go 200 ms before the contact (within the window), another 900 ms before (capped at leadMs)
+    { t: 18, k: 'prep', u: 'd', target: 'L', act: 'skill', nameKo: '버티컬' } as BattleEventView,
+    { t: 20, k: 'clash', u: 'd', target: 'L', res: 'full' },
+    { t: 31, k: 'prep', u: 'g', target: 'L', act: 'skill', nameKo: '버티컬' } as BattleEventView,
+    { t: 40, k: 'clash', u: 'g', target: 'L', res: 'partial' },
+  ];
+  const sc = buildMotionScript(units, ev, 100);
+  expect(sc.binds.get('d')![0]!.takeoffMs).toBe(1800);
+  expect(sc.binds.get('g')![0]!.takeoffMs).toBe(4000 - BIND.leadMs);
+  // a partial bind leaps lower
+  const g = sampleStage(units, frames, sc, 40, { reduced: false }).find((x) => x.id === 'g')!;
+  expect(g.hop).toBeCloseTo(BIND.apexPx * BIND.partial, 5);
 });
 
 test('a failed clash never binds; every member of a defensive clash that held does', () => {
   expect(at(40.5, 'g').bind).toBe(0);
   expect(at(44.5, 'g').bind).toBeGreaterThan(0);
   expect(at(44.5, 'g').bindFull).toBe(false);
-  // d met the blow (deflect damage at the bind): it drives in, no hop
+  // d met the blow (deflect damage at the bind): it is up in its leap, not knocked off its feet (no blow light)
   expect(at(44.5, 'd').bind).toBeGreaterThan(0);
-  expect(at(44.5, 'd').hop).toBe(0);
+  expect(at(44.5, 'd').glow).toBe(0);
+  expect(at(44.5, 'd').hop).toBeCloseTo(BIND.apexPx * BIND.partial * (1 - 0.12 * (50 / BIND.holdMs)), 5);
 });
 
-test('the drive curve is fast out, held, eased back', () => {
-  expect(bindDrive(-1)).toBe(0);
-  expect(bindDrive(BIND.dashMs / 2)).toBeGreaterThan(0.5);
-  expect(bindDrive(BIND.dashMs + 1)).toBe(1);
-  expect(bindDrive(BIND.dashMs + BIND.holdMs + BIND.backMs / 2)).toBeCloseTo(0.5, 1);
-  expect(bindDrive(BIND.dashMs + BIND.holdMs + BIND.backMs)).toBe(0);
+test('the leap curve: out and up to the contact, hanging, eased down', () => {
+  expect(bindLeap(99, 100, 300)).toEqual({ drive: 0, rise: 0 });
+  expect(bindLeap(200, 100, 300).drive).toBeGreaterThan(0.5);
+  expect(bindLeap(200, 100, 300).rise).toBeCloseTo(Math.SQRT1_2, 5);
+  expect(bindLeap(300, 100, 300)).toEqual({ drive: 1, rise: 1 });
+  expect(bindLeap(300 + BIND.holdMs + BIND.backMs / 2, 100, 300).drive).toBeCloseTo(0.5, 1);
+  expect(bindLeap(300 + BIND_AFTER_MS, 100, 300)).toEqual({ drive: 0, rise: 0 });
 });

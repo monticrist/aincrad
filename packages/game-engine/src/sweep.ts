@@ -466,11 +466,12 @@ export function attentionTick(sim: SweepSim, e: Unit) {
  * Whom the boss fights: attention, distance beyond reach, and the commitment it already has (hysteresis). A pure read:
  * anyone may ask (what the boss is going for is visible); only the boss's own decision commits it (`commitAttention`).
  */
-export function attentionTarget(sim: SweepSim, e: Unit, pool: Unit[]): Unit | null {
+export function attentionTarget(sim: SweepSim, e: Unit, pool: Unit[], extra?: (u: Unit) => number): Unit | null {
   if (!pool.length) return null;
   const A = S.attention;
   const a = e.attention ?? {};
-  const score = (u: Unit) => (a[u.id] ?? 0) - A.perMetre * Math.max(0, dist(e.pos, u.pos) - sim.reachOf(e, u)) + (e.attnTarget === u.id ? A.commitBonus : 0);
+  const score = (u: Unit) => (a[u.id] ?? 0) - A.perMetre * Math.max(0, dist(e.pos, u.pos) - sim.reachOf(e, u)) + (e.attnTarget === u.id ? A.commitBonus : 0)
+    + (extra ? extra(u) : 0);
   let best = pool[0]!;
   let bs = score(best);
   for (const u of pool.slice(1)) {

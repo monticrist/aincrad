@@ -1,6 +1,6 @@
 import type { BattleFrame, BattleFrameUnit, BattlePhase, BattleUnitView, WeaponType } from '@aincrad/shared';
 import {
-  BIND, bindDrive, BOSS_BLOW, boundArc, clearanceFor, CONTACT_CLEARANCE, contactPoint, dodgeArc, exchangeEase, KNOCK, recoil, strikePose, strokeAround, type Pose, type Strike,
+  BIND, bindLeap, BOSS_BLOW, boundArc, clearanceFor, CONTACT_CLEARANCE, contactPoint, dodgeArc, exchangeEase, KNOCK, recoil, strikePose, strokeAround, type Pose, type Strike,
 } from '../combatMotion.ts';
 import { latestAt, type MotionScript, type ScriptAction, type ScriptReaction } from './motionScript.ts';
 import { ACTOR_PX_PER_SCALE } from './projection.ts';
@@ -269,17 +269,21 @@ export function sampleStage(
     const evaded = Boolean(r && EVADED.has(r.kind));
     const attacker = r?.byId ? state.get(r.byId) : undefined;
 
-    // a blade meeting a boss's blow: the fighter drives into the blow at the contact (from the result event itself)
+    // a blade meeting a boss's blow: the fighter leaps into it from its technique's execution, at the top of the leap
+    // when the weapons meet, then comes down (from the result event itself)
     let bind = 0;
     let bindFull = false;
-    const bd = p.ph !== 'down' ? latestAt(script.binds.get(u.id), now, (x) => x.atMs) : undefined;
+    let leapPx = 0;
+    const bd = p.ph !== 'down' ? latestAt(script.binds.get(u.id), now, (x) => x.takeoffMs) : undefined;
     const foe = bd ? state.get(bd.enemyId) : undefined;
-    if (bd && foe && bindDrive(now - bd.atMs) > 0) {
-      bind = bindDrive(now - bd.atMs);
+    const leap = bd ? bindLeap(now, bd.takeoffMs, bd.atMs) : { drive: 0, rise: 0 };
+    if (bd && foe && leap.drive > 0) {
+      bind = leap.drive;
       bindFull = bd.full;
       toward = { x: foe.x, y: foe.y };
-      // the blade thrust out into the blow (its trail only while driving in)
-      pose = { reach: 0.9 * bind, lift: 2 * bind, swing: 0.55, lean: 0.5 * bind, squash: 0, trail: now - bd.atMs < BIND.dashMs + BIND.holdMs ? 0.8 : 0 };
+      if (!reduced) leapPx = BIND.apexPx * (bd.full ? 1 : BIND.partial) * leap.rise;
+      // the blade thrust out into the blow (its trail while it flies in and hangs at the bind)
+      pose = { reach: 0.9 * bind, lift: 2 * bind, swing: 0.55, lean: 0.5 * bind, squash: 0, trail: now < bd.atMs + BIND.holdMs ? 0.8 : 0 };
       skillStroke = true;
       if (!reduced) {
         const clearancePx = clearanceFor(u.weapon) + (byId.get(bd.enemyId)?.boss ? BOSS_BODY_PX : 0);
@@ -295,7 +299,7 @@ export function sampleStage(
     const blowHop = bossBlow && !reduced && age < BOSS_BLOW.hopMs ? BOSS_BLOW.hopPx * Math.sin((Math.PI * age) / BOSS_BLOW.hopMs) : 0;
     // combat-1.9: a raid boss bounds rather than walks: its arc over the ground track the engine already moved it along
     const bd19 = u.boss ? latestAt(script.bounds?.get(u.id), now, (x) => x.atMs) : undefined;
-    const hop = Math.max(blowHop, bd19 ? boundArc(now - bd19.atMs, bd19.ms, bd19.m, reduced) : 0);
+    const hop = Math.max(blowHop, leapPx, bd19 ? boundArc(now - bd19.atMs, bd19.ms, bd19.m, reduced) : 0);
     out.push({
       id: u.id, side: u.side, name: u.nameKo, role: u.role, partyId: u.partyId, isMe: u.isMe,
       weapon: u.weapon ?? null, sprite: u.sprite ?? 'humanoid', boss: Boolean(u.boss), body: u.body ?? null, look,

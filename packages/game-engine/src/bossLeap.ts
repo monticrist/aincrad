@@ -167,6 +167,15 @@ export function boundToward(sim: LeapSim, e: Unit, target: Unit, stopAt: number)
   return takeOff(sim, e, target.pos, Math.max(0, dist(e.pos, target.pos) - stopAt));
 }
 
+/** How much a fighter draws a raid boss as prey: one running away (withdrawing) or badly wounded (loss = (1 − HP)²). */
+export function preyBonus(sim: LeapSim, u: Unit): number {
+  const C = J().chase;
+  const hp = u.maxHp > 0 ? u.hp / u.maxHp : 1;
+  const loss = (1 - hp) ** 2;
+  if (u.state === 'withdrawing') return C.prey * (1 + loss);
+  return hp < C.below ? C.wounded * loss : 0;
+}
+
 /** Pressed near a wall between its patterns: it bounds back towards the middle of the room (not too often). */
 export function wallEscape(sim: LeapSim, e: Unit): boolean {
   const L = J();

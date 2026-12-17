@@ -1,5 +1,6 @@
 import type { BattleEventView, BattleUnitView } from '@aincrad/shared';
 import { SWORD_SKILLS } from '@aincrad/game-data/public';
+import { BIND } from '../combatMotion.ts';
 
 /**
  * Compatibility adapter: authoritative, observable battle events → a per-actor motion script.
@@ -69,7 +70,11 @@ export interface ScriptParry { atMs: number; actorId: string; res: string }
  * A fighter's blade met an enemy's blow (its own clash, a defensive clash it joined, or a successful parry): the
  * moment of contact, from the result event itself. The stage draws the fighter driving into the blow there.
  */
-export interface ScriptBind { atMs: number; actorId: string; enemyId: string; full: boolean }
+export interface ScriptBind {
+  atMs: number; actorId: string; enemyId: string; full: boolean;
+  /** when it leaves the ground to meet the blow: its technique's execution (BIND.leadMs at most before the contact) */
+  takeoffMs: number;
+}
 
 export interface MotionScript {
   tickMs: number;
@@ -115,7 +120,7 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
   const parries: ScriptParry[] = [];
   const binds = new Map<string, ScriptBind[]>();
   const bounds = new Map<string, { atMs: number; ms: number; m: number; crash: number }[]>();
-  const bind = (b: ScriptBind) => { const l = binds.get(b.actorId) ?? []; l.push(b); binds.set(b.actorId, l); };
+  const bind = (b: Omit<ScriptBind, 'takeoffMs'>) => { const l = binds.get(b.actorId) ?? []; l.push({ ...b, takeoffMs: b.atMs }); binds.set(b.actorId, l); };
   const bossState = (id: string, s: ScriptBossState) => { const l = boss.get(id) ?? []; l.push(s); boss.set(id, l); };
   const react = (r: ScriptReaction) => {
     const l = reactions.get(r.actorId) ?? [];
@@ -267,7 +272,18 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
   for (const l of reactions.values()) l.sort((x, y) => x.atMs - y.atMs);
   for (const l of actions.values()) { l.sort((x, y) => x.startMs - y.startMs); l.forEach((a, i) => { a.seq = i; }); }
   const timeline = [...reactions.values()].flat().sort((x, y) => x.atMs - y.atMs);
-  for (const l of binds.values()) l.sort((x, y) => x.atMs - y.atMs);
+  // each bind leaps from its technique's execution (the committed lunge, else the action's start), never more than
+  // leadMs before the contact and never less than minLeadMs (a guard with no technique of its own leaps that short)
+  for (const [id, l] of binds) {
+    const acts = actions.get(id) ?? [];
+    for (const b of l) {
+      const own = latestAt(acts, b.atMs, (a) => a.startMs);
+      const live = own && (own.cancelledAtMs == null || own.cancelledAtMs >= b.atMs) ? own : undefined;
+      const exec = live ? live.held?.committedAtMs ?? live.startMs : b.atMs;
+      b.takeoffMs = Math.min(b.atMs - BIND.minLeadMs, Math.max(b.atMs - BIND.leadMs, exec));
+    }
+    l.sort((x, y) => x.takeoffMs - y.takeoffMs);
+  }
   return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries, binds, bounds };
 }
 

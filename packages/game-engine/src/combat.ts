@@ -29,7 +29,7 @@ import type { TrajectoryView } from './trajectory.ts';
 import { CALIBRATION_RULES_VERSION, noteBlow } from './calibration.ts';
 import { cohesionTick, nerveOf, orderTaken, paceOf, type CohesionState } from './cohesion.ts';
 import { fleeFactor, routTick } from './rout.ts';
-import { boundTick, boundToward, wallEscape } from './bossLeap.ts';
+import { boundTick, boundToward, preyBonus, wallEscape } from './bossLeap.ts';
 import { actualInterference, ASSAULT_RULES_VERSION, assaultTick, considerAssault, pickSkill, prepare, seenOpening, type AssaultAct, type ReleaseWhy } from './assault.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
@@ -2106,6 +2106,12 @@ class Sim {
     const pool = foes.length ? foes : withdrawing;
     if (pool.length === 0) return null;
     // combat-1.7: a boss fights whoever holds its attention (sweep.ts), not a damage tally
+    // combat-1.9: a raid boss hunts the wounded who run (bossLeap.ts preyBonus): running is no escape from it
+    if (this.v19 && isBossUnit(e)) {
+      const chase = BALANCE.combat.calibration.leap.chase;
+      const prey = withdrawing.filter((u) => dist(e.pos, u.pos) <= chase.rangeM);
+      return attentionTarget(this, e, foes.length ? [...foes, ...prey] : pool, (u) => preyBonus(this, u));
+    }
     if (this.v17 && isBossUnit(e)) return attentionTarget(this, e, pool);
     return [...pool].sort((a, b) => ((e.threat[b.id] ?? 0) - dist(e.pos, b.pos)) - ((e.threat[a.id] ?? 0) - dist(e.pos, a.pos)))[0]!;
   }

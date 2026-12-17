@@ -759,8 +759,15 @@ export const BALANCE = {
        * crashStunMs, and their parties lose crashMorale.
        */
       leap: {
-        hopM: [3, 5.5] as [number, number], minHopM: 1.2, airMs: 380, landMs: 240, wallM: 4, wallWeight: 0.8, cornered: 0.5, escapeEveryMs: 4000,
+        // ≈ 5.5 m every 0.46 s: about 12 m/s, 2.7× a fighter's run (speed.npc 4.5): no one outruns it
+        hopM: [4, 7] as [number, number], minHopM: 1.2, airMs: 300, landMs: 160, wallM: 4, wallWeight: 0.8, cornered: 0.5, escapeEveryMs: 4000,
         lineM: 1.3, crashRadius: 2.4, crashKnockM: 1.5, crashStunMs: 550, crashMorale: 0.05,
+        /**
+         * it hunts the wounded who run: a fighter withdrawing within rangeM stays one it may go after (attention
+         * + prey × (1 + loss)); one still fighting below `below` HP draws + wounded × loss (loss = (1 − HP)²). Running is
+         * no escape: only a defender standing in its path stops it (lineOn)
+         */
+        chase: { rangeM: 12, prey: 30, below: 0.5, wounded: 20 },
       },
       pacing: { bossHp: 1.15, swordSkillDamageMultiplier: 2.5, vulnerabilityMs: 2600, maxTicks: 7200, patternIntervalMult: 2.2 },
       clash: {

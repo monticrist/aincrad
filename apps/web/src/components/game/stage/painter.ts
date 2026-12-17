@@ -119,7 +119,7 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
     if (a.parryStance && !a.pose) motion = PARRY_STANCE;
     if (a.cancelled) motion = { ...(motion ?? IDLE), lean: -0.45, squash: 0.08 };
     if (a.exchangeLift > 0) motion = { ...(motion ?? IDLE), lift: Math.max(motion?.lift ?? 0, a.exchangeLift) };
-    // combat-1.9: a boss's blow lifts the one it hits a little off its feet
+    // combat-1.9: off its feet: a boss's blow that lands, or its leap into a boss's blow
     if (a.hop > 0) motion = { ...(motion ?? IDLE), lift: Math.max(motion?.lift ?? 0, a.hop) };
     // hunting's backstep arc on evasion and its hurt recoil, at this figure's scale
     const shift = {
@@ -173,7 +173,8 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
     else if (a.reel === 'broken') { g.rotate(-0.26 + 0.07 * wob); g.translate(-5 * scale, 7 * scale); }
     else { g.rotate(0.3 + 0.03 * wob); g.translate(6 * scale, 8 * scale); }
   }
-  const lift = a.windup * 6 + (a.pose ? a.pose.lift * 0.45 : 0);
+  // combat-1.9: a raid boss's bound lifts it off the ground (its shadow stays)
+  const lift = a.windup * 6 + (a.pose ? a.pose.lift * 0.45 : 0) + a.hop;
   // its shadow is its body on the ground (the engine's radius, projected like the ground rings), so allies standing at
   // contact distance stand at the edge of it, not inside a shadow twice its size
   const foot = a.body ? { w: (a.body * 0.95 * cam.s) / scale, h: (a.body * 0.43 * cam.s) / scale } : undefined;
@@ -190,6 +191,8 @@ function simpleFigure(g: Ctx, a: StageActor, at: Vec, k: number, dir: number, fa
   g.scale(dir * s, s);
   g.fillStyle = '#263a4559';
   g.beginPath(); g.ellipse(0, 1, 18, 5, 0, 0, Math.PI * 2); g.fill();
+  // off the ground (a leap into a blow, a boss's bound, a blow's hop): the body rises over its shadow
+  if (a.hop > 0 && !a.down) g.translate(0, -a.hop);
   if (a.down) { g.rotate(-1.25); }
   if (a.side === 'ally') {
     g.lineCap = 'round';

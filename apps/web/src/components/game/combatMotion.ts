@@ -206,18 +206,31 @@ export function boundArc(age: number, ms: number, lengthM: number, reduced = fal
   return Math.min(BOSS_BOUND.maxPx, BOSS_BOUND.pxPerM * lengthM) * Math.sin((Math.PI * age) / ms);
 }
 /**
- * A blade meeting a boss's blow (clash, defensive clash, parry): the fighter drives into it (out over dashMs, held while
- * the weapons bind, back over backMs), at least minM and at most maxM toward the blow, never past contact.
+ * A blade meeting a boss's blow (clash, defensive clash, parry): the fighter leaps into the blow. It leaves the ground
+ * when its technique is let go (at most leadMs, at least minLeadMs before the contact), is at the top of its leap when
+ * the weapons meet, hangs there while they bind (holdMs) and comes down over backMs. It travels at least minM and at
+ * most maxM toward the blow, never past contact; apexPx is the leap's height at scale 1 (a partial bind: × partial).
  */
-export const BIND = { dashMs: 70, holdMs: 120, backMs: 260, minM: 0.35, maxM: 1.5 } as const;
+export const BIND = { leadMs: 260, minLeadMs: 150, holdMs: 150, backMs: 330, minM: 0.6, maxM: 1.8, apexPx: 26, partial: 0.75 } as const;
 
-/** Drive of a bind 0..1 at `age` ms after the contact (fast out, held, eased back). */
-export function bindDrive(age: number): number {
-  if (age < 0) return 0;
-  if (age < BIND.dashMs) return out(age / BIND.dashMs);
-  if (age < BIND.dashMs + BIND.holdMs) return 1;
-  const back = (age - BIND.dashMs - BIND.holdMs) / BIND.backMs;
-  return back >= 1 ? 0 : 1 - smooth(back);
+/**
+ * A bind's leap at `now`, for a take-off at `takeoffMs` and the contact at `atMs`: `drive` 0..1 toward the blow and
+ * `rise` 0..1 of the leap's height (up to the contact, hanging, then down). Both 0 outside the leap.
+ */
+export function bindLeap(now: number, takeoffMs: number, atMs: number): { drive: number; rise: number } {
+  if (now < takeoffMs) return { drive: 0, rise: 0 };
+  if (now < atMs) {
+    const q = (now - takeoffMs) / Math.max(1, atMs - takeoffMs);
+    return { drive: out(q), rise: Math.sin((Math.PI / 2) * q) };
+  }
+  const after = now - atMs;
+  if (after < BIND.holdMs) return { drive: 1, rise: 1 - 0.12 * (after / BIND.holdMs) };
+  const back = (after - BIND.holdMs) / BIND.backMs;
+  if (back >= 1) return { drive: 0, rise: 0 };
+  return { drive: 1 - smooth(back), rise: 0.88 * (1 - back * back) };
 }
+
+/** Last instant of a bind's leap (ms) after its contact. */
+export const BIND_AFTER_MS = BIND.holdMs + BIND.backMs;
 export const SLASH_MS = 230;
 export const FLOAT_MS = 1100;
