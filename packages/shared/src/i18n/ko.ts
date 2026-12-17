@@ -362,6 +362,11 @@ export const ko = {
       down: (a: string) => `${a} 쓰러짐`,
       withdraw: (a: string) => `${a} 후퇴 시작`,
       fallback: (a: string) => `${a} 안전선 아래 — 뒤로 빠져 회복`,
+      desert: (a: string) => `${a} 명령을 무시하고 이탈 — 전장에서 도주`,
+      relief: (party: string, res: string, by: string) => res === 'request' ? `${party} 파티장 — 총지휘자에게 교체 요청`
+        : res === 'granted' ? `총지휘자 — ${by} 파티 투입, ${party} 파티 집결지로 후퇴` : `총지휘자 — ${party} 파티 교체 거부, 현 위치 사수`,
+      rout: (party: string) => `${party} 파티 — 지휘를 무시하고 전선 이탈 (진형 붕괴)`,
+      crash: (boss: string, n: number) => `${boss} 방어선 없는 곳에 착지 — ${n}명 튕겨 나감`,
       nerve: (a: string, fallen: string, res: string) => res === 'panicked' ? `${a} ${fallen}의 쓰러짐에 공황 — 전투에서 물러섬`
         : res === 'shaken' ? `${a} ${fallen}의 쓰러짐에 동요 — 판단이 느려짐` : `${a} ${fallen}의 쓰러짐을 견딤`,
       withdrawn: (a: string) => `${a} 전장 이탈`,

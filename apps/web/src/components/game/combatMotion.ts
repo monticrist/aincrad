@@ -198,6 +198,13 @@ export const KNOCK = { ally: { basic: 4, skill: 10 }, player: { basic: 6, skill:
 export const HURT_RECOIL = { back: 12, down: 5 } as const;
 /** A boss's blow that lands: the fighter lights up briefly (ms) and is lifted off its feet (px at scale 1, over ms). */
 export const BOSS_BLOW = { glowMs: 280, hopMs: 300, hopPx: 10 } as const;
+/** combat-1.9: a raid boss's bound: its arc's height (px at scale 1) per metre bounded, capped; the landing squash (ms) */
+export const BOSS_BOUND = { pxPerM: 7, maxPx: 42, landMs: 180 } as const;
+/** Height of a bound `age` ms after take-off (0 outside it); a half-sine arc whose peak grows with the bound's length. */
+export function boundArc(age: number, ms: number, lengthM: number, reduced = false): number {
+  if (reduced || ms <= 0 || age < 0 || age >= ms) return 0;
+  return Math.min(BOSS_BOUND.maxPx, BOSS_BOUND.pxPerM * lengthM) * Math.sin((Math.PI * age) / ms);
+}
 /**
  * A blade meeting a boss's blow (clash, defensive clash, parry): the fighter drives into it (out over dashMs, held while
  * the weapons bind, back over backMs), at least minM and at most maxM toward the blow, never past contact.

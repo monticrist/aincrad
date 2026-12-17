@@ -41,4 +41,6 @@ export * from './sweep.ts';
 export * from './assault.ts';
 export * from './calibration.ts';
 export * from './cohesion.ts';
+export * from './rout.ts';
+export * from './bossLeap.ts';
 export * from './illfangLab.ts';

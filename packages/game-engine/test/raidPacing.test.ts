@@ -130,8 +130,9 @@ describe('combat-1.9 survival priorities', () => {
     const { ev, s } = run(init, 3600);
     const fell = ev.filter((e) => e.k === 'fallback');
     expect(fell.length).toBeGreaterThan(0);
-    // most who fell back were not withdrawn afterwards
-    const out = new Set(ev.filter((e) => e.k === 'withdraw').map((e) => (e as { u: string }).u));
+    // most who fell back were not withdrawn afterwards by their policy (an NPC that deserted ran by its own choice: rout.ts)
+    const deserted = new Set(ev.filter((e) => e.k === 'desert').map((e) => (e as { u: string }).u));
+    const out = new Set(ev.filter((e) => e.k === 'withdraw' && !deserted.has((e as { u: string }).u)).map((e) => (e as { u: string }).u));
     const back = fell.filter((e) => !out.has((e as { u: string }).u)).length;
     expect(back / fell.length).toBeGreaterThan(0.5);
     expect(s.units.some((u) => (u.stats.fallbacks ?? 0) > 0)).toBe(true);

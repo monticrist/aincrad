@@ -610,6 +610,14 @@ export function viewEvent(
       return { t: e.t, k: e.k, u: e.u, target: e.unit };
     case 'nerve':
       return { t: e.t, k: e.k, u: e.u, res: e.res, target: e.cause };
+    case 'bound':
+      return { t: e.t, k: e.k, u: e.u, bound: { x: e.x, y: e.y, tx: e.tx, ty: e.ty, ms: e.ms, ...(e.crash ? { crash: e.crash } : {}) }, ...(e.held ? { target: e.held } : {}) };
+    case 'desert':
+      return { t: e.t, k: e.k, u: e.u };
+    case 'relief':
+      return { t: e.t, k: e.k, party: e.party, res: e.res, ...(e.by ? { byParty: e.by } : {}) };
+    case 'rout':
+      return { t: e.t, k: e.k, party: e.party };
     case 'phase': {
       const ph = phaseOf(e.u, e.phase);
       return { t: e.t, k: e.k, u: e.u, nameKo: ph.nameKo, discovery: ph.discovery };

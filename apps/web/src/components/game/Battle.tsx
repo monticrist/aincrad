@@ -361,8 +361,8 @@ const FILTERS: Record<Filter, (e: BattleEventView) => boolean> = {
   all: () => true,
   hits: (e) => e.k === 'hit' || e.k === 'switch' || e.k === 'telegraph',
   defense: (e) => e.k === 'avoid' || e.k === 'cut' || e.k === 'guardClash' || e.k === 'clash' || (e.k === 'hit' && (e.res === 'guard' || e.res === 'counter' || e.res === 'clash' || e.res === 'met' || e.res === 'deflect')),
-  tactics: (e) => e.k === 'tactic' || e.k === 'tacticApplied' || e.k === 'mission' || e.k === 'order',
-  status: (e) => ['down', 'withdraw', 'withdrawn', 'fallback', 'nerve', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k),
+  tactics: (e) => e.k === 'tactic' || e.k === 'tacticApplied' || e.k === 'mission' || e.k === 'order' || e.k === 'relief' || e.k === 'rout',
+  status: (e) => ['down', 'withdraw', 'withdrawn', 'fallback', 'nerve', 'desert', 'rout', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k) || (e.k === 'bound' && Boolean(e.bound?.crash)),
 };
 
 export function eventLine(e: BattleEventView, name: (id?: string) => string): string | null {
@@ -391,6 +391,11 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
     case 'down': return E.down(name(e.u));
     case 'withdraw': return E.withdraw(name(e.u));
     case 'fallback': return E.fallback(name(e.u));
+    case 'desert': return E.desert(name(e.u));
+    case 'relief': return E.relief(e.party ?? '', e.res ?? 'request', e.byParty ?? '');
+    case 'rout': return E.rout(e.party ?? '');
+    // only a landing among fighters is worth a line; an ordinary bound is seen on the stage
+    case 'bound': return e.bound?.crash ? E.crash(name(e.u), e.bound.crash) : null;
     case 'nerve': return E.nerve(name(e.u), name(e.target), e.res ?? 'held');
     case 'withdrawn': return E.withdrawn(name(e.u));
     case 'summon': return E.summon(name(e.u));

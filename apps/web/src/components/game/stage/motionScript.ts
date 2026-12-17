@@ -86,6 +86,8 @@ export interface MotionScript {
   downAt: Map<string, number>;
   /** every reaction of every actor, sorted by atMs (for effect windows) */
   timeline: ScriptReaction[];
+  /** combat-1.9: a raid boss's bounds, per boss, sorted by atMs (take-off, ms in the air, metres; crash: allies landed among) */
+  bounds: Map<string, { atMs: number; ms: number; m: number; crash: number }[]>;
 }
 
 const ACT_KINDS = new Set<ActionKind>(['attack', 'skill', 'heal', 'potion', 'ability', 'taunt', 'parry']);
@@ -112,6 +114,7 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
   const guardClashes: ScriptGuardClash[] = [];
   const parries: ScriptParry[] = [];
   const binds = new Map<string, ScriptBind[]>();
+  const bounds = new Map<string, { atMs: number; ms: number; m: number; crash: number }[]>();
   const bind = (b: ScriptBind) => { const l = binds.get(b.actorId) ?? []; l.push(b); binds.set(b.actorId, l); };
   const bossState = (id: string, s: ScriptBossState) => { const l = boss.get(id) ?? []; l.push(s); boss.set(id, l); };
   const react = (r: ScriptReaction) => {
@@ -241,6 +244,16 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
       case 'down':
         if (u && !downAt.has(u)) downAt.set(u, at);
         break;
+      case 'bound': {
+        const b = e.bound;
+        if (!u || !b) break;
+        const l = bounds.get(u) ?? [];
+        // a touch-down among fighters (ms 0) marks the landing of the bound before it
+        if (b.ms === 0) { const last = l.at(-1); if (last) last.crash = b.crash ?? 0; }
+        else l.push({ atMs: at, ms: b.ms, m: Math.hypot(b.tx - b.x, b.ty - b.y), crash: 0 });
+        bounds.set(u, l);
+        break;
+      }
       default:
         break;
     }
@@ -255,7 +268,7 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
   for (const l of actions.values()) { l.sort((x, y) => x.startMs - y.startMs); l.forEach((a, i) => { a.seq = i; }); }
   const timeline = [...reactions.values()].flat().sort((x, y) => x.atMs - y.atMs);
   for (const l of binds.values()) l.sort((x, y) => x.atMs - y.atMs);
-  return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries, binds };
+  return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries, binds, bounds };
 }
 
 /** Latest entry with `key(e) <= t` in a list sorted by key (binary search). */

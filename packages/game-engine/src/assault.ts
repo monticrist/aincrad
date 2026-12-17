@@ -63,6 +63,8 @@ export interface AssaultAct {
   blocked?: Clash;
   /** what the armed stance was last waiting for (metrics) */
   waiting?: string;
+  /** combat-1.9: metres the execution dash covers beyond the technique's own lunge (from where it stood planted) */
+  dash?: number;
 }
 
 /** The space and timing of a technique for this fighter. */
@@ -465,6 +467,8 @@ export function commit(sim: AssaultSim, u: Unit, target: Unit, res: AttackSpaceR
   const g = skillGeometry(u, act.skill!);
   as.stage = 'committed';
   as.commitAt = sim.t;
+  // combat-1.9: committed from where it stood planted: the dash also covers the way to its striking place
+  if (v19(sim)) as.dash = Math.min(A.dashExtraM, dist(u.pos, res.origin));
   act.until = sim.t + ticks(g.execMs);
   as.res = { ...res, origin: { ...u.pos }, executionStart: sim.t, impactAt: act.until, releaseAt: act.until + ticks(act.skill!.postMs), state: 'committed' };
   u.facing = angleTo(u.pos, target.pos);
@@ -481,6 +485,8 @@ export function commit(sim: AssaultSim, u: Unit, target: Unit, res: AttackSpaceR
 }
 
 function walkArmed(sim: AssaultSim, u: Unit, p: Vec) {
+  // combat-1.9: a prepared technique is held standing still; the lunge on commitment is its only movement
+  if (v19(sim)) return;
   const speed = u.speed;
   u.speed = speed * A.armedMoveMult;
   sim.moveToward(u, p);
@@ -536,8 +542,14 @@ export function assaultTick(sim: AssaultSim, u: Unit) {
   if (pick.walk > 0.05) {
     held('walk');
     if (danger && sim.rng.next() < 0.5) return release(sim, u, 'danger');
-    walkArmed(sim, u, pick.at);
-    return;
+    // combat-1.9: it does not shuffle with a technique held. Within a dash of its place it strikes from where it stands
+    // (the dash covers the gap); further off, it gives the technique up and walks there
+    if (v19(sim)) {
+      if (pick.walk > A.dashExtraM) return release(sim, u, 'cancel');
+    } else {
+      walkArmed(sim, u, pick.at);
+      return;
+    }
   }
   if (pick.blocked) {
     held('blocked');
@@ -546,7 +558,7 @@ export function assaultTick(sim: AssaultSim, u: Unit) {
     ck[pick.blocked.kind] = (ck[pick.blocked.kind] ?? 0) + 1;
     // a faster or narrower technique that fits now, worth giving this one up for
     const alt = pickSkill(sim, u, target, { opening, anticipating: false });
-    if (alt && !alt.blocked && alt.skill.id !== act.skill!.id && alt.walk <= 0.05 && alt.utility > pick.utility + 0.3) {
+    if (alt && !alt.blocked && alt.skill.id !== act.skill!.id && alt.walk <= 0.05 && placed(sim, alt) && alt.utility > pick.utility + 0.3) {
       release(sim, u, 'switch');
       st.altSkills = (st.altSkills ?? 0) + 1;
       prepare(sim, u, target, alt, 'opening');
@@ -584,6 +596,10 @@ function clashFailed(sim: AssaultSim, target: Unit, inst: number): boolean {
   return log.some((c) => c.res === 'clashFailed' || c.res === 'clashPartial') && !log.some((c) => c.res === 'clashFull');
 }
 
+const v19 = (sim: AssaultSim) => !!(sim as { v19?: boolean }).v19;
+/** combat-1.9: a technique is begun only within a dash of its striking place; further off, the fighter walks in first. */
+const placed = (sim: AssaultSim, p: Pick) => !v19(sim) || p.walk <= A.dashExtraM;
+
 /**
  * At a boss (or any enemy), a fighter without an action decides whether to prepare a technique: for an opening it sees,
  * or one it expects from a defender visibly preparing a clash. True when it began preparing.
@@ -604,7 +620,7 @@ export function considerAssault(sim: AssaultSim, u: Unit, target: Unit, o: { res
     // the space it would strike into must not already be promised to another prepared technique (tentative reservations)
     const worth = hold !== null && !hold.blocked && hold.utility > 0 && hold.utility * ant.trust > nowValue;
     // prepared once the clash itself shows (its technique begun) and a stance would last until the opening is seen
-    if (worth && ant.shown && timing === 'fits') {
+    if (worth && ant.shown && timing === 'fits' && placed(sim, hold!)) {
       prepare(sim, u, target, hold, 'anticipate', ant.inst);
       return true;
     }
@@ -621,6 +637,7 @@ export function considerAssault(sim: AssaultSim, u: Unit, target: Unit, o: { res
       // the technique it wanted has no room: only a compatible alternative is taken
       return false;
     }
+    if (!placed(sim, p)) return false;
     noteAlternative(sim, u, target, p, opening);
     prepare(sim, u, target, p, opening.kind === 'window' ? 'opening' : 'direct');
     return true;

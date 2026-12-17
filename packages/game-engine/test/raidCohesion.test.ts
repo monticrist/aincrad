@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BALANCE, BOSS_BASICS } from '@aincrad/game-data';
 import {
-  ASSAULT_RULES_VERSION, CALIBRATION_RULES_VERSION, PARTY6, bandRadii, bossRaid, commandOf, initCombat, isDefender, leaderOf, nerveOf,
+  ASSAULT_RULES_VERSION, CALIBRATION_RULES_VERSION, PARTY6, bandRadii, bossRaid, commandOf, distanceFactor, initCombat, isDefender, leaderOf, nerveOf, reachTo,
   stepCombat, type CombatEvent, type CombatInit, type CombatState, type FrontSim,
 } from '../src/index.ts';
 
@@ -75,13 +75,18 @@ describe('combat-1.9: boss blows, the basic swing and where each group waits', (
     for (const u of strikers) {
       const now = bandRadii(fake(true), u, boss);
       const before = bandRadii(fake(false), u, boss);
-      expect(now.ready).toBeGreaterThanOrEqual(2 * defendAt);
-      expect(now.observe).toBeGreaterThanOrEqual(3 * before.observe);
+      // each fighter's own draw (N(1, σ), pushed out by wounds: rout.ts) scales its bands around the rule
+      const k = distanceFactor(u);
+      expect(now.ready).toBeGreaterThanOrEqual(2 * defendAt * Math.min(1, k));
+      expect(now.observe).toBeGreaterThanOrEqual(3 * before.observe * k);
       // stepping in for a technique still goes to its reach
       expect(now.attack).toBe(before.attack);
     }
-    // a defender standing by stays near enough to body-block
-    for (const u of defenders) expect(bandRadii(fake(true), u, boss).ready).toBe(bandRadii(fake(false), u, boss).ready);
+    // a defender standing by stays near enough to body-block: only its own draw and its wounds move it (rout.ts)
+    for (const u of defenders) {
+      const near = bandRadii(fake(false), u, boss).ready;
+      expect(bandRadii(fake(true), u, boss).ready).toBeLessThanOrEqual(Math.max(near * distanceFactor(u), reachTo(boss, u) + 2) + 1e-9);
+    }
   });
 });
 

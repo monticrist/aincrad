@@ -41,6 +41,9 @@ export interface FlowState {
   fallback?: boolean;
   /** combat-1.9: its own picture of the boss's position, pending reactions, pace and order uptake (cohesion.ts) */
   coh?: import('./cohesion.ts').MemberCohesion;
+  /** combat-1.9: a raid boss's bound under way, and when it may next bound off a wall (bossLeap.ts) */
+  bound?: import('./bossLeap.ts').BoundState;
+  escapeAt?: number;
   /** combat-1.7: since when it has been out of the fight recovering (front.ts sweepRole) */
   resting?: number;
   /** combat-1.6: movement intent at a boss (front.ts) */
@@ -126,7 +129,8 @@ export function startMotion(u: Unit, act: Act, target: Unit | null, occupancy = 
   const f = flow(u);
   const m = skillMotion(u.weaponType, u.reach, skillReach(act.skill), act.kind === 'skill');
   const gap = target ? Math.max(0, dist(u.pos, target.pos) - contactDistance(u, target, occupancy)) : 0;
-  f.lungeLeft = act.kind === 'skill' ? Math.min(m.lunge, gap) : 0;
+  // combat-1.9: a technique committed from where it stood planted dashes the rest of the way too (assault.ts `dash`)
+  f.lungeLeft = act.kind === 'skill' ? Math.min(m.lunge + (act.assault?.dash ?? 0), gap) : 0;
   f.recoilLeft = undefined;
 }
 
@@ -140,6 +144,10 @@ export function motionTick(sim: FlowSim, u: Unit) {
   const f = u.flow;
   if (!act || !f) return;
   const target = sim.unit(act.target);
+  // combat-1.9: a technique's pre-motion and armed stance are planted: a lunge left over from an earlier technique does
+  // not carry it forward; it dashes only once committed (assault.ts sets the lunge at commitment)
+  const planted = (sim as { v19?: boolean }).v19 && (act.assault?.stage === 'preMotion' || act.assault?.stage === 'armed');
+  if (planted) return;
   if (act.phase === 'prep' && (f.lungeLeft ?? 0) > 0.01 && target && target.state === 'active') {
     const left = Math.max(1, act.until - sim.t);
     const need = Math.max(0, dist(u.pos, target.pos) - contactDistance(u, target, sim.v12));

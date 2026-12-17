@@ -69,6 +69,15 @@ export interface MemberCohesion {
   orderAt?: number;
   /** after a teammate fell and its nerve gave (until this tick) */
   nerve?: { state: 'shaken' | 'panicked'; until: number };
+  /** its own standard-normal draw for where it waits (redrawn at each reposition; rout.ts `distanceFactor`) */
+  z?: number;
+}
+
+/** A standard normal draw (Box–Muller) from the cohesion stream. */
+export function normal(rng: Rng): number {
+  const a = Math.max(1e-9, rng.next());
+  const b = rng.next();
+  return Math.sqrt(-2 * Math.log(a)) * Math.cos(2 * Math.PI * b);
 }
 
 const over = (u: Unit, k: AttributeKey) => (u.attributes?.[k] ?? BASE) - BASE;
@@ -225,6 +234,7 @@ function update(u: Unit, c: MemberCohesion, boss: Unit, morale: number, rng: Rng
   c.noticeAt = undefined;
   c.heardAt = undefined;
   c.pace = pace(u, morale, rng);
+  c.z = normal(rng);
 }
 
 /** Once per tick at a boss (combat-1.9): morale, noticing, calls. */
@@ -240,7 +250,7 @@ export function cohesionTick(sim: CohesionSim, boss: Unit) {
     const f = (u.flow ??= {});
     const morale = moraleFor(sim, u, st.morale[u.partyId] ?? K().morale.base);
     const c = (f.coh ??= { pace: pace(u, morale, rng) });
-    if (!c.seen) { c.seen = { ...boss.pos }; continue; }
+    if (!c.seen) { c.seen = { ...boss.pos }; c.z = normal(rng); continue; }
     const drift = dist(boss.pos, c.seen);
     if (c.noticeAt === undefined && drift > noticeAtM(u)) c.noticeAt = t + ticks(noticeMs(u, morale, rng));
     const due = (c.noticeAt !== undefined && t >= c.noticeAt) || (c.heardAt !== undefined && t >= c.heardAt);

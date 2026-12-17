@@ -1,0 +1,173 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { BALANCE } from '@aincrad/game-data';
+import type { OperationPlan } from '@aincrad/shared';
+import {
+  ASSAULT_RULES_VERSION, CALIBRATION_RULES_VERSION, PARTY6, bossRaid, desertChance, distanceFactor, initCombat, stepCombat, wallEscape,
+  type CombatEvent, type CombatInit, type CombatState, type LeapSim, type Unit,
+} from '../src/index.ts';
+
+const RT = BALANCE.combat.calibration.rout;
+const LP = BALANCE.combat.calibration.leap;
+const TICK = BALANCE.combat.tickMs;
+/** at most one settling push between overlapping bodies (occupancy.settle); any walking step is several times more */
+const SETTLE_M = BALANCE.combat.occupancy.settle + 1e-6;
+
+function run(init: CombatInit, until: number) {
+  const s = initCombat(init);
+  const ev: CombatEvent[] = [];
+  while (s.tick < until && !s.outcome) ev.push(...stepCombat(init, s, [], Math.min(until, s.tick + 50)));
+  return { s, ev };
+}
+
+const unit = (hp: number, z: number) => ({ hp, maxHp: 100, flow: { coh: { pace: 1, z } } }) as unknown as Unit;
+
+describe('combat-1.9 rout: where the wounded stand, who runs', () => {
+  it('waiting distance is a draw around the band, pushed out by the square of lost HP', () => {
+    expect(distanceFactor(unit(100, 0))).toBeCloseTo(1, 9);
+    // a draw moves it nearer or further, within its clamps
+    expect(distanceFactor(unit(100, -1))).toBeCloseTo(1 - RT.spread.sigma, 9);
+    expect(distanceFactor(unit(100, 1))).toBeCloseTo(1 + RT.spread.sigma, 9);
+    expect(distanceFactor(unit(100, -10))).toBeCloseTo(RT.spread.min, 9);
+    // the shift grows with the square of what it has lost: half HP a quarter of the way, empty all the way
+    const half = distanceFactor(unit(50, 0)) - 1, low = distanceFactor(unit(20, 0)) - 1;
+    expect(half).toBeCloseTo(RT.hpFar * 0.25, 9);
+    expect(low).toBeCloseTo(RT.hpFar * 0.64, 9);
+    expect(low / half).toBeGreaterThan(0.8 / 0.5);
+  });
+
+  it('an NPC is likelier to run the lower its HP — steeply, by the square — and its leader can hold it', () => {
+    const m = BALANCE.combat.calibration.cohesion.morale.base;
+    expect(desertChance(RT.desert.below, m, 0)).toBe(0);
+    const at = (hp: number) => desertChance(hp, m, 0);
+    // each step down in HP costs more than the one before
+    expect(at(0.4) - at(0.6)).toBeGreaterThan(at(0.6) - at(0.8));
+    expect(at(0.2) - at(0.4)).toBeGreaterThan(at(0.4) - at(0.6));
+    // a commanding leader (charisma on the field) and high morale keep it in line; low morale pushes it out
+    expect(desertChance(0.3, m, 10)).toBeLessThan(at(0.3));
+    expect(desertChance(0.3, 0.9, 0)).toBeLessThan(desertChance(0.3, 0.2, 0));
+    expect(desertChance(0, 0, 0)).toBeLessThanOrEqual(RT.desert.max);
+  });
+
+  let r19: { s: CombatState; ev: CombatEvent[] };
+  beforeAll(() => { r19 = run(bossRaid({ parties: 4, npcs: PARTY6, seed: 2, knowledge: 'observed', rules: CALIBRATION_RULES_VERSION }), 3000); });
+
+  it('fighters draw their own distances, and only wounded NPCs desert', () => {
+    const zs = r19.s.units.filter((u) => u.side === 'ally' && u.flow?.coh?.z !== undefined).map((u) => u.flow!.coh!.z!);
+    expect(zs.length).toBeGreaterThan(10);
+    const mean = zs.reduce((a, z) => a + z, 0) / zs.length;
+    const sd = Math.sqrt(zs.reduce((a, z) => a + (z - mean) ** 2, 0) / zs.length);
+    expect(sd).toBeGreaterThan(0.4);
+    for (const e of r19.ev.filter((x) => x.k === 'desert') as Extract<CombatEvent, { k: 'desert' }>[]) {
+      const u = r19.s.units.find((x) => x.id === e.u)!;
+      expect(u.kind).toBe('npc');
+      expect(e.hp).toBeLessThan(RT.desert.below);
+    }
+  });
+
+  it('is deterministic: the same seed runs the same rout', () => {
+    const again = run(bossRaid({ parties: 4, npcs: PARTY6, seed: 2, knowledge: 'observed', rules: CALIBRATION_RULES_VERSION }), 3000);
+    const pick = (ev: CombatEvent[]) => JSON.stringify(ev.filter((e) => ['desert', 'relief', 'rout', 'bound'].includes(e.k)));
+    expect(pick(again.ev)).toBe(pick(r19.ev));
+  });
+});
+
+describe('combat-1.9 relief: leaders ask, the commander decides', () => {
+  it('a strained party asks before any answer; only a party without a post is sent in', () => {
+    const plan = { version: 1, parties: {
+      A: [{ id: 'a-boss', kind: 'engageBoss' }],
+      B: [{ id: 'b-watch', kind: 'standbyAdds', destination: { kind: 'zone', zoneId: 'gateNorth' }, between: 'wait' }],
+      C: [{ id: 'c-boss', kind: 'engageBoss' }],
+      D: [{ id: 'd-reserve', kind: 'hold', destination: { kind: 'zone', zoneId: 'rally' }, arrival: { quorum: 'majority' } }],
+    } } as OperationPlan;
+    const { ev } = run(bossRaid({ parties: 4, npcs: PARTY6, seed: 4, knowledge: 'observed', rules: CALIBRATION_RULES_VERSION, sentinels: true, plan }), 5000);
+    const relief = ev.filter((e) => e.k === 'relief') as Extract<CombatEvent, { k: 'relief' }>[];
+    expect(relief.some((e) => e.res === 'request')).toBe(true);
+    for (const e of relief.filter((x) => x.res !== 'request')) {
+      // every answer follows a request from that party
+      expect(relief.some((r) => r.res === 'request' && r.party === e.party && r.t < e.t)).toBe(true);
+      // the party on watch at the passage is never pulled off its post
+      if (e.res === 'granted') expect(e.by).not.toBe('B');
+    }
+    // a granted relief sends the fresh party at the boss
+    for (const g of relief.filter((x) => x.res === 'granted')) {
+      expect(ev.some((e) => e.k === 'order' && e.t === g.t && (e as { party: string }).party === g.by && (e as { kind: string }).kind === 'engageBoss')).toBe(true);
+    }
+  });
+});
+
+describe('combat-1.9 boss bounds', () => {
+  it('bounds far faster than a fighter runs; a defender on its path stops it short; older rules walk', () => {
+    const bounds = r(ASSAULT_RULES_VERSION);
+    expect(bounds.length).toBe(0);
+    const b19 = r(CALIBRATION_RULES_VERSION);
+    expect(b19.length).toBeGreaterThan(5);
+    const flying = b19.filter((e) => e.ms > 0);
+    for (const e of flying) {
+      const m = Math.hypot(e.tx - e.x, e.ty - e.y);
+      // never a bound in place: a free bound is at least a real hop (the wall pull never leaves less); one a defender's
+      // line stopped short is cut there, but still a move
+      expect(m).toBeGreaterThanOrEqual(e.held ? 0.3 - 0.15 : LP.minHopM - 0.15);
+      expect(m).toBeLessThanOrEqual(LP.hopM[1] + 0.15);
+    }
+    // a defender's line meets some of them
+    expect(flying.some((e) => e.held)).toBe(true);
+    const speed = Math.max(...flying.map((e) => Math.hypot(e.tx - e.x, e.ty - e.y) / (e.ms / 1000)));
+    expect(speed).toBeGreaterThan(2 * BALANCE.combat.speed.player);
+  });
+
+  function r(rules: string) {
+    const { ev } = run(bossRaid({ parties: 4, npcs: PARTY6, seed: 2, knowledge: 'observed', rules: rules as never }), 2000);
+    return ev.filter((e) => e.k === 'bound') as Extract<CombatEvent, { k: 'bound' }>[];
+  }
+
+  it('pressed against a wall between its patterns, it bounds back towards the room', () => {
+    const boss = { id: 'e1', side: 'enemy', monsterId: 'koboldLord', pos: { x: 0.9, y: 10 }, facing: 0, flow: {} } as unknown as Unit;
+    let seed = 7;
+    const sim = {
+      init: { field: { w: 40, h: 20 } }, s: { units: [boss] }, t: 100, allies: () => [], ev: () => {},
+      rng: { next: () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32) },
+    } as unknown as LeapSim;
+    expect(wallEscape(sim, boss)).toBe(true);
+    const b = boss.flow!.bound!;
+    expect(b.to.x).toBeGreaterThan(b.from.x + LP.minHopM);
+    // not again at once
+    boss.flow!.bound = undefined;
+    expect(wallEscape(sim, boss)).toBe(false);
+  });
+});
+
+describe('combat-1.9 Sword Skills: planted preparation, dash on execution', () => {
+  it('a fighter does not walk while it prepares or holds a technique (only a boss landing can throw it)', () => {
+    const init = bossRaid({ parties: 4, npcs: PARTY6, seed: 2, knowledge: 'observed', rules: CALIBRATION_RULES_VERSION });
+    const s = initCombat(init);
+    const held = new Map<string, { x: number; y: number; act: object }>();
+    let checked = 0, still = 0, dashed = 0;
+    while (s.tick < 2500 && !s.outcome) {
+      const ev = stepCombat(init, s, [], s.tick + 1);
+      const thrown = new Set(ev.filter((e) => e.k === 'knock').map((e) => (e as { u: string }).u));
+      for (const u of s.units) {
+        const as = u.act?.assault;
+        const prev = held.get(u.id);
+        if (as && (as.stage === 'preMotion' || as.stage === 'armed')) {
+          if (prev && prev.act === u.act && !thrown.has(u.id)) {
+            // no step of its own: at most the settling of two bodies that overlap (a walking step is ~0.45 m a tick)
+            const moved = Math.hypot(u.pos.x - prev.x, u.pos.y - prev.y);
+            expect(moved).toBeLessThan(SETTLE_M);
+            if (moved < 1e-9) still++;
+            checked++;
+          }
+          held.set(u.id, { x: u.pos.x, y: u.pos.y, act: u.act! });
+        } else {
+          if (prev && as?.stage === 'committed' && prev.act === u.act && Math.hypot(u.pos.x - prev.x, u.pos.y - prev.y) > 0.05) dashed++;
+          held.delete(u.id);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(50);
+    // and almost always not even that
+    expect(still / checked).toBeGreaterThan(0.97);
+    // execution is the dash
+    expect(dashed).toBeGreaterThan(0);
+    expect(TICK).toBeGreaterThan(0);
+  });
+});

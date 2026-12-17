@@ -960,6 +960,11 @@ export interface BattleEventView {
   p?: number;
   /** combat-1.8: a Sword Skill preparation that is held once armed (`until` ends the pre-motion; `commit` gives the impact) */
   held?: boolean;
+  /** combat-1.9: a raid boss's bound (from, to, ms in the air; `crash`: fighters it landed among). `target` is the
+   * defender whose line stopped it short, when one did */
+  bound?: { x: number; y: number; tx: number; ty: number; ms: number; crash?: number };
+  /** combat-1.9 relief: the party the raid commander sent in */
+  byParty?: string;
 }
 
 /**

@@ -616,6 +616,9 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
             prep = sampleHunterPrepVisual(undefined, undefined, weapon, 0.65, now);
           }
         }
+        // Pre-motion is planted; execution is the dash. The stance holds until the stroke's dash begins (the startup's
+        // last beat), then the hunter drives in, rather than staying planted through the dash and arriving at contact.
+        if (prep && stroke?.skill && relative >= stroke.dash) prep = null;
         // While locked in Pre-Motion, stay planted — do not blend strike dash lean into the trigger stance
         const lunge = prep || reduced || !m || a?.down || (!i && s.dead) ? 0 : pose.reach;
         const at = contact(from,layout.enemy(0),lunge,clearanceFor(weapon));

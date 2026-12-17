@@ -599,6 +599,10 @@ export const BALANCE = {
       anticipate: { base: 0.5, perPoint: 0.05, min: 0.15, max: 0.9 },
       /** walking while holding a prepared technique, as a share of walking speed */
       armedMoveMult: 0.55,
+      /** combat-1.9: a technique is prepared and held standing still; its only movement is the dash it commits to. It is begun
+       * within dashExtraM (m) of its striking place: the execution dash covers that gap on top of the technique's own lunge
+       * (field and raid alike: preparation planted, execution a dash) */
+      dashExtraM: 1.5,
       /**
        * an uncommitted technique given up (cancelled) cannot be prepared again for `cancelLockMs`; one held until it
        * lapsed for `lapseLockMs`; one broken by a blow for `cutLockMs` (never shorter than an existing cooldown)
@@ -719,6 +723,45 @@ export const BALANCE = {
        */
       distance: { attackerReach: 2.4, waiting: 4, fallbackRings: [1, 0.8, 0.65, 0.5, 0.4] },
       fallback: { clearance: 2.5, step: 2, entranceBias: 0.6, resume: 0.35 },
+      /**
+       * combat-1.9 rout (rout.ts). `loss` below is (1 − HP fraction)², so a fighter's reactions steepen as it nears
+       * death rather than growing evenly.
+       * - spread: each fighter's waiting distance is the band's radius × a factor drawn from N(1, sigma) (redrawn at each
+       *   reposition, clamped), × (1 + hpFar × loss): wounded fighters stand further off, some nearer, some further.
+       * - flee: a fighter that falls back below its safety line runs clear by clearance × (1 + flee × loss).
+       * - desert: an NPC checks every checkMs whether it ignores its orders and runs (withdraws): chance
+       *   hpWeight × loss + morale × (0.5 − morale), − the leader's hold (perCommand × its command: judgment, composure,
+       *   cooperation over the base, i.e. its charisma on the field), clamped [0, max]; only once HP is under `below`.
+       * - relief: a party at the boss rates its strain every checkMs (share of its members down or deserted, mean loss,
+       *   lost morale, by weights). At requestAt its leader asks the raid commander to be relieved; the commander answers
+       *   after decideMs (its command shortens it): another party, fresher by `margin`, takes over the boss, the
+       *   relieved one regroups at the rally zone; else the request is refused. A refused party past breakAt may defy the
+       *   commander and leave (chance defyBase + defyPerStrain × (strain − breakAt) − defyPerCommand × the commander's
+       *   command): a party rout, which costs every other party `collapseMorale`.
+       */
+      rout: {
+        spread: { sigma: 0.22, min: 0.65, max: 1.9 },
+        hpFar: 1.2,
+        flee: 2,
+        desert: { checkMs: 1000, below: 0.85, hpWeight: 0.2, morale: 0.1, perCommand: 0.012, max: 0.4 },
+        relief: {
+          checkMs: 2000, wDown: 0.5, wLoss: 0.35, wMorale: 0.3, requestAt: 0.35, breakAt: 0.6, cooldownMs: 15000,
+          decideMs: 2400, decidePerPointMs: 150, decideMinMs: 800, margin: 0.12, quorum: 0.5,
+          defyBase: 0.15, defyPerStrain: 1.5, defyPerCommand: 0.03, defyMax: 0.85, collapseMorale: 0.08,
+        },
+      },
+      /**
+       * combat-1.9 boss leaps (bossLeap.ts): a raid boss closes in bounds of hopM (random in range, never past its
+       * reach) in airMs, then lands and pauses landMs; a bound the wall pull leaves shorter than minHopM is walked instead. Its landing point is pulled off the walls within wallM (by
+       * wallWeight × depth), and a boss pressed within wallM × cornered of a wall between its patterns bounds back
+       * towards the room. A standing defender within lineM of its path in front stops the bound short (the line
+       * holds); with no line, allies within crashRadius of the landing are knocked back crashKnockM and rocked
+       * crashStunMs, and their parties lose crashMorale.
+       */
+      leap: {
+        hopM: [3, 5.5] as [number, number], minHopM: 1.2, airMs: 380, landMs: 240, wallM: 4, wallWeight: 0.8, cornered: 0.5, escapeEveryMs: 4000,
+        lineM: 1.3, crashRadius: 2.4, crashKnockM: 1.5, crashStunMs: 550, crashMorale: 0.05,
+      },
       pacing: { bossHp: 1.15, swordSkillDamageMultiplier: 2.5, vulnerabilityMs: 2600, maxTicks: 7200, patternIntervalMult: 2.2 },
       clash: {
         /** full: × residual, then half the armour; partial: × partialMax (barely) … partialMin (nearly full), then armour */

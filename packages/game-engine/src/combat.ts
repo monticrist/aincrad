@@ -28,6 +28,8 @@ import { addAttention, attentionTarget, attentionTick, commitAttention, endSweep
 import type { TrajectoryView } from './trajectory.ts';
 import { CALIBRATION_RULES_VERSION, noteBlow } from './calibration.ts';
 import { cohesionTick, nerveOf, orderTaken, paceOf, type CohesionState } from './cohesion.ts';
+import { fleeFactor, routTick } from './rout.ts';
+import { boundTick, boundToward, wallEscape } from './bossLeap.ts';
 import { actualInterference, ASSAULT_RULES_VERSION, assaultTick, considerAssault, pickSkill, prepare, seenOpening, type AssaultAct, type ReleaseWhy } from './assault.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
@@ -285,6 +287,9 @@ export interface UnitStats {
   rotations?: number;
   /** combat-1.9: times it fell back below its retreat line to recover instead of leaving */
   fallbacks?: number;
+  /** combat-1.9: times it ran from the fight against its orders; boss landings that caught it (rout.ts, bossLeap.ts) */
+  deserted?: number;
+  crashed?: number;
   /** combat-1.9: its leader's reposition calls it acted on / let pass */
   callsHeeded?: number;
   /** combat-1.9: boss blows that knocked it back */
@@ -451,6 +456,15 @@ export type CombatEvent =
   | { t: number; k: 'nerve'; u: string; res: 'held' | 'shaken' | 'panicked'; cause: string }
   /** combat-1.9: a boss's blow knocked this member back `m` metres and rocked it for `ms` */
   | { t: number; k: 'knock'; u: string; by: string; m: number; ms: number }
+  /** combat-1.9: an NPC ignored its orders and ran from the fight (`hp`: its HP fraction, rounded to 0.01) (rout.ts) */
+  | { t: number; k: 'desert'; u: string; hp: number }
+  /** combat-1.9: a party leader asked the raid commander to be relieved, and the commander's answer (`by`: the party sent in) */
+  | { t: number; k: 'relief'; party: string; res: 'request' | 'granted' | 'refused'; by?: string; strain: number }
+  /** combat-1.9: a refused party defied the commander and left the boss (its formation broke) */
+  | { t: number; k: 'rout'; party: string }
+  /** combat-1.9: a raid boss bounds from (x, y) to (tx, ty) over `ms`; `held`: the defender whose line stopped it short;
+   * `crash`: allies it landed among (bossLeap.ts) */
+  | { t: number; k: 'bound'; u: string; x: number; y: number; tx: number; ty: number; ms: number; held?: string; crash?: number }
   | { t: number; k: 'tactic'; party: string; category: DirectiveCategory; directive: string; applyAt: number }
   | { t: number; k: 'tacticApplied'; party: string; category: DirectiveCategory; directive: string }
   | { t: number; k: 'end'; outcome: CombatOutcome }
@@ -701,7 +715,11 @@ class Sim {
     // combat-1.9: morale, who has noticed the boss move, leaders' calls (cohesion.ts)
     if (this.v19) {
       const boss = this.enemies().find((e) => isBossUnit(e));
-      if (boss) cohesionTick(this, boss);
+      if (boss) {
+        cohesionTick(this, boss);
+        // wounded NPCs who run, leaders asking to be relieved, the commander's answers, a party that breaks (rout.ts)
+        routTick(this as never);
+      }
     }
 
     if (this.v6) this.regenerate();
@@ -823,8 +841,10 @@ class Sim {
     for (let i = 0; i < solid.length; i++) for (let j = i + 1; j < solid.length; j++) {
       const a = solid[i]!, b = solid[j]!;
       if (dist(a.pos, b.pos) >= bodyRadius(a) + bodyRadius(b) - 0.005) continue;
-      // the lighter body gives: an ally before an enemy, the smaller enemy, the one not mid-technique, then the id
-      const weight = (x: Unit) => (x.side === 'enemy' ? 10 + bodyRadius(x) : 0) + (x.act ? 1 : 0);
+      // the lighter body gives: an ally before an enemy, the smaller enemy, the one not mid-technique, then the id.
+      // combat-1.9: a Sword Skill stance (pre-motion, armed) is planted and holds its ground before any other action
+      const planted = (x: Unit) => this.v19 && (x.act?.assault?.stage === 'preMotion' || x.act?.assault?.stage === 'armed') ? 1 : 0;
+      const weight = (x: Unit) => (x.side === 'enemy' ? 10 + bodyRadius(x) : 0) + (x.act ? 1 : 0) + planted(x);
       const mover = weight(a) < weight(b) || (weight(a) === weight(b) && a.id > b.id) ? a : b;
       const other = mover === a ? b : a;
       const p = settleStep(mover, other, this.init.field);
@@ -991,7 +1011,9 @@ class Sim {
   /** combat-1.9: a step away from the nearest enemy within reach (towards the entrance side); nothing near: it stands. */
   backAway(u: Unit) {
     const FB = BALANCE.combat.calibration.fallback;
-    const near = this.enemies().filter((e) => dist(e.pos, u.pos) <= e.reach + FB.clearance)
+    // the worse its wounds, the further clear it runs (lost HP squared)
+    const clear = FB.clearance * fleeFactor(u);
+    const near = this.enemies().filter((e) => dist(e.pos, u.pos) <= e.reach + clear)
       .sort((a, b) => dist(a.pos, u.pos) - dist(b.pos, u.pos))[0];
     if (!near) return;
     const d = Math.max(0.01, dist(near.pos, u.pos));
@@ -2090,6 +2112,9 @@ class Sim {
 
   enemyDecide(e: Unit) {
     const t = this.t;
+    // combat-1.9: a raid boss in the middle of a bound (or its landing) does nothing else (bossLeap.ts)
+    const leaps = this.v19 && isBossUnit(e) && !this.init.lab?.boss?.still;
+    if (leaps && boundTick(this, e)) return;
     if (t < e.staggerUntil) return;
     let target = this.enemyTarget(e);
     if (!target) return;
@@ -2115,6 +2140,8 @@ class Sim {
     const d = dist(e.pos, target.pos);
     const eReach = this.reachOf(e, target);
     if (d > eReach) {
+      // combat-1.9: it bounds in, much faster than any fighter runs; a defender's line on its path stops it short
+      if (leaps && boundToward(this, e, target, eReach * 0.85)) return;
       if (!(boss17 && this.init.lab?.boss?.still)) this.moveToward(e, target.pos, eReach * 0.85);
       else this.turnToward(e, target.pos);
       return;
@@ -2130,6 +2157,8 @@ class Sim {
       if (!this.turnToward(e, target.pos)) return;
     } else e.facing = angleTo(e.pos, target.pos);
     if (t < e.nextAttack) {
+      // combat-1.9: pressed against a wall between its patterns, it bounds back towards the room
+      if (leaps && wallEscape(this, e)) return;
       // combat-1.9: between its patterns a raid boss keeps swinging (its basic, every one to two seconds)
       if (this.v19 && e.bossBasic && t >= (bossState(e).basicReadyAt ?? 0) && !this.init.lab?.boss?.noBasic) this.bossBasic(e, target);
       return;

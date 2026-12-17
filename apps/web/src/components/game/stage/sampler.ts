@@ -1,6 +1,6 @@
 import type { BattleFrame, BattleFrameUnit, BattlePhase, BattleUnitView, WeaponType } from '@aincrad/shared';
 import {
-  BIND, bindDrive, BOSS_BLOW, clearanceFor, CONTACT_CLEARANCE, contactPoint, dodgeArc, exchangeEase, KNOCK, recoil, strikePose, strokeAround, type Pose, type Strike,
+  BIND, bindDrive, BOSS_BLOW, boundArc, clearanceFor, CONTACT_CLEARANCE, contactPoint, dodgeArc, exchangeEase, KNOCK, recoil, strikePose, strokeAround, type Pose, type Strike,
 } from '../combatMotion.ts';
 import { latestAt, type MotionScript, type ScriptAction, type ScriptReaction } from './motionScript.ts';
 import { ACTOR_PX_PER_SCALE } from './projection.ts';
@@ -292,7 +292,10 @@ export function sampleStage(
     const bossBlow = u.side === 'ally' && struck && (r?.dmg ?? 0) > 0 && Boolean(r?.byId && byId.get(r.byId)?.boss)
       && !(bd && bd.atMs === r!.atMs);
     const glow = bossBlow ? Math.max(0, 1 - age / BOSS_BLOW.glowMs) : 0;
-    const hop = bossBlow && !reduced && age < BOSS_BLOW.hopMs ? BOSS_BLOW.hopPx * Math.sin((Math.PI * age) / BOSS_BLOW.hopMs) : 0;
+    const blowHop = bossBlow && !reduced && age < BOSS_BLOW.hopMs ? BOSS_BLOW.hopPx * Math.sin((Math.PI * age) / BOSS_BLOW.hopMs) : 0;
+    // combat-1.9: a raid boss bounds rather than walks: its arc over the ground track the engine already moved it along
+    const bd19 = u.boss ? latestAt(script.bounds?.get(u.id), now, (x) => x.atMs) : undefined;
+    const hop = Math.max(blowHop, bd19 ? boundArc(now - bd19.atMs, bd19.ms, bd19.m, reduced) : 0);
     out.push({
       id: u.id, side: u.side, name: u.nameKo, role: u.role, partyId: u.partyId, isMe: u.isMe,
       weapon: u.weapon ?? null, sprite: u.sprite ?? 'humanoid', boss: Boolean(u.boss), body: u.body ?? null, look,

@@ -7,6 +7,7 @@ import { vulnerable } from './sweep.ts';
 import { assaultRoom } from './assault.ts';
 import { enduranceCall, failLossOf, strikerMustStepBack } from './calibration.ts';
 import { bossSeenBy } from './cohesion.ts';
+import { distanceFactor } from './rout.ts';
 
 /**
  * Illfang Stage 3 (rules combat-1.6): the combat front around a boss.
@@ -141,8 +142,12 @@ export function bandRadii(sim: FrontSim, u: Unit, boss: Unit) {
   // the near band: they are the bodies the boss meets first. The waiting group (neither defending nor about to
   // strike: resting, recharging) stands `waiting` × further off, plainly apart from the fight.
   const D = BALANCE.combat.calibration.distance;
-  const ready19 = isDefender(u) ? ready : Math.max(ready, D.attackerReach * bossReach + FR.readySpread * taste(u.id, 2));
-  return { attack, ready: ready19, observe: Math.max(observe * D.waiting, ready19 + FR.observeMin) };
+  // where it waits is its own draw around the band (N(1, σ), redrawn at each reposition), pushed out by its wounds
+  // (lost HP squared): some stand nearer, some further, the wounded well back. Never inside the boss's reach.
+  const k = distanceFactor(u);
+  const floor19 = bossReach + FR.readyMargin;
+  const ready19 = Math.max(floor19, (isDefender(u) ? ready : Math.max(ready, D.attackerReach * bossReach + FR.readySpread * taste(u.id, 2))) * k);
+  return { attack, ready: ready19, observe: Math.max(observe * D.waiting * k, ready19 + FR.observeMin) };
 }
 
 /** The one the boss is fighting, as seen: the target of what it is doing, else the one it goes for. */
