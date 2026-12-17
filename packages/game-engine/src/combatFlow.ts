@@ -39,6 +39,10 @@ export interface FlowState {
   heavyFail?: number;
   /** combat-1.9: below its safety line, out of reach and recovering (combat.ts fallBack) */
   fallback?: boolean;
+  /** combat-1.9: a raid boss's last look at the one it closes on (bossLeap.ts boundToward: the prey's pace) */
+  prey?: { id: string; pos: { x: number; y: number }; t: number };
+  /** combat-1.9: a raid boss's hunt of a runner (bossLeap.ts): whom and since when, and its rest after one */
+  hunt?: { id: string | null; since: number; restUntil: number };
   /** combat-1.9: thrown by a blow, in the air (bossLeap.ts fling) */
   flung?: import('./bossLeap.ts').FlightState;
   /** combat-1.9: its own picture of the boss's position, pending reactions, pace and order uptake (cohesion.ts) */

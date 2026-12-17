@@ -774,17 +774,25 @@ export const BALANCE = {
         hopM: [4, 7] as [number, number], minHopM: 1.2, airMs: 300, landMs: 160, wallM: 4, wallWeight: 0.8, cornered: 0.5, escapeEveryMs: 4000,
         lineM: 1.3, crashRadius: 2.4, crashKnockM: 1.5, crashStunMs: 550, crashMorale: 0.05,
         /**
-         * it hunts the wounded who run: a fighter withdrawing within rangeM stays one it may go after (attention
-         * + prey × (1 + loss)); one still fighting below `below` HP draws + wounded × loss (loss = (1 − HP)²). Running is
-         * no escape: only a defender standing in its path stops it (lineOn)
+         * it hunts the wounded who run: a fighter running (withdrawing within rangeM, or falling back) draws + prey ×
+         * (1 + loss) and pays only distKeep of the usual distance cost (attention.perMetre), so a runner outranks the
+         * fighter in front of it (≈ 46) and, once chosen, keeps it (commitBonus); one still fighting below `below` HP draws
+         * + wounded × loss (loss = (1 − HP)²). Running is no escape: only a braced fighter in its path stops it (lineOn)
          */
-        chase: { rangeM: 12, prey: 30, below: 0.5, wounded: 20 },
+        // a hunt ends with a catch (its blow or its trample on the prey) or after giveUpMs without one; then it does not
+        // hunt for restMs (back to the fighters in front of it)
+        chase: { rangeM: 12, prey: 45, below: 0.5, wounded: 20, distKeep: 0.25, giveUpMs: 4000, restMs: 12000, engagedM: 4 },
+        /**
+         * defenders cut a hunt off: a free defender within reachM of the boss's way to its prey (ahead of it) braces
+         * against it for ms (a parry stance aimed at it): its bound is stopped at the line, and the hunt fails (a rest)
+         */
+        brace: { reachM: 1.6, ms: 1500 },
         /**
          * it bounds straight through fighters: only one meeting it with a technique or a parry aimed at it stops it
          * (braced). Any other on its path (within its body + corridorM) is trampled: boss attack × atkMult (× landMult
          * where it comes down), and thrown like any blow (hitReact). Running prey it lands on, leading it by its run.
          */
-        trample: { atkMult: 0.8, landMult: 1.5, corridorM: 0.25 },
+        trample: { atkMult: 0.5, landMult: 1.3, corridorM: 0.25 },
       },
       pacing: { bossHp: 1.15, swordSkillDamageMultiplier: 2.5, vulnerabilityMs: 2600, maxTicks: 7200, patternIntervalMult: 2.2 },
       clash: {

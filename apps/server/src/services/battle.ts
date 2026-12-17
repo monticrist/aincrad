@@ -606,6 +606,8 @@ export function viewEvent(
       return { t: e.t, k: e.k, u: e.u, target: e.target, dmg: e.dmg };
     case 'fall':
       return { t: e.t, k: e.k, u: e.u, target: e.by, dmg: e.dmg };
+    case 'brace':
+      return { t: e.t, k: e.k, u: e.u, target: e.prey };
     case 'down':
     case 'withdraw':
     case 'withdrawn':

@@ -29,7 +29,7 @@ import type { TrajectoryView } from './trajectory.ts';
 import { CALIBRATION_RULES_VERSION, noteBlow } from './calibration.ts';
 import { cohesionTick, nerveOf, orderTaken, paceOf, type CohesionState } from './cohesion.ts';
 import { fleeFactor, routTick } from './rout.ts';
-import { boundTick, boundToward, fling, flightTick, preyBonus, wallEscape } from './bossLeap.ts';
+import { boundTick, boundToward, fling, flightTick, huntTick, hunting, preyCaught, preyScore, wallEscape } from './bossLeap.ts';
 import { actualInterference, ASSAULT_RULES_VERSION, assaultTick, considerAssault, pickSkill, prepare, seenOpening, type AssaultAct, type ReleaseWhy } from './assault.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
@@ -457,7 +457,9 @@ export type CombatEvent =
   /** combat-1.9: a boss's blow knocked this member back `m` metres and rocked it for `ms` */
   | { t: number; k: 'knock'; u: string; by: string; m: number; ms: number;
       /** combat-1.9: where it was thrown from and to, its time in the air (ms, 0: a push) and whether a wall stopped it */
-      x?: number; y?: number; tx?: number; ty?: number; air?: number; wall?: boolean }
+      x?: number; y?: number; tx?: number; ty?: number; air?: number; wall?: boolean; /** the field's edge cut it short */ cut?: boolean }
+  /** combat-1.9: a defender bracing against a raid boss hunting a runner (bossLeap.ts braceAgainst) */
+  | { t: number; k: 'brace'; u: string; target: string; prey: string }
   /** combat-1.9: a thrown fighter crashing down (bossLeap.ts flightTick) */
   | { t: number; k: 'fall'; u: string; by: string; dmg: number }
   /** combat-1.9: a raid boss bounding through a fighter that did not meet it properly (bossLeap.ts) */
@@ -986,7 +988,8 @@ class Sim {
    * Sword Skill under way is not broken by this (counter hits have their own rule).
    */
   hitReact(u: Unit, by: Unit, dmg: number) {
-    if (u.state !== 'active') return;
+    // a fighter running from the fight is thrown like any other
+    if (u.state !== 'active' && u.state !== 'withdrawing') return;
     const R = BALANCE.combat.calibration.hitReact;
     const loss = dmg / Math.max(1, u.maxHp);
     // a technique driven into this very blow keeps its footing better (the blades took the weight)
@@ -2043,6 +2046,7 @@ class Sim {
     // combat-1.9: a fighter remembers what each of the boss's attacks cost it (the rotation's expectation)
     // (a blow that caught it mid-technique is remembered at what it would have cost otherwise: the counter was its own doing)
     if (this.v19 && target.side === 'ally' && isBossUnit(by) && dmg > 0 && !opts?.noReact) {
+      preyCaught(this as never, by, target);
       noteBlow(target, by.act?.boss?.id ?? 'basic', target.act?.kind === 'skill' ? dmg / BALANCE.hunting.counterHitMult : dmg);
       this.hitReact(target, by, dmg);
     }
@@ -2113,7 +2117,8 @@ class Sim {
     if (this.v19 && isBossUnit(e)) {
       const chase = BALANCE.combat.calibration.leap.chase;
       const prey = withdrawing.filter((u) => dist(e.pos, u.pos) <= chase.rangeM);
-      return attentionTarget(this, e, foes.length ? [...foes, ...prey] : pool, (u) => preyBonus(this, u));
+      const perMetre = BALANCE.combat.sweep.attention.perMetre;
+      return attentionTarget(this, e, foes.length ? [...foes, ...prey] : pool, (u) => preyScore(this as never, e, u, this.reachOf(e, u), perMetre));
     }
     if (this.v17 && isBossUnit(e)) return attentionTarget(this, e, pool);
     return [...pool].sort((a, b) => ((e.threat[b.id] ?? 0) - dist(e.pos, b.pos)) - ((e.threat[a.id] ?? 0) - dist(e.pos, a.pos)))[0]!;
@@ -2125,11 +2130,14 @@ class Sim {
     const leaps = this.v19 && isBossUnit(e) && !this.init.lab?.boss?.still;
     if (leaps && boundTick(this, e)) return;
     if (t < e.staggerUntil) return;
+    // its posture broken (the counter window open), it does not take off: the window is the fighters' to punish
+    const takesOff = leaps && !vulnerable(e, t);
     let target = this.enemyTarget(e);
     if (!target) return;
     const boss17 = this.v17 && isBossUnit(e);
     if (boss17 && e.boss?.vuln && t >= e.boss.vuln.until) e.boss.vuln = undefined;
     if (boss17) commitAttention(this, e, target);
+    if (leaps) huntTick(this as never, e, target);
     if (this.v6 && !boss17 && target.state === 'active' && this.tac(target).switch !== 'off'
         && this.hpFrac(target) < H.regen.rotateBelow && (e.focus?.until ?? 0) <= t) {
       const current = target;
@@ -2148,9 +2156,12 @@ class Sim {
     }
     const d = dist(e.pos, target.pos);
     const eReach = this.reachOf(e, target);
+    // combat-1.9: running prey is not given time to walk out of a wind-up: it bounds onto it again (the trample is the
+    // blow), and swings only once it is too close to bound at
+    if (takesOff && d <= eReach && hunting(e, target) && boundToward(this, e, target, 0)) return;
     if (d > eReach) {
       // combat-1.9: it bounds in, much faster than any fighter runs; a defender's line on its path stops it short
-      if (leaps && boundToward(this, e, target, eReach * 0.85)) return;
+      if (takesOff && boundToward(this, e, target, eReach * 0.85)) return;
       if (!(boss17 && this.init.lab?.boss?.still)) this.moveToward(e, target.pos, eReach * 0.85);
       else this.turnToward(e, target.pos);
       return;
@@ -2167,7 +2178,7 @@ class Sim {
     } else e.facing = angleTo(e.pos, target.pos);
     if (t < e.nextAttack) {
       // combat-1.9: pressed against a wall between its patterns, it bounds back towards the room
-      if (leaps && wallEscape(this, e)) return;
+      if (takesOff && wallEscape(this, e)) return;
       // combat-1.9: between its patterns a raid boss keeps swinging (its basic, every one to two seconds)
       if (this.v19 && e.bossBasic && t >= (bossState(e).basicReadyAt ?? 0) && !this.init.lab?.boss?.noBasic) this.bossBasic(e, target);
       return;

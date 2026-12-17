@@ -31,7 +31,8 @@ describe('combat-1.9: boss blows, the basic swing and where each group waits', (
     const knocks = r19.ev.filter((e) => e.k === 'knock') as Extract<CombatEvent, { k: 'knock' }>[];
     expect(knocks.length).toBeGreaterThan(20);
     for (const k of knocks) {
-      expect(k.m).toBeGreaterThanOrEqual(Math.round(C.hitReact.knockM * C.hitReact.metKnock * 100) / 100 - 0.01);
+      // (a throw the field's edge cut short is shorter)
+      if (!k.cut) expect(k.m).toBeGreaterThanOrEqual(Math.round(C.hitReact.knockM * C.hitReact.metKnock * 100) / 100 - 0.01);
       expect(k.m).toBeLessThanOrEqual(C.hitReact.knockMax);
       // a wall it slams into rocks it longer
       expect(k.ms).toBeLessThanOrEqual(C.hitReact.stunMax + (k.wall ? C.fling.wallStunMs : 0));

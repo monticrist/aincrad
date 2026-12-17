@@ -364,7 +364,7 @@ const FILTERS: Record<Filter, (e: BattleEventView) => boolean> = {
   all: () => true,
   hits: (e) => e.k === 'hit' || e.k === 'switch' || e.k === 'telegraph' || e.k === 'trample' || e.k === 'fall' || (e.k === 'knock' && thrownM(e) >= THROWN_LINE_M),
   defense: (e) => e.k === 'avoid' || e.k === 'cut' || e.k === 'guardClash' || e.k === 'clash' || (e.k === 'hit' && (e.res === 'guard' || e.res === 'counter' || e.res === 'clash' || e.res === 'met' || e.res === 'deflect')),
-  tactics: (e) => e.k === 'tactic' || e.k === 'tacticApplied' || e.k === 'mission' || e.k === 'order' || e.k === 'relief' || e.k === 'rout',
+  tactics: (e) => e.k === 'brace' || e.k === 'tactic' || e.k === 'tacticApplied' || e.k === 'mission' || e.k === 'order' || e.k === 'relief' || e.k === 'rout',
   status: (e) => ['down', 'withdraw', 'withdrawn', 'fallback', 'nerve', 'desert', 'rout', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k) || (e.k === 'bound' && Boolean(e.bound?.crash)),
 };
 
@@ -401,6 +401,7 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
     case 'bound': return e.bound?.crash ? E.crash(name(e.u), e.bound.crash) : null;
     case 'trample': return E.trample(name(e.u), name(e.target), e.dmg ?? 0);
     case 'fall': return E.fall(name(e.u), e.dmg ?? 0);
+    case 'brace': return E.brace(name(e.u), name(e.target));
     // only a real throw is worth a line (a few metres); the small ones are seen on the stage
     case 'knock': return thrownM(e) >= THROWN_LINE_M ? E.thrown(name(e.u), thrownM(e), Boolean(e.bound?.wall)) : null;
     case 'nerve': return E.nerve(name(e.u), name(e.target), e.res ?? 'held');

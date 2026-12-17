@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { BALANCE } from '@aincrad/game-data';
 import type { OperationPlan } from '@aincrad/shared';
 import {
-  ASSAULT_RULES_VERSION, CALIBRATION_RULES_VERSION, PARTY6, bossRaid, braced, desertChance, distanceFactor, initCombat, preyBonus, stepCombat, wallEscape,
+  ASSAULT_RULES_VERSION, CALIBRATION_RULES_VERSION, FULL_PARTY, PARTY6, bossRaid, braced, desertChance, distanceFactor, initCombat, preyBonus, stepCombat, wallEscape,
   type CombatEvent, type CombatInit, type CombatState, type LeapSim, type Unit,
 } from '../src/index.ts';
 
@@ -251,6 +251,34 @@ describe('combat-1.9 thrown by a blow, trampled by a bound', () => {
     for (const e of tr as Extract<CombatEvent, { k: 'trample' }>[]) expect(e.dmg).toBeGreaterThan(0);
     // none under older rules
     expect(run(bossRaid({ parties: 4, npcs: PARTY6, seed: 2, knowledge: 'observed', rules: ASSAULT_RULES_VERSION }), 1500).ev.some((e) => e.k === 'trample')).toBe(false);
+  });
+});
+
+describe('combat-1.9 the hunt: a runner within its range is run down', () => {
+  it('a hunt ends in a catch (or, rarely, is given up); runners it hunts do not get away, and it rests after one', () => {
+    const C = LP.chase;
+    const init = bossRaid({ parties: 8, npcs: FULL_PARTY.slice(0, 5), seed: 11, knowledge: 'verified' as never, rules: CALIBRATION_RULES_VERSION, sentinels: true, maxTicks: 3000 });
+    const s = initCombat(init);
+    let hunts = 0, caught = 0, escaped = 0, cur: string | null = null, lastEnd = -Infinity, restBroken = 0;
+    while (s.tick < 3000 && !s.outcome) {
+      const ev = stepCombat(init, s, [], s.tick + 1);
+      const boss = s.units.find((u) => u.monsterId === 'koboldLord')!;
+      const h = boss.flow?.hunt;
+      for (const x of ev) {
+        if (cur && (x.k === 'hit' || x.k === 'trample') && x.u === boss.id && x.target === cur) { caught++; cur = null; lastEnd = s.tick; }
+        if (cur && x.k === 'withdrawn' && x.u === cur) { escaped++; cur = null; lastEnd = s.tick; }
+      }
+      if (cur && h?.id !== cur) { cur = null; lastEnd = s.tick; }
+      if (!cur && h?.id) {
+        // a new hunt never starts during the rest after the last one
+        if (s.tick - lastEnd < Math.round(C.restMs / TICK) - 1) restBroken++;
+        cur = h.id; hunts++;
+      }
+    }
+    expect(hunts).toBeGreaterThanOrEqual(3);
+    expect(caught / hunts).toBeGreaterThanOrEqual(0.75);
+    expect(escaped).toBe(0);
+    expect(restBroken).toBe(0);
   });
 });
 
