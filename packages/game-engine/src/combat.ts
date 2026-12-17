@@ -29,7 +29,7 @@ import type { TrajectoryView } from './trajectory.ts';
 import { CALIBRATION_RULES_VERSION, noteBlow } from './calibration.ts';
 import { cohesionTick, nerveOf, orderTaken, paceOf, type CohesionState } from './cohesion.ts';
 import { fleeFactor, routTick } from './rout.ts';
-import { boundTick, boundToward, preyBonus, wallEscape } from './bossLeap.ts';
+import { boundTick, boundToward, fling, flightTick, preyBonus, wallEscape } from './bossLeap.ts';
 import { actualInterference, ASSAULT_RULES_VERSION, assaultTick, considerAssault, pickSkill, prepare, seenOpening, type AssaultAct, type ReleaseWhy } from './assault.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
@@ -455,7 +455,11 @@ export type CombatEvent =
   /** combat-1.9: a teammate (`cause`) fell; this member's nerve held, or it was shaken or panicked (cohesion.ts) */
   | { t: number; k: 'nerve'; u: string; res: 'held' | 'shaken' | 'panicked'; cause: string }
   /** combat-1.9: a boss's blow knocked this member back `m` metres and rocked it for `ms` */
-  | { t: number; k: 'knock'; u: string; by: string; m: number; ms: number }
+  | { t: number; k: 'knock'; u: string; by: string; m: number; ms: number;
+      /** combat-1.9: where it was thrown from and to, its time in the air (ms, 0: a push) and whether a wall stopped it */
+      x?: number; y?: number; tx?: number; ty?: number; air?: number; wall?: boolean }
+  /** combat-1.9: a raid boss bounding through a fighter that did not meet it properly (bossLeap.ts) */
+  | { t: number; k: 'trample'; u: string; target: string; dmg: number }
   /** combat-1.9: an NPC ignored its orders and ran from the fight (`hp`: its HP fraction, rounded to 0.01) (rout.ts) */
   | { t: number; k: 'desert'; u: string; hp: number }
   /** combat-1.9: a party leader asked the raid commander to be relieved, and the commander's answer (`by`: the party sent in) */
@@ -818,6 +822,8 @@ class Sim {
       else this.enemyDecide(u);
     }
 
+    // combat-1.9: fighters thrown by a blow fly on (after everyone acted: the throw wins over their own steps)
+    if (this.v19) flightTick(this as never);
     // combat-1.2: a residual overlap (a boss landing on a fighter, a summon) is settled a few centimetres a tick
     if (this.v12) this.settleBodies();
 
@@ -983,16 +989,11 @@ class Sim {
     const loss = dmg / Math.max(1, u.maxHp);
     // a technique driven into this very blow keeps its footing better (the blades took the weight)
     const met = u.act?.kind === 'skill' && u.act.target === by.id ? R.metKnock : 1;
-    const m = Math.min(R.knockMax, R.knockM + R.knockPerLoss * loss) * met;
+    // steeply with what the blow took: a heavy blow throws it metres away (a flight, bossLeap.ts fling)
+    const m = Math.min(R.knockMax, R.knockM + R.knockMax * (loss / R.fullAt) ** R.pow) * met;
     const ms = Math.min(R.stunMax, R.stunMs + R.stunPerLoss * loss);
-    const a = angleTo(by.pos, u.pos);
-    const { w, h } = this.init.field;
-    u.pos = { x: clamp(u.pos.x + Math.cos(a) * m, 0.3, w - 0.3), y: clamp(u.pos.y + Math.sin(a) * m, 0.3, h - 0.3) };
     if (u.act?.kind === 'attack' && u.act.phase === 'prep') u.act = null;
-    if (u.act?.kind !== 'skill') u.holdUntil = Math.max(u.holdUntil, this.t + ticks(ms));
-    u.dodgeTo = null;
-    u.stats.knocked = (u.stats.knocked ?? 0) + 1;
-    this.ev({ t: this.t, k: 'knock', u: u.id, by: by.id, m: Math.round(m * 100) / 100, ms: Math.round(ms) });
+    fling(this as never, u, by, angleTo(by.pos, u.pos), m, ms, u.act?.kind !== 'skill');
   }
 
   /**

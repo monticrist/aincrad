@@ -1,7 +1,7 @@
 import { ko } from '@aincrad/shared';
 import type { TelegraphColors } from '../telegraph.ts';
 import { drawArmedMark, drawDashTrail, drawFoe, drawHunter, drawSkillTrail, groundTexture, paintSky, prop } from '../fieldScene.ts';
-import { DODGE_STEP, HURT_RECOIL, type Pose } from '../combatMotion.ts';
+import { BOSS_CAST, DODGE_STEP, HURT_RECOIL, type Pose } from '../combatMotion.ts';
 import { actorScale, AXIS_X, AXIS_Y, project, visible, type Camera, type Lod, type Vec, type Viewport } from './projection.ts';
 import type { StageActor } from './sampler.ts';
 
@@ -178,7 +178,49 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
   // its shadow is its body on the ground (the engine's radius, projected like the ground rings), so allies standing at
   // contact distance stand at the edge of it, not inside a shadow twice its size
   const foot = a.body ? { w: (a.body * 0.95 * cam.s) / scale, h: (a.body * 0.43 * cam.s) / scale } : undefined;
+  if (a.castLight > 0) castAura(g, scale, lift, a.castLight, false);
   drawFoe(g, { x: 0, y: 0 }, scale, a.sprite, now, a.flash, a.moving, lift, a.recoil, foot);
+  if (a.castLight > 0) castAura(g, scale, lift, a.castLight, true);
+  if (a.castGleam > 0) castGleam(g, scale, lift, a.castGleam);
+  g.restore();
+}
+
+/**
+ * combat-1.9: a boss's technique lights it (local figure space, facing left as drawFoe does): a wide glow behind it, then
+ * a hot core over it (`over`), both growing with the light.
+ */
+function castAura(g: Ctx, s: number, lift: number, light: number, over: boolean) {
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  const cy = -(34 + lift) * s;
+  if (!over) {
+    const r = (44 + 14 * light) * s;
+    const grad = g.createRadialGradient(0, cy, r * 0.2, 0, cy, r);
+    grad.addColorStop(0, BOSS_CAST.color);
+    grad.addColorStop(1, 'rgba(255,138,61,0)');
+    g.globalAlpha = 0.55 * light;
+    g.fillStyle = grad;
+    g.beginPath(); g.ellipse(0, cy, r * 0.85, r, 0, 0, Math.PI * 2); g.fill();
+  } else {
+    g.globalAlpha = 0.3 * light * light;
+    g.fillStyle = BOSS_CAST.core;
+    g.beginPath(); g.ellipse(0, cy, 18 * s, 26 * s, 0, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}
+
+/** The weapon's gleam at the strike: a bright arc swept in front of it, fading. */
+function castGleam(g: Ctx, s: number, lift: number, gleam: number) {
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  g.lineCap = 'round';
+  const cx = -16 * s, cy = -(38 + lift) * s, r = 46 * s;
+  const sweep = 1.25 + 0.5 * (1 - gleam);
+  for (const [w, color, alpha] of [[11, BOSS_CAST.color, 0.5], [4, BOSS_CAST.core, 0.95]] as const) {
+    g.globalAlpha = alpha * gleam;
+    g.strokeStyle = color; g.lineWidth = w * s;
+    g.beginPath(); g.arc(cx, cy, r, Math.PI - sweep, Math.PI + sweep * 0.6); g.stroke();
+  }
   g.restore();
 }
 
@@ -202,6 +244,11 @@ function simpleFigure(g: Ctx, a: StageActor, at: Vec, k: number, dir: number, fa
     g.strokeStyle = a.charge ? '#86f6ff' : '#f5fbff'; g.lineWidth = 3.5;
     g.beginPath(); g.moveTo(10, -24); g.lineTo(26, a.pose ? -24 + a.pose.swing * 8 : -42); g.stroke();
   } else {
+    // combat-1.9: a boss's technique lights it here too
+    if (a.castLight > 0) {
+      g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5 * a.castLight; g.fillStyle = BOSS_CAST.color;
+      g.beginPath(); g.ellipse(0, -22, 26, 30, 0, 0, Math.PI * 2); g.fill(); g.restore();
+    }
     g.fillStyle = a.sprite === 'humanoid' ? '#663c36' : a.sprite === 'canine' ? '#536983' : a.sprite === 'plant' ? '#225b47' : '#834837';
     g.beginPath(); g.ellipse(0, -20 - a.windup * 4, 16, 20, 0, 0, Math.PI * 2); g.fill();
     if (a.flash) { g.fillStyle = '#ffefbf88'; g.beginPath(); g.ellipse(0, -22, 20, 18, 0, 0, Math.PI * 2); g.fill(); }

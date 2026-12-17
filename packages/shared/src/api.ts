@@ -962,7 +962,7 @@ export interface BattleEventView {
   held?: boolean;
   /** combat-1.9: a raid boss's bound (from, to, ms in the air; `crash`: fighters it landed among). `target` is the
    * defender whose line stopped it short, when one did */
-  bound?: { x: number; y: number; tx: number; ty: number; ms: number; crash?: number };
+  bound?: { x: number; y: number; tx: number; ty: number; ms: number; crash?: number; /** a thrown fighter stopped by a wall */ wall?: boolean };
   /** combat-1.9 relief: the party the raid commander sent in */
   byParty?: string;
 }

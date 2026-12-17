@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { BALANCE } from '@aincrad/game-data';
 import type { OperationPlan } from '@aincrad/shared';
 import {
-  ASSAULT_RULES_VERSION, CALIBRATION_RULES_VERSION, PARTY6, bossRaid, desertChance, distanceFactor, initCombat, preyBonus, stepCombat, wallEscape,
+  ASSAULT_RULES_VERSION, CALIBRATION_RULES_VERSION, PARTY6, bossRaid, braced, desertChance, distanceFactor, initCombat, preyBonus, stepCombat, wallEscape,
   type CombatEvent, type CombatInit, type CombatState, type LeapSim, type Unit,
 } from '../src/index.ts';
 
@@ -72,7 +72,7 @@ describe('combat-1.9 rout: where the wounded stand, who runs', () => {
 });
 
 describe('combat-1.9 relief: leaders ask, the commander decides', () => {
-  it('a strained party asks before any answer; only a party without a post is sent in', () => {
+  it('a strained party asks before any answer; a party on watch is traded only with its post handed over', () => {
     const plan = { version: 1, parties: {
       A: [{ id: 'a-boss', kind: 'engageBoss' }],
       B: [{ id: 'b-watch', kind: 'standbyAdds', destination: { kind: 'zone', zoneId: 'gateNorth' }, between: 'wait' }],
@@ -85,8 +85,11 @@ describe('combat-1.9 relief: leaders ask, the commander decides', () => {
     for (const e of relief.filter((x) => x.res !== 'request')) {
       // every answer follows a request from that party
       expect(relief.some((r) => r.res === 'request' && r.party === e.party && r.t < e.t)).toBe(true);
-      // the party on watch at the passage is never pulled off its post
-      if (e.res === 'granted') expect(e.by).not.toBe('B');
+      // the party on watch at the passage is only taken off with its post handed over: the relieved party takes it
+      if (e.res === 'granted' && e.by === 'B') {
+        expect(ev.some((o) => o.k === 'order' && o.t === e.t && (o as { party: string }).party === e.party
+          && (o as { kind: string }).kind === 'standbyAdds')).toBe(true);
+      }
     }
     // a granted relief sends the fresh party at the boss
     for (const g of relief.filter((x) => x.res === 'granted')) {
@@ -165,6 +168,69 @@ describe('combat-1.9 the boss hunts those who run', () => {
     expect(v19.ran).toBeGreaterThan(0);
     expect(v19.n).toBeGreaterThan(0);
     expect(hunted(ASSAULT_RULES_VERSION).n).toBe(0);
+  });
+});
+
+describe('combat-1.9 thrown by a blow, trampled by a bound', () => {
+  const HR = BALANCE.combat.calibration.hitReact;
+  const curve = (loss: number) => Math.min(HR.knockMax, HR.knockM + HR.knockMax * (loss / HR.fullAt) ** HR.pow);
+  let r: { s: CombatState; ev: CombatEvent[] };
+  const init = bossRaid({ parties: 4, npcs: PARTY6, seed: 2, knowledge: 'observed', rules: CALIBRATION_RULES_VERSION });
+  it('a blow throws its victim steeply further the more it took: metres for a heavy one, never a push for a light one', () => {
+    r = run(init, 3000);
+    const maxHp = new Map(initCombat(init).units.map((u) => [u.id, u.maxHp]));
+    type Knock = Extract<CombatEvent, { k: 'knock' }>;
+    let checked = 0;
+    for (const h of r.ev) {
+      if (h.k !== 'hit' || h.u !== 'e1' || h.dmg <= 0) continue;
+      const k = r.ev.find((e) => e.k === 'knock' && e.t === h.t && e.u === h.target) as Knock | undefined;
+      if (!k || k.wall) continue;
+      const want = curve(h.dmg / maxHp.get(h.target)!);
+      // the full throw, or a technique driven into the blow kept its footing (× metKnock); the field edge cuts short
+      const full = Math.abs(k.m - want) < 0.06, met = Math.abs(k.m - want * HR.metKnock) < 0.06;
+      expect(full || met || k.m < want).toBe(true);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(20);
+    // the curve itself: light blows barely move, heavy ones fly far, and doubling the loss more than doubles the throw
+    expect(curve(0.05)).toBeLessThan(1);
+    expect(curve(0.3)).toBeGreaterThan(4.5);
+    expect(curve(0.45)).toBe(HR.knockMax);
+    expect(curve(0.3) - HR.knockM).toBeGreaterThan(2 * (curve(0.15) - HR.knockM));
+  });
+
+  it('a throw is a flight: the fighter lands where it was thrown, and is held until it has landed and steadied', () => {
+    type Knock = Extract<CombatEvent, { k: 'knock' }>;
+    const k = r.ev.find((e) => e.k === 'knock' && (e as Knock).air! > 300) as Knock;
+    expect(k).toBeDefined();
+    const s = initCombat(init);
+    stepCombat(init, s, [], k.t + 1);
+    const u = s.units.find((x) => x.id === k.u)!;
+    expect(u.flow?.flung).toBeDefined();
+    expect(u.holdUntil).toBeGreaterThanOrEqual(k.t + Math.round(k.air! / TICK));
+    stepCombat(init, s, [], k.t + Math.ceil(k.air! / TICK) + 1);
+    if (u.flow?.flung === undefined && s.units.find((x) => x.id === k.u)!.state !== 'down') {
+      // landed on its throw's end (the settling of overlapping bodies aside)
+      expect(Math.hypot(u.pos.x - k.tx!, u.pos.y - k.ty!)).toBeLessThan(0.3);
+    }
+  });
+
+  it('only a fighter meeting it with a technique or parry stops a bound; it tramples the others in its way', () => {
+    const boss = { id: 'e1' } as Unit;
+    const sim = { t: 10 } as LeapSim;
+    const f = (act: object | null, extra: object = {}) => ({ state: 'active', holdUntil: 0, act, ...extra }) as unknown as Unit;
+    expect(braced(sim, f({ kind: 'skill', phase: 'prep', target: 'e1' }), boss)).toBe(true);
+    expect(braced(sim, f({ kind: 'parry', phase: 'prep', target: 'e1' }), boss)).toBe(true);
+    expect(braced(sim, f(null), boss)).toBe(false);
+    expect(braced(sim, f({ kind: 'attack', phase: 'prep', target: 'e1' }), boss)).toBe(false);
+    expect(braced(sim, f({ kind: 'skill', phase: 'prep', target: 'e2' }), boss)).toBe(false);
+    expect(braced(sim, f({ kind: 'skill', phase: 'recover', target: 'e1' }), boss)).toBe(false);
+    expect(braced(sim, f({ kind: 'skill', phase: 'prep', target: 'e1' }, { holdUntil: 20 }), boss)).toBe(false);
+    const tr = r.ev.filter((e) => e.k === 'trample');
+    expect(tr.length).toBeGreaterThan(0);
+    for (const e of tr as Extract<CombatEvent, { k: 'trample' }>[]) expect(e.dmg).toBeGreaterThan(0);
+    // none under older rules
+    expect(run(bossRaid({ parties: 4, npcs: PARTY6, seed: 2, knowledge: 'observed', rules: ASSAULT_RULES_VERSION }), 1500).ev.some((e) => e.k === 'trample')).toBe(false);
   });
 });
 

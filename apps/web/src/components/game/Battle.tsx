@@ -357,9 +357,12 @@ export function CombatTimeline({ units, events, tick, window = 120, highlight, o
 /* ------------------------------------------------------------ log */
 
 type Filter = keyof typeof B.filter;
+/** combat-1.9: a fighter thrown at least this far (m) gets its own log line */
+const THROWN_LINE_M = 3;
+const thrownM = (e: BattleEventView) => (e.bound ? Math.hypot(e.bound.tx - e.bound.x, e.bound.ty - e.bound.y) : 0);
 const FILTERS: Record<Filter, (e: BattleEventView) => boolean> = {
   all: () => true,
-  hits: (e) => e.k === 'hit' || e.k === 'switch' || e.k === 'telegraph',
+  hits: (e) => e.k === 'hit' || e.k === 'switch' || e.k === 'telegraph' || e.k === 'trample' || (e.k === 'knock' && thrownM(e) >= THROWN_LINE_M),
   defense: (e) => e.k === 'avoid' || e.k === 'cut' || e.k === 'guardClash' || e.k === 'clash' || (e.k === 'hit' && (e.res === 'guard' || e.res === 'counter' || e.res === 'clash' || e.res === 'met' || e.res === 'deflect')),
   tactics: (e) => e.k === 'tactic' || e.k === 'tacticApplied' || e.k === 'mission' || e.k === 'order' || e.k === 'relief' || e.k === 'rout',
   status: (e) => ['down', 'withdraw', 'withdrawn', 'fallback', 'nerve', 'desert', 'rout', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k) || (e.k === 'bound' && Boolean(e.bound?.crash)),
@@ -396,6 +399,9 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
     case 'rout': return E.rout(e.party ?? '');
     // only a landing among fighters is worth a line; an ordinary bound is seen on the stage
     case 'bound': return e.bound?.crash ? E.crash(name(e.u), e.bound.crash) : null;
+    case 'trample': return E.trample(name(e.u), name(e.target), e.dmg ?? 0);
+    // only a real throw is worth a line (a few metres); the small ones are seen on the stage
+    case 'knock': return thrownM(e) >= THROWN_LINE_M ? E.thrown(name(e.u), thrownM(e), Boolean(e.bound?.wall)) : null;
     case 'nerve': return E.nerve(name(e.u), name(e.target), e.res ?? 'held');
     case 'withdrawn': return E.withdrawn(name(e.u));
     case 'summon': return E.summon(name(e.u));

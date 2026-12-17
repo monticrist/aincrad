@@ -367,6 +367,8 @@ export const ko = {
         : res === 'granted' ? `총지휘자 — ${by} 파티 투입, ${party} 파티 집결지로 후퇴` : `총지휘자 — ${party} 파티 교체 거부, 현 위치 사수`,
       rout: (party: string) => `${party} 파티 — 지휘를 무시하고 전선 이탈 (진형 붕괴)`,
       crash: (boss: string, n: number) => `${boss} 방어선 없는 곳에 착지 — ${n}명 튕겨 나감`,
+      trample: (boss: string, a: string, dmg: number) => `${boss}이(가) ${a}을(를) 짓밟고 지나감 ${dmg}`,
+      thrown: (a: string, m: number, wall: boolean) => `${a} ${m.toFixed(1)}m 날아감${wall ? ' — 벽에 부딪힘' : ''}`,
       nerve: (a: string, fallen: string, res: string) => res === 'panicked' ? `${a} ${fallen}의 쓰러짐에 공황 — 전투에서 물러섬`
         : res === 'shaken' ? `${a} ${fallen}의 쓰러짐에 동요 — 판단이 느려짐` : `${a} ${fallen}의 쓰러짐을 견딤`,
       withdrawn: (a: string) => `${a} 전장 이탈`,

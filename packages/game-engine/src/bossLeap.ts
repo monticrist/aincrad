@@ -1,6 +1,5 @@
 import { BALANCE } from '@aincrad/game-data';
 import type { CombatEvent, CombatInit, CombatState, Unit } from './combat.ts';
-import { isDefender } from './front.ts';
 import { dist, type Vec } from './geometry.ts';
 import { bodyRadius } from './occupancy.ts';
 import type { Rng } from './rng.ts';
@@ -9,8 +8,10 @@ import type { Rng } from './rng.ts';
  * combat-1.9: a raid boss does not walk, it bounds.
  *
  * It closes in hop by hop (a random length, never past its reach), each bound fast in the air and followed by a short
- * landing. A standing defender in front, on its path, stops the bound short: the line holds and meets it. With no line
- * in front, it lands among the fighters behind, knocking them aside and shaking their parties: the formation breaks.
+ * landing. Bodies do not stop it: it bounds straight through fighters. Only one meeting it properly (a technique or a
+ * parry aimed at it: braced) stops the bound short; any other on its path, or under it where it comes down, is
+ * trampled (damage, thrown like any blow) and the fighters around its landing are knocked aside and shaken: the
+ * formation breaks. Running prey it leads by its run and lands on.
  *
  * It dislikes being pressed against a wall: each landing point is pulled off the walls near it, and a boss standing
  * close to a wall between its patterns bounds back towards the room.
@@ -42,6 +43,67 @@ export interface LeapSim {
   readonly rng: Rng;
   allies(): Unit[];
   ev(e: CombatEvent): void;
+  damage(target: Unit, dmg: number, by: Unit): void;
+}
+
+/** A thrown fighter in the air (ground track from → to, landing at `land`). */
+export interface FlightState { from: Vec; to: Vec; start: number; land: number; /** thrown far: its uncommitted technique is lost */ drops?: boolean }
+
+/**
+ * Throws a fighter `m` metres along angle `a` (away from `by`): a flight over ticks when it is more than a push. The
+ * walls stop it short (a slam rocks it longer). Thrown far, it loses a technique not yet committed and is held, whatever
+ * it was doing; `hold` holds it after a short push too. Emits `knock` (where it flew, how long in the air, rocked ms).
+ */
+export function fling(sim: LeapSim, u: Unit, by: Unit, a: number, m: number, stunMs: number, hold = true) {
+  const F = BALANCE.combat.calibration.fling;
+  const { w, h } = sim.init.field;
+  const from = { ...u.pos };
+  const to = { x: clamp(from.x + Math.cos(a) * m, 0.3, w - 0.3), y: clamp(from.y + Math.sin(a) * m, 0.3, h - 0.3) };
+  const flown = dist(from, to);
+  const wall = m - flown > F.wallSlackM;
+  const air = flown < F.groundM ? 0 : Math.round(F.airMs + F.airPerM * flown);
+  const stun = stunMs + (wall ? F.wallStunMs : 0);
+  const f = (u.flow ??= {});
+  const far = flown >= F.interruptM;
+  // (the technique is dropped at the end of the tick, never in the middle of a strike that is resolving)
+  if (air > 0) f.flung = { from, to, start: sim.t, land: sim.t + ticks(air), ...(far ? { drops: true } : {}) };
+  else { u.pos = to; f.flung = undefined; }
+  if (hold || far) u.holdUntil = Math.max(u.holdUntil, sim.t + ticks(air + stun));
+  u.dodgeTo = null;
+  u.stats.knocked = (u.stats.knocked ?? 0) + 1;
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  sim.ev({
+    t: sim.t, k: 'knock', u: u.id, by: by.id, m: Math.round(flown * 100) / 100, ms: Math.round(stun),
+    x: r1(from.x), y: r1(from.y), tx: r1(to.x), ty: r1(to.y), air, ...(wall ? { wall: true } : {}),
+  });
+}
+
+/** Thrown fighters move along their flight (after everyone acted this tick: the throw wins) and land. */
+export function flightTick(sim: LeapSim) {
+  for (const u of sim.s.units) {
+    const fl = u.flow?.flung;
+    if (!fl) continue;
+    if (fl.drops) {
+      fl.drops = false;
+      if (u.act && u.act.phase === 'prep' && u.act.assault?.stage !== 'committed') u.act = null;
+    }
+    if (sim.t < fl.land) {
+      const k = (sim.t - fl.start) / Math.max(1, fl.land - fl.start);
+      u.pos = { x: fl.from.x + (fl.to.x - fl.from.x) * k, y: fl.from.y + (fl.to.y - fl.from.y) * k };
+    } else {
+      u.pos = { ...fl.to };
+      u.flow!.flung = undefined;
+    }
+  }
+}
+
+/**
+ * Meets the boss properly: on its feet, not thrown or rocked, with a technique (prepared, held or let go) or a parry
+ * aimed at it. Only such a fighter stops its bound; standing in the way is not enough.
+ */
+export function braced(sim: LeapSim, d: Unit, e: Unit): boolean {
+  return d.state === 'active' && d.holdUntil <= sim.t && !d.flow?.flung && !!d.act && d.act.phase === 'prep'
+    && d.act.target === e.id && (d.act.kind === 'skill' || d.act.kind === 'parry');
 }
 
 /** How far the nearest wall is (m). */
@@ -63,8 +125,8 @@ function offWalls(sim: LeapSim, e: Unit, p: Vec): Vec {
 }
 
 /**
- * The first standing defender on the path in front, or standing where it would come down (within the boss's reach of the
- * landing: the one it bounds at, squared up to it): where the bound stops short of it (null: the way is open).
+ * The first braced fighter on the path in front, or where it would come down (within the boss's reach of the landing:
+ * the one it bounds at, squared up to it): where the bound stops short of it (null: the way is open).
  */
 function lineOn(sim: LeapSim, e: Unit, from: Vec, to: Vec): { at: Vec; by: Unit } | null {
   const len = dist(from, to);
@@ -72,7 +134,7 @@ function lineOn(sim: LeapSim, e: Unit, from: Vec, to: Vec): { at: Vec; by: Unit 
   const ux = (to.x - from.x) / len, uy = (to.y - from.y) / len;
   let best: { s: number; by: Unit } | null = null;
   for (const d of sim.allies()) {
-    if (!isDefender(d) || d.state !== 'active') continue;
+    if (!braced(sim, d, e)) continue;
     const rx = d.pos.x - from.x, ry = d.pos.y - from.y;
     const along = rx * ux + ry * uy;
     const side = Math.abs(rx * uy - ry * ux);
@@ -113,31 +175,52 @@ function takeOff(sim: LeapSim, e: Unit, aim: Vec, maxM: number): boolean {
   return true;
 }
 
-/** Touch-down with no line in front: those it lands among are thrown aside and rocked; their parties are shaken. */
+/** Distance of `p` from the segment a → b, and how far along it (0..1). */
+function offPath(a: Vec, b: Vec, p: Vec): { side: number; along: number } {
+  const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+  const k = len2 > 0 ? clamp(((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len2, 0, 1) : 0;
+  return { side: dist(p, { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }), along: k };
+}
+
+/**
+ * Touch-down. Every fighter on its path or under it that did not meet it properly is trampled (damage, thrown by the
+ * blow like any other: hitReact); with no braced line in front, the others around the landing are knocked aside and
+ * rocked, and their parties are shaken.
+ */
 function crash(sim: LeapSim, e: Unit, b: BoundState) {
-  if (b.held) return;
   const L = J();
-  const { w, h } = sim.init.field;
-  const hit = sim.allies().filter((u) => dist(u.pos, b.to) <= L.crashRadius + bodyRadius(u));
+  const T = L.trample;
+  const trampled = new Set<string>();
+  // the running too (withdrawing): its path is where they run
+  for (const u of sim.s.units) {
+    if (u.side !== 'ally' || (u.state !== 'active' && u.state !== 'withdrawing')) continue;
+    if (u.id === b.held || braced(sim, u, e)) continue;
+    const reach = bodyRadius(e) + bodyRadius(u);
+    const under = dist(u.pos, b.to) <= reach + 0.2;
+    if (!under && offPath(b.from, b.to, u.pos).side > reach + T.corridorM) continue;
+    trampled.add(u.id);
+    const n = Math.max(1, Math.round(e.atk * T.atkMult * (under ? T.landMult : 1) * (0.9 + 0.2 * sim.rng.next())));
+    u.stats.crashed = (u.stats.crashed ?? 0) + 1;
+    sim.ev({ t: sim.t, k: 'trample', u: e.id, target: u.id, dmg: n });
+    sim.damage(u, n, e);
+  }
+  if (b.held) return;
+  const hit = sim.allies().filter((u) => !trampled.has(u.id) && dist(u.pos, b.to) <= L.crashRadius + bodyRadius(u));
   const parties = new Set<string>();
   for (const u of hit) {
     const d = Math.max(0.01, dist(u.pos, b.to));
-    const ax = (u.pos.x - b.to.x) / d, ay = (u.pos.y - b.to.y) / d;
     const m = L.crashKnockM * (1 - 0.4 * Math.min(1, d / L.crashRadius));
-    u.pos = { x: clamp(u.pos.x + ax * m, 0.3, w - 0.3), y: clamp(u.pos.y + ay * m, 0.3, h - 0.3) };
+    u.stats.crashed = (u.stats.crashed ?? 0) + 1;
+    fling(sim, u, e, Math.atan2(u.pos.y - b.to.y, u.pos.x - b.to.x), m, L.crashStunMs);
     // an action still being prepared is lost (a committed technique carries on)
     if (u.act && u.act.phase === 'prep' && !(u.act.assault?.stage === 'committed')) u.act = null;
-    u.holdUntil = Math.max(u.holdUntil, sim.t + ticks(L.crashStunMs));
-    u.dodgeTo = null;
-    u.stats.crashed = (u.stats.crashed ?? 0) + 1;
-    u.stats.knocked = (u.stats.knocked ?? 0) + 1;
-    sim.ev({ t: sim.t, k: 'knock', u: u.id, by: e.id, m: Math.round(m * 100) / 100, ms: L.crashStunMs });
     if (u.partyId) parties.add(u.partyId);
   }
+  for (const id of trampled) { const p = sim.s.units.find((x) => x.id === id)?.partyId; if (p) parties.add(p); }
   const morale = sim.s.cohesion?.morale;
   if (morale) for (const p of parties) morale[p] = clamp((morale[p] ?? 0.5) - L.crashMorale, 0, 1);
-  if (hit.length) sim.ev({ t: sim.t, k: 'bound', u: e.id, x: Math.round(b.to.x * 10) / 10, y: Math.round(b.to.y * 10) / 10,
-    tx: Math.round(b.to.x * 10) / 10, ty: Math.round(b.to.y * 10) / 10, ms: 0, crash: hit.length });
+  if (hit.length + trampled.size) sim.ev({ t: sim.t, k: 'bound', u: e.id, x: Math.round(b.to.x * 10) / 10, y: Math.round(b.to.y * 10) / 10,
+    tx: Math.round(b.to.x * 10) / 10, ty: Math.round(b.to.y * 10) / 10, ms: 0, crash: hit.length + trampled.size });
 }
 
 /**
@@ -162,9 +245,22 @@ export function boundTick(sim: LeapSim, e: Unit): boolean {
   return false;
 }
 
-/** Closes on its target by a bound (never past `stopAt` from it). False: too close to bound (it steps instead). */
+/**
+ * Closes on its target by a bound (never past `stopAt` from it). Prey that runs (withdrawing, or falling back wounded)
+ * it leads by its run and comes down on (stopAt 0): no one outruns it. False: too close to bound (it steps instead).
+ */
 export function boundToward(sim: LeapSim, e: Unit, target: Unit, stopAt: number): boolean {
+  if (running(target)) {
+    const lead = BALANCE.combat.speed.npc * (J().airMs / 1000);
+    const aim = { x: target.pos.x + Math.cos(target.facing) * lead, y: target.pos.y + Math.sin(target.facing) * lead };
+    return takeOff(sim, e, aim, dist(e.pos, aim));
+  }
   return takeOff(sim, e, target.pos, Math.max(0, dist(e.pos, target.pos) - stopAt));
+}
+
+/** Running away from the fight: withdrawing, or falling back below its safety line. */
+export function running(u: Unit): boolean {
+  return u.state === 'withdrawing' || Boolean(u.flow?.fallback);
 }
 
 /** How much a fighter draws a raid boss as prey: one running away (withdrawing) or badly wounded (loss = (1 − HP)²). */

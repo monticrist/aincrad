@@ -714,8 +714,18 @@ export const BALANCE = {
           panicBase: 0.25, panicPerComposure: 0.04, panicMax: 0.7, shakenMs: [8000, 15000], panicMs: [4000, 8000], shakenMorale: 0.25, panickedMorale: 0.5 },
         order: { relayMs: 700, relayPerPointMs: 60, baseMs: 500, perPointMs: 40, minMs: 150, maxMs: 2000, spreadMs: 900 },
       },
-      /** a boss's blow that lands knocks its victim back (m) and rocks it (ms), both growing with the share of HP lost */
-      hitReact: { knockM: 0.35, knockPerLoss: 2, knockMax: 1.6, stunMs: 250, stunPerLoss: 900, stunMax: 700, metKnock: 0.35 },
+      /**
+       * a boss's blow that lands throws its victim back and rocks it (ms). The throw grows steeply with the share of max
+       * HP the blow took: knockM + knockMax × (loss / fullAt)^pow, capped at knockMax (a typical blow, 17%: ≈ 2.6 m; a
+       * heavy one, 26%: ≈ 4.5 m; 40%: ≈ 9.5 m). A technique driven into this very blow keeps its footing (× metKnock).
+       */
+      hitReact: { knockM: 0.35, fullAt: 0.45, pow: 1.6, knockMax: 11, stunMs: 250, stunPerLoss: 900, stunMax: 700, metKnock: 0.35 },
+      /**
+       * a thrown fighter flies (airMs + airPerM × metres; under groundM it is only pushed), then lands rocked. A wall it
+       * slams into short of its throw (by wallSlackM) rocks it wallStunMs longer. Thrown interruptM or more, it loses a
+       * technique it has not yet committed and is held whatever it was doing.
+       */
+      fling: { airMs: 180, airPerM: 45, groundM: 0.4, wallSlackM: 0.5, wallStunMs: 450, interruptM: 1.2 },
       /**
        * where fighters wait at a raid boss: an attacker's ready band starts at `attackerReach` × the boss's reach (a
        * defender's stays near); the observation band is `waiting` × the usual. A far ring that runs into walls tries all
@@ -768,6 +778,12 @@ export const BALANCE = {
          * no escape: only a defender standing in its path stops it (lineOn)
          */
         chase: { rangeM: 12, prey: 30, below: 0.5, wounded: 20 },
+        /**
+         * it bounds straight through fighters: only one meeting it with a technique or a parry aimed at it stops it
+         * (braced). Any other on its path (within its body + corridorM) is trampled: boss attack × atkMult (× landMult
+         * where it comes down), and thrown like any blow (hitReact). Running prey it lands on, leading it by its run.
+         */
+        trample: { atkMult: 0.8, landMult: 1.5, corridorM: 0.25 },
       },
       pacing: { bossHp: 1.15, swordSkillDamageMultiplier: 2.5, vulnerabilityMs: 2600, maxTicks: 7200, patternIntervalMult: 2.2 },
       clash: {

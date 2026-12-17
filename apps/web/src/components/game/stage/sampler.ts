@@ -1,6 +1,6 @@
 import type { BattleFrame, BattleFrameUnit, BattlePhase, BattleUnitView, WeaponType } from '@aincrad/shared';
 import {
-  BIND, bindLeap, BOSS_BLOW, boundArc, clearanceFor, CONTACT_CLEARANCE, contactPoint, dodgeArc, exchangeEase, KNOCK, recoil, strikePose, strokeAround, type Pose, type Strike,
+  BIND, bindLeap, BOSS_BLOW, bossCastLight, throwArc, boundArc, clearanceFor, CONTACT_CLEARANCE, contactPoint, dodgeArc, exchangeEase, KNOCK, recoil, strikePose, strokeAround, type Pose, type Strike,
 } from '../combatMotion.ts';
 import { latestAt, type MotionScript, type ScriptAction, type ScriptReaction } from './motionScript.ts';
 import { ACTOR_PX_PER_SCALE } from './projection.ts';
@@ -75,6 +75,9 @@ export interface StageActor {
   /** its blade is meeting a boss's blow now (clash, defensive clash, parry): drive 0..1 and whether it held fully */
   bind: number;
   bindFull: boolean;
+  /** combat-1.9: a boss's technique: its light 0..1 (wind-up to strike) and its weapon's gleam at the strike 0..1 */
+  castLight: number;
+  castGleam: number;
   moving: boolean;
   down: boolean;
   /** ms since the observable `down` event (null while standing) */
@@ -299,7 +302,12 @@ export function sampleStage(
     const blowHop = bossBlow && !reduced && age < BOSS_BLOW.hopMs ? BOSS_BLOW.hopPx * Math.sin((Math.PI * age) / BOSS_BLOW.hopMs) : 0;
     // combat-1.9: a raid boss bounds rather than walks: its arc over the ground track the engine already moved it along
     const bd19 = u.boss ? latestAt(script.bounds?.get(u.id), now, (x) => x.atMs) : undefined;
-    const hop = Math.max(blowHop, leapPx, bd19 ? boundArc(now - bd19.atMs, bd19.ms, bd19.m, reduced) : 0);
+    // combat-1.9: thrown by a blow: its arc over the ground track the engine flies it along
+    const th = u.side === 'ally' ? latestAt(script.throws?.get(u.id), now, (x) => x.atMs) : undefined;
+    const thrown = th ? throwArc(now - th.atMs, th.ms, th.m, reduced) : 0;
+    const hop = Math.max(blowHop, leapPx, thrown, bd19 ? boundArc(now - bd19.atMs, bd19.ms, bd19.m, reduced) : 0);
+    const cast = u.boss ? latestAt(script.casts?.get(u.id), now, (x) => x.atMs) : undefined;
+    const castL = cast && p.ph !== 'down' ? bossCastLight(now, cast.atMs, cast.strikeMs, cast.brokenMs) : { light: 0, gleam: 0 };
     out.push({
       id: u.id, side: u.side, name: u.nameKo, role: u.role, partyId: u.partyId, isMe: u.isMe,
       weapon: u.weapon ?? null, sprite: u.sprite ?? 'humanoid', boss: Boolean(u.boss), body: u.body ?? null, look,
@@ -312,7 +320,7 @@ export function sampleStage(
       guard: Boolean(r && (r.kind === 'guard' || r.kind === 'parry') && age < 260),
       flash: struck && age < 110,
       dodge: evaded ? dodgeArc(age, reduced) : 0,
-      exchangeLift, glow, hop, bind, bindFull,
+      exchangeLift, glow, hop, bind, bindFull, castLight: castL.light, castGleam: reduced ? 0 : castL.gleam,
       moving: p.moving && p.ph !== 'down',
       down: p.ph === 'down',
       downAge: p.ph === 'down' ? now - (script.downAt.get(u.id) ?? now) : null,

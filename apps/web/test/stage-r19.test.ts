@@ -2,7 +2,7 @@
 // into it at the contact. Both come only from the events themselves (nothing predicted).
 import { expect, it as test } from 'vitest';
 import type { BattleEventView, BattleFrame, BattleUnitView } from '@aincrad/shared';
-import { BIND, BIND_AFTER_MS, BOSS_BLOW, bindLeap } from '../src/components/game/combatMotion.ts';
+import { BIND, BIND_AFTER_MS, BOSS_BLOW, BOSS_CAST, THROW_ARC, bindLeap, bossCastLight, throwArc } from '../src/components/game/combatMotion.ts';
 import { buildMotionScript } from '../src/components/game/stage/motionScript.ts';
 import { sampleStage } from '../src/components/game/stage/sampler.ts';
 
@@ -104,4 +104,41 @@ test('the leap curve: out and up to the contact, hanging, eased down', () => {
   expect(bindLeap(300, 100, 300)).toEqual({ drive: 1, rise: 1 });
   expect(bindLeap(300 + BIND.holdMs + BIND.backMs / 2, 100, 300).drive).toBeCloseTo(0.5, 1);
   expect(bindLeap(300 + BIND_AFTER_MS, 100, 300)).toEqual({ drive: 0, rise: 0 });
+});
+
+test('a thrown fighter flies in an arc that grows with the throw', () => {
+  expect(throwArc(-1, 400, 5)).toBe(0);
+  expect(throwArc(200, 400, 5)).toBeCloseTo(THROW_ARC.pxPerM * 5, 5);
+  expect(throwArc(200, 400, 20)).toBeCloseTo(THROW_ARC.maxPx, 5);
+  expect(throwArc(400, 400, 5)).toBe(0);
+  expect(throwArc(200, 400, 5, true)).toBe(0);
+  // from the knock event itself
+  const ev: BattleEventView[] = [{ t: 20, k: 'knock', u: 'a', target: 'L', bound: { x: 5, y: 8, tx: 11, ty: 8, ms: 450 } }];
+  const sc = buildMotionScript(units, ev, 100);
+  const mid = sampleStage(units, frames, sc, 20 + 2.25, { reduced: false }).find((x) => x.id === 'a')!;
+  expect(mid.hop).toBeCloseTo(THROW_ARC.pxPerM * 6, 5);
+});
+
+test('a boss technique lights it over its wind-up, gleams at the strike and fades; a broken one goes dark', () => {
+  expect(bossCastLight(99, 100, 1500, null)).toEqual({ light: 0, gleam: 0 });
+  const early = bossCastLight(300, 100, 1500, null).light, late = bossCastLight(1400, 100, 1500, null).light;
+  expect(early).toBeGreaterThan(0);
+  expect(late).toBeGreaterThan(early);
+  expect(bossCastLight(1500, 100, 1500, null).gleam).toBe(1);
+  expect(bossCastLight(1500 + BOSS_CAST.fadeMs, 100, 1500, null)).toEqual({ light: 0, gleam: 0 });
+  // a short wind-up (the basic swing) lights less than a long technique
+  expect(bossCastLight(599, 100, 600, null).light).toBeLessThan(bossCastLight(1499, 100, 1500, null).light);
+  expect(bossCastLight(900, 100, 1500, 800)).toEqual({ light: 0, gleam: 0 });
+  // from the telegraph (and a stagger that breaks it)
+  const ev: BattleEventView[] = [
+    { t: 10, k: 'telegraph', u: 'L', until: 24 } as BattleEventView,
+    { t: 30, k: 'telegraph', u: 'L', until: 44 } as BattleEventView,
+    { t: 35, k: 'stagger', u: 'L' } as BattleEventView,
+  ];
+  const sc = buildMotionScript(units, ev, 100);
+  const at2 = (tick: number) => sampleStage(units, frames, sc, tick, { reduced: false }).find((x) => x.id === 'L')!;
+  expect(at2(20).castLight).toBeGreaterThan(0);
+  expect(at2(24.5).castGleam).toBeGreaterThan(0);
+  expect(at2(33).castLight).toBeGreaterThan(0);
+  expect(at2(36).castLight).toBe(0);
 });

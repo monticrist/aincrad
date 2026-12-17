@@ -39,6 +39,8 @@ export interface FlowState {
   heavyFail?: number;
   /** combat-1.9: below its safety line, out of reach and recovering (combat.ts fallBack) */
   fallback?: boolean;
+  /** combat-1.9: thrown by a blow, in the air (bossLeap.ts fling) */
+  flung?: import('./bossLeap.ts').FlightState;
   /** combat-1.9: its own picture of the boss's position, pending reactions, pace and order uptake (cohesion.ts) */
   coh?: import('./cohesion.ts').MemberCohesion;
   /** combat-1.9: a raid boss's bound under way, and when it may next bound off a wall (bossLeap.ts) */

@@ -598,11 +598,16 @@ export function viewEvent(
       return { t: e.t, k: e.k, category: e.category, directiveKo: DIRECTIVE_NAME(e.category, e.directive) };
     case 'end':
       return { t: e.t, k: e.k, outcome: e.outcome };
+    // combat-1.9: a throw (a flight, not a push) carries its ground track and time in the air for the stage
+    case 'knock':
+      return e.air ? { t: e.t, k: e.k, u: e.u, target: e.by, bound: { x: e.x!, y: e.y!, tx: e.tx!, ty: e.ty!, ms: e.air, ...(e.wall ? { wall: true } : {}) } }
+        : { t: e.t, k: e.k, u: e.u };
+    case 'trample':
+      return { t: e.t, k: e.k, u: e.u, target: e.target, dmg: e.dmg };
     case 'down':
     case 'withdraw':
     case 'withdrawn':
     case 'fallback':
-    case 'knock':
     case 'taunt':
     case 'dodgeStart':
       return { t: e.t, k: e.k, u: e.u };

@@ -93,6 +93,10 @@ export interface MotionScript {
   timeline: ScriptReaction[];
   /** combat-1.9: a raid boss's bounds, per boss, sorted by atMs (take-off, ms in the air, metres; crash: allies landed among) */
   bounds: Map<string, { atMs: number; ms: number; m: number; crash: number }[]>;
+  /** combat-1.9: fighters thrown by a blow, per fighter, sorted by atMs (ms in the air, metres) */
+  throws: Map<string, { atMs: number; ms: number; m: number }[]>;
+  /** combat-1.9: an enemy's telegraphed attacks, per enemy, sorted by atMs (its strike at strikeMs; broken off at brokenMs) */
+  casts: Map<string, { atMs: number; strikeMs: number; brokenMs: number | null }[]>;
 }
 
 const ACT_KINDS = new Set<ActionKind>(['attack', 'skill', 'heal', 'potion', 'ability', 'taunt', 'parry']);
@@ -120,6 +124,8 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
   const parries: ScriptParry[] = [];
   const binds = new Map<string, ScriptBind[]>();
   const bounds = new Map<string, { atMs: number; ms: number; m: number; crash: number }[]>();
+  const throws = new Map<string, { atMs: number; ms: number; m: number }[]>();
+  const casts = new Map<string, { atMs: number; strikeMs: number; brokenMs: number | null }[]>();
   const bind = (b: Omit<ScriptBind, 'takeoffMs'>) => { const l = binds.get(b.actorId) ?? []; l.push({ ...b, takeoffMs: b.atMs }); binds.set(b.actorId, l); };
   const bossState = (id: string, s: ScriptBossState) => { const l = boss.get(id) ?? []; l.push(s); boss.set(id, l); };
   const react = (r: ScriptReaction) => {
@@ -259,6 +265,21 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
         bounds.set(u, l);
         break;
       }
+      case 'knock': {
+        const b = e.bound;
+        if (!u || !b || b.ms <= 0) break;
+        const l = throws.get(u) ?? [];
+        l.push({ atMs: at, ms: b.ms, m: Math.hypot(b.tx - b.x, b.ty - b.y) });
+        throws.set(u, l);
+        break;
+      }
+      case 'telegraph': {
+        if (!u || e.until == null) break;
+        const l = casts.get(u) ?? [];
+        l.push({ atMs: at, strikeMs: e.until * tickMs, brokenMs: null });
+        casts.set(u, l);
+        break;
+      }
       default:
         break;
     }
@@ -284,7 +305,12 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
     }
     l.sort((x, y) => x.takeoffMs - y.takeoffMs);
   }
-  return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries, binds, bounds };
+  // a wind-up broken off before its strike (the boss staggered, its wind-up cut) goes dark there
+  for (const [id, l] of casts) {
+    const breaks = (reactions.get(id) ?? []).filter((r) => r.kind === 'stagger' || r.kind === 'cut').map((r) => r.atMs);
+    for (const c of l) c.brokenMs = breaks.find((x) => x > c.atMs && x < c.strikeMs) ?? null;
+  }
+  return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries, binds, bounds, throws, casts };
 }
 
 /** Latest entry with `key(e) <= t` in a list sorted by key (binary search). */

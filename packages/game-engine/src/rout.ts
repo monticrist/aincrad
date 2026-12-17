@@ -126,7 +126,7 @@ function desertions(sim: RoutSim, st: CohesionState, rng: Rng) {
     const lead = leaderOf(sim as never, u.partyId);
     if (rng.next() >= desertChance(frac, morale, lead && lead !== u ? commandOf(lead) : 0)) continue;
     u.stats.deserted = (u.stats.deserted ?? 0) + 1;
-    sim.ev({ t: sim.t, k: 'desert', u: u.id, hp: Math.round(frac * 100) / 100 });
+    sim.ev({ t: sim.t, k: 'desert', u: u.id, hp: Math.floor(frac * 100) / 100 });
     sim.startWithdraw(u);
   }
 }

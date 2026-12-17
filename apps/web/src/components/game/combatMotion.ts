@@ -200,6 +200,36 @@ export const HURT_RECOIL = { back: 12, down: 5 } as const;
 export const BOSS_BLOW = { glowMs: 280, hopMs: 300, hopPx: 10 } as const;
 /** combat-1.9: a raid boss's bound: its arc's height (px at scale 1) per metre bounded, capped; the landing squash (ms) */
 export const BOSS_BOUND = { pxPerM: 7, maxPx: 42, landMs: 180 } as const;
+/** combat-1.9: a fighter thrown by a blow: its arc's height grows with the throw (px at scale 1 per metre, at most). */
+export const THROW_ARC = { pxPerM: 6, maxPx: 54 } as const;
+
+/** Height (px at scale 1) of a throw `age` ms into a flight of `ms` over `lengthM` metres (0 outside it). */
+export function throwArc(age: number, ms: number, lengthM: number, reduced = false): number {
+  if (reduced || ms <= 0 || age < 0 || age >= ms) return 0;
+  return Math.min(THROW_ARC.maxPx, THROW_ARC.pxPerM * lengthM) * Math.sin((Math.PI * age) / ms);
+}
+
+/**
+ * combat-1.9: a raid boss's technique (every telegraphed attack) lights it: the light builds over its wind-up (a longer
+ * wind-up builds a stronger light, full at fullMs), bursts with a gleam of its weapon at the strike and fades over
+ * fadeMs. A wind-up broken off (staggered, cut) goes dark at once.
+ */
+export const BOSS_CAST = { fullMs: 1400, minPeak: 0.55, base: 0.2, fadeMs: 360, color: '#ff8a3d', core: '#fff0d2' } as const;
+
+/** The boss's light 0..1 and its weapon's gleam 0..1, `now` against a cast from startMs to strikeMs. */
+export function bossCastLight(now: number, startMs: number, strikeMs: number, brokenMs: number | null): { light: number; gleam: number } {
+  if (now < startMs || (brokenMs !== null && now >= brokenMs)) return { light: 0, gleam: 0 };
+  const wind = Math.max(1, strikeMs - startMs);
+  const peak = BOSS_CAST.minPeak + (1 - BOSS_CAST.minPeak) * Math.min(1, wind / BOSS_CAST.fullMs);
+  if (now < strikeMs) {
+    const q = (now - startMs) / wind;
+    return { light: peak * (BOSS_CAST.base + (1 - BOSS_CAST.base) * q * q), gleam: 0 };
+  }
+  const age = now - strikeMs;
+  if (age >= BOSS_CAST.fadeMs) return { light: 0, gleam: 0 };
+  const f = 1 - age / BOSS_CAST.fadeMs;
+  return { light: Math.min(1, peak * 1.15) * f, gleam: f };
+}
 /** Height of a bound `age` ms after take-off (0 outside it); a half-sine arc whose peak grows with the bound's length. */
 export function boundArc(age: number, ms: number, lengthM: number, reduced = false): number {
   if (reduced || ms <= 0 || age < 0 || age >= ms) return 0;
