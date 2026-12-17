@@ -5,7 +5,7 @@ import type { StageActor } from './sampler.ts';
 import type { Vec } from './projection.ts';
 
 // Vite bundles the exact committed asset. Fetch only when the raid-lab option is enabled.
-const AXE_URL = new URL('../../../../../../assets/bosses/illfang/v0.1/illfang_axe.glb', import.meta.url).href;
+const AXE_URL = new URL('../../../../../../assets/bosses/illfang/v0.3/illfang_axe.glb', import.meta.url).href;
 export async function loadIllfangStage(signal:AbortSignal):Promise<IllfangRigRenderer> {
   const response=await fetch(AXE_URL,{signal});
   if(!response.ok)throw Error(`Illfang GLB HTTP ${response.status}`);

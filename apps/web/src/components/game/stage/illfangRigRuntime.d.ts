@@ -1,4 +1,4 @@
-export interface RigPose { clip:string; time:number; loop?:boolean; facing:number; scale:number; flash?:number }
+export interface RigPose { clip:string; time:number; loop?:boolean; facing:number; scale:number; flash?:number; hiddenEquipment?: ('axe'|'shield'|'spear')[] }
 export interface RigModel { phase?:string; clips:Map<string,{name:string;dur:number}> }
 export interface IllfangRigRenderer { model:RigModel; canvas:HTMLCanvasElement; render(pose:RigPose):boolean; dispose():void }
 export function parseIllfangGlb(buffer:ArrayBuffer):RigModel;

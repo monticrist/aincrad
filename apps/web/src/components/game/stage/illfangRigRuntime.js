@@ -1,4 +1,4 @@
-/** Minimal GLB skin renderer for the original Illfang v0.1 assets. No engine or clock ownership.
+/** Minimal GLB skin renderer for Illfang v0.1 and v0.3 assets. No engine or clock ownership.
  * Supports the exporter subset (non-indexed triangles, contiguous float/u16 accessors, 18 joints,
  * LINEAR translation/quaternion channels). Reject other formats and let the stage fall back.
  */
@@ -42,14 +42,32 @@ export function parseIllfangGlb(buffer) {
     if(start<0||size<0||start+size>(v.byteOffset||0)+v.byteLength||bin+start+size>buffer.byteLength)throw Error('Invalid accessor bounds');
     return new T(buffer,bin+start,a.count*len);
   }
-  const parents=Array(18).fill(-1);for(let i=0;i<18;i++)for(const c of doc.nodes[i].children||[]){if(c<=i||c>=18)throw Error('Unsupported hierarchy');parents[c]=i}
+  const parents=Array(18).fill(-1);for(let i=0;i<18;i++)for(const c of doc.nodes[i].children||[]){if(c>=18){if(!doc.nodes[c]?.extras?.equipmentSocket)throw Error('Unsupported hierarchy');continue}if(c<=i)throw Error('Unsupported hierarchy');parents[c]=i}
   const base=doc.nodes.slice(0,18).map(n=>({t:n.translation||[0,0,0],q:n.rotation||[0,0,0,1]}));
   const ib=get(skin.inverseBindMatrices);if(ib.length!==18*16)throw Error('Invalid inverse binds');
   const clips=new Map(doc.animations.map(a=>{
     const channels=a.channels.map(c=>{const s=a.samplers[c.sampler];if(s.interpolation!=='LINEAR'||c.target.node>=18||!['rotation','translation'].includes(c.target.path))throw Error('Unsupported animation channel');const times=get(s.input),values=get(s.output),width=c.target.path==='rotation'?4:3;if(!times.length||values.length!==times.length*width)throw Error('Invalid animation channel');return {node:c.target.node,path:c.target.path,times,values}});
     return [a.name,{name:a.name,channels,dur:Math.max(...channels.map(c=>c.times[c.times.length-1]))}];
   }));
-  const primitives=doc.meshes.flatMap(m=>m.primitives.map(p=>{if(p.indices!==undefined||p.mode!==4)throw Error('Unsupported primitive');return {attributes:['POSITION','NORMAL','JOINTS_0','WEIGHTS_0'].map(k=>get(p.attributes[k])),count:doc.accessors[p.attributes.POSITION].count,color:doc.materials[p.material].pbrMetallicRoughness.baseColorFactor.slice(0,3)}}));
+  // Rigid equipment uses its own mesh in a socket under an animated hand. Convert to the
+  // existing GPU's bind-space skin representation, without changing the source GLB hierarchy.
+  const owners=new Map();doc.nodes.forEach((node,i)=>(node.children||[]).forEach(c=>owners.set(c,i)));
+  const bindWorld=[];for(let i=0;i<18;i++){const m=local(base[i].t,base[i].q);bindWorld[i]=parents[i]<0?m:multiply(bindWorld[parents[i]],m)}
+  const primitives=doc.nodes.flatMap((node,i)=>{if(node.mesh===undefined)return [];return doc.meshes[node.mesh].primitives.map(p=>{
+    if(p.indices!==undefined||p.mode!==4)throw Error('Unsupported primitive');
+    const pos=get(p.attributes.POSITION),norm=get(p.attributes.NORMAL),count=doc.accessors[p.attributes.POSITION].count;
+    let attributes,equipment;
+    if(node.skin===0){attributes=[pos,norm,get(p.attributes.JOINTS_0),get(p.attributes.WEIGHTS_0)]}
+    else{
+      const si=owners.get(i),socket=doc.nodes[si],hand=owners.get(si);
+      if(!socket?.extras?.equipmentSocket||!node.extras?.rigid||!Number.isInteger(hand)||hand<0||hand>=18)throw Error('Unsupported rigid equipment');
+      const sm=local(socket.translation||[0,0,0],socket.rotation||[0,0,0,1]),nm=local(node.translation||[0,0,0],node.rotation||[0,0,0,1]);
+      const m=multiply(bindWorld[hand],multiply(sm,nm));const pp=new Float32Array(pos.length),nn=new Float32Array(norm.length),jj=new Uint16Array(count*4),ww=new Float32Array(count*4);
+      for(let k=0;k<count;k++){const v=k*3;for(let h=0;h<3;h++){pp[v+h]=m[h]*pos[v]+m[4+h]*pos[v+1]+m[8+h]*pos[v+2]+m[12+h];nn[v+h]=m[h]*norm[v]+m[4+h]*norm[v+1]+m[8+h]*norm[v+2]}jj[k*4]=hand;ww[k*4]=1}
+      attributes=[pp,nn,jj,ww];equipment=node.extras.equipment;
+    }
+    return {attributes,count,color:doc.materials[p.material].pbrMetallicRoughness.baseColorFactor.slice(0,3),equipment};
+  })});
   return {base,parents,ib,clips,primitives,phase:doc.extras?.phase};
 }
 /** Absolute seek, never increment an independent animation clock. */
@@ -82,13 +100,14 @@ export function createIllfangRigRenderer(buffer){
   const draws=model.primitives.map(p=>{const vao=gl.createVertexArray();gl.bindVertexArray(vao);const buffers=p.attributes.map((ar,i)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,ar,gl.STATIC_DRAW);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i<2?3:4,i===2?gl.UNSIGNED_SHORT:gl.FLOAT,false,0,0);return b});return {...p,vao,buffers}});
   gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);let disposed=false;
   return {model,canvas,
-    render({clip,time,loop=false,facing,scale,flash=0}){
+    render({clip,time,loop=false,facing,scale,flash=0,hiddenEquipment=[]}){
       if(disposed||gl.isContextLost())return false;
       const {joints}=sampleIllfangRig(model,clip,time,loop);
       gl.viewport(0,0,512,512);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
       gl.uniformMatrix4fv(uniforms['joints[0]'],false,joints);gl.uniformMatrix4fv(uniforms.vp,false,rigProjection(facing,scale,512,512,256,360));gl.uniform1f(uniforms.facing,facing);gl.uniform1f(uniforms.flash,flash);
-      for(const m of draws){gl.bindVertexArray(m.vao);gl.uniform3fv(uniforms.color,m.color);gl.drawArrays(gl.TRIANGLES,0,m.count)}
+      for(const m of draws){if(m.equipment&&hiddenEquipment.includes(m.equipment))continue;gl.bindVertexArray(m.vao);gl.uniform3fv(uniforms.color,m.color);gl.drawArrays(gl.TRIANGLES,0,m.count)}
       return true;
     },dispose(){if(disposed)return;disposed=true;for(const m of draws){gl.deleteVertexArray(m.vao);for(const b of m.buffers)gl.deleteBuffer(b)}gl.deleteProgram(program);gl.getExtension('WEBGL_lose_context')?.loseContext()}
   };
 }
+
