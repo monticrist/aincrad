@@ -458,6 +458,8 @@ export type CombatEvent =
   | { t: number; k: 'knock'; u: string; by: string; m: number; ms: number;
       /** combat-1.9: where it was thrown from and to, its time in the air (ms, 0: a push) and whether a wall stopped it */
       x?: number; y?: number; tx?: number; ty?: number; air?: number; wall?: boolean }
+  /** combat-1.9: a thrown fighter crashing down (bossLeap.ts flightTick) */
+  | { t: number; k: 'fall'; u: string; by: string; dmg: number }
   /** combat-1.9: a raid boss bounding through a fighter that did not meet it properly (bossLeap.ts) */
   | { t: number; k: 'trample'; u: string; target: string; dmg: number }
   /** combat-1.9: an NPC ignored its orders and ran from the fight (`hp`: its HP fraction, rounded to 0.01) (rout.ts) */
@@ -2032,7 +2034,7 @@ class Sim {
     return this.s.units.some((e) => e.side === 'enemy' && e.state === 'active' && e.act?.phase === 'prep' && e.act.area && inArea(e.act.area, p));
   }
 
-  damage(target: Unit, dmg: number, by: Unit) {
+  damage(target: Unit, dmg: number, by: Unit, opts?: { noReact?: boolean }) {
     if (this.v18 && target.side === 'ally' && target.act?.kind === 'skill') {
       const a = target.act;
       const k = a.phase === 'recover' ? 'takenPost' : a.assault && a.assault.stage !== 'committed' ? 'takenPrep' : 'takenExec';
@@ -2040,7 +2042,7 @@ class Sim {
     }
     // combat-1.9: a fighter remembers what each of the boss's attacks cost it (the rotation's expectation)
     // (a blow that caught it mid-technique is remembered at what it would have cost otherwise: the counter was its own doing)
-    if (this.v19 && target.side === 'ally' && isBossUnit(by) && dmg > 0) {
+    if (this.v19 && target.side === 'ally' && isBossUnit(by) && dmg > 0 && !opts?.noReact) {
       noteBlow(target, by.act?.boss?.id ?? 'basic', target.act?.kind === 'skill' ? dmg / BALANCE.hunting.counterHitMult : dmg);
       this.hitReact(target, by, dmg);
     }

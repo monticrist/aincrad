@@ -273,6 +273,13 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
         throws.set(u, l);
         break;
       }
+      // combat-1.9: a bound that tramples a fighter, a thrown fighter crashing down: blows that take HP like any other
+      case 'trample':
+        if (e.target && u) react({ actorId: e.target, atMs: at, kind: 'hit', byId: u, dmg: e.dmg ?? 0 });
+        break;
+      case 'fall':
+        if (u) react({ actorId: u, atMs: at, kind: 'hit', byId: null, dmg: e.dmg ?? 0 });
+        break;
       case 'telegraph': {
         if (!u || e.until == null) break;
         const l = casts.get(u) ?? [];

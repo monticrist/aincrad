@@ -106,17 +106,33 @@ test('the leap curve: out and up to the contact, hanging, eased down', () => {
   expect(bindLeap(300 + BIND_AFTER_MS, 100, 300)).toEqual({ drive: 0, rise: 0 });
 });
 
-test('a thrown fighter flies in an arc that grows with the throw', () => {
-  expect(throwArc(-1, 400, 5)).toBe(0);
-  expect(throwArc(200, 400, 5)).toBeCloseTo(THROW_ARC.pxPerM * 5, 5);
-  expect(throwArc(200, 400, 20)).toBeCloseTo(THROW_ARC.maxPx, 5);
-  expect(throwArc(400, 400, 5)).toBe(0);
-  expect(throwArc(200, 400, 5, true)).toBe(0);
+test('a thrown fighter is launched high, tops early and drops hard; the higher the further it is thrown', () => {
+  const apex = THROW_ARC.apexAt * 1000;
+  expect(throwArc(-1, 1000, 5)).toBe(0);
+  expect(throwArc(apex, 1000, 5)).toBeCloseTo(THROW_ARC.pxPerM * 5, 5);
+  expect(throwArc(apex, 1000, 20)).toBeCloseTo(THROW_ARC.maxPx, 5);
+  expect(throwArc(apex, 1000, 0.5)).toBeCloseTo(THROW_ARC.minPx, 5);
+  expect(throwArc(1000, 1000, 5)).toBe(0);
+  expect(throwArc(apex, 1000, 5, true)).toBe(0);
+  // up quickly, and the fall speeds up towards the ground
+  expect(throwArc(apex / 2, 1000, 5)).toBeGreaterThan(THROW_ARC.pxPerM * 5 * 0.7);
+  const dropEarly = throwArc(600, 1000, 5) - throwArc(700, 1000, 5), dropLate = throwArc(850, 1000, 5) - throwArc(950, 1000, 5);
+  expect(dropLate).toBeGreaterThan(dropEarly);
   // from the knock event itself
-  const ev: BattleEventView[] = [{ t: 20, k: 'knock', u: 'a', target: 'L', bound: { x: 5, y: 8, tx: 11, ty: 8, ms: 450 } }];
+  const ev: BattleEventView[] = [{ t: 20, k: 'knock', u: 'a', target: 'L', bound: { x: 5, y: 8, tx: 11, ty: 8, ms: 1000 } }];
   const sc = buildMotionScript(units, ev, 100);
-  const mid = sampleStage(units, frames, sc, 20 + 2.25, { reduced: false }).find((x) => x.id === 'a')!;
-  expect(mid.hop).toBeCloseTo(THROW_ARC.pxPerM * 6, 5);
+  const top = sampleStage(units, frames, sc, 20 + apex / 100, { reduced: false }).find((x) => x.id === 'a')!;
+  expect(top.hop).toBeCloseTo(THROW_ARC.pxPerM * 6, 5);
+});
+
+test('crashing down and being trampled show as blows taken', () => {
+  const ev: BattleEventView[] = [
+    { t: 20, k: 'trample', u: 'L', target: 'a', dmg: 37 },
+    { t: 26, k: 'fall', u: 'a', target: 'L', dmg: 22 },
+  ];
+  const sc = buildMotionScript(units, ev, 100);
+  const r = sc.reactions.get('a')!;
+  expect(r.map((x) => [x.atMs, x.kind, x.dmg, x.byId])).toEqual([[2000, 'hit', 37, 'L'], [2600, 'hit', 22, null]]);
 });
 
 test('a boss technique lights it over its wind-up, gleams at the strike and fades; a broken one goes dark', () => {

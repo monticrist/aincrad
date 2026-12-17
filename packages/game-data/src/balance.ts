@@ -723,9 +723,10 @@ export const BALANCE = {
       /**
        * a thrown fighter flies (airMs + airPerM × metres; under groundM it is only pushed), then lands rocked. A wall it
        * slams into short of its throw (by wallSlackM) rocks it wallStunMs longer. Thrown interruptM or more, it loses a
-       * technique it has not yet committed and is held whatever it was doing.
+       * technique it has not yet committed and is held whatever it was doing. Thrown beyond fallFromM it crashes down:
+       * fallPerM of its max HP per metre beyond (× wallMult against a wall): 11 m ≈ 13.5 %, a wall slam half again.
        */
-      fling: { airMs: 180, airPerM: 45, groundM: 0.4, wallSlackM: 0.5, wallStunMs: 450, interruptM: 1.2 },
+      fling: { airMs: 260, airPerM: 60, groundM: 0.4, wallSlackM: 0.5, wallStunMs: 450, interruptM: 1.2, fallFromM: 2, fallPerM: 0.015, wallMult: 1.5 },
       /**
        * where fighters wait at a raid boss: an attacker's ready band starts at `attackerReach` × the boss's reach (a
        * defender's stays near); the observation band is `waiting` × the usual. A far ring that runs into walls tries all

@@ -105,20 +105,26 @@ describe('standbyAdds: a party waits at a passage for the guard waves', () => {
     init.combatants = init.combatants.filter((c) => c.side !== 'enemy' || c.monsterId === 'koboldLord');
     const gate = FLOOR1_WAVE_ZONES[0]!;
     const { s, ev } = untilWave(init, 'guardsFirst');
-    const party = s.units.filter((u) => u.partyId === 'B' && u.state === 'active');
+    // the post is held by B, or by the party B was traded with to relieve the boss front (rout.ts: the strained
+    // party takes over a quiet post); either way someone is on watch at the passage when the wave comes
+    const op = s.op!;
+    const holder = Object.keys(op.parties).find((p) => op.missions.find((m) => m.id === op.parties[p]!.active)?.kind === 'standbyAdds')!;
+    expect(holder).toBeDefined();
+    const since = (ev.filter((e) => e.k === 'mission' && (e as { party: string }).party === holder && (e as { kind?: string }).kind === 'standbyAdds').at(-1)?.t) ?? 0;
+    const party = s.units.filter((u) => u.partyId === holder && u.state === 'active');
     // before the wave it stood at its post (most of the party within the passage marker)
     const near = party.filter((u) => Math.hypot(u.pos.x - gate.x, u.pos.y - gate.y) <= gate.radius + 2).length;
     expect(near).toBeGreaterThanOrEqual(Math.ceil(party.length / 2));
-    // it never struck the boss while waiting
-    const bIds = new Set(s.units.filter((u) => u.partyId === 'B').map((u) => u.id));
+    // it never struck the boss while waiting there
+    const bIds = new Set(s.units.filter((u) => u.partyId === holder).map((u) => u.id));
     const boss = s.units.find((u) => u.monsterId === 'koboldLord')!;
-    expect(ev.some((e) => e.k === 'hit' && bIds.has(e.u) && e.target === boss.id)).toBe(false);
+    expect(ev.some((e) => e.k === 'hit' && e.t > since + 50 && bIds.has(e.u) && e.target === boss.id)).toBe(false);
     // then the wave: executing on sight, back to its post once the guards are down
     const later: CombatEvent[] = [];
     while (s.tick < init.maxTicks && !s.outcome && !later.some((e) => e.k === 'mission' && (e as { reason?: string }).reason === 'addsCleared')) {
       later.push(...stepCombat(init, s, [], s.tick + 10));
     }
-    const all = [...ev, ...later].filter((e) => e.k === 'mission' && (e as { party: string }).party === 'B').map((e) => (e as { reason?: string }).reason);
+    const all = [...ev, ...later].filter((e) => e.k === 'mission' && (e as { party: string }).party === holder).map((e) => (e as { reason?: string }).reason);
     expect(all).toContain('addsAppeared');
     expect(all).toContain('addsCleared');
   });

@@ -43,11 +43,17 @@ export interface LeapSim {
   readonly rng: Rng;
   allies(): Unit[];
   ev(e: CombatEvent): void;
-  damage(target: Unit, dmg: number, by: Unit): void;
+  damage(target: Unit, dmg: number, by: Unit, opts?: { noReact?: boolean }): void;
 }
 
 /** A thrown fighter in the air (ground track from → to, landing at `land`). */
-export interface FlightState { from: Vec; to: Vec; start: number; land: number; /** thrown far: its uncommitted technique is lost */ drops?: boolean }
+export interface FlightState {
+  from: Vec; to: Vec; start: number; land: number;
+  /** thrown far: its uncommitted technique is lost */
+  drops?: boolean;
+  /** who threw it and what crashing down costs it (HP, 0: a soft landing) */
+  by: string; fall: number;
+}
 
 /**
  * Throws a fighter `m` metres along angle `a` (away from `by`): a flight over ticks when it is more than a push. The
@@ -66,7 +72,8 @@ export function fling(sim: LeapSim, u: Unit, by: Unit, a: number, m: number, stu
   const f = (u.flow ??= {});
   const far = flown >= F.interruptM;
   // (the technique is dropped at the end of the tick, never in the middle of a strike that is resolving)
-  if (air > 0) f.flung = { from, to, start: sim.t, land: sim.t + ticks(air), ...(far ? { drops: true } : {}) };
+  const fall = Math.round(u.maxHp * F.fallPerM * Math.max(0, flown - F.fallFromM) * (wall ? F.wallMult : 1));
+  if (air > 0) f.flung = { from, to, start: sim.t, land: sim.t + ticks(air), by: by.id, fall, ...(far ? { drops: true } : {}) };
   else { u.pos = to; f.flung = undefined; }
   if (hold || far) u.holdUntil = Math.max(u.holdUntil, sim.t + ticks(air + stun));
   u.dodgeTo = null;
@@ -93,6 +100,12 @@ export function flightTick(sim: LeapSim) {
     } else {
       u.pos = { ...fl.to };
       u.flow!.flung = undefined;
+      // thrown far, it crashes down (the blow's own damage was taken in the air; this does not throw it again)
+      const by = sim.s.units.find((x) => x.id === fl.by);
+      if (fl.fall > 0 && by && (u.state === 'active' || u.state === 'withdrawing')) {
+        sim.ev({ t: sim.t, k: 'fall', u: u.id, by: by.id, dmg: fl.fall });
+        sim.damage(u, fl.fall, by, { noReact: true });
+      }
     }
   }
 }

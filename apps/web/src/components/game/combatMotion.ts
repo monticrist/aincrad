@@ -200,13 +200,22 @@ export const HURT_RECOIL = { back: 12, down: 5 } as const;
 export const BOSS_BLOW = { glowMs: 280, hopMs: 300, hopPx: 10 } as const;
 /** combat-1.9: a raid boss's bound: its arc's height (px at scale 1) per metre bounded, capped; the landing squash (ms) */
 export const BOSS_BOUND = { pxPerM: 7, maxPx: 42, landMs: 180 } as const;
-/** combat-1.9: a fighter thrown by a blow: its arc's height grows with the throw (px at scale 1 per metre, at most). */
-export const THROW_ARC = { pxPerM: 6, maxPx: 54 } as const;
+/**
+ * combat-1.9: a fighter thrown by a blow is launched high (px at scale 1 per metre of the throw, at most maxPx, never
+ * under minPx for a real throw), reaches the top early (at apexAt of the flight) and drops hard onto the ground; a throw
+ * that crashes down raises a ring of dust for dustMs.
+ */
+export const THROW_ARC = { pxPerM: 10, minPx: 14, maxPx: 96, apexAt: 0.38, dustMs: 320 } as const;
 
 /** Height (px at scale 1) of a throw `age` ms into a flight of `ms` over `lengthM` metres (0 outside it). */
 export function throwArc(age: number, ms: number, lengthM: number, reduced = false): number {
   if (reduced || ms <= 0 || age < 0 || age >= ms) return 0;
-  return Math.min(THROW_ARC.maxPx, THROW_ARC.pxPerM * lengthM) * Math.sin((Math.PI * age) / ms);
+  const top = Math.min(THROW_ARC.maxPx, Math.max(THROW_ARC.minPx, THROW_ARC.pxPerM * lengthM));
+  const q = age / ms;
+  // up fast and easing into the top, then falling ever faster (accelerating) to the ground
+  if (q < THROW_ARC.apexAt) { const r = q / THROW_ARC.apexAt; return top * (1 - (1 - r) * (1 - r)); }
+  const r = (q - THROW_ARC.apexAt) / (1 - THROW_ARC.apexAt);
+  return top * (1 - r * r);
 }
 
 /**

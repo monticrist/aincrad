@@ -1,5 +1,5 @@
 import { ko } from '@aincrad/shared';
-import { BIND_AFTER_MS, FLOAT_MS, SLASH_MS } from '../combatMotion.ts';
+import { BIND_AFTER_MS, FLOAT_MS, SLASH_MS, THROW_ARC } from '../combatMotion.ts';
 import { drawFloater, drawSlashArc } from '../fieldScene.ts';
 import { skillSpace } from '@aincrad/game-data/public';
 import { latestAt, type MotionScript, type ScriptReaction } from './motionScript.ts';
@@ -148,6 +148,20 @@ export function paintEffects(g: CanvasRenderingContext2D, o: EffectPaint) {
       gc.res === 'failed' ? o.P.ivory3 : o.P.bronzeBright, Math.round(14 * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
   }
 
+  // combat-1.9: a thrown fighter crashing down: a ring of dust where it lands (from its throw event)
+  if (!o.reduced) {
+    for (const a of o.actors) {
+      if (a.side !== 'ally') continue;
+      const th = latestAt(o.script.throws?.get(a.id), o.now, (x) => x.atMs);
+      if (!th || th.m < 2) continue;
+      const age = o.now - (th.atMs + th.ms);
+      if (age < 0 || age >= THROW_ARC.dustMs) continue;
+      if (o.lod === 'distant' && !mine(a.id) && th.m < 5) continue;
+      const at = o.feet.get(a.id);
+      if (at) paintDust(g, at, age / THROW_ARC.dustMs, Math.min(1, th.m / 8), k);
+    }
+  }
+
   // combat-1.9: blades meeting a boss's blow: a spark where the fighter's weapon met it, up in the air at the top of its
   // leap (each from its own result event). In the distant view only the binds that held fully, and the viewer's own
   for (const a of o.actors) {
@@ -174,6 +188,20 @@ export function paintEffects(g: CanvasRenderingContext2D, o: EffectPaint) {
     if (!a || !b) continue;
     drawFloater(g, S.switchCall, (a.x + b.x) / 2, Math.min(a.y, b.y) - 66 * k - 34, age, o.P.bronzeBright, Math.round(15 * textScale), o.P.font, ink, o.reduced, FLOAT_MS);
   }
+}
+
+/** A crash-landing's dust: a flat ring spreading on the ground and fading (`q` 0..1 of its life, `size` 0..1). */
+function paintDust(g: CanvasRenderingContext2D, at: Vec, q: number, size: number, k: number) {
+  const r = (10 + 34 * size) * k * (0.35 + 0.65 * Math.sqrt(q));
+  g.save();
+  g.globalAlpha = 0.55 * (1 - q);
+  g.strokeStyle = '#d8c9a6';
+  g.lineWidth = Math.max(1, (4 - 3 * q) * k);
+  g.beginPath(); g.ellipse(at.x, at.y + 1, r, r * 0.38, 0, 0, Math.PI * 2); g.stroke();
+  g.fillStyle = '#cdbd97';
+  g.globalAlpha = 0.25 * (1 - q);
+  g.beginPath(); g.ellipse(at.x, at.y + 1, r * 0.7, r * 0.26, 0, 0, Math.PI * 2); g.fill();
+  g.restore();
 }
 
 /** Where a fighter's blade meets a blow: crossed blade glints and a short ring, held while the weapons bind. */

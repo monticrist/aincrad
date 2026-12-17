@@ -215,6 +215,26 @@ describe('combat-1.9 thrown by a blow, trampled by a bound', () => {
     }
   });
 
+  it('thrown far, it crashes down: damage growing with the distance, at its landing, only past fallFromM', () => {
+    const F = BALANCE.combat.calibration.fling;
+    type Knock = Extract<CombatEvent, { k: 'knock' }>;
+    type Fall = Extract<CombatEvent, { k: 'fall' }>;
+    const maxHp = new Map(initCombat(init).units.map((u) => [u.id, u.maxHp]));
+    const falls = r.ev.filter((e) => e.k === 'fall') as Fall[];
+    expect(falls.length).toBeGreaterThan(0);
+    for (const f of falls) {
+      // the throw it lands from: the last one of this fighter before its landing
+      const k = (r.ev.filter((e) => e.k === 'knock' && e.u === f.u && e.t < f.t && (e as Knock).air) as Knock[]).at(-1)!;
+      expect(f.t).toBe(k.t + Math.max(1, Math.round(k.air! / TICK)));
+      expect(k.m).toBeGreaterThan(F.fallFromM);
+      const want = Math.round(maxHp.get(f.u)! * F.fallPerM * (k.m - F.fallFromM) * (k.wall ? F.wallMult : 1));
+      expect(Math.abs(f.dmg - want)).toBeLessThanOrEqual(1);
+    }
+    // a short throw lands softly
+    const soft = (r.ev.filter((e) => e.k === 'knock' && (e as Knock).air && (e as Knock).m <= F.fallFromM) as Knock[]);
+    for (const k of soft.slice(0, 20)) expect(falls.some((f) => f.u === k.u && f.t === k.t + Math.max(1, Math.round(k.air! / TICK)))).toBe(false);
+  });
+
   it('only a fighter meeting it with a technique or parry stops a bound; it tramples the others in its way', () => {
     const boss = { id: 'e1' } as Unit;
     const sim = { t: 10 } as LeapSim;
