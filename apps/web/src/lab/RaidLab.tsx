@@ -130,6 +130,7 @@ export default function RaidLab(){
   const [seedMode,setSeedMode]=useState<'random'|'fixed'>(q0.seed?'fixed':'random');
   const [seed,setSeed]=useState(q0.seed??'39182');
   const [speed,setSpeed]=useState(1),[debug,setDebug]=useState(true),[tactical,setTactical]=useState(false);
+  const [riggedBoss,setRiggedBoss]=useState(false);
   // combat-1.8 lab overlays: off by default
   const [overlays,setOverlays]=useState<Overlays>({space:false,conflicts:false,timing:false});
   const [result,setResult]=useState<Result|null>(null);
@@ -209,9 +210,9 @@ export default function RaidLab(){
     </section><div className="rl-layout"><section className="rl-panel rl-field" aria-label="전장">
       <div className="rl-toolbar"><button onClick={()=>{if(head>=duration)setHead(0);setPlaying(p=>!p);}} disabled={busy}>{playing?'일시 정지':'재생'}</button><button onClick={()=>seek(0)}>처음</button><button onClick={()=>seek(Math.floor(head)-1)}>−1틱</button><button onClick={()=>seek(Math.floor(head)+1)}>+1틱</button>
       <label>속도 <select value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[.25,.5,1,2,4].map(v=><option key={v} value={v}>{v}×</option>)}</select></label>
-      <label><input type="checkbox" checked={debug} onChange={e=>setDebug(e.target.checked)}/> 디버그</label><label><input type="checkbox" checked={tactical} onChange={e=>setTactical(e.target.checked)}/> 좌표만 보기</label>
+      <label><input type="checkbox" checked={debug} onChange={e=>setDebug(e.target.checked)}/> 디버그</label><label><input type="checkbox" checked={tactical} onChange={e=>setTactical(e.target.checked)}/> 좌표만 보기</label><label><input type="checkbox" checked={riggedBoss} onChange={e=>setRiggedBoss(e.target.checked)}/> 일팡 3D (실험)</label>
       {result.assault&&(['space','conflicts','timing'] as const).map(k=><label key={k}><input type="checkbox" checked={overlays[k]} onChange={e=>setOverlays(o=>({...o,[k]:e.target.checked}))}/> {k==='space'?'기술 공간':k==='conflicts'?'공간 충돌':'예상 타격·틈'}</label>)}</div>
-      {!tactical&&<CombatStage key={result.settings.parties+'-'+result.settings.members+'-'+result.settings.field} field={view.field} scene={view.scene??'ruins'} units={view.units} frames={view.frames} events={view.events} tick={head} tickMs={view.tickMs} highlight={highlight} onHover={setHighlight} myPartyId={view.partyId} parties={view.raid?.parties??[]} overlay={null} onPickPoint={null}/>}
+      {!tactical&&<CombatStage key={result.settings.parties+'-'+result.settings.members+'-'+result.settings.field} field={view.field} scene={view.scene??'ruins'} units={view.units} frames={view.frames} events={view.events} tick={head} tickMs={view.tickMs} highlight={highlight} onHover={setHighlight} myPartyId={view.partyId} parties={view.raid?.parties??[]} overlay={null} onPickPoint={null} riggedBoss={riggedBoss}/>}
       <input className="rl-scrub" type="range" aria-label="전투 시점" min={0} max={duration} step={1} value={Math.floor(head)} onChange={e=>seek(Number(e.target.value))}/>
       <div className="rl-time">{(head*view.tickMs/1000).toFixed(1)} / {(duration*view.tickMs/1000).toFixed(1)}초 · {Math.floor(head)}틱</div>
       {(debug||tactical)&&<DebugMap result={result} tick={head} selected={selected} onSelect={setSelected} overlays={overlays}/>}

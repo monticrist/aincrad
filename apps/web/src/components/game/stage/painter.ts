@@ -4,6 +4,7 @@ import { drawArmedMark, drawDashTrail, drawFoe, drawHunter, drawSkillTrail, grou
 import { DODGE_STEP, HURT_RECOIL, type Pose } from '../combatMotion.ts';
 import { actorScale, AXIS_X, AXIS_Y, project, visible, type Camera, type Lod, type Vec, type Viewport } from './projection.ts';
 import type { StageActor } from './sampler.ts';
+import type { RiggedActorLayer } from './illfangStage.ts';
 
 /**
  * Character layer of the animated stage. Every figure is drawn by the shared production renderer of the hunting
@@ -230,12 +231,14 @@ export interface ActorPaint {
   highlight: string | null; myPartyId: string | null;
   /** the followed unit: never hidden behind a towering figure */
   focus?: string | null;
+  /** Opt-in presentation layer; default is the existing Canvas figures. */
+  rigged?: RiggedActorLayer;
 }
 
 /** Depth-sorted figures (by ground position) and their HUD. Returns draw statistics. */
 export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod'> & { feet: Map<string, Vec> } {
   const k = actorScale(o.cam.s);
-  const placed = o.actors.map((a) => ({ a, at: feetOf(a, o.cam, o.vp) }))
+  const placed = o.actors.map((a) => ({ a, at: o.rigged?.supports(a) ? project(o.cam, o.vp, a.x, a.y) : feetOf(a, o.cam, o.vp) }))
     .filter(({ a, at }) => visible(at, o.vp, o.cam.s, a.boss ? 2.5 : 1));
   const culled = o.actors.length - placed.length;
   placed.sort((p, q) => p.at.y - q.at.y);
@@ -260,7 +263,10 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
   const watched = placed.filter(({ a }) => a.id === o.focus || a.id === o.highlight);
   const covers = (a: StageActor, at: Vec) => a.side === 'enemy' && a.boss && watched.some((w) => w.a.id !== a.id && w.at.y < at.y
     && Math.abs(w.at.x - at.x) < 30 * ENEMY_SCALE.boss * k && at.y - w.at.y < headHeight(a) * k);
-  for (const { a, at } of placed) figure(g, a, at, k, o.now, o.lod, o.cam, o.vp, covers(a, at) ? 0.45 : 1);
+  for (const { a, at } of placed) {
+    const opacity = covers(a, at) ? 0.45 : 1;
+    if (!o.rigged?.draw(g, a, at, opacity)) figure(g, a, at, k, o.now, o.lod, o.cam, o.vp, opacity);
+  }
   // HUD after every figure: HP bars, then labels placed by priority so a crowd never stacks unreadable text
   g.save();
   g.textBaseline = 'alphabetic';
