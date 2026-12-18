@@ -33,7 +33,20 @@ export function selectIllfangPose(a,index,tick,tickMs,strikeProgress){
     }
   }
   if(a.reel)return {clip:'axe_stagger',time:Math.min(1.1,Math.max(0,a.reelAge/1000))};
-  // Ordinary attacks lack a published exact weapon trajectory. Use a modest visual wind-up only.
+  // The short basic swing and ground slam publish one impact, without a directional sweep.
+  if(span && !span.traj && (!prep || prep.t<=span.start) && span.impact>span.start){
+    const [clip,wind,hit,end]=span.area?.shape==='cone'?LANDMARKS.sweepRL:LANDMARKS.thrust;
+    if(span.cancelled && tick>=span.end){
+      const age=(tick-span.end)*tickMs;
+      if(age<450)return {clip:'axe_stagger',time:age/1000};
+    }else if(tick<=span.impact){
+      const progress=(tick-span.start)/(span.impact-span.start);
+      return {clip,time:progress<.7?lerp(0,wind,progress/.7):lerp(wind,hit,(progress-.7)/.3)};
+    }else if(a.phase==='recover' && (tick-span.impact)*tickMs<(end-hit)*1000){
+      return {clip,time:hit+(tick-span.impact)*tickMs/1000};
+    }
+  }
+  // Unknown attacks lack a published exact weapon trajectory.
   if(a.phase==='prep'&&a.windup>0)return {clip:'axe_cleave',time:Math.min(.65,a.windup*.65)};
   return {clip:a.moving?'axe_walk':'axe_idle',time:now/1000,loop:true};
 }

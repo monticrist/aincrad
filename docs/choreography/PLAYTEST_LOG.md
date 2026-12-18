@@ -1,6 +1,12 @@
 # Combat Choreography — Playtest & Visual Validation Log
 
-All entries follow real-browser inspection of `/choreography-lab` at normal (`1x`), half (`0.5x`), quarter (`0.25x`), and single-frame stepping, with both VFX enabled and VFX disabled.
+Choreography Lab entries follow real-browser inspection of `/choreography-lab` at normal (`1x`), half (`0.5x`), quarter (`0.25x`), and single-frame stepping, with both VFX enabled and VFX disabled.
+
+## Illfang v0.3 equipment and raid playback
+
+- Tested `/rig-lab` with both equipment sets. Switching to the spear could leave the displayed slider value ahead of the rendered pose. The slider now resets per clip and seeks on input. Spear thrust holds still at 0.35 s, so the frame comparison uses 0.8 s for visible movement. Checked gear hide/show and seek restoration.
+- Tested `/raid-lab` with combat-1.9, six experienced members and seed 7. Restored leap height and cast glow for the rigged boss, raised the label above the axe and exercised the Canvas fallback by failing the model request.
+- Local captures from `tests/e2e/rig-lab.spec.ts` live in `test-results/screens/<project>/`. Compare `rig-axe.png`, `rig-spear.png` and raid ticks 1, 3, 33, 35 and 66 (`rig-t33.png`, etc.). Crowded actor labels and precise weapon contact still need review.
 
 ## Entry 001 — Pre-Implementation Baseline Audit (2026-12-14)
 - **Observed state of existing `combatMotion.ts` + `fieldScene.ts`**:

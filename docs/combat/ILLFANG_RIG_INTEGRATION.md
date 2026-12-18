@@ -1,4 +1,15 @@
-# Illfang rig — stage integration prototype v0.2
+# Illfang rig — v0.3 development review
+
+The two existing GLBs in `assets/bosses/illfang/v0.3/` have 18 joints and separate rigid equipment meshes. The right hand carries the axe or spear. The left hand carries the shield in the axe set. The asset files remain unchanged.
+
+- Open `/rig-lab` or `/rig-lab?weapon=spear` in development without signing in. Each set offers six clips, camera rotation, playback speed, scrubbing, steps of 1/60 s and an equipment visibility toggle.
+- After a development login open `/raid-lab?preset=party6&rules=combat-1.9&loadout=experienced&seed=7&rig=1` and start a raid. The axe rig follows the sampled leap height with a grounded shadow. Basic strikes and slams use the published impact or cancellation tick. The stage retains the cast glow.
+- The visible sword phase uses the Canvas boss. The spear is restricted to the asset viewer. WebGL2 or asset failure also restores Canvas. No server rules or hitboxes change when toggling the model.
+- Run `node scripts/illfang-rig-check.mjs` for vertex attachment and timing checks. Run `npm run test:e2e -- rig-lab.spec.ts --workers=2` for both viewers and failure recovery. Images go to `test-results/screens/<project>/rig-*.png`.
+
+Hand attachment and timing alone do not establish exact weapon-tip contact. Foot sliding, occlusion between actors and two-handed grip still need visual review.
+
+## Archived v0.2 prototype notes
 
 Presentation-only raid laboratory option; defaults off. No combat data, server routes, hitboxes, rules, saved replays, or production renderer defaults changed. The v0.1 GLB files are reused unchanged.
 

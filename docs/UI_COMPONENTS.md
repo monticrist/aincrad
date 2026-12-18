@@ -3,6 +3,10 @@
 Location: `apps/web/src/components/`. Visual components receive plain data props and never compute game outcomes;
 anything authoritative comes from the server via `apps/web/src/api`. Status: **Built** (M1), **Planned** (milestone).
 
+## Development tools
+
+[`RigLab`](../apps/web/src/lab/RigLab.tsx) previews boss equipment and clips at `/rig-lab`. The [raid integration guide](combat/ILLFANG_RIG_INTEGRATION.md) lists the replay settings, fallback and validation steps.
+
 ## Primitives (`components/ui/`)
 
 Weapon condition uses a native meter with a numeric value on equipment and shop rows. The equipment view offers free repairs for worn items in town. The hunting supplies panel links to equipment and shows a text warning at zero. Combat Lab’s 공격 충돌 sample shows the two hits and the wear event at one timestamp. Select a row to inspect its own payload even when the next row has the same time.

@@ -3,6 +3,14 @@
  * Additional locales implement the same `Messages` shape.
  */
 export const ko = {
+  rigLab: {
+    title:'보스 장비와 동작', raid:'레이드 실험실', action:'동작', angle:'회전', time:'재생 위치',
+    show:'장비 표시', back:'이전 프레임', next:'다음 프레임', loading:'모델 불러오는 중',
+    error:'모델을 표시할 수 없습니다. WebGL 2 지원 여부를 확인하세요.',
+    weapon:{axe:'도끼 · 방패',spear:'창'},
+    clips:{idle:'대기',walk:'이동',stagger:'경직',cleave:'휩쓸기',overhead:'내려찍기',spin:'회전 베기',thrust:'찌르기',charge:'돌진',flurry:'연속 찌르기'},
+    note:'장비 표시를 끄면 손과 무기의 위치를 비교할 수 있습니다. 창 동작은 이 화면에서만 미리 볼 수 있습니다.',
+  },
   lab: {
     title: 'AINCRAD Combat Lab', subtitle: '개발 전용 · 모의 전투 기록', field: '시험 평원', foe: '평원 보어',
     partner: '바렌', skill: '슬랜트', multiSkill: '호리존탈 스퀘어', move: '돌진',

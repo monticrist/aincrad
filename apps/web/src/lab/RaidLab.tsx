@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { BattleView } from '@aincrad/shared';
+import { ko, type BattleView } from '@aincrad/shared';
 import { getSwordSkill } from '@aincrad/game-data/public';
 import { CombatStage } from '../components/game/stage/CombatStage.tsx';
 import { CombatEventLog, stateAt } from '../components/game/Battle.tsx';
@@ -130,7 +130,7 @@ export default function RaidLab(){
   const [seedMode,setSeedMode]=useState<'random'|'fixed'>(q0.seed?'fixed':'random');
   const [seed,setSeed]=useState(q0.seed??'39182');
   const [speed,setSpeed]=useState(1),[debug,setDebug]=useState(true),[tactical,setTactical]=useState(false);
-  const [riggedBoss,setRiggedBoss]=useState(false);
+  const [riggedBoss,setRiggedBoss]=useState(()=>new URLSearchParams(window.location.search).get('rig')==='1');
   // combat-1.8 lab overlays: off by default
   const [overlays,setOverlays]=useState<Overlays>({space:false,conflicts:false,timing:false});
   const [result,setResult]=useState<Result|null>(null);
@@ -184,7 +184,7 @@ export default function RaidLab(){
   };
   const view=result?.view, m=result?.metrics;
   return <main className="rl">
-    <header className="rl-header"><div><small>AINCRAD / DEVELOPMENT LAB</small><h1>레이드 시뮬레이션 실험실</h1><p>실제 엔진 · 격리된 가상 파티 · 결정론적 재생</p></div><a href="/">게임 / 로그인</a></header>
+    <header className="rl-header"><div><small>AINCRAD / DEVELOPMENT LAB</small><h1>레이드 시뮬레이션 실험실</h1><p>실제 엔진 · 격리된 가상 파티 · 결정론적 재생</p></div><nav className="rl-toolbar"><a href="/rig-lab">{ko.rigLab.title}</a><a href="/">게임 / 로그인</a></nav></header>
     <section className="rl-panel rl-settings" aria-label="레이드 설정">
       <label>파티 수<select value={settings.parties} onChange={e=>patch('parties',Number(e.target.value))}>{Array.from({length:8},(_,i)=><option key={i} value={i+1}>{i+1}개</option>)}</select></label>
       <label>파티당 인원<select value={settings.members} onChange={e=>patch('members',Number(e.target.value))}>{Array.from({length:6},(_,i)=><option key={i} value={i+1}>{i+1}명</option>)}</select></label>

@@ -225,6 +225,17 @@ function castGleam(g: Ctx, s: number, lift: number, gleam: number) {
   g.restore();
 }
 
+/** The rig supplies its own pose, so only apply the shared spell lighting at its airborne origin. */
+export function paintRigCast(g: Ctx, a: StageActor, k: number, over: boolean) {
+  if (!a.castLight && !a.castGleam) return;
+  g.save();
+  if (screenDir(Math.cos(a.facing), Math.sin(a.facing)) > 0) g.scale(-1, 1);
+  const scale = k * ENEMY_SCALE.boss;
+  if (a.castLight > 0) castAura(g, scale, 0, a.castLight, over);
+  if (over && a.castGleam > 0) castGleam(g, scale, 0, a.castGleam);
+  g.restore();
+}
+
 /** Distant tier: the same palette and silhouette proportions in a few strokes. */
 function simpleFigure(g: Ctx, a: StageActor, at: Vec, k: number, dir: number, fade = 1) {
   const s = Math.max(0.18, k);
@@ -324,7 +335,8 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
   for (const { a, at } of placed) {
     if (a.down) continue;
     const hl = o.highlight === a.id;
-    const tall = headHeight(a) * k;
+    const clearance = o.rigged?.supports(a) ? a.hop + 24 * a.castLight : 0;
+    const tall = (headHeight(a) + clearance) * k;
     const top = at.y - Math.max(18, tall);
     tops.set(a.id, top);
     const showBar = o.lod !== 'distant' || a.boss || hl || a.isMe;
