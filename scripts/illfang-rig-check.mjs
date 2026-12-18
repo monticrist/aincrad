@@ -2,13 +2,37 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {parseIllfangGlb,sampleIllfangRig,rigProjection} from '../apps/web/src/components/game/stage/illfangRigRuntime.js';
+import {parseIllfangGlb,sampleIllfangRig,rigProjection,RIG_FOOT_Y} from '../apps/web/src/components/game/stage/illfangRigRuntime.js';
 import {indexIllfangTimeline,selectIllfangPose,supportsIllfang} from '../apps/web/src/components/game/stage/illfangPose.js';
-const dir=process.argv[2]??fileURLToPath(new URL('../assets/bosses/illfang/v0.3/',import.meta.url));let samples=0;
+const dir=process.argv[2]??fileURLToPath(new URL('../assets/bosses/illfang/v0.4/',import.meta.url));let samples=0;
 for(const phase of ['axe','spear']){
  const bytes=readFileSync(join(dir,`illfang_${phase}.glb`)),m=parseIllfangGlb(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));assert.equal(m.phase,phase);assert.equal(m.clips.size,6);
  const parts=new Set(m.primitives.map(p=>p.equipment).filter(Boolean));assert.deepEqual([...parts].sort(),phase==='axe'?['axe','shield']:['spear']);assert(m.primitives.some(p=>!p.equipment));
  const gear=m.primitives.filter(p=>p.equipment);
+ // Bound the projection at every yaw, including when the axe is overhead.
+ // Each vertex sweeps a horizontal circle around the vertical axis.
+ for(const [clip,a] of m.clips)for(let f=0;f<=Math.ceil(a.dur*60);f++){
+   const {joints}=sampleIllfangRig(m,clip,f/60);
+   for(const part of gear){
+     const [pos,,ids]=part.attributes,base=ids[0]*16;
+     for(let i=0;i<pos.length;i+=3){
+       const coord=k=>joints[base+k]*pos[i]+joints[base+4+k]*pos[i+1]+joints[base+8+k]*pos[i+2]+joints[base+12+k];
+       const r=Math.hypot(coord(0),coord(2))*55;
+       const y=RIG_FOOT_Y-coord(1)*55*1.35, dy=r*Math.hypot(.34,.55);
+       assert(r*Math.hypot(.94,.45)<256 && y-dy>0 && y+dy<512,clip+' equipment clipped at '+f);
+     }
+   }
+ }
+ if(phase==='spear'){
+   // The spear runs along right-hand local +Z. A second grip must never return
+   // between key poses, including the transition out of a thrust.
+   for(const [clip,a] of m.clips)for(let f=0;f<=Math.ceil(a.dur*60);f++){
+     const {worlds}=sampleIllfangRig(m,clip,f/60);
+     const r=worlds[8],l=worlds[14],delta=[0,1,2].map(i=>l[i+12]-r[i+12]);
+     const z=Math.max(-1.2,Math.min(2.32,delta.reduce((v,x,i)=>v+x*r[i+8],0)));
+     assert(Math.hypot(...delta.map((x,i)=>x-r[i+8]*z))>.5,clip+' second grip at '+f);
+   }
+ }
  const reference=new Map();
  for(const [clip,a] of m.clips)for(const t of [0,.08,a.dur*.4,a.dur*.9,a.dur]){
    const {joints:j,worlds}=sampleIllfangRig(m,clip,t);

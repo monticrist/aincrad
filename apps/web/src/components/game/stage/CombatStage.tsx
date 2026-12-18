@@ -10,6 +10,7 @@ import { paintEffects } from './effects.ts';
 import { telegraphColors, telegraphsAt, telegraphSpans } from '../telegraph.ts';
 import { indexIllfangTimeline } from './illfangPose.js';
 import { loadIllfangStage, illfangLayer } from './illfangStage.ts';
+import { paintHall } from './illfangHall.ts';
 import type { IllfangRigRenderer } from './illfangRigRuntime.js';
 
 const S = ko.stage;
@@ -173,7 +174,9 @@ export function CombatStage(props: StageProps) {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       const alive = actors.filter((a) => !a.down).length;
       const tier = lodFor(cam.s, alive);
-      paintGround(g, cam, vp, L.props.field, L.props.scene);
+      if (L.props.units.some(u=>u.side==='enemy' && u.boss && /^일(?:루)?팡 더 코볼트 로드$/.test(u.nameKo))) {
+        paintHall(g, cam, vp, L.props.field);
+      } else paintGround(g, cam, vp, L.props.field, L.props.scene);
       const tick = L.props.tick;
       const telegraphs = telegraphsAt(L.spans, tick, L.props.tickMs, reduced);
       const overlayPaint = { cam, vp, field: L.props.field, P, overlay: L.props.overlay, telegraphs, actors, tick };

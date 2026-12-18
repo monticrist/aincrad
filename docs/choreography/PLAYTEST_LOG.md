@@ -2,6 +2,12 @@
 
 Choreography Lab entries follow real-browser inspection of `/choreography-lab` at normal (`1x`), half (`0.5x`), quarter (`0.25x`), and single-frame stepping, with both VFX enabled and VFX disabled.
 
+## Illfang v0.4 silhouette, one-handed spear and hall
+
+- The original two-hand spear crossed the enlarged abdomen. Rebuilt both arm tracks using the existing thrust, charge and flurry timing. The free hand now balances the strike. Check `/rig-lab?weapon=spear&clip=idle` and scrub through 0.95 s of thrust.
+- Lowered the collar to expose the muzzle. Moved the WebGL foot origin down to keep the overhead blade in frame at maximum render scale. Kept the composited feet anchored to the stage.
+- Compare `rig-hall.png`, `rig-t1.png` and `rig-t33.png` in each viewport folder. Lower foreground columns preserve the playable area. The floor follows the camera and shares the actor projection.
+
 ## Illfang v0.3 equipment and raid playback
 
 - Tested `/rig-lab` with both equipment sets. Switching to the spear could leave the displayed slider value ahead of the rendered pose. The slider now resets per clip and seeks on input. Spear thrust holds still at 0.35 s, so the frame comparison uses 0.8 s for visible movement. Checked gear hide/show and seek restoration.

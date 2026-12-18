@@ -6,7 +6,7 @@ import './raid-lab.css';
 import './rig-lab.css';
 
 // This asset is available only in the development viewer. A blade phase stays a blade in replays.
-const spearUrl = new URL('../../../../assets/bosses/illfang/v0.3/illfang_spear.glb', import.meta.url).href;
+const spearUrl = new URL('../../../../assets/bosses/illfang/v0.4/illfang_spear.glb', import.meta.url).href;
 const L = ko.rigLab;
 const clips = { axe: ['cleave','overhead','spin','idle','walk','stagger'], spear: ['thrust','charge','flurry','idle','walk','stagger'] } as const;
 type Weapon = keyof typeof clips;
@@ -14,9 +14,9 @@ const frame = 1/60;
 
 export default function RigLab() {
   const [weapon, equip] = useState<Weapon>(()=>new URLSearchParams(location.search).get('weapon')==='spear'?'spear':'axe');
-  const [action, choose] = useState<string>(clips[weapon][0]);
+  const [action, choose] = useState<string>(()=>new URLSearchParams(location.search).get('clip')==='idle'?'idle':clips[weapon][0]);
   const [playing, play] = useState(()=>!matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [angle, rotate] = useState(65);
+  const [angle, rotate] = useState(90);
   const [speed, rate] = useState(1);
   const [visible, show] = useState(true);
   const [rig, setRig] = useState<IllfangRigRenderer|null>(null);
@@ -57,14 +57,15 @@ export default function RigLab() {
     if(!rig.render({clip,time,scale:55,facing:angle*Math.PI/180,hiddenEquipment:visible?[]:['axe','shield','spear']})){
       fail(true);return;
     }
-    g.drawImage(rig.canvas,0,0);
+    // Centre the stance for inspection, leaving extra headroom during a raised swing.
+    g.drawImage(rig.canvas,0,action==='idle'?-60:0);
   },[clip,rig,duration,time,angle,visible,failed]);
   const seek=(t:number)=>{play(false);setTime(Math.min(duration,Math.max(0,t)));};
   return <main className="rl rig-lab">
-    <header className="rl-header"><div><small>AINCRAD / RIG LAB　v0.3</small><h1>{L.title}</h1></div>
+    <header className="rl-header"><div><small>AINCRAD / RIG LAB　v0.4</small><h1>{L.title}</h1></div>
       <a href="/raid-lab?rules=combat-1.9&preset=party6&loadout=experienced&seed=7&rig=1">{L.raid} →</a></header>
     <div className="rl-panel rig-panel">
-      <section className="rig-view">
+      <section className="rig-view" data-action={action}>
         <canvas width={512} height={512} ref={canvas} aria-label={L.weapon[weapon]} />
         <span role="status">{failed?L.error:duration?L.weapon[weapon]+' · '+L.clips[action as keyof typeof L.clips]:L.loading}</span>
       </section>

@@ -1,13 +1,15 @@
-# Illfang rig — v0.3 development review
+# Illfang rig — v0.4 development review
 
-The two existing GLBs in `assets/bosses/illfang/v0.3/` have 18 joints and separate rigid equipment meshes. The right hand carries the axe or spear. The left hand carries the shield in the axe set. The asset files remain unchanged.
+Run `node scripts/build-illfang.mjs` to generate both GLBs under `assets/bosses/illfang/v0.4/` from v0.3. The original files remain intact. The revised 18-joint bind pose supports broader shoulders, a deeper torso, a smaller head and a wider stance. The right hand carries the axe or spear. The left hand carries the round shield in the axe set and counterbalances the spear in all six spear clips.
+
+Use `/rig-lab?clip=idle` and `/rig-lab?weapon=spear&clip=idle` to compare the silhouettes. The Illfang battle stage uses a cached stained-glass hall in both the lab and regular replay. The 3D boss remains a lab option.
 
 - Open `/rig-lab` or `/rig-lab?weapon=spear` in development without signing in. Each set offers six clips, camera rotation, playback speed, scrubbing, steps of 1/60 s and an equipment visibility toggle.
 - After a development login open `/raid-lab?preset=party6&rules=combat-1.9&loadout=experienced&seed=7&rig=1` and start a raid. The axe rig follows the sampled leap height with a grounded shadow. Basic strikes and slams use the published impact or cancellation tick. The stage retains the cast glow.
 - The visible sword phase uses the Canvas boss. The spear is restricted to the asset viewer. WebGL2 or asset failure also restores Canvas. No server rules or hitboxes change when toggling the model.
 - Run `node scripts/illfang-rig-check.mjs` for vertex attachment and timing checks. Run `npm run test:e2e -- rig-lab.spec.ts --workers=2` for both viewers and failure recovery. Images go to `test-results/screens/<project>/rig-*.png`.
 
-Hand attachment and timing alone do not establish exact weapon-tip contact. Foot sliding, occlusion between actors and two-handed grip still need visual review.
+The checker samples left-hand clearance and weapon framing at 60 Hz. Hand attachment and timing alone do not establish exact weapon-tip contact. Foot sliding and occlusion between actors still need visual review.
 
 ## Archived v0.2 prototype notes
 

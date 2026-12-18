@@ -335,7 +335,7 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
   for (const { a, at } of placed) {
     if (a.down) continue;
     const hl = o.highlight === a.id;
-    const clearance = o.rigged?.supports(a) ? a.hop + 24 * a.castLight : 0;
+    const clearance = o.rigged?.supports(a) ? a.hop + 44 * a.castLight : 0;
     const tall = (headHeight(a) + clearance) * k;
     const top = at.y - Math.max(18, tall);
     tops.set(a.id, top);

@@ -6,7 +6,8 @@
 .rig-lab .rig-tools .rl-toolbar { margin-bottom:0; }
 .rig-panel { display:grid; grid-template-columns: minmax(0,1.6fr) minmax(17rem,1fr); gap:var(--sp-4); }
 .rig-view { position:relative; background:var(--c-night); overflow:hidden; border:1px solid var(--c-rule); }
-.rig-view::before { content:""; position:absolute; width:37%; height:10%; left:31.5%; top:65%; border-radius:50%; background:var(--c-plate-raised); border:1px solid var(--c-rule-strong); }
+.rig-view::before { content:""; position:absolute; width:48%; height:15%; left:26%; top:71%; border-radius:50%; background:var(--c-plate-raised); border:1px solid var(--c-rule-strong); }
+.rig-view[data-action=idle]::before { top:59%; }
 .rig-view canvas { width:100%; display:block; position:relative; }
 .rig-view span { position:absolute; left:var(--sp-4); bottom:var(--sp-4); color:var(--c-ivory); }
 .rig-tools { display:grid; gap:var(--sp-3); align-content:center; padding:var(--sp-3); min-width:0; }

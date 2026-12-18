@@ -1,12 +1,12 @@
 import { strikeProgress } from '@aincrad/game-engine/public';
-import { createIllfangRigRenderer, type IllfangRigRenderer } from './illfangRigRuntime.js';
+import { createIllfangRigRenderer, RIG_FOOT_Y, type IllfangRigRenderer } from './illfangRigRuntime.js';
 import { supportsIllfang, selectIllfangPose, type IllfangTimeline } from './illfangPose.js';
 import type { StageActor } from './sampler.ts';
 import { actorScale, type Vec } from './projection.ts';
 import { paintRigCast } from './painter.ts';
 
 // Vite bundles the exact committed asset. Fetch only when the raid-lab option is enabled.
-const AXE_URL = new URL('../../../../../../assets/bosses/illfang/v0.3/illfang_axe.glb', import.meta.url).href;
+const AXE_URL = new URL('../../../../../../assets/bosses/illfang/v0.4/illfang_axe.glb', import.meta.url).href;
 export async function loadIllfangStage(signal:AbortSignal, previewSpearUrl?: string):Promise<IllfangRigRenderer> {
   const response=await fetch(previewSpearUrl ?? AXE_URL,{signal});
   if(!response.ok)throw Error(`Illfang GLB HTTP ${response.status}`);
@@ -43,7 +43,7 @@ export function illfangLayer(rig:IllfangRigRenderer,timeline:IllfangTimeline,tic
           const y=at.y-a.hop*k;
           g.translate(at.x,y);
           paintRigCast(g,a,k,false);
-          g.drawImage(rig.canvas,-256*s,-360*s,512*s,512*s);
+          g.drawImage(rig.canvas,-256*s,-RIG_FOOT_Y*s,512*s,512*s);
           paintRigCast(g,a,k,true);
         } finally {g.restore()}
         return true;

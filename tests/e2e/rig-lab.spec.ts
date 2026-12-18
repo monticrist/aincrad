@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('v0.3 equipment follows the chosen animation and supports absolute seek', async ({page}, info) => {
+test('v0.4 equipment follows the chosen animation and supports absolute seek', async ({page}, info) => {
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -75,6 +75,8 @@ test('a seeded raid uses the real rig and preserves the fallback on GLB load fai
   await expect(status).toContainText('3D 준비됨');
   const stage=page.locator('canvas.stg-canvas');
   const boss=result.view.units.find((u:{boss:boolean})=>u.boss);
+  await expect(stage).toBeVisible();
+  await stage.screenshot({path:'test-results/screens/'+info.project.name+'/rig-hall.png'});
   await page.locator('.stg select').first().selectOption('unit:'+boss.id);
   const scrub=page.locator('.rl-scrub');
   for(const t of [1,3,33,35,66]){

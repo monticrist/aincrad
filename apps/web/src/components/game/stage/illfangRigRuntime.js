@@ -1,4 +1,4 @@
-/** Minimal GLB skin renderer for Illfang v0.1 and v0.3 assets. No engine or clock ownership.
+/** Minimal GLB skin renderer for Illfang v0.1 through v0.4 assets. No engine or clock ownership.
  * Supports the exporter subset (non-indexed triangles, contiguous float/u16 accessors, 18 joints,
  * LINEAR translation/quaternion channels). Reject other formats and let the stage fall back.
  */
@@ -90,7 +90,19 @@ export function rigProjection(facing,px,w,h,footX,footY,heightScale=1.35){
 const vertex=`#version 300 es
 precision highp float;layout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec4 j;layout(location=3) in vec4 w;uniform mat4 joints[18];uniform mat4 vp;uniform float facing;out vec3 norm;void main(){mat4 skin=joints[int(j.x)]*w.x+joints[int(j.y)]*w.y+joints[int(j.z)]*w.z+joints[int(j.w)]*w.w;gl_Position=vp*skin*vec4(p,1.);vec3 v=mat3(skin)*n;float c=cos(facing),s=sin(facing);norm=vec3(v.x*s+v.z*c,v.y,-v.x*c+v.z*s);}`;
 const fragment=`#version 300 es
-precision highp float;in vec3 norm;uniform vec3 color;uniform float flash;out vec4 outColor;void main(){float d=dot(normalize(norm),normalize(vec3(-.35,.85,.55)));float s=d>.5?1.:d>-.05?.76:.52;vec3 col=pow(color*s,vec3(.72));outColor=vec4(mix(col,vec3(1.,.84,.60),flash*.38),1.);}`;
+precision highp float;
+in vec3 norm;uniform vec3 color;uniform float flash;out vec4 outColor;
+void main(){
+  vec3 n=normalize(norm);
+  float d=dot(n,normalize(vec3(-.68,.88,.28)));
+  float rim=abs(dot(n,normalize(vec3(-.45,.496,.94))));
+  vec3 shade=d>.66?vec3(1.):d>.18?vec3(.88,.81,.86):d>-.3?vec3(.68,.53,.65):vec3(.41,.29,.45);
+  vec3 col=pow(color*shade,vec3(.72));
+  col=mix(vec3(.13,.065,.135),col,smoothstep(.012,.16,rim));
+  outColor=vec4(mix(col,vec3(1.,.84,.60),flash*.38),1.);
+}`;
+// Leave room for the overhead axe and the low tip of the tail through a full turn.
+export const RIG_FOOT_Y=400;
 export function createIllfangRigRenderer(buffer){
   const model=parseIllfangGlb(buffer),canvas=document.createElement('canvas');canvas.width=canvas.height=512;
   const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,premultipliedAlpha:true});if(!gl)throw Error('WebGL2 unavailable');
@@ -104,7 +116,7 @@ export function createIllfangRigRenderer(buffer){
       if(disposed||gl.isContextLost())return false;
       const {joints}=sampleIllfangRig(model,clip,time,loop);
       gl.viewport(0,0,512,512);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
-      gl.uniformMatrix4fv(uniforms['joints[0]'],false,joints);gl.uniformMatrix4fv(uniforms.vp,false,rigProjection(facing,scale,512,512,256,360));gl.uniform1f(uniforms.facing,facing);gl.uniform1f(uniforms.flash,flash);
+      gl.uniformMatrix4fv(uniforms['joints[0]'],false,joints);gl.uniformMatrix4fv(uniforms.vp,false,rigProjection(facing,scale,512,512,256,RIG_FOOT_Y));gl.uniform1f(uniforms.facing,facing);gl.uniform1f(uniforms.flash,flash);
       for(const m of draws){if(m.equipment&&hiddenEquipment.includes(m.equipment))continue;gl.bindVertexArray(m.vao);gl.uniform3fv(uniforms.color,m.color);gl.drawArrays(gl.TRIANGLES,0,m.count)}
       return true;
     },dispose(){if(disposed)return;disposed=true;for(const m of draws){gl.deleteVertexArray(m.vao);for(const b of m.buffers)gl.deleteBuffer(b)}gl.deleteProgram(program);gl.getExtension('WEBGL_lose_context')?.loseContext()}
