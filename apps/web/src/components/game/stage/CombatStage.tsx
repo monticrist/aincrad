@@ -181,7 +181,7 @@ export function CombatStage(props: StageProps) {
       const telegraphs = telegraphsAt(L.spans, tick, L.props.tickMs, reduced);
       const overlayPaint = { cam, vp, field: L.props.field, P, overlay: L.props.overlay, telegraphs, actors, tick };
       paintOverlayGround(g, overlayPaint);
-      const st = paintActors(g, { cam, vp, actors, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, focus: L.mode.kind === 'unit' ? L.mode.id : null, ...(L.props.riggedBoss && rigRef.current ? { rigged: illfangLayer(rigRef.current, L.rigTimeline, tick, L.props.tickMs, cam.s) } : {}) });
+      const st = paintActors(g, { cam, vp, actors, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, focus: L.mode.kind === 'unit' ? L.mode.id : null, ...(L.props.riggedBoss && rigRef.current ? { rigged: illfangLayer(rigRef.current, L.rigTimeline, tick, L.props.tickMs, cam.s, actors, L.props.frames, reduced) } : {}) });
       paintTelegraphOccluded(g, overlayPaint, st.feet);
       paintEffects(g, { cam, vp, actors, feet: st.feet, script: L.script, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, reduced });
       paintOverlayTop(g, overlayPaint);

@@ -35,14 +35,15 @@ export function selectIllfangPose(a,index,tick,tickMs,strikeProgress){
   if(a.reel)return {clip:'axe_stagger',time:Math.min(1.1,Math.max(0,a.reelAge/1000))};
   // The short basic swing and ground slam publish one impact, without a directional sweep.
   if(span && !span.traj && (!prep || prep.t<=span.start) && span.impact>span.start){
-    const [clip,wind,hit,end]=span.area?.shape==='cone'?LANDMARKS.sweepRL:LANDMARKS.thrust;
+    const [clip,wind,last,end]=span.area?.shape==='cone'?LANDMARKS.sweepRL:LANDMARKS.thrust;
+    const hit=clip==='axe_cleave'?(wind+last)/2:last;
     if(span.cancelled && tick>=span.end){
       const age=(tick-span.end)*tickMs;
       if(age<450)return {clip:'axe_stagger',time:age/1000};
     }else if(tick<=span.impact){
       const progress=(tick-span.start)/(span.impact-span.start);
       return {clip,time:progress<.7?lerp(0,wind,progress/.7):lerp(wind,hit,(progress-.7)/.3)};
-    }else if(a.phase==='recover' && (tick-span.impact)*tickMs<(end-hit)*1000){
+    }else if((a.phase==='recover'||a.phase==='prep') && (tick-span.impact)*tickMs<(end-hit)*1000){
       return {clip,time:hit+(tick-span.impact)*tickMs/1000};
     }
   }

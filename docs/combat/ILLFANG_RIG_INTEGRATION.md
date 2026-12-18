@@ -9,7 +9,9 @@ Use `/rig-lab?clip=idle` and `/rig-lab?weapon=spear&clip=idle` to compare the si
 - The visible sword phase uses the Canvas boss. The spear is restricted to the asset viewer. WebGL2 or asset failure also restores Canvas. No server rules or hitboxes change when toggling the model.
 - Run `node scripts/illfang-rig-check.mjs` for vertex attachment and timing checks. Run `npm run test:e2e -- rig-lab.spec.ts --workers=2` for both viewers and failure recovery. Images go to `test-results/screens/<project>/rig-*.png`.
 
-The checker samples left-hand clearance and weapon framing at 60 Hz. Hand attachment and timing alone do not establish exact weapon-tip contact. Foot sliding and occlusion between actors still need visual review.
+The checker samples left-hand clearance and weapon framing at 60 Hz and compares the contact point to the skinned axe bevel. The WebGL player adjusts the hip, chest and right arm rotations in memory. The source GLBs retain the original timing. A sweep uses the published angle and stop progress. A basic swing meets its primary target partway through the arc. The trail samples the solved bevel over the previous 110 ms.
+
+The engine can register multiple bodies along a radial segment or within a single cone at the same tick. A single physical axe cannot cover every point simultaneously. Keep the impact rules and cooperative clash stop authoritative. Review contact in the six-member seed 7 replay at ticks 33, 34.37, 66 and 324. Unit tests in `apps/web/test/illfang-contact.test.ts` cover the leading ray, primary hit, overhead lane, spin, stoppage and cancellation.
 
 ## Archived v0.2 prototype notes
 

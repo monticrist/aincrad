@@ -2,6 +2,11 @@
 
 Choreography Lab entries follow real-browser inspection of `/choreography-lab` at normal (`1x`), half (`0.5x`), quarter (`0.25x`), and single-frame stepping, with both VFX enabled and VFX disabled.
 
+## Illfang v0.4 axe contact
+
+- In combat-1.9 with six experienced allies and seed 7, the first sweep hit at tick 33 while the old bevel was still above 3 m. The corrected pose puts a bevel vertex approximately 0.07 m from the target centre in the ground plane. The standard cone at tick 66 crosses the primary on impact and the second fighter earlier in the arc.
+- Checked the interrupted sweep, including the cooperative stop. Preserve the stop even when the second defender is farther along the original path. Screenshots include `rig-t33.png`, `rig-t35.png` and `rig-t66.png`. The 3D trail replaces the generic Canvas crescent.
+
 ## Illfang v0.4 silhouette, one-handed spear and hall
 
 - The original two-hand spear crossed the enlarged abdomen. Rebuilt both arm tracks using the existing thrust, charge and flurry timing. The free hand now balances the strike. Check `/rig-lab?weapon=spear&clip=idle` and scrub through 0.95 s of thrust.

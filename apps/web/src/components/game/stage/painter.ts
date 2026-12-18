@@ -232,7 +232,6 @@ export function paintRigCast(g: Ctx, a: StageActor, k: number, over: boolean) {
   if (screenDir(Math.cos(a.facing), Math.sin(a.facing)) > 0) g.scale(-1, 1);
   const scale = k * ENEMY_SCALE.boss;
   if (a.castLight > 0) castAura(g, scale, 0, a.castLight, over);
-  if (over && a.castGleam > 0) castGleam(g, scale, 0, a.castGleam);
   g.restore();
 }
 
@@ -328,6 +327,7 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
     const opacity = covers(a, at) ? 0.45 : 1;
     if (!o.rigged?.draw(g, a, at, opacity)) figure(g, a, at, k, o.now, o.lod, o.cam, o.vp, opacity);
   }
+  o.rigged?.paintTrail(g);
   // HUD after every figure: HP bars, then labels placed by priority so a crowd never stacks unreadable text
   g.save();
   g.textBaseline = 'alphabetic';

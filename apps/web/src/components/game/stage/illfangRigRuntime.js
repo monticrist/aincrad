@@ -2,6 +2,7 @@
  * Supports the exporter subset (non-indexed triangles, contiguous float/u16 accessors, 18 joints,
  * LINEAR translation/quaternion channels). Reject other formats and let the stage fall back.
  */
+import { aimAxe, axeGrip, axePath } from './illfangAxe.js';
 const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b,x));
 const mix = (a,b,t) => a+(b-a)*t;
 function multiply(a,b) {
@@ -66,16 +67,23 @@ export function parseIllfangGlb(buffer) {
       for(let k=0;k<count;k++){const v=k*3;for(let h=0;h<3;h++){pp[v+h]=m[h]*pos[v]+m[4+h]*pos[v+1]+m[8+h]*pos[v+2]+m[12+h];nn[v+h]=m[h]*norm[v]+m[4+h]*norm[v+1]+m[8+h]*norm[v+2]}jj[k*4]=hand;ww[k*4]=1}
       attributes=[pp,nn,jj,ww];equipment=node.extras.equipment;
     }
-    return {attributes,count,color:doc.materials[p.material].pbrMetallicRoughness.baseColorFactor.slice(0,3),equipment};
+    return {attributes,count,material:doc.materials[p.material].name,color:doc.materials[p.material].pbrMetallicRoughness.baseColorFactor.slice(0,3),equipment};
   })});
-  return {base,parents,ib,clips,primitives,phase:doc.extras?.phase};
+  const socket=doc.nodes.find(n=>n.name==='AxeSocket');
+  const grip=socket && doc.extras?.rigVersion==='0.4'?axeGrip(socket):null;
+  return {base,parents,ib,clips,primitives,phase:doc.extras?.phase,grip};
+}
+export function axeEdge(model,worlds){
+  const m=worlds[8],p=model.grip.point;
+  return [0,1,2].map(k=>m[12+k]+m[k]*p[0]+m[4+k]*p[1]+m[8+k]*p[2]);
 }
 /** Absolute seek, never increment an independent animation clock. */
-export function sampleIllfangRig(model,clip,time,loop=false){
+export function sampleIllfangRig(model,clip,time,loop=false,aim){
   const a=model.clips.get(clip);if(!a)throw Error(`Unknown Illfang clip: ${clip}`);
   const t=loop&&a.dur>0?((time%a.dur)+a.dur)%a.dur:clamp(time,0,a.dur);
   const tr=model.base.map(n=>n.t),q=model.base.map(n=>n.q);
   for(const c of a.channels)(c.path==='rotation'?q:tr)[c.node]=sample(c,t);
+  if(model.grip)aimAxe(tr,q,model.grip,aim===undefined?axePath(clip,t):aim,slerp);
   const worlds=[],joints=new Float32Array(18*16);
   for(let i=0;i<18;i++){const m=local(tr[i],q[i]),p=model.parents[i];worlds[i]=p<0?m:multiply(worlds[p],m);joints.set(multiply(worlds[i],model.ib.subarray(i*16,i*16+16)),i*16)}
   return {joints,worlds};
@@ -112,9 +120,9 @@ export function createIllfangRigRenderer(buffer){
   const draws=model.primitives.map(p=>{const vao=gl.createVertexArray();gl.bindVertexArray(vao);const buffers=p.attributes.map((ar,i)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,ar,gl.STATIC_DRAW);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i<2?3:4,i===2?gl.UNSIGNED_SHORT:gl.FLOAT,false,0,0);return b});return {...p,vao,buffers}});
   gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);let disposed=false;
   return {model,canvas,
-    render({clip,time,loop=false,facing,scale,flash=0,hiddenEquipment=[]}){
+    render({clip,time,loop=false,facing,scale,flash=0,hiddenEquipment=[],aim}){
       if(disposed||gl.isContextLost())return false;
-      const {joints}=sampleIllfangRig(model,clip,time,loop);
+      const {joints}=sampleIllfangRig(model,clip,time,loop,aim);
       gl.viewport(0,0,512,512);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(program);
       gl.uniformMatrix4fv(uniforms['joints[0]'],false,joints);gl.uniformMatrix4fv(uniforms.vp,false,rigProjection(facing,scale,512,512,256,RIG_FOOT_Y));gl.uniform1f(uniforms.facing,facing);gl.uniform1f(uniforms.flash,flash);
       for(const m of draws){if(m.equipment&&hiddenEquipment.includes(m.equipment))continue;gl.bindVertexArray(m.vao);gl.uniform3fv(uniforms.color,m.color);gl.drawArrays(gl.TRIANGLES,0,m.count)}

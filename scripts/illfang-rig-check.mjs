@@ -2,13 +2,30 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {parseIllfangGlb,sampleIllfangRig,rigProjection,RIG_FOOT_Y} from '../apps/web/src/components/game/stage/illfangRigRuntime.js';
+import {axeEdge,parseIllfangGlb,sampleIllfangRig,rigProjection,RIG_FOOT_Y} from '../apps/web/src/components/game/stage/illfangRigRuntime.js';
 import {indexIllfangTimeline,selectIllfangPose,supportsIllfang} from '../apps/web/src/components/game/stage/illfangPose.js';
 const dir=process.argv[2]??fileURLToPath(new URL('../assets/bosses/illfang/v0.4/',import.meta.url));let samples=0;
 for(const phase of ['axe','spear']){
  const bytes=readFileSync(join(dir,`illfang_${phase}.glb`)),m=parseIllfangGlb(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));assert.equal(m.phase,phase);assert.equal(m.clips.size,6);
  const parts=new Set(m.primitives.map(p=>p.equipment).filter(Boolean));assert.deepEqual([...parts].sort(),phase==='axe'?['axe','shield']:['spear']);assert(m.primitives.some(p=>!p.equipment));
  const gear=m.primitives.filter(p=>p.equipment);
+ if(m.grip){
+   // Compare the point used by the IK and trail with actual skinned bevel
+   // vertices. A mesh or socket revision must keep this calibration valid.
+   const edge=gear.find(p=>p.equipment==='axe' && p.material==='edge');
+   assert(edge);
+   for(const [clip,t] of [['axe_cleave',1.3],['axe_cleave',1.5],['axe_spin',1.75],['axe_overhead',1.35]]){
+     const {worlds,joints}=sampleIllfangRig(m,clip,t);
+     const tip=axeEdge(m,worlds),pos=edge.attributes[0];
+     let error=Infinity;
+     for(let i=0;i<pos.length;i+=3){
+       const delta=tip.map((x,k)=>joints[128+k]*pos[i]+joints[132+k]*pos[i+1]+joints[136+k]*pos[i+2]+joints[140+k]-x);
+       error=Math.min(error,Math.hypot(...delta));
+     }
+     assert(error<.005,clip+' bevel calibration drift');
+     assert(tip[1]>0 && tip[1]<1.3,clip+' passes above the fighter');
+   }
+ }
  // Bound the projection at every yaw, including when the axe is overhead.
  // Each vertex sweeps a horizontal circle around the vertical axis.
  for(const [clip,a] of m.clips)for(let f=0;f<=Math.ceil(a.dur*60);f++){
@@ -67,7 +84,7 @@ const stopped=indexIllfangTimeline([{...span,stop:{t:15,p:.5}}],[]);assert.equal
 const cancelled=indexIllfangTimeline([{...span,cancelled:true,end:8}],[]);assert.equal(selectIllfangPose(a,cancelled,7,100,linear).clip,'axe_cleave');assert.equal(selectIllfangPose(a,cancelled,8,100,linear).clip,'axe_stagger');
 const basic={caster:'e1',start:61,impact:66,end:66,area:{shape:'cone'}};
 const swing=indexIllfangTimeline([basic],[]);
-assert.deepEqual(selectIllfangPose(a,swing,66,100,linear),{clip:'axe_cleave',time:1.7});
+assert.deepEqual(selectIllfangPose(a,swing,66,100,linear),{clip:'axe_cleave',time:1.5});
 const interrupted=indexIllfangTimeline([{...basic,cancelled:true,end:64}],[]);
 assert.equal(selectIllfangPose(a,interrupted,64,100,linear).clip,'axe_stagger');
 const p=rigProjection(0,50,512,512,256,360);assert(Math.abs(p[8]-2*50*.94/512)<1e-6);assert(Math.abs(p[9]-2*50*.34/512)<1e-6);
