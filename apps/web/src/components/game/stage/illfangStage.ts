@@ -9,13 +9,14 @@ import { paintRigCast } from './painter.ts';
 
 // Vite bundles the exact committed asset. Fetch only when the raid-lab option is enabled.
 const AXE_URL = new URL('../../../../../../assets/bosses/illfang/v0.4/illfang_axe.glb', import.meta.url).href;
-export async function loadIllfangStage(signal:AbortSignal, previewSpearUrl?: string):Promise<IllfangRigRenderer> {
-  const response=await fetch(previewSpearUrl ?? AXE_URL,{signal});
+const SPEAR_URL = new URL('../../../../../../assets/bosses/illfang/v0.4/illfang_spear.glb', import.meta.url).href;
+export async function loadIllfangStage(signal:AbortSignal, weapon:'axe'|'spear'='axe'):Promise<IllfangRigRenderer> {
+  const response=await fetch(weapon==='spear'?SPEAR_URL:AXE_URL,{signal});
   if(!response.ok)throw Error(`Illfang GLB HTTP ${response.status}`);
   const bytes=await response.arrayBuffer();
   if(signal.aborted)throw new DOMException('Aborted','AbortError');
   const rig=createIllfangRigRenderer(bytes);
-  if(rig.model.phase!==(previewSpearUrl ? 'spear' : 'axe')){rig.dispose();throw Error('Unexpected Illfang phase')}
+  if(rig.model.phase!==weapon){rig.dispose();throw Error('Unexpected Illfang phase')}
   return rig;
 }
 export interface RiggedActorLayer {
@@ -58,17 +59,18 @@ export function illfangLayer(rig:IllfangRigRenderer,timeline:IllfangTimeline,tic
   let trail: {points:Vec[];origin:Vec}|undefined;
   return {
     paintTrail(g){if(trail)drawEdgeTrail(g,trail.points,trail.origin,pxPerM)},
-    supports:a=>supportsIllfang(a,timeline,tick),
+    supports:supportsIllfang,
     draw(g,a,at,opacity){
-      if(!supportsIllfang(a,timeline,tick))return false;
+      if(!supportsIllfang(a))return false;
       const pose=selectIllfangPose(a,timeline,tick,tickMs,strikeProgress);
       const fade=a.down?Math.max(0,1-(a.downAge??0)/1200):1;
       if(fade===0)return true;
       // Bound the intermediate resolution; the foot anchor and world-space scale stay unchanged.
       const scale=Math.min(55,Math.max(14,pxPerM*(window.devicePixelRatio||1)));
       try {
-        const aim=contactAim(a,timeline,tick,pose,actors,frames);
+        const aim=rig.model.phase==='axe'?contactAim(a,timeline,tick,pose,actors,frames):null;
         if(!rig.render({...pose,aim,facing:a.facing,scale,flash:a.flash?1:0}))return false;
+        g.canvas.dataset.bossClip=pose.clip;
         const s=pxPerM/scale;
         g.save();
         try {

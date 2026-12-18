@@ -8,7 +8,7 @@ import { headHeight, paintActors, paintGround, feetOf, type StagePalette } from 
 import { paintOverlayGround, paintOverlayTop, paintTelegraphOccluded, type StageOverlay } from './overlay.ts';
 import { paintEffects } from './effects.ts';
 import { telegraphColors, telegraphsAt, telegraphSpans } from '../telegraph.ts';
-import { indexIllfangTimeline } from './illfangPose.js';
+import { illfangWeapon, indexIllfangTimeline } from './illfangPose.js';
 import { loadIllfangStage, illfangLayer } from './illfangStage.ts';
 import { paintHall } from './illfangHall.ts';
 import type { IllfangRigRenderer } from './illfangRigRuntime.js';
@@ -88,26 +88,30 @@ export function CombatStage(props: StageProps) {
   // each telegraph's authoritative life (its impact, or the event that ended its wind-up first)
   const spans = useMemo(() => telegraphSpans(props.events), [props.events]);
   const rigTimeline = useMemo(() => indexIllfangTimeline(props.riggedBoss ? spans : [], props.riggedBoss ? props.events : []), [spans, props.events, props.riggedBoss]);
-  const rigRef = useRef<IllfangRigRenderer | null>(null);
-  const [rigStatus, setRigStatus] = useState<'off' | 'loading' | 'ready' | 'fallback'>('off');
+  const [rigs,setRigs]=useState<Partial<Record<'axe'|'spear',IllfangRigRenderer|null>>>({});
+  const bossId=props.units.find(u=>u.boss && u.side==='enemy')?.id;
+  const weapon=illfangWeapon(bossId??'',rigTimeline,props.tick);
+  const rig=props.riggedBoss?rigs[weapon]:undefined;
+  const rigStatus=rig?'ready':rig===null?'fallback':'loading';
 
   // the latest inputs for the paint loop (it reads, never writes, battle data)
-  const live = useRef({ props, script, spans, rigTimeline, mode, zoom, pan, width, height });
-  live.current = { props, script, spans, rigTimeline, mode, zoom, pan, width, height };
+  const live = useRef({ props, script, spans, rigTimeline, rig, mode, zoom, pan, width, height });
+  live.current = { props, script, spans, rigTimeline, rig, mode, zoom, pan, width, height };
   const view = useRef<{ cam: Camera | null; actors: StageActor[]; lastKey: string }>({ cam: null, actors: [], lastKey: '' });
 
   useEffect(() => {
-    if (!props.riggedBoss) { setRigStatus('off'); return; }
+    if (!props.riggedBoss) { setRigs({}); return; }
     const controller = new AbortController();
-    setRigStatus('loading');
-    void loadIllfangStage(controller.signal).then(rig => {
-      if (controller.signal.aborted) { rig.dispose(); return; }
-      rigRef.current = rig;
-      view.current.lastKey = '';
-      setRigStatus('ready');
-    }).catch(() => { if (!controller.signal.aborted) setRigStatus('fallback'); });
+    const owned:IllfangRigRenderer[]=[];
+    for(const key of ['axe','spear'] as const){
+      void loadIllfangStage(controller.signal,key).then(model=>{
+        if(controller.signal.aborted)return model.dispose();
+        owned.push(model);
+        setRigs(old=>({...old,[key]:model}));
+      }).catch(()=>{if(!controller.signal.aborted)setRigs(old=>({...old,[key]:null}));});
+    }
     return () => {
-      controller.abort(); rigRef.current?.dispose(); rigRef.current = null; view.current.lastKey = '';
+      controller.abort(); owned.forEach(r=>r.dispose()); view.current.lastKey = '';
     };
   }, [props.riggedBoss]);
 
@@ -165,8 +169,10 @@ export function CombatStage(props: StageProps) {
       const key = `${L.props.riggedBoss ?? false}|${L.props.tick}|${L.props.highlight}|${vp.w}x${vp.h}|${settled ? `${target.cx},${target.cy},${target.s}` : now}|${L.props.events.length}|${JSON.stringify(L.props.overlay?.picked ?? null)}|${L.props.overlay?.destinations.length ?? 0}`;
       view.current.cam = settled ? target : cam;
       view.current.actors = actors;
-      if (key === view.current.lastKey) return;
-      view.current.lastKey = key;
+      const paintKey=key+'|'+(L.rig?.model.phase??'canvas');
+      if (paintKey === view.current.lastKey) return;
+      view.current.lastKey = paintKey;
+      if(cv.dataset.bossClip)delete cv.dataset.bossClip;
 
       const t0 = performance.now();
       const g = cv.getContext('2d');
@@ -181,7 +187,7 @@ export function CombatStage(props: StageProps) {
       const telegraphs = telegraphsAt(L.spans, tick, L.props.tickMs, reduced);
       const overlayPaint = { cam, vp, field: L.props.field, P, overlay: L.props.overlay, telegraphs, actors, tick };
       paintOverlayGround(g, overlayPaint);
-      const st = paintActors(g, { cam, vp, actors, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, focus: L.mode.kind === 'unit' ? L.mode.id : null, ...(L.props.riggedBoss && rigRef.current ? { rigged: illfangLayer(rigRef.current, L.rigTimeline, tick, L.props.tickMs, cam.s, actors, L.props.frames, reduced) } : {}) });
+      const st = paintActors(g, { cam, vp, actors, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, focus: L.mode.kind === 'unit' ? L.mode.id : null, ...(L.rig ? { rigged: illfangLayer(L.rig, L.rigTimeline, tick, L.props.tickMs, cam.s, actors, L.props.frames, reduced) } : {}) });
       paintTelegraphOccluded(g, overlayPaint, st.feet);
       paintEffects(g, { cam, vp, actors, feet: st.feet, script: L.script, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, reduced });
       paintOverlayTop(g, overlayPaint);

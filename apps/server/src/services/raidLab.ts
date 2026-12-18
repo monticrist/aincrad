@@ -90,12 +90,19 @@ export function simulateRaidLab(input: RaidLabInput) {
   const allies=s.units.filter(u=>u.side==='ally');
   const boss=s.units.find(u=>u.monsterId==='koboldLord')!;
   const parties=Object.keys(init.tactics);
-  const abilityName=(id:string,a:string)=>byId.get(id)?.abilities.find(x=>x.id===a)?.nameKo
+  const spearNames:Record<string,string>={lordSlash:'창 찌르기',lordOverhead:'돌진 찌르기',lordSweep:'회전 휩쓸기'};
+  let spear=false;
+  const abilityName=(id:string,a:string)=>(spear && id===boss.id ? spearNames[a] : undefined)
+    ?? byId.get(id)?.abilities.find(x=>x.id===a)?.nameKo
     ?? byId.get(id)?.patterns?.find(x=>x.id===a)?.nameKo ?? (byId.get(id)?.bossBasic?.id===a?byId.get(id)?.bossBasic?.nameKo:undefined) ?? '알 수 없는 능력';
   const events:BattleEventView[]=r.events.map((e,seq)=>{
     const v=viewEvent(e,enemies,abilityName,()=>false,(id,p)=>({
       nameKo:phaseNameKo(getMonster(byId.get(id)?.monsterId??''),p),discovery:false}));
     v.seq=seq;
+    if(e.k==='phase' && e.u===boss.id && e.phase==='weapon'){
+      spear=true;
+      v.weaponChange='spear';
+    }
     if((e.k==='prep'||e.k==='hit')&&e.skill&&!enemies.has(e.u))v.skillId=e.skill;
     return v;
   });

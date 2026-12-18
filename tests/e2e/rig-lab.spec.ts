@@ -90,5 +90,20 @@ test('a seeded raid uses the real rig and preserves the fallback on GLB load fai
   await expect(status).toContainText('Canvas 대체');
   await expect(stage).toBeVisible();
   expect(await scrub.inputValue()).toBe('66');
+  // A short expedition rarely reaches 25%. Replay its real frames with both visible phase events at one tick.
+  await toggle.uncheck();
+  await page.unroute('**/illfang_axe.glb*');
+  const events=[...result.view.events,
+    {t:60,k:'phase',u:boss.id,nameKo:'근위병 호출'},
+    {t:60,k:'phase',u:boss.id,nameKo:'무기 교체',weaponChange:'spear'},
+  ].sort((a,b)=>a.t-b.t).map((e,seq)=>({...e,seq}));
+  await page.route('**/raid-lab/run',route=>route.fulfill({json:{...result,view:{...result.view,events}}}));
+  await toggle.check();
+  await page.getByText('새 레이드 시작',{exact:true}).click();
+  await page.getByText('일시 정지',{exact:true}).click();
+  for(const [t,clip] of [[59,/^axe_/],[60,/^spear_/],[66,/^spear_/],[59,/^axe_/]] as const){
+    await scrub.fill(String(t));
+    await expect(stage).toHaveAttribute('data-boss-clip',clip);
+  }
   expect(errors).toEqual([]);
 });

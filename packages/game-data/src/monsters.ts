@@ -165,9 +165,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     phases: [
       { id: 'guards', atHp: 0.5, nameKo: '근위병 호출', factKo: '체력이 절반 아래로 떨어지면 근위병을 부른다.', summon: { monsterId: 'ruinKoboldSentinel', count: 2 } },
       {
-        id: 'weapon', atHp: 0.25, nameKo: '무기 교체', factKo: '체력이 얼마 남지 않으면 도끼와 방패를 버리고 긴 칼로 바꿔 든다. 공격이 빨라지고 뛰어올라 내려찍는다.',
+        id: 'weapon', atHp: 0.25, nameKo: '무기 교체', factKo: '체력이 얼마 남지 않으면 도끼와 방패를 버리고 한 손에 창을 든다. 공격이 빨라지고 뛰어올라 내려찍는다.',
         intervalMult: 0.75, atkMult: 1.15,
-        abilities: [{ id: 'lordLeap', kind: 'lordLeap', swordSkill: true, attack: { pattern: 'slam', weapon: 'blade' }, nameKo: '도약 베기', factKo: '뛰어올라 목표 지점을 내려벤다. 착지 지점에 예고가 보인다.', chance: 0.3, power: 2.6, telegraphed: true, timing: { windupMs: 1000, recoverMs: 1000, breakable: true } }],
+        abilities: [{ id: 'lordLeap', kind: 'lordLeap', swordSkill: true, attack: { pattern: 'slam', weapon: 'spear' }, nameKo: '도약 내려찍기', factKo: '뛰어올라 목표 지점을 창으로 내려찍는다. 착지 지점에 예고가 보인다.', chance: 0.3, power: 2.6, telegraphed: true, timing: { windupMs: 1000, recoverMs: 1000, breakable: true } }],
       },
     ],
     raidWaves: {

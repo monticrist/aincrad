@@ -5,8 +5,6 @@ import type { IllfangRigRenderer } from '../components/game/stage/illfangRigRunt
 import './raid-lab.css';
 import './rig-lab.css';
 
-// This asset is available only in the development viewer. A blade phase stays a blade in replays.
-const spearUrl = new URL('../../../../assets/bosses/illfang/v0.4/illfang_spear.glb', import.meta.url).href;
 const L = ko.rigLab;
 const clips = { axe: ['cleave','overhead','spin','idle','walk','stagger'], spear: ['thrust','charge','flurry','idle','walk','stagger'] } as const;
 type Weapon = keyof typeof clips;
@@ -30,7 +28,7 @@ export default function RigLab() {
     let loaded: IllfangRigRenderer|undefined;
     fail(false);
     setRig(null);
-    void loadIllfangStage(ctl.signal,weapon==='spear'?spearUrl:undefined).then(r=>{
+    void loadIllfangStage(ctl.signal,weapon).then(r=>{
       if(ctl.signal.aborted) return r.dispose();
       loaded=r;
       setRig(r);

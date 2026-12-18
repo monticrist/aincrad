@@ -30,7 +30,7 @@ export const ABILITY_SHAPES: Record<string, AbilityShape> = {
 /**
  * R1.6 boss attack patterns (rules combat-1.0). Server-only monster data: geometry, timing, damage and the
  * cooperative-parry requirement of each attack. All values are original provisional hypotheses (A23); the move set
- * beyond 회전 베기 / 도약 베기 is original design, not a canon claim.
+ * beyond 회전 베기 / 도약 내려찍기 is original design.
  */
 export interface BossPatternDef {
   id: string;
@@ -132,7 +132,7 @@ export const BOSS_PATTERNS: Record<string, BossPatternDef[]> = {
       role: 'circle', shape: { shape: 'circle', radius: 4 }, windupMs: 1400, recoverMs: 1000, power: 2.2,
       weight: 2, cooldownMs: 7000, minTargets: 4, guardable: true,
       trajectory: { kind: 'spin', curve: 'smoothstep', unfoldMs: 220, warnMs: 1180, strikeMs: 700, innerM: 0.6, power: 5, momentum: true, clash: { need: 1.6, interruptAt: 1.8 } } },
-    { id: 'lordLeap', nameKo: '도약 베기', factKo: '뛰어올라 목표 지점을 내려벤다. 착지 지점에 예고가 보인다.',
+    { id: 'lordLeap', nameKo: '도약 내려찍기', factKo: '뛰어올라 목표 지점을 창으로 내려찍는다. 착지 지점에 예고가 보인다.',
       role: 'leap', shape: { shape: 'circle', radius: 3, at: 'target' }, windupMs: 1500, recoverMs: 1300, power: 2.6,
       weight: 2, cooldownMs: 9000, phases: ['weapon'], minTargets: 1, guardable: true,
       trajectory: { kind: 'radial', curve: 'easeOut', unfoldMs: 220, warnMs: 1280, strikeMs: 200, innerM: 0, power: 5, momentum: false } },

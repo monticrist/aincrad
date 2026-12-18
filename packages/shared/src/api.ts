@@ -918,6 +918,8 @@ export interface BattleAreaView {
 
 /** Observable event. Ability names only when the viewer's account knows the ability. */
 export interface BattleEventView {
+  /** Revealed when the boss visibly changes weapons. Older replays carry only the phase name. */
+  weaponChange?: 'spear';
   /** Absolute index in the shared encounter log, stable across overlapping 'since' reads. */
   seq?: number;
   skillId?: string;
