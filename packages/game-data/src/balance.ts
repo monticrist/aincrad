@@ -259,6 +259,8 @@ export const BALANCE = {
       // Minimum opponents at an ordinary contact, indexed by the number of present hunters.
       // The maximum equals the party size. A rare ambush can raise small groups to three.
       minPack: [0, 1, 1, 1, 2, 2, 3, 4],
+      // Multi-enemy engagements give larger parties time to bring the rear line into play.
+      packHpPerHunterOverTwo: 0.05, packHpBonusCap: 0.25,
       // Additional enemies attack from the flanks until each becomes the main target.
       flankPower: 1, flankInterval: 1, escapeFactor: 0.21,
       // Resting spends time. Natural recovery remains available for the whole expedition.
@@ -796,7 +798,7 @@ export const BALANCE = {
          */
         trample: { atkMult: 0.5, landMult: 1.3, corridorM: 0.25 },
       },
-      pacing: { bossHp: 1.15, swordSkillDamageMultiplier: 2.5, vulnerabilityMs: 2600, maxTicks: 7200, patternIntervalMult: 2.2 },
+      pacing: { bossHp: 1.3, swordSkillDamageMultiplier: 3.25, vulnerabilityMs: 2800, maxTicks: 7200, patternIntervalMult: 2.1 },
       clash: {
         /** full: × residual, then half the armour; partial: × partialMax (barely) … partialMin (nearly full), then armour */
         fullResidual: 0.333, partialMax: 0.58, partialMin: 0.48,

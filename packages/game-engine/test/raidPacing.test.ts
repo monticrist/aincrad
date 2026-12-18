@@ -3,7 +3,7 @@ import { ABILITY_SHAPES, BALANCE, getMonster } from '@aincrad/game-data';
 import { FLOOR1_WAVE_ZONES, checkOrder, floor1Template, validateOperation, type OperationPlan } from '@aincrad/shared';
 import {
   CALIBRATION_RULES_VERSION, PARTY6, ASSAULT_RULES_VERSION, bossRaid, counterStakes, initCombat, monsterCombatant, noteBlow, stepCombat,
-  type CombatEvent, type CombatInit, type CombatState, type Unit,
+  frontWant, sweepReserving, type FrontSim, type CombatEvent, type CombatInit, type CombatState, type Unit,
 } from '../src/index.ts';
 
 const P = BALANCE.combat.calibration.pacing;
@@ -28,6 +28,29 @@ function untilWave(init: CombatInit, waveId: string): { s: CombatState; ev: Comb
 }
 
 describe('combat-1.9 raid pacing: raid health and the break window', () => {
+  it('lets reserves and support attack on a safe flank while keeping a defensive skill ready', () => {
+    const init = bossRaid({ parties: 2, npcs: PARTY6, seed: 7, knowledge: 'verified', rules: CALIBRATION_RULES_VERSION });
+    const s = initCombat(init);
+    const boss = s.units.find(u => u.monsterId === 'koboldLord')!;
+    const allies = s.units.filter(u => u.side === 'ally');
+    const [holder, reserve] = allies.filter(u => u.role === 'tank');
+    const support = allies.find(u => u.role === 'support')!;
+    const sim: FrontSim = { init, s, t: 100, allies: () => allies, solid: () => s.units,
+      tac: u => s.tactics[u.partyId!]!, known: () => 'verified', v17: true, v18: true, v19: true };
+    holder!.pos = { x: boss.pos.x + 2, y: boss.pos.y };
+    reserve!.flow = { ...reserve!.flow, heavyFail: 0.99 };
+    boss.attnTarget = holder!.id;
+    boss.facing = 0;
+    for (const u of [reserve!, support]) {
+      u.pos = { x: boss.pos.x - 3, y: boss.pos.y };
+      const reserving = sweepReserving(sim, u, boss);
+      expect(reserving).toBe(u === reserve);
+      expect(frontWant(sim, u, boss, { reserving, hpFrac: 1 }).basic).toBe(true);
+      expect(frontWant({ ...sim, v19: false }, u, boss, { reserving, hpFrac: 1 }).basic).toBe(false);
+      expect(frontWant(sim, u, boss, { reserving, hpFrac: 0.15 }).attack).toBe(false);
+    }
+  });
+
   it('a paced raid boss has the raid health, three guard waves and its weapon change; older rules keep the old boss', () => {
     const m = getMonster('koboldLord')!;
     const old = monsterCombatant(m, 'e1', { x: 0, y: 0 }, ABILITY_SHAPES, { hpScale: 3.2 });
@@ -85,6 +108,8 @@ describe('standbyAdds: a party waits at a passage for the guard waves', () => {
   it('validates: needs a post, takes a between-waves choice, and is a live order', () => {
     const plan = floor1Template(ids, { waves: true });
     expect(plan.parties.B!.map((s) => s.kind)).toEqual(['clearAdds', 'standbyAdds']);
+    expect(plan.parties.B![1]).toMatchObject({ between: 'boss' });
+    expect(plan.parties.C![0]).toMatchObject({ kind: 'engageBoss' });
     expect(plan.parties.D![0]).toMatchObject({ kind: 'standbyAdds', between: 'boss' });
     const zones = [...FLOOR1_WAVE_ZONES];
     const ctx = { partyIds: ids, zones, field: { w: 40, h: 20 } };

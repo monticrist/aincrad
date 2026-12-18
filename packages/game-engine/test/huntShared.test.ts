@@ -57,6 +57,15 @@ describe('R1.6b Phase D: the hunting bout timeline on the shared combat foundati
     expect(waits).toBe(0);
   });
 
+  it('keeps the full NPC party involved through successive targets in the west field', () => {
+    for (const seed of [1, 3, 7, 11]) {
+      const r = hunt(seed, 6, GUARD_RULES_VERSION, 'f1-west-field');
+      const attacks = r.trace[0]!.ev.filter(e => e.k === 'ally');
+      expect(new Set(attacks.map(e => e.i))).toEqual(new Set([1, 2, 3, 4, 5]));
+      expect(attacks.every(e => e.m >= 0 && e.m <= 1)).toBe(true);
+    }
+  });
+
   it('is deterministic', () => {
     expect(JSON.stringify(hunt(7, 6, GUARD_RULES_VERSION))).toBe(JSON.stringify(hunt(7, 6, GUARD_RULES_VERSION)));
   });

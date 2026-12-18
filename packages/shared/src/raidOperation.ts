@@ -263,18 +263,18 @@ export function floor1Template(partyIds: readonly string[], o: { waves?: boolean
   // one party has nobody to split the work with: it fights as before
   if (partyIds.length < 2) return { version: 1, parties };
   if (a) parties[a] = [{ id: 'a-boss', kind: 'engageBoss' }];
-  // combat-1.9 rooms (guards come in waves): the add party clears the first guards, then waits at the north passage
-  // for the next wave; with four parties or more, a second one covers the south passage and fights the boss between waves
+  // Both passage teams attack the boss between guard waves. A manual watch order can still require waiting.
   if (b && o.waves) parties[b] = [
     { id: 'b-adds', kind: 'clearAdds', wave: 'present' },
-    { id: 'b-watch', kind: 'standbyAdds', destination: { kind: 'zone', zoneId: 'gateNorth' }, between: 'wait' },
+    { id: 'b-watch', kind: 'standbyAdds', destination: { kind: 'zone', zoneId: 'gateNorth' }, between: 'boss' },
   ];
   else if (b) parties[b] = [
     { id: 'b-adds', kind: 'clearAdds', wave: 'present' },
     { id: 'b-flank', kind: 'move', destination: { kind: 'relative', ref: 'boss', sector: 'flankS', distance: 3 }, arrival: { quorum: 'majority' } },
     { id: 'b-boss', kind: 'engageBoss' },
   ];
-  if (c && a) parties[c] = [
+  if (c && o.waves) parties[c] = [{ id: 'c-boss', kind: 'engageBoss' }];
+  else if (c && a) parties[c] = [
     { id: 'c-reserve', kind: 'hold', destination: { kind: 'zone', zoneId: 'rally' }, arrival: { quorum: 'majority' } },
     { id: 'c-reinforce', kind: 'reinforce', reinforce: a, start: [{ kind: 'missionComplete', missionId: 'b-adds' }] },
   ];

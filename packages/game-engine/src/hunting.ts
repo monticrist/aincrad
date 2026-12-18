@@ -1029,7 +1029,6 @@ class Pass {
     this.lastFeatureHit=undefined;
     this.psy = { cond: 'composed', until: 0, lowHp: false, nearDeath: false, largest: 0, gained: 0, alliesDown: 0, largestSeen: 0 };
     this.psyOnset = null;
-    let monHp = mon.hp;
     let extraWolves = 0;
     const policy = this.encounterPolicy(mon);
     const scouting = !returning && policy.engage === 'scout';
@@ -1096,7 +1095,13 @@ class Pass {
       ? leaderCoordination(abilityRating(this.s.familiarity.abilityPractice?.leadership), 'composed') : 0;
     const n = allies.length + 1;
     this.ev({ t: 0, k: 'enc', mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...(scouting && { scout: true }) });
-    const frac = () => monHp <= 0 ? 0 : Math.max(0.01, Math.round((monHp / mon.hp) * 100) / 100);
+    // Keep the same maximum throughout a pack. Rewards and post-kill exertion use the species' base HP.
+    const packBonus = this.shared && pack > 1 && n > 2 && !returning && !scouting
+      ? Math.min(H.field.packHpBonusCap, (n - 2) * H.field.packHpPerHunterOverTwo) : 0;
+    const maxMonHp = packBonus ? Math.round(mon.hp * (1 + packBonus)) : mon.hp;
+    let monHp = maxMonHp;
+    let firstAlly = 0;
+    const frac = () => monHp <= 0 ? 0 : Math.max(0.01, Math.round((monHp / maxMonHp) * 100) / 100);
     const end = (res: 'won' | 'fled' | 'crystal' | 'dead' | 'reset' | 'avoided') => {
       settlePractice();
       for (const c of cues) tallyCue(this.r.interrupts, c.stage!);
@@ -1986,7 +1991,7 @@ class Pass {
         const assessReactive = (mode: SwordSkillUsage): ReactiveAssessment<SwordSkillDef> => {
           const cue = cast;
           if (!(allowSkills && cue?.ability?.swordSkill === true &&
-              cue.landAt > t && mode !== 'none' && (mode !== 'finisher' || monHp/mon.hp <= H.finisherAt))) return { status: 'none' };
+              cue.landAt > t && mode !== 'none' && (mode !== 'finisher' || monHp/maxMonHp <= H.finisherAt))) return { status: 'none' };
           // Not noticed: nothing to answer.
           if (cue.stage === 'unnoticed') return { status: 'none' };
           // The window as the character judges it, not as it is.
@@ -2056,7 +2061,7 @@ class Pass {
             // A recognized opening: the monster's visible post-motion, or a wind-up it is known to break from.
             opening: () => {
               const mode = this.usageNow(policy);
-              if (mode === 'none' || (mode === 'finisher' && monHp / mon.hp > H.finisherAt)) return null;
+              if (mode === 'none' || (mode === 'finisher' && monHp / maxMonHp > H.finisherAt)) return null;
               const cue = !cast && t < foeRecovery && foeRecoveryCue ? { from: foeRecoveryCue.from, fact: foeRecoveryCue.fact, reason: 'enemyRecovering' as const, deadline: foeRecovery }
                 : cast && cast.startedAt <= t && t < cast.landAt && cast.timing.breakable
                   && atLeast(this.known(`monster:${mon.id}:break:${moveKey(cast.ability)}`), 'inferred')
@@ -2118,7 +2123,7 @@ class Pass {
         } else {
           // Switched in: the next technique comes now if there is an opening, whatever the usage rule waits for.
           const usage = forced ? { ...policy, swordSkills: 'opportunistic' as const, lowHpSwordSkills: 'same' as const } : policy;
-          const wants = (sk: SwordSkillDef, evidence = !forced) => this.wantsSwordSkill(sk, attacks, t, threatAt(sk), monHp / mon.hp, mon.id, usage, stance.marginMs, breaks, evidence);
+          const wants = (sk: SwordSkillDef, evidence = !forced) => this.wantsSwordSkill(sk, attacks, t, threatAt(sk), monHp / maxMonHp, mon.id, usage, stance.marginMs, breaks, evidence);
           const safe = (sk: SwordSkillDef) => this.skillOpening(sk,t,threatAt(sk),mon.id,stance.marginMs,breaks);
           let candidate = this.chooseSwordSkill(rotationList, ssTurn, mon, readId);
           // Evaluate without training every hypothetical action. Only the actual choice earns evidence.
@@ -2139,7 +2144,7 @@ class Pass {
           const reactive: ReactiveAssessment<SwordSkillDef> = !forced && reactiveEnabled ? assessReactive(mode) : { status: 'none' };
           const choice = selectAutomaticAction({
             reactive, candidate, forced,
-            judge: (sk) => this.judgeSwordSkill(sk, attacks, t, threatAt(sk), monHp / mon.hp, mon.id, usage, stance.marginMs, breaks, !forced),
+            judge: (sk) => this.judgeSwordSkill(sk, attacks, t, threatAt(sk), monHp / maxMonHp, mon.id, usage, stance.marginMs, breaks, !forced),
             // A visible attack can justify waiting instead of a blind basic attack. Never override an explicit sequence.
             observationHold: () => {
               if (!cue || !contextualFeatures || cue.stage === 'unnoticed') return 0;
@@ -2231,7 +2236,8 @@ class Pass {
       }
 
       // ---- companions act on their own timelines, under the same rules (no randomness is spent when hunting alone)
-      for (let j = 0; j < allies.length; j++) {
+      for (let offset = 0; offset < allies.length; offset++) {
+        const j = (firstAlly + offset) % allies.length;
         const al = allies[j]!;
         const i = j + 1;
         if (al.down || monHp <= 0) continue;
@@ -2361,7 +2367,9 @@ class Pass {
           settlePractice();
           this.practice = new FieldPractice(mon, styleId);
           this.observe(mon, undefined, scouting && !survey, tracking);
-          monHp = mon.hp;
+          monHp = maxMonHp;
+          // Rotate same-tick priority without changing party indices, prep deadlines or explicit waits.
+          if (shared && allies.length > 1) firstAlly = (firstAlly + 1) % allies.length;
           poise = freshPoise();
           monStunUntil = 0;
           foeRecovery = 0;

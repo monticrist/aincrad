@@ -66,7 +66,7 @@ export interface FrontIntent {
   /** what the boss was doing and where it faced when the place was chosen */
   sig: string;
   facing: number;
-  /** releases seen at the boss when this fighter last looked for an attack place (it retries only after a new one) */
+  /** releases seen at the boss when this fighter last looked for an attack place */
   releases: number;
   /** it looked for an attack place and found none (it waits for a release or a change at the boss) */
   denied?: boolean;
@@ -404,12 +404,14 @@ export function frontWant(sim: FrontSim & { t: number }, u: Unit, boss: Unit, o:
     const role = sweepRole(sim, u, boss, o.hpFrac);
     if (role === 'recover') return { attack: false, soon: false, basic: false, queue: false, rest: true };
     const vuln = vulnerable(boss, t) !== null;
-    // a standby defender waits at the ready distance to take over the front; in a window it strikes like anyone
-    if (role === 'standby' && !vuln) return { attack: false, soon: true, basic: false, queue: false };
+    // Fresh reserves can make basic attacks. Keep their skills for a clash or handover.
+    if (role === 'standby' && !vuln && (!sim.v19 || o.hpFrac < BALANCE.combat.calibration.endurance.reliefAt)) {
+      return { attack: false, soon: true, basic: false, queue: false };
+    }
     // the defender holding the front stays at it (its Sword Skills are kept for the boss's swings: sweepReserving)
     // combat-1.9: not a swing of its own while a wind-up it has noticed is coming at it (it answers the wind-up first)
     if (role === 'defend') return { attack: true, soon: true, basic: u.nextAttack <= t + ticks(FR.attackHoldMs) && !(sim.v19 && perceivedDanger(u, boss, u.pos)), queue: placesShort(sim, u, boss) };
-    v17Strike = !vuln && u.role !== 'support';
+    v17Strike = !vuln && role !== 'standby' && (sim.v19 || u.role !== 'support');
   }
   const radii = bandRadii(sim, u, boss);
   const here = dist(u.pos, boss.pos);
@@ -437,12 +439,14 @@ export function frontWant(sim: FrontSim & { t: number }, u: Unit, boss: Unit, o:
   // from outside the boss's front arc; facing a boss that is ready, it keeps its distance and its techniques
   const exposedTo = v17Strike && angDiff(boss.facing, angleTo(boss.pos, u.pos)) <= (BALANCE.combat.sweep.attention.frontDeg * Math.PI) / 180;
   const skill = !support && !o.reserving && skillIn <= horizonMs + TICK && !(exposedTo && !(boss.staggerUntil > t || boss.act?.phase === 'recover')) && !(sim.v19 && exposedFront);
-  // basic swings between techniques: on an opening, by the one holding the boss, or while nobody is waiting for a place
-  // (places are short: those without a technique due give theirs up and rotate)
   const queue = placesShort(sim, u, boss);
-  const basic = !support && u.nextAttack <= t + ticks(horizonMs) && !exposedFront && (open || holding || !queue) && !(exposedTo && !open);
-  const supportOpening = support && open && u.nextAttack <= t;
-  return { attack: (holding && !(sim.v19 && exposedFront)) || skill || basic || supportOpening, soon: tank || (!support && skillIn <= FR.readyWithinMs), basic: basic || supportOpening, queue };
+  // In 1.9, frontTick rotates occupants after a swing, so queued fighters can approach a safe position.
+  const rotate = sim.v19 === true;
+  const basic = (!support || rotate) && u.nextAttack <= t + ticks(horizonMs) && !exposedFront &&
+    (rotate || open || holding || !queue) && !(exposedTo && !open);
+  const supportOpening = !sim.v19 && support && open && u.nextAttack <= t;
+  const soon = tank || (!support && skillIn <= FR.readyWithinMs) || (rotate && u.nextAttack <= t + ticks(FR.readyWithinMs));
+  return { attack: (holding && !(sim.v19 && exposedFront)) || skill || basic || supportOpening, soon, basic: basic || supportOpening, queue };
 }
 
 /**
@@ -469,7 +473,7 @@ export function frontTick(sim: FrontSim, u: Unit, boss: Unit, want: FrontWant): 
     if (it.mode === 'attack' && it.committed) {
       // its attack is over: stay for the next one only if it is due at once, else give the place back
       it.committed = false;
-      if (want.attack && ((u.role === 'tank' && holdsBoss(boss, u, sim)) || nextSkillMs(u, t) <= FR.pressMs || !want.queue)) it.until = t + ticks(FR.attackHoldMs);
+      if (want.attack && ((u.role === 'tank' && holdsBoss(boss, u, sim)) || (!sim.v19 && nextSkillMs(u, t) <= FR.pressMs) || !want.queue)) it.until = t + ticks(FR.attackHoldMs);
       else { reason = 'done'; mode = want.soon ? 'ready' : 'observe'; }
     } else if (it.mode === 'attack' && t > it.until) { reason = 'expired'; mode = want.attack ? 'attack' : want.soon ? 'ready' : 'observe'; }
     else if (it.mode === 'attack' && !want.attack) { reason = 'done'; mode = want.soon ? 'ready' : 'observe'; }
@@ -486,7 +490,9 @@ export function frontTick(sim: FrontSim, u: Unit, boss: Unit, want: FrontWant): 
       else if (it.mode !== 'attack' && want.attack) {
         // a reason to attack: look for a place, unless it already found none and nothing has changed since. Finding
         // none, it stays where it waits (looking is not moving) and remembers what it saw
-        if (!it.denied || it.releases !== frontReleases(boss) || changed) {
+        // A passing body can clear the line without releasing a reservation or turning the boss.
+        const retry = sim.v19 && (t - it.since) % ticks(FR.attackHoldMs) === 0;
+        if (!it.denied || it.releases !== frontReleases(boss) || changed || retry) {
           if (bestPlace(sim, u, boss, 'attack', c)) { reason = 'opportunity'; mode = 'attack'; }
           else {
             it.denied = true;
@@ -594,7 +600,8 @@ export function isDefender(u: Unit) {
 export function sweepRole(sim: FrontSim & { t: number }, u: Unit, boss: Unit, hpFrac: number): 'defend' | 'standby' | 'strike' | 'recover' {
   const t = sim.t;
   const f = (u.flow ??= {});
-  const skillIn = nextSkillMs(u, t);
+  // A fighter with no learned skills can still return from rest to make basic attacks.
+  const skillIn = sim.v19 && !u.skills.length ? 0 : nextSkillMs(u, t);
   const R = BALANCE.combat.sweep.rotation;
   const ready = (x: Unit) => x.skills.some((s) => (x.skillReady[s.id] ?? 0) <= t);
   if (isDefender(u)) {
@@ -614,7 +621,9 @@ export function sweepRole(sim: FrontSim & { t: number }, u: Unit, boss: Unit, hp
       const others = sim.allies().filter((x) => x !== u && isDefender(x) && x.flow?.resting === undefined && x.hp / x.maxHp >= E.reliefAt && enduranceCall(x, x.hp / x.maxHp) === 'stay');
       const relief = others.some((x) => ready(x) && dist(x.pos, boss.pos) <= R.handoverM);
       const call = enduranceCall(u, hpFrac, failLossOf(u, know));
-      if (call === 'must' || (relief && (call === 'seek' || skillIn > R.spentSkillMs))) {
+      // At full health a known heavy swing can still trigger 'seek'. Resting cannot improve those odds,
+      // so a ready defender stays available for a clash. Mandatory retreats still take priority.
+      if (call === 'must' || (relief && ((call === 'seek' && hpFrac < 1) || skillIn > R.spentSkillMs))) {
         f.resting = t;
         u.stats.rotations = (u.stats.rotations ?? 0) + 1;
         return 'recover';
