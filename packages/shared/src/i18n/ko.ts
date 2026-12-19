@@ -370,6 +370,8 @@ export const ko = {
       down: (a: string) => `${a} 쓰러짐`,
       withdraw: (a: string) => `${a} 후퇴 시작`,
       fallback: (a: string) => `${a} 안전선 아래 — 뒤로 빠져 회복`,
+      crystal: (a: string, reason?: string) => `${a} · ${reason === 'morale' ? '사기 붕괴' : reason === 'danger' ? '위험 감지' : 'HP 기준 도달'} · 전이 크리스털 발동 (2초)`,
+      teleport: (a: string) => `${a} · 크리스털 전이 완료`,
       desert: (a: string) => `${a} 명령을 무시하고 이탈 — 전장에서 도주`,
       relief: (party: string, res: string, by: string) => res === 'request' ? `${party} 파티장 — 총지휘자에게 교체 요청`
         : res === 'granted' ? `총지휘자 — ${by} 파티 투입, ${party} 파티 집결지로 후퇴` : `총지휘자 — ${party} 파티 교체 거부, 현 위치 사수`,
@@ -861,7 +863,7 @@ export const ko = {
     potionAtHint: '마시는 동안 1.5초간 무방비합니다. 9초간 피격 중에도 매초 최대 HP의 5%를 회복합니다. 동료 지원 포션은 9초간 총 25%를 회복하며 중첩되지 않습니다.',
     disengageAtHint: '전투가 끝났을 때 HP가 이보다 낮으면 더 싸우지 않고 마을로 걸어서 돌아갑니다.',
     retreatAtHint: '전투 중 이 HP 아래가 되면 도주를 시도합니다. 도주는 실패할 수 있고, 실패하면 공격을 받습니다.',
-    crystalAtHint: '이 HP 아래에서 크리스털로 즉시 귀환을 시도합니다. 발동 전 짧은 틈이 있고, 사용할 수 없는 구역이 있습니다.',
+    crystalAtHint: '사냥과 파티 전투에서 설정한 HP 이하가 되면 전이를 시작합니다. 치명상 위험이나 사기 붕괴 시 더 일찍 쓸 수 있습니다. 2초 동안은 피해를 받습니다. 전이 금지 구역에서는 사용할 수 없습니다.',
     swordSkills: '소드 스킬 사용',
     resources: '보유 자원',
     potions: (n: number) => `회복 포션 ${n}개`,

@@ -139,10 +139,13 @@ describe('hunting simulation', () => {
     let escaped = 0;
     for (let s = 0; s < 200; s++) {
       const r = simulateHunting(makeState({ level: 1, crystals: 1, potions: 0 }), area('f1-labyrinth-outskirts'),
-        { ...DEFAULT_POLICY, retreatAt: 0, disengageAt: 0, crystalAt: 40 }, 60, s + 1);
+        { ...DEFAULT_POLICY, retreatAt: 0, disengageAt: 0, crystalAt: 40 }, 60, s + 1, { traceBouts: 60 });
       if (r.outcome === 'escaped') {
         escaped++;
         expect(r.crystalsUsed).toBe(1);
+        const cast = r.trace.flatMap(b => b.ev).filter(e => e.k === 'crystal');
+        expect(cast).toHaveLength(2);
+        expect(cast[1]!.t - cast[0]!.t).toBe(2000);
       }
     }
     expect(escaped).toBeGreaterThan(100);

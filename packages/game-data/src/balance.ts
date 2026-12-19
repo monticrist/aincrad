@@ -144,7 +144,7 @@ export const BALANCE = {
     /** out-of-combat natural HP regeneration per bout (fraction of max HP) */
     regenPerBout: 0.06,
     potion: { healFraction: 0.45, durationMs: 9000, drinkMs: 1500 },
-    crystal: { castMs: 1200 },
+    crystal: { castMs: 2000, moraleFloor: 0.1, woundedAt: 0.5, regroupAt: 0.4 },
     baseAtk: 1.2,
     baseDef: 0.4,
     hitBase: 0.78,

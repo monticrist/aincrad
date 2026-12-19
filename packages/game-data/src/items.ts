@@ -60,7 +60,7 @@ export const ITEMS: Record<string, ItemDef> = {
   },
   teleportCrystal: {
     id: 'teleportCrystal', nameKo: '전이 크리스털', kind: 'consumable', stackable: true, buy: 800, sell: 240,
-    consumable: { effect: 'teleportCrystal' }, descKo: '음성 명령 후 마을로 즉시 전이한다. 발동까지 짧은 틈이 있다.',
+    consumable: { effect: 'teleportCrystal' }, descKo: '사용 2초 후 마을로 전이한다. 발동 중에도 피해를 받는다.',
     canon: true, canonRef: ['C14'],
   },
 

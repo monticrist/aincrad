@@ -77,6 +77,7 @@ export interface ScriptBind {
 }
 
 export interface MotionScript {
+  crystals: Map<string, {start:number; until:number; escaped?:number}>;
   tickMs: number;
   boss: Map<string, ScriptBossState[]>;
   guardClashes: ScriptGuardClash[];
@@ -120,6 +121,7 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
   const cuts = new Set<string>();
   const staggers = new Set<string>();
   const boss = new Map<string, ScriptBossState[]>();
+  const crystals: MotionScript['crystals'] = new Map();
   const guardClashes: ScriptGuardClash[] = [];
   const parries: ScriptParry[] = [];
   const binds = new Map<string, ScriptBind[]>();
@@ -138,6 +140,18 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
     const at = e.t * tickMs;
     const u = e.u;
     switch (e.k) {
+      case 'crystal': {
+        if (!u || e.until === undefined) break;
+        crystals.set(u, {start:at, until:e.until*tickMs});
+        const action = openAction(actions.get(u), at);
+        if (action && action.impactMs === null) action.cancelledAtMs = at;
+        break;
+      }
+      case 'teleport': {
+        const cast = u && crystals.get(u);
+        if (cast) cast.escaped = at;
+        break;
+      }
       case 'prep': {
         // R1.7: a parry stance is its own action (held blade, no swing); its result arrives as a `parry` event
         if (!u) break;
@@ -317,7 +331,7 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
     const breaks = (reactions.get(id) ?? []).filter((r) => r.kind === 'stagger' || r.kind === 'cut').map((r) => r.atMs);
     for (const c of l) c.brokenMs = breaks.find((x) => x > c.atMs && x < c.strikeMs) ?? null;
   }
-  return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries, binds, bounds, throws, casts };
+  return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries, binds, bounds, throws, casts, crystals };
 }
 
 /** Latest entry with `key(e) <= t` in a list sorted by key (binary search). */

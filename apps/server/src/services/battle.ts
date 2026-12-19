@@ -143,6 +143,9 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
         proficiency: skill?.slot != null ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, weaponDurability: weaponRow.durability, armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
         swordSkills: [...new Map(rotation.map((s) => [s.id, s])).values()].map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })),
         potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0, retreatAt: Math.max(0.1, policy.retreatAt / 100),
+        ...(policy.crystalAt !== null && getHuntingArea(enc.areaId)?.crystalAllowed && {
+          crystal: { at: policy.crystalAt / 100, count: inv.find(i => i.itemId === 'teleportCrystal')?.quantity ?? 0 },
+        }),
       }, allyPos(), { snapshot: bossRules || flowRules }));
       participants.push({ characterId: c.id, accountId: c.accountId, unitId });
     }
@@ -245,6 +248,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     const used = u.stats.potionsUsed + u.stats.suppliesUsed;
     const [potionRow] = await tx.select().from(inventoryItems).where(and(eq(inventoryItems.characterId, c.id), eq(inventoryItems.itemId, 'healingPotion')));
     await consumeStack(tx, c.id, 'healingPotion', Math.min(used, potionRow?.quantity ?? 0));
+    if (u.stats.crystalsUsed) await consumeStack(tx, c.id, 'teleportCrystal', u.stats.crystalsUsed);
     if (u.state === 'down') {
       const lethal = events.find(e => e.k === 'down' && e.u === u.id);
       const deathAt = lethal ? new Date(b.startedAt.getTime() + lethal.t * C.tickMs) : at;
@@ -608,6 +612,9 @@ export function viewEvent(
       return { t: e.t, k: e.k, u: e.u, target: e.by, dmg: e.dmg };
     case 'brace':
       return { t: e.t, k: e.k, u: e.u, target: e.prey };
+    case 'crystal':
+      return { t: e.t, k: e.k, u: e.u, until: e.until, res: e.reason };
+    case 'teleport':
     case 'down':
     case 'withdraw':
     case 'withdrawn':

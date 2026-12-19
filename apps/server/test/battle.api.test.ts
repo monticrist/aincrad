@@ -8,6 +8,8 @@ import { openDb } from '../src/db/client.ts';
 import { seedWorld } from '../src/db/seed.ts';
 import { accountKnowledge, battles, characters, parties } from '../src/db/schema.ts';
 import { launch } from '../src/services/battle.ts';
+import { grantItem } from '../src/services/inventory.ts';
+import { DEFAULT_POLICY } from '@aincrad/game-engine';
 import { getEncounter } from '@aincrad/game-data';
 
 const config = loadConfig({
@@ -41,6 +43,26 @@ async function player(name: string) {
 }
 
 describe('parties', () => {
+  it('uses the member’s own saved threshold and charges exactly one crystal across replay reads', async () => {
+    const p = await player('crystalTrip');
+    await p.post('/api/party', { name: '귀환', role: 'striker' });
+    const [team] = await handle.db.select().from(parties).where(eq(parties.leaderCharacterId, p.characterId));
+    const hp = Math.floor((await p.dash()).character!.maxHp * 0.8);
+    await handle.db.update(characters).set({ hp, huntingPolicy: { ...DEFAULT_POLICY, crystalAt: 85 } })
+      .where(eq(characters.id, p.characterId));
+    const id = await handle.db.transaction(async tx => {
+      await grantItem(tx, p.characterId, 'teleportCrystal', 2);
+      return launch(tx, p.accountId, [team!], getEncounter('f1-e1')!, null, new Date(t));
+    });
+    advanceSec(4);
+    for (let read = 0; read < 2; read++) {
+      const replay = (await p.get('/api/battles/' + id)).json() as BattleView;
+      expect(replay.events.find(e => e.k === 'crystal')).toMatchObject({ t: 0, until: 20 });
+      expect(replay.events.find(e => e.k === 'teleport')).toMatchObject({ t: 20 });
+      expect((await p.dash()).character!.inventory.find(i => i.itemId === 'teleportCrystal')?.quantity).toBe(1);
+    }
+  });
+
   it('locks the exact weapon through battle, applies wear once and keeps item ids out of replay', async () => {
     const p = await player('raidWear');
     await p.post('/api/party', { name: '교차', role: 'striker' });

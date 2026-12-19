@@ -19,6 +19,8 @@ export const raidLabSchema = z.object({
   strategy: z.enum(['chain','crowd','independent','sync','opportunistic']).default('chain'),
   competency: z.number().int().min(-3).max(3).default(0),
   orders: z.array(labOrderSchema).max(20).default([]),
+  crystalAt: z.number().int().min(0).max(100).nullable().default(15),
+  crystalOverrides: z.record(z.string().regex(/^[A-H]-(p1|n[0-4])$/), z.number().int().min(0).max(100).nullable()).default({}),
   /** Illfang Stage 3 review: combat rules (1.6 = spatial combat front), room size, Sentinels and Sword Skill loadout */
   rules: z.enum([WITHDRAW_RULES_VERSION,SPATIAL_RULES_VERSION,SWEEP_RULES_VERSION,ASSAULT_RULES_VERSION,CALIBRATION_RULES_VERSION]).default(WITHDRAW_RULES_VERSION),
   /** Illfang controlled experiment: replaces the raid room with a laboratory scenario (Stage 4 scenarios under
@@ -57,7 +59,14 @@ export function simulateRaidLab(input: RaidLabInput) {
   if(!lab&&input.sentinels&&!hasOperation(init)) throw new Error('raid lab requires operations');
   // Keep initial builds and knowledge independent of the chosen timing doctrine.
   // Give each synthetic character a unique display name without changing its ID.
-  for(const u of init.combatants) if(u.side==='ally') u.nameKo = u.partyId+' · '+u.nameKo;
+  for(const u of init.combatants) if(u.side==='ally') {
+    u.nameKo = u.partyId+' · '+u.nameKo;
+    if(!lab && input.rules===CALIBRATION_RULES_VERSION){
+      const custom=input.crystalOverrides[u.id];
+      const pct=custom===undefined?input.crystalAt:custom;
+      if(pct!==null)u.crystal={at:pct/100,count:1};
+    }
+  }
   const relay=BALANCE.raid.operation.orderTicks.raid;
   const commands:Command[]=input.orders.map((o,seq)=>{
     const order:LiveOrder = o.kind==='move'||o.kind==='hold'
@@ -121,7 +130,7 @@ export function simulateRaidLab(input: RaidLabInput) {
   const spatial=input.rules===SPATIAL_RULES_VERSION||input.rules===SWEEP_RULES_VERSION||input.rules===ASSAULT_RULES_VERSION||input.rules===CALIBRATION_RULES_VERSION;
   const sum2=(key:'assaultPrepared'|'assaultAnticipated'|'assaultCommits'|'assaultCancels'|'assaultLapses'|'assaultCuts'|'spaceWaitTicks'|'interference')=>
     allies.reduce((n,u)=>n+(u.stats[key]??0),0);
-  const sum=(key:'dmgDealt'|'dmgTaken'|'skillsUsed'|'switches'|'obstructed'|'lungesBlocked'|'waitTicks')=>
+  const sum=(key:'dmgDealt'|'dmgTaken'|'skillsUsed'|'switches'|'obstructed'|'lungesBlocked'|'waitTicks'|'potionsUsed')=>
     allies.reduce((n,u)=>n+(u.stats[key]??0),0);
   const debug=Object.fromEntries(s.units.map(u=>[u.id,{
     radius:bodyRadius(u),reachToBoss:u.role==='support'&&!spatial?Math.max(u.reach,6):reachTo(u,boss),
@@ -131,6 +140,8 @@ export function simulateRaidLab(input: RaidLabInput) {
   // combat-1.6: every reconsidered place (attack / ready / observe, boss-relative) for the debug map
   const intents=watch.intents;
   const metrics={allies:allies.length,down:allies.filter(u=>u.state==='down').length,
+    crystalsUsed:r.events.filter(e=>e.k==='crystal').length,teleports:r.events.filter(e=>e.k==='teleport').length,
+    potionsUsed:sum('potionsUsed'),
     withdrawn:allies.filter(u=>u.state==='withdrawn').length,damage:sum('dmgDealt'),taken:sum('dmgTaken'),
     skills:sum('skillsUsed'),switches:sum('switches'),blocked:sum('obstructed')+sum('lungesBlocked'),
     waitTicks:sum('waitTicks'),groupClashes:r.events.filter(e=>e.k==='guardClash'&&e.participants.length>1).length,

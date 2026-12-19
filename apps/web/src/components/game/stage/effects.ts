@@ -52,6 +52,30 @@ export function paintEffects(g: CanvasRenderingContext2D, o: EffectPaint) {
   const ink = { ivory: o.P.ivory, night: o.P.night };
   const head = (a: StageActor) => headHeight(a) * k;
 
+  // One visible channel per fighter. Replay time also drives the countdown while paused or seeking.
+  for (const [id,cast] of o.script.crystals) {
+    if (o.now < cast.start || o.now >= cast.until || (o.script.downAt.get(id) ?? Infinity) <= o.now) continue;
+    const a=byId.get(id), at=o.feet.get(id);
+    if (!a || !at || a.down) continue;
+    const remaining=cast.until-o.now, progress=1-remaining/(cast.until-cast.start);
+    const r=Math.max(9,19*k);
+    g.save();
+    g.translate(at.x,at.y);
+    g.strokeStyle='#96e8ff'; g.fillStyle='rgba(65,186,246,.26)'; g.lineWidth=1.6;
+    g.beginPath(); g.ellipse(0,0,r,r*.48,0,0,2*Math.PI); g.fill(); g.stroke();
+    g.lineWidth=3; g.strokeStyle='#f4fdff';
+    g.beginPath(); g.ellipse(0,0,r,r*.48,0,-Math.PI/2,2*Math.PI*progress-Math.PI/2); g.stroke();
+    const y=-head(a)-36;
+    g.translate(0,y);
+    g.fillStyle='#92e5ff'; g.beginPath();g.moveTo(0,-8);g.lineTo(5,0);g.lineTo(0,8);g.lineTo(-5,0);g.closePath();g.fill();
+    if (mine(id) || o.lod !== 'distant') {
+      g.font='bold 11px system-ui';g.textAlign='center';g.lineWidth=3;g.strokeStyle='#153249';
+      const msg='전이 '+(Math.ceil(remaining/100)/10).toFixed(1)+'초';
+      g.strokeText(msg,0,-12);g.fillStyle='#d5f8ff';g.fillText(msg,0,-12);
+    }
+    g.restore();
+  }
+
   // slash arcs: the blade's arc across a struck target (close and middle views), the newest one per target; on a
   // target many fighters strike at once only Sword Skills and the viewer's own blows draw one
   if (o.lod !== 'distant') {

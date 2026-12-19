@@ -3,6 +3,14 @@ import Fastify from 'fastify';
 import { raidLabSchema, simulateRaidLab } from '../src/services/raidLab.ts';
 import { raidLabRoutes } from '../src/routes/raidLab.ts';
 describe('isolated raid lab',()=>{
+  it('uses the personal crystal policy and exposes the two-second cast and completed escape',()=>{
+    const run=simulateRaidLab(raidLabSchema.parse({parties:1,members:2,seed:7,rules:'combat-1.9',
+      crystalAt:null,crystalOverrides:{'A-p1':100}}));
+    expect(run.view.events.filter(e=>e.k==='crystal')).toEqual([expect.objectContaining({u:'A-p1',t:0,until:20,res:'hp'})]);
+    expect(run.view.events.find(e=>e.k==='teleport')).toMatchObject({u:'A-p1',t:20});
+    expect(run.metrics).toMatchObject({crystalsUsed:1,teleports:1});
+    expect(raidLabSchema.safeParse({crystalOverrides:{'A-p1':101}}).success).toBe(false);
+  });
   it('defaults to 48 allies, verified knowledge and chain, with bounded input',()=>{
     const d=raidLabSchema.parse({});
     expect(d).toMatchObject({parties:8,members:6,knowledge:'verified',strategy:'chain'});

@@ -119,7 +119,9 @@ function desertions(sim: RoutSim, st: CohesionState, rng: Rng) {
   const D = R().desert;
   const every = ticks(D.checkMs);
   for (const u of sim.allies()) {
-    if (u.kind !== 'npc' || !u.partyId || (sim.t + phaseOf(u.id, every)) % every) continue;
+    if (u.kind !== 'npc' || !u.partyId || u.crystalUntil !== undefined || (sim.t + phaseOf(u.id, every)) % every) continue;
+    // Equipped companions can wait out wounds on the field. Their emergency policy handles panic and broken morale.
+    if (u.crystal && u.crystal.count > (u.stats.crystalsUsed ?? 0)) continue;
     const frac = u.hp / Math.max(1, u.maxHp);
     if (frac >= D.below) continue;
     const morale = st.morale[u.partyId] ?? BALANCE.combat.calibration.cohesion.morale.base;

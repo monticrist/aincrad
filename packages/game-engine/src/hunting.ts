@@ -1739,9 +1739,15 @@ class Pass {
       this.r.packs++;
       this.r.largestPack = Math.max(this.r.largestPack, pack);
     }
-    while (t < H.maxFightMs) {
+    const finishCrystal = () => {
+      this.log('전이 크리스털로 마을에 전이');
+      this.ev({ t, k: 'crystal', done: true });
+      return end('crystal');
+    };
+    while (t < H.maxFightMs || castEnd !== null) {
       t += H.tickMs;
       this.now = t;
+      if (castEnd !== null && t >= castEnd) return finishCrystal();
       if (this.psyOnset) {
         // A shock lands between ticks; the hesitation starts from the next one.
         charNext = Math.max(charNext, t + PSY.shakenHesitationMs);
@@ -1860,12 +1866,10 @@ class Pass {
       }
 
       // ---- threshold decisions (with judgment-based latency)
-      if (castEnd !== null && t >= castEnd) {
-        this.log('전이 크리스털로 마을에 전이');
-        this.ev({ t, k: 'crystal', done: true });
-        return end('crystal');
-      }
-      if (free && castEnd === null) {
+      const lethalRisk = PSY.enabled && !scouting && this.condition() === 'composed' && lethalRiskSeen(this.s.hp, this.psy.largest);
+      const urgentCrystal = policy.crystalAt !== null && this.s.crystals > 0 && this.area.crystalAllowed &&
+        (this.hpFrac <= policy.crystalAt / 100 || this.condition() === 'panicked' || lethalRisk);
+      if ((free || urgentCrystal) && castEnd === null) {
         const pct = this.hpFrac * 100;
         const p = policy;
         const retreat = returning || (p.retreatAt > 0 && pct <= p.retreatAt);
@@ -1874,8 +1878,8 @@ class Pass {
           crystalAt: p.crystalAt, retreatAt: p.retreatAt, potionAt: p.potionAt,
           crystals: this.s.crystals, crystalAllowed: !!this.area.crystalAllowed, potions: this.s.potions, potionActive: this.s.hotMs > 0,
           panicked: this.condition() === 'panicked',
-          lethalRisk: PSY.enabled && !scouting && this.condition() === 'composed' && lethalRiskSeen(this.s.hp, this.psy.largest),
-          react: (urgent) => this.react(urgent),
+          lethalRisk,
+          react: (urgent) => urgentCrystal || this.react(urgent),
         });
         const panicFlight = emergency?.source === 'psyche';
         if (emergency) {
@@ -1887,6 +1891,13 @@ class Pass {
           }
         }
         if (emergency?.action === 'crystal') {
+          if (pending) {
+            this.ev({ t, k: 'cut', ss: pending.ss.id });
+            if (pending.cue) pending.cue.stage = 'cut';
+            pending = null;
+            lockId = null;
+            bind.delete(0);
+          }
           this.s.crystals -= 1;
           this.r.crystalsUsed += 1;
           castEnd = t + H.crystal.castMs;
@@ -2381,6 +2392,8 @@ class Pass {
           this.ev({ t, k: 'enc', mon: mon.id, level: mon.level, pack: flankTimers.length + 1, continuing: true, amb: false, ...(scouting && { scout: true }) });
           continue;
         }
+        // The last enemy may fall to a companion or bleed during the two-second channel.
+        if (castEnd !== null) { t = castEnd; return finishCrystal(); }
         return end('won');
       }
 

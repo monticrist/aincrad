@@ -22,6 +22,7 @@ type Overlays={space:boolean;conflicts:boolean;timing:boolean};
 type FieldSize='40x20'|'60x40';
 type Loadout='default'|'novice'|'experienced';
 type Settings={parties:number;members:number;seed?:number;knowledge:Knowledge;strategy:Strategy;competency:number;orders:LabOrder[];
+  crystalAt:number|null;crystalOverrides:Record<string,number|null>;
   rules:Rules;field:FieldSize;sentinels:boolean;loadout:Loadout;scenario:Scenario};
 type Spatial={headingReversalsPerAllyMin:number;claimOnStandingPct:number;doubleClaimPct:number;blockedPct:number;contactHits:number;
   contactSurfaceMedian:number|null;contactSurfaceP90:number|null;contactBeyondPct:number;neutralHoldPct:number;positioningPct:number;
@@ -29,7 +30,7 @@ type Spatial={headingReversalsPerAllyMin:number;claimOnStandingPct:number;double
 type Intent={t:number;u:string;mode:string;theta:number;r:number;reason:string};
 type Result={settings:Settings & {seed:number};rulesVersion:string;operationEnabled:boolean;relayTicks:number;view:BattleView;
   debug:Record<string,{radius:number;reachToBoss:number;swingWidth:number;supportException:boolean}>;
-  metrics:{allies:number;down:number;withdrawn:number;damage:number;taken:number;skills:number;switches:number;blocked:number;waitTicks:number;groupClashes:number;fullParries:number;majorStaggers:number;
+  metrics:{allies:number;down:number;withdrawn:number;crystalsUsed:number;teleports:number;potionsUsed:number;damage:number;taken:number;skills:number;switches:number;blocked:number;waitTicks:number;groupClashes:number;fullParries:number;majorStaggers:number;
     contacts?:number;clashFull?:number;clashPartial?:number;clashFailed?:number;windows?:number;windowsRefused?:number;windowHits?:number;attentionChanges?:number;
     assaultPrepared?:number;assaultAnticipated?:number;assaultCommits?:number;assaultReleased?:number;spaceWaitTicks?:number;interference?:number};
   spatial:Spatial;intents:Intent[];assault?:Span[];windows?:{t:number;until:number}[]};
@@ -37,7 +38,38 @@ type Result={settings:Settings & {seed:number};rulesVersion:string;operationEnab
 const PRESETS:Record<string,{label:string;parties:number;members:number;sentinels:boolean}>={
   solo:{label:'1명 (일리팡 단독)',parties:1,members:1,sentinels:false},duo:{label:'2명 (일리팡 단독)',parties:1,members:2,sentinels:false},
   party6:{label:'6명 1파티',parties:1,members:6,sentinels:true},raid48:{label:'48명 8파티',parties:8,members:6,sentinels:true}};
-const DEFAULTS:Settings={parties:8,members:6,knowledge:'verified',strategy:'chain',competency:0,orders:[],rules:'combat-1.5',field:'40x20',sentinels:true,loadout:'default',scenario:''};
+const DEFAULTS:Settings={parties:8,members:6,knowledge:'verified',strategy:'chain',competency:0,orders:[],rules:'combat-1.5',field:'40x20',sentinels:true,loadout:'default',scenario:'',crystalAt:15,crystalOverrides:{}};
+
+function CrystalPolicy({s,onChange}:{s:Settings;onChange:(s:Settings)=>void}){
+  const [slot,setSlot]=useState(0);
+  const party=Math.min(slot,s.parties-1);
+  const tag='ABCDEFGH'[party]!;
+  const label=(at:number|null)=>at===null?'사용 안 함':'HP '+at+'% 이하';
+  const options=<><option value="off">사용 안 함</option>{Array.from({length:20},(_,i)=>
+    <option key={i} value={(i+1)*5}>{label((i+1)*5)}</option>)}</>;
+  const parse=(value:string)=>value==='off'?null:Number(value);
+  const count=Object.keys(s.crystalOverrides).length;
+  return <details className="rl-wide rl-crystal">
+    <summary>전이 크리스털 · {label(s.crystalAt)} · 발동 2초{count>0?' · 개별 설정 '+count+'명':''}</summary>
+    <p className="rl-muted">각자 1개를 소지합니다. 발동 중에도 공격받습니다. HP 40% 미만이면 물러나 회복합니다. 치명상 위험이나 공황, 사기 10% 이하에서 부상·동요 시에는 먼저 전이할 수 있습니다.</p>
+    <div className="rl-crystal-grid">
+      <label>공통 탈출 기준<select value={s.crystalAt??'off'} onChange={e=>onChange({...s,crystalAt:parse(e.target.value)})}>{options}</select></label>
+      <label>개별 설정 파티<select value={party} onChange={e=>setSlot(Number(e.target.value))}>
+        {Array.from({length:s.parties},(_,i)=><option key={i} value={i}>{'ABCDEFGH'[i]} 파티</option>)}
+      </select></label>
+      {['플레이어','바렌','리안','미오','도르카','카이엔'].slice(0,s.members).map((name,i)=>{
+        const id=tag+'-'+(i?'n'+(i-1):'p1');
+        const at=s.crystalOverrides[id];
+        return <label key={id}>{tag} · {name}<select value={at===undefined?'default':at??'off'} onChange={e=>{
+          const next={...s.crystalOverrides};
+          if(e.target.value==='default')delete next[id];else next[id]=parse(e.target.value);
+          onChange({...s,crystalOverrides:next});
+        }}><option value="default">공통 · {label(s.crystalAt)}</option>{options}</select></label>;
+      })}
+    </div>
+    {count>0&&<button type="button" onClick={()=>onChange({...s,crystalOverrides:{}})}>전원 공통 기준 적용</button>}
+  </details>;
+}
 const SCENARIOS:Record<Exclude<Scenario,''>,string>={lethal:'1 · 비탱커 무방비 첫 접촉',clash:'2 · 방어자 소드 스킬 클래시',ordered:'3 · 다섯 명 순차 접촉',evadeFirst:'4 · 첫 번째 회피 → 두 번째가 첫 접촉',
   counter:'5 · 완전 클래시 → 반격 틈',window:'6 · 틈 전·중·후 소드 스킬',rotation:'7 · 방어자 두 명 교대',failedRotation:'8 · 교대 실패 → 공격수에게 전환',spin:'9 · 회전 베기 가감속',raid48:'10 · 48인 레이드',
   assaultA:'A · 레이피어 셋 리니어',assaultB:'B · 창 찌르기 배치',assaultC:'C · 한손검 베기 공간',assaultD:'D · 혼합 무기',assaultE:'E · 클래시 예측 준비',assaultF:'F · 클래시 실패 대응',
@@ -200,6 +232,7 @@ export default function RaidLab(){
       <label><span><input type="checkbox" checked={settings.sentinels} onChange={e=>patch('sentinels',e.target.checked)}/> 센티널 포함</span></label>
       <label>능력치 보정<select value={settings.competency} onChange={e=>patch('competency',Number(e.target.value))}>{[-3,-2,-1,0,1,2,3].map(n=><option key={n} value={n}>{n===0?'기준':n>0?'+'+n:n}</option>)}</select></label>
       <div className="rl-actions"><strong>{settings.parties*settings.members}명</strong><button className="rl-primary" disabled={busy} onClick={()=>start()}>{busy?'계산 중…':'새 레이드 시작'}</button><button disabled={busy||!result} onClick={()=>start(true)}>동일 시드로 재실행</button></div>
+      {settings.rules==='combat-1.9'&&<CrystalPolicy s={settings} onChange={setSettings}/>}
       <p className="rl-muted rl-wide">설정 변경은 다음 실행에 반영됩니다. 기준 로스터는 파티장 1명과 기존 NPC 템플릿입니다. 실제 계정의 장비·성장·월드 상태를 바꾸지 않습니다.</p>
       {error&&<p role="alert" className="rl-error rl-wide">{error}</p>}
     </section>
@@ -223,7 +256,7 @@ export default function RaidLab(){
       {!result.operationEnabled&&<p className="rl-muted">센티널이 없는 단독 교전은 작전 계층이 없어 명령 분기를 쓸 수 없습니다.</p>}
       <ol className="rl-orders">{result.settings.orders.map((o,i)=><li key={i}>{o.issuedTick}틱 → {o.issuedTick+result.relayTicks}틱 · {o.partyId} · {orders[o.kind]}</li>)}</ol>
       <h2>전투 로그</h2><CombatEventLog units={view.units} events={view.events} tick={Math.floor(head)} tickMs={view.tickMs} highlight={highlight} onHover={setHighlight}/>
-      <details open={head>=duration}><summary>최종 결과 (스포일러)</summary><h3>{outcomes[view.status]}</h3><dl className="rl-metrics">{[['전투원',m.allies],['쓰러짐',m.down],['철수 완료',m.withdrawn],['가한 피해',m.damage],['받은 피해',m.taken],['소드 스킬',m.skills],['스위치',m.switches],['차단된 타격·돌진',m.blocked],['대기 누적 틱',m.waitTicks],['다인 방어 클래시',m.groupClashes],['완전 패링',m.fullParries],['대경직',m.majorStaggers],
+      <details open={head>=duration}><summary>최종 결과 (스포일러)</summary><h3>{outcomes[view.status]}</h3><dl className="rl-metrics">{[['전투원',m.allies],['쓰러짐',m.down],['철수 완료',m.withdrawn],['전이 성공 / 사용',m.teleports+' / '+m.crystalsUsed],['회복약 사용',m.potionsUsed],['가한 피해',m.damage],['받은 피해',m.taken],['소드 스킬',m.skills],['스위치',m.switches],['차단된 타격·돌진',m.blocked],['다인 방어 클래시',m.groupClashes],['완전 패링',m.fullParries],['대경직',m.majorStaggers],
         ...(result.rulesVersion==='combat-1.8'||result.rulesVersion==='combat-1.9'?[['소드 스킬 준비',m.assaultPrepared??0],['클래시 예측 준비',m.assaultAnticipated??0],['발동',m.assaultCommits??0],['준비 해제(취소·만료·끊김)',m.assaultReleased??0],['공간 대기 틱',m.spaceWaitTicks??0],['실제 간섭',m.interference??0]]:[]),
         ...(result.rulesVersion==='combat-1.7'||result.rulesVersion==='combat-1.8'||result.rulesVersion==='combat-1.9'?[['무기 접촉',m.contacts??0],['완전 클래시',m.clashFull??0],['부분 클래시',m.clashPartial??0],['클래시 실패',m.clashFailed??0],['반격 틈',m.windows??0],['틈 거부(재사용 대기)',m.windowsRefused??0],['틈 안 소드 스킬 적중',m.windowHits??0],['주의 대상 전환',m.attentionChanges??0]]:[])].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{fmt(Number(v))}</dd></div>)}</dl></details>
       <details open><summary>공간 지표 (보스 생존 구간)</summary><dl className="rl-metrics">{([

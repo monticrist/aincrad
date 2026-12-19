@@ -178,7 +178,7 @@ export function sampleStage(
   const out: StageActor[] = [];
   for (const u of units) {
     const p = state.get(u.id);
-    if (!p || p.ph === 'withdrawn') continue;
+    if (!p || p.ph === 'withdrawn' || (script.crystals.get(u.id)?.escaped ?? Infinity) <= now) continue;
     const party = u.partyId ?? u.side;
     const look = looks.get(party) ?? 0;
     looks.set(party, look + 1);

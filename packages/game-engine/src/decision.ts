@@ -144,10 +144,10 @@ export interface EmergencyInput {
   potions: number;
   /** a potion's regeneration is still running */
   potionActive: boolean;
-  /** Phase 12: panicked — abandon the plan and flee at once (a crystal is still used if its line is crossed) */
+  /** Panicked: use an enabled crystal or flee at once. */
   panicked?: boolean;
   /** Phase 12: composed, and a blow already taken this encounter could kill now. Acted on even against orders:
-   * drink if a potion can be drunk now, otherwise withdraw. */
+   * use an enabled crystal, otherwise drink if possible or withdraw. */
   lethalRisk?: boolean;
   /**
    * Decision latency for a crossed line (judgment, emergency response). Spends the caller's RNG.
@@ -170,8 +170,11 @@ export interface EmergencyDecision {
 export function decideEmergency(x: EmergencyInput): EmergencyDecision | null {
   const retreatLine = x.retreatAt > 0 && x.hpPct <= x.retreatAt;
   const retreat = x.returning || retreatLine;
-  if (x.crystalAt !== null && x.hpPct <= x.crystalAt && x.crystals > 0 && x.crystalAllowed && x.react(true)) {
-    return { action: 'crystal', source: 'emergency', reasons: ['crystalLine'] };
+  if (x.crystalAt !== null && x.crystals > 0 && x.crystalAllowed &&
+      (x.hpPct <= x.crystalAt || x.panicked || x.lethalRisk) && x.react(true)) {
+    if (x.hpPct <= x.crystalAt) return { action: 'crystal', source: 'emergency', reasons: ['crystalLine'] };
+    return x.panicked ? { action: 'crystal', source: 'psyche', reasons: ['panic'] }
+      : { action: 'crystal', source: 'emergency', reasons: ['lethalRisk'] };
   }
   // Panic is impulsive: no decision latency, no potion, no plan.
   if (x.panicked) return { action: 'retreat', source: 'psyche', reasons: ['panic'] };

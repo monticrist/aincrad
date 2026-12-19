@@ -71,20 +71,28 @@ describe('panic and rational withdrawal are different decisions', () => {
     crystals: 1, crystalAllowed: true, potions: 0, potionActive: false } as const;
   const counter = (answer: boolean) => { const c = { n: 0, react: (_: boolean) => { c.n++; return answer; } }; return c; };
 
-  it('panic flees at once, with no decision latency, and is attributed to the psyche', () => {
+  it('uses a crystal above the HP threshold in a panic or when the next blow could kill', () => {
+    expect(decideEmergency({ ...lines, panicked: true, react: counter(true).react }))
+      .toEqual({ action: 'crystal', source: 'psyche', reasons: ['panic'] });
+    expect(decideEmergency({ ...lines, lethalRisk: true, potions: 2, react: counter(true).react }))
+      .toEqual({ action: 'crystal', source: 'emergency', reasons: ['lethalRisk'] });
+  });
+
+  it('without a crystal, panic flees at once with no decision latency', () => {
     const c = counter(false);
-    expect(decideEmergency({ ...lines, panicked: true, react: c.react })).toEqual({ action: 'retreat', source: 'psyche', reasons: ['panic'] });
+    expect(decideEmergency({ ...lines, crystals: 0, panicked: true, react: c.react })).toEqual({ action: 'retreat', source: 'psyche', reasons: ['panic'] });
     expect(c.n).toBe(0);
     // A crossed crystal line is still acted on first when the character manages it.
     expect(decideEmergency({ ...lines, hpPct: 10, panicked: true, react: counter(true).react })).toMatchObject({ action: 'crystal' });
   });
 
-  it('a composed character facing a lethal next blow drinks if it can, otherwise withdraws against its orders', () => {
-    expect(decideEmergency({ ...lines, potions: 2, lethalRisk: true, react: counter(true).react }))
+  it('with teleport disabled a composed character facing a lethal next blow drinks if it can, otherwise withdraws', () => {
+    const walking = { ...lines, crystalAt: null };
+    expect(decideEmergency({ ...walking, potions: 2, lethalRisk: true, react: counter(true).react }))
       .toEqual({ action: 'potion', source: 'emergency', reasons: ['lethalRisk'] });
-    expect(decideEmergency({ ...lines, potions: 2, potionActive: true, lethalRisk: true, react: counter(true).react }))
+    expect(decideEmergency({ ...walking, potions: 2, potionActive: true, lethalRisk: true, react: counter(true).react }))
       .toEqual({ action: 'retreat', source: 'emergency', reasons: ['lethalRisk', 'rationalWithdrawal'] });
-    expect(decideEmergency({ ...lines, lethalRisk: true, react: counter(true).react }))
+    expect(decideEmergency({ ...walking, lethalRisk: true, react: counter(true).react }))
       .toEqual({ action: 'retreat', source: 'emergency', reasons: ['lethalRisk', 'rationalWithdrawal'] });
     // It is a judgment: a character that does not see it in time keeps fighting.
     expect(decideEmergency({ ...lines, lethalRisk: true, react: counter(false).react })).toBeNull();

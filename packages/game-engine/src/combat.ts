@@ -27,7 +27,7 @@ import { frontCommit, frontMakeWay, frontTick, frontWant, lungeOnPlace, SPATIAL_
 import { addAttention, attentionTarget, attentionTick, commitAttention, endSweep, sweepTick, SWEEP_RULES_VERSION, trajectoryFor, trajectoryMs, vulnerable, type SweepDefense, type SweepRun } from './sweep.ts';
 import type { TrajectoryView } from './trajectory.ts';
 import { CALIBRATION_RULES_VERSION, noteBlow } from './calibration.ts';
-import { cohesionTick, nerveOf, orderTaken, paceOf, type CohesionState } from './cohesion.ts';
+import { cohesionTick, moraleOf, nerveOf, orderTaken, paceOf, type CohesionState } from './cohesion.ts';
 import { fleeFactor, routTick } from './rout.ts';
 import { boundTick, boundToward, fling, flightTick, huntTick, hunting, preyCaught, preyScore, wallEscape } from './bossLeap.ts';
 import { actualInterference, ASSAULT_RULES_VERSION, assaultTick, considerAssault, pickSkill, prepare, seenOpening, type AssaultAct, type ReleaseWhy } from './assault.ts';
@@ -121,6 +121,8 @@ export interface CombatantInit {
   skills: CombatSkill[];
   potions: number;
   supplies: number;
+  /** Personal policy (HP fraction) and carried stock, frozen at entry. Absent if disabled or prohibited. */
+  crystal?: { at: number; count: number };
   /** HP fraction at which this combatant leaves the field (its own safety line) */
   retreatAt: number;
   abilities: CombatAbility[];
@@ -250,6 +252,7 @@ export interface UnitStats {
   healed: number;
   kills: number;
   potionsUsed: number;
+  crystalsUsed?: number;
   suppliesUsed: number;
   skillsUsed: number;
   /** Sword Skills broken off during startup (combat-0.2) */
@@ -356,6 +359,7 @@ export interface UnitStats {
 }
 
 export interface Unit extends CombatantInit {
+  crystalUntil?: number;
   planStep?: number;
   focus?: { id: string; until: number };
   relievedUntil?: number;
@@ -447,6 +451,8 @@ export type CombatEvent =
   | { t: number; k: 'dodgeStart'; u: string }
   | { t: number; k: 'down'; u: string; by: string | null }
   | { t: number; k: 'withdraw'; u: string }
+  | { t: number; k: 'crystal'; u: string; until: number; reason: 'hp' | 'danger' | 'morale' }
+  | { t: number; k: 'teleport'; u: string }
   | { t: number; k: 'withdrawn'; u: string }
   | { t: number; k: 'summon'; u: string; unit: string }
   | { t: number; k: 'phase'; u: string; phase: string }
@@ -530,6 +536,7 @@ export interface PlayerCombatInput {
   armorDef: number;
   swordSkills: SwordSkillDef[];
   potions: number;
+  crystal?: CombatantInit['crystal'];
   retreatAt: number;
 }
 
@@ -549,6 +556,7 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot
     skills: p.swordSkills.map((s) => combatSkill(p.weapon.type, s)),
     weaponType: p.weapon.type, pattern: playerAttack(p.weapon.type).pattern, regeneration: p.regeneration,
     potions: p.potions, supplies: p.role === 'support' ? Math.min(p.potions, 4) : 0, retreatAt: p.retreatAt, abilities: [], pos,
+    ...(p.crystal && { crystal: p.crystal }),
     ...(opts.snapshot ? { attributes: { ...a } } : {}),
     // combat-1.8 reads the weapon's proficiency as mastery of its techniques' handling (assault.ts); older rules never do
     ...(opts.snapshot && p.proficiency !== undefined ? { weaponMastery: clamp(p.proficiency / BALANCE.combat.assault.masteryAt, 0, 1) } : {}),
@@ -702,6 +710,14 @@ class Sim {
 
   step(commands: Command[]) {
     const t = this.t;
+    // Resolve before this tick's attacks and orders. A fighter killed during the channel cannot escape.
+    for (const u of this.s.units) {
+      if (u.crystalUntil === undefined || t < u.crystalUntil || u.state !== 'active') continue;
+      delete u.crystalUntil;
+      u.state = 'withdrawn';
+      this.ev({ t, k: 'teleport', u: u.id });
+      this.ev({ t, k: 'withdrawn', u: u.id });
+    }
     // 1. directives: issued now, applied after a transition (never instant)
     for (const c of commands) {
       if (isOrder(c)) {
@@ -730,6 +746,16 @@ class Sim {
       }
     }
 
+    // Check the actual HP before a regeneration tick can take it back across the threshold.
+    for (const u of this.s.units) {
+      if (!u.crystal || u.crystal.count <= 0 || u.crystalUntil !== undefined || (u.state !== 'active' && u.state !== 'withdrawing')) continue;
+      const frac = this.hpFrac(u);
+      if (frac <= u.crystal.at) this.useCrystal(u, 'hp');
+      // Morale is shared by the whole party. A collapse must not evacuate six healthy fighters together.
+      else if (this.v19 && moraleOf(this, u.partyId) <= H.crystal.moraleFloor &&
+               (frac <= H.crystal.woundedAt || nerveOf(u,t) !== null)) this.useCrystal(u, 'morale');
+      else if ((this.v19 && nerveOf(u, t) === 'panicked') || this.lethalThreat(u)) this.useCrystal(u, 'danger');
+    }
     if (this.v6) this.regenerate();
 
     // 2. coordinated withdrawal
@@ -769,6 +795,7 @@ class Sim {
     // 3. units in fixed order
     for (const u of this.s.units) {
       if (u.state === 'down' || u.state === 'withdrawn') continue;
+      if (u.crystalUntil !== undefined) continue;
       if (u.state === 'withdrawing') {
         const f = this.v15 ? (u.flow ??= {}) : undefined;
         const moved = this.moveToward(u, f?.withdrawVia ?? { x: 0, y: u.pos.y });
@@ -1029,8 +1056,34 @@ class Sim {
     this.moveToward(u, { x: clamp(u.pos.x + (ax / n) * FB.step, 0.5, w - 0.5), y: clamp(u.pos.y + (ay / n) * FB.step, 0.5, h - 0.5) });
   }
 
+  /** Only a visible attack and the fighter's own damage history can override its chosen HP line. */
+  lethalThreat(u: Unit) {
+    const losses = u.flow?.blowLoss;
+    if (!losses) return false;
+    return this.enemies().some(e => {
+      const a = e.act;
+      if (a?.phase !== 'prep') return false;
+      const threatened = a.target === u.id || (a.area && u.cue?.noticed && u.cue.inst === a.instance && inArea(a.area, u.pos));
+      const key = this.v19 && isBossUnit(e) ? a.boss?.id ?? 'basic' : e.id + '/' + (a.ability?.id ?? a.kind);
+      return threatened && (losses[key] ?? 0) >= this.hpFrac(u);
+    });
+  }
+
+  useCrystal(u: Unit, reason: 'hp' | 'danger' | 'morale') {
+    if (!u.crystal || u.crystalUntil !== undefined || u.crystal.count <= (u.stats.crystalsUsed ?? 0)) return;
+    u.stats.crystalsUsed = (u.stats.crystalsUsed ?? 0) + 1;
+    u.state = 'active'; // vulnerable, including when teleport replaces a retreat on foot
+    u.act = null;
+    u.dodgeTo = null;
+    u.sweepDefense = undefined;
+    if (u.flow) { u.flow.intent = undefined; u.flow.claim = undefined; }
+    u.crystalUntil = this.t + ticks(H.crystal.castMs);
+    u.holdUntil = u.crystalUntil;
+    this.ev({ t: this.t, k: 'crystal', u: u.id, until: u.crystalUntil, reason });
+  }
+
   startWithdraw(u: Unit) {
-    if (u.state !== 'active') return;
+    if (u.state !== 'active' || u.crystalUntil !== undefined) return;
     u.state = 'withdrawing';
     u.act = null;
     u.dodgeTo = null;
@@ -1236,18 +1289,20 @@ class Sim {
     const t = this.t;
     const tac = this.tac(u);
     const frac = this.hpFrac(u);
-    const retreatLine = u.retreatAt + (tac.withdrawal === 'early' ? C.withdrawEarly : 0);
+    const hasCrystal = !!u.crystal && u.crystal.count > (u.stats.crystalsUsed ?? 0);
+    // Leave room between taking cover and actually leaving the fight.
+    const retreatLine = Math.max(hasCrystal ? H.crystal.regroupAt : 0, u.retreatAt + (tac.withdrawal === 'early' ? C.withdrawEarly : 0));
     if (frac < retreatLine) {
-      if (!this.v19) return this.startWithdraw(u);
+      if (!this.v19 && !hasCrystal) return this.startWithdraw(u);
       // combat-1.9: its safety line takes it out of the fight first: it falls back out of every enemy's reach and
       // recovers (potion, natural regeneration) before it returns. A blow already coming at it with nothing to recover
       // with leaves only the way out its policy names: it withdraws.
       const aimed = this.enemies().some((e) => e.act?.phase === 'prep' && e.act.target === u.id);
-      if (aimed && u.potions === 0 && !u.boost) return this.startWithdraw(u);
+      if (!hasCrystal && aimed && u.potions === 0 && !u.boost) return this.startWithdraw(u);
       const f = (u.flow ??= {});
       if (!f.fallback) { f.fallback = true; u.stats.fallbacks = (u.stats.fallbacks ?? 0) + 1; this.ev({ t, k: 'fallback', u: u.id }); }
     }
-    if (this.v19 && u.flow?.fallback && this.fallBack(u, frac, retreatLine)) return;
+    if ((this.v19 || hasCrystal) && u.flow?.fallback && this.fallBack(u, frac, retreatLine)) return;
     // combat-1.9: panicked after a teammate fell: it backs away from the fight until it pulls itself together
     if (this.v19 && nerveOf(u, t) === 'panicked') { this.backAway(u); return; }
     const potionAt = C.recoveryAt[tac.recovery as keyof typeof C.recoveryAt] ?? C.recoveryAt.standard;
@@ -2049,6 +2104,8 @@ class Sim {
       preyCaught(this as never, by, target);
       noteBlow(target, by.act?.boss?.id ?? 'basic', target.act?.kind === 'skill' ? dmg / BALANCE.hunting.counterHitMult : dmg);
       this.hitReact(target, by, dmg);
+    } else if (target.crystal && by.side === 'enemy' && by.act && dmg > 0 && !opts?.noReact) {
+      noteBlow(target, by.id + '/' + (by.act.ability?.id ?? by.act.kind), dmg);
     }
     target.hp = Math.max(0, target.hp - dmg);
     target.stats.dmgTaken += dmg;
@@ -2062,6 +2119,7 @@ class Sim {
     if (this.v17 && by.side === 'ally' && isBossUnit(target)) addAttention(target, by, dmg * BALANCE.combat.sweep.attention.damage);
     if (target.hp <= 0 && target.state === 'active') {
       target.state = 'down';
+      delete target.crystalUntil;
       target.act = null;
       target.dodgeTo = null;
       if (target.side === 'enemy') {
@@ -2388,6 +2446,7 @@ export function runCombat(init: CombatInit, commands: Command[], untilTick = ini
 export function phaseOf(u: Unit): Phase {
   if (u.state === 'down') return 'down';
   if (u.state === 'withdrawn') return 'withdrawn';
+  if (u.crystalUntil !== undefined) return 'prep';
   if (u.state === 'withdrawing') return 'withdrawing';
   if (u.dodgeTo) return 'dodge';
   if (u.act) return u.act.phase;
