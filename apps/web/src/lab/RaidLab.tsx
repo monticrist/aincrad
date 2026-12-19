@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { BattleView } from '@aincrad/shared';
+import { ko, type BattleView } from '@aincrad/shared';
+import { planLastAttack, toPresentationMs, toSceneMs } from '../components/game/stage/lastAttack.ts';
 import { getSwordSkill } from '@aincrad/game-data/public';
 import { CombatStage } from '../components/game/stage/CombatStage.tsx';
 import { CombatEventLog, stateAt } from '../components/game/Battle.tsx';
@@ -131,16 +132,29 @@ export default function RaidLab(){
   const [seed,setSeed]=useState(q0.seed??'39182');
   const [speed,setSpeed]=useState(1),[debug,setDebug]=useState(true),[tactical,setTactical]=useState(false);
   const [riggedBoss,setRiggedBoss]=useState(false);
+  const [cinematic,setCinematic]=useState(()=>new URLSearchParams(window.location.search).get('lastAttack')==='1');
+  const reduced=useMemo(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches,[]);
   // combat-1.8 lab overlays: off by default
   const [overlays,setOverlays]=useState<Overlays>({space:false,conflicts:false,timing:false});
   const [result,setResult]=useState<Result|null>(null);
-  const [head,setHead]=useState(0),[playing,setPlaying]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [presentationMs,setPresentationMs]=useState(0),[playing,setPlaying]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [selected,setSelected]=useState(''),[highlight,setHighlight]=useState<string|null>(null);
   const [orderParty,setOrderParty]=useState<Party>('A'),[orderKind,setOrderKind]=useState<OrderKind>('engageBoss');
   // combat-1.9 rooms have the inner passages the guard waves come through (and a party can wait there)
   const paced=result?.settings.rules==='combat-1.9'&&result.settings.sentinels&&!result.settings.scenario;
   const lock=useRef(false);
   const duration=result?.view.currentTick??0;
+  const tickMs=result?.view.tickMs??100;
+  const plan=useMemo(()=>result&&cinematic&&!tactical?planLastAttack(result.view.units,result.view.events,result.view.tickMs,result.view.currentTick,result.view.status,reduced):null,[result,cinematic,tactical,reduced]);
+  const sceneEnd=plan?.sceneEndMs??duration*tickMs;
+  const playbackEnd=toPresentationMs(sceneEnd,plan);
+  const stageTick=Math.min(sceneEnd,toSceneMs(presentationMs,plan))/tickMs;
+  const head=Math.min(duration,stageTick);
+  const changeView=(nextCinematic:boolean,nextTactical:boolean)=>{
+    const next=result&&nextCinematic&&!nextTactical?planLastAttack(result.view.units,result.view.events,tickMs,duration,result.view.status,reduced):null;
+    setPresentationMs(toPresentationMs(Math.min(stageTick*tickMs,next?.sceneEndMs??duration*tickMs),next));
+    setCinematic(nextCinematic);setTactical(nextTactical);
+  };
   const patch=<K extends keyof Settings,>(key:K,value:Settings[K])=>setSettings(s=>({...s,[key]:value}));
   const submit=async(input:Settings,at=0)=>{
     if(lock.current)return;
@@ -151,7 +165,8 @@ export default function RaidLab(){
       const res=await fetch('/api/dev/raid-lab/run',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
       if(!res.ok)throw new Error(res.status===401?'먼저 게임에서 개발용 로그인 후 돌아오세요.':res.status===404?'개발용 서버 또는 DEV_LOGIN=true 설정을 확인하세요.':res.status===429?'요청 제한에 도달했습니다. 잠시 뒤 다시 실행하세요.':`시뮬레이션 오류 (HTTP ${res.status})`);
       const r=await res.json() as Result;
-      setResult(r);setSeed(String(r.settings.seed));setHead(Math.min(at,r.view.currentTick));
+      setResult(r);setSeed(String(r.settings.seed));const next=cinematic&&!tactical?planLastAttack(r.view.units,r.view.events,r.view.tickMs,r.view.currentTick,r.view.status,reduced):null;
+      setPresentationMs(toPresentationMs(Math.min(at,r.view.currentTick)*r.view.tickMs,next));
       if(!r.view.units.some(u=>u.id===selected))setSelected(r.view.units.find(u=>u.isMe)?.id??'');
       if(!r.view.raid?.parties.some(p=>p.id===orderParty))setOrderParty('A');
       setPlaying(at<r.view.currentTick);
@@ -168,14 +183,14 @@ export default function RaidLab(){
     let raf=0,last=performance.now();
     const loop=(now:number)=>{
       const dt=Math.min(250,now-last);last=now;
-      setHead(h=>Math.min(duration,h+dt/result.view.tickMs*speed));
+      setPresentationMs(h=>Math.min(playbackEnd,h+dt*speed));
       raf=requestAnimationFrame(loop);
     };
     raf=requestAnimationFrame(loop);
     return()=>cancelAnimationFrame(raf);
-  },[playing,result,duration,speed]);
-  useEffect(()=>{if(playing&&head>=duration)setPlaying(false);},[head,duration,playing]);
-  const seek=(v:number)=>{setPlaying(false);setHead(Math.max(0,Math.min(duration,v)));};
+  },[playing,result,playbackEnd,speed]);
+  useEffect(()=>{if(playing&&presentationMs>=playbackEnd)setPlaying(false);},[presentationMs,playbackEnd,playing]);
+  const seek=(v:number)=>{setPlaying(false);setPresentationMs(toPresentationMs(Math.max(0,Math.min(sceneEnd,v*tickMs)),plan));};
   const issue=()=>{
     if(!result)return;
     const issuedTick=Math.floor(head);
@@ -208,13 +223,14 @@ export default function RaidLab(){
       <span>{result.settings.field.replace('x',' × ')} m · {result.settings.sentinels?'센티널 포함':'일리팡 단독'} · {result.settings.loadout==='novice'?'초보 구성':result.settings.loadout==='experienced'?'숙련 구성':'기본 구성'}</span>
       <code className="rl-muted">{`?preset=${Object.entries(PRESETS).find(([,p])=>p.parties===result.settings.parties&&p.members===result.settings.members&&p.sentinels===result.settings.sentinels)?.[0]??'custom'}&rules=${result.settings.rules}&field=${result.settings.field}&loadout=${result.settings.loadout}${result.settings.scenario?`&scenario=${result.settings.scenario}`:''}&seed=${result.settings.seed}`}</code>
     </section><div className="rl-layout"><section className="rl-panel rl-field" aria-label="전장">
-      <div className="rl-toolbar"><button onClick={()=>{if(head>=duration)setHead(0);setPlaying(p=>!p);}} disabled={busy}>{playing?'일시 정지':'재생'}</button><button onClick={()=>seek(0)}>처음</button><button onClick={()=>seek(Math.floor(head)-1)}>−1틱</button><button onClick={()=>seek(Math.floor(head)+1)}>+1틱</button>
+      <div className="rl-toolbar"><button onClick={()=>{if(presentationMs>=playbackEnd)setPresentationMs(0);setPlaying(p=>!p);}} disabled={busy}>{playing?'일시 정지':'재생'}</button><button onClick={()=>seek(0)}>처음</button><button onClick={()=>seek(Math.floor(stageTick)-1)}>−1틱</button><button onClick={()=>seek(Math.floor(stageTick)+1)}>+1틱</button>
       <label>속도 <select value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[.25,.5,1,2,4].map(v=><option key={v} value={v}>{v}×</option>)}</select></label>
-      <label><input type="checkbox" checked={debug} onChange={e=>setDebug(e.target.checked)}/> 디버그</label><label><input type="checkbox" checked={tactical} onChange={e=>setTactical(e.target.checked)}/> 좌표만 보기</label><label><input type="checkbox" checked={riggedBoss} onChange={e=>setRiggedBoss(e.target.checked)}/> 일팡 3D (실험)</label>
+      <label><input type="checkbox" checked={debug} onChange={e=>setDebug(e.target.checked)}/> 디버그</label><label><input type="checkbox" checked={tactical} disabled={busy} onChange={e=>changeView(cinematic,e.target.checked)}/> 좌표만 보기</label><label><input type="checkbox" checked={riggedBoss} onChange={e=>setRiggedBoss(e.target.checked)}/> 일팡 3D (실험)</label>
+      <label><input type="checkbox" checked={cinematic} disabled={tactical||busy} onChange={e=>changeView(e.target.checked,tactical)}/> {ko.stage.lastAttackOption}</label>{plan&&<button onClick={()=>seek(Math.max(0,plan.hitMs/tickMs-5000/tickMs))}>{ko.stage.reviewEnding}</button>}
       {result.assault&&(['space','conflicts','timing'] as const).map(k=><label key={k}><input type="checkbox" checked={overlays[k]} onChange={e=>setOverlays(o=>({...o,[k]:e.target.checked}))}/> {k==='space'?'기술 공간':k==='conflicts'?'공간 충돌':'예상 타격·틈'}</label>)}</div>
-      {!tactical&&<CombatStage key={result.settings.parties+'-'+result.settings.members+'-'+result.settings.field} field={view.field} scene={view.scene??'ruins'} units={view.units} frames={view.frames} events={view.events} tick={head} tickMs={view.tickMs} highlight={highlight} onHover={setHighlight} myPartyId={view.partyId} parties={view.raid?.parties??[]} overlay={null} onPickPoint={null} riggedBoss={riggedBoss}/>}
-      <input className="rl-scrub" type="range" aria-label="전투 시점" min={0} max={duration} step={1} value={Math.floor(head)} onChange={e=>seek(Number(e.target.value))}/>
-      <div className="rl-time">{(head*view.tickMs/1000).toFixed(1)} / {(duration*view.tickMs/1000).toFixed(1)}초 · {Math.floor(head)}틱</div>
+      {!tactical&&<CombatStage key={result.settings.parties+'-'+result.settings.members+'-'+result.settings.field} field={view.field} scene={view.scene??'ruins'} units={view.units} frames={view.frames} events={view.events} tick={stageTick} tickMs={view.tickMs} highlight={highlight} onHover={setHighlight} myPartyId={view.partyId} parties={view.raid?.parties??[]} overlay={null} onPickPoint={null} riggedBoss={riggedBoss} lastAttack={plan}/>}
+      <input className="rl-scrub" type="range" aria-label="전투 시점" min={0} max={Math.ceil(sceneEnd/tickMs)} step={1} value={stageTick*tickMs>=sceneEnd?Math.ceil(sceneEnd/tickMs):Math.floor(stageTick)} onChange={e=>seek(Number(e.target.value))}/>
+      <div className="rl-time">{(head*view.tickMs/1000).toFixed(1)} / {(duration*view.tickMs/1000).toFixed(1)}초 · {Math.floor(head)}틱{stageTick>duration&&' · '+ko.stage.lastAttackPostRoll}</div>
       {(debug||tactical)&&<DebugMap result={result} tick={head} selected={selected} onSelect={setSelected} overlays={overlays}/>}
     </section><aside className="rl-panel rl-side"><h2>전술 명령 분기</h2><p className="rl-muted">현재 시점에 명령을 내린 것으로 계산합니다. 기존 시드와 앞선 명령을 보존하고 {result.relayTicks}틱 전달 지연을 적용한 뒤 새 리플레이를 생성합니다.</p>
       <label>파티<select value={orderParty} onChange={e=>setOrderParty(e.target.value as Party)}>{view.raid?.parties.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>

@@ -599,6 +599,7 @@ export function viewEvent(
     case 'end':
       return { t: e.t, k: e.k, outcome: e.outcome };
     case 'down':
+      return { t: e.t, k: e.k, u: e.u, by: e.by };
     case 'withdraw':
     case 'withdrawn':
     case 'fallback':
