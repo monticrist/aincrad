@@ -142,6 +142,8 @@ export interface CombatantInit {
   attributes?: Attributes;
   /** combat-1.0: a boss's authored attack patterns (server-only data frozen into the battle) */
   patterns?: BossPatternDef[];
+  /** Frozen on new floor bosses. Pre-existing encounters retain their original finish rules. */
+  requiresSkillFinish?: boolean;
   /** combat-1.9: a raid boss's wide basic swing (server-only data frozen into the battle) */
   bossBasic?: CombatAbility & { gapMs: [number, number] };
 }
@@ -449,7 +451,7 @@ export type CombatEvent =
   | { t: number; k: 'potion'; u: string; amount: number; overMs?: number }
   | { t: number; k: 'taunt'; u: string }
   | { t: number; k: 'dodgeStart'; u: string }
-  | { t: number; k: 'down'; u: string; by: string | null }
+  | { t: number; k: 'down'; u: string; by: string | null; skill?: string }
   | { t: number; k: 'withdraw'; u: string }
   | { t: number; k: 'crystal'; u: string; until: number; reason: 'hp' | 'danger' | 'morale' }
   | { t: number; k: 'teleport'; u: string }
@@ -601,6 +603,7 @@ export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Re
     level: m.level, hp, maxHp: hp, regenChallenge: challengeFor(m), atk: m.atk * (opts.atkScale ?? C.monsterAtkScale) * (m.boss ? 1.08 : 1.15), def: m.def, intervalMs: m.intervalMs, reach: C.reach.monster,
     speed: C.speed.monster, evade: m.evasion, parry: 0, guard: 0, read: 0, skills: [], potions: 0, supplies: 0, retreatAt: 0,
     abilities: m.abilities.map(ability),
+    ...(m.boss ? { requiresSkillFinish: true } : {}),
     ...(m.affinity ? { affinity: { ...m.affinity } } : {}),
     ...(opts.patterns?.length ? { patterns: structuredClone(opts.patterns) } : {}),
     ...(paced && BOSS_BASICS[m.id] ? { bossBasic: basicOf(BOSS_BASICS[m.id]!) } : {}),
@@ -1499,6 +1502,21 @@ class Sim {
       if (g === true) return;
       guardReserve = g === 'reserve';
     }
+    // At the boss's last HP a basic swing cannot help. Wait for a real technique,
+    // keeping the normal range, space, preparation, cooldown and interrupt checks.
+    if (target.requiresSkillFinish && target.hp <= 1) {
+      if (this.v18) {
+        const p = pickSkill(this as never, u, target, { opening: seenOpening(this as never, u, target), anticipating: false });
+        if (p && !p.blocked && p.walk <= 0.05) prepare(this as never, u, target, p, 'direct');
+      } else {
+        const finisher = u.skills.find(s => (u.skillReady[s.id] ?? 0) <= t && d <= this.startRange(u, s, target));
+        if (finisher) {
+          u.stats.skillsUsed++;
+          this.begin(u, 'skill', finisher.startupMs, target, { skill: finisher });
+        }
+      }
+      return;
+    }
     // Sword Skill choice
     // A scheduled action is a preference. Safety, directives and cooldowns retain priority.
     const cursor = u.planStep ?? 0;
@@ -1779,7 +1797,7 @@ class Sim {
       this.ev({ t, k: 'switch', u: previous.id, partner: u.id, target: target.id, dmg: 0 });
     }
     dmg = Math.max(1, Math.round(dmg));
-    this.damage(target, dmg, u);
+    dmg = this.damage(target, dmg, u, { skill: act.kind === 'skill' ? act.skill?.id : undefined });
     if (vuln > 1) { u.stats.vulnHits = (u.stats.vulnHits ?? 0) + 1; u.stats.vulnDamage = (u.stats.vulnDamage ?? 0) + dmg; }
     // combat-1.7: a Sword Skill that met the boss's weapon in a clash ('met': full damage, unlike a weapon clash)
     const res = clash === 'group' && this.v17 ? 'met' as const : clash ? 'clash' as const : punish ? 'punish' as const : 'hit' as const;
@@ -2079,7 +2097,7 @@ class Sim {
     dmg = Math.max(1, Math.round(dmg));
     partner.pos = { x: target.pos.x + Math.cos(angleTo(target.pos, partner.pos)) * partner.reach * 0.8, y: target.pos.y + Math.sin(angleTo(target.pos, partner.pos)) * partner.reach * 0.8 };
     partner.facing = angleTo(partner.pos, target.pos);
-    this.damage(target, dmg, partner);
+    dmg = this.damage(target, dmg, partner);
     // the partner draws the enemy's attention while the first attacker recovers
     target.threat[partner.id] = Math.max(...Object.values(target.threat), 0) + dmg;
     partner.nextAttack = t + ticks(partner.intervalMs);
@@ -2092,7 +2110,12 @@ class Sim {
     return this.s.units.some((e) => e.side === 'enemy' && e.state === 'active' && e.act?.phase === 'prep' && e.act.area && inArea(e.act.area, p));
   }
 
-  damage(target: Unit, dmg: number, by: Unit, opts?: { noReact?: boolean }) {
+  damage(target: Unit, dmg: number, by: Unit, opts?: { noReact?: boolean; skill?: string }) {
+    const finishingSkill = target.requiresSkillFinish && by.side === 'ally' ? opts?.skill : undefined;
+    if (target.requiresSkillFinish && !finishingSkill) {
+      dmg = Math.min(dmg, Math.max(0, target.hp - 1));
+      if (!dmg) return 0;
+    }
     if (this.v18 && target.side === 'ally' && target.act?.kind === 'skill') {
       const a = target.act;
       const k = a.phase === 'recover' ? 'takenPost' : a.assault && a.assault.stage !== 'committed' ? 'takenPrep' : 'takenExec';
@@ -2126,9 +2149,10 @@ class Sim {
         by.stats.kills++;
         this.obs(`monster:${target.monsterId}:defense`);
       }
-      this.ev({ t: this.t, k: 'down', u: target.id, by: by.id });
+      this.ev({ t: this.t, k: 'down', u: target.id, by: by.id, ...(finishingSkill ? { skill: finishingSkill } : {}) });
     }
     if (target.state === 'active' && target.phases) this.checkPhase(target);
+    return dmg;
   }
 
   /** Boss phases fire once each, in order, as HP crosses their thresholds (observable: everyone sees the change). */

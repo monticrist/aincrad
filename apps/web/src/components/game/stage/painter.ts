@@ -112,7 +112,9 @@ function ring(g: Ctx, p: Vec, s: number, color: string, width: number, r = 0.5) 
   g.lineWidth = width; g.strokeStyle = color; g.stroke();
 }
 
-function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod, cam: Camera, vp: Viewport, see = 1) {
+function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod, cam: Camera, vp: Viewport, see = 1,
+  finish?: { age: number; target: Vec; mask: boolean }) {
+  const mask = finish?.mask;
   const h = heading(a);
   const dir = screenDir(h.dx, h.dy);
   // reactions move the figure away from whoever caused them (screen direction of the blow)
@@ -131,7 +133,7 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
     };
     const p = { x: at.x + shift.x, y: at.y + shift.y };
     if (lod === 'distant') return simpleFigure(g, a, p, k, dir);
-    if (a.pose && a.pose.trail > 0 && a.lunge > 0 && a.toward) {
+    if (!mask && a.pose && a.pose.trail > 0 && a.lunge > 0 && a.toward) {
       const from = project(cam, vp, a.x, a.y);
       const to = project(cam, vp, a.toward.x, a.toward.y);
       const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
@@ -139,11 +141,12 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
       if (a.skillStroke && a.motionKind) drawSkillTrail(g, p, (to.x - from.x) / d, (to.y - from.y) / d, a.pose.trail, a.motionKind, k);
       else drawDashTrail(g, p, (to.x - from.x) / d, (to.y - from.y) / d, a.pose.trail, a.skillStroke, k);
     }
-    if (a.assault === 'armed' && a.prep) drawArmedMark(g, p, a.prep.glowColor, k, now);
-    const foot = a.body ? { w: (a.body * 0.95 * cam.s) / k, h: (a.body * 0.43 * cam.s) / k } : undefined;
-    drawHunter(g, p, k, a.look, a.weapon, now, a.moving, dir, 0, a.hurt, a.charge, a.down, false, motion, a.prep, foot);
+    if (!mask && a.assault === 'armed' && a.prep) drawArmedMark(g, p, a.prep.glowColor, k, now);
+    const foot = mask ? { w: 0, h: 0 } : a.body ? { w: (a.body * 0.95 * cam.s) / k, h: (a.body * 0.43 * cam.s) / k } : undefined;
+    const prep = mask && a.prep ? { ...a.prep, glow: 0 } : a.prep;
+    drawHunter(g, p, k, a.look, a.weapon, now, a.moving, dir, 0, a.hurt, !mask && a.charge, a.down, false, motion, prep, foot, finish);
     // combat-1.9: the light of a boss's blow on the one it struck (brief, answering the hit)
-    if (a.glow > 0) {
+    if (!mask && a.glow > 0) {
       g.save();
       g.globalCompositeOperation = 'lighter';
       g.globalAlpha = 0.42 * a.glow;
@@ -288,7 +291,68 @@ function pill(g: Ctx, P: StagePalette, text: string, x: number, y: number, color
   g.fillText(text, x, y);
 }
 
+/** Draw the actual moving silhouette above crowds, with an amber rim and a silver inner edge. */
+export function paintFinisher(g: Ctx, mask: HTMLCanvasElement, a: StageActor, cam: Camera, vp: Viewport,
+  P: StagePalette, plan: LastAttackPlan, now: number, strength: number, boss: Vec | undefined) {
+  const at = feetOf(a, cam, vp);
+  const k = actorScale(cam.s);
+  const target = boss ? { x: (boss.x - at.x) / k, y: (boss.y - at.y) / k - 35 } : { x: 0, y: -36 };
+  const age = now - plan.hitMs;
+  g.save();
+  g.globalAlpha = strength;
+  const shade = g.createRadialGradient(at.x, at.y - 32*k, 0, at.x, at.y - 32*k, vp.h * .76);
+  shade.addColorStop(0, '#08102250');
+  shade.addColorStop(1, '#070e1cbe');
+  g.fillStyle = shade;
+  g.fillRect(0, 0, vp.w, vp.h);
+
+  // The mask follows the identical pose and weapon, excluding trails, glows and the ground shadow.
+  if (mask.width !== 512) mask.width = mask.height = 512;
+  const ctx = mask.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, 512, 512);
+    ctx.save();
+    figure(ctx, a, { x: 256, y: 336 }, 2.5, now, 'primary', cam, vp, 1, { age, target, mask: true });
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = '#fff6c8';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.restore();
+    const ratio = k / 2.5;
+    const radius = Math.max(1.6, Math.min(4, k * 1.05));
+    const x = at.x - 256 * ratio, y = at.y - 336 * ratio, size = 512 * ratio;
+    g.shadowColor = '#ffab23';
+    g.shadowBlur = 16;
+    g.drawImage(mask, x, y, size, size);
+    g.shadowBlur = 0;
+    for (let i = 0; i < 12; i++) {
+      const theta = i * Math.PI / 6;
+      g.drawImage(mask, x + radius * Math.cos(theta), y + radius * Math.sin(theta), size, size);
+    }
+  }
+  g.globalAlpha = 1;
+  figure(g, a, at, k, now, 'primary', cam, vp, 1, { age, target, mask: false });
+  const fontSize = Math.min(22, Math.max(15, vp.h * .04));
+  const width = Math.min(354, vp.w * .94);
+  g.translate(vp.w / 2, vp.h * .87);
+  g.globalAlpha = strength;
+  const ribbon = g.createLinearGradient(-width / 2, 0, width / 2, 0);
+  ribbon.addColorStop(0, '#09122500'); ribbon.addColorStop(.21, '#091225e8');
+  ribbon.addColorStop(.79, '#091225e8'); ribbon.addColorStop(1, '#09122500');
+  g.fillStyle = ribbon;
+  g.fillRect(-width/2, -fontSize*1.6, width, fontSize*3.2);
+  g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.font = `700 ${Math.max(11, fontSize * .66)}px ${P.font}`;
+  g.fillStyle = '#ffcf70';
+  g.fillText('L A S T   A T T A C K', 0, -fontSize * .68);
+  for (const side of [-1, 1]) g.fillRect(side * 74, -fontSize * .68, side * Math.max(0, width * .39 - 74), 1);
+  g.font = `700 ${fontSize}px ${P.font}`;
+  g.fillStyle = '#fffaf0';
+  g.fillText(`${plan.attackerName}  /  ${plan.skillName}`, 0, fontSize * .55, width * .78);
+  g.restore();
+}
+
 export interface ActorPaint {
+  finisherId?: string;
   cam: Camera; vp: Viewport; actors: StageActor[]; now: number; lod: Lod; P: StagePalette;
   highlight: string | null; myPartyId: string | null;
   /** the followed unit: never hidden behind a towering figure */
@@ -327,6 +391,7 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
   const covers = (a: StageActor, at: Vec) => a.side === 'enemy' && a.boss && watched.some((w) => w.a.id !== a.id && w.at.y < at.y
     && Math.abs(w.at.x - at.x) < 30 * ENEMY_SCALE.boss * k && at.y - w.at.y < headHeight(a) * k);
   for (const { a, at } of placed) {
+    if (a.id === o.finisherId) continue;
     const opacity = covers(a, at) ? 0.45 : 1;
     const d = o.death;
     if (d && a.id === d.plan.targetId && o.now >= d.plan.hitMs) {
@@ -352,7 +417,7 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
   g.textBaseline = 'alphabetic';
   const tops = new Map<string, number>();
   for (const { a, at } of placed) {
-    if (a.down) continue;
+    if (a.down || a.id === o.finisherId) continue;
     const hl = o.highlight === a.id;
     const clearance = o.rigged?.supports(a) ? a.hop + 44 * a.castLight : 0;
     const tall = (headHeight(a) + clearance) * k;

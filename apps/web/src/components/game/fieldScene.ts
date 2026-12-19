@@ -1,4 +1,4 @@
-import type { Pose } from './combatMotion.ts';
+import { smooth, type Pose } from './combatMotion.ts';
 import type { HunterPrepVisual } from './swordSkillPrep.ts';
 import type { StageView, StageEventView, WeaponType } from '@aincrad/shared';
 
@@ -170,7 +170,7 @@ export function makeLandscape(scene: Scene) {
 
 export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weapon: WeaponType | null, now: number,
   running: boolean, direction: number, lunging: number, hurt: boolean, charge: boolean, down: boolean, resting: boolean, motion?: Pose,
-  prep?: HunterPrepVisual | null, footprint?: { w: number; h: number }) {
+  prep?: HunterPrepVisual | null, footprint?: { w: number; h: number }, finish?: { age: number; target: Point; mask: boolean }) {
   const colors = ['#296aab', '#bb5a40', '#3f8d75', '#9259ac', '#c58b38', '#445386'];
   const coat = colors[index % colors.length]!;
   // Lock idle sway while the Cardinal System recognizes a Sword Skill Pre-Motion stance
@@ -232,6 +232,7 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
   else if (stance === 'low_hip_coil' || stance === 'inline_thrust') { hiltX = 8; hiltY = -18; }
   else if (stance === 'sprinter_crouch') { hiltX = 9; hiltY = -20; }
   else if (stance === 'en_garde' || stance === 'polearm_brace') { hiltX = 12; hiltY = -28; }
+  if (finish) hiltX += 5 * smooth((finish.age + 140) / 140) * (1 - smooth((finish.age - 80) / 200));
   line(c,'#344052',6,-6,-30,(hiltX-6)*0.5-2,(hiltY-30)*0.5+3,hiltX,hiltY);
   oval(c, '#d7e2ed', -6,-30,5,4);
 
@@ -242,9 +243,35 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
   else if (motion && Math.abs(motion.swing) > 0.01) weaponAngle = 0.2 + motion.swing * (weapon === 'spear' || weapon === 'rapier' ? 0.95 : 1.95);
   else if (charge) weaponAngle = -0.85;
   else weaponAngle = 0.2 + lunging * 1.9;
+  if (finish) {
+    // Aim from the moving hilt in the fighter's local space, including facing and torso lean.
+    const { age, target } = finish;
+    const dx = target.x * direction - (hiltX * Math.cos(bodyLean) - hiltY * Math.sin(bodyLean));
+    const dy = target.y + lift + bounce - (hiltX * Math.sin(bodyLean) + hiltY * Math.cos(bodyLean));
+    // A boss directly behind the head in projection still needs a readable blade on the facing side.
+    const strike = Math.max(-1.03, Math.atan2(dy, Math.max(3, dx))) + Math.atan2(1, .65) - bodyLean;
+    const wind = strike + (weapon === 'rapier' || weapon === 'spear' ? .35 : 1.15);
+    const aim = wind + (strike - wind) * smooth((age + 145) / 145);
+    const weight = smooth((age + 345) / 175) * (1 - smooth((age - 85) / 240));
+    weaponAngle += (aim - weaponAngle) * weight;
+  }
   c.rotate(weaponAngle);
   const length = weapon === 'spear' ? 41 : weapon === 'dagger' ? 16 : 27;
   const tipX = length * 0.65, tipY = -length;
+  if (finish && !finish.mask && finish.age >= 0 && finish.age < 220) {
+    const t = finish.age / 220;
+    c.save();
+    c.translate(tipX, tipY);
+    c.globalAlpha = 1 - t;
+    c.shadowColor = '#6deaff';
+    c.shadowBlur = 14;
+    for (let i = 0; i < 8; i++) {
+      c.rotate(Math.PI / 4);
+      const r = (i % 2 ? 8 : 17) * (1 + t * .65);
+      poly(c, '#e3fcff', 0, 0, -1.7, -5, 0, -r, 1.7, -5);
+    }
+    c.restore();
+  }
 
   // Multi-layer Cardinal System recognition glow — boosted so party hunting silhouettes still read clearly
   if (glow > 0.04) {

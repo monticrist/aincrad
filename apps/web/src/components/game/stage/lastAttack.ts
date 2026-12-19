@@ -9,6 +9,7 @@ export interface LastAttackPlan {
   targetId: string;
   attackerId: string;
   attackerName: string;
+  skillName: string;
   key: string;
   seed: number;
   hitMs: number;
@@ -36,11 +37,11 @@ export function planLastAttack(
   if (final?.outcome !== 'won' || (final.t !== endTick && final.t !== endTick-1)) return null;
   const down = events.findLast(e => e.k === 'down' && e.u && byId.get(e.u)?.boss && byId.get(e.u)?.side === 'enemy' && e.t <= final.t);
   const attacker = down?.by && byId.get(down.by);
-  if (!down?.u || !attacker || attacker.side !== 'ally' || !Number.isFinite(down.t) || down.t < 0) return null;
+  if (!down?.u || !down.skillId || !attacker || attacker.side !== 'ally' || !Number.isFinite(down.t) || down.t < 0) return null;
   const hitMs = down.t * tickMs, endMs = endTick * tickMs;
   const key = JSON.stringify([down.u, attacker.id, down.t, down.seq ?? events.indexOf(down)]);
   const resultAtMs = Math.max(endMs, hitMs + (reduced ? 200 : LAST_ATTACK.shatterEndMs));
-  return { targetId: down.u, attackerId: attacker.id, attackerName: attacker.nameKo, key,
+  return { targetId: down.u, attackerId: attacker.id, attackerName: attacker.nameKo, skillName: down.nameKo || down.skillId, key,
     seed: hashVisualKey(key), hitMs, endMs, resultAtMs, sceneEndMs: resultAtMs + LAST_ATTACK.resultMs, reduced };
 }
 
@@ -78,6 +79,15 @@ export function smooth01(x: number): number { const t = Math.max(0, Math.min(1, 
 export function lastAttackCameraWeight(p: LastAttackPlan | null, sceneMs: number): number {
   if (!p || p.reduced) return 0;
   const age = sceneMs - p.hitMs;
-  if (age < 0) return smooth01((sceneMs - Math.max(0,p.hitMs-LAST_ATTACK.leadMs))/Math.max(1,Math.min(p.hitMs,LAST_ATTACK.leadMs)));
+  if (age < 0) {
+    const start = Math.max(0, p.hitMs - LAST_ATTACK.leadMs);
+    return smooth01((sceneMs - start) / Math.max(1, Math.min(200, p.hitMs - start)));
+  }
   return 1 - smooth01((age - 900)/(LAST_ATTACK.cameraReturnMs - 900));
+}
+
+/** Keep the swordsman large through impact, then reveal the stagger and shatter. */
+export function finisherFocus(p: LastAttackPlan | null, now: number): number {
+  if (!p || p.reduced) return 0;
+  return lastAttackCameraWeight(p, now) * (1 - smooth01((now - p.hitMs - 160) / 590));
 }

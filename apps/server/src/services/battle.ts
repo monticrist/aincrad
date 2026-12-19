@@ -615,7 +615,7 @@ export function viewEvent(
     case 'crystal':
       return { t: e.t, k: e.k, u: e.u, until: e.until, res: e.reason };
     case 'down':
-      return { t: e.t, k: e.k, u: e.u, by: e.by };
+      return { t: e.t, k: e.k, u: e.u, by: e.by, ...(e.skill ? { skillId: e.skill, nameKo: SKILL_NAME(e.skill) } : {}) };
     case 'teleport':
     case 'withdraw':
     case 'withdrawn':

@@ -7,15 +7,17 @@ import { DEATH_CAPTURE, DeathShatter, makeShards } from '../apps/web/src/compone
 const units=[{id:'a',side:'ally',nameKo:'공격자 A'},{id:'b',side:'ally',nameKo:'공격자 B'},
   {id:'boss',side:'enemy',boss:true},{id:'add',side:'enemy'}];
 const tickMs=100;
-const events=[{t:96,k:'hit',u:'b',target:'boss'},{t:100,k:'down',u:'boss',by:'a',seq:2},
+const events=[{t:96,k:'hit',u:'b',target:'boss'},{t:100,k:'down',u:'boss',by:'a',skillId:'sonicLeap',nameKo:'소닉 리프',seq:2},
   {t:100,k:'hit',u:'a',target:'boss'},{t:100,k:'hit',u:'b',target:'add'},{t:100,k:'end',outcome:'won'}];
 const plan=(ev=events,outcome='won',reduced=false,end=100)=>planLastAttack(units,ev,tickMs,end,outcome,reduced);
 test('same-tick hit order cannot steal authoritative last attack',()=>{
   const p=plan();assert.equal(p.attackerId,'a');assert.equal(p.attackerName,'공격자 A');
   assert.equal(p.hitMs,10000);assert.equal(p.endMs,10000);assert.equal(p.resultAtMs,12200);assert.equal(p.sceneEndMs,12200+LAST_ATTACK.resultMs);
   assert.deepEqual(plan(),p);
+  assert.equal(p.skillName,'소닉 리프');
 });
 test('no inferred award for old logs, unrelated deaths, or failed/unsettled replays',()=>{
+  assert.equal(plan(events.map(e=>e.k==='down'?{...e,skillId:undefined}:e)),null);
   assert.equal(plan(events.map(e=>e.k==='down'?{...e,by:undefined}:e)),null);
   assert.equal(plan(events.map(e=>e.k==='down'?{...e,by:'unknown'}:e)),null);
   assert.equal(plan(events.map(e=>e.k==='down'?{...e,by:'add'}:e)),null);
@@ -42,7 +44,7 @@ test('clock slows only near contact, holds exactly, resumes and supports postrol
   assert.equal(toSceneMs(123,null),123);assert.equal(toPresentationMs(123,null),123);
 });
 test('short encounter and reduced motion remain valid',()=>{
-  const tiny=planLastAttack(units,[{t:1,k:'down',u:'boss',by:'a'},{t:1,k:'end',outcome:'won'}],100,1,'won');
+  const tiny=planLastAttack(units,[{t:1,k:'down',u:'boss',by:'a',skillId:'sonicLeap'},{t:1,k:'end',outcome:'won'}],100,1,'won');
   assert.ok(Math.abs(toSceneMs(toPresentationMs(50,tiny),tiny)-50)<1e-9);
   const p=plan(events,'won',true);
   assert.equal(toPresentationMs(p.hitMs,p),p.hitMs);assert.equal(toSceneMs(p.sceneEndMs,p),p.sceneEndMs);
@@ -50,7 +52,8 @@ test('short encounter and reduced motion remain valid',()=>{
 });
 test('camera envelope rises before hit then returns, seek-independent',()=>{
   const p=plan();assert.equal(lastAttackCameraWeight(p,p.hitMs-500),0);
-  assert.equal(lastAttackCameraWeight(p,p.hitMs-250),.5);assert.equal(lastAttackCameraWeight(p,p.hitMs),1);
+  assert.equal(lastAttackCameraWeight(p,p.hitMs-400),.5);assert.equal(lastAttackCameraWeight(p,p.hitMs-300),1);
+  assert.equal(lastAttackCameraWeight(p,p.hitMs),1);
   assert.equal(lastAttackCameraWeight(p,p.hitMs+900),1);assert.equal(lastAttackCameraWeight(p,p.hitMs+2400),0);
 });
 test('seeded polygon tessellation covers full capture without overlapping triangles',()=>{

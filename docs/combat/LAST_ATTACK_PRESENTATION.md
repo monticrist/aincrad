@@ -6,8 +6,9 @@ To review a victory, open `/raid-lab?preset=party6&sentinels=0&rules=combat-1.9&
 
 ## Authority and clocks
 
-- The existing engine produces `down {u, by, t}`. Public view serialization now retains the optional `by` ID. It is never inferred from nearby damage events, rounded HP, or party leadership. A missing/unknown/non-ally source, missing final event, or non-win has no cinematic. This is intentionally compatible with old replays.
-- Only a settled successful replay plans a scene on its final boss-down event. The result is shown no earlier than both encounter victory and the end of dissolution. No reward, drop ownership, combat balance, RNG, net tick, or actor position is altered.
+- New floor bosses carry `requiresSkillFinish` in their encounter snapshot. A basic attack or a non-skill Switch can reduce HP to one. Further damage requires a Sword Skill. At one HP allies wait for a ready technique and use its normal preparation, range, cooldown and cancellation rules. A group with no usable skills cannot defeat the boss.
+- The engine records the killing skill and attacker on the same `down` event. The public view includes `by`, `skillId` and `nameKo`. The cinematic requires both an allied source and a skill on the boss down event. Missing data in older replays is never inferred from nearby hits.
+- Only a settled successful replay plans a scene on its final boss-down event. The result waits for encounter victory and the end of dissolution. The camera and effects never change simulation state, rewards or ownership.
 - The scene clock maps onto a separate presentation clock. Orders, logs and debug map remain bounded by authoritative combat end. After end, unfinished motions settle instead of inventing attacks, and the visual tail continues. Scrubbing computes the same scene state without timers or game-state side effects.
 
 ## Default rhythm (1× playback)
@@ -15,9 +16,10 @@ To review a victory, open `/raid-lab?preset=party6&sentinels=0&rules=combat-1.9&
 Times relative to authoritative contact:
 | Scene time | Presentation |
 | --- | --- |
-| −500 to −300 ms | Ease camera toward boss + actual attacker; 0.6× |
-| −300 to 0 ms | 0.3×; preserve existing strike choreography |
-| 0 ms | 100 ms hit-stop; local contact light |
+| −500 to −300 ms | Pan and zoom to the attacker at 0.6× |
+| −300 to 0 ms | Follow the lunge at 0.3× with the attacker's silhouette, name and skill highlighted |
+| 0 ms | 100 ms hit-stop with light at the weapon tip |
+| 160–750 ms | Widen the view to reveal the stagger and shatter |
 | 0–650 ms | Stagger with the weapon held at contact |
 | 650–2200 ms | Seeded textured triangle fragments separate, rise and fade |
 | 900–2400 ms | Camera eases back toward user's view |
@@ -32,7 +34,7 @@ The final stagger pose is captured once into a transparent 512 px offscreen Canv
 
 The fixed CONGRATULATIONS artwork in `victoryWordmark.ts` uses outlines from [SAO UI Bold v4](https://github.com/SAO-UI/sao-assets/tree/master/fonts/SAO_Fonts_v4.000) with 0.042 em tracking. No font file or runtime font request is required. DarkBlackSwords permits personal, noncommercial fan use per the [author's note](https://www.fonts4free.net/sword-art-online-font.html). Replace or obtain permission for this lettering before commercial use.
 
-Initial rollout is limited to the raid simulation lab. Production live battles, server simulation and settlement are unchanged except for the optional observable down-event source. Review scene scale and fragment density in a real desktop/mobile browser before enabling elsewhere.
+The Sword Skill finish rule applies to newly created floor bosses in the shared combat engine. The replay camera and victory sequence are limited to the raid simulation lab. Disabling the cinematic does not disable the combat rule.
 
 ## Verification
 

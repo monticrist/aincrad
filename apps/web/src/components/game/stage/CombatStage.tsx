@@ -4,14 +4,14 @@ import { ko, type BattleEventView, type BattleFrame, type BattleUnitView } from 
 import { buildMotionScript } from './motionScript.ts';
 import { sampleStage, type StageActor } from './sampler.ts';
 import { ACTOR_PX_PER_SCALE, actorScale, fitCamera, lodFor, SCREEN_UP, unproject, type Camera, type Lod, type Viewport } from './projection.ts';
-import { headHeight, paintActors, paintGround, feetOf, type StagePalette } from './painter.ts';
+import { headHeight, paintActors, paintGround, paintFinisher, feetOf, type StagePalette } from './painter.ts';
 import { paintOverlayGround, paintOverlayTop, paintTelegraphOccluded, type StageOverlay } from './overlay.ts';
 import { paintEffects } from './effects.ts';
 import { telegraphColors, telegraphsAt, telegraphSpans } from '../telegraph.ts';
 import { illfangWeapon, indexIllfangTimeline } from './illfangPose.js';
 import { loadIllfangStage, illfangLayer } from './illfangStage.ts';
 import { paintHall } from './illfangHall.ts';
-import { LAST_ATTACK, lastAttackCameraWeight, smooth01, type LastAttackPlan } from './lastAttack.ts';
+import { LAST_ATTACK, finisherFocus, lastAttackCameraWeight, smooth01, type LastAttackPlan } from './lastAttack.ts';
 import { DEATH_CAPTURE, DeathShatter } from './deathShatter.ts';
 import { paintVictory } from './victory.ts';
 import type { IllfangRigRenderer } from './illfangRigRuntime.js';
@@ -77,28 +77,23 @@ export function targetCamera(mode: CameraMode, vp: Viewport, field: { w: number;
 }
 
 
-/** Fit both the actual attacker and boss, including the boss height. Pure presentation. */
+/** Track the attacker's rendered lunge and jump, independent of the boss's size and location. */
 export function lastAttackCamera(base: Camera, vp: Viewport, actors: StageActor[], plan: LastAttackPlan | null, now: number): Camera {
-  const w=lastAttackCameraWeight(plan,now);
-  if (!plan||w===0) return base;
-  const boss=actors.find(a=>a.id===plan.targetId), attacker=actors.find(a=>a.id===plan.attackerId);
-  if(!boss||!attacker)return base;
-  const pair=fitCamera(vp,{x0:Math.min(boss.x,attacker.x),y0:Math.min(boss.y,attacker.y),x1:Math.max(boss.x,attacker.x),y1:Math.max(boss.y,attacker.y)},2.5,4,85);
-  const up=headHeight(boss)/(2*ACTOR_PX_PER_SCALE);
-  const x=(boss.x+attacker.x)/2+SCREEN_UP.x*up, y=(boss.y+attacker.y)/2+SCREEN_UP.y*up;
-  const s=Math.min(pair.s,vp.h/8.3);
-  return {cx:base.cx+(x-base.cx)*w,cy:base.cy+(y-base.cy)*w,s:base.s+(s-base.s)*w};
-}
-
-function paintLastAttack(g:CanvasRenderingContext2D, vp:Viewport, P:StagePalette, plan:LastAttackPlan, now:number, at:{x:number;y:number}|undefined, scale:number) {
-  const age=now-plan.hitMs;
-  if(!plan.reduced&&at&&age>=0&&age<240){
-    // A short local contact light, not a full-screen flash.
-    const q=age/240, r=scale*(.45+q*1.2);
-    g.save();g.globalAlpha=(1-q)*.7;g.strokeStyle='#bceeff';g.lineWidth=2;
-    g.beginPath();g.arc(at.x,at.y-scale*2,r,0,Math.PI*2);g.stroke();g.restore();
-  }
-  if(now>=plan.resultAtMs) paintVictory(g,vp,P.font,plan,now-plan.resultAtMs);
+  const w = lastAttackCameraWeight(plan, now);
+  if (!plan || !w) return base;
+  const attacker = actors.find(a => a.id === plan.attackerId);
+  if (!attacker) return base;
+  const foot = feetOf(attacker, base, vp);
+  const lift = Math.max(attacker.hop, attacker.exchangeLift, attacker.pose?.lift ?? 0);
+  const close = finisherFocus(plan, now);
+  const up = (headHeight(attacker) * (.91 - .49 * close) + lift) / ACTOR_PX_PER_SCALE;
+  const center = unproject(base, vp, foot.x, foot.y - up * base.s);
+  const wide = Math.min(85, vp.h / 9);
+  const tight = Math.min(vp.h * .235, vp.w * .21);
+  // Pan first so a distant target enters the frame before the rapid push-in.
+  const pan = 1 - (1 - w) ** 3;
+  return { cx: base.cx + (center.x - base.cx) * pan, cy: base.cy + (center.y - base.cy) * pan,
+    s: base.s + (wide - base.s) * w + (tight - wide) * close };
 }
 
 declare global {
@@ -133,6 +128,7 @@ export function CombatStage(props: StageProps) {
       prep:null,assault:null,pose:null,hop:0,windup:0,lunge:0,charge:false,reel:'major' as const,reelAge:LAST_ATTACK.shatterStartMs}:null;
   },[plan,props.units,props.frames,script,preTick]);
   const deathRenderer=useMemo(()=>new DeathShatter(),[props.events,plan?.key]);
+  const maskRef = useRef<HTMLCanvasElement | null>(null);
   // the latest inputs for the paint loop (it reads, never writes, battle data)
   const live = useRef({ props, script, spans, rigTimeline, rig, rigs, mode, zoom, pan, width, height, deathSnapshot, deathRenderer, preTick, rigStatus });
   live.current = { props, script, spans, rigTimeline, rig, rigs, mode, zoom, pan, width, height, deathSnapshot, deathRenderer, preTick, rigStatus };
@@ -253,16 +249,23 @@ export function CombatStage(props: StageProps) {
       const stagger=plan&&!plan.reduced&&sceneMs>=plan.hitMs&&sceneMs<plan.hitMs+LAST_ATTACK.shatterStartMs;
       const frozenRig=sourceRig&&plan?illfangLayer(sourceRig,L.rigTimeline,L.preTick,L.props.tickMs,stagger?cam.s:DEATH_CAPTURE.scale,actors,L.props.frames,reduced,true):undefined;
       const sourceKey=JSON.stringify([plan?.key,sourceRig?.model.phase??'canvas']);
+      const close = finisherFocus(plan, sceneMs);
+      const hero = plan && close > 0 ? actors.find(a => a.id === plan.attackerId && !a.down) : undefined;
       const st = paintActors(g, {
         cam,vp,actors,now:sceneMs,lod:tier,P,highlight:L.props.highlight,myPartyId:L.props.myPartyId,
         focus:L.mode.kind==='unit'?L.mode.id:null,
+        finisherId:hero?.id,
         rigged:L.rig?illfangLayer(L.rig,L.rigTimeline,tick,L.props.tickMs,cam.s,actors,L.props.frames,reduced):undefined,
         death:plan&&L.deathSnapshot?{plan,snapshot:L.deathSnapshot,renderer:L.deathRenderer,rigged:frozenRig,sourceKey}:undefined,
       });
       paintTelegraphOccluded(g, overlayPaint, st.feet);
       paintEffects(g, { cam, vp, actors, feet: st.feet, script: L.script, now: tick * L.props.tickMs, lod: tier, P, highlight: L.props.highlight, myPartyId: L.props.myPartyId, reduced });
       paintOverlayTop(g, overlayPaint);
-      if(plan)paintLastAttack(g,vp,P,plan,sceneMs,st.feet.get(plan.targetId),cam.s);
+      if (hero && plan) {
+        maskRef.current ??= document.createElement('canvas');
+        paintFinisher(g, maskRef.current, hero, cam, vp, P, plan, sceneMs, close, st.feet.get(plan.targetId));
+      }
+      if (plan && sceneMs >= plan.resultAtMs) paintVictory(g, vp, P.font, plan, sceneMs - plan.resultAtMs);
       const ms = performance.now() - t0;
       setLod((x) => (x === tier ? x : tier));
       if (import.meta.env.DEV) {
@@ -343,6 +346,7 @@ export function CombatStage(props: StageProps) {
   const me = allies.find((u) => u.isMe);
   const enemiesAlive = props.units.filter((u) => u.side === 'enemy').length;
   const summary = S.summary(allies.length, enemiesAlive)
+    + (plan && finisherFocus(plan,props.tick*props.tickMs)>0 ? ` · LAST ATTACK · ${plan.attackerName} · ${plan.skillName}` : '')
     + (props.overlay ? ` · ${ko.operation.fieldMarkers(props.overlay.zones.length, props.overlay.destinations.length)}` : '')
     + (plan && props.tick*props.tickMs>=plan.resultAtMs ? ` · CONGRATULATIONS · BOSS DEFEATED · LAST ATTACK · ${plan.attackerName}` : '');
 
