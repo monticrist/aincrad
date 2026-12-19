@@ -922,6 +922,8 @@ export interface BattleEventView {
   weaponChange?: 'spear';
   /** Absolute index in the shared encounter log, stable across overlapping 'since' reads. */
   seq?: number;
+  /** Authoritative source of a down event, if any; absent in older public replays. */
+  by?: string | null;
   skillId?: string;
   t: number;
   k: string;

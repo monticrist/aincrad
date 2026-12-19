@@ -614,8 +614,9 @@ export function viewEvent(
       return { t: e.t, k: e.k, u: e.u, target: e.prey };
     case 'crystal':
       return { t: e.t, k: e.k, u: e.u, until: e.until, res: e.reason };
-    case 'teleport':
     case 'down':
+      return { t: e.t, k: e.k, u: e.u, by: e.by };
+    case 'teleport':
     case 'withdraw':
     case 'withdrawn':
     case 'fallback':

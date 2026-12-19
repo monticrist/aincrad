@@ -1362,6 +1362,11 @@ export const ko = {
   /** R1.5 — animated combat stage (shared renderer) and its camera */
   stage: {
     viewLabel: '전장 보기',
+    lastAttackOption: '마지막 일격 연출',
+    lastAttack: '마지막 일격',
+    bossDefeated: '보스 격파',
+    lastAttackPostRoll: '종료 연출',
+    reviewEnding: '마지막 일격 5초 전',
     views: { stage: '전투 화면', tactical: '전술 지도' },
     viewHelp: { stage: '캐릭터와 무기의 실제 움직임', tactical: '위치·임무 표식만' },
     camera: '카메라',

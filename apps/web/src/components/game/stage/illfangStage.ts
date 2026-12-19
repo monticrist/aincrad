@@ -55,20 +55,21 @@ function drawEdgeTrail(g:CanvasRenderingContext2D,points:Vec[],origin:Vec,s:numb
   g.restore();
 }
 /** Render into a small transparent WebGL canvas, immediately composite in the existing depth-sort pass. */
-export function illfangLayer(rig:IllfangRigRenderer,timeline:IllfangTimeline,tick:number,tickMs:number,pxPerM:number,actors:StageActor[],frames:BattleFrame[],reduced:boolean):RiggedActorLayer {
+export function illfangLayer(rig:IllfangRigRenderer,timeline:IllfangTimeline,tick:number,tickMs:number,pxPerM:number,actors:StageActor[],frames:BattleFrame[],reduced:boolean,defeated=false):RiggedActorLayer {
   let trail: {points:Vec[];origin:Vec}|undefined;
   return {
     paintTrail(g){if(trail)drawEdgeTrail(g,trail.points,trail.origin,pxPerM)},
     supports:supportsIllfang,
     draw(g,a,at,opacity){
       if(!supportsIllfang(a))return false;
-      const pose=selectIllfangPose(a,timeline,tick,tickMs,strikeProgress);
+      const pose=defeated ? {clip:`${rig.model.phase}_stagger`, time:a.reelAge/1000}
+        : selectIllfangPose(a,timeline,tick,tickMs,strikeProgress);
       const fade=a.down?Math.max(0,1-(a.downAge??0)/1200):1;
       if(fade===0)return true;
       // Bound the intermediate resolution; the foot anchor and world-space scale stay unchanged.
       const scale=Math.min(55,Math.max(14,pxPerM*(window.devicePixelRatio||1)));
       try {
-        const aim=rig.model.phase==='axe'?contactAim(a,timeline,tick,pose,actors,frames):null;
+        const aim=!defeated&&rig.model.phase==='axe'?contactAim(a,timeline,tick,pose,actors,frames):null;
         if(!rig.render({...pose,aim,facing:a.facing,scale,flash:a.flash?1:0}))return false;
         g.canvas.dataset.bossClip=pose.clip;
         const s=pxPerM/scale;

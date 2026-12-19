@@ -4,6 +4,8 @@ import { drawArmedMark, drawDashTrail, drawFoe, drawHunter, drawSkillTrail, grou
 import { BOSS_CAST, DODGE_STEP, HURT_RECOIL, type Pose } from '../combatMotion.ts';
 import { actorScale, AXIS_X, AXIS_Y, project, visible, type Camera, type Lod, type Vec, type Viewport } from './projection.ts';
 import type { StageActor } from './sampler.ts';
+import { DEATH_CAPTURE, type DeathShatter } from './deathShatter.ts';
+import { LAST_ATTACK, type LastAttackPlan } from './lastAttack.ts';
 import type { RiggedActorLayer } from './illfangStage.ts';
 
 /**
@@ -293,6 +295,7 @@ export interface ActorPaint {
   focus?: string | null;
   /** Opt-in presentation layer; default is the existing Canvas figures. */
   rigged?: RiggedActorLayer;
+  death?: { plan: LastAttackPlan; snapshot: StageActor; renderer: DeathShatter; rigged?: RiggedActorLayer; sourceKey: string };
 }
 
 /** Depth-sorted figures (by ground position) and their HUD. Returns draw statistics. */
@@ -325,6 +328,22 @@ export function paintActors(g: Ctx, o: ActorPaint): Omit<PaintStats, 'ms' | 'lod
     && Math.abs(w.at.x - at.x) < 30 * ENEMY_SCALE.boss * k && at.y - w.at.y < headHeight(a) * k);
   for (const { a, at } of placed) {
     const opacity = covers(a, at) ? 0.45 : 1;
+    const d = o.death;
+    if (d && a.id === d.plan.targetId && o.now >= d.plan.hitMs) {
+      const frozen = d.snapshot;
+      const foot = d.rigged?.supports(frozen) ? project(o.cam, o.vp, frozen.x, frozen.y) : feetOf(frozen, o.cam, o.vp);
+      const age = o.now - d.plan.hitMs;
+      if (!d.plan.reduced && age < LAST_ATTACK.shatterStartMs) {
+        const stagger = { ...frozen, reelAge: age, flash: age < 75 };
+        if (!d.rigged?.draw(g, stagger, foot, 1)) figure(g, stagger, foot, k, o.now, 'primary', o.cam, o.vp);
+        continue;
+      }
+      if (d.renderer.draw(g, foot, o.cam.s, age, d.plan.reduced, d.sourceKey, d.plan.seed, ctx => {
+        const {foot,scale,size}=DEATH_CAPTURE;
+        if (!d.rigged?.draw(ctx, frozen, foot, 1)) figure(ctx, frozen, foot, actorScale(scale), d.plan.hitMs-.001,
+          'primary', {cx:frozen.x,cy:frozen.y,s:scale}, {w:size,h:size});
+      })) continue;
+    }
     if (!o.rigged?.draw(g, a, at, opacity)) figure(g, a, at, k, o.now, o.lod, o.cam, o.vp, opacity);
   }
   o.rigged?.paintTrail(g);
