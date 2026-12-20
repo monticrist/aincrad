@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse } from '@aincrad/shared';
 import { BALANCE, getNpc } from '@aincrad/game-data';
 const NPC_NAME = (id: string) => getNpc(id)!.nameKo;
-import { Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
+import { createNpcCareer, Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
 import { area, makeState, singleClashSeed } from '../../../packages/game-engine/test/hunting-helpers.ts';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -582,6 +582,33 @@ describe('floor progression and existing saves', () => {
     expect(estimateAreaRisk(field, seen, 3)).toBe('low');
     seen.add('monster:ruinKoboldTrooper:sighted');
     expect(estimateAreaRisk(field, seen, 3)).toBe('high');
+  });
+
+  it('rebases a previous over-cap save once while retaining its health fraction', async () => {
+    const ch = (await (await player('oldceiling')).dash()).character!;
+    await handle.db.update(characters).set({ level: 115, xp: 55, hp: 8000, maxHp: 16000 }).where(eq(characters.id, ch.id));
+    const migration = readFileSync(new URL('../drizzle/0014_level_ceiling.sql', import.meta.url), 'utf8');
+    const maxHp = maxHpFor(100, ch.attributes);
+    for (let i = 0; i < 2; i++) {
+      for (const stmt of migration.split('--> statement-breakpoint')) await handle.db.execute(sql.raw(stmt));
+      const [row] = await handle.db.select().from(characters).where(eq(characters.id, ch.id));
+      expect(row).toMatchObject({ level: 100, xp: 0, hp: Math.round(maxHp / 2), maxHp, attributes: ch.attributes });
+    }
+  });
+
+  it('also caps stored NPCs and preserves the rest of their careers', async () => {
+    const career = createNpcCareer(getNpc('npc-tank-1')!);
+    Object.assign(career.hunt, { level: 105, hp: 4000, maxHp: 16000, xp: 16 });
+    const npcId = 'migration-level-100';
+    const maxHp = maxHpFor(100, career.hunt.attributes);
+    const migration = readFileSync(new URL('../drizzle/0014_level_ceiling.sql', import.meta.url), 'utf8');
+    await handle.db.transaction(async tx => {
+      await tx.insert(npcCareers).values({ npcId, career, nextAt: new Date(t), updatedAt: new Date(t) });
+      for (const stmt of migration.split('--> statement-breakpoint')) await tx.execute(sql.raw(stmt));
+      const [row] = await tx.select().from(npcCareers).where(eq(npcCareers.npcId, npcId));
+      expect(row!.career).toEqual({ ...career, hunt: { ...career.hunt, level: 100, hp: Math.round(maxHp / 4), maxHp, xp: 0 } });
+      await tx.delete(npcCareers).where(eq(npcCareers.npcId, npcId));
+    });
   });
 
   it('updates high-level HP proportionally once while keeping earned XP', async () => {

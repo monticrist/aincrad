@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, lte } from 'drizzle-orm';
 import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView } from '@aincrad/shared';
 import { BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor } from '@aincrad/game-data';
 import {
@@ -125,10 +125,10 @@ export async function chooseGrowth(db: Db, accountId: string, choiceId: string, 
     const ch = await lockLivingCharacter(tx, accountId);
     const [choice] = await tx.select().from(levelUpChoices)
       .where(and(eq(levelUpChoices.id, choiceId), eq(levelUpChoices.characterId, ch.id))).limit(1);
-    if (!choice) throw new GameError('not_found');
+    if (!choice || choice.level > BALANCE.xp.maxLevel) throw new GameError('not_found');
     if (choice.status !== 'pending') throw new GameError('choice_resolved');
     const [oldest] = await tx.select({ id: levelUpChoices.id }).from(levelUpChoices)
-      .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending')))
+      .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending'), lte(levelUpChoices.level, BALANCE.xp.maxLevel)))
       .orderBy(asc(levelUpChoices.level)).limit(1);
     if (oldest?.id !== choice.id) throw new GameError('choice_order');
     const pkg = choice.options[optionIndex];
@@ -174,7 +174,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
   const [skills, pending, act, events, inv] = await Promise.all([
     db.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id)),
     db.select().from(levelUpChoices)
-      .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending')))
+      .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending'), lte(levelUpChoices.level, BALANCE.xp.maxLevel)))
       .orderBy(asc(levelUpChoices.level)),
     db.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1),
     db.select().from(characterEvents).where(eq(characterEvents.characterId, ch.id))

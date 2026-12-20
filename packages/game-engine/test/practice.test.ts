@@ -20,8 +20,8 @@ describe('mastery and encounter-specific practice', () => {
     expect(fieldGrowthScale(1, 11)).toBeCloseTo(0.1);
     expect(fieldXpScale(2, 6)).toBeGreaterThan(0.5);
     expect(fieldXpScale(1, 12)).toBeLessThan(0.1);
-    expect(fieldXpScale(100, 130)).toBe(0);
-    expect(applyXp(129, 0, 1e8)).toEqual({ level: 130, xp: 0, levelsGained: [130] });
+    expect(fieldXpScale(100, 100)).toBe(0);
+    expect(applyXp(99, 0, 1e8)).toEqual({ level: 100, xp: 0, levelsGained: [100] });
     expect(fieldMonster(west, boar, 0).level).toBeCloseTo(0.95);
     expect(fieldMonster({ ...west, floor: 80 }, boar, 1).level).toBeCloseTo(1.05);
   });

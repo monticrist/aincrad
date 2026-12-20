@@ -14,14 +14,15 @@ describe('floor progression', () => {
     expect(previous.levelCap).toBe(12);
     for (let floor = 1; floor <= 100; floor++) {
       const now = fieldLimits(floor);
-      expect(now.levelCap - now.xpSlowdown).toBeGreaterThanOrEqual(10);
-      expect(fieldXpScale(floor, now.xpSlowdown + 10)).toBeCloseTo(0.1);
+      expect(now.levelCap - now.xpSlowdown).toBeGreaterThan(9);
+      expect(fieldXpScale(floor, now.xpSlowdown + 5)).toBeCloseTo(0.5);
       if (floor > 1) {
-        expect(now.levelCap).toBeGreaterThan(previous.levelCap);
+        expect(now.levelCap).toBeGreaterThanOrEqual(previous.levelCap);
+        expect(now.xpSlowdown).toBeGreaterThan(previous.xpSlowdown);
         expect(now.proficiency).toBe(1000);
         expect(now.familiarity).toBeGreaterThan(previous.familiarity);
       }
-      if (floor < 100) expect(now.levelCap).toBeLessThan(130);
+      if (floor < 100) expect(now.levelCap).toBeLessThan(100);
       const result = applyFloorXp(floor, 1, 0, 1e10);
       expect(result.level).toBe(now.levelCap);
       expect(result.xp).toBe(0);
@@ -29,9 +30,17 @@ describe('floor progression', () => {
       expect(fieldXpScale(floor, now.levelCap)).toBe(0);
       previous = now;
     }
-    expect(previous).toMatchObject({ levelCap: 130, proficiency: 1000, familiarity: 20 });
+    expect(previous).toMatchObject({ levelCap: 100, proficiency: 1000, familiarity: 20 });
     expect(applyFloorXp(1, 11, xpForNext(11) - 2, 500)).toEqual({ level: 12, xp: 0, levelsGained: [12], credited: 2 });
     expect(applyFloorXp(1, 44, 72, 500)).toEqual({ level: 44, xp: 72, levelsGained: [], credited: 0 });
+  });
+
+  it('reserves the last four levels for late progression, including the final XP point', () => {
+    expect([75, 81, 82, 87, 88, 93, 94, 99, 100].map(f => fieldLimits(f).levelCap))
+      .toEqual([96, 96, 97, 97, 98, 98, 99, 99, 100]);
+    expect(fieldXpScale(81, 95)).toBeGreaterThan(fieldXpScale(75, 95));
+    expect(applyFloorXp(100, 99, xpForNext(99) - 1, 500)).toEqual({ level: 100, xp: 0, credited: 1, levelsGained: [100] });
+    expect(applyFloorXp(100, 100, 123, 500)).toEqual({ level: 100, xp: 0, credited: 0, levelsGained: [] });
   });
 
   it('ties HP to sustained progression without replacing endurance', () => {
@@ -39,7 +48,7 @@ describe('floor progression', () => {
     expect(baseDamage(weapon, attributes, 1000)).toBeGreaterThan(baseDamage(weapon, attributes, 700) * 1.03);
     expect(maxHpFor(3, attributes)).toBe(200 + 6 * attributes.endurance);
     expect(maxHpFor(78, attributes)).toBeGreaterThan(maxHpFor(48, attributes) + 4000);
-    for (let lv = 4; lv <= 130; lv++) expect(maxHpFor(lv, attributes)).toBeGreaterThan(maxHpFor(lv - 1, attributes));
+    for (let lv = 4; lv <= 100; lv++) expect(maxHpFor(lv, attributes)).toBeGreaterThan(maxHpFor(lv - 1, attributes));
     expect(maxHpFor(96, { ...attributes, endurance: attributes.endurance + 10 })).toBeGreaterThan(maxHpFor(96, attributes) * 1.08);
   });
 

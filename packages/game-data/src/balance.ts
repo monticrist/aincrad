@@ -17,8 +17,11 @@ export const BALANCE = {
     /** XP needed to go from level L to L+1 = round(base * L^exponent) */
     base: 100,
     exponent: 1.9,
-    maxLevel: 130,
-    finalReference: 112,
+    maxLevel: 100,
+    // Keep the early campaign intact, then reserve the last four levels for the summit.
+    midFloor: 50, midCap: 70,
+    lateFloor: 75, lateCap: 96, lateReference: 84,
+    finalReference: 90,
     /** Base kill XP needed per reference level approaches the cost of this level. */
     rewardBar: 5,
     firstFloorCap: 12,
