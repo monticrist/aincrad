@@ -15,6 +15,7 @@ export * from './featureEvolution.ts';
 export * from './statusRules.ts';
 export * from './growth.ts';
 export * from './practice.ts';
+export * from './opponent.ts';
 export * from './battlePractice.ts';
 export * from './proficiency.ts';
 export * from './activity.ts';

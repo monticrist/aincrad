@@ -50,6 +50,16 @@ export function monsterMoves(m: MonsterDef, facts: Map<string, KnownFact>): Mons
   return out;
 }
 
+const trainingHints = {
+  quickness: '순발력 → 반사신경', footwork: '기동성 → 동체시력', precision: '정밀성 → 거리감',
+  deception: '기만성 → 예측력', poise: '자세 안정성 → 근력', pressure: '압박감 → 침착성',
+} satisfies Record<keyof MonsterDef['stats'], string>;
+
+function practiceHint(m: MonsterDef) {
+  return (Object.keys(trainingHints) as (keyof typeof trainingHints)[])
+    .sort((a, b) => m.stats[b] - m.stats[a]).slice(0, 2).map(key => trainingHints[key]).join(' · ');
+}
+
 export function areaViews(facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null): HuntingAreaView[] {
   const known = new Set(facts.keys());
   return Object.values(HUNTING_AREAS).filter((a) => a.floor <= floor).map((a) => ({
@@ -67,6 +77,7 @@ export function areaViews(facts: Map<string, KnownFact>, level: number, floor: n
       .map((m) => ({
         id: m.id,
         nameKo: m.nameKo,
+        ...(facts.get(`monster:${m.id}:attack`)?.confidence === 'verified' ? { practiceHint: practiceHint(m) } : {}),
         moves: monsterMoves(m, facts),
         intervalMs: (() => {
           const f = facts.get(`monster:${m.id}:interval`);

@@ -11,7 +11,7 @@ import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
 import { loadHuntState, settleOverdue } from '../src/services/activity.ts';
-import { estimateAreaRisk } from '../src/services/hunting.ts';
+import { areaViews, estimateAreaRisk } from '../src/services/hunting.ts';
 import { fieldKnowledge, knowledgeMap, mergeObservations } from '../src/services/knowledge.ts';
 import { seedWorld } from '../src/db/seed.ts';
 import { activities, characters, characterSkills, inventoryItems, npcCareers, worldFloors } from '../src/db/schema.ts';
@@ -574,6 +574,17 @@ describe('hired companions under stress (Phase 13)', () => {
 
 
 describe('floor progression and existing saves', () => {
+  it('reveals training hints only after the attack is verified', () => {
+    const at = new Date(t);
+    const fact = { confidence: 'observed' as const, observations: 1, changedAt: at, acquiredAt: at, source: 'hunting' };
+    const view = (confidence: 'observed' | 'verified') => areaViews(new Map<string, import('../src/services/knowledge.ts').KnownFact>([
+      ['monster:frenzyBoar:sighted', fact], ['monster:frenzyBoar:attack', { ...fact, confidence }],
+    ]), 1, 1, null).find(a => a.id === 'f1-west-field')!.knownMonsters[0]!;
+    expect(view('observed').practiceHint).toBeUndefined();
+    expect(view('verified').practiceHint).toContain('순발력');
+    expect(view('verified')).not.toHaveProperty('stats');
+  });
+
   it('estimates danger from sighted enemies only', () => {
     const field = { ...area('f1-west-field'), spawns: [
       { monsterId: 'frenzyBoar', weight: 1 }, { monsterId: 'ruinKoboldTrooper', weight: 1 },

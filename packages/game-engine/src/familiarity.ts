@@ -1,5 +1,7 @@
 import type { WeaponType, AbilityPractice, FeatureHistory } from '@aincrad/shared';
 import type { PsycheState } from './psyche.ts';
+import { attackPracticeRate } from './opponent.ts';
+import type { MonsterStats } from '@aincrad/game-data';
 import type { PracticePoints } from './practice.ts';
 import { BALANCE, PATTERN_NAMES, type MonsterDef, type AttackPattern, type AttackProfile, type OpposingWeapon, type SwordSkillDef } from '@aincrad/game-data';
 
@@ -122,12 +124,15 @@ type Practice =
 /** Count one executed action, not individual hits in a multi-hit skill. No RNG or kill required. */
 export function learnAttack(
   learned: AttackFamiliarity, practice: Practice, observation: number, challenge: number | 'training',
-  fieldLimit: number = F.max, sprite?: MonsterDef['sprite'], personalDifficulty?: number,
+  fieldLimit: number = F.max, sprite?: MonsterDef['sprite'], opponent?: MonsterStats,
 ): AttackFamiliarity {
   const rate = Math.min(F.maxLearningRate, 1 + (observation - base) * F.gainPerObservationPoint);
+  const personalDifficulty = opponent && challenge !== 'training'
+    ? attackPracticeRate(opponent, practice.attack.pattern, practice.side) : challenge;
   function advance(previous?: FamiliarityStat, technique = false): FamiliarityStat {
     const cap = challenge === 'training' ? F.trainingCap : technique ? Math.min(F.max, fieldLimit) : F.max;
-    const difficulty = technique ? challenge : personalDifficulty ?? challenge;
+    const difficulty = technique && opponent && typeof challenge === 'number'
+      ? attackPracticeRate(opponent, practice.attack.pattern, practice.side) * challenge : personalDifficulty;
     const gain = rate * (difficulty === 'training' ? F.gainPerTrainingBout : F.gainPerAttack * difficulty);
     const value = previous?.value ?? F.min;
     const headroom = challenge === 'training' ? 1 : Math.max(0, (cap - value) / (cap - F.min));

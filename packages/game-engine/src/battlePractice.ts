@@ -2,7 +2,7 @@ import { BALANCE, getMonster, playerAttack, weaponSkillFor } from '@aincrad/game
 import type { Attributes } from '@aincrad/shared';
 import type { CombatEvent, CombatState } from './combat.ts';
 import { learnAttack, learnRegeneration, type AttackFamiliarity } from './familiarity.ts';
-import { FieldPractice, challengeFor, fieldGrowthScale, fieldLimits, personalChallenge } from './practice.ts';
+import { FieldPractice, challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
 import { gainFieldProficiency } from './proficiency.ts';
 import type { HuntSkill } from './hunting.ts';
 
@@ -30,7 +30,7 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
       const opponent = opponents.get(e.target);
       if (opponent) familiarity = learnAttack(familiarity, {
         side: 'use', attack: e.pattern ? { weapon, pattern: e.pattern } : playerAttack(weapon, e.skill), swordSkillId: e.skill,
-      }, attributes.observation, challengeFor(opponent.monster) * growth, cap, undefined, personalChallenge(opponent.monster));
+      }, attributes.observation, growth, cap, undefined, opponent.monster.stats);
     }
     if (e.k !== 'hit' && e.k !== 'avoid') continue;
     if (e.k === 'hit' && e.dot) continue; // wounds are not additional actions
@@ -58,7 +58,7 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
     }
     const id = e.k === 'hit' ? e.ability : e.res === 'dodge' ? telegraphs.get(e.u) : undefined;
     const attack = id ? [...m.abilities, ...(m.phases ?? []).flatMap((ph) => ph.abilities ?? [])].find((a) => a.id === id)?.attack : m.attack;
-    if (attack) familiarity = learnAttack(familiarity, { side: 'face', attack }, attributes.observation, challengeFor(m) * growth, cap, m.sprite, personalChallenge(m));
+    if (attack) familiarity = learnAttack(familiarity, { side: 'face', attack }, attributes.observation, growth, cap, m.sprite, m.stats);
     p.defend(attack?.pattern, e.res === 'clash' || e.res === 'met' ? 'hit' : e.res === 'deflect' ? 'parry' : e.res, e.k === 'hit' ? e.dmg : 0);
   }
   // The live simulation has exact pre-hit HP, including fractional healing and potions.

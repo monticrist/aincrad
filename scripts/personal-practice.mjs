@@ -1,25 +1,35 @@
-// Isolate learning from combat survival. Each encounter has a single parried thrust.
+// Controlled drill, not a forecast of kills per hour. Keep attacks identical
+// across profiles even where the species does not normally use a thrust.
+import assert from 'node:assert/strict';
 import { getMonster } from '@aincrad/game-data';
-import { FieldPractice, fieldMonster, personalChallenge, learnAttack, fieldLimits, fieldGrowthScale } from '@aincrad/game-engine';
-import { makeState, area } from '../packages/game-engine/test/hunting-helpers.ts';
+import { FieldPractice, learnAttack, fieldLimits, fieldGrowthScale } from '@aincrad/game-engine';
+import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
 
-const boar = fieldMonster(area('f1-west-field'), getMonster('frenzyBoar'), 0.5);
-const results = [];
-for (const [floor, level, enemy] of [[1, 1, 1], [1, 100, 1], [75, 100, 1], [75, 100, 84]]) {
-  const m = { ...boar, level: enemy };
+function drill(m, floor = 1, level = 6) {
   const s = makeState({ level, attrs: { observation: 8 } });
-  const difficulty = personalChallenge(m);
   let f = s.familiarity;
-  for (let n = 1; n <= 10000; n++) {
+  for (let n = 0; n < 1000; n++) {
     const p = new FieldPractice(m);
-    p.defend(m.attack.pattern, 'parry', 0);
+    p.defend('thrust', 'parry', 0);
+    p.defend('slash', 'guard', 0);
     p.apply(s.attributes, f, floor, level);
-    f = learnAttack(f, { side: 'face', attack: m.attack }, s.attributes.observation,
-      fieldGrowthScale(floor, level), fieldLimits(floor).familiarity, m.sprite, difficulty);
-    if ([1000, 5000, 10000].includes(n)) results.push({
-      floor, level, enemy, encounters: n, reflexGain: +f.practice.reaction.toFixed(2),
-      thrustDefense: +f.directions.thrust.face.value.toFixed(2), thrustUse: f.directions.thrust.use?.seen ?? 0,
-    });
+    for (const pattern of ['thrust', 'slash']) {
+      f = learnAttack(f, { side: 'face', attack: { pattern, weapon: 'axe' } }, 8,
+        fieldGrowthScale(floor, level), fieldLimits(floor).familiarity, m.sprite, m.stats);
+    }
   }
+  assert.equal(f.directions.thrust.use, undefined);
+  return { reflex: f.practice.reaction, vision: f.practice.accuracy, distance: f.practice.parrying,
+    judgment: f.practice.judgment, balance: f.practice.guarding, thrustDefense: f.directions.thrust.face.value };
+}
+
+const results = [];
+for (const id of ['frenzyBoar', 'littleNepenthes', 'forestWolf', 'ruinKoboldTrooper', 'ruinKoboldSentinel', 'koboldLord']) {
+  const m = getMonster(id);
+  const original = drill(m);
+  assert.deepEqual(drill({ ...m, level: 100, hp: 100000, atk: 9999 }), original);
+  const upstairs = drill(m, 75, 100);
+  for (const key of ['reflex', 'vision', 'distance', 'judgment', 'thrustDefense']) assert.equal(upstairs[key], original[key]);
+  results.push({ id, ...Object.fromEntries(Object.entries(original).map(([k, v]) => [k, +v.toFixed(3)])) });
 }
 console.table(results);

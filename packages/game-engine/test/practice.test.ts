@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getMonster } from '@aincrad/game-data';
 import {
-  applyXp, xpForNext, fieldMonster, baseDamage, battlePractice, challengeFor, personalChallenge, DEFAULT_POLICY, FieldPractice, fieldLimits, fieldGrowthScale, fieldXpScale, learnAttack,
+  applyXp, xpForNext, fieldMonster, baseDamage, battlePractice, practiceRate, attackPracticeRate, DEFAULT_POLICY, FieldPractice, fieldLimits, fieldGrowthScale, fieldXpScale, learnAttack,
   runCombat, simulateHunting, type AttackFamiliarity, type DefenseStyle,
 } from '../src/index.ts';
 import { area, makeState } from './hunting-helpers.ts';
@@ -97,7 +97,7 @@ describe('mastery and encounter-specific practice', () => {
     expect(s.attributes.strength).toBe(old + 1);
     for (let i = 0; i < 20000; i++) p.apply(s.attributes, s.familiarity, 1);
     const near = s.familiarity.practice.strength!;
-    expect(near).toBeCloseTo(fieldLimits(1).attributes * challengeFor(boar), 6);
+    expect(near).toBeCloseTo(fieldLimits(1).attributes * practiceRate(boar.stats, 'strength'), 6);
     expect(s.attributes.strength).toBe(old + Math.floor(near));
     p.apply(s.attributes, s.familiarity, 2);
     const higher = s.familiarity.practice.strength!;
@@ -107,9 +107,9 @@ describe('mastery and encounter-specific practice', () => {
   });
 
   it('keeps reflex and thrust defense trainable on floor one with no avatar budget left', () => {
-    const run = (enemyLevel: number, floor: number, level: number) => {
+    const run = (enemyLevel: number, floor: number, level: number, stats = boar.stats) => {
       const s = makeState({ level });
-      const m = { ...boar, level: enemyLevel };
+      const m = { ...boar, stats, level: enemyLevel, atk: enemyLevel * 7, hp: enemyLevel * 50 };
       const p = new FieldPractice(m);
       const prior = { value: 12, seen: 100 };
       s.familiarity.practice = { reaction: 5.9999, endurance: 4, strength: 4 };
@@ -120,7 +120,7 @@ describe('mastery and encounter-specific practice', () => {
       const initial = s.attributes.reaction;
       p.apply(s.attributes, s.familiarity, floor, level);
       const f = learnAttack(s.familiarity, { side: 'face', attack: { pattern: 'thrust', weapon: 'spear' } },
-        8, fieldGrowthScale(floor, level), fieldLimits(floor).familiarity, m.sprite, personalChallenge(m));
+        8, fieldGrowthScale(floor, level), fieldLimits(floor).familiarity, m.sprite, m.stats);
       expect(f.directions!.thrust!.use).toBeUndefined();
       expect(f.directions!.charge).toBeUndefined();
       expect(s.attributes.reaction).toBe(initial + 1);
@@ -130,13 +130,37 @@ describe('mastery and encounter-specific practice', () => {
     const low = run(1, 1, 1);
     expect(low.strength).toBe(4);
     expect(low.defense).toBeGreaterThan(12);
-    expect(run(1, 1, 100)).toEqual(low);
+    const veteran = run(1, 1, 100);
+    expect(veteran.strength).toBeGreaterThan(low.strength); // Only the veteran has avatar points left.
     const moved = run(1, 75, 100);
-    const hard = run(84, 75, 100);
+    const inflated = run(84, 75, 100);
+    const fast = run(1, 1, 1, { ...boar.stats, quickness: 18 });
+    expect(fast.reaction).toBeGreaterThan(low.reaction);
+    expect(fast.defense).toBeGreaterThan(low.defense);
+    expect(fast.memory).toBe(low.memory);
+    const deceptive = run(1, 1, 1, { ...boar.stats, deception: 18 });
+    expect(deceptive.memory).toBeGreaterThan(low.memory);
+    expect(deceptive.reaction).toBe(low.reaction);
     for (const key of ['reaction', 'defense', 'memory'] as const) {
+      expect(veteran[key]).toBe(low[key]);
       expect(moved[key]).toBe(low[key]);
-      expect(hard[key]).toBeGreaterThan(low[key]);
+      expect(inflated[key]).toBe(low[key]);
     }
+  });
+
+  it('distinguishes opponents of equal level and the action actually practiced', () => {
+    const a = getMonster('ruinKoboldTrooper')!;
+    const b = getMonster('ruinKoboldSentinel')!;
+    expect(a.level).toBe(b.level);
+    expect(practiceRate(a.stats, 'guarding')).toBeGreaterThan(practiceRate(b.stats, 'guarding'));
+    expect(practiceRate(a.stats, 'reaction')).toBeLessThan(practiceRate(b.stats, 'reaction'));
+    expect(attackPracticeRate(a.stats, 'thrust', 'face')).toBeLessThan(attackPracticeRate(b.stats, 'thrust', 'face'));
+    expect(attackPracticeRate(a.stats, 'slam', 'face')).toBeGreaterThan(attackPracticeRate(b.stats, 'slam', 'face'));
+    const s = makeState();
+    const p = new FieldPractice(b);
+    p.hit();
+    p.apply(s.attributes, s.familiarity, 1);
+    expect(s.familiarity.practice!.reaction).toBeUndefined();
   });
 
   it('slows weapon practice against weak opponents and preserves technique limits', () => {

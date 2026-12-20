@@ -66,7 +66,18 @@ export interface RaidWavesDef {
   waves: { id: string; atHp: number; count: number; nameKo: string; factKo: string }[];
 }
 
+/** Independent species ratings, 1..20. These describe what a fight trains. */
+export interface MonsterStats {
+  quickness: number;
+  footwork: number;
+  precision: number;
+  deception: number;
+  poise: number;
+  pressure: number;
+}
+
 export interface MonsterDef {
+  stats: MonsterStats;
   /** Open-field baseline. Tactical encounter templates retain their own scaling. */
   field?: { hp: number; atk: number };
   id: string;
@@ -103,6 +114,7 @@ export interface MonsterDef {
 
 export const MONSTERS: Record<string, MonsterDef> = {
   frenzyBoar: {
+    stats: { quickness: 6, footwork: 4, precision: 4, deception: 2, poise: 5, pressure: 9 },
     id: 'frenzyBoar', sprite: 'beast', nameKo: '프렌지 보어', level: 1, hp: 50, atk: 7, def: 1, intervalMs: 2200, evasion: 0.03, pursuit: 0.05,
     field: { hp: 46, atk: 32 },
     xp: 12, col: [4, 9],
@@ -113,6 +125,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     canon: true, canonRef: ['C06'],
   },
   littleNepenthes: {
+    stats: { quickness: 3, footwork: 1, precision: 8, deception: 13, poise: 6, pressure: 4 },
     field: { hp: 80, atk: 35 },
     id: 'littleNepenthes', sprite: 'plant', nameKo: '리틀 네펜데스', level: 3, hp: 100, atk: 11, def: 2, intervalMs: 2600, evasion: 0.02, pursuit: 0.0,
     xp: 26, col: [8, 16],
@@ -123,6 +136,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     canon: true, canonRef: ['C04'],
   },
   forestWolf: {
+    stats: { quickness: 14, footwork: 16, precision: 7, deception: 10, poise: 3, pressure: 6 },
     field: { hp: 68, atk: 37 },
     id: 'forestWolf', sprite: 'canine', nameKo: '숲 늑대', level: 4, hp: 90, atk: 12, def: 2, intervalMs: 1800, evasion: 0.08, pursuit: 0.2,
     xp: 30, col: [6, 14],
@@ -133,6 +147,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     canon: false,
   },
   ruinKoboldTrooper: {
+    stats: { quickness: 5, footwork: 5, precision: 9, deception: 5, poise: 14, pressure: 16 },
     field: { hp: 155, atk: 38 },
     id: 'ruinKoboldTrooper', sprite: 'humanoid', nameKo: '루인 코볼트 트루퍼', level: 6, hp: 200, atk: 20, def: 5, intervalMs: 2400, evasion: 0.05, pursuit: 0.12,
     xp: 70, col: [20, 40],
@@ -146,6 +161,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   /* ---- floor-1 boss room (C05). Names per C05 (status R); all numbers and move details are original (A23). */
   ruinKoboldSentinel: {
+    stats: { quickness: 12, footwork: 9, precision: 16, deception: 7, poise: 10, pressure: 7 },
     id: 'ruinKoboldSentinel', sprite: 'humanoid', nameKo: '루인 코볼트 센티넬', level: 6, hp: 170, atk: 18, def: 6, intervalMs: 2200, evasion: 0.04, pursuit: 0.1,
     xp: 60, col: [15, 30],
     drops: [{ itemId: 'koboldScrap', chance: 0.4 }],
@@ -155,6 +171,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     canon: true, canonRef: ['C05'],
   },
   koboldLord: {
+    stats: { quickness: 11, footwork: 8, precision: 14, deception: 15, poise: 17, pressure: 20 },
     id: 'koboldLord', sprite: 'humanoid', nameKo: '일루팡 더 코볼트 로드', level: 9, hp: 1900, atk: 25, def: 8, intervalMs: 2600, evasion: 0.02, pursuit: 0.3,
     xp: 900, col: [400, 600],
     drops: [{ itemId: 'koboldScrap', chance: 1 }],
