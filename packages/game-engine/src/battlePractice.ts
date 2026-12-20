@@ -33,6 +33,7 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
       }, attributes.observation, challengeFor(opponent.monster) * growth, cap);
     }
     if (e.k !== 'hit' && e.k !== 'avoid') continue;
+    if (e.k === 'hit' && e.dot) continue; // wounds are not additional actions
     if (e.u === unitId && e.k === 'hit') {
       const p = opponents.get(e.target);
       p?.hit(e.skill);

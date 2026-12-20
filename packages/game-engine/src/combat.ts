@@ -60,6 +60,8 @@ export { inArea } from './geometry.ts';
 export type Tactics = Record<DirectiveCategory, string>;
 
 export interface CombatSkill {
+  /** Frozen on new battles. Old snapshots have no secondary effect. */
+  effect?: SwordSkillDef['effect'];
   id: string; nameKo: string; power: number; startupMs: number; postMs: number;
   /** combat-0.2 */
   hits?: number;
@@ -354,6 +356,9 @@ export interface UnitStats {
 }
 
 export interface Unit extends CombatantInit {
+  sunder?: { pct: number; until: number };
+  sidestep?: { pct: number; until: number };
+  wounds?: { by: string; skill: string; start: number; duration: number; damage: number; paid: number }[];
   planStep?: number;
   focus?: { id: string; until: number };
   relievedUntil?: number;
@@ -405,7 +410,7 @@ export type ParryResult = 'success' | 'mistimed' | 'outOfReach' | 'outOfArea' | 
 export type CombatEvent =
   | { t: number; k: 'prep'; u: string; pattern?: AttackPattern; act: ActKind; target: string | null; skill?: string; until: number; /** combat-1.8: a held preparation (`until` ends its pre-motion, not at an impact) */ held?: true }
   | { t: number; k: 'telegraph'; u: string; ability: string; area: Area; until: number; traj?: TrajectoryView }
-  | { t: number; k: 'hit'; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect' | 'met'; skill?: string; ability?: string; at?: number; order?: number; vuln?: boolean }
+  | { t: number; k: 'hit'; dot?: boolean; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect' | 'met'; skill?: string; ability?: string; at?: number; order?: number; vuln?: boolean }
   /** combat-1.7: a defender meeting a trajectory attack with a Sword Skill (its own result; ratio and error server-side) */
   | { t: number; k: 'clash'; u: string; target: string; inst: number; res: 'full' | 'partial' | 'failed'; at: number; errMs: number; ratio: number }
   /** combat-1.7: a decisive clash stopped the swing at path progress p (fractional tick `at`) */
@@ -515,7 +520,7 @@ export interface PlayerCombatInput {
 }
 
 /** `snapshot`: freeze the attributes into the init (combat-1.0 only, so older rules versions stay byte-identical). */
-export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot?: boolean } = {}): CombatantInit {
+export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot?: boolean; techniqueEffects?: boolean } = {}): CombatantInit {
   const a = p.attributes;
   return {
     id: p.id, side: 'ally', kind: 'player', role: p.role, nameKo: p.nameKo, partyId: p.partyId, accountId: p.accountId,
@@ -527,7 +532,7 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot
     parry: clamp(H.parryBase + H.perPointParry * d8(parryRating(a)), 0, 0.4),
     guard: clamp(H.guardBase + H.perPointGuard * d8(guardActionRating(a)) + (p.role === 'tank' ? 0.15 : 0), 0, 0.7),
     read: clamp(H.telegraphAvoidBase + H.perPointReaction * d8(a.reaction), 0.05, 0.8),
-    skills: p.swordSkills.map((s) => combatSkill(p.weapon.type, s)),
+    skills: p.swordSkills.map((s) => combatSkill(p.weapon.type, s, opts.techniqueEffects)),
     weaponType: p.weapon.type, pattern: playerAttack(p.weapon.type).pattern, regeneration: p.regeneration,
     potions: p.potions, supplies: p.role === 'support' ? Math.min(p.potions, 4) : 0, retreatAt: p.retreatAt, abilities: [], pos,
     ...(opts.snapshot ? { attributes: { ...a } } : {}),
@@ -536,8 +541,9 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot
   };
 }
 
-function combatSkill(weapon: WeaponStats['type'], s: SwordSkillDef): CombatSkill {
+function combatSkill(weapon: WeaponStats['type'], s: SwordSkillDef, effects = false): CombatSkill {
   return {
+    ...(effects || 'template' in s ? { effect: { ...s.effect } } : {}),
     id: s.id, nameKo: s.nameKo, power: s.power, startupMs: s.startupMs, postMs: s.postMotionDelayMs,
     hits: s.hits, pattern: playerAttack(weapon, s.id).pattern,
   };
@@ -708,6 +714,20 @@ class Sim {
     }
 
     if (this.v6) this.regenerate();
+    for (const target of this.s.units) if (target.wounds?.length && target.state === 'active') {
+      for (const wound of target.wounds) {
+        if (target.hp <= 0) break;
+        const by = this.unit(wound.by);
+        const elapsed = Math.min(wound.duration, t - wound.start);
+        if (!by || (elapsed < wound.duration && elapsed % ticks(1000) !== 0)) continue;
+        const dmg = Math.floor(wound.damage * elapsed / wound.duration) - wound.paid;
+        if (dmg <= 0) continue;
+        wound.paid += dmg;
+        this.damage(target, dmg, by);
+        this.ev({ t, k: 'hit', dot: true, u: by.id, target: target.id, dmg, res: 'hit', skill: wound.skill });
+      }
+      target.wounds = target.wounds.filter(w => t < w.start + w.duration);
+    }
 
     // 2. coordinated withdrawal
     for (const party of Object.keys(this.s.tactics)) {
@@ -1613,6 +1633,7 @@ class Sim {
     if (this.v14 && clash !== 'group' && u.flow?.guard) u.flow.guard = undefined;
     const interval = u.intervalMs * this.defenseMods(u).interval;
     // Basic swings have a short follow-through (the body is free to move); a Sword Skill locks the body in post-motion.
+    const fx = act.skill?.effect;
     const recoverMs = act.skill ? act.skill.postMs : C.basicFollowMs;
     if (act.skill) u.skillReady[act.skill.id] = t + ticks((act.skill.startupMs + act.skill.postMs) * C.swordSkillCooldownFactor);
     u.nextAttack = t + ticks(act.skill ? act.skill.postMs : Math.max(TICK, interval - C.basicPrepMs));
@@ -1653,8 +1674,12 @@ class Sim {
       const hits = act.skill?.hits ?? 1;
       const pattern = act.pattern ?? act.skill?.pattern ?? u.pattern;
       const aff = pattern ? target.affinity?.[pattern] ?? 1 : 1;
+      // Defence reduction affects the party, penetration only the current strike.
+      const sunder = target.sunder && target.sunder.until > t ? target.sunder.pct : 0;
+      const def = target.def * (1 - sunder) * (fx?.kind === 'pierce' ? 1 - fx.pct : 1);
       // each hit is reduced by defence separately
-      dmg = hits * Math.max(1, (u.atk * power * aff * (0.9 + this.rng.next() * 0.2) * (1 + this.legacyLevelScale * (u.level - target.level))) / hits - target.def);
+      dmg = hits * Math.max(1, (u.atk * power * aff * (0.9 + this.rng.next() * 0.2) * (1 + this.legacyLevelScale * (u.level - target.level))) / hits - def);
+      if (fx?.kind === 'opener' && u.stats.dmgDealt === 0) dmg *= 1 + fx.pct;
       // seeing how the target takes a pattern: one observation per battle per monster type and pattern
       const fact = pattern && target.monsterId ? `monster:${target.monsterId}:affinity:${pattern}` : null;
       if (fact && !this.s.observations[fact]) this.obs(fact);
@@ -1692,6 +1717,11 @@ class Sim {
     if (previous) {
       // A real follow-up occupies the partner's own cooldown and can miss or be interrupted.
       previous.act!.struckAt = undefined;
+      const outgoing = previous.act!.skill?.effect;
+      if (outgoing?.kind === 'quickSwitch') {
+        previous.act!.until = Math.max(t + 1, previous.act!.until - ticks(outgoing.ms));
+        previous.nextAttack = Math.min(previous.nextAttack, previous.act!.until);
+      }
       if (this.v6) this.redirect(target, previous, u);
       dmg *= C.switchPower;
       target.threat[previous.id] = (target.threat[previous.id] ?? 0) * (1 - H.switch.hateDrop);
@@ -1707,6 +1737,18 @@ class Sim {
     const res = clash === 'group' && this.v17 ? 'met' as const : clash ? 'clash' as const : punish ? 'punish' as const : 'hit' as const;
     this.ev({ t, k: 'hit', u: u.id, target: target.id, dmg, res, ...(act.skill ? { skill: act.skill.id } : {}), ...(vuln > 1 ? { vuln: true } : {}) });
     target.threat[u.id] = (target.threat[u.id] ?? 0) + dmg * (u.role === 'tank' ? 1.6 : 1);
+    if (fx && target.state === 'active') {
+      // Stagger and crush use the existing impact/poise model. Bosses retain their interrupt rules.
+      const threat = target.threat[u.id] ?? 0;
+      if (fx.kind === 'taunt') target.threat[u.id] = threat + fx.hate;
+      if (fx.kind === 'vanish') target.threat[u.id] = threat * (1 - fx.pct);
+      if (fx.kind === 'evade') u.sidestep = { pct: fx.pct, until: t + ticks(fx.ms) };
+      if (fx.kind === 'armorBreak' && (!target.sunder || target.sunder.until <= t || fx.pct >= target.sunder.pct))
+        target.sunder = { pct: fx.pct, until: t + ticks(fx.ms) };
+      if (fx.kind === 'bleed') (target.wounds ??= []).push({
+        by: u.id, skill: act.skill!.id, start: t, duration: ticks(fx.ms), damage: Math.round(dmg * fx.pct), paid: 0,
+      });
+    }
     if (bossRules) {
       // combat-1.0 boss: ordinary Sword Skills only wear down poise; a counter inside the window staggers it
       if (!clash && act.skill && target.state === 'active') {
@@ -2265,14 +2307,16 @@ class Sim {
       dmg *= BALANCE.weapon.clashDamage;
       res = 'clash';
     } else if (exposed) {
-      dmg *= starting ? H.startupHitMult : H.counterHitMult;
+      const guard = target.act?.skill?.effect;
+      dmg *= starting ? H.startupHitMult : H.counterHitMult * (guard?.kind === 'guardStance' ? 1 - guard.pct : 1);
       res = 'counter';
       target.stats.counterHitsTaken++;
     } else {
       const scale = ability?.unblockable ? 0.5 : 1;
       const key = ability ? e.monsterId + ':' + ability.id : e.monsterId;
       const bonus = key ? this.init.bonuses?.[target.id]?.evade[key] ?? 0 : 0;
-      if (!ability?.shape && this.rng.next() < clamp(target.evade + mods.evade + bonus, 0, 0.6) * scale) {
+      const step = target.sidestep && t < target.sidestep.until ? target.sidestep.pct : 0;
+      if (!ability?.shape && this.rng.next() < clamp(target.evade + mods.evade + bonus + step, 0, 0.6) * scale) {
         this.ev({ t, k: 'avoid', u: e.id, target: target.id, res: 'evade' });
         return true;
       }

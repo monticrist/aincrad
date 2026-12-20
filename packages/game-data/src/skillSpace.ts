@@ -1,6 +1,6 @@
+import { TECHNIQUES } from './techniques.ts';
 /**
- * combat-1.8: the space a Sword Skill needs to be performed, per existing technique (no new skills, timings, damage,
- * reach or unlocks). Game design hypotheses for review, not SAO canon or measured motion: they are starting values to
+ * combat-1.8: the space a Sword Skill needs to be performed, per technique. Game design hypotheses for review, not SAO canon or measured motion: they are starting values to
  * be checked against the rendered motion and the raid lab (docs/combat/SWORD_SKILL_ASSAULT.md).
  *
  * The space needed to perform a technique is not its damage hitbox:
@@ -34,8 +34,7 @@ export interface SkillSpaceDef {
 const sp = (motion: SkillMotionKind, lateral: number, rear: number, blade: number, arcDeg: number, preFrac: number, armedMs: number, multi = false): SkillSpaceDef =>
   ({ motion, lateral, rear, blade, arcDeg, preFrac, armedMs, ...(multi ? { multi } : {}) });
 
-/** Existing technique ids only (skills.ts). */
-export const SKILL_SPACE: Readonly<Record<string, SkillSpaceDef>> = {
+const BASE_SPACE: Readonly<Record<string, SkillSpaceDef>> = {
   // one-handed sword
   slant: sp('diagonal', 0.9, 0.45, 0.9, 90, 0.55, 1800),
   vertical: sp('vertical', 0.5, 0.45, 0.5, 0, 0.55, 1800),
@@ -62,6 +61,16 @@ export const SKILL_SPACE: Readonly<Record<string, SkillSpaceDef>> = {
   spearLineThrust: sp('thrust', 0.4, 1.15, 0.08, 0, 0.5, 1800),
   spearSweep: sp('rotation', 2.0, 1.4, 2.0, 360, 0.55, 1300),
   spearCharge: sp('lungeThrust', 0.45, 1.15, 0.1, 0, 0.5, 1400),
+};
+
+export const SKILL_SPACE: Readonly<Record<string, SkillSpaceDef>> = {
+  ...BASE_SPACE,
+  ...Object.fromEntries(TECHNIQUES.map(s => {
+    const base = BASE_SPACE[s.template]!;
+    const scale = s.weaponSkillId === 'dagger' ? 0.85 : s.weaponSkillId === 'mace' ? 1.12 : 1;
+    const rear = s.weaponSkillId === 'spear' ? Math.max(1.05, base.rear) : base.rear * scale;
+    return [s.id, { ...base, lateral: base.lateral * scale, blade: base.blade * scale, rear, multi: s.hits > 1 }];
+  })),
 };
 
 /** The space of an existing technique (a neutral cut for an unknown id). */

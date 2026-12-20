@@ -1,3 +1,5 @@
+import { TECHNIQUES, skillSpace } from '@aincrad/game-data';
+
 /**
  * R1.7 follow-up: provisional combat-measure data, NOT active in any rules version.
  * Distances are metres from the actor centre to the target's body surface.
@@ -26,8 +28,16 @@ export const MEASURE_PROFILES: Readonly<Record<MeasureWeapon, MeasureProfile>> =
   spear: { direct: {min: 1.8, max: 2.8}, ready: {min: 3.5, max: 4.8}, exit: {min: .8, max: 1.5}, minWidth: 1.05, noviceWidth: 1.8, minRear: 1.15, noviceRear: 1.7, style: 'thrust' },
 };
 type SkillOverride = Partial<Pick<MeasureProfile,'style'|'minWidth'|'noviceWidth'|'minRear'|'noviceRear'>> & { weapon: MeasureWeapon };
-/** Existing skill IDs only. No new attacks, timings, damage, reach or unlocks. */
+function techniqueMeasure(s: typeof TECHNIQUES[number]): SkillOverride {
+  const { lateral, rear } = skillSpace(s.id);
+  const style = { slash: 'cut', thrust: 'thrust', slam: 'overhead', strike: 'cut', charge: 'charge',
+    sweep: 'sweep', bite: 'cut', spray: 'sweep' } as const;
+  const minWidth = Math.max(0.85, lateral * 2);
+  return { weapon: s.weaponSkillId, style: style[s.pattern], minWidth, noviceWidth: minWidth * 1.6,
+    minRear: rear, noviceRear: rear * 1.5 };
+}
 export const MEASURE_SKILLS: Readonly<Record<string, SkillOverride>> = {
+  ...Object.fromEntries(TECHNIQUES.map(s => [s.id, techniqueMeasure(s)])),
   slant: {weapon:'oneHandedSword',style:'cut'},
   vertical: {weapon:'oneHandedSword',style:'overhead',minWidth:1.05,noviceWidth:1.9},
   horizontal: {weapon:'oneHandedSword',style:'sweep',minWidth:1.8,noviceWidth:2.9},

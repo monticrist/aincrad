@@ -2,6 +2,7 @@ export * from './balance.ts';
 export * from './attacks.ts';
 export * from './skills.ts';
 export * from './skillSpace.ts';
+export * from './techniques.ts';
 export * from './styles.ts';
 export * from './archetypes.ts';
 export * from './floors.ts';

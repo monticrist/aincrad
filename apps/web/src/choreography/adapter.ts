@@ -1,5 +1,5 @@
 import { readBouts, references, type StageBoutView, type StageEventView, type StageView, type WeaponType } from '@aincrad/shared';
-import { getSwordSkill } from '@aincrad/game-data/public';
+import { getSwordSkill, SWORD_SKILLS } from '@aincrad/game-data/public';
 import type { MonsterSprite, PrepHitOutcome } from './types.ts';
 
 /**
@@ -589,19 +589,5 @@ function findPreparingSkillAt(actions: AdaptedSkillAction[], actorIndex: number,
 
 function inferSkillIdFromName(name?: string): string | null {
   if (!name) return null;
-  const map: Record<string, string> = {
-    슬랜트: 'slant',
-    버티컬: 'vertical',
-    호리즌탈: 'horizontal',
-    '레이지 스파이크': 'rageSpike',
-    '소닉 리프': 'sonicLeap',
-    '버티컬 아크': 'verticalArc',
-    '호리즌탈 스퀘어': 'horizontalSquare',
-    '보팔 스트라이크': 'vorpalStrike',
-    리니어: 'linear',
-    '쌍아 연격': 'daggerTwinFang',
-    내려치기: 'maceDownswing',
-    '일직선 찌르기': 'spearLineThrust',
-  };
-  return map[name] ?? null;
+  return SWORD_SKILLS.find(s => s.nameKo === name || s.nameEn === name)?.id ?? null;
 }

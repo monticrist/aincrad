@@ -240,14 +240,17 @@ export function compileChoreography(encounter: AdaptedEncounter, options: Compil
     const overrideId = sa.actorIndex === 0 && options.skillOverrideId ? options.skillOverrideId : sa.skillId;
     const motionDef = resolveSwordSkillMotion(overrideId, weapon);
 
-    const impacts = sa.strikes.map((st, idx) => ({
+    // The server may aggregate damage. Spread visual contacts before the recorded
+    // resolution, preserving the actual final hit, total damage and switch timing.
+    const strikes = visualStrikes(sa, motionDef.supportedHits);
+    const impacts = strikes.map((st, idx) => ({
       atMs: st.atMs,
       dmg: st.dmg,
       missed: st.missed,
       isSwitchIn: st.isSwitchIn,
       hitStopMs: st.missed
         ? 0
-        : Math.round(motionDef.phases.hitStopMs * (idx === sa.strikes.length - 1 ? 1 : 0.65) * modifiers.impactPower),
+        : Math.round(motionDef.phases.hitStopMs * (idx === strikes.length - 1 ? 1 : 0.65) * modifiers.impactPower),
     }));
 
     let activationMs: number | null = null;
@@ -2456,4 +2459,16 @@ function snapToBeatStart(nowMs: number, beats: PresentationBeat[], actorIndex: n
     }
   }
   return nowMs;
+}
+
+export function visualStrikes(sa: AdaptedSkillAction, count: number) {
+  const hit = sa.strikes[0];
+  if (!hit || count < 2 || sa.strikes.length !== 1 || sa.cancelledAtMs !== null || hit.missed || hit.isSwitchIn) return sa.strikes;
+  const available = hit.atMs - sa.startMs - 180;
+  const interval = Math.min(96, Math.floor(available / (count - 1)));
+  if (interval < 30 || sa.prepHits.length) return sa.strikes;
+  return Array.from({ length: count }, (_, i) => ({
+    ...hit, atMs: hit.atMs - (count - i - 1) * interval,
+    dmg: Math.floor(hit.dmg * (i + 1) / count) - Math.floor(hit.dmg * i / count),
+  }));
 }

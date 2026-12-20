@@ -143,7 +143,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
         proficiency: skill?.slot != null ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, weaponDurability: weaponRow.durability, armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
         swordSkills: [...new Map(rotation.map((s) => [s.id, s])).values()].map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })),
         potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0, retreatAt: Math.max(0.1, policy.retreatAt / 100),
-      }, allyPos(), { snapshot: bossRules || flowRules }));
+      }, allyPos(), { snapshot: bossRules || flowRules, techniqueEffects: true }));
       participants.push({ characterId: c.id, accountId: c.accountId, unitId });
     }
   }
@@ -548,7 +548,7 @@ export function viewEvent(
       return { t: e.t, k: e.k, u: e.u, nameKo: abilityName(e.u, e.ability), area: e.area, until: e.until, discovery: discovered(e.u, e.ability), ...(e.traj ? { traj: e.traj } : {}) };
     case 'hit':
       return {
-        t: e.t, k: e.k, u: e.u, target: e.target, dmg: e.dmg, res: e.res, ...(e.skill ? { nameKo: SKILL_NAME(e.skill) } : {}), ...(e.ability ? { nameKo: abilityName(e.u, e.ability) } : {}),
+        t: e.t, k: e.k, u: e.u, target: e.target, dmg: e.dmg, res: e.res, ...(e.skill ? { nameKo: SKILL_NAME(e.skill) + (e.dot ? ' · 출혈' : '') } : {}), ...(e.ability ? { nameKo: abilityName(e.u, e.ability) } : {}),
         ...(e.at !== undefined ? { at: e.at } : {}), ...(e.order !== undefined ? { order: e.order } : {}), ...(e.vuln ? { vuln: true } : {}),
       };
     case 'clash':

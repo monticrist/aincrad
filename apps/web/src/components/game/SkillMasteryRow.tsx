@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { ArrowRight, LockKeyhole, X } from 'lucide-react';
 import { fmt } from '../../lib/format.ts';
 import { ko, type SkillView } from '@aincrad/shared';
-import { getSkill, BALANCE } from '@aincrad/game-data/public';
+import { effectLine } from '../../lib/kit.ts';
+import { getSwordSkill, skillSpace, getSkill, BALANCE } from '@aincrad/game-data/public';
 import { Button } from '../ui/Button.tsx';
 import { SwordMasteryTable } from './MasteryTables.tsx';
 
@@ -22,9 +23,14 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occ
   const max = BALANCE.proficiency.max;
   const next = skill.nextSwordSkill ? def?.swordSkills.find((s) => s.id === skill.nextSwordSkill!.id) : null;
   const slotted = skill.slot !== null;
+  const technique = move && getSwordSkill(move.id);
   const details = move && (
     <div className="move-detail">
       <strong>{move.nameKo} · {move.patternKo}</strong>
+      {technique && <>
+        <p>{technique.hits}타 · 총 위력 ×{technique.power} · 사거리 {technique.reach}m</p>
+        <p className="muted">동작 폭 {(2 * skillSpace(technique.id).lateral).toFixed(2)}m · 사냥 효과 {effectLine(technique.effect)}</p>
+      </>}
       <dl className="facts num">
         <div><dt>{ko.mastery.rating}</dt><dd>{move.rating} / {BALANCE.familiarity.max}</dd></div>
         <div><dt>{ko.mastery.uses}</dt><dd>{ko.mastery.count(fmt(move.uses))}</dd></div>
@@ -76,7 +82,7 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occ
             <ul className="unlock-list" aria-label={ko.skills.unlocks}>
               {def.swordSkills.filter((s) => !skill.unlockedSwordSkills.includes(s.id)).map((s) => (
                 <li key={s.id}>
-                  <LockKeyhole aria-hidden="true" size={14} /> {s.nameKo}
+                  <LockKeyhole aria-hidden="true" size={14} /> {s.nameKo} · {s.hits}타 · {s.reach}m
                   <span className="num">{ko.skills.proficiency} {s.unlockAt}</span>
                 </li>
               ))}

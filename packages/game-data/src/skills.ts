@@ -1,3 +1,4 @@
+import { TECHNIQUES } from './techniques.ts';
 import { WEAPON_TYPES, type WeaponType } from '@aincrad/shared';
 
 /** Equipment types point to slottable weapon skills. Keep the saved skill IDs stable. */
@@ -140,6 +141,7 @@ export const SWORD_SKILLS: readonly SwordSkillDef[] = [
   ss('spear', 'spearLineThrust', '일직선 찌르기', 'Line Thrust', 0, 1, 2.0, 380, 750, 3.0, false),
   ss('spear', 'spearSweep', '회전 쓸기', 'Sweep', 80, 1, 2.2, 500, 900, 2.6, false),
   ss('spear', 'spearCharge', '돌진창', 'Charge', 200, 1, 3.0, 650, 1300, 5.0, false),
+  ...TECHNIQUES,
 ];
 
 export function getSwordSkill(id: string): SwordSkillDef | undefined {
