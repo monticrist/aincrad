@@ -87,8 +87,9 @@ export const BALANCE = {
       'memory', 'analysis', 'intuition', 'openingRecognition', 'riskAssessment', 'emergencyResponse', 'attackRestraint',
     ] as const,
     advancedMasteryStart: 300,
-    /** Enemy level where practice remains efficient at 1,000 proficiency. */
-    masteryTargetLevel: 75, masteryHalfGap: 9,
+    monsterStatPerFloor: 1,
+    masteryTargetStat: 82, masteryHalfGap: 7,
+    advancedStatRate: 0.02,
     familiarityLimit: 10, familiarityPerFloor: 2,
     masteryDamage: 0.28, masteryScale: 140, advancedMasteryDamage: 0.10,
   },

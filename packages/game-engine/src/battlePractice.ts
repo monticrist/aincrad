@@ -3,6 +3,7 @@ import type { Attributes } from '@aincrad/shared';
 import type { CombatEvent, CombatState } from './combat.ts';
 import { learnAttack, learnRegeneration, type AttackFamiliarity } from './familiarity.ts';
 import { FieldPractice, challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
+import { proficiencyStat, statsAtFloor } from './opponent.ts';
 import { gainFieldProficiency } from './proficiency.ts';
 import type { HuntSkill } from './hunting.ts';
 
@@ -20,7 +21,7 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
   const telegraphs = new Map<string, string>();
   for (const u of state.units) {
     const mon = u.monsterId && getMonster(u.monsterId);
-    if (mon) opponents.set(u.id, new FieldPractice(mon));
+    if (mon) opponents.set(u.id, new FieldPractice({ ...mon, stats: statsAtFloor(mon.stats, floor) }));
   }
   const cap = fieldLimits(floor).familiarity;
   for (const e of events) {
@@ -39,8 +40,8 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
       p?.hit(e.skill);
       if (e.res === 'punish') p?.add('judgment');
       if (p && skill) {
-        const gain = gainFieldProficiency(p.monster.level, {
-          current: skill.proficiency, recent: skill.recent, challenge: challengeFor(p.monster) * growth,
+        const gain = gainFieldProficiency(proficiencyStat(p.monster.stats), {
+          current: skill.proficiency, recent: skill.recent, challenge: growth,
           base: e.skill ? BALANCE.hunting.profPerSwordSkill : BALANCE.hunting.profPerHit,
           context: `hunt:${p.monster.id}${e.skill ? ':ss' : ''}`,
           aptitude: 1 + 0.01 * (initial.skillExecution - BALANCE.creation.baseAttribute),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getMonster } from '@aincrad/game-data';
 import {
-  applyXp, xpForNext, fieldMonster, baseDamage, battlePractice, practiceRate, attackPracticeRate, DEFAULT_POLICY, FieldPractice, fieldLimits, fieldGrowthScale, fieldXpScale, learnAttack,
+  applyXp, xpForNext, fieldMonster, baseDamage, battlePractice, practiceRate, attackPracticeRate, proficiencyStat, gainFieldProficiency, DEFAULT_POLICY, FieldPractice, fieldLimits, fieldGrowthScale, fieldXpScale, learnAttack,
   runCombat, simulateHunting, type AttackFamiliarity, type DefenseStyle,
 } from '../src/index.ts';
 import { area, makeState } from './hunting-helpers.ts';
@@ -161,6 +161,23 @@ describe('mastery and encounter-specific practice', () => {
     p.hit();
     p.apply(s.attributes, s.familiarity, 1);
     expect(s.familiarity.practice!.reaction).toBeUndefined();
+  });
+
+  it('rewards stronger floor variants through their stats, including above 20', () => {
+    const original = { ...boar.stats };
+    let last = [0, 0, 0];
+    for (let floor = 1; floor <= 100; floor++) {
+      const m = fieldMonster({ ...west, floor }, boar, 0.5);
+      const gain = gainFieldProficiency(proficiencyStat(m.stats), {
+        current: 500, base: 0.9, challenge: 1, recent: {}, context: 'test', aptitude: 1,
+      });
+      const now = [practiceRate(m.stats, 'reaction'), attackPracticeRate(m.stats, 'thrust', 'face'), gain.gained];
+      now.forEach((value, i) => expect(value).toBeGreaterThan(last[i]!));
+      last = now;
+    }
+    expect(boar.stats).toEqual(original);
+    expect(hunt(1, 100, 'balanced', 75).state.weaponSkill!.proficiency)
+      .toBeGreaterThan(hunt(1, 100, 'balanced', 1).state.weaponSkill!.proficiency);
   });
 
   it('slows weapon practice against weak opponents and preserves technique limits', () => {

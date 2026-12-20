@@ -22,6 +22,7 @@ import { evolveFeatures } from './featureEvolution.ts';
 import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
 import type { NpcPlan } from '@aincrad/shared';
 import { atLeast, cellFragment, confidenceFor, type Confidence } from './knowledge.ts';
+import { proficiencyStat, statsAtFloor } from './opponent.ts';
 import { applyFloorXp, killXpMultiplier } from './xp.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractice } from './practice.ts';
 import { maxHpFor } from './character.ts';
@@ -406,9 +407,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 const d8 = (v: number) => v - BALANCE.creation.baseAttribute;
 
 /** A uniform roll inside the species' weighted interval also determines the individual variant. */
-export function fieldMonster(_area: HuntingAreaDef, base: MonsterDef, percentile: number): MonsterDef {
+export function fieldMonster(area: HuntingAreaDef, base: MonsterDef, percentile: number): MonsterDef {
   const ratio = 1 + (2 * clamp(percentile, 0, 1) - 1) * H.field.levelSpread;
-  return { ...base, level: base.level * ratio, hp: Math.round((base.field?.hp ?? base.hp) * ratio), atk: (base.field?.atk ?? base.atk) * ratio };
+  return { ...base, stats: statsAtFloor(base.stats, area.floor), level: base.level * ratio, hp: Math.round((base.field?.hp ?? base.hp) * ratio), atk: (base.field?.atk ?? base.atk) * ratio };
 }
 
 function pickSpawn(area: HuntingAreaDef, rng: Rng): MonsterDef {
@@ -879,11 +880,11 @@ class Pass {
     return this.hpFrac < 0.5 ? Math.max(0, H.composurePenaltyMax - 0.01 * d8(this.a.composure)) : 0;
   }
 
-  grow(which: 'weaponSkill' | 'searching' | 'hiding', base: number, challenge: number, context: string, enemyLevel: number) {
+  grow(which: 'weaponSkill' | 'searching' | 'hiding', base: number, challenge: number, context: string, opponent: MonsterDef) {
     const sk = this.s[which];
     if (!sk) return;
     const before = which === 'weaponSkill' ? nextSwordSkill(sk.id, sk.proficiency) : null;
-    const g = gainFieldProficiency(enemyLevel, {
+    const g = gainFieldProficiency(proficiencyStat(opponent.stats, which), {
       current: sk.proficiency, base, challenge, recent: sk.recent, context,
       aptitude: 1 + 0.01 * d8(this.a.skillExecution),
     });
@@ -1152,7 +1153,6 @@ class Pass {
     /** how many hunters can engage this monster at once: its body, a sword's reach and swing room (abstract space) */
     const room = shared ? ringPlaces(bodyRadius({ monsterId: mon.id, side: 'enemy' }), 1.6, BALANCE.combat.occupancy.swing.oneHandedSword ?? 1.1) : Infinity;
     let attacks = 0;
-    const challenge = () => challengeFor(mon) * growth;
     let ssTurn = 0;
     let lastStartedSkill: string | undefined;
     let chainIdx = 0;
@@ -1895,7 +1895,7 @@ class Pass {
           this.ev({ t, k: 'crystal', done: false });
           this.log(`전이 크리스털 발동 시도 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
         } else if (emergency?.action === 'retreat') {
-          this.grow('hiding', H.profPerFlee, challenge(), `flee:${mon.id}`, mon.level);
+          this.grow('hiding', H.profPerFlee, growth, `flee:${mon.id}`, mon);
           this.addFragment(`monster:${mon.id}:pursuit`);
           if (this.rng.next() < this.fleeChance(mon) * H.field.escapeFactor ** flankTimers.filter(f => !f.target || !alive(f.target)).length) {
             this.log(`${mon.nameKo}에게서 이탈 성공`);
@@ -2208,7 +2208,7 @@ class Pass {
             const st = this.stat(ss.id);
             st.uses += 1;
             st.ms += startup + timing.postMotionDelayMs;
-            this.grow('weaponSkill', H.profPerSwordSkill, challenge(), `hunt:${mon.id}:ss`, mon.level);
+            this.grow('weaponSkill', H.profPerSwordSkill, growth, `hunt:${mon.id}:ss`, mon);
           } else {
             const st = this.stat('');
             st.uses += 1;
@@ -2225,7 +2225,7 @@ class Pass {
               addHate(0, dmg * H.hate.perDamage);
               this.ev({ t, k: 'hit', pattern: attack.pattern, ...punish(), dmg: Math.round(dmg), ss: null, m: frac(), ...affFlag(attack.pattern) });
               if (blow.resolve?.()) { this.ev({ t, k: 'dead' }); return end('dead'); }
-              this.grow('weaponSkill', H.profPerHit, challenge(), `hunt:${mon.id}`, mon.level);
+              this.grow('weaponSkill', H.profPerHit, growth, `hunt:${mon.id}`, mon);
             } else {
               this.ev({ t, k: 'miss', ss: null });
             }
@@ -2710,7 +2710,7 @@ class Pass {
       const chance = this.area.encounterChance * (focus === 'area' ? H.scouting.surveyEncounterFactor : 1) * restFactor * (fights === 0 ? 1 : Math.min(1, left / (H.boutSeconds * 1000 * H.followUpHalf)));
       if (this.rng.next() >= chance) break;
       const monster = pickSpawn(this.area, this.rng);
-      this.grow('searching', H.profPerEncounter, challengeFor(monster) * fieldGrowthScale(this.area.floor, s.level), `search:${this.area.id}`, monster.level);
+      this.grow('searching', H.profPerEncounter, fieldGrowthScale(this.area.floor, s.level), `search:${this.area.id}`, monster);
       const res = this.fight(monster, false);
       if (res === 'dead') return 'dead';
       if (res === 'crystal') {

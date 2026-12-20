@@ -55,11 +55,11 @@ describe('floor progression', () => {
   it('supports Lv.96, twelve slots and full mastery before the summit', () => {
     expect(applyFloorXp(75, 95, 0, xpForNext(95)).level).toBe(96);
     expect(skillSlotsFor(96)).toBe(12);
-    const hit = (level: number, current: number) => gainFieldProficiency(level, {
+    const hit = (stat: number, current: number) => gainFieldProficiency(stat, {
       current, base: 0.9, challenge: 1.5, aptitude: 1, recent: {}, context: 'hunt',
     });
     expect(hit(75, 999.999).proficiency).toBe(1000);
-    expect(hit(99, 990).gained).toBe(hit(100, 990).gained);
+    expect(hit(99, 990).gained).toBeLessThan(hit(100, 990).gained);
     expect(hit(1, 850).gained).toBeLessThan(hit(75, 850).gained / 100);
     expect(hit(1, 1000).proficiency).toBe(1000);
     expect(unlockedSwordSkills('oneHandedSword', 1000)).toHaveLength(12);

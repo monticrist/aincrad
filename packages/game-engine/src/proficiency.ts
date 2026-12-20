@@ -1,3 +1,4 @@
+import { statRate } from './opponent.ts';
 import { BALANCE, getSkill, type SwordSkillDef } from '@aincrad/game-data';
 
 /** Rolling, decaying count of recent uses per context (e.g. "training:f1-training-ground"). */
@@ -24,12 +25,12 @@ export interface ProficiencyGainResult {
 
 /** Mastery follows the opponent. A weak target teaches beginners but gives
  * progressively less evidence to experts. No floor unlock or summit exception. */
-export function gainFieldProficiency(enemyLevel: number, input: Omit<ProficiencyGainInput, 'cap'>) {
-  const { masteryTargetLevel, masteryHalfGap } = BALANCE.practice;
+export function gainFieldProficiency(opponentStat: number, input: Omit<ProficiencyGainInput, 'cap'>) {
+  const { masteryTargetStat, masteryHalfGap } = BALANCE.practice;
   const cap = BALANCE.proficiency.max;
-  const gap = Math.max(0, masteryTargetLevel * input.current / cap - enemyLevel);
+  const gap = Math.max(0, masteryTargetStat * input.current / cap - opponentStat);
   const relevance = 1 / (1 + (gap / masteryHalfGap) ** 4);
-  return gainProficiency({ ...input, base: input.base * BALANCE.hunting.profScale * relevance, cap });
+  return gainProficiency({ ...input, base: input.base * BALANCE.hunting.profScale * statRate(opponentStat) * relevance, cap });
 }
 
 /** gain = base × challenge × (1 − p/max)^falloff × repetition × aptitude, clamped to cap. */

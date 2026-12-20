@@ -1,4 +1,4 @@
-import type { AttackPattern, MonsterStats } from '@aincrad/game-data';
+import { BALANCE, type AttackPattern, type MonsterStats } from '@aincrad/game-data';
 import type { ActiveAbilityId, AttributeKey } from '@aincrad/shared';
 
 type Trait = keyof MonsterStats;
@@ -16,12 +16,30 @@ const stimuli = {
   memory: 'deception', leadership: 'pressure', tacticalPlanning: 'deception',
 } as const satisfies Record<AttributeKey | ActiveAbilityId, Trait>;
 
-function rate(value: number) {
-  return 0.4 + 0.1 * Math.max(1, Math.min(20, value));
+/** Resolve an authored species template once per encounter. Never mutate the catalogue. */
+export function statsAtFloor(base: MonsterStats, floor: number): MonsterStats {
+  const offset = (Math.min(BALANCE.xp.finalFloor, Math.max(1, Math.floor(floor))) - 1)
+    * BALANCE.practice.monsterStatPerFloor;
+  return {
+    quickness: base.quickness + offset, footwork: base.footwork + offset,
+    precision: base.precision + offset, deception: base.deception + offset,
+    poise: base.poise + offset, pressure: base.pressure + offset,
+  };
+}
+
+export function statRate(value: number) {
+  return 0.4 + 0.1 * Math.max(1, Math.min(20, value))
+    + BALANCE.practice.advancedStatRate * Math.max(0, value - 20);
+}
+
+export function proficiencyStat(stats: MonsterStats, kind: 'weaponSkill' | 'searching' | 'hiding' = 'weaponSkill') {
+  if (kind === 'searching') return stats.deception;
+  if (kind === 'hiding') return stats.precision;
+  return (stats.footwork + stats.poise) / 2;
 }
 
 export function practiceRate(stats: MonsterStats, key: keyof typeof stimuli) {
-  return rate(stats[stimuli[key]]);
+  return statRate(stats[stimuli[key]]);
 }
 
 const incoming = {
@@ -33,7 +51,7 @@ const incoming = {
 
 export function attackPracticeRate(stats: MonsterStats, pattern: AttackPattern, side: 'face' | 'use') {
   // Landing one's own attacks trains against movement and stability.
-  if (side === 'use') return rate((stats.footwork + stats.poise) / 2);
+  if (side === 'use') return statRate(proficiencyStat(stats));
   const [a, b] = incoming[pattern];
-  return rate((stats[a] + stats[b]) / 2);
+  return statRate((stats[a] + stats[b]) / 2);
 }

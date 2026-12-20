@@ -27,7 +27,7 @@ export function CharacterPage() {
         <div className="attr-practice-note">
           <strong>{ko.character.practice}</strong> · {ko.character.practiceNote}
           {c.practice.budget && <div>일반 훈련 {c.practice.budget.used}/{c.practice.budget.cap}점 (레벨마다 한도 +1)</div>}
-          <div>반사신경·동체시력 등 감각과 판단 능력은 일반 훈련 한도와 별도로 각각 훈련할 수 있습니다. 찌르기 등 공격 유형의 사용과 대응은 각각 20점까지 익힐 수 있습니다. 순발력이 높은 적에게는 반사신경이, 기동성이 높은 적에게는 동체시력이 더 빨리 자랍니다.</div>
+          <div>반사신경·동체시력 등 감각과 판단 능력은 일반 훈련 한도와 별도로 각각 훈련할 수 있습니다. 찌르기 등 공격 유형의 사용과 대응은 각각 20점까지 익힐 수 있습니다. 같은 종류의 적도 높은 층에서는 능력치가 높아 더 많이 배울 수 있습니다. 순발력이 높은 적은 반사신경, 기동성이 높은 적은 동체시력 훈련에 유리합니다.</div>
           <div>{ko.character.practiceLimit(c.practice.floor, c.practice.limits.attributes, c.practice.limits.proficiency, c.practice.limits.familiarity, c.practice.limits.xpSlowdown)} {c.practice.limits.levelCap != null && `이 층의 경험치 상한은 Lv.${c.practice.limits.levelCap}입니다.`}</div>
         </div>
         <details className="attr-effects">

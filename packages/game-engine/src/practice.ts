@@ -137,9 +137,8 @@ export class FieldPractice {
     for (const key of Object.keys(this.abilityWeights) as ActiveAbilityId[]) {
       const difficulty = practiceRate(this.monster.stats, key);
       const next = cognition.has(key)
-        ? advanceAbility(learned.abilityPractice?.[key], this.abilityWeights[key]! * difficulty / 3.4,
-            1.5, ABILITY_MAX, 1)
-        : advanceAbility(learned.abilityPractice?.[key], this.abilityWeights[key]!, difficulty, limits.attributes * 3, scale);
+        ? advanceAbility(learned.abilityPractice?.[key], this.abilityWeights[key]!, 1, ABILITY_MAX, 1, difficulty * 1.5 / 3.4)
+        : advanceAbility(learned.abilityPractice?.[key], this.abilityWeights[key]!, Math.min(1, difficulty), limits.attributes * 3, scale, Math.max(1, difficulty));
       if (next) (learned.abilityPractice ??= {})[key] = next;
     }
   }
