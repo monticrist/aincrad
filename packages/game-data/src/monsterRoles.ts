@@ -18,6 +18,8 @@ export const MONSTER_ROLES = {
     mobility: 0, exposure: {} },
   skirmisher: { evidence: 'affinity:sweep', nameKo: '교란형', cueKo: '빠르게 움직이므로 휩쓸기로 이동 경로를 덮으세요.',
     mobility: 1, exposure: { sweep: 0.25, charge: 0.6 } },
+  stinger: { evidence: 'affinity:thrust', nameKo: '급습형', cueKo: '공중에서 멈추면 찌르기로 날아들기 전에 견제하세요.',
+    mobility: 0.8, exposure: { thrust: 0.3 } },
   bruiser: { evidence: 'ability:heavyCleave', nameKo: '강격형', cueKo: '도끼를 높이 들면 방어를 우선하고 내려찍은 뒤 반격하세요.',
     mobility: 0.8, exposure: { thrust: 0.65 } },
   bulwark: { evidence: 'affinity:strike', nameKo: '수비형', cueKo: '단단한 방어를 뚫으려면 타격을 쓰세요.',

@@ -226,7 +226,8 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     const mon = getMonster(k.monsterId!)!;
     colEach += Math.round(rng.int(mon.col[0], mon.col[1]) * C.lootScale);
     for (const d of mon.drops) {
-      if (survivors.length === 0 || rng.next() >= d.chance * C.lootScale) continue;
+      const dropRoll = survivors.length ? rng.next() : 1;
+      if (d.flowerOnly || dropRoll >= d.chance * C.lootScale) continue;
       const who = survivors[rng.int(0, survivors.length - 1)]!.characterId!;
       const bag = items.get(who) ?? {};
       bag[d.itemId] = (bag[d.itemId] ?? 0) + 1;

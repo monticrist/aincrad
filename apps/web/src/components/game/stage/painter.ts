@@ -202,7 +202,7 @@ function simpleFigure(g: Ctx, a: StageActor, at: Vec, k: number, dir: number, fa
     g.strokeStyle = a.charge ? '#86f6ff' : '#f5fbff'; g.lineWidth = 3.5;
     g.beginPath(); g.moveTo(10, -24); g.lineTo(26, a.pose ? -24 + a.pose.swing * 8 : -42); g.stroke();
   } else {
-    g.fillStyle = a.sprite === 'humanoid' ? '#663c36' : a.sprite === 'canine' ? '#536983' : a.sprite === 'plant' ? '#225b47' : '#834837';
+    g.fillStyle = a.sprite === 'insect' ? '#dc9825' : a.sprite === 'humanoid' ? '#663c36' : a.sprite === 'canine' ? '#536983' : a.sprite === 'plant' ? '#225b47' : '#834837';
     g.beginPath(); g.ellipse(0, -20 - a.windup * 4, 16, 20, 0, 0, Math.PI * 2); g.fill();
     if (a.flash) { g.fillStyle = '#ffefbf88'; g.beginPath(); g.ellipse(0, -22, 20, 18, 0, 0, Math.PI * 2); g.fill(); }
   }

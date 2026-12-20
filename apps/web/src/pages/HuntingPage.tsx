@@ -176,6 +176,20 @@ export function HuntingPage() {
           <StatusLine tone="danger" role="alert">{loadError}</StatusLine>
           <Button size="sm" onClick={() => void load()}>다시 불러오기</Button>
         </div>}
+        {(area?.fruitKnown || area?.flowerKnown) && <Plate title="네펜데스 관찰 기록">
+          {area.flowerKnown && <p>꽃이 핀 개체에서만 밑씨를 얻을 수 있습니다.</p>}
+          {area.fruitKnown && <>
+            <p>붉은 열매에 휩쓸기나 내려찍기가 적중하면 두 마리가 더 몰려옵니다. 동료의 공격도 포함됩니다.</p>
+            <label>열매 개체 대응
+              <select value={draft.fruitResponse ?? 'normal'} disabled={busy || applyState.busy || (huntingNow && !editing)}
+                onChange={e => edit({ ...draft, fruitResponse: e.target.value as HuntingPolicy['fruitResponse'] })}>
+                <option value="normal">기존 전술 유지</option>
+                <option value="avoid">우회 시도 · 들키거나 귀환 중이면 교전</option>
+                <option value="precise">정밀 공격 · 열매 보호, 일행의 직접 공격력 15% 감소</option>
+              </select>
+            </label>
+          </>}
+        </Plate>}
         {area && weapon?.weapon && <MonsterRules area={area} moves={moves} weapon={weapon.weapon.type}
           policy={draft} onChange={edit} busy={busy || applyState.busy} />}
       </div>

@@ -1,5 +1,5 @@
 import type { WeaponType } from '@aincrad/shared';
-import { fieldLayout, makeLandscape } from '../components/game/fieldScene.ts';
+import { drawWasp, fieldLayout, makeLandscape } from '../components/game/fieldScene.ts';
 import { WEAPON_PROFILES } from './profiles.ts';
 import type {
   ActorPoseState,
@@ -643,7 +643,9 @@ function drawArticulatedEnemy(
   c.rotate(posture.lean);
   c.scale(1 + posture.squash, 1 - posture.squash);
 
-  if (sprite === 'plant') {
+  if (sprite === 'insect') {
+    drawWasp(c);
+  } else if (sprite === 'plant') {
     for (const side of [-1, 1]) {
       oval(c, '#225b47', side * 10, -9, 18, 6, -side * 0.47);
       line(c, '#377f56', 5, 0, -3, side * 3, -25, -4, -36);

@@ -68,6 +68,7 @@ export const ITEMS: Record<string, ItemDef> = {
   boarHide: { id: 'boarHide', nameKo: '멧돼지 가죽', kind: 'material', stackable: true, sell: 10, descKo: '방어구 재료.', canon: false },
   nepenthesSap: { id: 'nepenthesSap', nameKo: '네펜데스 수액', kind: 'material', stackable: true, sell: 14, descKo: '끈적한 수액.', canon: false },
   nepenthesOvule: { id: 'nepenthesOvule', nameKo: '네펜데스의 밑씨', kind: 'material', stackable: true, sell: 60, descKo: '꽃 핀 개체에서만 드물게 얻는다.', canon: true, canonRef: ['C04'] },
+  waspSting: { id: 'waspSting', nameKo: '말벌의 독침', kind: 'material', stackable: true, sell: 9, descKo: '단단한 침 끝에 독액이 말라붙어 있다.', canon: false },
   wolfFang: { id: 'wolfFang', nameKo: '늑대 송곳니', kind: 'material', stackable: true, sell: 16, descKo: '날카로운 송곳니.', canon: false },
   koboldScrap: { id: 'koboldScrap', nameKo: '코볼트 쇳조각', kind: 'material', stackable: true, sell: 28, descKo: '녹슨 금속 조각.', canon: false },
 };

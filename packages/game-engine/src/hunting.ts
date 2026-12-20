@@ -231,13 +231,13 @@ export type HuntOutcome = 'continue' | 'withdrawn' | 'escaped' | 'dead';
  */
 export type TraceEvent =
   | { t: number; k: 'clash'; i: number; durability: number }
-  | { t: number; k: 'enc'; mon: string; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number }
+  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; mon: string; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
   /**
    * `aff`: +1 / −1 when the hit landed on a pattern this account already knows the monster to be weak / strong against;
    * `fx`: the technique's side effect took hold; `sw`: stepped in with it on a Switch
    */
-  | { t: number; k: 'hit'; dmg: number; pattern?: AttackPattern; punish?: number; ss: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffect['kind']; sw?: 1 }
+  | { t: number; k: 'hit'; swarm?: number; dmg: number; pattern?: AttackPattern; punish?: number; ss: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffect['kind']; sw?: 1 }
   /** bleeding damage over the last second, by hunter `i` (omitted = the character) */
   | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
   /** a Sword Skill broken off by a hit during its startup */
@@ -249,7 +249,7 @@ export type TraceEvent =
   /** a Sword Skill landing during a breakable wind-up cancelled it (`by` = companion index; omitted = the character) */
   | { t: number; k: 'break'; ab: string | null; by?: number }
   /** a companion's attack (dmg 0 = missed) */
-  | { t: number; k: 'ally'; i: number; pattern?: AttackPattern; punish?: number; ss: string | null; dmg: number; m: number; fx?: SwordSkillEffect['kind']; sw?: 1 }
+  | { t: number; k: 'ally'; swarm?: number; i: number; pattern?: AttackPattern; punish?: number; ss: string | null; dmg: number; m: number; fx?: SwordSkillEffect['kind']; sw?: 1 }
   | { t: number; k: 'down'; i: number }
   | { t: number; k: 'aid'; i: number; h: number; tgt?: number }
   | { t: number; k: 'strain'; i: number; h: number }
@@ -1040,11 +1040,23 @@ class Pass {
     this.psy = { cond: 'composed', until: 0, lowHp: false, nearDeath: false, largest: 0, gained: 0, alliesDown: 0, largestSeen: 0 };
     this.psyOnset = null;
     let monHp = mon.hp;
+    // One special head per encounter. Ordinary pack members and reinforcements never chain summons.
+    const grove = this.area.id === 'f1-nepent-grove';
+    const morph = mon.id === 'littleNepenthes' ? new Rng(deriveSeed(this.rng.state, 0xf107)).next() : 1;
+    let variant: 'flower' | 'fruit' | undefined = morph < (grove ? 0.10 : 0.04) ? 'flower'
+      : morph < (grove ? 0.26 : 0.09) ? 'fruit' : undefined;
     let extraWolves = 0;
     const policy = this.encounterPolicy(mon);
     const scouting = !returning && policy.engage === 'scout';
     const survey = scouting && policy.scoutFocus === 'area';
     const tracking = scouting && policy.scoutFocus === 'monster';
+    const response = variant === 'fruit' && this.known('monster:littleNepenthes:ability:fruit')
+      ? policy.fruitResponse : undefined;
+    if (variant) {
+      this.addFragment('monster:littleNepenthes:ability:' + variant);
+      this.log(variant === 'flower' ? '꽃 핀 개체 발견 · 밑씨 채집 가능'
+        : response === 'precise' ? '붉은 열매를 피해 몸통을 조준' : '붉은 열매 발견 · 휩쓸기와 내려찍기 주의');
+    }
     const evadeBias = featurePreference(this.s.features, 'evade');
     const guardBias = featurePreference(this.s.features, 'guard');
     const styleId = scouting ? 'evade' : policy.defenseStyle ?? (evadeBias > guardBias && evadeBias > 0 ? 'evade' : guardBias > 0 ? 'guard' : 'balanced');
@@ -1071,7 +1083,10 @@ class Pass {
     const growth = fieldGrowthScale(this.area.floor, this.s.level);
     this.log(scouting ? `${mon.nameKo} 정보수집` : `${mon.nameKo}와 교전${returning ? ' (귀환 중 습격)' : ''}`);
 
-    const ambush = clamp(0.25 - 0.02 * (d8(a.detection) + this.skillBonus(this.s.searching))
+    // A lookout recognises the rustle above the trail after seeing this species.
+    const canopy = mon.id === 'forestWasp' ? (this.known('monster:forestWasp:sighted')
+      && (policy.groupSearch === 'cautious' || scouting) ? -0.12 : 0.12) : 0;
+    const ambush = clamp(0.25 + canopy - 0.02 * (d8(a.detection) + this.skillBonus(this.s.searching))
       - abilityBonus(this.s.familiarity.abilityPractice, 'intuition'), 0.02, 0.5);
     const stance = H.defenseStyle[styleId];
     const familiarityLimit = fieldLimits(this.area.floor).familiarity;
@@ -1105,7 +1120,23 @@ class Pass {
     this.coordination = PP.enabled && PSY.enabled && party && !!this.s.party?.leader && !scouting
       ? leaderCoordination(abilityRating(this.s.familiarity.abilityPractice?.leadership), 'composed') : 0;
     const n = allies.length + 1;
-    this.ev({ t: 0, k: 'enc', mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...(scouting && { scout: true }) });
+    this.ev({ t: 0, k: 'enc', ...(variant && { variant }), mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...(scouting && { scout: true }) });
+    // Only connected direct hits can rupture fruit, including an ally's hit or the killing blow.
+    const directHit = (power: number, pattern: AttackPattern) => {
+      let swarm = 0;
+      const careful = variant === 'fruit' && response === 'precise';
+      const damage = careful && power > 0 ? Math.max(1, power * 0.85) : power;
+      monHp -= damage;
+      if (variant === 'fruit' && !careful && damage > 0 && (pattern === 'sweep' || pattern === 'slam')) {
+        variant = undefined;
+        if (!flankTimers.length) this.r.packs++;
+        swarm = 2;
+        for (let j = 0; j < swarm; j++) flankTimers.push({ due: t + 1600 + 400 * j, target: j % n });
+        this.r.largestPack = Math.max(this.r.largestPack, flankTimers.length + 1);
+        this.log('붉은 열매 파열 · 냄새를 맡은 네펜데스 두 마리가 합류');
+      }
+      return { damage, swarm };
+    };
     const frac = () => monHp <= 0 ? 0 : Math.max(0.01, Math.round((monHp / mon.hp) * 100) / 100);
     const end = (res: 'won' | 'fled' | 'crystal' | 'dead' | 'reset' | 'avoided') => {
       settlePractice();
@@ -1742,7 +1773,7 @@ class Pass {
     const counterOf = (i: number) => H.counterHitMult * (t < hs[i]!.counterUntil ? hs[i]!.counterMult : 1);
 
     // Engage rule: try to slip past monsters the policy says to leave alone. Failing just means it noticed: the fight starts normally.
-    if (!returning && !ambushed && this.shouldAvoid(mon, policy)) {
+    if (!returning && !ambushed && (response === 'avoid' || this.shouldAvoid(mon, policy))) {
       if (!survey) this.addFragment(`monster:${mon.id}:pursuit`);
       if (this.rng.next() < Math.min(H.avoidMax, this.fleeChance(mon) * H.avoidFactor + (scouting ? H.scouting.slipBonus : 0))) {
         this.log(`${mon.nameKo}를 피해 지나감`);
@@ -1950,13 +1981,12 @@ class Pass {
         if (connected) {
           const fx = p.ss.effect;
           const blow = contact(0, p.landAt);
-          const dmg = Math.max(1, blow.factor * strike(p.ss.power * H.swordSkillPower, p.ss.hits, p.pattern, p.roll, p.mult, fx.kind === 'pierce' ? fx.pct : 0));
-          monHp -= dmg;
+          const { damage: dmg, swarm } = directHit(Math.max(1, blow.factor * strike(p.ss.power * H.swordSkillPower, p.ss.hits, p.pattern, p.roll, p.mult, fx.kind === 'pierce' ? fx.pct : 0)), p.pattern);
           st.landed += 1;
           st.dmg += dmg;
           learnAffinity(p.pattern);
           addHate(0, dmg * H.hate.perDamage + H.hate.swordSkill);
-          this.ev({ t, k: 'hit', pattern: p.pattern, ...punish(), dmg: Math.round(dmg), ss: p.ss.id, m: frac(), ...affFlag(p.pattern), fx: fx.kind, ...(p.sw ? { sw: 1 as const } : {}) });
+          this.ev({ t, k: 'hit', ...(swarm && { swarm }), pattern: p.pattern, ...punish(), dmg: Math.round(dmg), ss: p.ss.id, m: frac(), ...affFlag(p.pattern), fx: fx.kind, ...(p.sw ? { sw: 1 as const } : {}) });
           if (blow.resolve?.()) { this.ev({ t, k: 'dead' }); return end('dead'); }
           sideEffect(0, fx, dmg, p.ss.id, stiffUntil);
           if ((shared ? impactHit(0, p.ss.id, p.crush || fx.kind === 'crush') === 'broke' : tryBreak(0, p.crush || fx.kind === 'crush')) && p.cue) p.cue.stage = 'broke';
@@ -1967,12 +1997,11 @@ class Pass {
             const basicPattern = attack.pattern;
             this.s.familiarity = learnAttack(this.s.familiarity, { side: 'use', attack }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
             learnAffinity(basicPattern);
-            const follow = Math.max(1, weaponImpact(this.s, false) * strike(0.8, 1, basicPattern, 1));
-            monHp -= follow;
+            const { damage: follow, swarm } = directHit(Math.max(1, weaponImpact(this.s, false) * strike(0.8, 1, basicPattern, 1)), basicPattern);
             if (shared) impactHit(0, null, false);
             this.stat('').dmg += follow;
             addHate(0, follow * H.hate.perDamage);
-            this.ev({ t, k: 'hit', pattern: basicPattern, ...punish(), dmg: Math.round(follow), ss: null, m: frac(), ...affFlag(basicPattern) });
+            this.ev({ t, k: 'hit', ...(swarm && { swarm }), pattern: basicPattern, ...punish(), dmg: Math.round(follow), ss: null, m: frac(), ...affFlag(basicPattern) });
           }
           callSwitch(0, fx, p.sw);
         } else {
@@ -2231,14 +2260,13 @@ class Pass {
             this.ev({ t, k: 'act', a: 'basic', d: Math.round(interval) });
             if (resolveAim(shot)) {
               const blow = contact(0, dueAt(0));
-              const dmg = Math.max(1, blow.factor * strike(1, 1, attack.pattern, roll, mult));
-              monHp -= dmg;
+              const { damage: dmg, swarm } = directHit(Math.max(1, blow.factor * strike(1, 1, attack.pattern, roll, mult)), attack.pattern);
               if (shared) impactHit(0, null, false);
               st.landed += 1;
               st.dmg += dmg;
               learnAffinity(attack.pattern);
               addHate(0, dmg * H.hate.perDamage);
-              this.ev({ t, k: 'hit', pattern: attack.pattern, ...punish(), dmg: Math.round(dmg), ss: null, m: frac(), ...affFlag(attack.pattern) });
+              this.ev({ t, k: 'hit', ...(swarm && { swarm }), pattern: attack.pattern, ...punish(), dmg: Math.round(dmg), ss: null, m: frac(), ...affFlag(attack.pattern) });
               if (blow.resolve?.()) { this.ev({ t, k: 'dead' }); return end('dead'); }
               this.grow('weaponSkill', H.profPerHit, growth, `hunt:${mon.id}`, mon);
             } else {
@@ -2264,11 +2292,10 @@ class Pass {
             const fx = p.skill.effect;
             const pattern = playerAttack(al.a.weapon, p.skill.id).pattern;
             const blow = contact(i, p.landAt);
-            const dmg = Math.max(1, blow.factor * this.allyStrike(al, mon, p.skill.power, p.skill.hits, pattern, p.mult * exposedFoe(), monDef(fx.kind === 'pierce' ? fx.pct : 0)));
-            monHp -= dmg;
+            const { damage: dmg, swarm } = directHit(Math.max(1, blow.factor * this.allyStrike(al, mon, p.skill.power, p.skill.hits, pattern, p.mult * exposedFoe(), monDef(fx.kind === 'pierce' ? fx.pct : 0))), pattern);
             this.r.allyDmg += dmg;
             addHate(i, dmg * H.hate.perDamage + H.hate.swordSkill);
-            this.ev({ t, k: 'ally', i, pattern, ...punish(), ss: p.skill.id, dmg: Math.round(dmg), m: frac(), fx: fx.kind });
+            this.ev({ t, k: 'ally', ...(swarm && { swarm }), i, pattern, ...punish(), ss: p.skill.id, dmg: Math.round(dmg), m: frac(), fx: fx.kind });
             blow.resolve?.();
             if (al.down) continue;
             sideEffect(i, fx, dmg, p.skill.id, al.stiff);
@@ -2332,12 +2359,11 @@ class Pass {
           this.ev({ t, k: 'act', a: 'basic', i, d: Math.round(interval) });
           const hit = resolveAim(shot);
           const blow = hit ? contact(i, impactAt) : null;
-          const dmg = blow ? Math.max(1, blow.factor * this.allyStrike(al, mon, 1, 1, pattern, mult * exposedFoe(), monDef())) : 0;
-          monHp -= dmg;
+          const { damage: dmg, swarm } = directHit(blow ? Math.max(1, blow.factor * this.allyStrike(al, mon, 1, 1, pattern, mult * exposedFoe(), monDef())) : 0, pattern);
           if (shared && dmg > 0) impactHit(i, null, false);
           this.r.allyDmg += dmg;
           addHate(i, dmg * H.hate.perDamage);
-          this.ev({ t, k: 'ally', i, pattern, ...(hit && punish()), ss: null, dmg: Math.round(dmg), m: frac() });
+          this.ev({ t, k: 'ally', ...(swarm && { swarm }), i, pattern, ...(hit && punish()), ss: null, dmg: Math.round(dmg), m: frac() });
           blow?.resolve?.();
         }
         began(i, !!use);
@@ -2353,7 +2379,9 @@ class Pass {
         this.r.col += col;
         const got: string[] = [];
         for (const d of mon.drops) {
-          if (this.rng.next() < d.chance * H.lootScale * share) {
+          const dropRoll = this.rng.next(); // Keep later encounter rolls independent of flowering.
+          if (d.flowerOnly && variant !== 'flower') continue;
+          if (dropRoll < d.chance * H.lootScale * share) {
             this.r.drops[d.itemId] = (this.r.drops[d.itemId] ?? 0) + 1;
             this.addFragment(`monster:${mon.id}:drop:${d.itemId}`);
             got.push(d.itemId);
@@ -2380,6 +2408,7 @@ class Pass {
           settlePractice();
           this.practice = new FieldPractice(mon, styleId);
           this.observe(mon, undefined, scouting && !survey, tracking);
+          variant = undefined;
           monHp = mon.hp;
           poise = freshPoise();
           recoveryUntil = 0;

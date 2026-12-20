@@ -1,7 +1,7 @@
 import { ko, type HuntingAreaView, type MonsterMoveView, type RiskLevel } from '@aincrad/shared';
 import { BALANCE, HUNTING_AREAS, PATTERN_NAMES, getMonster, monsterRole, type HuntingAreaDef, type MonsterDef, type MoveTiming } from '@aincrad/game-data';
 import { fieldGrowthScale, fieldReference, fieldXpScale, fieldMonster } from '@aincrad/game-engine';
-import type { KnownFact } from './knowledge.ts';
+import { trailProgress, type KnownFact } from './knowledge.ts';
 import { monsterView } from './knowledgeViews.ts';
 
 /**
@@ -61,6 +61,7 @@ function practiceHint(m: MonsterDef) {
 }
 
 function roleHint(m: MonsterDef, facts: Map<string, KnownFact>) {
+  if (m.id === 'forestWasp') return { roleHint: '수풀 매복 · 무리 탐색을 소극적으로 설정하거나 정보수집을 하면 위쪽을 살펴 기습을 줄입니다.' };
   const role = monsterRole(m.role);
   return facts.get(`monster:${m.id}:${role.evidence}`)?.confidence === 'verified'
     ? { roleHint: `${role.nameKo} · ${role.cueKo}` } : {};
@@ -68,7 +69,19 @@ function roleHint(m: MonsterDef, facts: Map<string, KnownFact>) {
 
 export function areaViews(facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null): HuntingAreaView[] {
   const known = new Set(facts.keys());
-  return Object.values(HUNTING_AREAS).filter((a) => a.floor <= floor).map((a) => ({
+  const trails = new Map<string, string>();
+  for (const next of Object.values(HUNTING_AREAS)) {
+    if (!next.trail || next.floor > floor) continue;
+    const { open, count } = trailProgress(next, known);
+    trails.set(next.trail.from, open ? `새 길 개방 · ${next.nameKo}`
+      : `갈림길 조사 · 직접 방문 후 지도 ${Math.min(count, next.trail.cells)}/${next.trail.cells}칸 확보 · 정보수집에서 지형을 조사하세요.`);
+  }
+  return Object.values(HUNTING_AREAS).filter((a) => a.floor <= floor && trailProgress(a, known).open).map((a) => ({
+    ...(trails.has(a.id) && { trailHint: trails.get(a.id) }),
+    ...(a.spawns.some(s => s.monsterId === 'littleNepenthes') && {
+      ...(known.has('monster:littleNepenthes:ability:fruit') && { fruitKnown: true }),
+      ...(known.has('monster:littleNepenthes:ability:flower') && { flowerKnown: true }),
+    }),
     id: a.id, floor: a.floor, referenceLevel: fieldReference(a.floor),
     xpRate: Math.round(fieldXpScale(a.floor, level) * 1000) / 10,
     growthRate: Math.round(fieldGrowthScale(a.floor, level) * 1000) / 10,

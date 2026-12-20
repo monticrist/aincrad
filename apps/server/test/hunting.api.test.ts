@@ -575,6 +575,34 @@ describe('hired companions under stress (Phase 13)', () => {
 
 
 describe('floor progression and existing saves', () => {
+  it('enforces trail discovery on the map, hunt list and direct entry, and requires fruit intelligence', async () => {
+    const p = await player('trailfinder');
+    const id = (await p.dash()).character!.id;
+    const owner = (await handle.db.select().from(characters).where(eq(characters.id, id)))[0]!.accountId;
+    const reveal = (facts: Record<string, number>) => handle.db.transaction(tx => mergeObservations(tx, owner, facts, 'hunting', new Date(t)));
+    const ids = async () => (await p.areas()).map(a => a.id);
+    const start = (areaId: string, policy: HuntingPolicy = SAFE) => p.post('/api/activity/start', { type: 'hunting', areaId, policy, acknowledgeRisk: true });
+    const target = 'f1-wind-grassland';
+    expect(await ids()).not.toContain(target);
+    expect((await start(target)).statusCode).toBe(404);
+    expect((await start('f1-horunka-forest', { ...SAFE, fruitResponse: 'precise' })).statusCode).toBe(400);
+    await reveal({ 'map:f1-west-field:0.0': 3, 'map:f1-west-field:1.0': 1, 'map:f1-west-field:2.0': 1 });
+    expect(await ids()).not.toContain(target);
+    await reveal({ 'map:f1-west-field:visited': 1, 'map:f1-horunka-forest:visited': 1 });
+    expect(await ids()).toContain(target);
+    expect(await ids()).not.toContain('f1-nepent-grove');
+    const map = async () => ((await p.get('/api/knowledge')).json() as KnowledgeResponse).areas.map(a => a.id);
+    expect(await map()).toContain(target);
+    expect(await map()).not.toContain('f1-nepent-grove');
+    await reveal({ 'map:f1-horunka-forest:0.0': 1, 'map:f1-horunka-forest:1.0': 1,
+      'map:f1-horunka-forest:2.0': 1, 'map:f1-horunka-forest:3.0': 1,
+      'monster:littleNepenthes:sighted': 1, 'monster:littleNepenthes:ability:fruit': 1 });
+    const grove = (await p.areas()).find(a => a.id === 'f1-nepent-grove')!;
+    expect(grove.fruitKnown).toBe(true);
+    expect(grove.flowerKnown).toBeUndefined();
+    expect((await start(grove.id, { ...SAFE, fruitResponse: 'precise' })).statusCode).toBe(200);
+    expect((await p.dash()).character!.activity!.policy!.fruitResponse).toBe('precise');
+  });
   it('reveals training hints only after the attack is verified', () => {
     const at = new Date(t);
     const fact = { confidence: 'observed' as const, observations: 1, changedAt: at, acquiredAt: at, source: 'hunting' };

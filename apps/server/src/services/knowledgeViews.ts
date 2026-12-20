@@ -11,7 +11,7 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import { accounts } from '../db/schema.ts';
 import { itemName } from './inventory.ts';
-import { fieldKnowledge, type KnownFact } from './knowledge.ts';
+import { trailProgress, fieldKnowledge, type KnownFact } from './knowledge.ts';
 
 const k = ko.knowledge;
 const v = k.value;
@@ -151,12 +151,21 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
   });
   slots.push({ key: 'ability-more', category: 'ability', labelKo: k.slot.unknownAbility, state: 'unknown', valueKo: null, observations: 0, isNew: false, effectKo: null });
 
+  if (mon.id === 'littleNepenthes') {
+    for (const [key, label, text] of [
+      ['fruit', '붉은 열매', '휩쓸기나 내려찍기가 열매를 터뜨리면 두 개체가 합류한다. 사냥터에서 우회 또는 정밀 공격을 선택할 수 있다.'],
+      ['flower', '꽃 핀 개체', '밑씨는 꽃이 핀 개체에서만 얻을 수 있다.'],
+    ] as const) {
+      const fact = f('ability:' + key);
+      if (fact) slots.push(slot(key, 'ability', label, fact, () => text, seenAt));
+    }
+  }
   mon.drops.forEach((d, i) => {
     const fd = f(`drop:${d.itemId}`);
     if (!fd) return;
     const chance = d.chance * BALANCE.hunting.lootScale;
     slots.push(slot(`drop-${i}`, 'drop', k.slot.drop, fd, (c) =>
-      c === 'observed' ? itemName(d.itemId)
+      d.itemId === 'nepenthesOvule' ? itemName(d.itemId) + ' · 꽃 핀 개체 한정' : c === 'observed' ? itemName(d.itemId)
         : c === 'inferred' ? `${itemName(d.itemId)} · ${v.dropRate(v.rarity[bucket(chance, 0.08, 0.25)])}`
           : `${itemName(d.itemId)} · ${v.dropExact((chance * 100).toFixed(0))}`, seenAt));
   });
@@ -182,6 +191,7 @@ export async function knowledgeView(db: Db | Tx, accountId: string): Promise<Kno
     byState[f.confidence] += 1;
     if (!seenAt || f.changedAt > seenAt) newCount += 1;
   }
+  const keys = new Set(known.keys());
   const monsterIds = new Set<string>();
   for (const id of known.keys()) {
     const m = /^monster:([^:]+):sighted$/.exec(id);
@@ -189,7 +199,7 @@ export async function knowledgeView(db: Db | Tx, accountId: string): Promise<Kno
   }
   return {
     summary: { total: known.size, byState, newCount, seenAt: seenAt?.toISOString() ?? null },
-    areas: Object.values(HUNTING_AREAS).map((a) => areaMapView(a, known, seenAt)),
+    areas: Object.values(HUNTING_AREAS).filter(a => trailProgress(a, keys).open).map((a) => areaMapView(a, known, seenAt)),
     monsters: [...monsterIds].map((id) => getMonster(id)).filter((m): m is MonsterDef => Boolean(m)).map((m) => monsterView(m, known, seenAt)),
   };
 }

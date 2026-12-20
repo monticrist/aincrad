@@ -170,7 +170,7 @@ export function makeLandscape(scene: Scene) {
 
 export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weapon: WeaponType | null, now: number,
   running: boolean, direction: number, lunging: number, hurt: boolean, charge: boolean, down: boolean, resting: boolean, motion?: Pose,
-  prep?: HunterPrepVisual | null, footprint?: { w: number; h: number }) {
+  prep?: HunterPrepVisual | null, footprint?: { w: number; h: number }, variant?: 'fruit' | 'flower') {
   const colors = ['#296aab', '#bb5a40', '#3f8d75', '#9259ac', '#c58b38', '#445386'];
   const coat = colors[index % colors.length]!;
   // Lock idle sway while the Cardinal System recognizes a Sword Skill Pre-Motion stance
@@ -294,8 +294,19 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
   c.restore();
 }
 
+export function drawWasp(c: Ctx) {
+  oval(c, '#ccebf9', -6, -49, 16, 6, 0.8);
+  oval(c, '#a0d5e9', 9, -49, 18, 6, -0.7);
+  poly(c, '#332632', -28, -32, -13, -37, -12, -28);
+  oval(c, '#392e38', 2, -33, 19, 11);
+  for (const x of [-7, 3, 12]) oval(c, '#ecaa2f', x, -33, 3, 10, -0.12);
+  oval(c, '#332632', -15, -35, 8, 8);
+  oval(c, '#ffeb9d', -18, -37, 2, 2);
+  line(c, '#463447', 2, -8, -27, -12, -19, -16, -17);
+}
+
 export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: number, flash: boolean, moving: boolean, lift=0, recoil=0,
-  footprint?: { w: number; h: number }) {
+  footprint?: { w: number; h: number }, variant?: 'fruit' | 'flower') {
   c.save(); c.translate(at.x,at.y); c.scale(scale,scale);
   // the ground shadow: the sprite's own size, or (combat stage) the body's real footprint in this figure's units
   if (footprint) oval(c,'#29334561',0,1,footprint.w,footprint.h);
@@ -304,7 +315,9 @@ export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: 
   c.translate(0,-Math.abs(step)*3 + Math.cos(now/245)-lift);
   c.rotate(recoil*0.19);
   c.scale(1+recoil*0.10,1-recoil*0.10);
-  if (sprite === 'plant') {
+  if (sprite === 'insect') {
+    drawWasp(c);
+  } else if (sprite === 'plant') {
     for (const side of [-1,1]) {
       oval(c,'#225b47',side*10,-9,18,6,-side*0.47);
       line(c,'#377f56',5,0,-3,side*3,-25,-4,-36);
@@ -313,6 +326,20 @@ export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: 
     oval(c,'#512543',-10,-48,15,8,0.44);
     line(c,'#ffcb83',3,-23,-50,-10,-42,0,-42);
     oval(c,'#f1866a',1,-34,4,3);
+    if (variant) {
+      line(c,'#477f35',3,3,-54,10,-63);
+      if (variant === 'fruit') {
+        oval(c,'#811b32',11,-63,9,9);
+        oval(c,'#fb4034',11,-65,7,7);
+        oval(c,'#fff2aa',8,-68,2,2);
+      } else {
+        for (let i = 0; i < 5; i++) {
+          const a = i * tau / 5;
+          oval(c,'#fff4df',10+7*Math.cos(a),-63+7*Math.sin(a),6,4,a);
+        }
+        oval(c,'#ffc244',10,-63,4,4);
+      }
+    }
   } else if (sprite === 'humanoid') {
     line(c,'#333348',7,-8,0,-8,-16,8,-18,13,0);
     poly(c,'#663c36',-14,-37,10,-34,13,-13,-8,-11);

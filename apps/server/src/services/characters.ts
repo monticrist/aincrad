@@ -340,10 +340,10 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
       case 'enc': {
         monId = e.mon;
         const m = getMonster(e.mon);
-        return { t: e.t, k: 'enc', name: m?.nameKo ?? '?', sprite: m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
+        return { t: e.t, k: 'enc', ...(e.variant && { variant: e.variant }), name: (e.variant === 'fruit' ? '열매 달린 ' : e.variant === 'flower' ? '꽃 핀 ' : '') + (m?.nameKo ?? '?'), sprite: m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
       }
       case 'hit': return {
-        t: e.t, k: 'hit', patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),
+        t: e.t, k: 'hit', ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),
       };
       case 'cut': return { t: e.t, k: 'cut', skill: swordSkillName(e.ss) ?? '', ...(e.i ? { i: e.i } : {}) };
       case 'miss': return { t: e.t, k: 'miss', skill: swordSkillName(e.ss) };
@@ -355,7 +355,7 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
       };
       case 'wind': return { t: e.t, k: 'wind', ability: abilityName(e.ab), w: e.w, ...(e.tgt ? { tgt: e.tgt } : {}) };
       case 'break': return { t: e.t, k: 'break', ability: abilityName(e.ab), ...(e.by ? { by: e.by } : {}) };
-      case 'ally': return { t: e.t, k: 'ally', patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, i: e.i, skill: swordSkillName(e.ss), dmg: e.dmg, m: e.m, ...(e.fx ? { fx: e.fx } : {}) };
+      case 'ally': return { t: e.t, k: 'ally', ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, i: e.i, skill: swordSkillName(e.ss), dmg: e.dmg, m: e.m, ...(e.fx ? { fx: e.fx } : {}) };
       case 'read': return { t: e.t, k: 'read', who: e.who, skill: swordSkillName(e.ss) ?? '', n: e.n };
       case 'kill': return { t: e.t, k: 'kill', h: e.h, effort: e.effort, col: e.col, drops: e.drops.map(itemName), xp: e.xp };
       default: return e;

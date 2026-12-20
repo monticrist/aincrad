@@ -2,7 +2,7 @@ import type { WeaponType } from '@aincrad/shared';
 
 export type Point = { x: number; y: number };
 
-export type MonsterSprite = 'beast' | 'plant' | 'canine' | 'humanoid';
+export type MonsterSprite = 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect';
 
 /** All 14 independent motion phases defined by the choreography architecture. */
 export type MotionPhase =

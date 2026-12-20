@@ -30,7 +30,7 @@ export function familiarityView(learned: AttackFamiliarity, anticipation: number
       return { ...use, rating: Math.max(use.rating, face.rating), useRating: use.rating, faceRating: face.rating,
         seen: learned.patterns[id]?.seen ?? 0, evadeBonus: face.evadeBonus, sources: learned.sources?.[id] };
     });
-  const names = { beast: '야수형', humanoid: '인간형', plant: '식물형' };
+  const names = { beast: '야수형', humanoid: '인간형', plant: '식물형', insect: '곤충형' };
   for (const id of Object.keys(names) as (keyof typeof names)[]) {
     const stat = learned.families?.[id];
     if (stat) face.push({ ...row('face', 'family:' + id, names[id], stat), evadeBonus: Math.round(familyEvade(stat) * 10000) / 100 });

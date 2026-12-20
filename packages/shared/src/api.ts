@@ -80,6 +80,7 @@ export const huntingPolicySchema = z.object({
   defenseStyle: z.enum(DEFENSE_STYLES).optional(),
   /** Which encounters to accept; avoided monsters are slipped past (can fail). Omitted = 'all'. */
   engage: z.enum(ENGAGE_RULES).optional(),
+  fruitResponse: z.enum(['normal', 'avoid', 'precise']).optional(),
   groupSearch: z.enum(['cautious', 'normal', 'packs']).optional(),
   scoutFocus: z.enum(['mixed', 'area', 'monster']).optional(),
   /** Rest between fights until HP recovers (slower, safer). Omitted = 'none'. */
@@ -304,11 +305,11 @@ export type StageEventView = StagePayload & {
   target?: number;
 };
 type StagePayload =
-  | { t: number; k: 'enc'; name: string; sprite: 'beast' | 'plant' | 'canine' | 'humanoid'; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number }
+  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; name: string; sprite: 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect'; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
   /** `aff`: +1 / −1 only when this account already knows the monster is weak / strong against that attack type */
   | { t: number; k: 'clash'; i: number; durability: number }
-  | { t: number; k: 'hit'; dmg: number; patternKo?: string; punish?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
+  | { t: number; k: 'hit'; swarm?: number; dmg: number; patternKo?: string; punish?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
   /** bleeding damage over the last second (companion `i`; omitted = the character's) */
   | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
   | { t: number; k: 'miss'; skill: string | null }
@@ -326,7 +327,7 @@ type StagePayload =
   /** a Sword Skill broke the wind-up off (`by` = companion; omitted = the character) */
   | { t: number; k: 'break'; ability: string | null; by?: number }
   /** a companion's attack; dmg 0 = missed */
-  | { t: number; k: 'ally'; i: number; patternKo?: string; punish?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
+  | { t: number; k: 'ally'; swarm?: number; i: number; patternKo?: string; punish?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
   | { t: number; k: 'down'; i: number }
   | { t: number; k: 'aid'; i: number; h: number; tgt?: number }
   | { t: number; k: 'strain'; i: number; h: number }
@@ -456,6 +457,9 @@ export interface KnownMonsterView {
 }
 
 export interface HuntingAreaView {
+  trailHint?: string;
+  fruitKnown?: boolean;
+  flowerKnown?: boolean;
   floor: number;
   referenceLevel: number;
   xpRate: number;
@@ -632,7 +636,7 @@ export interface FactSlotView {
 export interface MonsterKnowledgeView {
   id: string;
   nameKo: string;
-  sprite: 'beast' | 'plant' | 'canine' | 'humanoid';
+  sprite: 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect';
   isNew: boolean;
   slots: FactSlotView[];
   known: number;
@@ -902,7 +906,7 @@ export interface BattleUnitView {
   /** R1.5 presentation: the weapon an ally visibly carries (drives the shared articulated renderer) */
   weapon?: WeaponType | null;
   /** R1.5 presentation: what an enemy looks like on sight — appearance only, never stats or abilities */
-  sprite?: 'beast' | 'plant' | 'canine' | 'humanoid' | null;
+  sprite?: 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect' | null;
   /** R1.5 presentation: a floor boss is drawn at boss scale (its presence is plain to anyone in the room) */
   boss?: boolean;
   /** Illfang Stage 3 presentation: a unit's body radius on the ground (m; its size is plain to see). The stage draws

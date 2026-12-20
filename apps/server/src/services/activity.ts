@@ -16,7 +16,7 @@ import { createPendingChoices, lockLivingCharacter, type CharacterRow } from './
 import { killCharacter } from './death.ts';
 import { addEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventory.ts';
-import { addObservations, fragmentSet, fieldKnowledge } from './knowledge.ts';
+import { addObservations, fragmentSet, fieldKnowledge, trailProgress } from './knowledge.ts';
 import { membershipOf, runningBattleOf } from './party.ts';
 import { floorCleared } from './quests.ts';
 import { estimateAreaRisk } from './hunting.ts';
@@ -388,6 +388,9 @@ async function replaceActivity(tx: Tx, ch: CharacterRow, now: Date) {
 
 function checkHuntChoices(policy: HuntingPolicy, skill: HuntSkill | null, known: Set<string>) {
   const unlocked = new Set(skill ? unlockedSwordSkills(skill.id, skill.proficiency).map((s) => s.id) : []);
+  if (policy.fruitResponse && policy.fruitResponse !== 'normal' && !known.has('monster:littleNepenthes:ability:fruit')) {
+    throw new GameError('invalid_policy');
+  }
   for (const rule of policy.monsterRules ?? []) {
     // Unknown and invented IDs get the same response. Rules persist between hunting areas.
     if (!known.has(`monster:${rule.monsterId}:sighted`)) throw new GameError('monster_not_sighted');
@@ -436,6 +439,7 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     const loaded = await loadHuntState(tx, ch, null);
     if (!loaded) throw new GameError('no_weapon');
     const known = await fragmentSet(tx, accountId);
+    if (!trailProgress(area, known).open) throw new GameError('area_unknown');
     checkHuntChoices(req.policy, loaded.state.weaponSkill, known);
     const risk = estimateAreaRisk(area, known, ch.level);
     if ((risk === 'high' || risk === 'uncertain' || risk === 'immediate') && !req.acknowledgeRisk) {

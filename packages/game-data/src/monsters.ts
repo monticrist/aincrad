@@ -38,7 +38,7 @@ export interface MonsterAbility {
 }
 
 /** Silhouette family used by the battle playback. Generic on purpose: it reveals nothing beyond a sighting. */
-export type MonsterSprite = 'beast' | 'plant' | 'canine' | 'humanoid';
+export type MonsterSprite = 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect';
 
 /**
  * A boss phase: when HP first falls to `atHp`, the monster changes behaviour (C05 weapon change) and/or calls
@@ -96,7 +96,7 @@ export interface MonsterDef {
   pursuit: number;
   xp: number;
   col: [number, number];
-  drops: { itemId: string; chance: number }[];
+  drops: { itemId: string; chance: number; flowerOnly?: boolean }[];
   attack: AttackProfile;
   /** timing of the basic attack */
   timing: MoveTiming;
@@ -133,11 +133,38 @@ export const MONSTERS: Record<string, MonsterDef> = {
     field: { hp: 80, atk: 35 },
     id: 'littleNepenthes', sprite: 'plant', nameKo: '리틀 네펜데스', level: 3, hp: 100, atk: 11, def: 2, intervalMs: 2600, evasion: 0.02, pursuit: 0.0,
     xp: 26, col: [8, 16],
-    drops: [{ itemId: 'nepenthesSap', chance: 0.35 }, { itemId: 'nepenthesOvule', chance: 0.04 }],
+    drops: [{ itemId: 'nepenthesSap', chance: 0.35 }, { itemId: 'nepenthesOvule', chance: 1, flowerOnly: true }],
     attack: { pattern: 'sweep', weapon: 'vine' }, timing: { windupMs: 500, recoverMs: 650, breakable: true },
     affinity: { thrust: 0.6, strike: 0.8, slash: 1.35, sweep: 1.4 },
     abilities: [{ id: 'acidSpit', kind: 'acidSpit', attack: { pattern: 'spray', weapon: null }, nameKo: '산성액', factKo: '산성액을 뱉는다. 막거나 쳐낼 수 없다.', chance: 0.18, power: 1.5, unblockable: true, timing: { windupMs: 800, recoverMs: 900, breakable: true } }],
     canon: true, canonRef: ['C04'],
+  },
+  yellowWasp: {
+    role: 'stinger', id: 'yellowWasp', nameKo: '옐로 와스프', sprite: 'insect', canon: false,
+    stats: { quickness: 13, footwork: 11, precision: 12, deception: 3, poise: 1, pressure: 2 },
+    level: 2, hp: 32, atk: 6, def: 0, intervalMs: 2250, evasion: 0.05, pursuit: 0.04,
+    field: { hp: 30, atk: 21 }, xp: 10, col: [3, 6], drops: [{ itemId: 'waspSting', chance: 0.3 }],
+    attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 850, recoverMs: 550, breakable: true },
+    affinity: { thrust: 1.35, slam: 0.75 }, abilities: [],
+  },
+  direWolf: {
+    role: 'charger', id: 'direWolf', nameKo: '다이어 울프', sprite: 'canine', canon: false,
+    stats: { quickness: 10, footwork: 12, precision: 8, deception: 4, poise: 6, pressure: 9 },
+    level: 3, hp: 58, atk: 10, def: 2, intervalMs: 2150, evasion: 0.04, pursuit: 0.27,
+    field: { hp: 48, atk: 26 }, xp: 17, col: [5, 10], drops: [{ itemId: 'wolfFang', chance: 0.25 }],
+    attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 400, recoverMs: 450, breakable: true },
+    affinity: { thrust: 1.25, sweep: 1.1 },
+    abilities: [{ id: 'charge', kind: 'charge', attack: { pattern: 'charge', weapon: 'fangs' }, nameKo: '도약 물기',
+      factKo: '몸을 낮추고 덮친다. 착지 후 자세를 다시 잡기까지 시간이 걸린다.', chance: 0.25, power: 1.45,
+      telegraphed: true, timing: { windupMs: 800, recoverMs: 1250, breakable: true } }],
+  },
+  forestWasp: {
+    role: 'stinger', id: 'forestWasp', nameKo: '포레스트 와스프', sprite: 'insect', canon: false,
+    stats: { quickness: 12, footwork: 10, precision: 14, deception: 8, poise: 2, pressure: 4 },
+    level: 3, hp: 46, atk: 8, def: 1, intervalMs: 1900, evasion: 0.05, pursuit: 0.1,
+    field: { hp: 38, atk: 24 }, xp: 14, col: [4, 8], drops: [{ itemId: 'waspSting', chance: 0.4 }],
+    attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 550, recoverMs: 700, breakable: true },
+    affinity: { thrust: 1.3, slash: 1.15, slam: 0.8 }, abilities: [],
   },
   forestWolf: {
     role: 'skirmisher',

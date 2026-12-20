@@ -61,6 +61,17 @@ export async function addFragments(tx: Tx, accountId: string, ids: string[], sou
   return (await addObservations(tx, accountId, Object.fromEntries(ids.map((id) => [id, 1])), source, at)).added;
 }
 
+// A visit cannot be purchased. Once there, mapped terrain (including shared maps) can guide exploration.
+export function trailProgress(area: import('@aincrad/game-data').HuntingAreaDef, known: Set<string>) {
+  if (!area.trail) return { open: true, count: 0 };
+  const { from, cells } = area.trail;
+  let count = 0;
+  HUNTING_AREAS[from]!.map.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) if (known.has(`map:${from}:${x}.${y}`)) count++;
+  });
+  return { open: known.has(`map:${from}:visited`) && count >= cells, count };
+}
+
 export async function fragmentSet(db: Db | Tx, accountId: string): Promise<Set<string>> {
   return new Set((await fieldKnowledge(db, accountId)).keys());
 }
