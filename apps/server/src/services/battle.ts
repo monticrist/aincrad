@@ -157,11 +157,11 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       const pos = mon.boss ? { x: 34, y: C.field.h / 2 }
         : enc.boss ? { x: 29, y: 3 + ((n - 2) * 7) % (C.field.h - 4) }
           : { x: 30 + (n % 2) * 2.5, y: 2 + ((n * 2.6) % (C.field.h - 3)) };
-      combatants.push(monsterCombatant(mon, `e${n}`, pos, ABILITY_SHAPES, mon.boss ? { hpScale, ...(bossRules ? { patterns } : {}) } : {}));
+      combatants.push(monsterCombatant(mon, `e${n}`, pos, ABILITY_SHAPES, mon.boss ? { hpScale, ...(bossRules ? { patterns } : {}) } : { defenseFloor: enc.floor }));
     }
   }
   const summonIds = new Set(enc.enemies.flatMap((e) => [e.monsterId, ...(getMonster(e.monsterId)!.phases ?? []).flatMap((ph) => (ph.summon ? [ph.summon.monsterId] : []))]));
-  const summons = Object.fromEntries([...summonIds].map((id) => [id, monsterCombatant(getMonster(id)!, 'tmpl', { x: 0, y: 0 }, ABILITY_SHAPES)]));
+  const summons = Object.fromEntries([...summonIds].map((id) => [id, monsterCombatant(getMonster(id)!, 'tmpl', { x: 0, y: 0 }, ABILITY_SHAPES, { defenseFloor: enc.floor })]));
   const leaders = await tx.select({ accountId: characters.accountId }).from(characters).where(inArray(characters.id, ps.map((p) => p.leaderCharacterId)));
   // Raid Operation (combat-0.9): the plan, the room's tactical markers and the boss/add split are frozen into the battle
   const zones = OPERATION_ZONES[enc.id];

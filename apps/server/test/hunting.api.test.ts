@@ -166,6 +166,7 @@ describe('offline hunting', () => {
 
   it('defers private hunts, sends committed deltas once, and never grants extra loot or mastery on replay', async () => {
     const p = await player('cursorCheck');
+    await fixCharacter(p); // Replay assertions require the character to survive the seeded encounter.
     const start = (await p.post('/api/activity/start', { type:'hunting', areaId:'f1-west-field', policy:RECKLESS })).json() as DashboardResponse;
     const id = start.character!.id;
     await seedHunt(p, 4242);
@@ -580,6 +581,12 @@ describe('floor progression and existing saves', () => {
     const view = (confidence: 'observed' | 'verified') => areaViews(new Map<string, import('../src/services/knowledge.ts').KnownFact>([
       ['monster:frenzyBoar:sighted', fact], ['monster:frenzyBoar:attack', { ...fact, confidence }],
     ]), 1, 1, null).find(a => a.id === 'f1-west-field')!.knownMonsters[0]!;
+    expect(view('verified').roleHint).toBeUndefined();
+    const charge = (confidence: 'observed' | 'verified') => areaViews(new Map<string, import('../src/services/knowledge.ts').KnownFact>([
+      ['monster:frenzyBoar:sighted', fact], ['monster:frenzyBoar:ability:charge', { ...fact, confidence }],
+    ]), 1, 1, null).find(a => a.id === 'f1-west-field')!.knownMonsters[0]!;
+    expect(charge('observed').roleHint).toBeUndefined();
+    expect(charge('verified').roleHint).toContain('돌진형');
     expect(view('observed').practiceHint).toBeUndefined();
     expect(view('verified').practiceHint).toContain('순발력');
     expect(view('verified')).not.toHaveProperty('stats');

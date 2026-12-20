@@ -33,6 +33,7 @@ export function HuntingLocation({ area, selected, onSelect, name }: { area: Hunt
             {area.knownMonsters.map((m) => (
               <li key={m.id}>
                 <span className="hloc-mname">{m.nameKo}</span>
+                {m.roleHint && <p className="faint">{m.roleHint}</p>}
                 {m.practiceHint && <p className="faint">훈련 효과 · {m.practiceHint}</p>}
                 {m.abilities.length > 0 && (
                   <ul className="hloc-abilities">

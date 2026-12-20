@@ -1,3 +1,4 @@
+import { monsterDefense, sidestep, type MonsterDefense } from './monsterDefense.ts';
 import {
   BALANCE, DEFAULT_DIRECTIVES, MONSTERS, affinityBand, basicAttack, playerAttack, type AbilityShape, type AttackPattern, type DirectiveCategory, type MonsterDef, type NpcAdventurerDef, type Role,
   BOSS_BASICS, type BossBasicDef, type BossPatternDef, type SwordSkillDef, type WeaponStats,
@@ -114,6 +115,7 @@ export interface CombatantInit {
   reach: number;
   speed: number;
   evade: number;
+  sidestepProfile?: MonsterDefense;
   parry: number;
   guard: number;
   /** chance to read a telegraph and get out of the way */
@@ -568,7 +570,7 @@ function basicOf(b: BossBasicDef): CombatAbility & { gapMs: [number, number] } {
   return { id: b.id, nameKo: b.nameKo, chance: 0, power: b.power, telegraphed: true, unblockable: false, shape: { ...b.shape }, gapMs: [...b.gapMs] as [number, number] };
 }
 
-export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Record<string, AbilityShape>, opts: { hpScale?: number; atkScale?: number; patterns?: BossPatternDef[]; raidPacing?: boolean } = {}): CombatantInit {
+export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Record<string, AbilityShape>, opts: { defenseFloor?: number; hpScale?: number; atkScale?: number; patterns?: BossPatternDef[]; raidPacing?: boolean } = {}): CombatantInit {
   const paced = Boolean(opts.raidPacing && m.boss);
   const hp = Math.round(m.hp * (opts.hpScale ?? C.monsterHpScale) * (m.boss ? 0.87 : 0.8) * (paced ? BALANCE.combat.calibration.pacing.bossHp : 1));
   const ability = (ab: MonsterDef['abilities'][number]): CombatAbility => ({
@@ -578,6 +580,7 @@ export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Re
   return {
     id, side: 'enemy', kind: 'monster', role: null, nameKo: m.nameKo, partyId: null, accountId: null, characterId: null, monsterId: m.id,
     level: m.level, hp, maxHp: hp, regenChallenge: challengeFor(m), atk: m.atk * (opts.atkScale ?? C.monsterAtkScale) * (m.boss ? 1.08 : 1.15), def: m.def, intervalMs: m.intervalMs, reach: C.reach.monster,
+    ...(opts.defenseFloor !== undefined && !m.boss && { sidestepProfile: monsterDefense(m, opts.defenseFloor) }),
     speed: C.speed.monster, evade: m.evasion, parry: 0, guard: 0, read: 0, skills: [], potions: 0, supplies: 0, retreatAt: 0,
     abilities: m.abilities.map(ability),
     ...(m.affinity ? { affinity: { ...m.affinity } } : {}),
@@ -1662,7 +1665,10 @@ class Sim {
     // combat-1.4: a blade met in a defensive clash is not evaded (the enemy is committed to its swing)
     const executed = act.pattern ?? act.skill?.pattern ?? u.pattern;
     const hitBonus = executed ? this.init.bonuses?.[u.id]?.hit[executed] ?? 0 : 0;
-    if (clash !== 'group' && this.rng.next() < target.evade - hitBonus) {
+    const evade = target.sidestepProfile
+      ? sidestep(target.sidestepProfile, executed, u.attributes?.agility, !!target.act || target.staggerUntil > t)
+      : target.evade;
+    if (clash !== 'group' && this.rng.next() < evade - hitBonus) {
       this.ev({ t, k: 'avoid', u: u.id, target: target.id, res: 'evade' });
       return this.recover(u, recoverMs);
     }

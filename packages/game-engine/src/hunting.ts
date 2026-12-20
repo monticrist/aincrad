@@ -1,3 +1,4 @@
+import { monsterDefense, sidestep } from './monsterDefense.ts';
 import { weaponImpact } from './weapon.ts';
 import {
   CHAIN_BASIC, CHAIN_WAIT, FEATURES, effectivePartyOrder, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
@@ -185,6 +186,7 @@ export interface HuntAlly {
   chain: string[];
   delayMs?: number;
   accuracy?: number;
+  agility?: number;
   switch: SwitchMode;
   /** support: potions to throw */
   supplies: number;
@@ -206,13 +208,15 @@ export interface HuntParty {
   allies: HuntAlly[];
 }
 
+interface Aim { base: number; evade: number; roll: number; read: number }
+
 interface AllyRun {
   a: HuntAlly;
   hp: number;
   down: boolean;
   next: number;
   stiff: number;
-  pending: { skill: HuntAllySkill; sw?: boolean; landAt: number; hit: boolean; timedHit: boolean; readMiss: boolean; mult: number; crush: boolean } | null;
+  pending: { skill: HuntAllySkill; sw?: boolean; landAt: number; shot: Aim; mult: number; crush: boolean } | null;
   step: number;
   aidAt: number;
   supplies: number;
@@ -1030,6 +1034,7 @@ class Pass {
   fight(first: MonsterDef, returning: boolean): 'won' | 'fled' | 'crystal' | 'dead' | 'reset' | 'avoided' {
     const a = this.a;
     const mon = first;
+    const defense = monsterDefense(getMonster(mon.id)!, this.area.floor);
     this.featureEvidence.clear();
     this.lastFeatureHit=undefined;
     this.psy = { cond: 'composed', until: 0, lowHp: false, nearDeath: false, largest: 0, gained: 0, alliesDown: 0, largestSeen: 0 };
@@ -1159,7 +1164,7 @@ class Pass {
     let monSwings = 0;
     let scoutRetryAt = 0;
     // the Sword Skill in its startup (lands at landAt) and the technique the character is locked in
-    let pending: { ss: SwordSkillDef; landAt: number; hit: boolean; timedHit: boolean; readMiss: boolean; roll: number; pattern: AttackPattern; mult: number; crush: boolean; sw: boolean; cue?: Cast } | null = null;
+    let pending: { ss: SwordSkillDef; landAt: number; shot: Aim; roll: number; pattern: AttackPattern; mult: number; crush: boolean; sw: boolean; cue?: Cast } | null = null;
     let lockId: string | null = null;
     let lockHit = false;
     const recordExposure = (damage: number) => {
@@ -1230,6 +1235,18 @@ class Pass {
     // ---- the monster's current attack: wind-up until landAt, aimed at tgt (`cover`: a partner stepped in front)
     type Cast = { ability: MonsterAbility | null; timing: MoveTiming; startedAt: number; landAt: number; tgt: number; cover?: number; responseChecked?: boolean; featureHeld?: boolean; planHeld?: boolean; stage?: CueStage; errMs?: number };
     let cast = null as Cast | null;
+    let recoveryUntil = 0;
+    // Freeze the attacker's roll. The target's commitment is evaluated at impact.
+    const aim = (base: number, pattern: AttackPattern, agility: number | undefined, roll: number, read: number): Aim =>
+      ({ base, evade: defense ? sidestep(defense, pattern, agility) : mon.evasion, roll, read });
+    const resolveAim = (shot: Aim, punishable = false) => {
+      const locked = defense && (cast || t < recoveryUntil || t < monStunUntil);
+      const chance = clamp(shot.base - (locked ? 0 : shot.evade), 0.3, 0.98);
+      const accuracy = punishable ? Math.min(0.98, chance + H.punish.accuracy) : chance;
+      const hit = shot.roll < accuracy - shot.read;
+      if (!hit && shot.roll < chance) this.r.readMisses++;
+      return hit;
+    };
     // Phase 14: perception rolls come from their own stream, derived without consuming the combat stream.
     const perc = new Rng(deriveSeed(this.rng.state, 0x14bea7));
     const cues: Cast[] = [];
@@ -1257,7 +1274,7 @@ class Pass {
       this.r.breaks += 1;
       this.ev({ t, k: 'break', ab: cast.ability?.id ?? null, ...(by ? { by } : {}) });
       this.log(`${mon.nameKo}의 ${cast.ability?.nameKo ?? '공격'}을(를) 소드 스킬로 끊음`);
-      monNext = monSeen = t + cast.timing.recoverMs;
+      recoveryUntil = monNext = monSeen = t + cast.timing.recoverMs;
       cast = null;
       addHate(by, H.hate.breakBonus);
       return true;
@@ -1599,6 +1616,7 @@ class Pass {
       return 1 - c;
     };
     const recoverMonster = (ability: MonsterAbility | null, timing: MoveTiming) => {
+      recoveryUntil = t + timing.recoverMs;
       if (ability?.swordSkill) {
         foeRecovery = t + timing.recoverMs;
         foeRecoveryCue = { from: t, fact: `monster:${mon.id}:ability:${ability.id}` };
@@ -1925,11 +1943,10 @@ class Pass {
         const p = pending;
         pending = null;
         const st = this.stat(p.ss.id);
-        const connected = p.hit || (p.timedHit && !overlaps(0, p.landAt) && !!punish().punish);
+        const connected = resolveAim(p.shot, !overlaps(0, p.landAt) && !!punish().punish);
         const stillWinding = !!p.cue && cast === p.cue;
         // Same tick as the blow: the weapons meet (contact), which is neither a break nor a miss.
         if (p.cue) p.cue.stage = !stillWinding ? 'landedFirst' : !connected ? 'missed' : overlaps(0, p.landAt) ? 'clash' : 'unbreakable';
-        if (!connected && p.readMiss) this.r.readMisses++;
         if (connected) {
           const fx = p.ss.effect;
           const blow = contact(0, p.landAt);
@@ -2181,11 +2198,9 @@ class Pass {
           const attack = ss ? playerAttack(this.s.weapon.type, ss.id) : swing(this.s.weapon.type, 0);
           const bonus = attackBonus(this.s.familiarity, attack, 'use', a.anticipation);
           const adapt = this.knownBand(mon, attack.pattern) === 'weak' ? clamp(d8(a.adaptability) * 0.01, 0, 0.08) : 0;
-          const chance = clamp(H.hitBase + H.perPointAccuracy * d8(hitRating(a)) - mon.evasion - pen + bonus + adapt + hitBonus(0), 0.3, 0.98);
+          const base = H.hitBase + H.perPointAccuracy * d8(hitRating(a)) - pen + bonus + adapt + hitBonus(0);
           const read = ss ? readSkill(0, ss.id) * H.learn.perStack : 0;
-          const hitRoll = this.rng.next();
-          const hit = hitRoll < chance - read;
-          const timedHit = hitRoll < Math.min(0.98, chance + H.punish.accuracy) - read;
+          const shot = aim(base, attack.pattern, a.agility, this.rng.next(), read);
           this.s.familiarity = learnAttack(familiarity, { side: 'use', attack, swordSkillId: ss?.id }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
           const roll = 0.85 + this.rng.next() * 0.3;
           const mult = dmgMult(0, ss?.effect ?? null);
@@ -2202,7 +2217,7 @@ class Pass {
             const assessed = lastAssessed as { cue: Cast; skill: SwordSkillDef } | null;
             const answering = assessed && assessed.cue === cast && assessed.skill.id === ss.id ? assessed.cue : undefined;
             if (answering) answering.stage = 'attempted';
-            pending = { ss, landAt: t + startup, hit, timedHit, readMiss: hitRoll < chance, roll, pattern: attack.pattern, mult, crush: sw && !!styles[0]!.switchIn?.crush, sw, ...(answering && { cue: answering }) };
+            pending = { ss, landAt: t + startup, shot, roll, pattern: attack.pattern, mult, crush: sw && !!styles[0]!.switchIn?.crush, sw, ...(answering && { cue: answering }) };
             lockId = ss.id;
             lockHit = false;
             const st = this.stat(ss.id);
@@ -2214,7 +2229,7 @@ class Pass {
             st.uses += 1;
             st.ms += interval;
             this.ev({ t, k: 'act', a: 'basic', d: Math.round(interval) });
-            if (hit) {
+            if (resolveAim(shot)) {
               const blow = contact(0, dueAt(0));
               const dmg = Math.max(1, blow.factor * strike(1, 1, attack.pattern, roll, mult));
               monHp -= dmg;
@@ -2244,8 +2259,7 @@ class Pass {
         if (al.pending && t >= al.pending.landAt) {
           const p = al.pending;
           al.pending = null;
-          const connected = p.hit || (p.timedHit && !overlaps(i, p.landAt) && !!punish().punish);
-          if (!connected && p.readMiss) this.r.readMisses++;
+          const connected = resolveAim(p.shot, !overlaps(i, p.landAt) && !!punish().punish);
           if (connected) {
             const fx = p.skill.effect;
             const pattern = playerAttack(al.a.weapon, p.skill.id).pattern;
@@ -2301,14 +2315,14 @@ class Pass {
         const use = step.skill;
         const read = use ? readSkill(i, use.id) * H.learn.perStack : 0;
         const hitRoll = this.rng.next();
-        const chance = clamp(P.hitBase + H.perPointAccuracy * d8(al.a.accuracy ?? 8) - mon.evasion + hitBonus(i), 0.3, 0.98);
-        const hit = hitRoll < chance - read;
-        const timedHit = hitRoll < Math.min(0.98, chance + H.punish.accuracy) - read;
+        const pattern = use ? playerAttack(al.a.weapon, use.id).pattern : swing(al.a.weapon, i).pattern;
+        const base = P.hitBase + H.perPointAccuracy * d8(al.a.accuracy ?? 8) + hitBonus(i);
+        const shot = aim(base, pattern, al.a.agility, hitRoll, read);
         const mult = dmgMult(i, use?.effect ?? null);
         if (use) {
           const sw = hs[i]!.switchIn;
           const startup = startupOf(i, use.startupMs);
-          al.pending = { skill: use, sw, landAt: t + startup, hit, timedHit, readMiss: hitRoll < chance, mult, crush: sw && !!styles[i]!.switchIn?.crush };
+          al.pending = { skill: use, sw, landAt: t + startup, shot, mult, crush: sw && !!styles[i]!.switchIn?.crush };
           this.ev({ t, k: 'act', a: 'skill', i, ss: use.id, s: Math.round(startup), d: Math.round(startup + use.postMotionDelayMs) });
           al.stiff = t + startup + use.postMotionDelayMs;
           al.next = Math.max(t + interval, al.stiff + interval * H.swordSkillRecovery);
@@ -2316,7 +2330,7 @@ class Pass {
           const impactAt = dueAt(i);
           al.next = t + interval;
           this.ev({ t, k: 'act', a: 'basic', i, d: Math.round(interval) });
-          const pattern = swing(al.a.weapon, i).pattern;
+          const hit = resolveAim(shot);
           const blow = hit ? contact(i, impactAt) : null;
           const dmg = blow ? Math.max(1, blow.factor * this.allyStrike(al, mon, 1, 1, pattern, mult * exposedFoe(), monDef())) : 0;
           monHp -= dmg;
@@ -2368,6 +2382,7 @@ class Pass {
           this.observe(mon, undefined, scouting && !survey, tracking);
           monHp = mon.hp;
           poise = freshPoise();
+          recoveryUntil = 0;
           monStunUntil = 0;
           foeRecovery = 0;
           cast = null;
@@ -2811,7 +2826,7 @@ export function npcAlly(npc: NpcAdventurerDef, plan?: NpcPlan | null, career?: N
     key: `npc:${npc.id}`, nameKo: npc.nameKo, kind: 'npc', role: build.role, weapon: npc.weapon, level: build.level, maxHp: build.hp,
     ...(!plan && {features:build.features}),
     mind: { composure: a.composure, judgment: a.judgment, stress: career?.hunt.familiarity.psyche?.stress ?? 0, ...(build.features && { features: build.features }) },
-    atk: baseDamage(build.weapon, a, build.proficiency), def: build.armorDef, accuracy: hitRating(a),
+    atk: baseDamage(build.weapon, a, build.proficiency), def: build.armorDef, accuracy: hitRating(a), agility: a.agility,
     ...(career && {weaponDurability:career.hunt.weaponDurability,regeneration:career.hunt.familiarity.regeneration}),
     intervalMs: attackIntervalMs(build.weapon, a), evade: clamp(H.evadeBase + H.perPointEvasion * d8(evadeRating(a)), 0, 0.6),
     guard: clamp(H.guardBase + H.perPointGuard * d8(guardActionRating(a)), 0, 0.7),
@@ -2832,7 +2847,7 @@ export function playerAlly(key: string, nameKo: string, role: RoleId, state: Hun
   const chain = policy.chain?.length ? policy.chain
     : rotation.length ? [...new Set(rotation)].flatMap((id) => [id, CHAIN_BASIC]).slice(0, 6) : [CHAIN_BASIC];
   return {
-    key, nameKo, kind: 'player', role, weaponDurability: state.weaponDurability, regeneration: state.familiarity.regeneration, weapon: state.weapon.type, level: state.level, maxHp: state.maxHp, hp: state.hp,
+    key, nameKo, kind: 'player', role, agility: a.agility, weaponDurability: state.weaponDurability, regeneration: state.familiarity.regeneration, weapon: state.weapon.type, level: state.level, maxHp: state.maxHp, hp: state.hp,
     atk: baseDamage(state.weapon, a, state.weaponSkill?.proficiency) * stance.damage, def: state.armorDef,
     intervalMs: attackIntervalMs(state.weapon, a) * stance.interval,
     evade: clamp(H.evadeBase + stance.evade + H.perPointEvasion * d8(evadeRating(a)), 0, 0.6),

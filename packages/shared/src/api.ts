@@ -443,6 +443,7 @@ export interface MonsterMoveView {
 }
 
 export interface KnownMonsterView {
+  roleHint?: string;
   practiceHint?: string;
   moves: MonsterMoveView[];
   /** time between attacks once measured: about 0.1 s when inferred, exact when verified; null otherwise */

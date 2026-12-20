@@ -1,5 +1,5 @@
 import { ko, type HuntingAreaView, type MonsterMoveView, type RiskLevel } from '@aincrad/shared';
-import { BALANCE, HUNTING_AREAS, PATTERN_NAMES, getMonster, type HuntingAreaDef, type MonsterDef, type MoveTiming } from '@aincrad/game-data';
+import { BALANCE, HUNTING_AREAS, PATTERN_NAMES, getMonster, monsterRole, type HuntingAreaDef, type MonsterDef, type MoveTiming } from '@aincrad/game-data';
 import { fieldGrowthScale, fieldReference, fieldXpScale, fieldMonster } from '@aincrad/game-engine';
 import type { KnownFact } from './knowledge.ts';
 import { monsterView } from './knowledgeViews.ts';
@@ -60,6 +60,12 @@ function practiceHint(m: MonsterDef) {
     .sort((a, b) => m.stats[b] - m.stats[a]).slice(0, 2).map(key => trainingHints[key]).join(' · ');
 }
 
+function roleHint(m: MonsterDef, facts: Map<string, KnownFact>) {
+  const role = monsterRole(m.role);
+  return facts.get(`monster:${m.id}:${role.evidence}`)?.confidence === 'verified'
+    ? { roleHint: `${role.nameKo} · ${role.cueKo}` } : {};
+}
+
 export function areaViews(facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null): HuntingAreaView[] {
   const known = new Set(facts.keys());
   return Object.values(HUNTING_AREAS).filter((a) => a.floor <= floor).map((a) => ({
@@ -78,6 +84,7 @@ export function areaViews(facts: Map<string, KnownFact>, level: number, floor: n
         id: m.id,
         nameKo: m.nameKo,
         ...(facts.get(`monster:${m.id}:attack`)?.confidence === 'verified' ? { practiceHint: practiceHint(m) } : {}),
+        ...roleHint(m, facts),
         moves: monsterMoves(m, facts),
         intervalMs: (() => {
           const f = facts.get(`monster:${m.id}:interval`);
