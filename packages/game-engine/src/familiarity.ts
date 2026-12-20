@@ -1,7 +1,7 @@
 import type { WeaponType, AbilityPractice, FeatureHistory } from '@aincrad/shared';
 import type { PsycheState } from './psyche.ts';
 import type { PracticePoints } from './practice.ts';
-import { BALANCE, type AttackPattern, type AttackProfile, type OpposingWeapon, type SwordSkillDef } from '@aincrad/game-data';
+import { BALANCE, PATTERN_NAMES, type MonsterDef, type AttackPattern, type AttackProfile, type OpposingWeapon, type SwordSkillDef } from '@aincrad/game-data';
 
 export interface FamiliarityStat {
   /** Fractional practice survives checkpoints. Only whole rating points affect rolls. */
@@ -15,6 +15,9 @@ export interface AttackFamiliarity {
   regeneration?: FamiliarityStat;
   sources?: Partial<Record<AttackPattern, { basic: number; technique: number; faced: number }>>;
   weapons: Partial<Record<OpposingWeapon, { use?: FamiliarityStat; face?: FamiliarityStat }>>;
+  /** Legacy totals remain available for reports. Only the relevant side affects rolls. */
+  directions?: Partial<Record<AttackPattern, { use?: FamiliarityStat; face?: FamiliarityStat }>>;
+  families?: Partial<Record<MonsterFamily, FamiliarityStat>>;
   patterns: Partial<Record<AttackPattern, FamiliarityStat>>;
   /** Sparse, stable technique IDs. An unlock alone grants zero uses. */
   swordSkills?: Record<string, FamiliarityStat>;
@@ -37,15 +40,16 @@ export function regenerationEffect(stat?: FamiliarityStat) {
   const value = Math.min(F.max, Math.max(F.min, stat?.value ?? F.min));
   const factor = 1 + F.maxRegenBonus * fraction(value);
   const { free, relieved } = BALANCE.hunting.regen;
-  return { value, seen: stat?.seen ?? 0, factor, free: free * factor, relieved: relieved * factor };
+  return { value, targeted: F.maxTargetedRegen * fraction(Math.floor(value)), seen: stat?.seen ?? 0, factor, free: free * factor, relieved: relieved * factor };
 }
 
-export function learnRegeneration(previous: FamiliarityStat | undefined, damage: number, challenge: number, cap: number) {
+export function learnRegeneration(previous: FamiliarityStat | undefined, damage: number, challenge: number, cap: number, hpBefore = 1, legacy = false) {
   if (!(damage > 0)) return previous;
   const value = previous?.value ?? F.min;
   const limit = Math.min(F.max, cap);
   const room = limit > value ? (limit - value) / (limit - F.min) : 0;
-  const gain = F.regenPerHit * challenge * room / (1 + F.diminishingReturns * fraction(value));
+  const missing = 1 - Math.max(0, Math.min(1, hpBefore));
+  const gain = F.regenPerHit * challenge * (1 + 2 * missing ** 2) * (limit === F.max && !legacy ? Math.max(0.05, room) : room) / (1 + F.diminishingReturns * fraction(value));
   return { value: value >= limit ? value : Math.min(limit, value + gain), seen: (previous?.seen ?? 0) + 1 };
 }
 
@@ -70,14 +74,45 @@ export function familiarityEffect(axis: FamiliarityAxis, stat: FamiliarityStat |
   };
 }
 
+export type MonsterFamily = Exclude<MonsterDef['sprite'], 'canine'>;
+export function monsterFamily(sprite: MonsterDef['sprite']): MonsterFamily {
+  return sprite === 'canine' ? 'beast' : sprite;
+}
+
+export function familyEvade(stat?: FamiliarityStat) {
+  return F.maxFamilyEvade * fraction(ratingOf(stat));
+}
+
+export function patternStat(learned: AttackFamiliarity, pattern: AttackPattern, side: 'use' | 'face') {
+  const pair = learned.directions?.[pattern];
+  return pair ? pair[side] : learned.patterns[pattern];
+}
+
 /** Only the weapon on the relevant side and this particular action's pattern can contribute. */
 export function attackBonus(
-  learned: AttackFamiliarity, attack: AttackProfile, side: 'use' | 'face', anticipation: number,
+  learned: AttackFamiliarity, attack: AttackProfile, side: 'use' | 'face', anticipation: number, sprite?: MonsterDef['sprite'],
 ): number {
   const field = side === 'use' ? 'hit' : 'evade';
   const weapon = attack.weapon ? learned.weapons[attack.weapon]?.[side] : undefined;
-  return familiarityEffect(side, weapon, anticipation)[field]
-    + familiarityEffect('pattern', learned.patterns[attack.pattern], anticipation)[field];
+  const family = side === 'face' && sprite ? familyEvade(learned.families?.[monsterFamily(sprite)]) : 0;
+  return family + familiarityEffect(side, weapon, anticipation)[field]
+    + familiarityEffect('pattern', patternStat(learned, attack.pattern, side), anticipation)[field];
+}
+
+// Freeze numerical bonuses at launch so later training cannot alter a replay.
+export function combatBonuses(learned: AttackFamiliarity, anticipation: number, opponents: MonsterDef[]) {
+  const hit: Partial<Record<AttackPattern, number>> = {};
+  const evade: Record<string, number> = {};
+  for (const pattern of Object.keys(PATTERN_NAMES) as AttackPattern[]) {
+    hit[pattern] = attackBonus(learned, { pattern, weapon: null }, 'use', anticipation);
+  }
+  for (const m of opponents) {
+    evade[m.id] = attackBonus(learned, m.attack, 'face', anticipation, m.sprite);
+    for (const a of [...m.abilities, ...(m.phases ?? []).flatMap(p => p.abilities ?? [])]) {
+      if (a.attack) evade[m.id + ':' + a.id] = attackBonus(learned, a.attack, 'face', anticipation, m.sprite);
+    }
+  }
+  return { hit, evade };
 }
 
 type Practice =
@@ -87,7 +122,7 @@ type Practice =
 /** Count one executed action, not individual hits in a multi-hit skill. No RNG or kill required. */
 export function learnAttack(
   learned: AttackFamiliarity, practice: Practice, observation: number, challenge: number | 'training',
-  fieldLimit: number = F.max,
+  fieldLimit: number = F.max, sprite?: MonsterDef['sprite'],
 ): AttackFamiliarity {
   const rate = Math.min(F.maxLearningRate, 1 + (observation - base) * F.gainPerObservationPoint);
   const cap = challenge === 'training' ? F.trainingCap : Math.min(F.max, fieldLimit);
@@ -95,7 +130,7 @@ export function learnAttack(
   function advance(previous?: FamiliarityStat): FamiliarityStat {
     const value = previous?.value ?? F.min;
     const headroom = challenge === 'training' ? 1 : Math.max(0, (cap - value) / (cap - F.min));
-    const delta = gain * headroom / (1 + F.diminishingReturns * fraction(value));
+    const delta = gain * (cap === F.max ? Math.max(0.05, headroom) : headroom) / (1 + F.diminishingReturns * fraction(value));
     return {
       value: value >= cap ? value : Math.min(cap, value + delta),
       seen: (previous?.seen ?? 0) + 1,
@@ -105,14 +140,21 @@ export function learnAttack(
   const pair = weapon ? learned.weapons[weapon] : undefined;
   const source = { basic: 0, technique: 0, faced: 0, ...learned.sources?.[pattern] };
   source[practice.side === 'face' ? 'faced' : practice.swordSkillId ? 'technique' : 'basic']++;
+  const legacy = learned.patterns[pattern];
+  const prior = learned.directions?.[pattern] ?? (legacy ? { use: legacy, face: legacy } : {});
   const next: AttackFamiliarity = {
     ...learned,
+    directions: { ...learned.directions, [pattern]: { ...prior, [side]: advance(prior[side]) } },
     sources: { ...learned.sources, [pattern]: source },
     patterns: { ...learned.patterns, [pattern]: advance(learned.patterns[pattern]) },
     weapons: weapon
       ? { ...learned.weapons, [weapon]: { ...pair, [side]: advance(pair?.[side]) } }
       : learned.weapons,
   };
+  if (side === 'face' && sprite) {
+    const family = monsterFamily(sprite);
+    next.families = { ...learned.families, [family]: advance(learned.families?.[family]) };
+  }
   if (practice.side === 'use' && practice.swordSkillId) {
     const id = practice.swordSkillId;
     next.swordSkills = { ...learned.swordSkills, [id]: advance(learned.swordSkills?.[id]) };

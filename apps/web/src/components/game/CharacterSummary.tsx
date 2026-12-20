@@ -21,7 +21,10 @@ export function CharacterSummary({ c }: { c: CharacterView }) {
         </div>
       </div>
       <HealthBar hp={c.hp} maxHp={c.maxHp} />
-      {c.level >= BALANCE.xp.maxLevel ? <p className="xp">최고 레벨 달성</p> : <div className="xp">
+      {c.level >= BALANCE.xp.maxLevel ? <p className="xp">최고 레벨 달성</p>
+        : c.practice.limits.levelCap != null && c.level >= c.practice.limits.levelCap
+          ? <p className="xp">{c.practice.floor}층 레벨 상한 도달 · 숙련과 정보 수집은 계속됩니다</p>
+          : <div className="xp">
         <div className="hp-label">
           <span>{ko.character.xp}</span>
           <span className="num">{fmt(c.xp)} / {fmt(c.xpForNext)}</span>

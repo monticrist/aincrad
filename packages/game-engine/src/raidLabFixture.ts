@@ -85,7 +85,8 @@ export function bossRaid(o: BossTrial): CombatInit {
     const pos = (mi: number) => { const p = pos0(mi); return big ? { x: p.x, y: p.y + (field.h - 20) / 2 } : p; };
     const weapon = getItem(o.playerWeapons === 'thrust' ? (pi % 2 ? 'ironSpear' : 'ironRapier') : 'ironSword')!.weapon!;
     const attributes = shift(Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, BALANCE.creation.baseAttribute + 1])) as Attributes, d);
-    const maxHp = maxHpFor(lv, attributes);
+    // The historical Lv.9 comparison preset used endurance-only HP. Explicit levels use live growth.
+    const maxHp = maxHpFor(o.level ?? 1, attributes);
     combatants.push(playerCombatant({
       id: `${pid}-p1`, nameKo: '플레이어', role: 'striker', partyId: pid, accountId: `acc-${pid}`, characterId: `ch-${pid}`, level: lv, hp: maxHp, maxHp,
       proficiency: prof ?? 100, attributes, weapon, armorDef: 2, potions: 3, retreatAt: 0.25,

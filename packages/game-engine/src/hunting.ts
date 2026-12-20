@@ -22,7 +22,7 @@ import { evolveFeatures } from './featureEvolution.ts';
 import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
 import type { NpcPlan } from '@aincrad/shared';
 import { atLeast, cellFragment, confidenceFor, type Confidence } from './knowledge.ts';
-import { applyXp } from './xp.ts';
+import { applyFloorXp } from './xp.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractice } from './practice.ts';
 import { maxHpFor } from './character.ts';
 import { abilityBonus, advanceAbility, analysisBonus, openingMargin, potionCommitmentMs, shouldRestrain } from './abilityPractice.ts';
@@ -427,8 +427,10 @@ export function attackIntervalMs(weapon: WeaponStats, attrs: Attributes): number
 }
 
 export function baseDamage(weapon: WeaponStats, _attrs: Attributes, proficiency = 0): number {
-  const { masteryDamage, masteryScale } = BALANCE.practice;
-  const mastery = 1 + masteryDamage * -Math.expm1(-proficiency / masteryScale);
+  const { masteryDamage, masteryScale, proficiencyLimit, advancedMasteryDamage } = BALANCE.practice;
+  // Above the introductory range the original exponential is nearly flat.
+  const advanced = clamp((proficiency - proficiencyLimit) / (BALANCE.proficiency.max - proficiencyLimit), 0, 1);
+  const mastery = 1 + masteryDamage * -Math.expm1(-proficiency / masteryScale) + advancedMasteryDamage * advanced;
   return (weapon.atk + H.baseAtk) * mastery;
 }
 
@@ -893,12 +895,12 @@ class Pass {
     }
   }
 
-  trainRecovery(i: number, mon: MonsterDef, damage: number) {
+  trainRecovery(i: number, mon: MonsterDef, damage: number, hpBefore: number) {
     if (damage <= 0) return;
     const stats = i ? this.allyRecovery[i - 1]! : this.s.familiarity;
     const level = i ? this.s.party!.allies[i - 1]!.level : this.s.level;
     stats.regeneration = learnRegeneration(stats.regeneration, damage,
-      challengeFor(mon) * fieldGrowthScale(this.area.floor, level), fieldLimits(this.area.floor).familiarity);
+      challengeFor(mon) * fieldGrowthScale(this.area.floor, level), fieldLimits(this.area.floor).familiarity, hpBefore);
   }
 
   damage(amount: number, mon: MonsterDef, ability: MonsterAbility | null, anticipated = true): boolean {
@@ -906,7 +908,7 @@ class Pass {
     const dmg = Math.max(1, Math.round(amount));
     this.s.hp = Math.max(0, this.s.hp - dmg);
     this.r.damageTaken += dmg;
-    this.trainRecovery(0, mon, dmg);
+    this.trainRecovery(0, mon, dmg, before / this.s.maxHp);
     this.r.minHpFraction = Math.min(this.r.minHpFraction, this.hpFrac);
     if (ability || dmg >= this.s.maxHp * 0.15) {
       this.log(`${ability ? `${mon.nameKo}의 ${ability.nameKo}` : mon.nameKo}에 ${dmg} 피해 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
@@ -947,15 +949,17 @@ class Pass {
   }
 
   gainXp(xp: number) {
-    if (xp <= 0) return;
-    const r = applyXp(this.s.level, this.s.xp, xp);
-    this.r.xpGained += xp;
+    if (xp <= 0) return 0;
+    const r = applyFloorXp(this.area.floor, this.s.level, this.s.xp, xp);
+    this.r.xpGained += r.credited;
     this.s.xp = r.xp;
     if (r.levelsGained.length) {
       this.s.level = r.level;
+      this.s.maxHp = maxHpFor(r.level, this.s.attributes);
       this.r.levelsGained.push(...r.levelsGained);
       this.log(`레벨 ${r.level} 도달`);
     }
+    return r.credited;
   }
 
   // Potion regeneration runs independently of targeting and natural recovery mastery.
@@ -1186,9 +1190,11 @@ class Pass {
       ? cast.ability?.swordSkill ? H.punish.swordWindup : H.punish.windup
       : t < foeRecovery ? H.counterHitMult : 1;
     const punish = () => cast && exposedFoe() > 1 ? { punish: exposedFoe() } : {};
+    // A studied guard reveals openings only against the identified species in field combat.
+    const opening = 1 + BALANCE.knowledge.defenseRead[this.known(`monster:${mon.id}:defense`) ?? 'unknown'];
     const strike = (power: number, hits: number, pattern: AttackPattern, roll: number, mult = 1, pierce = 0) =>
       hits * Math.max(1, (baseDamage(this.s.weapon, a, this.s.weaponSkill?.proficiency) * roll * power * stance.damage * this.affinity(mon, pattern)
-        * mult * exposedFoe() * (scouting ? H.scouting.damageFactor : 1)) / hits - monDef(pierce));
+        * mult * opening * exposedFoe() * (scouting ? H.scouting.damageFactor : 1)) / hits - monDef(pierce));
     // Hitting with a pattern shows how the monster takes it: one observation per pattern per fight.
     const tried = new Set<string>();
     const learnAffinity = (pattern: AttackPattern) => {
@@ -1630,7 +1636,7 @@ class Pass {
           return;
         }
         const attack = ability ? ability.attack : mon.attack;
-        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, challenge(), familiarityLimit);
+        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, challenge(), familiarityLimit, mon.sprite);
         const raw = mon.atk * (ability?.power ?? 1) * (0.85 + this.rng.next() * 0.3) - this.s.armorDef - H.baseDef;
         const dmg = Math.max(1, Math.round(raw * stance.taken * coverCut(0) * BALANCE.weapon.clashDamage));
         const dead = this.damage(dmg, mon, ability);
@@ -1765,9 +1771,9 @@ class Pass {
         if (!alive(i)) continue;
         const relieved = t <= relievedUntil[i]!;
         const rates = regenerationEffect(i ? this.allyRecovery[i - 1]!.regeneration : this.s.familiarity.regeneration);
-        const rate = targeted(i) ? 0 : relieved ? rates.relieved : rates.free;
+        const rate = targeted(i) ? rates.targeted : relieved ? rates.relieved : rates.free;
         const al = allies[i - 1];
-        const hp = this.regenerate(i, al ? al.hp : this.s.hp, H.tickMs, rate, relieved && rate > 0, t);
+        const hp = this.regenerate(i, al ? al.hp : this.s.hp, H.tickMs, rate, relieved && !targeted(i) && rate > 0, t);
         if (al) al.hp = hp;
         else this.s.hp = hp;
       }
@@ -1820,14 +1826,14 @@ class Pass {
         if (party) this.r.aimed[tgt ? 1 : 0] += 1;
         if (ally) {
           this.r.allyDamageTaken += dmg;
-          this.trainRecovery(tgt, mon, dmg);
+          this.trainRecovery(tgt, mon, dmg, ally.hp / ally.a.maxHp);
           ally.hp = Math.max(0, ally.hp - dmg);
           this.allyDanger(tgt - 1, dmg, false);
           if (!ally.hp) { ally.down = true; hate[tgt] = 0; this.ev({ t, k: 'down', i: tgt }); this.allyFell(tgt); }
         } else {
           if (dmg) this.damage(dmg, mon, null, false);
           this.practice!.defend(mon.attack.pattern, avoided ? 'evade' : guarded ? 'guard' : 'hit', dmg);
-          this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack: mon.attack }, a.observation, challenge(), familiarityLimit);
+          this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack: mon.attack }, a.observation, challenge(), familiarityLimit, mon.sprite);
           if (scouting && dmg) scoutRetryAt = t;
         }
         this.addFragment(`monster:${mon.id}:attack`);
@@ -1942,7 +1948,7 @@ class Pass {
             this.practice!.add('combination');
             const attack = swing(this.s.weapon.type, 0);
             const basicPattern = attack.pattern;
-            this.s.familiarity = learnAttack(this.s.familiarity, { side: 'use', attack }, a.observation, challenge(), familiarityLimit);
+            this.s.familiarity = learnAttack(this.s.familiarity, { side: 'use', attack }, a.observation, challenge(), familiarityLimit, mon.sprite);
             learnAffinity(basicPattern);
             const follow = Math.max(1, weaponImpact(this.s, false) * strike(0.8, 1, basicPattern, 1));
             monHp -= follow;
@@ -2180,7 +2186,7 @@ class Pass {
           const hitRoll = this.rng.next();
           const hit = hitRoll < chance - read;
           const timedHit = hitRoll < Math.min(0.98, chance + H.punish.accuracy) - read;
-          this.s.familiarity = learnAttack(familiarity, { side: 'use', attack, swordSkillId: ss?.id }, a.observation, challenge(), familiarityLimit);
+          this.s.familiarity = learnAttack(familiarity, { side: 'use', attack, swordSkillId: ss?.id }, a.observation, challenge(), familiarityLimit, mon.sprite);
           const roll = 0.85 + this.rng.next() * 0.3;
           const mult = dmgMult(0, ss?.effect ?? null);
           const interval = iv();
@@ -2353,8 +2359,7 @@ class Pass {
           if (cost) this.ev({ t, k: 'strain', i: allies.indexOf(al) + 1, h: Math.round(al.hp) });
         }
         this.r.minHpFraction = Math.min(this.r.minHpFraction, this.hpFrac);
-        this.ev({ t, k: 'kill', col, drops: got, xp, effort, h: Math.round(this.s.hp) });
-        this.gainXp(xp);
+        this.ev({ t, k: 'kill', col, drops: got, xp: this.gainXp(xp), effort, h: Math.round(this.s.hp) });
         if (flankTimers.length || extraWolves > 0) {
           if (flankTimers.length) flankTimers.shift();
           else extraWolves -= 1;
@@ -2449,8 +2454,8 @@ class Pass {
         }
         // Read with prior experience only. Even a telegraph avoided below was witnessed.
         const attack = ability ? ability.attack : mon.attack;
-        const bonus = attack ? attackBonus(this.s.familiarity, attack, 'face', a.anticipation) : 0;
-        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, challenge(), familiarityLimit);
+        const bonus = attack ? attackBonus(this.s.familiarity, attack, 'face', a.anticipation, mon.sprite) : 0;
+        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, challenge(), familiarityLimit, mon.sprite);
         const exposed = t < busyUntil || t < stiffUntil;
         const pen = this.composurePenalty();
         const sd = styles[0]!;
@@ -2592,7 +2597,7 @@ class Pass {
     }
     const dealt = res === 'dodge' || res === 'evade' || res === 'parry' ? 0 : Math.max(1, Math.round(dmg));
     this.r.allyDamageTaken += dealt;
-    this.trainRecovery(i, mon, dealt);
+    this.trainRecovery(i, mon, dealt, al.hp / al.a.maxHp);
     al.hp = Math.max(0, al.hp - dealt);
     this.allyDanger(i - 1, dealt, true);
     this.ev({ t, k: 'mon', ...(al.pending && { startup: 1 as const }), res, dmg: dealt, ab: ability?.id ?? null, h: Math.round(this.s.hp), tgt: i, ah: Math.round(al.hp) });
@@ -2608,7 +2613,7 @@ class Pass {
   /** Phase D: a companion takes its share of a blow met together (no avoidance roll: it chose to meet it). */
   allyTakes(al: AllyRun, i: number, mon: MonsterDef, ability: MonsterAbility | null, t: number, dealt: number) {
     this.r.allyDamageTaken += dealt;
-    this.trainRecovery(i, mon, dealt);
+    this.trainRecovery(i, mon, dealt, al.hp / al.a.maxHp);
     al.hp = Math.max(0, al.hp - dealt);
     this.allyDanger(i - 1, dealt, true);
     this.ev({ t, k: 'mon', res: 'hit', dmg: dealt, ab: ability?.id ?? null, h: Math.round(this.s.hp), tgt: i, ah: Math.round(al.hp) });

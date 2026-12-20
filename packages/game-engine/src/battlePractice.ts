@@ -8,7 +8,7 @@ import type { HuntSkill } from './hunting.ts';
 
 /** Settle once, from the authoritative complete event stream. Watching a replay grants nothing. */
 export function battlePractice(state: CombatState, events: CombatEvent[], unitId: string, floor: number,
-  initial: Attributes, learned: AttackFamiliarity, slotted?: HuntSkill) {
+  initial: Attributes, learned: AttackFamiliarity, slotted?: HuntSkill, growthVersion?: 2) {
   const attributes = { ...initial };
   let familiarity = structuredClone(learned);
   const unit = state.units.find((u) => u.id === unitId);
@@ -52,14 +52,16 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
     const p = opponents.get(e.u);
     if (!p) continue;
     const m = p.monster;
-    if (e.k === 'hit' && e.dmg > 0) {
+    if (!growthVersion && e.k === 'hit' && e.dmg > 0) {
       familiarity.regeneration = learnRegeneration(familiarity.regeneration, e.dmg, challengeFor(m) * growth, cap);
     }
     const id = e.k === 'hit' ? e.ability : e.res === 'dodge' ? telegraphs.get(e.u) : undefined;
     const attack = id ? [...m.abilities, ...(m.phases ?? []).flatMap((ph) => ph.abilities ?? [])].find((a) => a.id === id)?.attack : m.attack;
-    if (attack) familiarity = learnAttack(familiarity, { side: 'face', attack }, attributes.observation, challengeFor(m) * growth, cap);
+    if (attack) familiarity = learnAttack(familiarity, { side: 'face', attack }, attributes.observation, challengeFor(m) * growth, cap, m.sprite);
     p.defend(attack?.pattern, e.res === 'clash' || e.res === 'met' ? 'hit' : e.res === 'deflect' ? 'parry' : e.res, e.k === 'hit' ? e.dmg : 0);
   }
+  // The live simulation has exact pre-hit HP, including fractional healing and potions.
+  if (growthVersion && unit.regeneration) familiarity.regeneration = { ...unit.regeneration };
   for (const p of opponents.values()) p.apply(attributes, familiarity, floor, unit.level);
   return { attributes, familiarity, skill };
 }

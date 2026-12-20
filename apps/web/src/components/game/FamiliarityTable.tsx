@@ -26,19 +26,20 @@ export function FamiliarityTable({ stats, weapon }: { stats: FamiliarityView; we
     <Plate id="familiarity" title={t.title} meta={t.range(limits.min, limits.max)}>
       {stats.regen && <div className="regen-mastery num">
         <div>
-          <strong>체력 재생</strong>
+          <strong>회복력</strong>
           <span>숙련 {stats.regen.value.toFixed(2)} / {limits.max} · 피격 {fmt(stats.regen.seen)}회</span>
         </div>
+        <div><span>공격받는 동안</span><strong>{((stats.regen.targeted ?? 0) * 100).toFixed(3)}%/초</strong></div>
         <div><span>공격 대상에서 벗어나면</span><strong>{(stats.regen.free * 100).toFixed(2)}%/초</strong></div>
         <div><span>교대 직후 4초</span><strong>{(stats.regen.relieved * 100).toFixed(2)}%/초</strong></div>
-        <p>실제로 피해를 받을 때마다 숙련이 오릅니다. 회피와 처치 피로는 제외하며 포션 회복량은 그대로입니다.</p>
+        <p>피격 직전 체력이 낮을수록 회복력이 더 빨리 성장합니다. 회피와 처치 피로는 제외하며 포션 회복량은 그대로입니다.</p>
       </div>}
       <div className="familiarity-grid">
         {groups.map(({ axis: group, Icon }) => (
           <div key={group} className="familiarity-group">
             <h3 className="attr-group-title">
               <Icon aria-hidden="true" strokeWidth={1.75} />
-              {t.groups[group]} <span>{t.effects[group]}</span>
+              {t.groups[group]} <span>{group === 'use' ? '사용 횟수' : t.effects[group]}</span>
             </h3>
             <div className="familiarity-list">
               {stats[group].map((s) => {
@@ -50,7 +51,7 @@ export function FamiliarityTable({ stats, weapon }: { stats: FamiliarityView; we
                     <span className="sr-only">{t.groups[group]} </span>
                     {s.nameKo}
                     {active && <Check aria-hidden="true" strokeWidth={1.75} />}
-                    <strong className="num" data-practised={s.seen > 0 || undefined}>{s.rating}</strong>
+                    <strong className="num" data-practised={s.seen > 0 || undefined}>{group === 'use' ? fmt(s.seen) : s.rating}</strong>
                   </button>
                 );
               })}
@@ -64,7 +65,8 @@ export function FamiliarityTable({ stats, weapon }: { stats: FamiliarityView; we
           <span>{t.count(t.actions[axis], fmt(selected.seen))}</span>
           {selected.sources && <span>평타 {fmt(selected.sources.basic)} · 소드 스킬 {fmt(selected.sources.technique)} · 상대 {fmt(selected.sources.faced)}</span>}
           <span className="familiarity-bonus">
-            {axis !== 'face' && <span>{t.bonus(t.effects.use, selected.hitBonus)}</span>}
+            {axis === 'pattern' && selected.useRating != null && <span>사용 {selected.useRating} · 대응 {selected.faceRating}</span>}
+            {axis === 'pattern' && <span>{t.bonus(t.effects.use, selected.hitBonus)}</span>}
             {axis !== 'use' && <span>{t.bonus(t.effects.face, selected.evadeBonus)}</span>}
           </span>
         </>}

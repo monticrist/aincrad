@@ -18,11 +18,15 @@ export const BALANCE = {
     base: 100,
     exponent: 1.9,
     maxLevel: 100,
+    firstFloorCap: 6,
+    finalFloor: 100,
   },
 
   hp: {
     base: 200,
     perEndurance: 6,
+    perAdvancedLevel: 206,
+    ramp: 3,
   },
 
   creation: {
@@ -45,7 +49,8 @@ export const BALANCE = {
   },
 
   growth: {
-    /** Two chosen points complement the larger pool earned by actual practice. */
+    /** Two chosen points per level complement one extra practice point. */
+    initialPractice: 8,
     primaryPoints: 1,
     secondaryPoints: 1,
     secondaryCount: 1,
@@ -65,7 +70,7 @@ export const BALANCE = {
     attributeLimit: 4.5, attributePerFloor: 1.5, pointsPerEncounter: 0.005,
     proficiencyLimit: 300, proficiencyPerFloor: 100,
     familiarityLimit: 10, familiarityPerFloor: 2,
-    masteryDamage: 0.28, masteryScale: 140,
+    masteryDamage: 0.28, masteryScale: 140, advancedMasteryDamage: 0.10,
   },
 
   proficiency: {
@@ -87,12 +92,14 @@ export const BALANCE = {
     gainPerAttack: 0.01,
     regenPerHit: 0.06,
     maxRegenBonus: 0.5,
+    maxTargetedRegen: 0.00414,
+    maxFamilyEvade: 0.02,
     /** A full minute of dedicated practice per side, capped at the basics. */
     gainPerTrainingBout: 0.07,
     gainPerObservationPoint: 0.04,
     maxLearningRate: 2,
     diminishingReturns: 3,
-    maxHitBonus: { use: 0.07, face: 0, pattern: 0.04 },
+    maxHitBonus: { use: 0, face: 0, pattern: 0.04 },
     maxEvadeBonus: { use: 0, face: 0.1, pattern: 0.08 },
     bonusPerAnticipationPoint: 0.025,
     maxAnticipationFactor: 1.2,
@@ -241,7 +248,7 @@ export const BALANCE = {
     switch: { hateDrop: 0.5, staggerMs: 750, windowMs: 800, relayGapMs: 500 },
     hitStaggerMs: 250,
     startupHitMult: 1.5,
-    // Fractions of maximum HP per second. Natural regeneration stops under pressure.
+    // Fractions of maximum HP per second. Targeted recovery uses the separate trained rate.
     regen: { free: 0.016, relieved: 0.055, reliefMs: 4000, focusMs: 2500, rotateBelow: 0.82, gap: 0.12 },
     punish: { windup: 1.6, swordWindup: 2.4, accuracy: 0.2 },
     /** a monster this many levels above the character counts as "strong" for the engage rule */
@@ -408,6 +415,8 @@ export const BALANCE = {
     },
     /** opening judgment margin (ms) by how well the monster's recovery window is known */
     openingMarginMs: { unknown: 400, observed: 400, inferred: 250, verified: 120 },
+    /** Species-specific field power before armor. Never copied into permanent attributes. */
+    defenseRead: { unknown: 0, observed: 0, inferred: 0.10, verified: 0.25 },
     /** telegraphed-ability avoid bonus by ability knowledge */
     telegraphBonus: { unknown: 0, observed: 0.02, inferred: 0.06, verified: 0.12 },
     /** resting with a known camp spot (cell C, inferred+) cuts encounters while resting by this factor */

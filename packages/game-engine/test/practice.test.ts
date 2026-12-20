@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getMonster } from '@aincrad/game-data';
 import {
-  applyXp, xpForNext, fieldMonster, baseDamage, battlePractice, challengeFor, DEFAULT_POLICY, FieldPractice, fieldLimits, fieldXpScale, learnAttack,
+  applyXp, xpForNext, fieldMonster, baseDamage, battlePractice, challengeFor, DEFAULT_POLICY, FieldPractice, fieldLimits, fieldGrowthScale, fieldXpScale, learnAttack,
   runCombat, simulateHunting, type AttackFamiliarity, type DefenseStyle,
 } from '../src/index.ts';
 import { area, makeState } from './hunting-helpers.ts';
@@ -15,8 +15,9 @@ const hunt = (level: number, prof: number, style: DefenseStyle = 'balanced', flo
 describe('mastery and encounter-specific practice', () => {
   it('gradually slows field XP, with a higher threshold upstairs', () => {
     expect(fieldXpScale(1, 1)).toBe(1);
-    expect(fieldXpScale(1, 6)).toBe(0.5);
-    expect(fieldXpScale(1, 11)).toBeCloseTo(0.1);
+    expect(fieldXpScale(1, 6)).toBe(0);
+    expect(fieldGrowthScale(1, 6)).toBe(0.5);
+    expect(fieldGrowthScale(1, 11)).toBeCloseTo(0.1);
     expect(fieldXpScale(2, 6)).toBeGreaterThan(0.5);
     expect(fieldXpScale(1, 12)).toBeLessThan(0.1);
     expect(fieldXpScale(100, 100)).toBe(0);
@@ -85,7 +86,7 @@ describe('mastery and encounter-specific practice', () => {
     const s = makeState();
     const old = s.attributes.accuracy;
     const p = new FieldPractice(boar);
-    for (let i = 0; i < 1000; i++) p.hit();
+    for (let i = 0; i < 1000; i++) p.add('accuracy');
     s.familiarity.practice = { accuracy: 0.999 };
     p.apply(s.attributes, s.familiarity, 1);
     const points = s.familiarity.practice.accuracy!;

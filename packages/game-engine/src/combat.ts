@@ -12,7 +12,7 @@ import { afterImpact, asTimingPolicyFlow as asTimingPolicy, FLOW_RULES_VERSION, 
 import { adventurer } from './adventurers.ts';
 import type { NpcCareer } from './npcCareer.ts';
 import { Rng, deriveSeed } from './rng.ts';
-import { learnRegeneration, regenerationEffect, type FamiliarityStat } from './familiarity.ts';
+import { type combatBonuses, learnRegeneration, regenerationEffect, type FamiliarityStat } from './familiarity.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { attackIntervalMs, baseDamage } from './hunting.ts';
@@ -143,6 +143,9 @@ export interface CombatantInit {
 }
 
 export interface CombatInit {
+  /** Omitted from historical snapshots. */
+  growthVersion?: 2;
+  bonuses?: Record<string, ReturnType<typeof combatBonuses>>;
   /** combat-1.9: each party's leader (unit id); without it, the member best able to command leads */
   partyLeaders?: Record<string, string>;
   floor?: number;
@@ -1179,11 +1182,11 @@ class Sim {
         if (source && source !== u) source.stats.healed += healed;
         if (++boost.elapsed >= duration) delete u.boost;
       }
-      if (targeted.has(u.id) || u.hp >= u.maxHp) { u.naturalCarry = 0; continue; }
+      if ((targeted.has(u.id) && !this.init.growthVersion) || u.hp >= u.maxHp) { u.naturalCarry = 0; continue; }
       const rates = regenerationEffect(this.v7 ? u.regeneration : undefined);
       // combat-1.9: raid regeneration (no relieved bonus; the laboratory may compare profiles), the character's trained factor kept
       const rg = this.v19 ? (this.init.lab?.regen ?? BALANCE.combat.calibration.regen) : null;
-      const rate = rg ? (this.t <= (u.relievedUntil ?? -1) ? rg.relieved : rg.free) * rates.factor
+      const rate = targeted.has(u.id) ? rates.targeted : rg ? (this.t <= (u.relievedUntil ?? -1) ? rg.relieved : rg.free) * rates.factor
         : this.t <= (u.relievedUntil ?? -1) ? rates.relieved : rates.free;
       const gain = (u.naturalCarry ?? 0) + u.maxHp * rate * TICK / 1000;
       u.naturalCarry = gain - Math.floor(gain);
@@ -1636,7 +1639,9 @@ class Sim {
       }
     }
     // combat-1.4: a blade met in a defensive clash is not evaded (the enemy is committed to its swing)
-    if (clash !== 'group' && this.rng.next() < target.evade) {
+    const executed = act.pattern ?? act.skill?.pattern ?? u.pattern;
+    const hitBonus = executed ? this.init.bonuses?.[u.id]?.hit[executed] ?? 0 : 0;
+    if (clash !== 'group' && this.rng.next() < target.evade - hitBonus) {
       this.ev({ t, k: 'avoid', u: u.id, target: target.id, res: 'evade' });
       return this.recover(u, recoverMs);
     }
@@ -2021,12 +2026,16 @@ class Sim {
       noteBlow(target, by.act?.boss?.id ?? 'basic', target.act?.kind === 'skill' ? dmg / BALANCE.hunting.counterHitMult : dmg);
       this.hitReact(target, by, dmg);
     }
+    const hpBefore = target.hp;
     target.hp = Math.max(0, target.hp - dmg);
     target.stats.dmgTaken += dmg;
     if (this.v7 && target.side === 'ally' && by.side === 'enemy' && dmg > 0) {
       const floor = this.init.floor ?? 1;
       target.regeneration = learnRegeneration(target.regeneration, dmg,
-        (by.regenChallenge ?? 1) * fieldGrowthScale(floor, target.level), fieldLimits(floor).familiarity);
+        (by.regenChallenge ?? 1) * fieldGrowthScale(floor, target.level), this.init.growthVersion
+          ? fieldLimits(floor).familiarity
+          : BALANCE.practice.familiarityLimit + BALANCE.practice.familiarityPerFloor * Math.sqrt(Math.max(0, floor - 1)),
+        this.init.growthVersion ? hpBefore / target.maxHp : 1, !this.init.growthVersion);
     }
     by.stats.dmgDealt += dmg;
     target.lastHitBy = by.id;
@@ -2261,7 +2270,9 @@ class Sim {
       target.stats.counterHitsTaken++;
     } else {
       const scale = ability?.unblockable ? 0.5 : 1;
-      if (!ability?.shape && this.rng.next() < clamp(target.evade + mods.evade, 0, 0.6) * scale) {
+      const key = ability ? e.monsterId + ':' + ability.id : e.monsterId;
+      const bonus = key ? this.init.bonuses?.[target.id]?.evade[key] ?? 0 : 0;
+      if (!ability?.shape && this.rng.next() < clamp(target.evade + mods.evade + bonus, 0, 0.6) * scale) {
         this.ev({ t, k: 'avoid', u: e.id, target: target.id, res: 'evade' });
         return true;
       }

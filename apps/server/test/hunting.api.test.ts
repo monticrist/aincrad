@@ -11,11 +11,13 @@ import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
 import { loadHuntState, settleOverdue } from '../src/services/activity.ts';
+import { fieldKnowledge, knowledgeMap, mergeObservations } from '../src/services/knowledge.ts';
 import { seedWorld } from '../src/db/seed.ts';
-import { activities, characters, characterSkills, inventoryItems, npcCareers } from '../src/db/schema.ts';
+import { activities, characters, characterSkills, inventoryItems, npcCareers, worldFloors } from '../src/db/schema.ts';
 
 const config = loadConfig({
-  NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
+  // This suite now creates more than twenty independent test accounts.
+  AUTH_RATE_MAX: '40', NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
 } as NodeJS.ProcessEnv);
 
 const SAFE: HuntingPolicy = { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'balanced' };
@@ -56,7 +58,7 @@ describe('starter kit, shop and equipment', () => {
     for (let n = 0; n < 2; n++) {
       await handle.db.execute(sql.raw(migration));
       const updated = (await p.dash()).character!;
-      expect(updated).toMatchObject({ level: 5, xp: 23, maxHp: hp, hp: hp / 2, attributes: ch.attributes, practice: ch.practice });
+      expect(updated).toMatchObject({ level: 5, xp: 23, maxHp: hp, hp: hp / 2, attributes: ch.attributes, practice: { ...ch.practice, budget: { used: 0, cap: 12 } } });
     }
   });
 
@@ -566,5 +568,43 @@ describe('hired companions under stress (Phase 13)', () => {
       await handle.db.update(npcCareers).set({ career: original }).where(eq(npcCareers.npcId, 'npc-tank-1'));
       await p.post('/api/activity/stop');
     }
+  });
+});
+
+
+describe('floor progression and existing saves', () => {
+  it('updates high-level HP proportionally once while keeping earned XP', async () => {
+    const ch = (await (await player('advancedhp')).dash()).character!;
+    await handle.db.update(characters).set({ level: 48, xp: 72, hp: ch.maxHp / 2 }).where(eq(characters.id, ch.id));
+    const migration = readFileSync(new URL('../drizzle/0012_floor_growth.sql', import.meta.url), 'utf8');
+    const maxHp = maxHpFor(48, ch.attributes);
+    for (let i = 0; i < 2; i++) {
+      await handle.db.execute(sql.raw(migration));
+      const [row] = await handle.db.select().from(characters).where(eq(characters.id, ch.id));
+      expect(row).toMatchObject({ xp: 72, level: 48, maxHp, hp: Math.round(maxHp / 2) });
+    }
+  });
+
+  it('shares verified field facts only after clearance, preserving ownership and personal visits', async () => {
+    const first = (await (await player('guideauthor')).dash()).character!;
+    const late = (await (await player('guidereader')).dash()).character!;
+    await handle.db.transaction(async tx => {
+      const owner = async (id: string) => (await tx.select().from(characters).where(eq(characters.id, id)))[0]!.accountId;
+      const reader = await owner(late.id);
+      const cell = 'map:f1-west-field:0.0';
+      const visited = 'map:f1-west-field:visited';
+      const sighted = 'monster:frenzyBoar:sighted';
+      const at = new Date(t);
+      await mergeObservations(tx, await owner(first.id), { [cell]: 6, [visited]: 1, [sighted]: 10 }, 'hunting', at);
+      expect((await fieldKnowledge(tx, reader)).has(sighted)).toBe(false);
+      await tx.update(worldFloors).set({ bossDefeatedAt: at, state: 'boss_defeated' }).where(eq(worldFloors.floor, 1));
+      const guide = await fieldKnowledge(tx, reader);
+      expect(guide.get(cell)?.confidence).toBe('verified');
+      expect(guide.get(sighted)?.confidence).toBe('verified');
+      expect(guide.has(visited)).toBe(false);
+      expect((await knowledgeMap(tx, reader)).size).toBe(0);
+      expect((await fieldKnowledge(tx, reader, ['map:f1-west-field:'])).has(sighted)).toBe(false);
+      await tx.update(worldFloors).set({ bossDefeatedAt: null, state: 'frontier' }).where(eq(worldFloors.floor, 1));
+    });
   });
 });

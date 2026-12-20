@@ -1,6 +1,6 @@
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { QUESTS, getQuest, type QuestDef, type QuestRequirement, type QuestReward } from '@aincrad/game-data';
-import { applyXp, atLeast, maxHpFor } from '@aincrad/game-engine';
+import { applyFloorXp, atLeast, maxHpFor } from '@aincrad/game-engine';
 import { ko, type QuestRequirementView, type QuestStepView, type QuestView, type QuestsResponse } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
 import { battleParticipants, battles, characterQuests, characters, inventoryItems, worldFloors } from '../db/schema.ts';
@@ -126,7 +126,7 @@ export async function advanceQuest(db: Db, accountId: string, questId: string, b
     }
     if (req && !(await check(tx, ch, row, req, label)).met) throw new GameError('quest_unmet');
     if (req?.kind === 'deliver') await consumeStack(tx, ch.id, req.itemId, req.quantity);
-    if (reward) ch = await grant(tx, ch, reward, now);
+    if (reward) ch = await grant(tx, ch, reward, now, q.floor);
     const next = q.steps[idx + 1];
     await tx.update(characterQuests).set({ step: next?.id ?? step.id, branch, status: next ? 'active' : 'done', updatedAt: now })
       .where(and(eq(characterQuests.characterId, ch.id), eq(characterQuests.questId, q.id)));
@@ -136,12 +136,12 @@ export async function advanceQuest(db: Db, accountId: string, questId: string, b
   });
 }
 
-async function grant(tx: Tx, ch: CharacterRow, r: QuestReward, now: Date): Promise<CharacterRow> {
+async function grant(tx: Tx, ch: CharacterRow, r: QuestReward, now: Date, floor: number): Promise<CharacterRow> {
   if (r.knowledge) await addObservations(tx, ch.accountId, r.knowledge, 'quest', now);
-  const xp = applyXp(ch.level, ch.xp, r.xp ?? 0);
+  const xp = applyFloorXp(floor, ch.level, ch.xp, r.xp ?? 0);
   const maxHp = xp.level > ch.level ? maxHpFor(xp.level, ch.attributes) : ch.maxHp;
   const [updated] = await tx.update(characters).set({
-    level: xp.level, xp: xp.xp, maxHp, hp: xp.level > ch.level ? ch.hp + (maxHp - ch.maxHp) : ch.hp, col: ch.col + (r.col ?? 0), version: ch.version + 1,
+    level: xp.level, xp: xp.xp, maxHp, hp: ch.hp, col: ch.col + (r.col ?? 0), version: ch.version + 1,
   }).where(eq(characters.id, ch.id)).returning();
   for (const lv of xp.levelsGained) await addEvent(tx, ch.id, 'level_up', { level: lv }, now);
   await createPendingChoices(tx, updated!, xp.levelsGained, now);

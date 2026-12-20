@@ -493,6 +493,7 @@ export interface CharacterEventView {
 }
 
 export interface RegenerationView {
+  targeted?: number;
   value: number;
   seen: number;
   free: number;
@@ -500,6 +501,8 @@ export interface RegenerationView {
 }
 
 export interface FamiliarityRowView {
+  useRating?: number;
+  faceRating?: number;
   sources?: { basic: number; technique: number; faced: number };
   id: string;
   nameKo: string;
@@ -555,7 +558,8 @@ export interface CharacterView {
   familiarity: FamiliarityView;
   practice: {
     floor: number;
-    limits: { attributes: number; proficiency: number; familiarity: number; xpSlowdown: number };
+    budget?: { used: number; cap: number };
+    limits: { levelCap?: number; attributes: number; proficiency: number; familiarity: number; xpSlowdown: number };
     points: Partial<Record<AttributeKey, number>>;
   };
   skillSlots: number;

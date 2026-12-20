@@ -11,7 +11,7 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import { accounts } from '../db/schema.ts';
 import { itemName } from './inventory.ts';
-import { knowledgeMap, type KnownFact } from './knowledge.ts';
+import { fieldKnowledge, type KnownFact } from './knowledge.ts';
 
 const k = ko.knowledge;
 const v = k.value;
@@ -109,7 +109,8 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
   seenAt, (c) => (c === 'inferred' || c === 'verified' ? k.effect.interval[c] : null)));
   const defB = bucket(mon.def, 2, 4);
   slots.push(slot('defense', 'defense', k.slot.defense, f('defense'), (c) =>
-    c === 'observed' ? v.defenseObserved : c === 'inferred' ? v.defenseBucket(v.buckets[defB]) : v.defenseExact(mon.def, Math.round(mon.evasion * 100)), seenAt));
+    c === 'observed' ? v.defenseObserved : c === 'inferred' ? v.defenseBucket(v.buckets[defB]) : v.defenseExact(mon.def, Math.round(mon.evasion * 100)), seenAt,
+    c => BALANCE.knowledge.defenseRead[c] ? `사냥 시 방어의 틈을 노려 방어력 차감 전 위력 +${Math.round(BALANCE.knowledge.defenseRead[c] * 100)}%` : null));
   // Affinity: one slot per attack type this account has tried on the monster. Which types were tried depends only on
   // the account's own weapons, so the list reveals nothing about the monster.
   for (const pattern of Object.keys(PATTERN_NAMES) as AttackPattern[]) {
@@ -174,7 +175,7 @@ export async function knowledgeSeenAt(db: Db | Tx, accountId: string) {
 
 export async function knowledgeView(db: Db | Tx, accountId: string): Promise<KnowledgeResponse> {
   const seenAt = await knowledgeSeenAt(db, accountId);
-  const known = await knowledgeMap(db, accountId);
+  const known = await fieldKnowledge(db, accountId);
   const byState: Record<FragmentState, number> = { observed: 0, inferred: 0, verified: 0 };
   let newCount = 0;
   for (const f of known.values()) {

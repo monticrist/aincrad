@@ -23,7 +23,9 @@ describe('scouting and species rules', () => {
     const cells = (r: typeof normal) => Object.entries(r.observations)
       .reduce((n, [id, count]) => n + (id.startsWith('map:') && !id.endsWith(':visited') ? count : 0), 0);
     expect(cells(observed)).toBeGreaterThan(cells(normal) * 1.5);
-    expect(observed.xpGained).toBeLessThan(normal.xpGained);
+    expect([observed.xpGained, normal.xpGained]).toEqual([0, 0]); // capped, scouting still matters
+    expect(observed.trace.flatMap(b => b.ev).filter(e => e.k === 'kill').length)
+      .toBeLessThan(normal.trace.flatMap(b => b.ev).filter(e => e.k === 'kill').length);
     expect(observed.observations['monster:frenzyBoar:interval']).toBeGreaterThan(100);
     const events = observed.trace.flatMap((b) => b.ev);
     expect(events.some((e) => e.k === 'avoid' && e.ok)).toBe(true);

@@ -2,16 +2,21 @@ import { BALANCE, type AttackPattern, type MonsterDef } from '@aincrad/game-data
 import type { ActiveAbilityId, AttributeKey, Attributes, DefenseStyle } from '@aincrad/shared';
 import { advanceAbility } from './abilityPractice.ts';
 import type { AttackFamiliarity } from './familiarity.ts';
+import { fieldLevelCap } from './xp.ts';
 
 const P = BALANCE.practice;
 
 export function fieldLimits(floor: number) {
-  const step = Math.sqrt(Math.max(0, floor - 1));
+  const f = Math.max(1, Math.min(BALANCE.xp.finalFloor, floor));
+  const step = Math.sqrt(f - 1);
+  // Keep the introductory two floors, distribute remaining mastery across the frontier.
+  const limit = (start: number, firstStep: number, end: number) =>
+    f === 1 ? start : start + firstStep + (end - start - firstStep) * (f - 2) / (BALANCE.xp.finalFloor - 2);
   return {
-    xpSlowdown: floor,
+    xpSlowdown: f, levelCap: fieldLevelCap(f),
     attributes: P.attributeLimit + P.attributePerFloor * step,
-    proficiency: Math.min(BALANCE.proficiency.max, P.proficiencyLimit + P.proficiencyPerFloor * step),
-    familiarity: Math.min(BALANCE.familiarity.max, P.familiarityLimit + P.familiarityPerFloor * step),
+    proficiency: limit(P.proficiencyLimit, P.proficiencyPerFloor, BALANCE.proficiency.max),
+    familiarity: limit(P.familiarityLimit, P.familiarityPerFloor, BALANCE.familiarity.max),
   };
 }
 
@@ -23,7 +28,7 @@ export function fieldGrowthScale(floor: number, level: number) {
 }
 
 export function fieldXpScale(floor: number, level: number) {
-  return level >= BALANCE.xp.maxLevel ? 0 : fieldGrowthScale(floor, level);
+  return level >= fieldLevelCap(floor) ? 0 : fieldGrowthScale(floor, level);
 }
 
 /** Same learning opportunity for a novice at any level. */
@@ -32,6 +37,22 @@ export function challengeFor(mon: MonsterDef) {
 }
 
 export type PracticePoints = Partial<Record<AttributeKey, number>>;
+
+export function practiceBudget(learned: AttackFamiliarity, level: number) {
+  const used = Object.values(learned.practice ?? {}).reduce((sum, value) => sum + Math.floor(value), 0);
+  return { used, cap: BALANCE.growth.initialPractice + Math.min(level, BALANCE.xp.maxLevel) - 1 };
+}
+
+/** Only completed points consume capacity. Never remove points from legacy characters. */
+export function awardPractice(attrs: Attributes, learned: AttackFamiliarity, level: number, key: AttributeKey, next: number) {
+  const before = learned.practice?.[key] ?? 0;
+  if (next <= before) return;
+  const { used, cap } = practiceBudget(learned, level);
+  if (used >= cap) return;
+  const after = Math.min(next, Math.floor(before) + cap - used);
+  (learned.practice ??= {})[key] = after;
+  attrs[key] += Math.floor(after) - Math.floor(before);
+}
 
 const reads: Record<AttackPattern, AttributeKey> = {
   thrust: 'reaction', charge: 'anticipation', slash: 'judgment', strike: 'composure',
@@ -94,8 +115,7 @@ export class FieldPractice {
       if (before >= limit) continue;
       const volume = this.weights[key]! * P.pointsPerEncounter * challenge * fieldGrowthScale(floor, level);
       const next = before + (limit - before) * -Math.expm1(-volume / limit);
-      (learned.practice ??= {})[key] = next;
-      attributes[key] += Math.floor(next) - Math.floor(before);
+      awardPractice(attributes, learned, level, key, next);
     }
     for (const key of Object.keys(this.abilityWeights) as ActiveAbilityId[]) {
       const next = advanceAbility(learned.abilityPractice?.[key], this.abilityWeights[key]!, challenge,

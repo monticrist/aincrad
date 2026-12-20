@@ -24,10 +24,12 @@ export function attributeTotal(a: Attributes): number {
   return ATTRIBUTE_KEYS.reduce((s, k) => s + a[k], 0);
 }
 
-/** Only endurance grows the HP pool. */
-export function maxHpFor(_level: number, attrs: Attributes): number {
+/** Preserve introductory combat tuning, then ramp up the level contribution. */
+export function maxHpFor(level: number, attrs: Attributes): number {
   const { base, perEndurance } = BALANCE.hp;
-  return base + perEndurance * attrs.endurance;
+  const advanced = Math.max(0, level - BALANCE.xp.firstFloorCap);
+  const bonus = BALANCE.hp.perAdvancedLevel * advanced ** 2 / (advanced + BALANCE.hp.ramp);
+  return base + perEndurance * attrs.endurance + Math.round(bonus);
 }
 
 export function skillSlotsFor(level: number): number {

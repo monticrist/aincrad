@@ -24,3 +24,19 @@ export function applyXp(level: number, xp: number, gained: number): XpResult {
   }
   return { level: Math.min(lv, BALANCE.xp.maxLevel), xp: lv >= BALANCE.xp.maxLevel ? 0 : cur, levelsGained };
 }
+
+/** Bound rewards at their source, even when the character is visiting an earlier floor. */
+export function fieldLevelCap(floor: number) {
+  const { maxLevel, firstFloorCap, finalFloor } = BALANCE.xp;
+  const step = Math.min(finalFloor, Math.max(1, Math.floor(floor))) - 1;
+  return firstFloorCap + Math.round(step * (maxLevel - firstFloorCap) / (finalFloor - 1));
+}
+
+export function applyFloorXp(floor: number, level: number, xp: number, gained: number) {
+  const cap = fieldLevelCap(floor);
+  if (level >= cap) return { level, xp, levelsGained: [] as number[], credited: 0 };
+  let remaining = -xp;
+  for (let lv = level; lv < cap && remaining < gained; lv++) remaining += xpForNext(lv);
+  const credited = Math.min(gained, Math.max(0, remaining));
+  return { ...applyXp(level, xp, credited), credited };
+}

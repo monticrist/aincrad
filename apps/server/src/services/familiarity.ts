@@ -1,6 +1,6 @@
 import { WEAPON_TYPES, ko, type FamiliarityRowView, type FamiliarityView, type WeaponType } from '@aincrad/shared';
 import { BASIC_PATTERNS, MONSTER_WEAPON_NAMES, PATTERN_NAMES, type AttackPattern } from '@aincrad/game-data';
-import { regenerationEffect, familiarityEffect, type AttackFamiliarity, type FamiliarityAxis, type FamiliarityStat } from '@aincrad/game-engine';
+import { patternStat, familyEvade, regenerationEffect, familiarityEffect, type AttackFamiliarity, type FamiliarityAxis, type FamiliarityStat } from '@aincrad/game-engine';
 
 const publicPatterns = new Set(Object.values(BASIC_PATTERNS));
 const trainingPatterns = Object.fromEntries(
@@ -24,6 +24,16 @@ export function familiarityView(learned: AttackFamiliarity, anticipation: number
   }
   const pattern = (Object.keys(PATTERN_NAMES) as AttackPattern[])
     .filter((id) => publicPatterns.has(id) || learned.patterns[id])
-    .map((id) => ({ ...row('pattern', id, PATTERN_NAMES[id], learned.patterns[id]), sources: learned.sources?.[id] }));
+    .map((id) => {
+      const use = row('pattern', id, PATTERN_NAMES[id], patternStat(learned, id, 'use'));
+      const face = row('pattern', id, PATTERN_NAMES[id], patternStat(learned, id, 'face'));
+      return { ...use, rating: Math.max(use.rating, face.rating), useRating: use.rating, faceRating: face.rating,
+        seen: learned.patterns[id]?.seen ?? 0, evadeBonus: face.evadeBonus, sources: learned.sources?.[id] };
+    });
+  const names = { beast: '야수형', humanoid: '인간형', plant: '식물형' };
+  for (const id of Object.keys(names) as (keyof typeof names)[]) {
+    const stat = learned.families?.[id];
+    if (stat) face.push({ ...row('face', 'family:' + id, names[id], stat), evadeBonus: Math.round(familyEvade(stat) * 10000) / 100 });
+  }
   return { trainingPatterns, use, face, pattern, regen: regenerationEffect(learned.regeneration) };
 }

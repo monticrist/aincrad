@@ -5,7 +5,7 @@ import {
   weaponSkillFor, type DirectiveCategory,
 } from '@aincrad/game-data';
 import {
-  bodyRadius, BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
+  combatBonuses, bodyRadius, BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyFloorXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   swordSkillEffect, swordSkillRotation, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder,
 } from '@aincrad/game-engine';
@@ -22,7 +22,7 @@ import { addEvent, audit } from './events.ts';
 import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { killCharacter } from './death.ts';
 import { consumeStack, grantItem, saveWeaponWear } from './inventory.ts';
-import { addObservations, knowledgeMap } from './knowledge.ts';
+import { addObservations, fieldKnowledge } from './knowledge.ts';
 import { commanderKnowledge, directiveUnlocked, directiveViews, disband, membershipOf } from './party.ts';
 import { EncounterCache } from './encounterCache.ts';
 import { settleAccount } from './activity.ts';
@@ -170,8 +170,14 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
     enemyClass: Object.fromEntries([...summonIds].map((id) => [id, getMonster(id)!.boss ? 'boss' as const : 'add' as const])),
   } : undefined;
   const rulesVersion = flowRules ? (C.guardClash.enabled ? WITHDRAW_RULES_VERSION : C.impact.enabled ? IMPACT_RULES_VERSION : C.occupancy.enabled ? OCCUPANCY_RULES_VERSION : FLOW_RULES_VERSION) : bossRules ? BOSS_RULES_VERSION : operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
+  const opponents = [...summonIds].map(id => getMonster(id)!);
+  const bonuses = Object.fromEntries(participants.map(p => {
+    const c = chars.find(ch => ch.id === p.characterId)!;
+    return [p.unitId, combatBonuses(c.familiarity, c.attributes.anticipation, opponents)];
+  }));
   const init: CombatInit = {
-    floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
+    bonuses,
+    growthVersion: 2, floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
     tactics: Object.fromEntries(ps.map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
     ...(operation ? { operation } : {}),
   };
@@ -258,12 +264,13 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     if (u.weaponId && u.weaponDurability != null && u.weaponDurability !== b.init.combatants.find(x => x.id === u.id)?.weaponDurability) {
       await saveWeaponWear(tx, c.id, u.weaponId, u.weaponDurability);
     }
-    const earnedXp = Math.round(xpTotal * fieldXpScale(enc.floor, c.level));
-    const xp = applyXp(c.level, c.xp, earnedXp);
+    const offeredXp = Math.round(xpTotal * fieldXpScale(enc.floor, c.level));
+    const xp = applyFloorXp(enc.floor, c.level, c.xp, offeredXp);
+    const earnedXp = xp.credited;
     const [equipped] = u.weaponType ? await tx.select().from(characterSkills)
       .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, weaponSkillFor(u.weaponType)))) : [];
     const { attributes, familiarity, skill } = battlePractice(s, events, u.id, enc.floor, c.attributes, c.familiarity,
-      equipped?.slot != null ? { id: equipped.skillId, proficiency: equipped.proficiency, recent: equipped.recentUse } : undefined);
+      equipped?.slot != null ? { id: equipped.skillId, proficiency: equipped.proficiency, recent: equipped.recentUse } : undefined, b.init.growthVersion);
     if (skill && equipped && skill.proficiency > equipped.proficiency) {
       await tx.update(characterSkills).set({ proficiency: skill.proficiency, recentUse: skill.recent })
         .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, skill.id)));
@@ -456,7 +463,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   const tick = b.status === 'running' ? currentTick(b, now) : b.result!.endTick;
   const r = simulate(b, b.status === 'running' ? tick : b.init.maxTicks);
   const s = r.state;
-  const known = await knowledgeMap(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`));
+  const known = await fieldKnowledge(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`));
   // presentation identity only: what anyone in the room can see (weapon carried, creature appearance, boss size)
   const units = s.units.map((u) => {
     const mon = u.monsterId ? getMonster(u.monsterId) : undefined;

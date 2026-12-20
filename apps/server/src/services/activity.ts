@@ -16,7 +16,7 @@ import { createPendingChoices, lockLivingCharacter, type CharacterRow } from './
 import { killCharacter } from './death.ts';
 import { addEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventory.ts';
-import { addObservations, fragmentSet, knowledgeMap } from './knowledge.ts';
+import { addObservations, fragmentSet, fieldKnowledge } from './knowledge.ts';
 import { membershipOf, runningBattleOf } from './party.ts';
 import { floorCleared } from './quests.ts';
 import { estimateAreaRisk } from './hunting.ts';
@@ -70,10 +70,10 @@ async function settleTraining(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts:
     bouts, act.rngState,
   );
   const settledTo = new Date(act.checkpointAt.getTime() + bouts * BOUT_MS);
-  const maxHp = maxHpFor(r.level, ch.attributes);
+  const maxHp = maxHpFor(r.level, r.attributes);
 
   // Safe zone: HP is restored to full.
-  await tx.update(characters).set({ level: r.level, xp: r.xp, maxHp, hp: maxHp, familiarity: r.familiarity, version: ch.version + 1 })
+  await tx.update(characters).set({ level: r.level, xp: r.xp, maxHp, hp: maxHp, attributes: r.attributes, familiarity: r.familiarity, version: ch.version + 1 })
     .where(eq(characters.id, ch.id));
   await tx.update(characterSkills).set({ proficiency: r.proficiency, recentUse: r.recent })
     .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, skill.skillId)));
@@ -118,7 +118,7 @@ export async function loadHuntState(
   const areaId = act?.params.areaId;
   const area = areaId ? getHuntingArea(areaId) : undefined;
   const known = area && withKnowledge
-    ? await knowledgeMap(tx, ch.accountId, [`map:${area.id}:`, ...area.spawns.map((sp) => `monster:${sp.monsterId}:`)])
+    ? await fieldKnowledge(tx, ch.accountId, [`map:${area.id}:`, ...area.spawns.map((sp) => `monster:${sp.monsterId}:`)])
     : new Map();
   const state: HuntState = {
     features: characterFeatures(ch.rngSeed,ch.familiarity.featureHistory),

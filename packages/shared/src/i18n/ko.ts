@@ -59,7 +59,7 @@ export const ko = {
   },
   familiarity: {
     title: '전투 이해도',
-    groups: { use: '내 무기', face: '상대 무기', pattern: '공격 방식' },
+    groups: { use: '내 무기', face: '상대 무기·유형', pattern: '공격 방식' },
     effects: { use: '명중', face: '회피', pattern: '명중·회피' },
     actions: { use: '사용', face: '상대', pattern: '경험' },
     range: (min: number, max: number) => `${min}~${max}점`,
@@ -67,7 +67,7 @@ export const ko = {
     count: (action: string, count: string) => `${count}회 ${action}`,
     lost: '전투 이해도와 개별 소드 스킬의 숙련',
     growth: '이해도는 어떻게 오르나요?',
-    learn: '내가 사용한 무기와 상대가 사용한 무기를 따로 익힙니다. 공격 방식은 양쪽 경험을 합산해 다른 무기에도 적용합니다.',
+    learn: '무기 사용은 해당 무기 숙련과 소드 스킬 개방으로 이어집니다. 찌르기 같은 동작은 무기를 바꿔도 익숙합니다. 공격 방식별로 사용과 대응을 따로 익힙니다.',
     rules: '관찰이 높으면 더 빨리 배우고, 예측이 높으면 회피 보정이 커집니다. 실제 효과는 전투 상황과 확률 상한에 따라 달라집니다.',
     cap: (cap: number) => `훈련장에서는 ${cap}점까지 익힙니다. 그 이상은 실전에서 오르며, 사망하면 이해도를 잃습니다.`,
     skill: '무기 숙련도는 피해량을 높이고 소드 스킬을 개방합니다. 전투 이해도는 명중과 회피에 영향을 줍니다.',
@@ -1084,9 +1084,9 @@ export const ko = {
   character: {
     practice: '실전 성장',
     practiceGain: (n: number) => n < 0.01 ? '+0.01 미만' : '+' + (Math.floor(n * 100) / 100).toFixed(2),
-    practiceNote: '황금색 수치는 실전에서 쌓은 누적 성장량입니다. 1점이 쌓일 때마다 해당 능력치에 반영됩니다.',
+    practiceNote: '황금색 수치는 실전과 훈련에서 쌓은 누적 성장량입니다. 1점이 쌓일 때마다 해당 능력치에 반영됩니다.',
     practiceLimit: (floor: number, stat: number, prof: number, familiarity: number, level: number) =>
-      `${floor}층에서는 능력치별 +${stat.toFixed(1)}, 무기 숙련 ${Math.floor(prof)}, 이해도·개별 소드 스킬 숙련 ${Math.floor(familiarity)}점에 가까울수록 성장이 느려집니다. 약한 적에게서는 더 일찍 둔화됩니다. 적정 레벨은 ${level}입니다. 적정 레벨보다 5 높으면 성장량은 절반, 10 높으면 10%가 됩니다.`,
+      `${floor}층에서는 능력치별 +${stat.toFixed(1)}, 무기 숙련 ${Math.floor(prof)}, 이해도·개별 소드 스킬 숙련 ${Math.floor(familiarity)}점에 가까울수록 성장이 느려집니다. 약한 적에게서는 더 일찍 둔화됩니다. 적정 레벨은 ${level}입니다. 레벨 상한부터 이 층의 경험치는 쌓이지 않습니다. 실전 숙련은 적정 레벨보다 5 높으면 절반, 10 높으면 10%가 됩니다.`,
     practiceExample: '적이 어떤 공격을 했는지, 내가 어떻게 대응했는지에 따라 성장합니다. 막기에 성공하면 방어가, 교전을 피하면 은신이 늘고 정보수집 중에는 관찰과 탐지가 자랍니다.',
     practiceHunt: '이번 사냥의 실전 성장',
     level: '레벨',

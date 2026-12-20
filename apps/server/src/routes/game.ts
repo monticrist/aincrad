@@ -22,7 +22,7 @@ import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOri
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
-import { knowledgeMap } from '../services/knowledge.ts';
+import { fieldKnowledge } from '../services/knowledge.ts';
 import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
 import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
 import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
@@ -239,7 +239,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const [act] = await db.select().from(activities).where(eq(activities.characterId,owner.id));
     const area = act?.type==='hunting' && getHuntingArea(act.params.areaId ?? '');
     if (!act || !area) throw new GameError('not_found');
-    const known = await knowledgeMap(db,viewer,area.spawns.map(sp=>'monster:'+sp.monsterId+':'));
+    const known = await fieldKnowledge(db,viewer,area.spawns.map(sp=>'monster:'+sp.monsterId+':'));
     const facts = new Set(known.keys());
     const cursor = act.checkpointAt.getTime();
     const bouts = (act.state.trace??[]).filter(b=>
@@ -412,7 +412,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     await settleAccount(db, account.id, now());
     const ch = await findLivingCharacter(db, account.id);
     if (!ch) throw new GameError('no_character');
-    const [facts, seenAt] = await Promise.all([knowledgeMap(db, account.id), knowledgeSeenAt(db, account.id)]);
+    const [facts, seenAt] = await Promise.all([fieldKnowledge(db, account.id), knowledgeSeenAt(db, account.id)]);
     return { areas: areaViews(facts, ch.level, ch.floor, seenAt) };
   });
 

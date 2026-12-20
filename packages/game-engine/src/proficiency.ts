@@ -26,7 +26,9 @@ export interface ProficiencyGainResult {
 /** Field limit is a growth asymptote, never a downgrade for returning players. */
 export function gainFieldProficiency(floor: number, input: Omit<ProficiencyGainInput, 'cap'>) {
   const cap = fieldLimits(floor).proficiency;
-  const base = input.base * BALANCE.hunting.profScale * Math.max(0, 1 - input.current / cap);
+  // At the last floor only the global falloff applies. Two simultaneous asymptotes
+  // would make the final point (and a skill requiring 1000) unreachable.
+  const base = input.base * BALANCE.hunting.profScale * (cap === BALANCE.proficiency.max ? 1 : Math.max(0, 1 - input.current / cap));
   return gainProficiency({ ...input, base, cap });
 }
 
@@ -41,7 +43,7 @@ export function gainProficiency(i: ProficiencyGainInput): ProficiencyGainResult 
   }
   const same = i.recent[i.context] ?? 0;
   const repetition = 1 / (1 + repetitionPenalty * same);
-  const headroom = Math.pow(Math.max(0, 1 - i.current / max), falloff);
+  const headroom = Math.max(i.cap === max ? 0.05 : 0, Math.pow(Math.max(0, 1 - i.current / max), falloff));
   const ceiling = Math.min(i.cap, max);
   const raw = i.base * i.challenge * headroom * repetition * i.aptitude;
   const next = i.current >= ceiling ? i.current : Math.min(ceiling, i.current + raw);
