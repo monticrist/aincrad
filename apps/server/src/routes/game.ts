@@ -22,7 +22,7 @@ import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOri
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
-import { fieldKnowledge } from '../services/knowledge.ts';
+import { fieldKnowledge, openFieldFloor } from '../services/knowledge.ts';
 import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
 import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
 import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
@@ -413,7 +413,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const ch = await findLivingCharacter(db, account.id);
     if (!ch) throw new GameError('no_character');
     const [facts, seenAt] = await Promise.all([fieldKnowledge(db, account.id), knowledgeSeenAt(db, account.id)]);
-    return { areas: areaViews(facts, ch.level, ch.floor, seenAt) };
+    return { areas: areaViews(facts, ch.level, await openFieldFloor(db), seenAt) };
   });
 
   app.get('/api/shop', async (req) => {

@@ -64,7 +64,7 @@ function roleHint(m: MonsterDef, facts: Map<string, KnownFact>) {
   if (m.id === 'forestWasp') return { roleHint: '수풀 매복 · 무리 탐색을 소극적으로 설정하거나 정보수집을 하면 위쪽을 살펴 기습을 줄입니다.' };
   const role = monsterRole(m.role);
   return facts.get(`monster:${m.id}:${role.evidence}`)?.confidence === 'verified'
-    ? { roleHint: `${role.nameKo} · ${role.cueKo}` } : {};
+    ? { roleHint: `${role.nameKo} · ${m.hintKo ?? role.cueKo}` } : {};
 }
 
 export function areaViews(facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null): HuntingAreaView[] {

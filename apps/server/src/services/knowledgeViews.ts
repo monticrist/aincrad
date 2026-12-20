@@ -11,7 +11,7 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import { accounts } from '../db/schema.ts';
 import { itemName } from './inventory.ts';
-import { trailProgress, fieldKnowledge, type KnownFact } from './knowledge.ts';
+import { trailProgress, openFieldFloor, fieldKnowledge, type KnownFact } from './knowledge.ts';
 
 const k = ko.knowledge;
 const v = k.value;
@@ -84,7 +84,7 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
   const power = mon.field?.atk ?? mon.atk;
   slots.push(slot('identity', 'identity', k.slot.identity, f('sighted'), (c) =>
     c === 'observed' || !habitats.length ? v.identityObserved(mon.nameKo)
-      : v.levelRange(+(Math.min(...habitats) * (1 - spread)).toFixed(2), +(Math.max(...habitats) * (1 + spread)).toFixed(2)), seenAt));
+      : v.levelRange(+(mon.level * (1 - spread)).toFixed(2), +(mon.level * (1 + spread)).toFixed(2)), seenAt));
 
   // habitat: merged over the areas where this account saw it
   let habitat: KnownFact | undefined;
@@ -184,6 +184,7 @@ export async function knowledgeSeenAt(db: Db | Tx, accountId: string) {
 
 export async function knowledgeView(db: Db | Tx, accountId: string): Promise<KnowledgeResponse> {
   const seenAt = await knowledgeSeenAt(db, accountId);
+  const floor = await openFieldFloor(db);
   const known = await fieldKnowledge(db, accountId);
   const byState: Record<FragmentState, number> = { observed: 0, inferred: 0, verified: 0 };
   let newCount = 0;
@@ -199,7 +200,7 @@ export async function knowledgeView(db: Db | Tx, accountId: string): Promise<Kno
   }
   return {
     summary: { total: known.size, byState, newCount, seenAt: seenAt?.toISOString() ?? null },
-    areas: Object.values(HUNTING_AREAS).filter(a => trailProgress(a, keys).open).map((a) => areaMapView(a, known, seenAt)),
+    areas: Object.values(HUNTING_AREAS).filter(a => a.floor <= floor && trailProgress(a, keys).open).map((a) => areaMapView(a, known, seenAt)),
     monsters: [...monsterIds].map((id) => getMonster(id)).filter((m): m is MonsterDef => Boolean(m)).map((m) => monsterView(m, known, seenAt)),
   };
 }

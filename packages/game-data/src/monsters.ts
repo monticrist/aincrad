@@ -1,7 +1,8 @@
+import { UPPER_MONSTERS } from './upperFloors.ts';
 import type { MonsterRoleId } from './monsterRoles.ts';
 import type { AttackPattern, AttackProfile } from './attacks.ts';
 
-export type MonsterAbilityKind = 'charge' | 'acidSpit' | 'packHowl' | 'arcCut' | 'heavyCleave' | 'lordSweep' | 'lordLeap';
+export type MonsterAbilityKind = 'charge' | 'acidSpit' | 'packHowl' | 'arcCut' | 'heavyCleave' | 'lordSweep' | 'lordLeap' | 'fieldMove';
 
 /**
  * How a monster attack plays out in time (original, A29): it winds up, lands, then the monster recovers.
@@ -17,6 +18,7 @@ export interface MoveTiming {
 }
 
 export interface MonsterAbility {
+  fieldEffect?: 'web' | 'foam' | 'lure' | 'snatch';
   id: string;
   kind: MonsterAbilityKind;
   /** Weapon technique: exposed during preparation and recovery, interrupts other techniques. */
@@ -78,6 +80,8 @@ export interface MonsterStats {
 }
 
 export interface MonsterDef {
+  nativeFloor?: number;
+  hintKo?: string;
   role: MonsterRoleId;
   stats: MonsterStats;
   /** Open-field baseline. Tactical encounter templates retain their own scaling. */
@@ -233,6 +237,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     },
     canon: true, canonRef: ['C05'],
   },
+  ...UPPER_MONSTERS,
 };
 
 /** A boss phase by id, including its raid waves (their names and facts). */

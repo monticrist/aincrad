@@ -1122,11 +1122,17 @@ class Pass {
     const n = allies.length + 1;
     this.ev({ t: 0, k: 'enc', ...(variant && { variant }), mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...(scouting && { scout: true }) });
     // Only connected direct hits can rupture fruit, including an ally's hit or the killing blow.
+    let webDisabled = false;
+    let pocketPicked = false;
+    const knowsMove = (id: string) => atLeast(this.known(`monster:${mon.id}:ability:${id}`), 'inferred');
     const directHit = (power: number, pattern: AttackPattern) => {
       let swarm = 0;
       const careful = variant === 'fruit' && response === 'precise';
       const damage = careful && power > 0 ? Math.max(1, power * 0.85) : power;
       monHp -= damage;
+      if (damage > 0 && pattern === 'thrust' && mon.abilities.some(a => a.fieldEffect === 'web' && knowsMove(a.id))) {
+        webDisabled = true;
+      }
       if (variant === 'fruit' && !careful && damage > 0 && (pattern === 'sweep' || pattern === 'slam')) {
         variant = undefined;
         if (!flankTimers.length) this.r.packs++;
@@ -2375,7 +2381,7 @@ class Pass {
         this.addFragment(`monster:${mon.id}:defense`);
         // Hunting together: the kill is shared, with a party bonus (A30).
         const share = (1 + P.bonusPerMember * (n - 1)) / n;
-        const col = this.scaled(this.rng.int(mon.col[0], mon.col[1]), H.lootScale * share);
+        const col = this.scaled(this.rng.int(mon.col[0], mon.col[1]), H.lootScale * share * (pocketPicked ? 0.5 : 1));
         this.r.col += col;
         const got: string[] = [];
         for (const d of mon.drops) {
@@ -2409,6 +2415,7 @@ class Pass {
           this.practice = new FieldPractice(mon, styleId);
           this.observe(mon, undefined, scouting && !survey, tracking);
           variant = undefined;
+          webDisabled = pocketPicked = false;
           monHp = mon.hp;
           poise = freshPoise();
           recoveryUntil = 0;
@@ -2472,6 +2479,10 @@ class Pass {
         const covered = cast.cover === tgt;
         cast = null;
         recoverMonster(ability, timing);
+        if (webDisabled && ability?.fieldEffect === 'web') {
+          this.log('실샘이 손상되어 거미줄 발사 실패');
+          continue;
+        }
         if (ability?.kind === 'packHowl') {
           extraWolves += 1;
           this.log(`${mon.nameKo}가 울부짖어 무리를 부름`);
@@ -2551,6 +2562,21 @@ class Pass {
               dmg *= 1 - H.guardReduction;
               guarded = true;
             }
+          }
+        }
+        if (ability?.fieldEffect) {
+          const informed = knowsMove(ability.id);
+          const holdGround = informed && styleId === 'guard';
+          switch (ability.fieldEffect) {
+            case 'foam': if (informed && styleId === 'evade') dmg *= 0.5; break;
+            case 'lure': if (!holdGround) charNext = Math.max(charNext, t + 1250); break;
+            case 'web': charNext = Math.max(charNext, t + 1600); break;
+            case 'snatch':
+              if (!guarded && !holdGround && !pocketPicked) {
+                pocketPicked = true;
+                this.log('소매치기 당함 · 이 개체의 콜 보상 절반');
+              }
+              break;
           }
         }
         const inStartup = pending !== null;

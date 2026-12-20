@@ -1,3 +1,4 @@
+import { UPPER_FLOORS, UPPER_AREAS } from './upperFloors.ts';
 import type { RiskLevel } from '@aincrad/shared';
 
 export interface LocationDef {
@@ -62,6 +63,7 @@ export const FLOORS: Record<number, FloorDef> = {
       { id: 'f1-training-ground', nameKo: '시작의 도시 훈련장', kind: 'town', safeZone: true, risk: 'safeZone', canon: false, canonRef: ['A03'] },
     ],
   },
+  ...UPPER_FLOORS,
 };
 
 export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
@@ -118,6 +120,7 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
     publicNoteKo: '호른카 숲 안쪽. 머리 위에 붉은 것이 달린 식물을 발견하면 먼저 관찰하자.',
     map: ['TDTGTWTT', 'TGGPPGDT', 'EPPPTGTT', 'TDTPPPCG', 'TTTGGTTD'],
   },
+  ...UPPER_AREAS,
 };
 
 export function getHuntingArea(id: string): HuntingAreaDef | undefined {

@@ -314,7 +314,7 @@ export async function marketView(db: Db, accountId: string, now: Date): Promise<
     const subjectKo = l.subjectKind === 'area' ? `${area?.nameKo ?? '?'} ${ko.market.mapInfo}`
       : sighted ? `${getMonster(l.subjectId)!.nameKo} ${ko.market.monsterInfo}` : ko.market.unknownMonster;
     return {
-      id: l.id, subjectKo, subjectKind: l.subjectKind, floor: 1, sellerName: byAccount.get(l.sellerAccountId) ?? ko.market.sellerGone,
+      id: l.id, subjectKo, subjectKind: l.subjectKind, floor: area?.floor ?? getMonster(l.subjectId)?.nativeFloor ?? 1, sellerName: byAccount.get(l.sellerAccountId) ?? ko.market.sellerGone,
       price: l.price, sales: l.sales, createdAt: l.createdAt.toISOString(), mine: l.sellerAccountId === accountId,
       offered: cmp.offered, alreadyKnown: cmp.alreadyKnown, newCount: cmp.newCount, upgrades: cmp.upgrades,
       pricePerNew: cmp.newCount > 0 ? Math.ceil(l.price / cmp.newCount) : null, purchased: bought.has(l.id),

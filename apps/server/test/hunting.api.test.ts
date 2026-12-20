@@ -692,3 +692,24 @@ describe('floor progression and existing saves', () => {
     });
   });
 });
+
+it('gates upper hunts and the atlas on world openings, then checks exploration separately', async () => {
+  const p = await player('uppertrails');
+  const map = async () => ((await p.get('/api/knowledge')).json() as KnowledgeResponse).areas.map(a => a.id);
+  const start = (areaId: string) => p.post('/api/activity/start', { type: 'hunting', areaId, policy: SAFE, acknowledgeRisk: true });
+  const db = handle.db;
+  const second = eq(worldFloors.floor, 2);
+  expect(await map()).not.toContain('f2-savanna');
+  expect((await start('f2-savanna')).statusCode).toBe(404);
+  try {
+    await db.update(worldFloors).set({ state: 'open_unexplored' }).where(second);
+    expect((await p.areas()).map(a => a.id)).toContain('f2-savanna');
+    expect(await map()).toContain('f2-savanna');
+    expect(await map()).not.toContain('f2-east-crags');
+    expect((await start('f2-east-crags')).statusCode).toBe(404);
+    expect((await start('f3-mist')).statusCode).toBe(404);
+    expect((await start('f2-savanna')).statusCode).toBe(200);
+  } finally {
+    await db.update(worldFloors).set({ state: 'locked' }).where(second);
+  }
+});

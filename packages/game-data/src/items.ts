@@ -1,3 +1,4 @@
+import { UPPER_ITEMS } from './upperFloors.ts';
 import type { WeaponType } from '@aincrad/shared';
 
 export type ItemKind = 'weapon' | 'armor' | 'consumable' | 'material';
@@ -71,6 +72,7 @@ export const ITEMS: Record<string, ItemDef> = {
   waspSting: { id: 'waspSting', nameKo: '말벌의 독침', kind: 'material', stackable: true, sell: 9, descKo: '단단한 침 끝에 독액이 말라붙어 있다.', canon: false },
   wolfFang: { id: 'wolfFang', nameKo: '늑대 송곳니', kind: 'material', stackable: true, sell: 16, descKo: '날카로운 송곳니.', canon: false },
   koboldScrap: { id: 'koboldScrap', nameKo: '코볼트 쇳조각', kind: 'material', stackable: true, sell: 28, descKo: '녹슨 금속 조각.', canon: false },
+  ...UPPER_ITEMS,
 };
 
 export function getItem(id: string): ItemDef | undefined {

@@ -156,3 +156,12 @@ export async function fieldKnowledge(db: Db | Tx, accountId: string, prefixes?: 
   }
   return known;
 }
+
+/** World access is shared, trail progress is personal. Stop at the first locked or missing floor. */
+export async function openFieldFloor(db: Db | Tx): Promise<number> {
+  const rows = await db.select({ floor: worldFloors.floor, state: worldFloors.state }).from(worldFloors);
+  const open = new Set(rows.filter(row => row.state !== 'locked').map(row => row.floor));
+  let floor = 1;
+  while (open.has(floor + 1)) floor++;
+  return floor;
+}

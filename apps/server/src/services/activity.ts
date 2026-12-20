@@ -16,7 +16,7 @@ import { createPendingChoices, lockLivingCharacter, type CharacterRow } from './
 import { killCharacter } from './death.ts';
 import { addEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventory.ts';
-import { addObservations, fragmentSet, fieldKnowledge, trailProgress } from './knowledge.ts';
+import { addObservations, fragmentSet, fieldKnowledge, openFieldFloor, trailProgress } from './knowledge.ts';
 import { membershipOf, runningBattleOf } from './party.ts';
 import { floorCleared } from './quests.ts';
 import { estimateAreaRisk } from './hunting.ts';
@@ -428,7 +428,7 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     }
 
     const area = getHuntingArea(req.areaId);
-    if (!area || area.floor > ch.floor) throw new GameError('area_unknown');
+    if (!area || area.floor > await openFieldFloor(tx)) throw new GameError('area_unknown');
     if (validatePolicy(req.policy)) throw new GameError('invalid_policy');
     // Leaving town: the rest taken there is applied before the expedition starts.
     if (ch.familiarity.psyche?.safeSince !== undefined) {
