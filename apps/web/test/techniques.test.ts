@@ -5,9 +5,12 @@ import { visualStrikes } from '../src/choreography/timeline.ts';
 import type { AdaptedSkillAction } from '../src/choreography/adapter.ts';
 
 it('resolves each technique by its own ID and conserves damage and impact time', () => {
+  for (const key of ['nameKo', 'nameEn'] as const) {
+    expect(new Set(SWORD_SKILLS.map(s => s[key])).size).toBe(SWORD_SKILLS.length);
+  }
   for (const s of SWORD_SKILLS) {
     const def = resolveSwordSkillMotion(s.id, s.weaponSkillId);
-    expect(def).toMatchObject({ weapon: s.weaponSkillId, skillId: s.id, supportedHits: s.hits });
+    expect(def).toMatchObject({ weapon: s.weaponSkillId, skillId: s.id, nameKo: s.nameKo, nameEn: s.nameEn, supportedHits: s.hits });
     if (s.hits > 1) expect(def.subStrikes).toHaveLength(s.hits);
     const action: AdaptedSkillAction = {
       actorIndex: 0, actionSeq: 0, skillId: s.id, skillName: s.nameKo, startMs: 0,

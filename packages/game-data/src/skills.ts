@@ -126,21 +126,21 @@ export const SWORD_SKILLS: readonly SwordSkillDef[] = [
   ss('oneHandedSword', 'vorpalStrike', '보팔 스트라이크', 'Vorpal Strike', 600, 1, 4.6, 700, 1800, 3.2, true, ['C21']),
   // rapier
   ss('rapier', 'linear', '리니어', 'Linear', 0, 1, 1.8, 250, 550, 1.9, true, ['C22']),
-  ss('rapier', 'rapierTwinThrust', '쌍섬', 'Twin Thrust', 60, 2, 2.6, 320, 700, 1.9, false),
-  ss('rapier', 'rapierRisingPierce', '상승 찌르기', 'Rising Pierce', 160, 1, 2.4, 300, 800, 2.1, false),
+  ss('rapier', 'rapierTwinThrust', '듀엣', 'Duet', 60, 2, 2.6, 320, 700, 1.9, false),
+  ss('rapier', 'rapierRisingPierce', '업비트', 'Upbeat', 160, 1, 2.4, 300, 800, 2.1, false),
   ss('rapier', 'rapierStarSplash', '스타 스플래시', 'Star Splash', 400, 8, 6.0, 600, 1600, 2.0, true, ['C22']),
   // dagger
-  ss('dagger', 'daggerVitalThrust', '급소 찌르기', 'Vital Thrust', 0, 1, 1.6, 200, 450, 1.1, false),
-  ss('dagger', 'daggerTwinFang', '쌍아 연격', 'Twin Fang', 70, 2, 2.3, 260, 600, 1.1, false),
-  ss('dagger', 'daggerShadowCut', '그림자 베기', 'Shadow Cut', 180, 1, 2.0, 220, 700, 1.4, false),
+  ss('dagger', 'daggerVitalThrust', '스팅', 'Sting', 0, 1, 1.6, 200, 450, 1.1, false),
+  ss('dagger', 'daggerTwinFang', '바이퍼 키스', 'Viper Kiss', 70, 2, 2.3, 260, 600, 1.1, false),
+  ss('dagger', 'daggerShadowCut', '페이드 아웃', 'Fade Out', 180, 1, 2.0, 220, 700, 1.4, false),
   // mace
-  ss('mace', 'maceDownswing', '내려치기', 'Downswing', 0, 1, 2.1, 450, 850, 1.5, false),
-  ss('mace', 'maceShatter', '파쇄 일격', 'Shatter', 90, 1, 2.6, 550, 1000, 1.5, false),
-  ss('mace', 'maceQuake', '지축 강타', 'Quake', 240, 1, 3.6, 800, 1500, 2.4, false),
+  ss('mace', 'maceDownswing', '퍼스트 넬', 'First Knell', 0, 1, 2.1, 450, 850, 1.5, false),
+  ss('mace', 'maceShatter', '브리치', 'Breach', 90, 1, 2.6, 550, 1000, 1.5, false),
+  ss('mace', 'maceQuake', '애프터쇼크', 'Aftershock', 240, 1, 3.6, 800, 1500, 2.4, false),
   // spear
-  ss('spear', 'spearLineThrust', '일직선 찌르기', 'Line Thrust', 0, 1, 2.0, 380, 750, 3.0, false),
-  ss('spear', 'spearSweep', '회전 쓸기', 'Sweep', 80, 1, 2.2, 500, 900, 2.6, false),
-  ss('spear', 'spearCharge', '돌진창', 'Charge', 200, 1, 3.0, 650, 1300, 5.0, false),
+  ss('spear', 'spearLineThrust', '폴라리스', 'Polaris', 0, 1, 2.0, 380, 750, 3.0, false),
+  ss('spear', 'spearSweep', '오비트', 'Orbit', 80, 1, 2.2, 500, 900, 2.6, false),
+  ss('spear', 'spearCharge', '코멧', 'Comet', 200, 1, 3.0, 650, 1300, 5.0, false),
   ...TECHNIQUES,
 ];
 

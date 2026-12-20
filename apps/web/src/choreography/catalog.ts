@@ -548,8 +548,8 @@ export const SWORD_SKILL_CATALOG: Record<string, SwordSkillMotionDef> = {
   daggerTwinFang: {
     motionId: 'dagger.twinFang.v1',
     skillId: 'daggerTwinFang',
-    nameKo: '쌍아 연격',
-    nameEn: 'Twin Fang',
+    nameKo: '바이퍼 키스',
+    nameEn: 'Viper Kiss',
     weapon: 'dagger',
     supportedHits: 2,
     prepPose: {
@@ -610,8 +610,8 @@ export const SWORD_SKILL_CATALOG: Record<string, SwordSkillMotionDef> = {
   maceDownswing: {
     motionId: 'mace.downswing.v1',
     skillId: 'maceDownswing',
-    nameKo: '내려치기',
-    nameEn: 'Downswing',
+    nameKo: '퍼스트 넬',
+    nameEn: 'First Knell',
     weapon: 'mace',
     supportedHits: 1,
     prepPose: {
@@ -668,8 +668,8 @@ export const SWORD_SKILL_CATALOG: Record<string, SwordSkillMotionDef> = {
   spearLineThrust: {
     motionId: 'spear.lineThrust.v1',
     skillId: 'spearLineThrust',
-    nameKo: '일직선 찌르기',
-    nameEn: 'Line Thrust',
+    nameKo: '폴라리스',
+    nameEn: 'Polaris',
     weapon: 'spear',
     supportedHits: 1,
     prepPose: {
