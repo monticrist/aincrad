@@ -122,12 +122,13 @@ type Practice =
 /** Count one executed action, not individual hits in a multi-hit skill. No RNG or kill required. */
 export function learnAttack(
   learned: AttackFamiliarity, practice: Practice, observation: number, challenge: number | 'training',
-  fieldLimit: number = F.max, sprite?: MonsterDef['sprite'],
+  fieldLimit: number = F.max, sprite?: MonsterDef['sprite'], personalDifficulty?: number,
 ): AttackFamiliarity {
   const rate = Math.min(F.maxLearningRate, 1 + (observation - base) * F.gainPerObservationPoint);
-  const cap = challenge === 'training' ? F.trainingCap : Math.min(F.max, fieldLimit);
-  const gain = rate * (challenge === 'training' ? F.gainPerTrainingBout : F.gainPerAttack * challenge);
-  function advance(previous?: FamiliarityStat): FamiliarityStat {
+  function advance(previous?: FamiliarityStat, technique = false): FamiliarityStat {
+    const cap = challenge === 'training' ? F.trainingCap : technique ? Math.min(F.max, fieldLimit) : F.max;
+    const difficulty = technique ? challenge : personalDifficulty ?? challenge;
+    const gain = rate * (difficulty === 'training' ? F.gainPerTrainingBout : F.gainPerAttack * difficulty);
     const value = previous?.value ?? F.min;
     const headroom = challenge === 'training' ? 1 : Math.max(0, (cap - value) / (cap - F.min));
     const delta = gain * (cap === F.max ? Math.max(0.05, headroom) : headroom) / (1 + F.diminishingReturns * fraction(value));
@@ -157,7 +158,7 @@ export function learnAttack(
   }
   if (practice.side === 'use' && practice.swordSkillId) {
     const id = practice.swordSkillId;
-    next.swordSkills = { ...learned.swordSkills, [id]: advance(learned.swordSkills?.[id]) };
+    next.swordSkills = { ...learned.swordSkills, [id]: advance(learned.swordSkills?.[id], true) };
   }
   return next;
 }

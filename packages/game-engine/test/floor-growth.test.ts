@@ -77,15 +77,15 @@ describe('floor progression', () => {
 
   it('protects earned points, counts whole practice only, and opens one slot on level-up', () => {
     const { attributes, familiarity } = makeState();
-    const old = attributes.reaction;
-    familiarity.practice = { accuracy: 4.2, endurance: 4.3, reaction: 0.99 };
-    awardPractice(attributes, familiarity, 1, 'reaction', 1.01);
-    expect(attributes.reaction).toBe(old);
-    awardPractice(attributes, familiarity, 2, 'reaction', 1.01);
-    expect(attributes.reaction).toBe(old + 1);
+    const old = attributes.agility;
+    familiarity.practice = { strength: 4.2, endurance: 4.3, agility: 0.99 };
+    awardPractice(attributes, familiarity, 1, 'agility', 1.01);
+    expect(attributes.agility).toBe(old);
+    awardPractice(attributes, familiarity, 2, 'agility', 1.01);
+    expect(attributes.agility).toBe(old + 1);
     expect(practiceBudget(familiarity, 2)).toEqual({ used: 9, cap: 9 });
-    awardPractice(attributes, familiarity, 1, 'reaction', 2);
-    expect(familiarity.practice.reaction).toBe(1); // over-cap remainder cannot be banked
+    awardPractice(attributes, familiarity, 1, 'agility', 2);
+    expect(familiarity.practice.agility).toBe(1); // over-cap remainder cannot be banked
   });
 
   it('trains reaction in sparring only and unlocks spear techniques independently', () => {

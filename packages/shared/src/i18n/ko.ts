@@ -866,7 +866,7 @@ export const ko = {
     exertion: (hp: number) => `전투 피로 · HP −${hp}`,
     recoveryNote: '자연 회복량에는 누적 한도가 없습니다. 교전 중지와 후퇴를 모두 0%로 설정하면 HP 15% 이하에서 쉬고 사냥을 재개합니다. 전투 중에는 사망할 수 있습니다.',
     fieldScale: (level: number) => `성장 기준 Lv.${level} · 몬스터별 편차 ±5%`,
-    growthRate: (rate: number, xp: number) => `레벨 보정 후 경험치 ${xp}% · 실전 학습 ${rate}%`,
+    growthRate: (rate: number, xp: number) => `레벨 보정 후 경험치 ${xp}% · 일반 훈련 ${rate}%`,
     areaNotes: '지역 정보', foeNotes: '몬스터 정보',
     notes: (n: number, a: number, u: number) => `관찰 ${n}회 · 신규 ${a} · 상승 ${u}`,
     pack: '무리',
@@ -1086,7 +1086,7 @@ export const ko = {
     practiceGain: (n: number) => n < 0.01 ? '+0.01 미만' : '+' + (Math.floor(n * 100) / 100).toFixed(2),
     practiceNote: '황금색 수치는 실전과 훈련에서 쌓은 누적 성장량입니다. 1점이 쌓일 때마다 해당 능력치에 반영됩니다.',
     practiceLimit: (floor: number, stat: number, prof: number, familiarity: number, level: number) =>
-      `${floor}층 실전 훈련 한도는 능력치별 +${stat.toFixed(1)}, 이해도와 개별 소드 스킬 숙련은 ${familiarity.toFixed(1)}점입니다. 무기 숙련은 전 층에서 ${prof}까지 오르며 약한 적을 상대로는 느려집니다. Lv.${level}보다 5 높으면 실전 학습 효율이 50%, 10 높으면 10%입니다.`,
+      `${floor}층 일반 훈련 한도는 능력치별 최대 +${stat.toFixed(1)}, 개별 소드 스킬 이해도는 ${familiarity.toFixed(1)}점입니다. 무기 숙련은 ${prof}까지 오릅니다. Lv.${level}보다 5 높으면 일반 훈련 효율이 50%, 10 높으면 10%입니다.`,
     practiceExample: '적이 어떤 공격을 했는지, 내가 어떻게 대응했는지에 따라 성장합니다. 막기에 성공하면 방어가, 교전을 피하면 은신이 늘고 정보수집 중에는 관찰과 탐지가 자랍니다.',
     practiceHunt: '이번 사냥의 실전 성장',
     level: '레벨',

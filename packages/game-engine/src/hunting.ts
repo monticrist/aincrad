@@ -23,7 +23,7 @@ import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, a
 import type { NpcPlan } from '@aincrad/shared';
 import { atLeast, cellFragment, confidenceFor, type Confidence } from './knowledge.ts';
 import { applyFloorXp, killXpMultiplier } from './xp.ts';
-import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractice } from './practice.ts';
+import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, personalChallenge, FieldPractice } from './practice.ts';
 import { maxHpFor } from './character.ts';
 import { abilityBonus, advanceAbility, analysisBonus, openingMargin, potionCommitmentMs, shouldRestrain } from './abilityPractice.ts';
 import { planTelegraphResponse, responseLatency } from './telegraphResponse.ts';
@@ -1069,6 +1069,7 @@ class Pass {
       - abilityBonus(this.s.familiarity.abilityPractice, 'intuition'), 0.02, 0.5);
     const stance = H.defenseStyle[styleId];
     const familiarityLimit = fieldLimits(this.area.floor).familiarity;
+    const personalDifficulty = personalChallenge(mon);
     if (scouting) {
       this.practice.add(survey ? 'spatialAwareness' : 'observation', tracking ? 2 : 1.5);
       this.practice.add('detection');
@@ -1636,7 +1637,7 @@ class Pass {
           return;
         }
         const attack = ability ? ability.attack : mon.attack;
-        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, challenge(), familiarityLimit, mon.sprite);
+        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, challenge(), familiarityLimit, mon.sprite, personalDifficulty);
         const raw = mon.atk * (ability?.power ?? 1) * (0.85 + this.rng.next() * 0.3) - this.s.armorDef - H.baseDef;
         const dmg = Math.max(1, Math.round(raw * stance.taken * coverCut(0) * BALANCE.weapon.clashDamage));
         const dead = this.damage(dmg, mon, ability);
@@ -1833,7 +1834,7 @@ class Pass {
         } else {
           if (dmg) this.damage(dmg, mon, null, false);
           this.practice!.defend(mon.attack.pattern, avoided ? 'evade' : guarded ? 'guard' : 'hit', dmg);
-          this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack: mon.attack }, a.observation, challenge(), familiarityLimit, mon.sprite);
+          this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack: mon.attack }, a.observation, challenge(), familiarityLimit, mon.sprite, personalDifficulty);
           if (scouting && dmg) scoutRetryAt = t;
         }
         this.addFragment(`monster:${mon.id}:attack`);
@@ -1948,7 +1949,7 @@ class Pass {
             this.practice!.add('combination');
             const attack = swing(this.s.weapon.type, 0);
             const basicPattern = attack.pattern;
-            this.s.familiarity = learnAttack(this.s.familiarity, { side: 'use', attack }, a.observation, challenge(), familiarityLimit, mon.sprite);
+            this.s.familiarity = learnAttack(this.s.familiarity, { side: 'use', attack }, a.observation, challenge(), familiarityLimit, mon.sprite, personalDifficulty);
             learnAffinity(basicPattern);
             const follow = Math.max(1, weaponImpact(this.s, false) * strike(0.8, 1, basicPattern, 1));
             monHp -= follow;
@@ -2186,7 +2187,7 @@ class Pass {
           const hitRoll = this.rng.next();
           const hit = hitRoll < chance - read;
           const timedHit = hitRoll < Math.min(0.98, chance + H.punish.accuracy) - read;
-          this.s.familiarity = learnAttack(familiarity, { side: 'use', attack, swordSkillId: ss?.id }, a.observation, challenge(), familiarityLimit, mon.sprite);
+          this.s.familiarity = learnAttack(familiarity, { side: 'use', attack, swordSkillId: ss?.id }, a.observation, challenge(), familiarityLimit, mon.sprite, personalDifficulty);
           const roll = 0.85 + this.rng.next() * 0.3;
           const mult = dmgMult(0, ss?.effect ?? null);
           const interval = iv();
@@ -2455,7 +2456,7 @@ class Pass {
         // Read with prior experience only. Even a telegraph avoided below was witnessed.
         const attack = ability ? ability.attack : mon.attack;
         const bonus = attack ? attackBonus(this.s.familiarity, attack, 'face', a.anticipation, mon.sprite) : 0;
-        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, challenge(), familiarityLimit, mon.sprite);
+        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, challenge(), familiarityLimit, mon.sprite, personalDifficulty);
         const exposed = t < busyUntil || t < stiffUntil;
         const pen = this.composurePenalty();
         const sd = styles[0]!;

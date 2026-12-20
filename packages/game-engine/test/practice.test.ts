@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getMonster } from '@aincrad/game-data';
 import {
-  applyXp, xpForNext, fieldMonster, baseDamage, battlePractice, challengeFor, DEFAULT_POLICY, FieldPractice, fieldLimits, fieldGrowthScale, fieldXpScale, learnAttack,
+  applyXp, xpForNext, fieldMonster, baseDamage, battlePractice, challengeFor, personalChallenge, DEFAULT_POLICY, FieldPractice, fieldLimits, fieldGrowthScale, fieldXpScale, learnAttack,
   runCombat, simulateHunting, type AttackFamiliarity, type DefenseStyle,
 } from '../src/index.ts';
 import { area, makeState } from './hunting-helpers.ts';
@@ -84,26 +84,59 @@ describe('mastery and encounter-specific practice', () => {
 
   it('caps evidence per opponent and awards whole points exactly once on crossing', () => {
     const s = makeState();
-    const old = s.attributes.accuracy;
+    const old = s.attributes.strength;
     const p = new FieldPractice(boar);
-    for (let i = 0; i < 1000; i++) p.add('accuracy');
-    s.familiarity.practice = { accuracy: 0.999 };
+    for (let i = 0; i < 1000; i++) p.add('strength');
+    s.familiarity.practice = { strength: 0.999 };
     p.apply(s.attributes, s.familiarity, 1);
-    const points = s.familiarity.practice.accuracy!;
+    const points = s.familiarity.practice.strength!;
     expect(points).toBeGreaterThan(1);
     expect(points).toBeLessThan(1.01);
-    expect(s.attributes.accuracy).toBe(old + 1);
+    expect(s.attributes.strength).toBe(old + 1);
     p.apply(s.attributes, s.familiarity, 1);
-    expect(s.attributes.accuracy).toBe(old + 1);
+    expect(s.attributes.strength).toBe(old + 1);
     for (let i = 0; i < 20000; i++) p.apply(s.attributes, s.familiarity, 1);
-    const near = s.familiarity.practice.accuracy!;
+    const near = s.familiarity.practice.strength!;
     expect(near).toBeCloseTo(fieldLimits(1).attributes * challengeFor(boar), 6);
-    expect(s.attributes.accuracy).toBe(old + Math.floor(near));
+    expect(s.attributes.strength).toBe(old + Math.floor(near));
     p.apply(s.attributes, s.familiarity, 2);
-    const higher = s.familiarity.practice.accuracy!;
+    const higher = s.familiarity.practice.strength!;
     expect(higher).toBeGreaterThan(near);
     p.apply(s.attributes, s.familiarity, 1);
-    expect(s.familiarity.practice.accuracy).toBe(higher);
+    expect(s.familiarity.practice.strength).toBe(higher);
+  });
+
+  it('keeps reflex and thrust defense trainable on floor one with no avatar budget left', () => {
+    const run = (enemyLevel: number, floor: number, level: number) => {
+      const s = makeState({ level });
+      const m = { ...boar, level: enemyLevel };
+      const p = new FieldPractice(m);
+      const prior = { value: 12, seen: 100 };
+      s.familiarity.practice = { reaction: 5.9999, endurance: 4, strength: 4 };
+      s.familiarity.directions = { thrust: { face: prior } };
+      p.defend('thrust', 'parry', 0);
+      p.add('strength');
+      p.addAbility('memory');
+      const initial = s.attributes.reaction;
+      p.apply(s.attributes, s.familiarity, floor, level);
+      const f = learnAttack(s.familiarity, { side: 'face', attack: { pattern: 'thrust', weapon: 'spear' } },
+        8, fieldGrowthScale(floor, level), fieldLimits(floor).familiarity, m.sprite, personalChallenge(m));
+      expect(f.directions!.thrust!.use).toBeUndefined();
+      expect(f.directions!.charge).toBeUndefined();
+      expect(s.attributes.reaction).toBe(initial + 1);
+      return { reaction: f.practice!.reaction!, defense: f.directions!.thrust!.face!.value,
+        memory: f.abilityPractice!.memory!.value, strength: f.practice!.strength! };
+    };
+    const low = run(1, 1, 1);
+    expect(low.strength).toBe(4);
+    expect(low.defense).toBeGreaterThan(12);
+    expect(run(1, 1, 100)).toEqual(low);
+    const moved = run(1, 75, 100);
+    const hard = run(84, 75, 100);
+    for (const key of ['reaction', 'defense', 'memory'] as const) {
+      expect(moved[key]).toBe(low[key]);
+      expect(hard[key]).toBeGreaterThan(low[key]);
+    }
   });
 
   it('slows weapon practice against weak opponents and preserves technique limits', () => {

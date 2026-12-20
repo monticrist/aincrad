@@ -77,6 +77,15 @@ export const BALANCE = {
   practice: {
     halfGap: 5, tenthGap: 10,
     attributeLimit: 4.5, attributePerFloor: 1.5, pointsPerEncounter: 0.005,
+    // Personal practice is independent of avatar XP and the floor's stat budget.
+    personalLimit: 20, personalPace: 0.5, personalMinRate: 0.05,
+    personalAttributes: [
+      'reaction', 'accuracy', 'parrying', 'observation', 'detection', 'spatialAwareness',
+      'judgment', 'anticipation', 'composure', 'adaptability', 'combination',
+    ] as const,
+    personalAbilities: [
+      'memory', 'analysis', 'intuition', 'openingRecognition', 'riskAssessment', 'emergencyResponse', 'attackRestraint',
+    ] as const,
     advancedMasteryStart: 300,
     /** Enemy level where practice remains efficient at 1,000 proficiency. */
     masteryTargetLevel: 75, masteryHalfGap: 9,
