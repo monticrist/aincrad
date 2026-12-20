@@ -471,7 +471,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     /** QA only: put a character at a level and give items, so later content can be reached quickly */
     app.post('/api/dev/character', async (req) => {
       const account = requireAccount(req);
-      const body = parse(z.object({ level: z.number().int().min(1).max(20).optional(), items: z.record(z.string().max(40), z.number().int().min(1).max(99)).optional() }), req.body);
+      const body = parse(z.object({ level: z.number().int().min(1).max(BALANCE.xp.maxLevel).optional(), items: z.record(z.string().max(40), z.number().int().min(1).max(99)).optional() }), req.body);
       const ch = await findLivingCharacter(db, account.id);
       if (!ch) throw new GameError('no_character');
       await db.transaction(async (tx) => {

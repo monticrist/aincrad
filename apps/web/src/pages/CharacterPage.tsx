@@ -27,7 +27,7 @@ export function CharacterPage() {
         <div className="attr-practice-note">
           <strong>{ko.character.practice}</strong> · {ko.character.practiceNote}
           {c.practice.budget && <div>이 층의 레벨 상한 Lv.{c.practice.limits.levelCap} · 실전·훈련 성장 {c.practice.budget.used}/{c.practice.budget.cap}점 (레벨마다 한도 +1)</div>}
-          <div>{ko.character.practiceLimit(c.practice.floor, c.practice.limits.attributes, c.practice.limits.proficiency, c.practice.limits.familiarity, c.practice.limits.xpSlowdown)}</div>
+          <div>{ko.character.practiceLimit(c.practice.floor, c.practice.limits.attributes, c.practice.limits.proficiency, c.practice.limits.familiarity, c.practice.limits.xpSlowdown)} {c.practice.limits.levelCap != null && `이 층의 경험치 상한은 Lv.${c.practice.limits.levelCap}입니다.`}</div>
         </div>
         <details className="attr-effects">
           <summary>현재 능력치가 시뮬레이션에 쓰이는 곳</summary>

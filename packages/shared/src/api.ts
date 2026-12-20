@@ -455,6 +455,8 @@ export interface KnownMonsterView {
 
 export interface HuntingAreaView {
   floor: number;
+  referenceLevel: number;
+  xpRate: number;
   growthRate: number;
   id: string;
   nameKo: string;

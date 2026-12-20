@@ -16,7 +16,7 @@ describe('scouting and species rules', () => {
 
   it('maps more ground, attempts escape before fighting and retries after damage without a Sword Skill', () => {
     // Keep the observer in the field long enough to sample repeated escape attempts.
-    const state = makeState({ level: 6, prof: 80, armorDef: 30 });
+    const state = makeState({ level: 12, prof: 80, armorDef: 30 });
     const run = (policy: HuntingPolicy) => simulateHunting(state, west, policy, 300, 357, { traceBouts: 300 });
     const normal = run(DEFAULT_POLICY);
     const observed = run(scout);

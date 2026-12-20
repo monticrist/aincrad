@@ -5,7 +5,7 @@ import {
   weaponSkillFor, type DirectiveCategory,
 } from '@aincrad/game-data';
 import {
-  combatBonuses, bodyRadius, BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyFloorXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
+  combatBonuses, bodyRadius, BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyFloorXp, killXpMultiplier, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   swordSkillEffect, swordSkillRotation, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder,
 } from '@aincrad/game-engine';
@@ -219,7 +219,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
   const killed = s.units.filter((u) => u.side === 'enemy' && u.state === 'down');
   const players = s.units.filter((u) => u.kind === 'player');
   const survivors = players.filter((u) => u.state !== 'down');
-  const xpTotal = Math.round(killed.reduce((n, u) => n + (getMonster(u.monsterId!)?.xp ?? 0), 0) * C.xpScale);
+  const defeated = killed.map(u => getMonster(u.monsterId!)!);
   let colEach = s.outcome === 'won' ? enc.bonusCol : 0;
   const items = new Map<string, Record<string, number>>();
   for (const k of killed) {
@@ -264,7 +264,9 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     if (u.weaponId && u.weaponDurability != null && u.weaponDurability !== b.init.combatants.find(x => x.id === u.id)?.weaponDurability) {
       await saveWeaponWear(tx, c.id, u.weaponId, u.weaponDurability);
     }
-    const offeredXp = Math.round(xpTotal * fieldXpScale(enc.floor, c.level));
+    const xpTotal = defeated.reduce((sum, mon) =>
+      sum + mon.xp * killXpMultiplier(enc.floor, c.level, mon.level), 0);
+    const offeredXp = Math.round(Math.round(xpTotal * C.xpScale) * fieldXpScale(enc.floor, c.level));
     const xp = applyFloorXp(enc.floor, c.level, c.xp, offeredXp);
     const earnedXp = xp.credited;
     const [equipped] = u.weaponType ? await tx.select().from(characterSkills)

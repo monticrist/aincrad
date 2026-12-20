@@ -17,15 +17,21 @@ export const BALANCE = {
     /** XP needed to go from level L to L+1 = round(base * L^exponent) */
     base: 100,
     exponent: 1.9,
-    maxLevel: 100,
-    firstFloorCap: 6,
+    maxLevel: 130,
+    finalReference: 112,
+    /** Base kill XP needed per reference level approaches the cost of this level. */
+    rewardBar: 5,
+    firstFloorCap: 12,
     finalFloor: 100,
   },
 
   hp: {
     base: 200,
     perEndurance: 6,
-    perAdvancedLevel: 206,
+    introPerLevel: 8,
+    rampStart: 12,
+    perAdvancedLevel: 160,
+    enduranceShare: 0.01,
     ramp: 3,
   },
 
@@ -68,7 +74,9 @@ export const BALANCE = {
   practice: {
     halfGap: 5, tenthGap: 10,
     attributeLimit: 4.5, attributePerFloor: 1.5, pointsPerEncounter: 0.005,
-    proficiencyLimit: 300, proficiencyPerFloor: 100,
+    advancedMasteryStart: 300,
+    /** Enemy level where practice remains efficient at 1,000 proficiency. */
+    masteryTargetLevel: 75, masteryHalfGap: 9,
     familiarityLimit: 10, familiarityPerFloor: 2,
     masteryDamage: 0.28, masteryScale: 140, advancedMasteryDamage: 0.10,
   },
@@ -76,7 +84,7 @@ export const BALANCE = {
   proficiency: {
     max: 1000,
     /** gain = base × challenge × (1 − p/max)^falloff × repetition */
-    falloff: 1.5,
+    falloff: 1.5, minimumGainFactor: 0.015,
     /** repetition = 1 / (1 + repetitionPenalty × recentSameContext) */
     repetitionPenalty: 0.04,
     /** how many recent bouts are remembered per context */

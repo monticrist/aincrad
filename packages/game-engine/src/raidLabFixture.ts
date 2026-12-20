@@ -96,8 +96,10 @@ export function bossRaid(o: BossTrial): CombatInit {
       const n0 = NPC_ADVENTURERS.find((x) => x.id === nid)!;
       const n = prof === null ? n0 : { ...n0, proficiency: prof };
       const a = adventurer(n);
+      // The historical comparison keeps its whole roster on endurance-only HP.
+      const hp = o.level == null ? maxHpFor(1, a.attributes) : a.hp;
       const base = playerCombatant({
-        id: `${pid}-n${i}`, partyId: pid, nameKo: n.nameKo, role: a.role, level: a.level, proficiency: a.proficiency, hp: a.hp, maxHp: a.hp,
+        id: `${pid}-n${i}`, partyId: pid, nameKo: n.nameKo, role: a.role, level: a.level, proficiency: a.proficiency, hp, maxHp: hp,
         weapon: a.weapon, armorDef: a.armorDef, attributes: shift(a.attributes, d), swordSkills: a.skills, potions: 2, retreatAt: 0.2, characterId: '', accountId: '',
       }, pos(i + 1), { snapshot });
       // a loadout preset replaces the NPC's own techniques; its scripted timeline (written for them) is dropped

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, MONSTERS, playerAttack } from '@aincrad/game-data';
 import {
-  applyFloorXp, DEFAULT_POLICY, simulateHunting, baseDamage, combatBonuses, attackBonus, awardPractice, battlePractice, fieldLimits, fieldXpScale, gainFieldProficiency,
+  killXpMultiplier, skillSlotsFor, fieldMonster, applyFloorXp, DEFAULT_POLICY, simulateHunting, baseDamage, combatBonuses, attackBonus, awardPractice, battlePractice, fieldLimits, fieldXpScale, gainFieldProficiency,
   learnAttack, learnRegeneration, maxHpFor, practiceBudget, regenerationEffect, runCombat, simulateTraining,
   unlockedSwordSkills, xpForNext,
 } from '../src/index.ts';
@@ -9,17 +9,19 @@ import { area, makeState } from './hunting-helpers.ts';
 import { party } from './combat.helpers.ts';
 
 describe('floor progression', () => {
-  it('reaches 100 only at the summit and never carries overflow into the next floor', () => {
+  it('keeps room for overlevelling and never carries overflow into the next floor', () => {
     let previous = fieldLimits(1);
-    expect(previous.levelCap).toBe(6);
+    expect(previous.levelCap).toBe(12);
     for (let floor = 1; floor <= 100; floor++) {
       const now = fieldLimits(floor);
-      expect([0, 1]).toContain(now.levelCap - previous.levelCap);
+      expect(now.levelCap - now.xpSlowdown).toBeGreaterThanOrEqual(10);
+      expect(fieldXpScale(floor, now.xpSlowdown + 10)).toBeCloseTo(0.1);
       if (floor > 1) {
-        expect(now.proficiency).toBeGreaterThan(previous.proficiency);
+        expect(now.levelCap).toBeGreaterThan(previous.levelCap);
+        expect(now.proficiency).toBe(1000);
         expect(now.familiarity).toBeGreaterThan(previous.familiarity);
       }
-      if (floor < 100) expect(now.levelCap).toBeLessThan(100);
+      if (floor < 100) expect(now.levelCap).toBeLessThan(130);
       const result = applyFloorXp(floor, 1, 0, 1e10);
       expect(result.level).toBe(now.levelCap);
       expect(result.xp).toBe(0);
@@ -27,17 +29,41 @@ describe('floor progression', () => {
       expect(fieldXpScale(floor, now.levelCap)).toBe(0);
       previous = now;
     }
-    expect(previous).toMatchObject({ levelCap: 100, proficiency: 1000, familiarity: 20 });
-    expect(applyFloorXp(1, 5, xpForNext(5) - 2, 500)).toEqual({ level: 6, xp: 0, levelsGained: [6], credited: 2 });
+    expect(previous).toMatchObject({ levelCap: 130, proficiency: 1000, familiarity: 20 });
+    expect(applyFloorXp(1, 11, xpForNext(11) - 2, 500)).toEqual({ level: 12, xp: 0, levelsGained: [12], credited: 2 });
     expect(applyFloorXp(1, 44, 72, 500)).toEqual({ level: 44, xp: 72, levelsGained: [], credited: 0 });
   });
 
   it('ties HP to sustained progression without replacing endurance', () => {
     const { attributes, weapon } = makeState();
     expect(baseDamage(weapon, attributes, 1000)).toBeGreaterThan(baseDamage(weapon, attributes, 700) * 1.03);
-    expect(maxHpFor(78, attributes)).toBeGreaterThan(14000);
-    expect(maxHpFor(78, attributes)).toBeGreaterThan(maxHpFor(48, attributes) + 6000);
-    expect(maxHpFor(78, { ...attributes, endurance: attributes.endurance + 1 }) - maxHpFor(78, attributes)).toBe(6);
+    expect(maxHpFor(3, attributes)).toBe(200 + 6 * attributes.endurance);
+    expect(maxHpFor(78, attributes)).toBeGreaterThan(maxHpFor(48, attributes) + 4000);
+    for (let lv = 4; lv <= 130; lv++) expect(maxHpFor(lv, attributes)).toBeGreaterThan(maxHpFor(lv - 1, attributes));
+    expect(maxHpFor(96, { ...attributes, endurance: attributes.endurance + 10 })).toBeGreaterThan(maxHpFor(96, attributes) * 1.08);
+  });
+
+  it('supports Lv.96, twelve slots and full mastery before the summit', () => {
+    expect(applyFloorXp(75, 95, 0, xpForNext(95)).level).toBe(96);
+    expect(skillSlotsFor(96)).toBe(12);
+    const hit = (level: number, current: number) => gainFieldProficiency(level, {
+      current, base: 0.9, challenge: 1.5, aptitude: 1, recent: {}, context: 'hunt',
+    });
+    expect(hit(75, 999.999).proficiency).toBe(1000);
+    expect(hit(99, 990).gained).toBe(hit(100, 990).gained);
+    expect(hit(1, 850).gained).toBeLessThan(hit(75, 850).gained / 100);
+    expect(hit(1, 1000).proficiency).toBe(1000);
+    expect(unlockedSwordSkills('oneHandedSword', 1000)).toHaveLength(12);
+  });
+
+  it('preserves monster levels and limits XP boosts for low-level guests', () => {
+    const field = area('f1-west-field');
+    expect(fieldMonster(field, MONSTERS.ruinKoboldTrooper!, 0.5).level).toBe(6);
+    expect(killXpMultiplier(1, 6, 6)).toBe(1);
+    expect(killXpMultiplier(75, 1, 84)).toBe(1);
+    expect(killXpMultiplier(75, 96, 1)).toBe(1);
+    expect(killXpMultiplier(75, 96, 84)).toBeGreaterThan(100);
+    expect(() => applyFloorXp(1, 1, 0, -1)).toThrow();
   });
 
   it('protects earned points, counts whole practice only, and opens one slot on level-up', () => {
@@ -88,7 +114,7 @@ describe('floor progression', () => {
 
   it('uses defense knowledge only on the studied target, even at the level cap', () => {
     const field = { ...area('f1-west-field'), encounterChance: 1, surroundChance: 0 };
-    const state = makeState({ level: 6, weapon: 'ironSpear', prof: 80 });
+    const state = makeState({ level: 12, weapon: 'ironSpear', prof: 80 });
     const hit = (id: string, confidence: 'observed' | 'inferred' | 'verified') => {
       const knowledge = { ['monster:' + id + ':defense']: confidence };
       const result = simulateHunting({ ...state, knowledge }, field, DEFAULT_POLICY, 1, 1, { traceBouts: 1 });

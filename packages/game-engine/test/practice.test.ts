@@ -15,18 +15,18 @@ const hunt = (level: number, prof: number, style: DefenseStyle = 'balanced', flo
 describe('mastery and encounter-specific practice', () => {
   it('gradually slows field XP, with a higher threshold upstairs', () => {
     expect(fieldXpScale(1, 1)).toBe(1);
-    expect(fieldXpScale(1, 6)).toBe(0);
+    expect(fieldXpScale(1, 6)).toBe(0.5);
     expect(fieldGrowthScale(1, 6)).toBe(0.5);
     expect(fieldGrowthScale(1, 11)).toBeCloseTo(0.1);
     expect(fieldXpScale(2, 6)).toBeGreaterThan(0.5);
     expect(fieldXpScale(1, 12)).toBeLessThan(0.1);
-    expect(fieldXpScale(100, 100)).toBe(0);
-    expect(applyXp(99, 0, 1e8)).toEqual({ level: 100, xp: 0, levelsGained: [100] });
+    expect(fieldXpScale(100, 130)).toBe(0);
+    expect(applyXp(129, 0, 1e8)).toEqual({ level: 130, xp: 0, levelsGained: [130] });
     expect(fieldMonster(west, boar, 0).level).toBeCloseTo(0.95);
-    expect(fieldMonster({ ...west, floor: 80 }, boar, 1).level).toBeCloseTo(84);
+    expect(fieldMonster({ ...west, floor: 80 }, boar, 1).level).toBeCloseTo(1.05);
   });
 
-  it('level alone does not change a hunt or provide a level-up heal', () => {
+  it('level raises HP without direct damage scaling or a level-up heal', () => {
     const a = simulateHunting({ ...makeState(), xp: xpForNext(1) - 1 }, { ...west, encounterChance: 1, surroundChance: 0 },
       { ...DEFAULT_POLICY, defenseStyle: 'balanced', swordSkillId: 'slant' }, 1, 1);
     const b = hunt(1, 0);
@@ -36,7 +36,7 @@ describe('mastery and encounter-specific practice', () => {
     expect(a.damageTaken).toBe(b.damageTaken);
     expect(a.kills).toEqual(b.kills);
     const older = hunt(5, 0);
-    expect(older.state.maxHp).toBe(a.state.maxHp);
+    expect(older.state.maxHp).toBeGreaterThan(a.state.maxHp);
     expect(older.damageTaken).toBe(a.damageTaken);
     expect(a.state.weaponSkill!.proficiency).toBeGreaterThan(older.state.weaponSkill!.proficiency);
     const s = makeState();
@@ -106,12 +106,12 @@ describe('mastery and encounter-specific practice', () => {
     expect(s.familiarity.practice.accuracy).toBe(higher);
   });
 
-  it('slows weapon and technique growth near the floor limit without erasing past mastery', () => {
+  it('slows weapon practice against weak opponents and preserves technique limits', () => {
     const prof = (start: number, floor = 1) => hunt(5, start, 'balanced', floor).state.weaponSkill!.proficiency;
     expect(prof(299)).toBeGreaterThan(299);
     expect(prof(299)).toBeLessThan(300);
     expect(prof(299) - 299).toBeLessThan(prof(0) / 10);
-    expect(prof(330)).toBe(330);
+    expect(prof(330)).toBeGreaterThan(330);
     expect(prof(330, 2)).toBeGreaterThan(330);
     const learned: AttackFamiliarity = { patterns: {}, weapons: {}, swordSkills: { slant: { value: 11, seen: 5 } } };
     const train = (floor: number) => learnAttack(learned, { side: 'use', attack: { weapon: 'oneHandedSword', pattern: 'slash' },

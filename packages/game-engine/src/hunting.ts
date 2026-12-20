@@ -22,7 +22,7 @@ import { evolveFeatures } from './featureEvolution.ts';
 import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
 import type { NpcPlan } from '@aincrad/shared';
 import { atLeast, cellFragment, confidenceFor, type Confidence } from './knowledge.ts';
-import { applyFloorXp } from './xp.ts';
+import { applyFloorXp, killXpMultiplier } from './xp.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractice } from './practice.ts';
 import { maxHpFor } from './character.ts';
 import { abilityBonus, advanceAbility, analysisBonus, openingMargin, potionCommitmentMs, shouldRestrain } from './abilityPractice.ts';
@@ -406,9 +406,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 const d8 = (v: number) => v - BALANCE.creation.baseAttribute;
 
 /** A uniform roll inside the species' weighted interval also determines the individual variant. */
-export function fieldMonster(area: HuntingAreaDef, base: MonsterDef, percentile: number): MonsterDef {
+export function fieldMonster(_area: HuntingAreaDef, base: MonsterDef, percentile: number): MonsterDef {
   const ratio = 1 + (2 * clamp(percentile, 0, 1) - 1) * H.field.levelSpread;
-  return { ...base, level: area.floor * ratio, hp: Math.round((base.field?.hp ?? base.hp) * ratio), atk: (base.field?.atk ?? base.atk) * ratio };
+  return { ...base, level: base.level * ratio, hp: Math.round((base.field?.hp ?? base.hp) * ratio), atk: (base.field?.atk ?? base.atk) * ratio };
 }
 
 function pickSpawn(area: HuntingAreaDef, rng: Rng): MonsterDef {
@@ -427,9 +427,9 @@ export function attackIntervalMs(weapon: WeaponStats, attrs: Attributes): number
 }
 
 export function baseDamage(weapon: WeaponStats, _attrs: Attributes, proficiency = 0): number {
-  const { masteryDamage, masteryScale, proficiencyLimit, advancedMasteryDamage } = BALANCE.practice;
+  const { masteryDamage, masteryScale, advancedMasteryStart, advancedMasteryDamage } = BALANCE.practice;
   // Above the introductory range the original exponential is nearly flat.
-  const advanced = clamp((proficiency - proficiencyLimit) / (BALANCE.proficiency.max - proficiencyLimit), 0, 1);
+  const advanced = clamp((proficiency - advancedMasteryStart) / (BALANCE.proficiency.max - advancedMasteryStart), 0, 1);
   const mastery = 1 + masteryDamage * -Math.expm1(-proficiency / masteryScale) + advancedMasteryDamage * advanced;
   return (weapon.atk + H.baseAtk) * mastery;
 }
@@ -879,11 +879,11 @@ class Pass {
     return this.hpFrac < 0.5 ? Math.max(0, H.composurePenaltyMax - 0.01 * d8(this.a.composure)) : 0;
   }
 
-  grow(which: 'weaponSkill' | 'searching' | 'hiding', base: number, challenge: number, context: string) {
+  grow(which: 'weaponSkill' | 'searching' | 'hiding', base: number, challenge: number, context: string, enemyLevel: number) {
     const sk = this.s[which];
     if (!sk) return;
     const before = which === 'weaponSkill' ? nextSwordSkill(sk.id, sk.proficiency) : null;
-    const g = gainFieldProficiency(this.area.floor, {
+    const g = gainFieldProficiency(enemyLevel, {
       current: sk.proficiency, base, challenge, recent: sk.recent, context,
       aptitude: 1 + 0.01 * d8(this.a.skillExecution),
     });
@@ -1895,7 +1895,7 @@ class Pass {
           this.ev({ t, k: 'crystal', done: false });
           this.log(`전이 크리스털 발동 시도 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
         } else if (emergency?.action === 'retreat') {
-          this.grow('hiding', H.profPerFlee, challenge(), `flee:${mon.id}`);
+          this.grow('hiding', H.profPerFlee, challenge(), `flee:${mon.id}`, mon.level);
           this.addFragment(`monster:${mon.id}:pursuit`);
           if (this.rng.next() < this.fleeChance(mon) * H.field.escapeFactor ** flankTimers.filter(f => !f.target || !alive(f.target)).length) {
             this.log(`${mon.nameKo}에게서 이탈 성공`);
@@ -2208,7 +2208,7 @@ class Pass {
             const st = this.stat(ss.id);
             st.uses += 1;
             st.ms += startup + timing.postMotionDelayMs;
-            this.grow('weaponSkill', H.profPerSwordSkill, challenge(), `hunt:${mon.id}:ss`);
+            this.grow('weaponSkill', H.profPerSwordSkill, challenge(), `hunt:${mon.id}:ss`, mon.level);
           } else {
             const st = this.stat('');
             st.uses += 1;
@@ -2225,7 +2225,7 @@ class Pass {
               addHate(0, dmg * H.hate.perDamage);
               this.ev({ t, k: 'hit', pattern: attack.pattern, ...punish(), dmg: Math.round(dmg), ss: null, m: frac(), ...affFlag(attack.pattern) });
               if (blow.resolve?.()) { this.ev({ t, k: 'dead' }); return end('dead'); }
-              this.grow('weaponSkill', H.profPerHit, challenge(), `hunt:${mon.id}`);
+              this.grow('weaponSkill', H.profPerHit, challenge(), `hunt:${mon.id}`, mon.level);
             } else {
               this.ev({ t, k: 'miss', ss: null });
             }
@@ -2345,7 +2345,7 @@ class Pass {
             got.push(d.itemId);
           }
         }
-        const xp = this.scaled(mon.xp, H.xpScale * (this.s.xpMult ?? 1) * share * fieldXpScale(this.area.floor, this.s.level));
+        const xp = this.scaled(mon.xp * killXpMultiplier(this.area.floor, this.s.level, mon.level), H.xpScale * (this.s.xpMult ?? 1) * share * fieldXpScale(this.area.floor, this.s.level));
         // A prolonged fight costs stamina even when a blow is evaded. Share the load among
         // active hunters. Exertion alone cannot kill a character.
         const active = 1 + allies.filter(al => !al.down).length;
@@ -2710,7 +2710,7 @@ class Pass {
       const chance = this.area.encounterChance * (focus === 'area' ? H.scouting.surveyEncounterFactor : 1) * restFactor * (fights === 0 ? 1 : Math.min(1, left / (H.boutSeconds * 1000 * H.followUpHalf)));
       if (this.rng.next() >= chance) break;
       const monster = pickSpawn(this.area, this.rng);
-      this.grow('searching', H.profPerEncounter, challengeFor(monster) * fieldGrowthScale(this.area.floor, s.level), `search:${this.area.id}`);
+      this.grow('searching', H.profPerEncounter, challengeFor(monster) * fieldGrowthScale(this.area.floor, s.level), `search:${this.area.id}`, monster.level);
       const res = this.fight(monster, false);
       if (res === 'dead') return 'dead';
       if (res === 'crystal') {

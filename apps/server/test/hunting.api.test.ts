@@ -11,6 +11,7 @@ import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
 import { loadHuntState, settleOverdue } from '../src/services/activity.ts';
+import { estimateAreaRisk } from '../src/services/hunting.ts';
 import { fieldKnowledge, knowledgeMap, mergeObservations } from '../src/services/knowledge.ts';
 import { seedWorld } from '../src/db/seed.ts';
 import { activities, characters, characterSkills, inventoryItems, npcCareers, worldFloors } from '../src/db/schema.ts';
@@ -326,7 +327,7 @@ describe('offline hunting', () => {
     const { points, limits } = d.character!.practice;
     expect(points.reaction).toBeGreaterThan(0);
     expect(points.positioning).toBeUndefined();
-    expect(limits.proficiency).toBe(300);
+    expect(limits.proficiency).toBe(1000);
     expect(a.report!.practice.find((v) => v.key === 'reaction')!.gain).toBe(points.reaction);
     expect((await p.dash()).character!.practice.points).toEqual(points);
     const f = d.character!.familiarity;
@@ -573,10 +574,20 @@ describe('hired companions under stress (Phase 13)', () => {
 
 
 describe('floor progression and existing saves', () => {
+  it('estimates danger from sighted enemies only', () => {
+    const field = { ...area('f1-west-field'), spawns: [
+      { monsterId: 'frenzyBoar', weight: 1 }, { monsterId: 'ruinKoboldTrooper', weight: 1 },
+    ] };
+    const seen = new Set(['map:f1-west-field:visited', 'monster:frenzyBoar:sighted']);
+    expect(estimateAreaRisk(field, seen, 3)).toBe('low');
+    seen.add('monster:ruinKoboldTrooper:sighted');
+    expect(estimateAreaRisk(field, seen, 3)).toBe('high');
+  });
+
   it('updates high-level HP proportionally once while keeping earned XP', async () => {
     const ch = (await (await player('advancedhp')).dash()).character!;
     await handle.db.update(characters).set({ level: 48, xp: 72, hp: ch.maxHp / 2 }).where(eq(characters.id, ch.id));
-    const migration = readFileSync(new URL('../drizzle/0012_floor_growth.sql', import.meta.url), 'utf8');
+    const migration = readFileSync(new URL('../drizzle/0013_progression.sql', import.meta.url), 'utf8');
     const maxHp = maxHpFor(48, ch.attributes);
     for (let i = 0; i < 2; i++) {
       await handle.db.execute(sql.raw(migration));

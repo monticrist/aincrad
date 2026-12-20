@@ -6,7 +6,7 @@ import { makeState, area } from '../packages/game-engine/test/hunting-helpers.ts
 
 const seeds = Number(process.argv[2] ?? 1000);
 if (!Number.isSafeInteger(seeds) || seeds < 1) throw new RangeError('Expected a positive seed count');
-const start = makeState({ level: 6, weapon: 'ironSpear', prof: 80 });
+const start = makeState({ level: fieldLimits(1).levelCap, weapon: 'ironSpear', prof: 80 });
 const field = area('f1-west-field');
 const bouts = 120;
 const guide = {};

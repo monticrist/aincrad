@@ -39,7 +39,7 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
       p?.hit(e.skill);
       if (e.res === 'punish') p?.add('judgment');
       if (p && skill) {
-        const gain = gainFieldProficiency(floor, {
+        const gain = gainFieldProficiency(p.monster.level, {
           current: skill.proficiency, recent: skill.recent, challenge: challengeFor(p.monster) * growth,
           base: e.skill ? BALANCE.hunting.profPerSwordSkill : BALANCE.hunting.profPerHit,
           context: `hunt:${p.monster.id}${e.skill ? ':ss' : ''}`,

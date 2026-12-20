@@ -1,6 +1,6 @@
 import { ko, type HuntingAreaView, type MonsterMoveView, type RiskLevel } from '@aincrad/shared';
 import { BALANCE, HUNTING_AREAS, PATTERN_NAMES, getMonster, type HuntingAreaDef, type MonsterDef, type MoveTiming } from '@aincrad/game-data';
-import { fieldGrowthScale } from '@aincrad/game-engine';
+import { fieldGrowthScale, fieldReference, fieldXpScale, fieldMonster } from '@aincrad/game-engine';
 import type { KnownFact } from './knowledge.ts';
 import { monsterView } from './knowledgeViews.ts';
 
@@ -13,7 +13,7 @@ export function estimateAreaRisk(area: HuntingAreaDef, known: Set<string>, level
   if (!known.has(`map:${area.id}:visited`)) return area.risk === 'low' ? 'low' : area.risk === 'high' ? 'high' : 'uncertain';
   const seen = area.spawns.map((s) => getMonster(s.monsterId)!).filter((m) => known.has(`monster:${m.id}:sighted`));
   if (seen.length === 0) return area.risk === 'low' ? 'low' : 'uncertain';
-  const maxSeen = area.floor * (1 + BALANCE.hunting.field.levelSpread);
+  const maxSeen = Math.max(...seen.map(m => fieldMonster(area, m, 1).level));
   if (maxSeen >= level + 3) return 'high';
   if (area.risk === 'high') return maxSeen <= level - 3 ? 'uncertain' : 'high';
   if (maxSeen <= level - 1) return 'low';
@@ -53,7 +53,9 @@ export function monsterMoves(m: MonsterDef, facts: Map<string, KnownFact>): Mons
 export function areaViews(facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null): HuntingAreaView[] {
   const known = new Set(facts.keys());
   return Object.values(HUNTING_AREAS).filter((a) => a.floor <= floor).map((a) => ({
-    id: a.id, floor: a.floor, growthRate: Math.round(fieldGrowthScale(a.floor, level) * 1000) / 10,
+    id: a.id, floor: a.floor, referenceLevel: fieldReference(a.floor),
+    xpRate: Math.round(fieldXpScale(a.floor, level) * 1000) / 10,
+    growthRate: Math.round(fieldGrowthScale(a.floor, level) * 1000) / 10,
     nameKo: a.nameKo,
     publicNoteKo: a.publicNoteKo,
     risk: estimateAreaRisk(a, known, level),

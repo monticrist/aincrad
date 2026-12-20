@@ -2,7 +2,7 @@ import { BALANCE, type AttackPattern, type MonsterDef } from '@aincrad/game-data
 import type { ActiveAbilityId, AttributeKey, Attributes, DefenseStyle } from '@aincrad/shared';
 import { advanceAbility } from './abilityPractice.ts';
 import type { AttackFamiliarity } from './familiarity.ts';
-import { fieldLevelCap } from './xp.ts';
+import { fieldLevelCap, fieldReference } from './xp.ts';
 
 const P = BALANCE.practice;
 
@@ -13,16 +13,16 @@ export function fieldLimits(floor: number) {
   const limit = (start: number, firstStep: number, end: number) =>
     f === 1 ? start : start + firstStep + (end - start - firstStep) * (f - 2) / (BALANCE.xp.finalFloor - 2);
   return {
-    xpSlowdown: f, levelCap: fieldLevelCap(f),
+    xpSlowdown: fieldReference(f), levelCap: fieldLevelCap(f),
     attributes: P.attributeLimit + P.attributePerFloor * step,
-    proficiency: limit(P.proficiencyLimit, P.proficiencyPerFloor, BALANCE.proficiency.max),
+    proficiency: BALANCE.proficiency.max,
     familiarity: limit(P.familiarityLimit, P.familiarityPerFloor, BALANCE.familiarity.max),
   };
 }
 
 /** Keep level packages from bypassing practice limits by staying on the first floor indefinitely. */
 export function fieldGrowthScale(floor: number, level: number) {
-  const gap = Math.max(0, level - floor);
+  const gap = Math.max(0, level - fieldReference(floor));
   const exponent = Math.log(9) / Math.log(P.tenthGap / P.halfGap);
   return 1 / (1 + (gap / P.halfGap) ** exponent);
 }
