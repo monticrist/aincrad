@@ -189,7 +189,7 @@ function arm(g:Ctx,a:HunterPose['arms'][number],gear:Outfit,look:number) {
 function weaponArt(g:Ctx,p:HunterPose,w:RigWeapon,glow:number,color:string,flash:number) {
   const {length:l,angle}=p.blade;
   g.save();g.translate(p.grip.x,p.grip.y);g.rotate(angle);
-  const grip=w==='spear'||w==='scythe'?-19:w==='greatAxe'?-12:p.second?-7:-5.5;
+  const grip=w==='spear'||w==='scythe'?-19:w==='battleAxe'?-12:p.second?-7:-5.5;
   const silver=glow>.18?'#e5feff':'#b6c9de';
   if(glow>0){
     g.save();g.globalAlpha=.7*glow; g.shadowColor=color;g.shadowBlur=13;
@@ -208,7 +208,7 @@ function weaponArt(g:Ctx,p:HunterPose,w:RigWeapon,glow:number,color:string,flash
     poly(g,ink,l-12,0,l-8,-2.54,l+.6,0,l-8,2.54);
     poly(g,white,l-11,0,l-8,-1.82,l,0,l-8,1.8);poly(g,'#617a9b',l-11,0,l,0,l-8,1.8);
     poly(g,'#b73538',l-12,0,l-18,4,l-16,1);line(g,gold,1.35,l-12,-1,l-12,1);
-  } else if(w==='greatAxe'||w==='scythe') {
+  } else if(w==='battleAxe'||w==='scythe') {
     line(g,ink,3.1,0,0,l,0);line(g,'#794538',1.94,0,0,l,0);
     line(g,gold,3,l-6,0,l-4,0);
     if(w==='scythe') {
@@ -230,19 +230,19 @@ function weaponArt(g:Ctx,p:HunterPose,w:RigWeapon,glow:number,color:string,flash
       }
       line(g,gold,3.5,l-7,0,l+1,0);
     }
-  } else if(w==='katana'||w==='saber') {
-    const curve=w==='saber'?8:3.5;
+  } else if(w==='katana'||w==='curvedSword') {
+    const curve=w==='curvedSword'?8:3.5;
     g.beginPath();g.moveTo(2,-1.5);g.quadraticCurveTo(l*.75,0,l,-curve);
     g.quadraticCurveTo(l*.87,4,2,1.6);g.closePath();
     g.strokeStyle=ink;g.lineWidth=1;g.stroke();g.fillStyle=silver;g.fill();
     g.beginPath();g.moveTo(3,.65);g.quadraticCurveTo(l*.82,2,l-1,-curve+1);
     g.strokeStyle=white;g.lineWidth=.75;g.stroke();
-    if(w==='saber'){
+    if(w==='curvedSword'){
       g.beginPath();g.moveTo(2,4);g.quadraticCurveTo(-4,6,-5,0);g.strokeStyle=gold;g.lineWidth=1.15;g.stroke();
     }
     oval(g,ink,2,0,1.28,4.45);oval(g,gold,2,0,.85,4);
   } else {
-    const r=w==='rapier'?.72:w==='dagger'?2:w==='greatSword'?2.7:1.7;
+    const r=w==='rapier'?.72:w==='dagger'?2:w==='greatsword'?2.7:1.7;
     poly(g,ink,2,-r-.56,l*.78,-r-.36,l+1,0,l*.78,r+.36,2,r+.56);
     poly(g,silver,2,-r,l*.77,-r,l,0,l*.77,r,2,r);
     poly(g,glow>.25?color:'#748cab',2,0,l,0,l*.77,r,2,r);

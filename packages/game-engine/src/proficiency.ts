@@ -1,5 +1,5 @@
+import { statRate } from './opponent.ts';
 import { BALANCE, getSkill, type SwordSkillDef } from '@aincrad/game-data';
-import { fieldLimits } from './practice.ts';
 
 /** Rolling, decaying count of recent uses per context (e.g. "training:f1-training-ground"). */
 export type RecentUse = Record<string, number>;
@@ -23,11 +23,14 @@ export interface ProficiencyGainResult {
   recent: RecentUse;
 }
 
-/** Field limit is a growth asymptote, never a downgrade for returning players. */
-export function gainFieldProficiency(floor: number, input: Omit<ProficiencyGainInput, 'cap'>) {
-  const cap = fieldLimits(floor).proficiency;
-  const base = input.base * BALANCE.hunting.profScale * Math.max(0, 1 - input.current / cap);
-  return gainProficiency({ ...input, base, cap });
+/** Mastery follows the opponent. A weak target teaches beginners but gives
+ * progressively less evidence to experts. No floor unlock or summit exception. */
+export function gainFieldProficiency(opponentStat: number, input: Omit<ProficiencyGainInput, 'cap'>) {
+  const { masteryTargetStat, masteryHalfGap } = BALANCE.practice;
+  const cap = BALANCE.proficiency.max;
+  const gap = Math.max(0, masteryTargetStat * input.current / cap - opponentStat);
+  const relevance = 1 / (1 + (gap / masteryHalfGap) ** 4);
+  return gainProficiency({ ...input, base: input.base * BALANCE.hunting.profScale * statRate(opponentStat) * relevance, cap });
 }
 
 /** gain = base × challenge × (1 − p/max)^falloff × repetition × aptitude, clamped to cap. */
@@ -41,7 +44,7 @@ export function gainProficiency(i: ProficiencyGainInput): ProficiencyGainResult 
   }
   const same = i.recent[i.context] ?? 0;
   const repetition = 1 / (1 + repetitionPenalty * same);
-  const headroom = Math.pow(Math.max(0, 1 - i.current / max), falloff);
+  const headroom = Math.max(i.cap === max ? BALANCE.proficiency.minimumGainFactor : 0, Math.pow(Math.max(0, 1 - i.current / max), falloff));
   const ceiling = Math.min(i.cap, max);
   const raw = i.base * i.challenge * headroom * repetition * i.aptitude;
   const next = i.current >= ceiling ? i.current : Math.min(ceiling, i.current + raw);

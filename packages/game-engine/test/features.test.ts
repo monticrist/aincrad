@@ -58,7 +58,7 @@ describe('status V2 and character features', () => {
       const fast=first('counterattacker',seed), heavy=first('heavyHitter',seed);
       if(!fast||!heavy||fast===heavy)continue;
       found=true;
-      expect(fast).toBe('rageSpike');
+      expect(fast).toBe('swordBind'); // 375ms, ahead of Rage Spike at 450ms
       expect(heavy).toBe('vorpalStrike');
       const pinned={...policy,swordSkillId:'slant'};
       expect(first('counterattacker',seed,pinned)).toBe('slant');

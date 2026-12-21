@@ -115,6 +115,7 @@ export const huntingPolicySchema = z.object({
   defenseStyle: z.enum(DEFENSE_STYLES).optional(),
   /** Which encounters to accept; avoided monsters are slipped past (can fail). Omitted = 'all'. */
   engage: z.enum(ENGAGE_RULES).optional(),
+  fruitResponse: z.enum(['normal', 'avoid', 'precise']).optional(),
   groupSearch: z.enum(['cautious', 'normal', 'packs']).optional(),
   scoutFocus: z.enum(['mixed', 'area', 'monster']).optional(),
   /** Rest between fights until HP recovers (slower, safer). Omitted = 'none'. */
@@ -179,6 +180,13 @@ export const buySchema = z.object({ itemId: z.string().min(1).max(64), quantity:
 export const sellSchema = z.object({ inventoryId: z.string().uuid(), quantity: z.number().int().min(1).max(999) });
 export const equipSchema = z.object({ inventoryId: z.string().uuid() });
 export const unequipSchema = z.object({ slot: z.enum(['weapon', 'armor']) });
+
+export const lifeActionSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('learn'), id: z.string().min(1).max(48) }).strict(),
+  z.object({ kind: z.literal('eat'), id: z.string().min(1).max(48) }).strict(),
+  z.object({ kind: z.literal('work'), id: z.string().min(1).max(48), count: z.number().int().min(1).max(24) }).strict(),
+]);
+export type LifeAction = z.infer<typeof lifeActionSchema>;
 
 export const slotSkillSchema = z.object({
   skillId: z.string().min(1).max(64),
@@ -344,11 +352,11 @@ export type StageEventView = StagePayload & {
   target?: number;
 };
 type StagePayload =
-  | { t: number; k: 'enc'; name: string; sprite: 'beast' | 'plant' | 'canine' | 'humanoid'; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number }
+  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; name: string; sprite: 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect'; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
   /** `aff`: +1 / −1 only when this account already knows the monster is weak / strong against that attack type */
   | { t: number; k: 'clash'; i: number; durability: number }
-  | { t: number; k: 'hit'; dmg: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
+  | { t: number; k: 'hit'; swarm?: number; dmg: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
   /** bleeding damage over the last second (companion `i`; omitted = the character's) */
   | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
   | { t: number; k: 'miss'; skill: string | null }
@@ -366,7 +374,7 @@ type StagePayload =
   /** a Sword Skill broke the wind-up off (`by` = companion; omitted = the character) */
   | { t: number; k: 'break'; ability: string | null; by?: number }
   /** a companion's attack; dmg 0 = missed */
-  | { t: number; k: 'ally'; i: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
+  | { t: number; k: 'ally'; swarm?: number; i: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
   | { t: number; k: 'down'; i: number }
   | { t: number; k: 'aid'; i: number; h: number; tgt?: number }
   | { t: number; k: 'strain'; i: number; h: number }
@@ -418,6 +426,7 @@ export interface StageView {
 }
 
 export interface ActivityView {
+  work?: { recipe: string; count: number };
   type: ActivityType;
   opponentWeapon: WeaponType | null;
   /** training only */
@@ -495,7 +504,8 @@ export interface KnownMonsterView {
   conditions?: MoveCondition[];
   interval?: LearnedRange;
   ratings?: {name:string; band:LearnedRange}[];
-  roleHint?: {name:string; cue:string};
+  roleHint?: string;
+  practiceHint?: string;
   moves: MonsterMoveView[];
   /** time between attacks once measured: about 0.1 s when inferred, exact when verified; null otherwise */
   intervalMs: number | null;
@@ -507,7 +517,12 @@ export interface KnownMonsterView {
 }
 
 export interface HuntingAreaView {
+  trailHint?: string;
+  fruitKnown?: boolean;
+  flowerKnown?: boolean;
   floor: number;
+  referenceLevel: number;
+  xpRate: number;
   growthRate: number;
   id: string;
   nameKo: string;
@@ -546,6 +561,7 @@ export interface CharacterEventView {
 }
 
 export interface RegenerationView {
+  targeted?: number;
   value: number;
   seen: number;
   free: number;
@@ -553,6 +569,8 @@ export interface RegenerationView {
 }
 
 export interface FamiliarityRowView {
+  useRating?: number;
+  faceRating?: number;
   sources?: { basic: number; technique: number; faced: number };
   id: string;
   nameKo: string;
@@ -608,7 +626,8 @@ export interface CharacterView {
   familiarity: FamiliarityView;
   practice: {
     floor: number;
-    limits: { attributes: number; proficiency: number; familiarity: number; xpSlowdown: number };
+    budget?: { used: number; cap: number };
+    limits: { levelCap?: number; attributes: number; proficiency: number; familiarity: number; xpSlowdown: number };
     points: Partial<Record<AttributeKey, number>>;
   };
   skillSlots: number;
@@ -677,7 +696,7 @@ export interface FactSlotView {
 export interface MonsterKnowledgeView {
   id: string;
   nameKo: string;
-  sprite: 'beast' | 'plant' | 'canine' | 'humanoid';
+  sprite: 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect';
   isNew: boolean;
   slots: FactSlotView[];
   known: number;
@@ -964,7 +983,7 @@ export interface BattleUnitView {
   /** R1.5 presentation: the weapon an ally visibly carries (drives the shared articulated renderer) */
   weapon?: WeaponType | null;
   /** R1.5 presentation: what an enemy looks like on sight — appearance only, never stats or abilities */
-  sprite?: 'beast' | 'plant' | 'canine' | 'humanoid' | null;
+  sprite?: 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect' | null;
   /** R1.5 presentation: a floor boss is drawn at boss scale (its presence is plain to anyone in the room) */
   boss?: boolean;
   /** Illfang Stage 3 presentation: a unit's body radius on the ground (m; its size is plain to see). The stage draws

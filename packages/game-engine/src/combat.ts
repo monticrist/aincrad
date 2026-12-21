@@ -1,3 +1,4 @@
+import { monsterDefense, sidestep, type MonsterDefense } from './monsterDefense.ts';
 import {
   BALANCE, DEFAULT_DIRECTIVES, MONSTERS, affinityBand, basicAttack, playerAttack, type AbilityShape, type AttackPattern, type DirectiveCategory, type MonsterDef, type NpcAdventurerDef, type Role,
   BOSS_BASICS, type BossBasicDef, type BossPatternDef, type SwordSkillDef, type WeaponStats,
@@ -12,7 +13,7 @@ import { afterImpact, asTimingPolicyFlow as asTimingPolicy, FLOW_RULES_VERSION, 
 import { adventurer } from './adventurers.ts';
 import type { NpcCareer } from './npcCareer.ts';
 import { Rng, deriveSeed } from './rng.ts';
-import { learnRegeneration, regenerationEffect, type FamiliarityStat } from './familiarity.ts';
+import { type combatBonuses, learnRegeneration, regenerationEffect, type FamiliarityStat } from './familiarity.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { attackIntervalMs, baseDamage } from './hunting.ts';
@@ -62,6 +63,8 @@ export { inArea } from './geometry.ts';
 export type Tactics = Record<DirectiveCategory, string>;
 
 export interface CombatSkill {
+  /** Frozen on new battles. Old snapshots have no secondary effect. */
+  effect?: SwordSkillDef['effect'];
   id: string; nameKo: string; power: number; startupMs: number; postMs: number;
   /** combat-0.2 */
   hits?: number;
@@ -114,6 +117,7 @@ export interface CombatantInit {
   reach: number;
   speed: number;
   evade: number;
+  sidestepProfile?: MonsterDefense;
   parry: number;
   guard: number;
   /** chance to read a telegraph and get out of the way */
@@ -152,6 +156,9 @@ export interface CombatInit {
   /** Snapshot the landing shockwave and Sentinel cleave rules for new Floor 1 raids.
    * Missing on earlier recordings, whose event stream and RNG order must stay intact. */
   floorOneRevision?: 2;
+  /** Omitted from historical snapshots. */
+  growthVersion?: 2;
+  bonuses?: Record<string, ReturnType<typeof combatBonuses>>;
   /** combat-1.9: each party's leader (unit id); without it, the member best able to command leads */
   partyLeaders?: Record<string, string>;
   floor?: number;
@@ -365,6 +372,9 @@ export interface UnitStats {
 
 export interface Unit extends CombatantInit {
   crystalUntil?: number;
+  sunder?: { pct: number; until: number };
+  sidestep?: { pct: number; until: number };
+  wounds?: { by: string; skill: string; start: number; duration: number; damage: number; paid: number }[];
   planStep?: number;
   focus?: { id: string; until: number };
   relievedUntil?: number;
@@ -416,7 +426,7 @@ export type ParryResult = 'success' | 'mistimed' | 'outOfReach' | 'outOfArea' | 
 export type CombatEvent =
   | { t: number; k: 'prep'; u: string; pattern?: AttackPattern; act: ActKind; target: string | null; skill?: string; until: number; /** combat-1.8: a held preparation (`until` ends its pre-motion, not at an impact) */ held?: true }
   | { t: number; k: 'telegraph'; u: string; ability: string; area: Area; until: number; traj?: TrajectoryView }
-  | { t: number; k: 'hit'; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect' | 'met'; skill?: string; ability?: string; at?: number; order?: number; vuln?: boolean }
+  | { t: number; k: 'hit'; dot?: boolean; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect' | 'met'; skill?: string; ability?: string; at?: number; order?: number; vuln?: boolean }
   /** combat-1.7: a defender meeting a trajectory attack with a Sword Skill (its own result; ratio and error server-side) */
   | { t: number; k: 'clash'; u: string; target: string; inst: number; res: 'full' | 'partial' | 'failed'; at: number; errMs: number; ratio: number }
   /** combat-1.7: a decisive clash stopped the swing at path progress p (fractional tick `at`) */
@@ -547,7 +557,7 @@ export interface PlayerCombatInput {
 }
 
 /** `snapshot`: freeze the attributes into the init (combat-1.0 only, so older rules versions stay byte-identical). */
-export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot?: boolean } = {}): CombatantInit {
+export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot?: boolean; techniqueEffects?: boolean } = {}): CombatantInit {
   const a = p.attributes;
   return {
     id: p.id, side: 'ally', kind: 'player', role: p.role, nameKo: p.nameKo, partyId: p.partyId, accountId: p.accountId,
@@ -559,7 +569,7 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot
     parry: clamp(H.parryBase + H.perPointParry * d8(parryRating(a)), 0, 0.4),
     guard: clamp(H.guardBase + H.perPointGuard * d8(guardActionRating(a)) + (p.role === 'tank' ? 0.15 : 0), 0, 0.7),
     read: clamp(H.telegraphAvoidBase + H.perPointReaction * d8(a.reaction), 0.05, 0.8),
-    skills: p.swordSkills.map((s) => combatSkill(p.weapon.type, s)),
+    skills: p.swordSkills.map((s) => combatSkill(p.weapon.type, s, opts.techniqueEffects)),
     weaponType: p.weapon.type, pattern: playerAttack(p.weapon.type).pattern, regeneration: p.regeneration,
     potions: p.potions, supplies: p.role === 'support' ? Math.min(p.potions, 4) : 0, retreatAt: p.retreatAt, abilities: [], pos,
     ...(p.crystal && { crystal: p.crystal }),
@@ -569,8 +579,9 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot
   };
 }
 
-function combatSkill(weapon: WeaponStats['type'], s: SwordSkillDef): CombatSkill {
+function combatSkill(weapon: WeaponStats['type'], s: SwordSkillDef, effects = false): CombatSkill {
   return {
+    ...(effects || 'template' in s ? { effect: { ...s.effect } } : {}),
     id: s.id, nameKo: s.nameKo, power: s.power, startupMs: s.startupMs, postMs: s.postMotionDelayMs,
     hits: s.hits, pattern: playerAttack(weapon, s.id).pattern,
   };
@@ -595,7 +606,7 @@ function basicOf(b: BossBasicDef): CombatAbility & { gapMs: [number, number] } {
   return { id: b.id, nameKo: b.nameKo, chance: 0, power: b.power, telegraphed: true, unblockable: false, shape: { ...b.shape }, gapMs: [...b.gapMs] as [number, number] };
 }
 
-export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Record<string, AbilityShape>, opts: { hpScale?: number; atkScale?: number; patterns?: BossPatternDef[]; raidPacing?: boolean } = {}): CombatantInit {
+export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Record<string, AbilityShape>, opts: { defenseFloor?: number; hpScale?: number; atkScale?: number; patterns?: BossPatternDef[]; raidPacing?: boolean } = {}): CombatantInit {
   const paced = Boolean(opts.raidPacing && m.boss);
   const hp = Math.round(m.hp * (opts.hpScale ?? C.monsterHpScale) * (m.boss ? 0.87 : 0.8) * (paced ? BALANCE.combat.calibration.pacing.bossHp : 1));
   const ability = (ab: MonsterDef['abilities'][number]): CombatAbility => ({
@@ -605,6 +616,7 @@ export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Re
   return {
     id, side: 'enemy', kind: 'monster', role: null, nameKo: m.nameKo, partyId: null, accountId: null, characterId: null, monsterId: m.id,
     level: m.level, hp, maxHp: hp, regenChallenge: challengeFor(m), atk: m.atk * (opts.atkScale ?? C.monsterAtkScale) * (m.boss ? 1.08 : 1.15), def: m.def, intervalMs: m.intervalMs, reach: C.reach.monster,
+    ...(opts.defenseFloor !== undefined && !m.boss && { sidestepProfile: monsterDefense(m, opts.defenseFloor) }),
     speed: C.speed.monster, evade: m.evasion, parry: 0, guard: 0, read: 0, skills: [], potions: 0, supplies: 0, retreatAt: 0,
     abilities: m.abilities.map(ability),
     ...(m.boss ? { requiresSkillFinish: true } : {}),
@@ -764,6 +776,20 @@ class Sim {
       else if ((this.v19 && nerveOf(u, t) === 'panicked') || this.lethalThreat(u)) this.useCrystal(u, 'danger');
     }
     if (this.v6) this.regenerate();
+    for (const target of this.s.units) if (target.wounds?.length && target.state === 'active') {
+      for (const wound of target.wounds) {
+        if (target.hp <= 0) break;
+        const by = this.unit(wound.by);
+        const elapsed = Math.min(wound.duration, t - wound.start);
+        if (!by || (elapsed < wound.duration && elapsed % ticks(1000) !== 0)) continue;
+        const dmg = Math.floor(wound.damage * elapsed / wound.duration) - wound.paid;
+        if (dmg <= 0) continue;
+        wound.paid += dmg;
+        this.damage(target, dmg, by);
+        this.ev({ t, k: 'hit', dot: true, u: by.id, target: target.id, dmg, res: 'hit', skill: wound.skill });
+      }
+      target.wounds = target.wounds.filter(w => t < w.start + w.duration);
+    }
 
     // 2. coordinated withdrawal
     for (const party of Object.keys(this.s.tactics)) {
@@ -1267,11 +1293,11 @@ class Sim {
         if (source && source !== u) source.stats.healed += healed;
         if (++boost.elapsed >= duration) delete u.boost;
       }
-      if (targeted.has(u.id) || u.hp >= u.maxHp) { u.naturalCarry = 0; continue; }
+      if ((targeted.has(u.id) && !this.init.growthVersion) || u.hp >= u.maxHp) { u.naturalCarry = 0; continue; }
       const rates = regenerationEffect(this.v7 ? u.regeneration : undefined);
       // combat-1.9: raid regeneration (no relieved bonus; the laboratory may compare profiles), the character's trained factor kept
       const rg = this.v19 ? (this.init.lab?.regen ?? BALANCE.combat.calibration.regen) : null;
-      const rate = rg ? (this.t <= (u.relievedUntil ?? -1) ? rg.relieved : rg.free) * rates.factor
+      const rate = targeted.has(u.id) ? rates.targeted : rg ? (this.t <= (u.relievedUntil ?? -1) ? rg.relieved : rg.free) * rates.factor
         : this.t <= (u.relievedUntil ?? -1) ? rates.relieved : rates.free;
       const gain = (u.naturalCarry ?? 0) + u.maxHp * rate * TICK / 1000;
       u.naturalCarry = gain - Math.floor(gain);
@@ -1715,6 +1741,7 @@ class Sim {
     if (this.v14 && clash !== 'group' && u.flow?.guard) u.flow.guard = undefined;
     const interval = u.intervalMs * this.defenseMods(u).interval;
     // Basic swings have a short follow-through (the body is free to move); a Sword Skill locks the body in post-motion.
+    const fx = act.skill?.effect;
     const recoverMs = act.skill ? act.skill.postMs : C.basicFollowMs;
     if (act.skill) u.skillReady[act.skill.id] = t + ticks((act.skill.startupMs + act.skill.postMs) * C.swordSkillCooldownFactor);
     u.nextAttack = t + ticks(act.skill ? act.skill.postMs : Math.max(TICK, interval - C.basicPrepMs));
@@ -1741,7 +1768,12 @@ class Sim {
       }
     }
     // combat-1.4: a blade met in a defensive clash is not evaded (the enemy is committed to its swing)
-    if (clash !== 'group' && this.rng.next() < target.evade) {
+    const executed = act.pattern ?? act.skill?.pattern ?? u.pattern;
+    const hitBonus = executed ? this.init.bonuses?.[u.id]?.hit[executed] ?? 0 : 0;
+    const evade = target.sidestepProfile
+      ? sidestep(target.sidestepProfile, executed, u.attributes?.agility, !!target.act || target.staggerUntil > t)
+      : target.evade;
+    if (clash !== 'group' && this.rng.next() < evade - hitBonus) {
       this.ev({ t, k: 'avoid', u: u.id, target: target.id, res: 'evade' });
       return this.recover(u, recoverMs);
     }
@@ -1753,8 +1785,12 @@ class Sim {
       const hits = act.skill?.hits ?? 1;
       const pattern = act.pattern ?? act.skill?.pattern ?? u.pattern;
       const aff = pattern ? target.affinity?.[pattern] ?? 1 : 1;
+      // Defence reduction affects the party, penetration only the current strike.
+      const sunder = target.sunder && target.sunder.until > t ? target.sunder.pct : 0;
+      const def = target.def * (1 - sunder) * (fx?.kind === 'pierce' ? 1 - fx.pct : 1);
       // each hit is reduced by defence separately
-      dmg = hits * Math.max(1, (u.atk * power * aff * (0.9 + this.rng.next() * 0.2) * (1 + this.legacyLevelScale * (u.level - target.level))) / hits - target.def);
+      dmg = hits * Math.max(1, (u.atk * power * aff * (0.9 + this.rng.next() * 0.2) * (1 + this.legacyLevelScale * (u.level - target.level))) / hits - def);
+      if (fx?.kind === 'opener' && u.stats.dmgDealt === 0) dmg *= 1 + fx.pct;
       // seeing how the target takes a pattern: one observation per battle per monster type and pattern
       const fact = pattern && target.monsterId ? `monster:${target.monsterId}:affinity:${pattern}` : null;
       if (fact && !this.s.observations[fact]) this.obs(fact);
@@ -1792,6 +1828,11 @@ class Sim {
     if (previous) {
       // A real follow-up occupies the partner's own cooldown and can miss or be interrupted.
       previous.act!.struckAt = undefined;
+      const outgoing = previous.act!.skill?.effect;
+      if (outgoing?.kind === 'quickSwitch') {
+        previous.act!.until = Math.max(t + 1, previous.act!.until - ticks(outgoing.ms));
+        previous.nextAttack = Math.min(previous.nextAttack, previous.act!.until);
+      }
       if (this.v6) this.redirect(target, previous, u);
       dmg *= C.switchPower;
       target.threat[previous.id] = (target.threat[previous.id] ?? 0) * (1 - H.switch.hateDrop);
@@ -1807,6 +1848,18 @@ class Sim {
     const res = clash === 'group' && this.v17 ? 'met' as const : clash ? 'clash' as const : punish ? 'punish' as const : 'hit' as const;
     this.ev({ t, k: 'hit', u: u.id, target: target.id, dmg, res, ...(act.skill ? { skill: act.skill.id } : {}), ...(vuln > 1 ? { vuln: true } : {}) });
     target.threat[u.id] = (target.threat[u.id] ?? 0) + dmg * (u.role === 'tank' ? 1.6 : 1);
+    if (fx && target.state === 'active') {
+      // Stagger and crush use the existing impact/poise model. Bosses retain their interrupt rules.
+      const threat = target.threat[u.id] ?? 0;
+      if (fx.kind === 'taunt') target.threat[u.id] = threat + fx.hate;
+      if (fx.kind === 'vanish') target.threat[u.id] = threat * (1 - fx.pct);
+      if (fx.kind === 'evade') u.sidestep = { pct: fx.pct, until: t + ticks(fx.ms) };
+      if (fx.kind === 'armorBreak' && (!target.sunder || target.sunder.until <= t || fx.pct >= target.sunder.pct))
+        target.sunder = { pct: fx.pct, until: t + ticks(fx.ms) };
+      if (fx.kind === 'bleed') (target.wounds ??= []).push({
+        by: u.id, skill: act.skill!.id, start: t, duration: ticks(fx.ms), damage: Math.round(dmg * fx.pct), paid: 0,
+      });
+    }
     if (bossRules) {
       // combat-1.0 boss: ordinary Sword Skills only wear down poise; a counter inside the window staggers it
       if (!clash && act.skill && target.state === 'active') {
@@ -2134,12 +2187,16 @@ class Sim {
     } else if (target.crystal && by.side === 'enemy' && by.act && dmg > 0 && !opts?.noReact) {
       noteBlow(target, by.id + '/' + (by.act.ability?.id ?? by.act.kind), dmg);
     }
+    const hpBefore = target.hp;
     target.hp = Math.max(0, target.hp - dmg);
     target.stats.dmgTaken += dmg;
     if (this.v7 && target.side === 'ally' && by.side === 'enemy' && dmg > 0) {
       const floor = this.init.floor ?? 1;
       target.regeneration = learnRegeneration(target.regeneration, dmg,
-        (by.regenChallenge ?? 1) * fieldGrowthScale(floor, target.level), fieldLimits(floor).familiarity);
+        (by.regenChallenge ?? 1) * fieldGrowthScale(floor, target.level), this.init.growthVersion
+          ? fieldLimits(floor).familiarity
+          : BALANCE.practice.familiarityLimit + BALANCE.practice.familiarityPerFloor * Math.sqrt(Math.max(0, floor - 1)),
+        this.init.growthVersion ? hpBefore / target.maxHp : 1, !this.init.growthVersion);
     }
     by.stats.dmgDealt += dmg;
     target.lastHitBy = by.id;
@@ -2392,12 +2449,16 @@ class Sim {
       dmg *= BALANCE.weapon.clashDamage;
       res = 'clash';
     } else if (exposed) {
-      dmg *= starting ? H.startupHitMult : H.counterHitMult;
+      const guard = target.act?.skill?.effect;
+      dmg *= starting ? H.startupHitMult : H.counterHitMult * (guard?.kind === 'guardStance' ? 1 - guard.pct : 1);
       res = 'counter';
       target.stats.counterHitsTaken++;
     } else {
       const scale = ability?.unblockable ? 0.5 : 1;
-      if (!ability?.shape && this.rng.next() < clamp(target.evade + mods.evade, 0, 0.6) * scale) {
+      const key = ability ? e.monsterId + ':' + ability.id : e.monsterId;
+      const bonus = key ? this.init.bonuses?.[target.id]?.evade[key] ?? 0 : 0;
+      const step = target.sidestep && t < target.sidestep.until ? target.sidestep.pct : 0;
+      if (!ability?.shape && this.rng.next() < clamp(target.evade + mods.evade + bonus + step, 0, 0.6) * scale) {
         this.ev({ t, k: 'avoid', u: e.id, target: target.id, res: 'evade' });
         return true;
       }

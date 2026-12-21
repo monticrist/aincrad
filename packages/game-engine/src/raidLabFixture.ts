@@ -85,7 +85,8 @@ export function bossRaid(o: BossTrial): CombatInit {
     const pos = (mi: number) => { const p = pos0(mi); return big ? { x: p.x, y: p.y + (field.h - 20) / 2 } : p; };
     const weapon = getItem(o.playerWeapons === 'thrust' ? (pi % 2 ? 'ironSpear' : 'ironRapier') : 'ironSword')!.weapon!;
     const attributes = shift(Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, BALANCE.creation.baseAttribute + 1])) as Attributes, d);
-    const maxHp = maxHpFor(lv, attributes);
+    // The historical Lv.9 comparison preset used endurance-only HP. Explicit levels use live growth.
+    const maxHp = maxHpFor(o.level ?? 1, attributes);
     combatants.push(playerCombatant({
       id: `${pid}-p1`, nameKo: '플레이어', role: 'striker', partyId: pid, accountId: `acc-${pid}`, characterId: `ch-${pid}`, level: lv, hp: maxHp, maxHp,
       proficiency: prof ?? 100, attributes, weapon, armorDef: 2, potions: 3, retreatAt: 0.25,
@@ -95,8 +96,10 @@ export function bossRaid(o: BossTrial): CombatInit {
       const n0 = NPC_ADVENTURERS.find((x) => x.id === nid)!;
       const n = prof === null ? n0 : { ...n0, proficiency: prof };
       const a = adventurer(n);
+      // The historical comparison keeps its whole roster on endurance-only HP.
+      const hp = o.level == null ? maxHpFor(1, a.attributes) : a.hp;
       const base = playerCombatant({
-        id: `${pid}-n${i}`, partyId: pid, nameKo: n.nameKo, role: a.role, level: a.level, proficiency: a.proficiency, hp: a.hp, maxHp: a.hp,
+        id: `${pid}-n${i}`, partyId: pid, nameKo: n.nameKo, role: a.role, level: a.level, proficiency: a.proficiency, hp, maxHp: hp,
         weapon: a.weapon, armorDef: a.armorDef, attributes: shift(a.attributes, d), swordSkills: a.skills, potions: 2, retreatAt: 0.2, characterId: '', accountId: '',
       }, pos(i + 1), { snapshot });
       // a loadout preset replaces the NPC's own techniques; its scripted timeline (written for them) is dropped

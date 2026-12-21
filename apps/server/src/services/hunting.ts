@@ -1,8 +1,7 @@
-import { ko, type HuntingAreaView, type LearnedRange, type MonsterMoveView, type RiskLevel } from '@aincrad/shared';
-import { fieldInterval, monsterRole } from '@aincrad/game-data';
-import { BALANCE, HUNTING_AREAS, PATTERN_NAMES, getMonster, type HuntingAreaDef, type MonsterDef, type MoveTiming } from '@aincrad/game-data';
-import { fieldGrowthScale, moveConditions } from '@aincrad/game-engine';
-import type { KnownFact } from './knowledge.ts';
+import { ko, type LearnedRange, type HuntingAreaView, type MonsterMoveView, type RiskLevel } from '@aincrad/shared';
+import { fieldInterval, BALANCE, HUNTING_AREAS, PATTERN_NAMES, getMonster, monsterRole, type HuntingAreaDef, type MonsterDef, type MoveTiming } from '@aincrad/game-data';
+import { moveConditions, fieldGrowthScale, fieldReference, fieldXpScale, fieldMonster } from '@aincrad/game-engine';
+import { trailProgress, type KnownFact } from './knowledge.ts';
 import { monsterView } from './knowledgeViews.ts';
 
 /**
@@ -14,7 +13,7 @@ export function estimateAreaRisk(area: HuntingAreaDef, known: Set<string>, level
   if (!known.has(`map:${area.id}:visited`)) return area.risk === 'low' ? 'low' : area.risk === 'high' ? 'high' : 'uncertain';
   const seen = area.spawns.map((s) => getMonster(s.monsterId)!).filter((m) => known.has(`monster:${m.id}:sighted`));
   if (seen.length === 0) return area.risk === 'low' ? 'low' : 'uncertain';
-  const maxSeen = area.floor * (1 + BALANCE.hunting.field.levelSpread);
+  const maxSeen = Math.max(...seen.map(m => fieldMonster(area, m, 1).level));
   if (maxSeen >= level + 3) return 'high';
   if (area.risk === 'high') return maxSeen <= level - 3 ? 'uncertain' : 'high';
   if (maxSeen <= level - 1) return 'low';
@@ -36,7 +35,6 @@ function learned(value:number,f:KnownFact,stat=false):LearnedRange {
 function intelligence(mon:MonsterDef,facts:Map<string,KnownFact>){
   const fact=(key:string)=>facts.get(`monster:${mon.id}:${key}`);
   const attack=fact('attack'),interval=fact('interval'),sight=fact('sighted');
-  const role=monsterRole(mon.role);
   const fields=[
     ['순발력','quickness',interval],['보법','footwork',interval],
     ['정밀성','precision',attack],['기만성','deception',attack],
@@ -45,7 +43,6 @@ function intelligence(mon:MonsterDef,facts:Map<string,KnownFact>){
   return {
     ...(interval && {interval:learned(fieldInterval(mon),interval)}),
     ratings:fields.flatMap(([name,key,source])=>source?[{name,band:learned(mon.stats[key],source,true)}]:[]),
-    ...(fact(role.evidence)?.confidence==='verified' && {roleHint:{name:role.nameKo,cue:role.cueKo}}),
   };
 }
 
@@ -78,10 +75,41 @@ export function monsterMoves(m: MonsterDef, facts: Map<string, KnownFact>): Mons
   return out;
 }
 
+const trainingHints = {
+  quickness: '순발력 → 반사신경', footwork: '기동성 → 동체시력', precision: '정밀성 → 거리감',
+  deception: '기만성 → 예측력', poise: '자세 안정성 → 근력', pressure: '압박감 → 침착성',
+} satisfies Record<keyof MonsterDef['stats'], string>;
+
+function practiceHint(m: MonsterDef) {
+  return (Object.keys(trainingHints) as (keyof typeof trainingHints)[])
+    .sort((a, b) => m.stats[b] - m.stats[a]).slice(0, 2).map(key => trainingHints[key]).join(' · ');
+}
+
+function roleHint(m: MonsterDef, facts: Map<string, KnownFact>) {
+  if (m.id === 'forestWasp') return { roleHint: '수풀 매복 · 무리 탐색을 소극적으로 설정하거나 정보수집을 하면 위쪽을 살펴 기습을 줄입니다.' };
+  const role = monsterRole(m.role);
+  return facts.get(`monster:${m.id}:${role.evidence}`)?.confidence === 'verified'
+    ? { roleHint: `${role.nameKo} · ${m.hintKo ?? role.cueKo}` } : {};
+}
+
 export function areaViews(facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null): HuntingAreaView[] {
   const known = new Set(facts.keys());
-  return Object.values(HUNTING_AREAS).filter((a) => a.floor <= floor).map((a) => ({
-    id: a.id, floor: a.floor, growthRate: Math.round(fieldGrowthScale(a.floor, level) * 1000) / 10,
+  const trails = new Map<string, string>();
+  for (const next of Object.values(HUNTING_AREAS)) {
+    if (!next.trail || next.floor > floor) continue;
+    const { open, count } = trailProgress(next, known);
+    trails.set(next.trail.from, open ? `새 길 개방 · ${next.nameKo}`
+      : `갈림길 조사 · 직접 방문 후 지도 ${Math.min(count, next.trail.cells)}/${next.trail.cells}칸 확보 · 정보수집에서 지형을 조사하세요.`);
+  }
+  return Object.values(HUNTING_AREAS).filter((a) => a.floor <= floor && trailProgress(a, known).open).map((a) => ({
+    ...(trails.has(a.id) && { trailHint: trails.get(a.id) }),
+    ...(a.spawns.some(s => s.monsterId === 'littleNepenthes') && {
+      ...(known.has('monster:littleNepenthes:ability:fruit') && { fruitKnown: true }),
+      ...(known.has('monster:littleNepenthes:ability:flower') && { flowerKnown: true }),
+    }),
+    id: a.id, floor: a.floor, referenceLevel: fieldReference(a.floor),
+    xpRate: Math.round(fieldXpScale(a.floor, level) * 1000) / 10,
+    growthRate: Math.round(fieldGrowthScale(a.floor, level) * 1000) / 10,
     nameKo: a.nameKo,
     publicNoteKo: a.publicNoteKo,
     risk: estimateAreaRisk(a, known, level),
@@ -93,9 +121,11 @@ export function areaViews(facts: Map<string, KnownFact>, level: number, floor: n
       .map((m) => ({
         id: m.id,
         nameKo: m.nameKo,
+        ...(facts.get(`monster:${m.id}:attack`)?.confidence === 'verified' ? { practiceHint: practiceHint(m) } : {}),
         moves: monsterMoves(m, facts),
         conditions: moveConditions(m, key => facts.get(key)?.confidence),
         ...intelligence(m,facts),
+        ...roleHint(m, facts),
         intervalMs: (() => {
           const f = facts.get(`monster:${m.id}:interval`);
           return !f || f.confidence === 'observed' ? null : f.confidence === 'verified' ? fieldInterval(m) : about(fieldInterval(m));

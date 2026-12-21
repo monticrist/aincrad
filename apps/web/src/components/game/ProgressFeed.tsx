@@ -8,6 +8,12 @@ function describe(e: CharacterEventView): string {
   const skillName = (id: unknown) => (typeof id === 'string' ? getSkill(id)?.nameKo ?? id : '');
   const technique = typeof p.swordSkillId === 'string' ? getSwordSkill(p.swordSkillId)?.nameKo : undefined;
   switch (e.type) {
+    case 'life_learned': return skillName(p.skillId) + ' 입문 · −' + p.cost + ' Col';
+    case 'life_started': return String(p.name) + ' · ' + p.count + '회 시작';
+    case 'life_stopped': return '생활 작업 중지 · 재료 또는 스킬을 확인하세요.';
+    case 'life_meal': return String(p.name) + ' · 스트레스 −' + Number(p.relief).toFixed(1);
+    case 'life_output': return String(p.name) + ' × ' + p.quantity + ' · 숙련 +' + Number(p.gain).toFixed(1)
+      + (p.short ? ' · 재료 부족으로 중지' : p.finished ? ' · 완료' : '');
     case 'activity_settled':
       return `${technique ? technique + ' ' : ''}훈련 ${fmt(Number(p.bouts))}회 · 경험치 +${fmt(Number(p.xp))} · ${skillName(p.skillId)} 숙련도 +${Number(p.proficiency).toFixed(1)}`;
     case 'level_up':

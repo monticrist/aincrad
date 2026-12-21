@@ -3,12 +3,13 @@ import type { Attributes } from '@aincrad/shared';
 import type { CombatEvent, CombatState } from './combat.ts';
 import { learnAttack, learnRegeneration, type AttackFamiliarity } from './familiarity.ts';
 import { FieldPractice, challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
+import { proficiencyStat, statsAtFloor } from './opponent.ts';
 import { gainFieldProficiency } from './proficiency.ts';
 import type { HuntSkill } from './hunting.ts';
 
 /** Settle once, from the authoritative complete event stream. Watching a replay grants nothing. */
 export function battlePractice(state: CombatState, events: CombatEvent[], unitId: string, floor: number,
-  initial: Attributes, learned: AttackFamiliarity, slotted?: HuntSkill) {
+  initial: Attributes, learned: AttackFamiliarity, slotted?: HuntSkill, growthVersion?: 2) {
   const attributes = { ...initial };
   let familiarity = structuredClone(learned);
   const unit = state.units.find((u) => u.id === unitId);
@@ -20,7 +21,7 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
   const telegraphs = new Map<string, string>();
   for (const u of state.units) {
     const mon = u.monsterId && getMonster(u.monsterId);
-    if (mon) opponents.set(u.id, new FieldPractice(mon));
+    if (mon) opponents.set(u.id, new FieldPractice({ ...mon, stats: statsAtFloor(mon.stats, floor) }));
   }
   const cap = fieldLimits(floor).familiarity;
   for (const e of events) {
@@ -30,16 +31,17 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
       const opponent = opponents.get(e.target);
       if (opponent) familiarity = learnAttack(familiarity, {
         side: 'use', attack: e.pattern ? { weapon, pattern: e.pattern } : playerAttack(weapon, e.skill), swordSkillId: e.skill,
-      }, attributes.observation, challengeFor(opponent.monster) * growth, cap);
+      }, attributes.observation, growth, cap, undefined, opponent.monster.stats);
     }
     if (e.k !== 'hit' && e.k !== 'avoid') continue;
+    if (e.k === 'hit' && e.dot) continue; // wounds are not additional actions
     if (e.u === unitId && e.k === 'hit') {
       const p = opponents.get(e.target);
       p?.hit(e.skill);
       if (e.res === 'punish') p?.add('judgment');
       if (p && skill) {
-        const gain = gainFieldProficiency(floor, {
-          current: skill.proficiency, recent: skill.recent, challenge: challengeFor(p.monster) * growth,
+        const gain = gainFieldProficiency(proficiencyStat(p.monster.stats), {
+          current: skill.proficiency, recent: skill.recent, challenge: growth,
           base: e.skill ? BALANCE.hunting.profPerSwordSkill : BALANCE.hunting.profPerHit,
           context: `hunt:${p.monster.id}${e.skill ? ':ss' : ''}`,
           aptitude: 1 + 0.01 * (initial.skillExecution - BALANCE.creation.baseAttribute),
@@ -52,14 +54,16 @@ export function battlePractice(state: CombatState, events: CombatEvent[], unitId
     const p = opponents.get(e.u);
     if (!p) continue;
     const m = p.monster;
-    if (e.k === 'hit' && e.dmg > 0) {
+    if (!growthVersion && e.k === 'hit' && e.dmg > 0) {
       familiarity.regeneration = learnRegeneration(familiarity.regeneration, e.dmg, challengeFor(m) * growth, cap);
     }
     const id = e.k === 'hit' ? e.ability : e.res === 'dodge' ? telegraphs.get(e.u) : undefined;
     const attack = id ? [...m.abilities, ...(m.phases ?? []).flatMap((ph) => ph.abilities ?? [])].find((a) => a.id === id)?.attack : m.attack;
-    if (attack) familiarity = learnAttack(familiarity, { side: 'face', attack }, attributes.observation, challengeFor(m) * growth, cap);
+    if (attack) familiarity = learnAttack(familiarity, { side: 'face', attack }, attributes.observation, growth, cap, m.sprite, m.stats);
     p.defend(attack?.pattern, e.res === 'clash' || e.res === 'met' ? 'hit' : e.res === 'deflect' ? 'parry' : e.res, e.k === 'hit' ? e.dmg : 0);
   }
+  // The live simulation has exact pre-hit HP, including fractional healing and potions.
+  if (growthVersion && unit.regeneration) familiarity.regeneration = { ...unit.regeneration };
   for (const p of opponents.values()) p.apply(attributes, familiarity, floor, unit.level);
   return { attributes, familiarity, skill };
 }

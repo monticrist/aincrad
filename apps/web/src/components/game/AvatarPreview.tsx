@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, RotateCw } from 'lucide-react';
 import type { CharacterView } from '@aincrad/shared';
 import { skillSpace } from '@aincrad/game-data/public';
-import { isLiveWeapon, stances, type RigWeapon } from './weaponStances.ts';
+import { stances, type RigWeapon } from './weaponStances.ts';
 import { drawRig } from './hunterArt.ts';
 import { capeKey, capeNames, equippedLook, savedStance, stanceKey, type Cape, type Outfit } from './hunterRig.ts';
 import { sampleHunterPrepVisual } from './swordSkillPrep.ts';
@@ -21,7 +21,7 @@ export function AvatarPreview({look=0, weapon, outfit, action='idle', angle, rot
     if(!canvas||!g)return;
     g.clearRect(0,0,640,640);
     const skill=action==='strike'||action==='prepare';
-    const prep=skill && (action==='prepare'||time<430) && weapon && isLiveWeapon(weapon)
+    const prep=skill && (action==='prepare'||time<430) && weapon
       ? sampleHunterPrepVisual(skillId,undefined,weapon,action==='prepare'?1:time/430,time):null;
     const at=skill?590:470;
     const stroke=withTechnique({target:0,skill,start:skill?120:200,dash:skill?430:350,at,hold:at+110,end:at+540},skillId);
@@ -30,7 +30,7 @@ export function AvatarPreview({look=0, weapon, outfit, action='idle', angle, rot
     const cycle=playing&&time>=stroke.start&&time<stroke.end?attackCycle(stroke,time):undefined;
     const style=skill && skillId ? skillSpace(skillId).motion : null;
     const combat=action!=='idle';
-    const scale=!combat?5.72:weapon==='scythe'?4.32:playing?4.65:weapon==='greatSword'?4.6:4.95;
+    const scale=!combat?5.72:weapon==='scythe'?4.32:playing?4.65:weapon==='greatsword'?4.6:4.95;
     drawRig(g,{x:320,y:combat?490:505},scale,{...outfit,look,weapon,yaw:angle*Math.PI/180,time,
       running:action==='run',charge:!!prep,prep,motion,combat,style,action:cycle,effects});
   },[angle,weapon,outfit.armor,outfit.cape,outfit.stance,look,time,action,skillId,effects]);

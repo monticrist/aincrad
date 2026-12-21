@@ -1,5 +1,5 @@
 import { readBouts, references, type StageBoutView, type StageEventView, type StageView, type WeaponType } from '@aincrad/shared';
-import { getSwordSkill } from '@aincrad/game-data/public';
+import { getSwordSkill, SWORD_SKILLS } from '@aincrad/game-data/public';
 import type { MonsterSprite, PrepHitOutcome } from './types.ts';
 
 /**
@@ -587,21 +587,65 @@ function findPreparingSkillAt(actions: AdaptedSkillAction[], actorIndex: number,
   return null;
 }
 
+// Pre-rename traces sometimes carry only a display name. Prefer the stable event ID.
+const skillIdsByName = new Map<string, string>([
+  ['쌍섬', 'rapierTwinThrust'], ['Twin Thrust', 'rapierTwinThrust'],
+  ['상승 찌르기', 'rapierRisingPierce'], ['Rising Pierce', 'rapierRisingPierce'],
+  ['급소 찌르기', 'daggerVitalThrust'], ['Vital Thrust', 'daggerVitalThrust'],
+  ['쌍아 연격', 'daggerTwinFang'], ['Twin Fang', 'daggerTwinFang'],
+  ['그림자 베기', 'daggerShadowCut'], ['Shadow Cut', 'daggerShadowCut'],
+  ['내려치기', 'maceDownswing'], ['Downswing', 'maceDownswing'],
+  ['파쇄 일격', 'maceShatter'], ['Shatter', 'maceShatter'],
+  ['지축 강타', 'maceQuake'], ['Quake', 'maceQuake'],
+  ['일직선 찌르기', 'spearLineThrust'], ['Line Thrust', 'spearLineThrust'],
+  ['회전 쓸기', 'spearSweep'], ['Sweep', 'spearSweep'],
+  ['돌진창', 'spearCharge'], ['Charge', 'spearCharge'],
+  ['칼등 받기', 'swordBind'], ['Spine Catch', 'swordBind'],
+  ['바람 가르기', 'swordCrosswind'], ['Crosswind', 'swordCrosswind'],
+  ['봉화 올리기', 'swordBeacon'], ['Beacon Rise', 'swordBeacon'],
+  ['낙조 육연참', 'swordHorizon'], ['Duskfall Six', 'swordHorizon'],
+  ['흘림 찌르기', 'rapierFeint'], ['Slip Point', 'rapierFeint'],
+  ['실 꿰기', 'rapierThread'], ['Thread the Eye', 'rapierThread'],
+  ['손목 긋기', 'rapierRake'], ['Wrist Rake', 'rapierRake'],
+  ['잔광 교차', 'rapierRelay'], ['Afterglow Relay', 'rapierRelay'],
+  ['은빛 쇄도', 'rapierArrow'], ['Silver Rush', 'rapierArrow'],
+  ['장미 궤적', 'rapierRosette'], ['Rosette', 'rapierRosette'],
+  ['나선 관통', 'rapierBore'], ['Helix Bore', 'rapierBore'],
+  ['소나기 십연격', 'rapierRain'], ['Needle Rain', 'rapierRain'],
+  ['비껴 베기', 'daggerSlip'], ['Slip Cut', 'daggerSlip'],
+  ['갈고리 찌르기', 'daggerLatch'], ['Hook Point', 'daggerLatch'],
+  ['살쾡이 도약', 'daggerPounce'], ['Lynx Pounce', 'daggerPounce'],
+  ['엇갈린 발끝', 'daggerHandoff'], ['Passing Step', 'daggerHandoff'],
+  ['이음새 파고들기', 'daggerSeam'], ['Seam Splitter', 'daggerSeam'],
+  ['가시 삼연격', 'daggerBriar'], ['Briar Knot', 'daggerBriar'],
+  ['안개 회전베기', 'daggerVeil'], ['Mist Wheel', 'daggerVeil'],
+  ['침묵의 자루치기', 'daggerKnell'], ['Silent Knell', 'daggerKnell'],
+  ['월식 칠연격', 'daggerEclipse'], ['Eclipse Seven', 'daggerEclipse'],
+  ['방패 두드리기', 'maceKnock'], ['Shield Knock', 'maceKnock'],
+  ['버팀 내려치기', 'maceBrace'], ['Braced Hammer', 'maceBrace'],
+  ['바퀴 휘두르기', 'maceWheel'], ['Wheel Swing', 'maceWheel'],
+  ['쐐기 두들기기', 'maceRivet'], ['Rivet Driver', 'maceRivet'],
+  ['성문 돌파', 'maceRam'], ['Gate Ram', 'maceRam'],
+  ['종탑 반동', 'maceBell'], ['Bell Rebound', 'maceBell'],
+  ['단층 분쇄', 'maceFault'], ['Fault Splitter', 'maceFault'],
+  ['닻 휘돌리기', 'maceAnchor'], ['Anchor Turn', 'maceAnchor'],
+  ['산사태 삼연타', 'maceAvalanche'], ['Avalanche', 'maceAvalanche'],
+  ['창미 올려치기', 'spearButt'], ['Haft Lift', 'spearButt'],
+  ['갈래 찌르기', 'spearFork'], ['Forked Point', 'spearFork'],
+  ['방진 버티기', 'spearWall'], ['Pike Wall', 'spearWall'],
+  ['갈고리 걷기', 'spearHook'], ['Hook Sweep', 'spearHook'],
+  ['교대 찌르기', 'spearRelay'], ['Passing Lance', 'spearRelay'],
+  ['장대 뛰어찍기', 'spearVault'], ['Vaulting Drop', 'spearVault'],
+  ['소용돌이 삼연격', 'spearVortex'], ['Vortex Three', 'spearVortex'],
+  ['유성 돌파', 'spearComet'], ['Comet Rush', 'spearComet'],
+  ['격류 오연창', 'spearTorrent'], ['Torrent Five', 'spearTorrent'],
+]);
+for (const skill of SWORD_SKILLS) {
+  skillIdsByName.set(skill.nameKo, skill.id);
+  skillIdsByName.set(skill.nameEn, skill.id);
+}
+
 function inferSkillIdFromName(name?: string): string | null {
   if (!name) return null;
-  const map: Record<string, string> = {
-    슬랜트: 'slant',
-    버티컬: 'vertical',
-    호리즌탈: 'horizontal',
-    '레이지 스파이크': 'rageSpike',
-    '소닉 리프': 'sonicLeap',
-    '버티컬 아크': 'verticalArc',
-    '호리즌탈 스퀘어': 'horizontalSquare',
-    '보팔 스트라이크': 'vorpalStrike',
-    리니어: 'linear',
-    '쌍아 연격': 'daggerTwinFang',
-    내려치기: 'maceDownswing',
-    '일직선 찌르기': 'spearLineThrust',
-  };
-  return map[name] ?? null;
+  return skillIdsByName.get(name) ?? null;
 }

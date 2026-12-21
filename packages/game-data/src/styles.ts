@@ -58,6 +58,21 @@ export const STYLES: readonly StyleDef[] = [
   st({ id: 'spearWall', weapon: 'spear', nameKo: '창벽', fit: 'team', base: { guard: 0.08 }, cover: 0.15 }),
   st({ id: 'spearLancer', weapon: 'spear', nameKo: '돌격창', fit: 'solo', base: {}, opener: 0.4, alone: { evade: 0.06 } }),
   st({ id: 'spearReach', weapon: 'spear', nameKo: '후열 찌르기', fit: 'team', base: {}, notTargeted: { dmg: 0.2 }, switchOut: { counter: -0.5 } }),
+  st({ id: 'greatswordBulwark', weapon: 'greatsword', nameKo: '성벽', fit: 'team', base: { guard: 0.1, hate: 1.25 }, cover: 0.1 }),
+  st({ id: 'greatswordHalfSword', weapon: 'greatsword', nameKo: '반검술', fit: 'solo', base: { hit: 0.05 }, alone: { interval: -0.09 } }),
+  st({ id: 'greatswordBanner', weapon: 'greatsword', nameKo: '기수', fit: 'team', base: {}, switchIn: { dmg: 0.28 }, switchOut: { stagger: 270 } }),
+  st({ id: 'scytheHarvest', weapon: 'scythe', nameKo: '추수', fit: 'both', base: { interval: -0.05 }, boost: { bleed: 0.5 } }),
+  st({ id: 'scytheReap', weapon: 'scythe', nameKo: '바깥걸기', fit: 'solo', base: {}, alone: { evade: 0.1 }, opener: 0.32 }),
+  st({ id: 'scytheRecede', weapon: 'scythe', nameKo: '거둬들이기', fit: 'team', base: { hate: 0.8 }, switchOut: { counter: -0.45 } }),
+  st({ id: 'battleAxeSplit', weapon: 'battleAxe', nameKo: '쐐기', fit: 'both', base: { dmg: 0.06, interval: 0.04 }, boost: { armorBreak: 0.5 } }),
+  st({ id: 'battleAxeHew', weapon: 'battleAxe', nameKo: '장작패기', fit: 'solo', base: {}, alone: { interval: -0.11 }, opener: 0.25 }),
+  st({ id: 'battleAxeQuake', weapon: 'battleAxe', nameKo: '지반붕괴', fit: 'team', base: {}, switchIn: { crush: true }, boost: { stagger: 0.32 } }),
+  st({ id: 'curvedSwordDrift', weapon: 'curvedSword', nameKo: '흘리기', fit: 'solo', base: { parry: 0.06 }, alone: { evade: 0.09 } }),
+  st({ id: 'curvedSwordWake', weapon: 'curvedSword', nameKo: '뱃길', fit: 'team', base: { hate: 0.8 }, switchIn: { dmg: 0.27 } }),
+  st({ id: 'curvedSwordEbb', weapon: 'curvedSword', nameKo: '썰물', fit: 'team', base: {}, switchOut: { counter: -0.5, stagger: 250 } }),
+  st({ id: 'katanaDraw', weapon: 'katana', nameKo: '발도', fit: 'solo', base: {}, opener: 0.48, alone: { interval: -0.05 } }),
+  st({ id: 'katanaMirror', weapon: 'katana', nameKo: '수월', fit: 'both', base: { parry: 0.09 }, riposte: 0.32 }),
+  st({ id: 'katanaRain', weapon: 'katana', nameKo: '연참', fit: 'team', base: { interval: -0.06 }, switchIn: { dmg: 0.2 } }),
 ];
 
 export function stylesFor(weapon: WeaponType): StyleDef[] {

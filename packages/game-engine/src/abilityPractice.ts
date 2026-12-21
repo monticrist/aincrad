@@ -43,11 +43,11 @@ export function potionCommitmentMs(practice: AbilityPractice | undefined, baseMs
 
 /** One settled encounter with bounded evidence. Old character JSON needs no backfill.
  * The cap constrains future gains only, never erases prior experience on lower floors. */
-export function advanceAbility(previous: AbilityProgress | undefined, weight: number, challenge: number, limit: number, growthScale: number): AbilityProgress | undefined {
-  if (!(weight > 0 && challenge > 0 && growthScale > 0) || ![weight, challenge, limit, growthScale].every(Number.isFinite)) return previous;
+export function advanceAbility(previous: AbilityProgress | undefined, weight: number, challenge: number, limit: number, growthScale: number, rate = 1): AbilityProgress | undefined {
+  if (!(weight > 0 && challenge > 0 && growthScale > 0) || !(rate > 0) || ![weight, challenge, limit, growthScale, rate].every(Number.isFinite)) return previous;
   const before = abilityRating(previous);
   const cap = clamp(limit * Math.min(1, challenge), 0, ABILITY_MAX);
-  const volume = 0.025 * Math.min(2, weight) * Math.min(1.5, challenge) * Math.min(1, growthScale);
+  const volume = 0.025 * rate * Math.min(2, weight) * Math.min(1.5, challenge) * Math.min(1, growthScale);
   const next = before >= cap || cap === 0 ? before : Math.min(cap, before + (cap - before) * -Math.expm1(-volume / cap));
   return { value: next, encounters: Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(finite(previous?.encounters))) + 1) };
 }

@@ -1,11 +1,11 @@
 import { randomInt } from 'node:crypto';
 import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import {
-  ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc, phaseNameKo,
+  activeSkill, ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc, phaseNameKo,
   weaponSkillFor, type DirectiveCategory,
 } from '@aincrad/game-data';
 import {
-  bodyRadius, BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyXp, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
+  combatBonuses, bodyRadius, BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyFloorXp, killXpMultiplier, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   swordSkillEffect, swordSkillRotation, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder,
 } from '@aincrad/game-engine';
@@ -22,7 +22,7 @@ import { addEvent, audit } from './events.ts';
 import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { killCharacter } from './death.ts';
 import { consumeStack, grantItem, saveWeaponWear } from './inventory.ts';
-import { addObservations, knowledgeMap } from './knowledge.ts';
+import { addObservations, fieldKnowledge } from './knowledge.ts';
 import { commanderKnowledge, directiveUnlocked, directiveViews, disband, membershipOf } from './party.ts';
 import { EncounterCache } from './encounterCache.ts';
 import { settleAccount } from './activity.ts';
@@ -134,19 +134,19 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       const armor = inv.find((i) => i.equippedSlot === 'armor');
       const [skill] = await tx.select().from(characterSkills)
         .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, weaponSkillFor(weapon.type))));
-      const unlocked = skill && skill.slot !== null ? unlockedSwordSkills(skill.skillId, skill.proficiency) : [];
+      const unlocked = skill && activeSkill(skill) ? unlockedSwordSkills(skill.skillId, skill.proficiency) : [];
       const policy = normalizePolicy(c.huntingPolicy ?? { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'opportunistic' });
       const rotation = swordSkillRotation(policy, unlocked);
       combatants.push(playerCombatant({
         id: unitId, nameKo: c.name, role: mem.role, partyId: p.id, accountId: c.accountId, characterId: c.id, level: c.level, hp: c.hp, maxHp: c.maxHp,
         regeneration: c.familiarity.regeneration,
-        proficiency: skill?.slot != null ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, weaponDurability: weaponRow.durability, armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
+        proficiency: skill && activeSkill(skill) ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, weaponDurability: weaponRow.durability, armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
         swordSkills: [...new Map(rotation.map((s) => [s.id, s])).values()].map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })),
         potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0, retreatAt: Math.max(0.1, policy.retreatAt / 100),
         ...(policy.crystalAt !== null && getHuntingArea(enc.areaId)?.crystalAllowed && {
           crystal: { at: policy.crystalAt / 100, count: inv.find(i => i.itemId === 'teleportCrystal')?.quantity ?? 0 },
         }),
-      }, allyPos(), { snapshot: bossRules || flowRules }));
+      }, allyPos(), { snapshot: bossRules || flowRules, techniqueEffects: true }));
       participants.push({ characterId: c.id, accountId: c.accountId, unitId });
     }
   }
@@ -160,11 +160,11 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       const pos = mon.boss ? { x: 34, y: C.field.h / 2 }
         : enc.boss ? { x: 29, y: 3 + ((n - 2) * 7) % (C.field.h - 4) }
           : { x: 30 + (n % 2) * 2.5, y: 2 + ((n * 2.6) % (C.field.h - 3)) };
-      combatants.push(monsterCombatant(mon, `e${n}`, pos, ABILITY_SHAPES, mon.boss ? { hpScale, ...(bossRules ? { patterns } : {}) } : {}));
+      combatants.push(monsterCombatant(mon, `e${n}`, pos, ABILITY_SHAPES, mon.boss ? { hpScale, ...(bossRules ? { patterns } : {}) } : { defenseFloor: enc.floor }));
     }
   }
   const summonIds = new Set(enc.enemies.flatMap((e) => [e.monsterId, ...(getMonster(e.monsterId)!.phases ?? []).flatMap((ph) => (ph.summon ? [ph.summon.monsterId] : []))]));
-  const summons = Object.fromEntries([...summonIds].map((id) => [id, monsterCombatant(getMonster(id)!, 'tmpl', { x: 0, y: 0 }, ABILITY_SHAPES)]));
+  const summons = Object.fromEntries([...summonIds].map((id) => [id, monsterCombatant(getMonster(id)!, 'tmpl', { x: 0, y: 0 }, ABILITY_SHAPES, { defenseFloor: enc.floor })]));
   const leaders = await tx.select({ accountId: characters.accountId }).from(characters).where(inArray(characters.id, ps.map((p) => p.leaderCharacterId)));
   // Raid Operation (combat-0.9): the plan, the room's tactical markers and the boss/add split are frozen into the battle
   const zones = OPERATION_ZONES[enc.id];
@@ -173,9 +173,15 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
     enemyClass: Object.fromEntries([...summonIds].map((id) => [id, getMonster(id)!.boss ? 'boss' as const : 'add' as const])),
   } : undefined;
   const rulesVersion = flowRules ? (C.guardClash.enabled ? WITHDRAW_RULES_VERSION : C.impact.enabled ? IMPACT_RULES_VERSION : C.occupancy.enabled ? OCCUPANCY_RULES_VERSION : FLOW_RULES_VERSION) : bossRules ? BOSS_RULES_VERSION : operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
+  const opponents = [...summonIds].map(id => getMonster(id)!);
+  const bonuses = Object.fromEntries(participants.map(p => {
+    const c = chars.find(ch => ch.id === p.characterId)!;
+    return [p.unitId, combatBonuses(c.familiarity, c.attributes.anticipation, opponents)];
+  }));
   const init: CombatInit = {
     ...(enc.boss && enc.floor===1 ? {floorOneRevision:2 as const} : {}),
-    floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
+    bonuses,
+    growthVersion: 2, floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
     tactics: Object.fromEntries(ps.map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
     ...(operation ? { operation } : {}),
   };
@@ -217,14 +223,15 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
   const killed = s.units.filter((u) => u.side === 'enemy' && u.state === 'down');
   const players = s.units.filter((u) => u.kind === 'player');
   const survivors = players.filter((u) => u.state !== 'down');
-  const xpTotal = Math.round(killed.reduce((n, u) => n + (getMonster(u.monsterId!)?.xp ?? 0), 0) * C.xpScale);
+  const defeated = killed.map(u => getMonster(u.monsterId!)!);
   let colEach = s.outcome === 'won' ? enc.bonusCol : 0;
   const items = new Map<string, Record<string, number>>();
   for (const k of killed) {
     const mon = getMonster(k.monsterId!)!;
     colEach += Math.round(rng.int(mon.col[0], mon.col[1]) * C.lootScale);
     for (const d of mon.drops) {
-      if (survivors.length === 0 || rng.next() >= d.chance * C.lootScale) continue;
+      const dropRoll = survivors.length ? rng.next() : 1;
+      if (d.flowerOnly || dropRoll >= d.chance * C.lootScale) continue;
       const who = survivors[rng.int(0, survivors.length - 1)]!.characterId!;
       const bag = items.get(who) ?? {};
       bag[d.itemId] = (bag[d.itemId] ?? 0) + 1;
@@ -263,12 +270,15 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     if (u.weaponId && u.weaponDurability != null && u.weaponDurability !== b.init.combatants.find(x => x.id === u.id)?.weaponDurability) {
       await saveWeaponWear(tx, c.id, u.weaponId, u.weaponDurability);
     }
-    const earnedXp = Math.round(xpTotal * fieldXpScale(enc.floor, c.level));
-    const xp = applyXp(c.level, c.xp, earnedXp);
+    const xpTotal = defeated.reduce((sum, mon) =>
+      sum + mon.xp * killXpMultiplier(enc.floor, c.level, mon.level), 0);
+    const offeredXp = Math.round(Math.round(xpTotal * C.xpScale) * fieldXpScale(enc.floor, c.level));
+    const xp = applyFloorXp(enc.floor, c.level, c.xp, offeredXp);
+    const earnedXp = xp.credited;
     const [equipped] = u.weaponType ? await tx.select().from(characterSkills)
       .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, weaponSkillFor(u.weaponType)))) : [];
     const { attributes, familiarity, skill } = battlePractice(s, events, u.id, enc.floor, c.attributes, c.familiarity,
-      equipped?.slot != null ? { id: equipped.skillId, proficiency: equipped.proficiency, recent: equipped.recentUse } : undefined);
+      equipped && activeSkill(equipped) ? { id: equipped.skillId, proficiency: equipped.proficiency, recent: equipped.recentUse } : undefined, b.init.growthVersion);
     if (skill && equipped && skill.proficiency > equipped.proficiency) {
       await tx.update(characterSkills).set({ proficiency: skill.proficiency, recentUse: skill.recent })
         .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, skill.id)));
@@ -461,7 +471,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   const tick = b.status === 'running' ? currentTick(b, now) : b.result!.endTick;
   const r = simulate(b, b.status === 'running' ? tick : b.init.maxTicks);
   const s = r.state;
-  const known = await knowledgeMap(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`));
+  const known = await fieldKnowledge(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`));
   // presentation identity only: what anyone in the room can see (weapon carried, creature appearance, boss size)
   const units = s.units.map((u) => {
     const mon = u.monsterId ? getMonster(u.monsterId) : undefined;
@@ -546,7 +556,7 @@ export function viewEvent(
       return { t: e.t, k: e.k, u: e.u, nameKo: abilityName(e.u, e.ability), area: e.area, until: e.until, discovery: discovered(e.u, e.ability), ...(e.traj ? { traj: e.traj } : {}) };
     case 'hit':
       return {
-        t: e.t, k: e.k, u: e.u, target: e.target, dmg: e.dmg, res: e.res, ...(e.skill ? { nameKo: SKILL_NAME(e.skill) } : {}), ...(e.ability ? { nameKo: abilityName(e.u, e.ability) } : {}),
+        t: e.t, k: e.k, u: e.u, target: e.target, dmg: e.dmg, res: e.res, ...(e.skill ? { nameKo: SKILL_NAME(e.skill) + (e.dot ? ' · 출혈' : '') } : {}), ...(e.ability ? { nameKo: abilityName(e.u, e.ability) } : {}),
         ...(e.at !== undefined ? { at: e.at } : {}), ...(e.order !== undefined ? { order: e.order } : {}), ...(e.vuln ? { vuln: true } : {}),
       };
     case 'clash':

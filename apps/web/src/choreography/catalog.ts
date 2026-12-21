@@ -1,3 +1,4 @@
+import { SWORD_SKILLS, skillSpace } from '@aincrad/game-data/public';
 import type { WeaponType } from '@aincrad/shared';
 import type { SwordSkillMotionDef } from './types.ts';
 import { WEAPON_PROFILES } from './profiles.ts';
@@ -545,8 +546,8 @@ export const SWORD_SKILL_CATALOG: Record<string, SwordSkillMotionDef> = {
   daggerTwinFang: {
     motionId: 'dagger.twinFang.v1',
     skillId: 'daggerTwinFang',
-    nameKo: '쌍아 연격',
-    nameEn: 'Twin Fang',
+    nameKo: '바이퍼 키스',
+    nameEn: 'Viper Kiss',
     weapon: 'dagger',
     supportedHits: 2,
     prepPose: {
@@ -607,8 +608,8 @@ export const SWORD_SKILL_CATALOG: Record<string, SwordSkillMotionDef> = {
   maceDownswing: {
     motionId: 'mace.downswing.v1',
     skillId: 'maceDownswing',
-    nameKo: '내려치기',
-    nameEn: 'Downswing',
+    nameKo: '퍼스트 넬',
+    nameEn: 'First Knell',
     weapon: 'mace',
     supportedHits: 1,
     prepPose: {
@@ -665,8 +666,8 @@ export const SWORD_SKILL_CATALOG: Record<string, SwordSkillMotionDef> = {
   spearLineThrust: {
     motionId: 'spear.lineThrust.v1',
     skillId: 'spearLineThrust',
-    nameKo: '일직선 찌르기',
-    nameEn: 'Line Thrust',
+    nameKo: '폴라리스',
+    nameEn: 'Polaris',
     weapon: 'spear',
     supportedHits: 1,
     prepPose: {
@@ -753,6 +754,56 @@ variation('maceDownswing','maceShatter','파쇄 일격','Shatter',1,'high_diagon
 variation('maceDownswing','maceQuake','지축 강타','Quake',1,'overhead_twohand','#ffcd52',-1,-48,-.44,10,-.48,-.15,'crush_slam',1.98,2.72,3);
 variation('spearLineThrust','spearSweep','회전 쓸기','Sweep',1,'low_hip_coil','#7bffab',-11,-21,-1.96,7,.18,-1.1,'sweep_arc',1.14,2.82,6);
 variation('spearLineThrust','spearCharge','돌진창','Charge',1,'polearm_brace','#42ddff',-12,-23,.65,11,.58,-.65,'thrust_linear',.37,.65,22);
+// Complete the catalogue using authored paths. A spear retains its two-handed
+// stance on a horizontal strike, a dagger retains a shorter blade on a lunge.
+export const priorMotionNames = new Map<string, string>();
+export const motionParents = new Map<string, string>();
+for (const s of SWORD_SKILLS) {
+  const authored = SWORD_SKILL_CATALOG[s.id];
+  if (authored) {
+    priorMotionNames.set(authored.nameKo, s.id);
+    Object.assign(authored, { nameKo: s.nameKo, nameEn: s.nameEn });
+    continue;
+  }
+  const space = skillSpace(s.id);
+  const thrust = space.motion === 'thrust' || space.motion === 'lungeThrust';
+  const paths = {
+    thrust: s.weaponSkillId === 'spear' ? 'spearLineThrust' : 'linear',
+    lungeThrust: 'rageSpike', lungeSlash: 'sonicLeap',
+    vertical: s.weaponSkillId === 'mace' ? 'maceDownswing' : 'vertical',
+    diagonal: 'slant', horizontal: 'horizontal', rotation: 'horizontal',
+  };
+  const path = SWORD_SKILL_CATALOG[paths[space.motion]]!;
+  motionParents.set(s.id, path.skillId);
+  const stanceWeapon: Partial<Record<WeaponType, WeaponType>> = { greatsword: 'mace', battleAxe: 'mace',
+    scythe: 'spear', curvedSword: 'oneHandedSword', katana: 'oneHandedSword' };
+  const baseWeapon = stanceWeapon[s.weaponSkillId] ?? s.weaponSkillId;
+  const stance = Object.values(SWORD_SKILL_CATALOG).find(m => m.weapon === baseWeapon)!;
+  const { entryAngle, contactAngle, exitAngle } = path.weaponOrientation;
+  const strikes: NonNullable<SwordSkillMotionDef['subStrikes']> = [];
+  for (let i = 0; i < s.hits; i++) {
+    const sign = i % 2 === 0 ? 1 : -1;
+    const last = i === s.hits - 1;
+    strikes.push({
+      entryAngle: strikes.at(-1)?.exitAngle ?? entryAngle,
+      contactAngle: thrust ? contactAngle + sign * (last ? 0 : 0.13) : contactAngle * sign,
+      exitAngle: thrust ? exitAngle : exitAngle * sign,
+      twist: sign * (thrust ? 0.32 : 0.8), lean: last ? 0.48 : 0.24,
+      thrustExt: thrust ? (last ? 15 : 9) : 5, arcSign: sign,
+    });
+  }
+  SWORD_SKILL_CATALOG[s.id] = {
+    ...path, motionId: s.weaponSkillId + '.' + s.id + '.v1', skillId: s.id,
+    weapon: s.weaponSkillId, nameKo: s.nameKo, nameEn: s.nameEn, supportedHits: s.hits,
+    prepPose: { ...stance.prepPose, weaponAngle: entryAngle },
+    ...(s.hits > 1 ? { subStrikes: strikes } : {}),
+    trajectory: { ...path.trajectory, arcRadius: Math.round(24 + 6 * s.reach) },
+    movementProfile: { ...path.movementProfile, lateralCurvePx: Math.round(space.lateral * 8) },
+    phases: { ...path.phases, anticipationMs: Math.round(s.startupMs * 0.18),
+      hitStopMs: s.hits > 1 ? 36 : path.phases.hitStopMs },
+    vfxProfile: { ...stance.vfxProfile, burstScale: Math.min(1.65, 0.95 + s.power * 0.1) },
+  };
+}
 
 export function resolveSwordSkillMotion(skillId: string | undefined, weapon: WeaponType): SwordSkillMotionDef {
   if (skillId && SWORD_SKILL_CATALOG[skillId]) return SWORD_SKILL_CATALOG[skillId]!;

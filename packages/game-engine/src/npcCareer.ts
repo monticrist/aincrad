@@ -99,7 +99,7 @@ export function advanceNpcCareer(initial:NpcCareer,n:NpcAdventurerDef,areas:read
     if(eligibleTraining&&h.weaponSkill&&(trainingBias||c.steps%4===0)){
       const skill=preferredTechnique(unlockedSwordSkills(h.weaponSkill.id,h.weaponSkill.proficiency),f);
       const r=simulateTraining({level:h.level,xp:h.xp,attributes:h.attributes,familiarity:h.familiarity,skill:h.weaponSkill,swordSkillId:skill?.id},1,c.rngState);
-      h.level=r.level;h.xp=r.xp;h.familiarity=r.familiarity;h.weaponSkill={...h.weaponSkill,proficiency:r.proficiency,recent:r.recent};
+      h.level=r.level;h.xp=r.xp;h.attributes=r.attributes;h.familiarity=r.familiarity;h.weaponSkill={...h.weaponSkill,proficiency:r.proficiency,recent:r.recent};
       c.rngState=r.rngState;grow(c,n,r.levelsGained);c.activity='training';c.lastAction='train';return c;
     }
     const selected=chooseNpcArea(c,areas,n.floor);

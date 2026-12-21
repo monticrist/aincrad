@@ -1,3 +1,4 @@
+import { getSkill } from '@aincrad/game-data';
 import { describe, expect, it } from 'vitest';
 import { simulateHunting, type AttackStat, type HuntingPolicy } from '../src/index.ts';
 import { initCombat, runCombat } from '../src/combat.ts';
@@ -8,7 +9,7 @@ import { party } from './combat.helpers.ts';
 const pol = (p: Partial<HuntingPolicy>): HuntingPolicy => ({
   potionAt: 40, disengageAt: 0, retreatAt: 0, crystalAt: null, swordSkills: 'balanced', lowHpSwordSkills: 'same', ...p,
 });
-const SWORD = ['slant', 'vertical', 'horizontal', 'rageSpike', 'sonicLeap', 'verticalArc', 'horizontalSquare', 'vorpalStrike'];
+const SWORD = getSkill('oneHandedSword')!.swordSkills.map(s => s.id);
 const only = (id: string) => ({ swordSkillWeights: Object.fromEntries(SWORD.map((s) => [s, s === id ? 'often' : 'never'])) as HuntingPolicy['swordSkillWeights'] });
 
 /** attack stats summed over several seeds */

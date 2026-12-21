@@ -1,7 +1,8 @@
-import { and, eq, inArray, like, or, sql } from 'drizzle-orm';
-import { confidenceFor, type Confidence } from '@aincrad/game-engine';
+import { BALANCE, HUNTING_AREAS } from '@aincrad/game-data';
+import { and, isNotNull, eq, inArray, like, or, sql } from 'drizzle-orm';
+import { factKind, confidenceFor, type Confidence } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
-import { accountKnowledge } from '../db/schema.ts';
+import { accountKnowledge, worldFloors } from '../db/schema.ts';
 
 export interface KnownFact {
   observations: number;
@@ -60,9 +61,19 @@ export async function addFragments(tx: Tx, accountId: string, ids: string[], sou
   return (await addObservations(tx, accountId, Object.fromEntries(ids.map((id) => [id, 1])), source, at)).added;
 }
 
+// A visit cannot be purchased. Once there, mapped terrain (including shared maps) can guide exploration.
+export function trailProgress(area: import('@aincrad/game-data').HuntingAreaDef, known: Set<string>) {
+  if (!area.trail) return { open: true, count: 0 };
+  const { from, cells } = area.trail;
+  let count = 0;
+  HUNTING_AREAS[from]!.map.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) if (known.has(`map:${from}:${x}.${y}`)) count++;
+  });
+  return { open: known.has(`map:${from}:visited`) && count >= cells, count };
+}
+
 export async function fragmentSet(db: Db | Tx, accountId: string): Promise<Set<string>> {
-  const rows = await db.select({ id: accountKnowledge.fragmentId }).from(accountKnowledge).where(eq(accountKnowledge.accountId, accountId));
-  return new Set(rows.map((r) => r.id));
+  return new Set((await fieldKnowledge(db, accountId)).keys());
 }
 
 /** Full knowledge with counts and confidence, optionally limited to fragment id prefixes. */
@@ -108,4 +119,49 @@ export async function mergeObservations(
     }
   }
   return { added, upgraded, changed };
+}
+
+// Read-only public guide. Ownership, quest checks and market listings use personal rows.
+export async function fieldKnowledge(db: Db | Tx, accountId: string, prefixes?: string[]) {
+  const known = await knowledgeMap(db, accountId, prefixes);
+  const cleared = await db.select({ floor: worldFloors.floor, at: worldFloors.bossDefeatedAt })
+    .from(worldFloors).where(isNotNull(worldFloors.bossDefeatedAt));
+  if (!cleared.length) return known;
+  const dates = new Map(cleared.map(f => [f.floor, f.at!]));
+  const areas = Object.values(HUNTING_AREAS);
+  const frontier = new Set(areas.filter(a => !dates.has(a.floor)).flatMap(a => a.spawns.map(s => s.monsterId)));
+  const allowed = new Map<string, Date>();
+  for (const area of areas) {
+    const at = dates.get(area.floor);
+    if (!at) continue;
+    allowed.set('map:' + area.id + ':', at);
+    for (const s of area.spawns) {
+      if (!frontier.has(s.monsterId)) allowed.set('monster:' + s.monsterId + ':', at);
+    }
+  }
+  const keys = [...allowed.keys()].filter(k => !prefixes?.length || prefixes.some(p => k.startsWith(p) || p.startsWith(k)));
+  if (!keys.length) return known;
+  const id = accountKnowledge.fragmentId;
+  const rows = await db.selectDistinct({ id }).from(accountKnowledge).where(and(
+    eq(accountKnowledge.confidence, 'verified'), or(...keys.map(k => like(id, k + '%')))));
+  for (const { id } of rows) {
+    const [category, subject, , detail] = id.split(':');
+    const at = allowed.get(category + ':' + subject + ':');
+    const kind = factKind(id);
+    if (!at || !kind || kind === 'visited' || known.get(id)?.confidence === 'verified') continue;
+    if (prefixes?.length && !prefixes.some(p => id.startsWith(p))) continue;
+    if (kind === 'habitat' && !allowed.has('map:' + detail + ':')) continue;
+    known.set(id, { confidence: 'verified', observations: BALANCE.knowledge.thresholds[kind][1],
+      changedAt: at, acquiredAt: at, source: 'public' });
+  }
+  return known;
+}
+
+/** World access is shared, trail progress is personal. Stop at the first locked or missing floor. */
+export async function openFieldFloor(db: Db | Tx): Promise<number> {
+  const rows = await db.select({ floor: worldFloors.floor, state: worldFloors.state }).from(worldFloors);
+  const open = new Set(rows.filter(row => row.state !== 'locked').map(row => row.floor));
+  let floor = 1;
+  while (open.has(floor + 1)) floor++;
+  return floor;
 }

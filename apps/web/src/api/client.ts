@@ -83,6 +83,8 @@ export const api = {
     call<DashboardResponse>('POST', '/api/characters', { name, startingWeapon }),
   chooseGrowth: (choiceId: string, optionIndex: number) =>
     call<DashboardResponse>('POST', '/api/character/growth', { choiceId, optionIndex }),
+  life: (action: import('@aincrad/shared').LifeAction) =>
+    call<DashboardResponse>('POST', '/api/character/life', action),
   slotSkill: (skillId: string, slot: number | null) =>
     call<DashboardResponse>('POST', '/api/character/skills/slot', { skillId, slot }),
   startTraining: (skillId: string, opponentWeapon?: WeaponType, swordSkillId?: string) =>

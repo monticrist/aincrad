@@ -1,3 +1,4 @@
+import { MEALS } from '@aincrad/game-data/public';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Backpack, Check, ChevronRight, FlaskConical, Gem, MapPin, ScrollText, Shirt, Sparkles, Sword, Swords, UserRound, UsersRound, Wind } from 'lucide-react';
@@ -21,9 +22,9 @@ const itemEntry=(item:InventoryItemView):Entry=>({
   icon:item.weapon?Sword:item.armor?Shirt:item.kind==='consumable'?FlaskConical:Gem,
 });
 
-export function InventoryMenu({c,items,busy,away,locked,sell,equip}:{
+export function InventoryMenu({c,items,busy,away,locked,eat,sell,equip}:{
   c:CharacterView;items:InventoryItemView[];busy:boolean;away:string|null;locked:string|null;
-  sell:(item:InventoryItemView)=>void;equip:(item:InventoryItemView)=>void;
+  eat:(item:InventoryItemView)=>void; sell:(item:InventoryItemView)=>void;equip:(item:InventoryItemView)=>void;
 }) {
   const [tab,setTab]=useState<Tab>('items');
   const [key,setKey]=useState('');
@@ -78,6 +79,8 @@ export function InventoryMenu({c,items,busy,away,locked,sell,equip}:{
               setPreviewKey('');
               equip(it);
             }}>{it.equippedSlot?ko.equipment.unequip:ko.equipment.equip}</button>}
+            {MEALS.some(m=>m.id===it.itemId)&&<button disabled={busy||!!away||(c.stress??0)<=0} onClick={()=>eat(it)}>
+              {'\uBA39\uAE30 \u00B7 \uC2A4\uD2B8\uB808\uC2A4 '}{c.stress??0}</button>}
             {it.sell>0&&!it.equippedSlot&&<button disabled={busy||!!away} title={away??undefined}
               onClick={()=>sell(it)}>{it.quantity>1?ko.inventory.sellAll:ko.inventory.sell} · {fmt(it.sell*it.quantity)} 콜</button>}
           </div>

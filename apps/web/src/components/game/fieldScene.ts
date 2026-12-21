@@ -167,8 +167,57 @@ export function makeLandscape(scene: Scene) {
   };
 }
 
+export function drawSpecialBlade(c: Ctx, weapon: WeaponType | null, x: number, y: number, edge: string): boolean {
+  if (weapon === 'scythe' || weapon === 'battleAxe') {
+    line(c, '#674933', 3.5, -9, 14, x, y);
+    c.save();
+    c.translate(x, y);
+    c.rotate(0.576);
+    if (weapon === 'scythe') {
+      c.fillStyle = edge;
+      c.beginPath();
+      c.moveTo(-3, 0);
+      c.quadraticCurveTo(20, -4, 32, 20);
+      c.quadraticCurveTo(17, 6, -3, 7);
+      c.fill();
+    } else {
+      poly(c, edge, -5, 0, 13, -5, 18, 4, 16, 16, 3, 12, -5, 9);
+      poly(c, '#708097', -4, 1, 10, -2, 14, 5, 13, 12, -4, 8);
+    }
+    line(c, '#dea55a', 3, -2, 9, 2, 9);
+    c.restore();
+  } else if (weapon === 'greatsword') {
+    line(c, '#4e3f36', 4, -7, 11, 3, -5);
+    poly(c, edge, -1, -6, x-7, y+4, x, y, x-1, y+9, 7, -1);
+    line(c, '#8191ab', 2, 4, -6, x-4, y+6);
+    line(c, '#d5993b', 3, -5, -9, 11, 1);
+  } else if (weapon === 'curvedSword' || weapon === 'katana') {
+    const curve = weapon === 'katana' ? 3 : 8;
+    line(c, '#433745', 3, -5, 8, 3, -4);
+    c.beginPath();
+    c.moveTo(2, -4);
+    c.quadraticCurveTo(x / 2 + curve, y / 2 + curve, x, y);
+    c.quadraticCurveTo(x / 2 + curve * 0.35, y / 2, 0, -6);
+    c.fillStyle = edge;
+    c.fill();
+    line(c, '#d5993b', 2.5, -2, -7, 7, -1);
+  } else return false;
+  return true;
+}
+
+export function drawWasp(c: Ctx) {
+  oval(c, '#ccebf9', -6, -49, 16, 6, 0.8);
+  oval(c, '#a0d5e9', 9, -49, 18, 6, -0.7);
+  poly(c, '#332632', -28, -32, -13, -37, -12, -28);
+  oval(c, '#392e38', 2, -33, 19, 11);
+  for (const x of [-7, 3, 12]) oval(c, '#ecaa2f', x, -33, 3, 10, -0.12);
+  oval(c, '#332632', -15, -35, 8, 8);
+  oval(c, '#ffeb9d', -18, -37, 2, 2);
+  line(c, '#463447', 2, -8, -27, -12, -19, -16, -17);
+}
+
 export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: number, flash: boolean, moving: boolean, lift=0, recoil=0,
-  footprint?: { w: number; h: number }, sentinel?:ReturnType<typeof axePose>) {
+  footprint?: { w: number; h: number }, sentinel?:ReturnType<typeof axePose>, variant?: 'fruit' | 'flower') {
   c.save(); c.translate(at.x,at.y); c.scale(scale,scale);
   // the ground shadow: the sprite's own size, or (combat stage) the body's real footprint in this figure's units
   if (footprint) oval(c,'#29334561',0,1,footprint.w,footprint.h);
@@ -178,7 +227,9 @@ export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: 
   c.rotate(recoil*0.19);
   c.scale(1+recoil*0.10,1-recoil*0.10);
   if (sentinel) drawSentinel(c,sentinel,step,flash);
-  else if (sprite === 'plant') {
+  else if (sprite === 'insect') {
+    drawWasp(c);
+  } else if (sprite === 'plant') {
     for (const side of [-1,1]) {
       oval(c,'#225b47',side*10,-9,18,6,-side*0.47);
       line(c,'#377f56',5,0,-3,side*3,-25,-4,-36);
@@ -187,6 +238,20 @@ export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: 
     oval(c,'#512543',-10,-48,15,8,0.44);
     line(c,'#ffcb83',3,-23,-50,-10,-42,0,-42);
     oval(c,'#f1866a',1,-34,4,3);
+    if (variant) {
+      line(c,'#477f35',3,3,-54,10,-63);
+      if (variant === 'fruit') {
+        oval(c,'#811b32',11,-63,9,9);
+        oval(c,'#fb4034',11,-65,7,7);
+        oval(c,'#fff2aa',8,-68,2,2);
+      } else {
+        for (let i = 0; i < 5; i++) {
+          const a = i * tau / 5;
+          oval(c,'#fff4df',10+7*Math.cos(a),-63+7*Math.sin(a),6,4,a);
+        }
+        oval(c,'#ffc244',10,-63,4,4);
+      }
+    }
   } else if (sprite === 'humanoid') {
     line(c,'#333348',7,-8,0,-8,-16,8,-18,13,0);
     poly(c,'#663c36',-14,-37,10,-34,13,-13,-8,-11);

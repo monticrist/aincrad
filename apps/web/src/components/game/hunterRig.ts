@@ -114,7 +114,7 @@ export function sampleRig(r: RigInput) {
     const flight = stance ? 0 : Math.sin((t-.5)*2*Math.PI);
     const liftFoot = run ? 1.9*stride*stride + flight*(10-4*Math.cos(2*Math.PI*t)) : lift*(side>0?.37:.13);
     const spread = run ? 3.6 : (ready?.width ?? 3.6)*(1-weight)+weight*(skill ? 5.4*skill.width : (ready?.width ?? 3.6)+1.4);
-    const lead = weapon==='oneHandedSword' || weapon==='greatSword' ? side : -side;
+    const lead = weapon==='oneHandedSword' || weapon==='greatsword' ? side : -side;
     const forward = run ? 14.8*(stance ? 1-4*t : 2*smooth(2*t-1)-1)
       : lead*((ready?.step ?? 2)+wind*1.3+drive*4) + drive*2.1;
     const hipF = lean*.18+stride*side*1.8;
@@ -142,8 +142,8 @@ export function sampleRig(r: RigInput) {
       y = -7-side*stride*4;
     } else if (ready) {
       f = (armed ? ready.reach : weapon==='rapier' ? -8 : 8) + .8*beat;
-      y = (armed ? ready.height : weapon==='saber' ? -10 : -4)+breathe*.7;
-      out = armed ? ready.side : weapon==='saber' && r.stance===2 ? 15 : 6.8;
+      y = (armed ? ready.height : weapon==='curvedSword' ? -10 : -4)+breathe*.7;
+      out = armed ? ready.side : weapon==='curvedSword' && r.stance===2 ? 15 : 6.8;
     }
     if (armed && skill) {
       f=f*(1-weight)+wind*skill.start.reach+drive*skill.reach;
@@ -190,9 +190,9 @@ export function sampleRig(r: RigInput) {
   const blade = { angle: Math.atan2(dy,dx), length: length*Math.min(1.03,Math.max(.3,d)), depth: depth*length,
     roll: (ready?.roll ?? 0)*(1-weight) };
   // Bind the support hand to the projected shaft even when it points into the camera.
-  const polearm = weapon==='spear'||weapon==='greatAxe'||weapon==='scythe';
+  const polearm = weapon==='spear'||weapon==='battleAxe'||weapon==='scythe';
   const brace=skill?.brace ?? (vertical && weapon==='oneHandedSword' && !!(action?.skill||prep));
-  const second = polearm || weapon==='katana'||weapon==='greatSword' ? 1 : brace ? weight : 0;
+  const second = polearm || weapon==='katana'||weapon==='greatsword' ? 1 : brace ? weight : 0;
   const gap = polearm ? blade.length * .25 : -4;
   if (second) {
     const support = arms[1]!;

@@ -1,3 +1,5 @@
+import { FORGE, MEALS } from './life.ts';
+import { UPPER_ITEMS } from './upperFloors.ts';
 import type { WeaponType } from '@aincrad/shared';
 
 export type ItemKind = 'weapon' | 'armor' | 'consumable' | 'material';
@@ -48,7 +50,17 @@ export const ITEMS: Record<string, ItemDef> = {
   woodenMace: w('woodenMace', '우든 메이스', 'mace', 15, 2200, 0.065, 120, '단단한 나무로 만든 기본 둔기.'),
   ironMace: w('ironMace', '아이언 메이스', 'mace', 20, 2300, 0.065, 900, '쇠머리를 단 둔기.'),
   shortSpear: w('shortSpear', '숏 스피어', 'spear', 14, 2000, 0.05, 120, '기본 양손창.'),
+  basicGreatsword: w('basicGreatsword', '그레이트 소드', 'greatsword', 16, 2150, 0.063, 120, '긴 칼날로 정면을 막고 무겁게 내려친다.'),
+  basicScythe: w('basicScythe', '워 사이드', 'scythe', 14, 1850, 0.058, 120, '넓은 반경을 쓸어 출혈을 남긴다. 옆 공간이 필요하다.'),
+  basicBattleAxe: w('basicBattleAxe', '배틀 액스', 'battleAxe', 17, 2350, 0.066, 120, '긴 준비 동작 뒤 갑옷과 자세를 무너뜨린다.'),
+  basicCurvedSword: w('basicCurvedSword', '시미터', 'curvedSword', 11, 1500, 0.034, 120, '비껴 베고 빠지며 동료에게 공격을 넘긴다.'),
+  basicKatana: w('basicKatana', '우치가타나', 'katana', 12, 1660, 0.041, 120, '발도와 받아치기, 짧은 연격에 강하다.'),
   ironSpear: w('ironSpear', '아이언 스피어', 'spear', 18, 2050, 0.05, 900, '쇠 창날을 단 양손창.'),
+  ironGreatsword: w('ironGreatsword', '아이언 그레이트 소드', 'greatsword', 21, 2200, 0.063, 900, '긴 칼날로 정면을 막고 무겁게 내려친다.'),
+  ironScythe: w('ironScythe', '아이언 워 사이드', 'scythe', 18, 1900, 0.058, 900, '넓은 반경을 쓸어 출혈을 남긴다. 옆 공간이 필요하다.'),
+  ironBattleAxe: w('ironBattleAxe', '아이언 배틀 액스', 'battleAxe', 22, 2400, 0.066, 900, '긴 준비 동작 뒤 갑옷과 자세를 무너뜨린다.'),
+  ironCurvedSword: w('ironCurvedSword', '아이언 시미터', 'curvedSword', 15, 1550, 0.034, 900, '비껴 베고 빠지며 동료에게 공격을 넘긴다.'),
+  ironKatana: w('ironKatana', '아이언 우치가타나', 'katana', 16, 1710, 0.041, 900, '발도와 받아치기, 짧은 연격에 강하다.'),
 
   clothTunic: { id: 'clothTunic', nameKo: '천 튜닉', kind: 'armor', stackable: false, sell: 10, armor: { def: 1 }, descKo: '방어력은 거의 없다.', canon: false },
   leatherCoat: { id: 'leatherCoat', nameKo: '레더 코트', kind: 'armor', stackable: false, buy: 450, sell: 135, armor: { def: 4 }, descKo: '가죽을 덧댄 외투.', canon: false },
@@ -68,9 +80,32 @@ export const ITEMS: Record<string, ItemDef> = {
   boarHide: { id: 'boarHide', nameKo: '멧돼지 가죽', kind: 'material', stackable: true, sell: 10, descKo: '방어구 재료.', canon: false },
   nepenthesSap: { id: 'nepenthesSap', nameKo: '네펜데스 수액', kind: 'material', stackable: true, sell: 14, descKo: '끈적한 수액.', canon: false },
   nepenthesOvule: { id: 'nepenthesOvule', nameKo: '네펜데스의 밑씨', kind: 'material', stackable: true, sell: 60, descKo: '꽃 핀 개체에서만 드물게 얻는다.', canon: true, canonRef: ['C04'] },
+  waspSting: { id: 'waspSting', nameKo: '말벌의 독침', kind: 'material', stackable: true, sell: 9, descKo: '단단한 침 끝에 독액이 말라붙어 있다.', canon: false },
   wolfFang: { id: 'wolfFang', nameKo: '늑대 송곳니', kind: 'material', stackable: true, sell: 16, descKo: '날카로운 송곳니.', canon: false },
   koboldScrap: { id: 'koboldScrap', nameKo: '코볼트 쇳조각', kind: 'material', stackable: true, sell: 28, descKo: '녹슨 금속 조각.', canon: false },
+  riverTrout: { id: 'riverTrout', nameKo: '강송어', kind: 'material', stackable: true, sell: 5, descKo: '소금구이와 차우더의 재료.', canon: false },
+  silverChar: { id: 'silverChar', nameKo: '은빛 곤들매기', kind: 'material', stackable: true, sell: 15, descKo: '귀환 전골의 재료.', canon: false },
+  ...UPPER_ITEMS,
 };
+
+for (const { id, name, relief } of MEALS) {
+  ITEMS[id] = { id, nameKo: name, kind: 'consumable', stackable: true, sell: Math.ceil(relief * 0.9),
+    descKo: '마을의 스킬 → 생활 공방에서 먹으면 스트레스 −' + relief, canon: false };
+}
+for (const [id, nameKo, def] of [
+  ['trailVest', '길잡이 조끼', 3], ['silkCoat', '안개 비단 외투', 5],
+  ['bearMantle', '겨울잠 망토', 6], ['duskMantle', '황혼의 수의', 7],
+] as const) {
+  ITEMS[id] = { id, nameKo, kind: 'armor', stackable: false, armor: { def }, sell: 12 * def,
+    descKo: '재봉으로 만든 방어구.', canon: false };
+}
+for (const [id, name] of FORGE) {
+  const base = ITEMS[id]!.weapon!;
+  for (const [prefix, title, bonus] of [['honed', '담금질한 ', 1], ['tempered', '흑림의 ', 2], ['runic', '각인의 ', 3]] as const) {
+    const key = prefix + id;
+    ITEMS[key] = w(key, title + name, base.type, base.atk + bonus, base.intervalMs, base.strengthScale, undefined, '공방에서 벼린 무기.');
+  }
+}
 
 export function getItem(id: string): ItemDef | undefined {
   return Object.prototype.hasOwnProperty.call(ITEMS, id) ? ITEMS[id] : undefined;
@@ -78,6 +113,11 @@ export function getItem(id: string): ItemDef | undefined {
 
 export const STARTER_WEAPON: Record<WeaponType, string> = {
   oneHandedSword: 'smallSword', rapier: 'thinRapier', dagger: 'shortDagger', mace: 'woodenMace', spear: 'shortSpear',
+  greatsword: 'basicGreatsword',
+  scythe: 'basicScythe',
+  battleAxe: 'basicBattleAxe',
+  curvedSword: 'basicCurvedSword',
+  katana: 'basicKatana',
 };
 export const STARTER_KIT = { armor: 'clothTunic', potions: 3 } as const;
 
@@ -85,5 +125,7 @@ export const STARTER_KIT = { armor: 'clothTunic', potions: 3 } as const;
 export const SHOP_STOCK = [
   'healingPotion', 'teleportCrystal', 'leatherCoat',
   'smallSword', 'thinRapier', 'shortDagger', 'woodenMace', 'shortSpear',
+  'basicGreatsword', 'basicScythe', 'basicBattleAxe', 'basicCurvedSword', 'basicKatana',
   'ironSword', 'ironRapier', 'ironDagger', 'ironMace', 'ironSpear',
+  'ironGreatsword', 'ironScythe', 'ironBattleAxe', 'ironCurvedSword', 'ironKatana',
 ] as const;

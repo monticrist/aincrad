@@ -5,17 +5,20 @@ import { readFileSync } from 'node:fs';
 import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse } from '@aincrad/shared';
 import { BALANCE, getNpc } from '@aincrad/game-data';
 const NPC_NAME = (id: string) => getNpc(id)!.nameKo;
-import { Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
+import { createNpcCareer, Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
 import { area, makeState, singleClashSeed } from '../../../packages/game-engine/test/hunting-helpers.ts';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
 import { loadHuntState, settleOverdue } from '../src/services/activity.ts';
+import { areaViews, estimateAreaRisk } from '../src/services/hunting.ts';
+import { fieldKnowledge, knowledgeMap, mergeObservations } from '../src/services/knowledge.ts';
 import { seedWorld } from '../src/db/seed.ts';
-import { activities, characters, characterSkills, inventoryItems, npcCareers } from '../src/db/schema.ts';
+import { activities, characters, characterSkills, inventoryItems, npcCareers, worldFloors } from '../src/db/schema.ts';
 
 const config = loadConfig({
-  NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
+  // This suite now creates more than twenty independent test accounts.
+  AUTH_RATE_MAX: '40', NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
 } as NodeJS.ProcessEnv);
 
 const SAFE: HuntingPolicy = { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'balanced' };
@@ -57,7 +60,7 @@ describe('starter kit, shop and equipment', () => {
     for (let n = 0; n < 2; n++) {
       await handle.db.execute(sql.raw(migration));
       const updated = (await p.dash()).character!;
-      expect(updated).toMatchObject({ level: 5, xp: 23, maxHp: hp, hp: hp / 2, attributes: ch.attributes, practice: ch.practice });
+      expect(updated).toMatchObject({ level: 5, xp: 23, maxHp: hp, hp: hp / 2, attributes: ch.attributes, practice: { ...ch.practice, budget: { used: 0, cap: 12 } } });
     }
   });
 
@@ -348,7 +351,7 @@ describe('offline hunting', () => {
     const { points, limits } = d.character!.practice;
     expect(points.reaction).toBeGreaterThan(0);
     expect(points.positioning).toBeUndefined();
-    expect(limits.proficiency).toBe(300);
+    expect(limits.proficiency).toBe(1000);
     expect(a.report!.practice.find((v) => v.key === 'reaction')!.gain).toBe(points.reaction);
     expect((await p.dash()).character!.practice.points).toEqual(points);
     const f = d.character!.familiarity;
@@ -592,5 +595,264 @@ describe('hired companions under stress (Phase 13)', () => {
       await handle.db.update(npcCareers).set({ career: original }).where(eq(npcCareers.npcId, 'npc-tank-1'));
       await p.post('/api/activity/stop');
     }
+  });
+});
+
+
+describe('floor progression and existing saves', () => {
+  it('enforces trail discovery on the map, hunt list and direct entry, and requires fruit intelligence', async () => {
+    const p = await player('trailfinder');
+    const id = (await p.dash()).character!.id;
+    const owner = (await handle.db.select().from(characters).where(eq(characters.id, id)))[0]!.accountId;
+    const reveal = (facts: Record<string, number>) => handle.db.transaction(tx => mergeObservations(tx, owner, facts, 'hunting', new Date(t)));
+    const ids = async () => (await p.areas()).map(a => a.id);
+    const start = (areaId: string, policy: HuntingPolicy = SAFE) => p.post('/api/activity/start', { type: 'hunting', areaId, policy, acknowledgeRisk: true });
+    const target = 'f1-wind-grassland';
+    expect(await ids()).not.toContain(target);
+    expect((await start(target)).statusCode).toBe(404);
+    expect((await start('f1-horunka-forest', { ...SAFE, fruitResponse: 'precise' })).statusCode).toBe(400);
+    await reveal({ 'map:f1-west-field:0.0': 3, 'map:f1-west-field:1.0': 1, 'map:f1-west-field:2.0': 1 });
+    expect(await ids()).not.toContain(target);
+    await reveal({ 'map:f1-west-field:visited': 1, 'map:f1-horunka-forest:visited': 1 });
+    expect(await ids()).toContain(target);
+    expect(await ids()).not.toContain('f1-nepent-grove');
+    const map = async () => ((await p.get('/api/knowledge')).json() as KnowledgeResponse).areas.map(a => a.id);
+    expect(await map()).toContain(target);
+    expect(await map()).not.toContain('f1-nepent-grove');
+    await reveal({ 'map:f1-horunka-forest:0.0': 1, 'map:f1-horunka-forest:1.0': 1,
+      'map:f1-horunka-forest:2.0': 1, 'map:f1-horunka-forest:3.0': 1,
+      'monster:littleNepenthes:sighted': 1, 'monster:littleNepenthes:ability:fruit': 1 });
+    const grove = (await p.areas()).find(a => a.id === 'f1-nepent-grove')!;
+    expect(grove.fruitKnown).toBe(true);
+    expect(grove.flowerKnown).toBeUndefined();
+    expect((await start(grove.id, { ...SAFE, fruitResponse: 'precise' })).statusCode).toBe(200);
+    expect((await p.dash()).character!.activity!.policy!.fruitResponse).toBe('precise');
+  });
+  it('reveals training hints only after the attack is verified', () => {
+    const at = new Date(t);
+    const fact = { confidence: 'observed' as const, observations: 1, changedAt: at, acquiredAt: at, source: 'hunting' };
+    const view = (confidence: 'observed' | 'verified') => areaViews(new Map<string, import('../src/services/knowledge.ts').KnownFact>([
+      ['monster:frenzyBoar:sighted', fact], ['monster:frenzyBoar:attack', { ...fact, confidence }],
+    ]), 1, 1, null).find(a => a.id === 'f1-west-field')!.knownMonsters[0]!;
+    expect(view('verified').roleHint).toBeUndefined();
+    const charge = (confidence: 'observed' | 'verified') => areaViews(new Map<string, import('../src/services/knowledge.ts').KnownFact>([
+      ['monster:frenzyBoar:sighted', fact], ['monster:frenzyBoar:ability:charge', { ...fact, confidence }],
+    ]), 1, 1, null).find(a => a.id === 'f1-west-field')!.knownMonsters[0]!;
+    expect(charge('observed').roleHint).toBeUndefined();
+    expect(charge('verified').roleHint).toContain('돌진형');
+    expect(view('observed').practiceHint).toBeUndefined();
+    expect(view('verified').practiceHint).toContain('순발력');
+    expect(view('verified')).not.toHaveProperty('stats');
+  });
+
+  it('estimates danger from sighted enemies only', () => {
+    const field = { ...area('f1-west-field'), spawns: [
+      { monsterId: 'frenzyBoar', weight: 1 }, { monsterId: 'ruinKoboldTrooper', weight: 1 },
+    ] };
+    const seen = new Set(['map:f1-west-field:visited', 'monster:frenzyBoar:sighted']);
+    expect(estimateAreaRisk(field, seen, 3)).toBe('low');
+    seen.add('monster:ruinKoboldTrooper:sighted');
+    expect(estimateAreaRisk(field, seen, 3)).toBe('high');
+  });
+
+  it('rebases a previous over-cap save once while retaining its health fraction', async () => {
+    const ch = (await (await player('oldceiling')).dash()).character!;
+    await handle.db.update(characters).set({ level: 115, xp: 55, hp: 8000, maxHp: 16000 }).where(eq(characters.id, ch.id));
+    const migration = readFileSync(new URL('../drizzle/0016_level_ceiling.sql', import.meta.url), 'utf8');
+    const maxHp = maxHpFor(100, ch.attributes);
+    for (let i = 0; i < 2; i++) {
+      for (const stmt of migration.split('--> statement-breakpoint')) await handle.db.execute(sql.raw(stmt));
+      const [row] = await handle.db.select().from(characters).where(eq(characters.id, ch.id));
+      expect(row).toMatchObject({ level: 100, xp: 0, hp: Math.round(maxHp / 2), maxHp, attributes: ch.attributes });
+    }
+  });
+
+  it('also caps stored NPCs and preserves the rest of their careers', async () => {
+    const career = createNpcCareer(getNpc('npc-tank-1')!);
+    Object.assign(career.hunt, { level: 105, hp: 4000, maxHp: 16000, xp: 16 });
+    const npcId = 'migration-level-100';
+    const maxHp = maxHpFor(100, career.hunt.attributes);
+    const migration = readFileSync(new URL('../drizzle/0016_level_ceiling.sql', import.meta.url), 'utf8');
+    await handle.db.transaction(async tx => {
+      await tx.insert(npcCareers).values({ npcId, career, nextAt: new Date(t), updatedAt: new Date(t) });
+      for (const stmt of migration.split('--> statement-breakpoint')) await tx.execute(sql.raw(stmt));
+      const [row] = await tx.select().from(npcCareers).where(eq(npcCareers.npcId, npcId));
+      expect(row!.career).toEqual({ ...career, hunt: { ...career.hunt, level: 100, hp: Math.round(maxHp / 4), maxHp, xp: 0 } });
+      await tx.delete(npcCareers).where(eq(npcCareers.npcId, npcId));
+    });
+  });
+
+  it('updates high-level HP proportionally once while keeping earned XP', async () => {
+    const ch = (await (await player('advancedhp')).dash()).character!;
+    await handle.db.update(characters).set({ level: 48, xp: 72, hp: ch.maxHp / 2 }).where(eq(characters.id, ch.id));
+    const migration = readFileSync(new URL('../drizzle/0015_progression.sql', import.meta.url), 'utf8');
+    const maxHp = maxHpFor(48, ch.attributes);
+    for (let i = 0; i < 2; i++) {
+      await handle.db.execute(sql.raw(migration));
+      const [row] = await handle.db.select().from(characters).where(eq(characters.id, ch.id));
+      expect(row).toMatchObject({ xp: 72, level: 48, maxHp, hp: Math.round(maxHp / 2) });
+    }
+  });
+
+  it('shares verified field facts only after clearance, preserving ownership and personal visits', async () => {
+    const first = (await (await player('guideauthor')).dash()).character!;
+    const late = (await (await player('guidereader')).dash()).character!;
+    await handle.db.transaction(async tx => {
+      const owner = async (id: string) => (await tx.select().from(characters).where(eq(characters.id, id)))[0]!.accountId;
+      const reader = await owner(late.id);
+      const cell = 'map:f1-west-field:0.0';
+      const visited = 'map:f1-west-field:visited';
+      const sighted = 'monster:frenzyBoar:sighted';
+      const at = new Date(t);
+      await mergeObservations(tx, await owner(first.id), { [cell]: 6, [visited]: 1, [sighted]: 10 }, 'hunting', at);
+      expect((await fieldKnowledge(tx, reader)).has(sighted)).toBe(false);
+      await tx.update(worldFloors).set({ bossDefeatedAt: at, state: 'boss_defeated' }).where(eq(worldFloors.floor, 1));
+      const guide = await fieldKnowledge(tx, reader);
+      expect(guide.get(cell)?.confidence).toBe('verified');
+      expect(guide.get(sighted)?.confidence).toBe('verified');
+      expect(guide.has(visited)).toBe(false);
+      expect((await knowledgeMap(tx, reader)).size).toBe(0);
+      expect((await fieldKnowledge(tx, reader, ['map:f1-west-field:'])).has(sighted)).toBe(false);
+      await tx.update(worldFloors).set({ bossDefeatedAt: null, state: 'frontier' }).where(eq(worldFloors.floor, 1));
+    });
+  });
+});
+
+it('gates upper hunts and the atlas on world openings, then checks exploration separately', async () => {
+  const p = await player('uppertrails');
+  const map = async () => ((await p.get('/api/knowledge')).json() as KnowledgeResponse).areas.map(a => a.id);
+  const start = (areaId: string) => p.post('/api/activity/start', { type: 'hunting', areaId, policy: SAFE, acknowledgeRisk: true });
+  const db = handle.db;
+  const second = eq(worldFloors.floor, 2);
+  expect(await map()).not.toContain('f2-savanna');
+  expect((await start('f2-savanna')).statusCode).toBe(404);
+  try {
+    await db.update(worldFloors).set({ state: 'open_unexplored' }).where(second);
+    expect((await p.areas()).map(a => a.id)).toContain('f2-savanna');
+    expect(await map()).toContain('f2-savanna');
+    expect(await map()).not.toContain('f2-east-crags');
+    expect((await start('f2-east-crags')).statusCode).toBe(404);
+    expect((await start('f3-mist')).statusCode).toBe(404);
+    expect((await start('f2-savanna')).statusCode).toBe(200);
+  } finally {
+    await db.update(worldFloors).set({ state: 'locked' }).where(second);
+  }
+});
+
+describe('town workshop', () => {
+  const path = '/api/character/life';
+  const slot = '/api/character/skills/slot';
+  const learn = (id: string) => ({ kind: 'learn', id });
+  const work = (id: string, count = 1) => ({ kind: 'work', id, count });
+
+  it('uses both a sword move and a recipe at 2/2, then keeps their unlocks across slot changes', async () => {
+    const p = await player('twoslots');
+    const change = (skillId: string, index: number | null) => p.post(slot, { skillId, slot: index });
+    const drill = () => p.post('/api/activity/start', { type: 'training', skillId: 'oneHandedSword', swordSkillId: 'slant' });
+    await p.post(path, learn('fishing'));
+    expect((await change('fishing', 1)).statusCode).toBe(200);
+    for (const id of ['slant', 'bank', 'intuition']) expect((await change(id, 1)).statusCode).toBe(404);
+    expect((await change('searching', 1)).statusCode).toBe(409);
+    expect((await drill()).statusCode).toBe(200);
+    await p.post('/api/activity/stop');
+    expect((await p.post(path, work('bank'))).statusCode).toBe(200);
+    advance(5);
+    const c = (await p.dash()).character!;
+    expect(c.skillSlots).toBe(2);
+    expect(c.skills.filter(s => s.slot !== null)).toHaveLength(2);
+    expect(c.skills.find(s => s.skillId === 'fishing')?.proficiency).toBe(4);
+    await change('oneHandedSword', null);
+    expect((await drill()).statusCode).toBe(409);
+    expect((await p.dash()).character!.skills.find(s => s.skillId === 'oneHandedSword')?.unlockedSwordSkills).toContain('slant');
+    await change('oneHandedSword', 0);
+    expect((await drill()).statusCode).toBe(200);
+    await p.post('/api/activity/stop');
+  });
+
+  it('charges once, respects the shared slot and stops a partial offline job when unslotted', async () => {
+    const p = await player('pond');
+    const ch = (await p.dash()).character!;
+    expect((await p.post(path, learn('fishing'))).statusCode).toBe(200);
+    expect((await p.post(path, learn('fishing'))).statusCode).toBe(400);
+    expect((await p.dash()).character!.col).toBe(ch.col - 30);
+    expect((await p.post(path, work('bank'))).statusCode).toBe(409);
+    expect((await p.post(slot, { skillId: 'fishing', slot: 0 })).statusCode).toBe(409);
+    expect((await p.post(slot, { skillId: 'fishing', slot: 1 })).statusCode).toBe(200);
+    expect((await p.post(path, work('moon'))).statusCode).toBe(400);
+    expect((await p.post(path, work('bank', 25))).statusCode).toBe(400);
+    expect((await p.post(path, work('bank', 3))).statusCode).toBe(200);
+    advance(4);
+    expect((await p.dash()).character!.activity?.totals.bouts).toBe(0);
+    advance(7);
+    const dashboards = await Promise.all([p.dash(), p.dash()]);
+    for (const d of dashboards) expect(d.character!.inventory.find(i => i.itemId === 'riverTrout')?.quantity).toBe(2);
+    expect((await p.post(slot, { skillId: 'fishing', slot: null })).statusCode).toBe(200);
+    advance(120);
+    const after = (await p.dash()).character!;
+    expect(after.activity).toBeNull();
+    expect(after.skills.find(s => s.skillId === 'fishing')).toMatchObject({ proficiency: 8, slot: null });
+    expect(after.xp).toBe(ch.xp);
+    expect(after.inventory.find(i => i.itemId === 'riverTrout')?.quantity).toBe(2);
+  });
+
+  it('locks life slots in the field and applies town recovery exactly once during fishing', async () => {
+    const p = await player('angler');
+    const ch = (await p.dash()).character!;
+    await p.post(path, learn('fishing'));
+    await p.post(slot, { skillId: 'fishing', slot: 1 });
+    await handle.db.update(characters).set({ familiarity: { patterns: {}, weapons: {}, psyche: { stress: 80, safeSince: t } } }).where(eq(characters.id, ch.id));
+    await p.post(path, work('bank', 4));
+    advance(8);
+    expect((await p.dash()).character!.stress).toBeCloseTo(74.8);
+    advance(17);
+    expect((await p.dash()).character!.stress).toBe(62);
+    expect((await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE, acknowledgeRisk: true })).statusCode).toBe(200);
+    expect((await p.post(slot, { skillId: 'fishing', slot: null })).statusCode).toBe(409);
+    expect((await p.post(path, work('bank'))).statusCode).toBe(409);
+  });
+
+  it('consumes real ingredients, settles the exact meal batch and never double counts town rest', async () => {
+    const p = await player('supper');
+    const ch = (await p.dash()).character!;
+    expect((await p.post(path, learn('cooking'))).statusCode).toBe(409);
+    await handle.db.insert(inventoryItems).values({ characterId: ch.id, itemId: 'boarMeat', stackable: true, quantity: 3 });
+    await handle.db.update(characters).set({ familiarity: { patterns: {}, weapons: {}, psyche: { stress: 60, safeSince: t } } }).where(eq(characters.id, ch.id));
+    expect((await p.post(path, learn('cooking'))).statusCode).toBe(200);
+    await p.post(slot, { skillId: 'cooking', slot: 1 });
+    expect((await p.post(path, work('emberSkewer', 3))).statusCode).toBe(409);
+    expect((await p.post(path, work('emberSkewer', 2))).statusCode).toBe(200);
+    advance(10);
+    const after = (await p.dash()).character!;
+    expect(after.activity).toBeNull();
+    expect(after.inventory.some(i => i.itemId === 'boarMeat')).toBe(false);
+    expect(after.inventory.find(i => i.itemId === 'emberSkewer')?.quantity).toBe(2);
+    expect(after.stress).toBe(56);
+    await p.post(slot, { skillId: 'cooking', slot: null });
+    expect((await p.post(path, { kind: 'eat', id: 'emberSkewer' })).statusCode).toBe(200);
+    advance(5);
+    expect((await p.dash()).character!.stress).toBe(44);
+    advance(180);
+    expect((await p.post(path, { kind: 'eat', id: 'emberSkewer' })).statusCode).toBe(400);
+    expect((await p.dash()).character!.inventory.find(i => i.itemId === 'emberSkewer')?.quantity).toBe(1);
+  });
+
+  it.each([
+    ['tailoring', 'boarHide', 'trailVest', 'armor'],
+    ['smithing', 'koboldScrap', 'ironSpear', 'weapon'],
+  ] as const)('produces usable gear for %s', async (id, material, output, kind) => {
+    const p = await player('maker' + id);
+    const ch = (await p.dash()).character!;
+    await handle.db.insert(inventoryItems).values({ characterId: ch.id, itemId: material, stackable: true, quantity: 4 });
+    expect((await p.post(path, learn(id))).statusCode).toBe(200);
+    await p.post(slot, { skillId: id, slot: 1 });
+    expect((await p.post(path, work(output))).statusCode).toBe(200);
+    advance(25);
+    const finished = (await p.dash()).character!;
+    const gear = finished.inventory.find(i => i.itemId === output)!;
+    expect(gear.kind).toBe(kind);
+    const result = await p.post('/api/inventory/equip', { inventoryId: gear.id });
+    expect(result.statusCode).toBe(200);
+    expect((await p.dash()).character!.inventory.find(i => i.id === gear.id)?.equippedSlot).toBe(kind);
+    expect(finished.inventory.some(i => i.itemId === material)).toBe(false);
   });
 });

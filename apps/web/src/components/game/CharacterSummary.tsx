@@ -1,5 +1,5 @@
 import { ko, type CharacterView } from '@aincrad/shared';
-import { BALANCE } from '@aincrad/game-data/public';
+import { BALANCE, usedSkillSlots } from '@aincrad/game-data/public';
 import { fmt } from '../../lib/format.ts';
 import { HealthBar } from './HealthBar.tsx';
 import { AdventurerPortrait } from './AdventurerPortrait.tsx';
@@ -21,7 +21,10 @@ export function CharacterSummary({ c }: { c: CharacterView }) {
         </div>
       </div>
       <HealthBar hp={c.hp} maxHp={c.maxHp} />
-      {c.level >= BALANCE.xp.maxLevel ? <p className="xp">최고 레벨 달성</p> : <div className="xp">
+      {c.level >= BALANCE.xp.maxLevel ? <p className="xp">최고 레벨 달성</p>
+        : c.practice.limits.levelCap != null && c.level >= c.practice.limits.levelCap
+          ? <p className="xp">{c.practice.floor}층 레벨 상한 도달 · 숙련과 정보 수집은 계속됩니다</p>
+          : <div className="xp">
         <div className="hp-label">
           <span>{ko.character.xp}</span>
           <span className="num">{fmt(c.xp)} / {fmt(c.xpForNext)}</span>
@@ -32,7 +35,7 @@ export function CharacterSummary({ c }: { c: CharacterView }) {
       </div>}
       <dl className="char-facts">
         <div><dt>{ko.character.col}</dt><dd className="num">{fmt(c.col)}</dd></div>
-        <div><dt>스킬 슬롯</dt><dd className="num">{c.skills.filter((s) => s.slot !== null).length}/{c.skillSlots}</dd></div>
+        <div><dt>스킬 슬롯</dt><dd className="num">{usedSkillSlots(c.skills).size}/{c.skillSlots}</dd></div>
       </dl>
     </div>
   );

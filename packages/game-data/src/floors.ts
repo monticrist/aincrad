@@ -1,3 +1,4 @@
+import { UPPER_FLOORS, UPPER_AREAS } from './upperFloors.ts';
 import type { RiskLevel } from '@aincrad/shared';
 
 export interface LocationDef {
@@ -12,6 +13,7 @@ export interface LocationDef {
 
 export interface HuntingAreaDef extends LocationDef {
   floor: number;
+  trail?: { from: string; cells: number };
   /** probability of an encounter per bout */
   encounterChance: number;
   /** Fraction of first contacts with a group of three. */
@@ -61,6 +63,7 @@ export const FLOORS: Record<number, FloorDef> = {
       { id: 'f1-training-ground', nameKo: '시작의 도시 훈련장', kind: 'town', safeZone: true, risk: 'safeZone', canon: false, canonRef: ['A03'] },
     ],
   },
+  ...UPPER_FLOORS,
 };
 
 export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
@@ -78,7 +81,7 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
   },
   'f1-horunka-forest': {
     id: 'f1-horunka-forest', floor: 1, nameKo: '호른카 숲', kind: 'field', safeZone: false, risk: 'uncertain',
-    encounterChance: 0.7, surroundChance: 0.05, spawns: [{ monsterId: 'littleNepenthes', weight: 0.6 }, { monsterId: 'forestWolf', weight: 0.4 }],
+    encounterChance: 0.7, surroundChance: 0.025, spawns: [{ monsterId: 'littleNepenthes', weight: 0.6 }, { monsterId: 'forestWolf', weight: 0.4 }],
     scene: 'forest', returnBouts: 12, crystalAllowed: true,
     publicNoteKo: '호른카 마을 사람들은 숲 깊은 곳에 혼자 들어가지 말라고 한다.', canon: true, canonRef: ['C04'],
     map: [
@@ -101,6 +104,23 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
       'RDRRPPPR',
     ],
   },
+  'f1-wind-grassland': {
+    id: 'f1-wind-grassland', floor: 1, nameKo: '바람결 초원', kind: 'field', safeZone: false, risk: 'uncertain',
+    trail: { from: 'f1-west-field', cells: 3 }, scene: 'meadow', returnBouts: 9, crystalAllowed: true,
+    encounterChance: 0.68, surroundChance: 0.01, canon: false,
+    spawns: [{ monsterId: 'yellowWasp', weight: 0.55 }, { monsterId: 'direWolf', weight: 0.3 }, { monsterId: 'frenzyBoar', weight: 0.15 }],
+    publicNoteKo: '서쪽 평원 너머, 풀결 사이에서 날갯소리와 짐승의 발자국이 엇갈린다.',
+    map: ['GGGGTGGD', 'GDGPPGGG', 'EPPPCPPG', 'GGWWGTPP', 'GTGGGDGG'],
+  },
+  'f1-nepent-grove': {
+    id: 'f1-nepent-grove', floor: 1, nameKo: '네펜데스 군락지', kind: 'field', safeZone: false, risk: 'high',
+    trail: { from: 'f1-horunka-forest', cells: 4 }, scene: 'forest', returnBouts: 14, crystalAllowed: true,
+    encounterChance: 0.65, surroundChance: 0.01, canon: false,
+    spawns: [{ monsterId: 'littleNepenthes', weight: 0.8 }, { monsterId: 'forestWasp', weight: 0.2 }],
+    publicNoteKo: '호른카 숲 안쪽. 머리 위에 붉은 것이 달린 식물을 발견하면 먼저 관찰하자.',
+    map: ['TDTGTWTT', 'TGGPPGDT', 'EPPPTGTT', 'TDTPPPCG', 'TTTGGTTD'],
+  },
+  ...UPPER_AREAS,
 };
 
 export function getHuntingArea(id: string): HuntingAreaDef | undefined {

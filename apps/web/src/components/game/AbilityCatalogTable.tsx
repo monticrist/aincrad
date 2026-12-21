@@ -1,5 +1,9 @@
 import { ABILITY_MAX, FEATURES, STATUS_GROUPS, STATUS_DEFINITIONS, spatialRating, type CharacterView } from '@aincrad/shared';
+import { BALANCE } from '@aincrad/game-data/public';
 import './ability-catalog.css';
+
+const personal = new Set<string>(BALANCE.practice.personalAttributes);
+const cognitive = new Set<string>(BALANCE.practice.personalAbilities);
 
 /** Only broad capacities are status rows. Actions, equipment and specific skills are separate. */
 export function AbilityCatalogTable({ c }: { c: CharacterView }) {
@@ -18,8 +22,9 @@ export function AbilityCatalogTable({ c }: { c: CharacterView }) {
               return <details key={id} className="ability-row" data-planned={source.kind === 'planned' || undefined}>
                 <summary><span>{a.name}</span><span className="num">{value}</span></summary>
                 <p>{a.description}</p>
-                {source.kind === 'attribute' && <p>실전 누적 +{(c.practice.points[source.key] ?? 0).toFixed(2)}</p>}
-                {source.kind === 'mastery' && <p>기록된 실전 기회 {stat?.encounters ?? 0}회</p>}
+                {source.kind === 'attribute' && <p>{personal.has(source.key) ? '개인 훈련' : '일반 훈련'} 누적 +{(c.practice.points[source.key] ?? 0).toFixed(2)}
+                  {personal.has(source.key) && ` / +${BALANCE.practice.personalLimit} · 층수 제한 없음`}</p>}
+                {source.kind === 'mastery' && <p>기록된 실전 기회 {stat?.encounters ?? 0}회{cognitive.has(source.key) && ' · 층수 제한 없음'}</p>}
                 {source.kind === 'planned' && <p>아직 게임 판정에 연결되지 않았습니다.</p>}
               </details>;
             })}

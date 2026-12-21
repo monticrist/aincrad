@@ -4,6 +4,8 @@ import { promisify } from 'node:util';
 import { setNpcPlanSchema, type OriginView, type StageSubscription } from '@aincrad/shared';
 import { changeFieldCommand, setNpcPlan } from '../services/party.ts';
 import { fieldCommandSchema } from '@aincrad/shared';
+import { workshop } from '../services/workshop.ts';
+import { lifeActionSchema } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -23,7 +25,7 @@ import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOri
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
-import { knowledgeMap } from '../services/knowledge.ts';
+import { fieldKnowledge, openFieldFloor } from '../services/knowledge.ts';
 import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
 import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
 import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
@@ -115,6 +117,15 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const { choiceId, optionIndex } = parse(chooseGrowthSchema, req.body);
     await settleAccount(db, account.id, now());
     await chooseGrowth(db, account.id, choiceId, optionIndex, now());
+    return dashboard(account.id);
+  });
+
+  app.post('/api/character/life', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const action = parse(lifeActionSchema, req.body);
+    const at = now();
+    await settleAccount(db, account.id, at);
+    await workshop(db, account.id, action, at);
     return dashboard(account.id);
   });
 
@@ -241,7 +252,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const [act] = await db.select().from(activities).where(eq(activities.characterId,owner.id));
     const area = act?.type==='hunting' && getHuntingArea(act.params.areaId ?? '');
     if (!act || !area) throw new GameError('not_found');
-    const known = await knowledgeMap(db,viewer,area.spawns.map(sp=>'monster:'+sp.monsterId+':'));
+    const known = await fieldKnowledge(db,viewer,area.spawns.map(sp=>'monster:'+sp.monsterId+':'));
     const facts = new Set(known.keys());
     const cursor = act.checkpointAt.getTime();
     const bouts = (act.state.trace??[]).filter(b=>
@@ -419,8 +430,8 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     await settleAccount(db, account.id, now());
     const ch = await findLivingCharacter(db, account.id);
     if (!ch) throw new GameError('no_character');
-    const [facts, seenAt] = await Promise.all([knowledgeMap(db, account.id), knowledgeSeenAt(db, account.id)]);
-    return { areas: areaViews(facts, ch.level, ch.floor, seenAt) };
+    const [facts, seenAt] = await Promise.all([fieldKnowledge(db, account.id), knowledgeSeenAt(db, account.id)]);
+    return { areas: areaViews(facts, ch.level, await openFieldFloor(db), seenAt) };
   });
 
   app.get('/api/shop', async (req) => {
@@ -478,7 +489,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     /** QA only: put a character at a level and give items, so later content can be reached quickly */
     app.post('/api/dev/character', async (req) => {
       const account = requireAccount(req);
-      const body = parse(z.object({ level: z.number().int().min(1).max(20).optional(), items: z.record(z.string().max(40), z.number().int().min(1).max(99)).optional() }), req.body);
+      const body = parse(z.object({ level: z.number().int().min(1).max(BALANCE.xp.maxLevel).optional(), items: z.record(z.string().max(40), z.number().int().min(1).max(99)).optional() }), req.body);
       const ch = await findLivingCharacter(db, account.id);
       if (!ch) throw new GameError('no_character');
       await db.transaction(async (tx) => {

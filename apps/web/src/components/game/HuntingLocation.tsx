@@ -17,7 +17,8 @@ export function HuntingLocation({ area, selected, onSelect, name }: { area: Hunt
           <span id={`hloc-${area.id}-risk`}><RiskBadge level={area.risk} /></span>
         </span>
         <span className="hloc-note muted">{area.publicNoteKo}</span>
-        <span className="hloc-note">{ko.hunting.fieldScale(area.floor)} · {ko.hunting.growthRate(area.growthRate)}</span>
+        <span className="hloc-note">{ko.hunting.fieldScale(area.referenceLevel)} · {ko.hunting.growthRate(area.growthRate, area.xpRate)}</span>
+        {area.trailHint && <span className="hloc-note">{area.trailHint}</span>}
         <span className="hloc-facts faint">
           <span>{area.visited ? <Eye aria-hidden="true" strokeWidth={1.75} /> : <EyeOff aria-hidden="true" strokeWidth={1.75} />}{area.visited ? ko.hunting.visited : ko.hunting.notVisited}</span>
           <span><Footprints aria-hidden="true" strokeWidth={1.75} />{ko.hunting.returnTrip(Math.max(1, Math.round((area.returnBouts * BALANCE.hunting.boutSeconds) / 60)))}</span>
@@ -33,6 +34,8 @@ export function HuntingLocation({ area, selected, onSelect, name }: { area: Hunt
             {area.knownMonsters.map((m) => (
               <li key={m.id}>
                 <span className="hloc-mname">{m.nameKo}</span>
+                {m.roleHint && <p className="faint">{m.roleHint}</p>}
+                {m.practiceHint && <p className="faint">훈련 효과 · {m.practiceHint}</p>}
                 {m.abilities.length > 0 && (
                   <ul className="hloc-abilities">
                     {m.abilities.map((ab) => <li key={ab.id}><strong>{ab.nameKo}</strong> — {ab.factKo}</li>)}

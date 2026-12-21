@@ -1,4 +1,5 @@
-import { SWORD_SKILL_CATALOG } from '../../choreography/catalog.ts';
+import { motionParents, SWORD_SKILL_CATALOG } from '../../choreography/catalog.ts';
+import { SWORD_SKILLS, skillSpace } from '@aincrad/game-data/public';
 import type { attackCycle } from './combatMotion.ts';
 
 // Chest-local grip targets in the same units as weaponStances. The 2D lab's
@@ -30,6 +31,20 @@ const paths:Record<string, ReturnType<typeof path>>={
   spearSweep:         path(-11, 0,-10,   3,-141,  8, -7,  0,   0, 152),
   spearCharge:        path( -6,-9,-12, -14,   5, 12, -1, -3,  -3,   0),
 };
+// Use the same authored attack path as the motion catalogue, with individual
+// reach, wind-up and lateral travel for each additional technique.
+for (const skill of SWORD_SKILLS) {
+  const parent = motionParents.get(skill.id);
+  if (!parent) continue;
+  const base = paths[parent]!;
+  const space = skillSpace(skill.id);
+  const lateral = space.lateral;
+  const wind = Math.min(1.5, skill.startupMs / 1000);
+  paths[skill.id] = { ...base, side: base.side - lateral * 3,
+    reach: base.reach - wind * 4, height: base.height + (skill.power - 2) * 1.5,
+    pitch: base.pitch - wind * 12, yaw: base.yaw - lateral * 14,
+    extension: base.extension + (skill.reach - 1.5) * 2 };
+}
 const rad=Math.PI/180;
 
 export function skillJoints(id:string|undefined, action:ReturnType<typeof attackCycle>|undefined) {
@@ -61,7 +76,7 @@ export function skillJoints(id:string|undefined, action:ReturnType<typeof attack
     yaw:rad*(path.exitYaw*follow+side*(fang ? 76 : 95)+aimX*1.7),
     rotation:thrust ? .5-.7*pull : .55+cross*.64,
     press:quake ? 13 : def.weapon==='mace' ? 10 : thrust ? 9-3*pull : 7,
-    jump:id==='sonicLeap' ? 17 : id==='rageSpike' ? 5 : 0,
+    jump:(motionParents.get(id) ?? id)==='sonicLeap' ? 17 : (motionParents.get(id) ?? id)==='rageSpike' ? 5 : 0,
     brace:pose.stanceKind==='overhead_twohand',
   };
 }

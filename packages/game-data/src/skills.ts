@@ -1,4 +1,6 @@
-import { WEAPON_TYPES, type WeaponType } from '@aincrad/shared';
+import { LIFE, RECIPES } from './life.ts';
+import { TECHNIQUES } from './techniques.ts';
+import { ACTIVE_ABILITY_IDS, WEAPON_TYPES, type WeaponType } from '@aincrad/shared';
 
 /** Equipment types point to slottable weapon skills. Keep the saved skill IDs stable. */
 export const WEAPON_SKILLS = {
@@ -7,6 +9,11 @@ export const WEAPON_SKILLS = {
   dagger: { id: 'dagger', nameKo: '단검', canon: false },
   mace: { id: 'mace', nameKo: '한손 둔기', canon: false },
   spear: { id: 'spear', nameKo: '양손창', canon: false },
+  greatsword: { id: 'greatsword', nameKo: '양손검', canon: false },
+  scythe: { id: 'scythe', nameKo: '대낫', canon: false },
+  battleAxe: { id: 'battleAxe', nameKo: '양손도끼', canon: false },
+  curvedSword: { id: 'curvedSword', nameKo: '한손곡도', canon: false },
+  katana: { id: 'katana', nameKo: '카타나', canon: false },
 } as const satisfies Record<WeaponType, { id: string; nameKo: string; canon: boolean; canonRef?: readonly string[] }>;
 
 export type WeaponSkillId = (typeof WEAPON_SKILLS)[WeaponType]['id'];
@@ -70,7 +77,8 @@ export interface SwordSkillDef {
 export interface SkillDef {
   id: string;
   nameKo: string;
-  kind: 'weapon' | 'utility';
+  kind: 'weapon' | 'utility' | 'life';
+  slotCost: 0 | 1;
   weapon?: WeaponType;
   swordSkills: SwordSkillDef[];
   canonRef?: readonly string[];
@@ -125,21 +133,22 @@ export const SWORD_SKILLS: readonly SwordSkillDef[] = [
   ss('oneHandedSword', 'vorpalStrike', '보팔 스트라이크', 'Vorpal Strike', 600, 1, 4.6, 700, 1800, 3.2, true, ['C21']),
   // rapier
   ss('rapier', 'linear', '리니어', 'Linear', 0, 1, 1.8, 250, 550, 1.9, true, ['C22']),
-  ss('rapier', 'rapierTwinThrust', '쌍섬', 'Twin Thrust', 60, 2, 2.6, 320, 700, 1.9, false),
-  ss('rapier', 'rapierRisingPierce', '상승 찌르기', 'Rising Pierce', 160, 1, 2.4, 300, 800, 2.1, false),
+  ss('rapier', 'rapierTwinThrust', '듀엣', 'Duet', 60, 2, 2.6, 320, 700, 1.9, false),
+  ss('rapier', 'rapierRisingPierce', '업비트', 'Upbeat', 160, 1, 2.4, 300, 800, 2.1, false),
   ss('rapier', 'rapierStarSplash', '스타 스플래시', 'Star Splash', 400, 8, 6.0, 600, 1600, 2.0, true, ['C22']),
   // dagger
-  ss('dagger', 'daggerVitalThrust', '급소 찌르기', 'Vital Thrust', 0, 1, 1.6, 200, 450, 1.1, false),
-  ss('dagger', 'daggerTwinFang', '쌍아 연격', 'Twin Fang', 70, 2, 2.3, 260, 600, 1.1, false),
-  ss('dagger', 'daggerShadowCut', '그림자 베기', 'Shadow Cut', 180, 1, 2.0, 220, 700, 1.4, false),
+  ss('dagger', 'daggerVitalThrust', '스팅', 'Sting', 0, 1, 1.6, 200, 450, 1.1, false),
+  ss('dagger', 'daggerTwinFang', '바이퍼 키스', 'Viper Kiss', 70, 2, 2.3, 260, 600, 1.1, false),
+  ss('dagger', 'daggerShadowCut', '페이드 아웃', 'Fade Out', 180, 1, 2.0, 220, 700, 1.4, false),
   // mace
-  ss('mace', 'maceDownswing', '내려치기', 'Downswing', 0, 1, 2.1, 450, 850, 1.5, false),
-  ss('mace', 'maceShatter', '파쇄 일격', 'Shatter', 90, 1, 2.6, 550, 1000, 1.5, false),
-  ss('mace', 'maceQuake', '지축 강타', 'Quake', 240, 1, 3.6, 800, 1500, 2.4, false),
+  ss('mace', 'maceDownswing', '퍼스트 넬', 'First Knell', 0, 1, 2.1, 450, 850, 1.5, false),
+  ss('mace', 'maceShatter', '브리치', 'Breach', 90, 1, 2.6, 550, 1000, 1.5, false),
+  ss('mace', 'maceQuake', '애프터쇼크', 'Aftershock', 240, 1, 3.6, 800, 1500, 2.4, false),
   // spear
-  ss('spear', 'spearLineThrust', '일직선 찌르기', 'Line Thrust', 0, 1, 2.0, 380, 750, 3.0, false),
-  ss('spear', 'spearSweep', '회전 쓸기', 'Sweep', 80, 1, 2.2, 500, 900, 2.6, false),
-  ss('spear', 'spearCharge', '돌진창', 'Charge', 200, 1, 3.0, 650, 1300, 5.0, false),
+  ss('spear', 'spearLineThrust', '폴라리스', 'Polaris', 0, 1, 2.0, 380, 750, 3.0, false),
+  ss('spear', 'spearSweep', '오비트', 'Orbit', 80, 1, 2.2, 500, 900, 2.6, false),
+  ss('spear', 'spearCharge', '코멧', 'Comet', 200, 1, 3.0, 650, 1300, 5.0, false),
+  ...TECHNIQUES,
 ];
 
 export function getSwordSkill(id: string): SwordSkillDef | undefined {
@@ -151,12 +160,15 @@ export const SKILLS: Record<string, SkillDef> = {
   ...Object.fromEntries(WEAPON_TYPES.map((weapon) => {
     const skill = WEAPON_SKILLS[weapon];
     return [skill.id, {
-      ...skill, kind: 'weapon', weapon,
+      ...skill, kind: 'weapon', slotCost: 1, weapon,
       swordSkills: SWORD_SKILLS.filter((s) => s.weaponSkillId === skill.id).sort((a, b) => a.unlockAt - b.unlockAt),
     } satisfies SkillDef];
   })),
-  searching: { id: 'searching', nameKo: '색적', kind: 'utility', swordSkills: [], canon: true, canonRef: ['C11'] },
-  hiding: { id: 'hiding', nameKo: '은폐', kind: 'utility', swordSkills: [], canon: true, canonRef: ['C11'] },
+  ...Object.fromEntries(LIFE.map(({ id, name }) => [id, {
+    id, nameKo: name, kind: 'life', slotCost: 1, canon: false, swordSkills: [],
+  } satisfies SkillDef])),
+  searching: { id: 'searching', nameKo: '색적', kind: 'utility', slotCost: 1, swordSkills: [], canon: true, canonRef: ['C11'] },
+  hiding: { id: 'hiding', nameKo: '은폐', kind: 'utility', slotCost: 1, swordSkills: [], canon: true, canonRef: ['C11'] },
 };
 
 export function getSkill(id: string): SkillDef | undefined {
@@ -164,3 +176,47 @@ export function getSkill(id: string): SkillDef | undefined {
 }
 
 export const STARTING_UTILITY_SKILLS = ['searching', 'hiding'] as const;
+
+/** Only learned root skills can occupy a slot. Children inherit access, not a second slot.
+ * Automatic practice abilities live in familiarity, never in character_skills. */
+export type SkillSlotRule =
+  | { mode: 'equipped'; cost: 1 }
+  | { mode: 'automatic'; cost: 0 }
+  | { mode: 'inherited'; cost: 0; parent: string; unlockAt: number };
+
+const rules = new Map<string, SkillSlotRule>();
+function register(id: string, rule: SkillSlotRule) {
+  if (rules.has(id)) throw new Error('Ambiguous skill id: ' + id);
+  if (rule.mode === 'inherited' && !getSkill(rule.parent)) throw new Error('Missing parent: ' + rule.parent);
+  rules.set(id, rule);
+}
+for (const s of Object.values(SKILLS)) {
+  register(s.id, s.slotCost === 1 ? { mode: 'equipped', cost: 1 } : { mode: 'automatic', cost: 0 });
+}
+for (const s of SWORD_SKILLS) register(s.id, { mode: 'inherited', cost: 0, parent: s.weaponSkillId, unlockAt: s.unlockAt });
+for (const r of RECIPES) register(r.id, { mode: 'inherited', cost: 0, parent: r.skill, unlockAt: r.need });
+for (const id of ACTIVE_ABILITY_IDS) register(id, { mode: 'automatic', cost: 0 });
+
+export function skillSlotRule(id: string): Readonly<SkillSlotRule> | undefined {
+  return rules.get(id);
+}
+
+type LearnedSkill = { skillId: string; slot: number | null; proficiency: number };
+
+export function occupiesSlot(row: LearnedSkill): boolean {
+  return skillSlotRule(row.skillId)?.mode === 'equipped' && row.slot !== null && Number.isInteger(row.slot) && row.slot >= 0;
+}
+
+export function usedSkillSlots(rows: readonly LearnedSkill[]): Set<number> {
+  return new Set(rows.filter(occupiesSlot).map(row => row.slot!));
+}
+
+/** The caller supplies a learned skill row, never a client-provided child or mastery value. */
+export function activeSkill(row: LearnedSkill): boolean {
+  return !!getSkill(row.skillId) && (skillSlotRule(row.skillId)?.mode === 'automatic' || occupiesSlot(row));
+}
+
+export function canUseChild(row: LearnedSkill, childId: string): boolean {
+  const rule = skillSlotRule(childId);
+  return rule?.mode === 'inherited' && rule.parent === row.skillId && activeSkill(row) && row.proficiency >= rule.unlockAt;
+}

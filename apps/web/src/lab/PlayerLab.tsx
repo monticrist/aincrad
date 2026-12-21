@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { WEAPON_TYPES, ko } from '@aincrad/shared';
 import { NPC_ADVENTURERS, SWORD_SKILLS, WEAPON_SKILLS } from '@aincrad/game-data/public';
-import { prototypes, stances, isLiveWeapon, type RigWeapon } from '../components/game/weaponStances.ts';
+import { stances, type RigWeapon } from '../components/game/weaponStances.ts';
 import { AvatarPreview, type PreviewAction } from '../components/game/AvatarPreview.tsx';
 import { armorNames, capeNames, defaultOutfit, type Armor, type Cape } from '../components/game/hunterRig.ts';
 
@@ -14,7 +14,7 @@ export default function PlayerLab() {
   const [speed,setSpeed]=useState(1);
   const [effects,toggle]=useState(true);
   const options=weapon ? stances[weapon] : [];
-  const skills=weapon&&isLiveWeapon(weapon) ? SWORD_SKILLS.filter(s=>s.weaponSkillId===WEAPON_SKILLS[weapon].id) : [];
+  const skills=weapon ? SWORD_SKILLS.filter(s=>s.weaponSkillId===WEAPON_SKILLS[weapon].id) : [];
   const selected=skills.find(s=>s.id===skill)??skills[0];
   const changeWeapon=(w:RigWeapon|null)=>{equip(w);pose(0);pick('');seek(0);setAction('guard');};
   const [armor,wear]=useState<Armor>('leatherCoat');
@@ -48,7 +48,7 @@ export default function PlayerLab() {
           <option value="0">플레이어</option>{NPC_ADVENTURERS.map((n,i)=><option key={n.id} value={i+1}>{n.nameKo}</option>)}</select></label>
         <label>무기<select value={weapon??''} onChange={e=>changeWeapon(e.target.value as RigWeapon || null)}>
           <option value="">맨손</option>{WEAPON_TYPES.map(w=><option key={w} value={w}>{ko.weapons[w]}</option>)}
-          <optgroup label="외형 시안">{Object.entries(prototypes).map(([w,name])=><option key={w} value={w}>{name}</option>)}</optgroup></select></label>
+          </select></label>
         <label>방어구<select value={armor} onChange={e=>wear(e.target.value as Armor)}>{Object.entries(armorNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
         <label>망토<select value={cape} onChange={e=>drape(e.target.value as Cape)}>{Object.entries(capeNames).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
         <label>동작<select value={action} onChange={e=>{setAction(e.target.value as PreviewAction);seek(0);}}>

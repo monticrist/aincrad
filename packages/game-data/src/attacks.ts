@@ -1,3 +1,4 @@
+import { TECHNIQUES } from './techniques.ts';
 import type { WeaponType } from '@aincrad/shared';
 
 /** Original simulation categories independent of weapon proficiency and monster facts. */
@@ -15,6 +16,11 @@ export interface AttackProfile {
 
 export const BASIC_PATTERNS: Record<WeaponType, AttackPattern> = {
   oneHandedSword: 'slash', rapier: 'thrust', dagger: 'thrust', mace: 'strike', spear: 'thrust',
+  greatsword: 'slash',
+  scythe: 'sweep',
+  battleAxe: 'slam',
+  curvedSword: 'slash',
+  katana: 'slash',
 };
 
 /** Percentages for ordinary swings only. Training drills keep the weapon's primary pattern. */
@@ -24,6 +30,11 @@ export const BASIC_MIX: Record<WeaponType, readonly (readonly [AttackPattern, nu
   dagger: [['thrust', 55], ['slash', 45]],
   mace: [['strike', 70], ['slam', 30]],
   spear: [['thrust', 70], ['sweep', 20], ['charge', 10]],
+  greatsword: [['slash', 60], ['slam', 25], ['sweep', 15]],
+  scythe: [['sweep', 60], ['slash', 25], ['strike', 15]],
+  battleAxe: [['slam', 60], ['strike', 25], ['sweep', 15]],
+  curvedSword: [['slash', 60], ['sweep', 25], ['charge', 15]],
+  katana: [['slash', 60], ['thrust', 25], ['slam', 15]],
 };
 
 export function basicAttack(weapon: WeaponType, roll: number) {
@@ -41,6 +52,7 @@ export function basicMixLabel(weapon: WeaponType) {
 
 /** Sword Skills inherit the basic pattern unless the move changes it. */
 const SKILL_PATTERNS: Record<string, AttackPattern> = {
+  ...Object.fromEntries(TECHNIQUES.map(s => [s.id, s.pattern])),
   horizontal: 'sweep', horizontalSquare: 'sweep', rageSpike: 'thrust', sonicLeap: 'charge', vorpalStrike: 'thrust',
   daggerTwinFang: 'slash', daggerShadowCut: 'slash',
   maceDownswing: 'slam', maceQuake: 'slam', spearSweep: 'sweep', spearCharge: 'charge',

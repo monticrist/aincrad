@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import { ArrowRight, LockKeyhole, X } from 'lucide-react';
 import { fmt } from '../../lib/format.ts';
 import { ko, type SkillView } from '@aincrad/shared';
-import { getSkill, BALANCE } from '@aincrad/game-data/public';
+import { effectLine } from '../../lib/kit.ts';
+import { activeSkill, getSwordSkill, skillSpace, getSkill, BALANCE } from '@aincrad/game-data/public';
 import { Button } from '../ui/Button.tsx';
 import { SwordMasteryTable } from './MasteryTables.tsx';
 
@@ -21,10 +22,16 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occ
   const def = getSkill(skill.skillId);
   const max = BALANCE.proficiency.max;
   const next = skill.nextSwordSkill ? def?.swordSkills.find((s) => s.id === skill.nextSwordSkill!.id) : null;
-  const slotted = skill.slot !== null;
+  const slotted = activeSkill(skill);
+  const automatic = def?.slotCost === 0;
+  const technique = move && getSwordSkill(move.id);
   const details = move && (
     <div className="move-detail">
       <strong>{move.nameKo} · {move.patternKo}</strong>
+      {technique && <>
+        <p>{technique.hits}타 · 총 위력 ×{technique.power} · 사거리 {technique.reach}m</p>
+        <p className="muted">동작 폭 {(2 * skillSpace(technique.id).lateral).toFixed(2)}m · 사냥 효과 {effectLine(technique.effect)}</p>
+      </>}
       <dl className="facts num">
         <div><dt>{ko.mastery.rating}</dt><dd>{move.rating} / {BALANCE.familiarity.max}</dd></div>
         <div><dt>{ko.mastery.uses}</dt><dd>{ko.mastery.count(fmt(move.uses))}</dd></div>
@@ -45,7 +52,7 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occ
         <div className="skill-name">
           <strong>{def?.nameKo ?? skill.skillId}</strong>
           {def?.weapon && <span className="skill-slot muted">{ko.mastery.type(ko.weapons[def.weapon])}</span>}
-          <span className="skill-slot faint">{slotted ? `${ko.skills.slotted} · ${skill.slot! + 1}` : ko.skills.unslotted}</span>
+          <span className="skill-slot faint">{automatic ? '자동 적용 · 0칸' : slotted ? `${ko.skills.slotted} · ${skill.slot! + 1}` : ko.skills.unslotted}</span>
         </div>
         <div className="skill-prof">
           <div className="meter" role="meter" aria-label={`${def?.nameKo} ${ko.skills.proficiency}`} aria-valuemin={0} aria-valuemax={max} aria-valuenow={skill.proficiency}>
@@ -58,6 +65,7 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occ
         </div>
         {def && def.swordSkills.length > 0 && (
           <div className="skill-ss">
+            <p className="muted">추가 슬롯 0칸 · {skill.unlockedSwordSkills.length}개 해금 · {slotted ? '해당 무기를 들면 사용 가능' : '무기 숙련 장착 시 사용 가능'}</p>
             <strong>{ko.mastery.swords} · {ko.familiarity.range(BALANCE.familiarity.min, BALANCE.familiarity.max)}</strong>
             <div className="move-browser">
               <SwordMasteryTable moves={skill.swordMastery} weapon={def.nameKo} selected={move?.id}
@@ -76,7 +84,7 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occ
             <ul className="unlock-list" aria-label={ko.skills.unlocks}>
               {def.swordSkills.filter((s) => !skill.unlockedSwordSkills.includes(s.id)).map((s) => (
                 <li key={s.id}>
-                  <LockKeyhole aria-hidden="true" size={14} /> {s.nameKo}
+                  <LockKeyhole aria-hidden="true" size={14} /> {s.nameKo} · {s.hits}타 · {s.reach}m
                   <span className="num">{ko.skills.proficiency} {s.unlockAt}</span>
                 </li>
               ))}
@@ -84,7 +92,7 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occ
           </div>
         )}
       </div>
-      <div className="skill-actions">
+      {!automatic && <div className="skill-actions">
         {slotted ? (
           <Button size="sm" onClick={onUnequip} busy={busy}>{ko.skills.unequip}</Button>
         ) : (
@@ -92,7 +100,7 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occ
             {ko.skills.equip}
           </Button>
         )}
-      </div>
+      </div>}
     </li>
   );
 }

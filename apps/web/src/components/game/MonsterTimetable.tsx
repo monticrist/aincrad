@@ -167,7 +167,7 @@ export function MonsterTimetable({ mon, scout, tables, timelineFor, moves, attri
     <header><h4>타임테이블</h4><span>{interval ? '공격 주기 ' + band(interval, seconds) + '초 · ' + confidence[interval.confidence] : '공격 주기 미측정'}</span></header>
     {!!mon.ratings?.length && <dl>{mon.ratings.map(({ name, band: range }) =>
       <div key={name}><dt>{name}</dt><dd>{band(range)}</dd></div>)}</dl>}
-    {mon.roleHint && <p><strong>{mon.roleHint.name}</strong> · {mon.roleHint.cue}</p>}
+    {mon.roleHint && <p>{mon.roleHint}</p>}
     {!scout && <>
       <div className="mtt-slots" role="group" aria-label="시간표 선택">
         {TABLE_SLOTS.map(id => <button type="button" key={id} aria-pressed={slot === id}

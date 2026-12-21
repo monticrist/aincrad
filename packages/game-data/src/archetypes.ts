@@ -18,4 +18,9 @@ export const WEAPON_BIAS: Record<WeaponType, Partial<Record<AttributeKey, number
   dagger: { agility: 2, combination: 2, concealment: 1, evasion: 1 },
   mace: { strength: 3, guarding: 2, endurance: 1 },
   spear: { spatialAwareness: 3, strength: 2, reaction: 1 },
+  greatsword: { strength: 3, guarding: 1, endurance: 2 },
+  scythe: { spatialAwareness: 3, combination: 2, agility: 1 },
+  battleAxe: { strength: 3, accuracy: 2, endurance: 1 },
+  curvedSword: { agility: 2, evasion: 2, cooperation: 2 },
+  katana: { reaction: 2, parrying: 2, skillExecution: 2 },
 };

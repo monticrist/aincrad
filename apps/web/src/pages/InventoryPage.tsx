@@ -43,6 +43,7 @@ export function InventoryPage() {
         <header><h1>{ko.inventory.title}</h1><span className="num">{fmt(c.col)} {ko.character.col}</span></header>
         <InventoryMenu key={c.id} c={c} items={items} busy={!!busy} away={away}
           locked={away ?? (data?.battleId ? ko.equipment.lockedWhileFighting : null)}
+          eat={it=>act('eat-'+it.id,()=>api.life({kind:'eat',id:it.itemId}),it.nameKo+' \uC2DD\uC0AC \uC644\uB8CC')}
           sell={it=>act(`s-${it.id}`,()=>api.sell(it.id,it.quantity),ko.inventory.sold(it.nameKo,it.quantity))}
           equip={it=>act(it.id,()=>it.equippedSlot?api.unequip(it.equippedSlot):api.equip(it.id),
             it.nameKo+(it.equippedSlot?' 장착을 해제했습니다.':' 장착을 완료했습니다.'))}/>

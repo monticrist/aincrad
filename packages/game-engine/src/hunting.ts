@@ -1,9 +1,10 @@
+import { monsterDefense, sidestep } from './monsterDefense.ts';
 import { weaponImpact } from './weapon.ts';
 import {
   CHAIN_BASIC, CHAIN_WAIT, FEATURES, effectivePartyOrder, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
 } from '@aincrad/shared';
 import {
-  BALANCE, SWORD_SKILLS, fieldPackRange, basicAttack, affinityBand, getMonster, getSkill, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
+  lifePercent, type LifeId, BALANCE, SWORD_SKILLS, fieldPackRange, basicAttack, affinityBand, getMonster, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
   type MonsterAbility, type MonsterDef, type MoveTiming, type NpcAdventurerDef, type PositionDef, type StyleDef, type SwordSkillDef,
   fieldInterval, type SwordSkillEffect, type WeaponStats,
 } from '@aincrad/game-data';
@@ -24,7 +25,8 @@ import { evolveFeatures } from './featureEvolution.ts';
 import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
 import type { NpcPlan } from '@aincrad/shared';
 import { atLeast, cellFragment, confidenceFor, type Confidence } from './knowledge.ts';
-import { applyXp } from './xp.ts';
+import { proficiencyStat, statsAtFloor } from './opponent.ts';
+import { applyFloorXp, killXpMultiplier } from './xp.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractice } from './practice.ts';
 import { maxHpFor } from './character.ts';
 import { abilityBonus, advanceAbility, analysisBonus, openingMargin, potionCommitmentMs, shouldRestrain } from './abilityPractice.ts';
@@ -85,11 +87,7 @@ export function validatePolicy(p: HuntingPolicy): string | null {
 }
 
 function getSwordSkillDef(id: string): SwordSkillDef | undefined {
-  for (const weapon of ['oneHandedSword', 'rapier', 'dagger', 'mace', 'spear'] as const) {
-    const found = getSkill(weaponSkillFor(weapon))?.swordSkills.find((s) => s.id === id);
-    if (found) return found;
-  }
-  return undefined;
+  return SWORD_SKILLS.find(s => s.id === id);
 }
 
 export interface HuntSkill {
@@ -107,6 +105,7 @@ export interface AllyRecovery {
 }
 
 export interface HuntState {
+  life?: Partial<Record<LifeId, number>>;
   features?: readonly FeatureId[];
   weaponDurability?: number;
   allyRecovery?: Record<string, AllyRecovery>;
@@ -188,6 +187,7 @@ export interface HuntAlly {
   chain: string[];
   delayMs?: number;
   accuracy?: number;
+  agility?: number;
   switch: SwitchMode;
   /** support: potions to throw */
   supplies: number;
@@ -210,13 +210,15 @@ export interface HuntParty {
   allies: HuntAlly[];
 }
 
+interface Aim { base: number; evade: number; roll: number; read: number }
+
 interface AllyRun {
   a: HuntAlly;
   hp: number;
   down: boolean;
   next: number;
   stiff: number;
-  pending: { skill: HuntAllySkill; sw?: boolean; landAt: number; hit: boolean; timedHit: boolean; readMiss: boolean; mult: number; crush: boolean } | null;
+  pending: { skill: HuntAllySkill; sw?: boolean; landAt: number; shot: Aim; mult: number; crush: boolean } | null;
   step: number;
   aidAt: number;
   supplies: number;
@@ -231,13 +233,13 @@ export type HuntOutcome = 'continue' | 'withdrawn' | 'escaped' | 'dead';
  */
 export type TraceEvent =
   | { t: number; k: 'clash'; i: number; durability: number }
-  | { t: number; k: 'enc'; mon: string; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number }
+  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; mon: string; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
   /**
    * `aff`: +1 / −1 when the hit landed on a pattern this account already knows the monster to be weak / strong against;
    * `fx`: the technique's side effect took hold; `sw`: stepped in with it on a Switch
    */
-  | { t: number; k: 'hit'; dmg: number; pattern?: AttackPattern; punish?: number; relay?: number; ss: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffect['kind']; sw?: 1 }
+  | { t: number; k: 'hit'; swarm?: number; dmg: number; pattern?: AttackPattern; punish?: number; relay?: number; ss: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffect['kind']; sw?: 1 }
   /** bleeding damage over the last second, by hunter `i` (omitted = the character) */
   | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
   /** a Sword Skill broken off by a hit during its startup */
@@ -249,7 +251,7 @@ export type TraceEvent =
   /** a Sword Skill landing during a breakable wind-up cancelled it (`by` = companion index; omitted = the character) */
   | { t: number; k: 'break'; ab: string | null; by?: number }
   /** a companion's attack (dmg 0 = missed) */
-  | { t: number; k: 'ally'; i: number; pattern?: AttackPattern; punish?: number; relay?: number; ss: string | null; dmg: number; m: number; fx?: SwordSkillEffect['kind']; sw?: 1 }
+  | { t: number; k: 'ally'; swarm?: number; i: number; pattern?: AttackPattern; punish?: number; relay?: number; ss: string | null; dmg: number; m: number; fx?: SwordSkillEffect['kind']; sw?: 1 }
   | { t: number; k: 'down'; i: number }
   | { t: number; k: 'aid'; i: number; h: number; tgt?: number }
   | { t: number; k: 'strain'; i: number; h: number }
@@ -419,7 +421,7 @@ const d8 = (v: number) => v - BALANCE.creation.baseAttribute;
 /** A uniform roll inside the species' weighted interval also determines the individual variant. */
 export function fieldMonster(area: HuntingAreaDef, base: MonsterDef, percentile: number): MonsterDef {
   const ratio = 1 + (2 * clamp(percentile, 0, 1) - 1) * H.field.levelSpread;
-  return { ...base, level: area.floor * ratio, hp: Math.round((base.field?.hp ?? base.hp) * ratio), atk: (base.field?.atk ?? base.atk) * ratio };
+  return { ...base, stats: statsAtFloor(base.stats, area.floor), level: base.level * ratio, hp: Math.round((base.field?.hp ?? base.hp) * ratio), atk: (base.field?.atk ?? base.atk) * ratio };
 }
 
 function pickSpawn(area: HuntingAreaDef, rng: Rng): MonsterDef {
@@ -438,8 +440,10 @@ export function attackIntervalMs(weapon: WeaponStats, attrs: Attributes): number
 }
 
 export function baseDamage(weapon: WeaponStats, _attrs: Attributes, proficiency = 0): number {
-  const { masteryDamage, masteryScale } = BALANCE.practice;
-  const mastery = 1 + masteryDamage * -Math.expm1(-proficiency / masteryScale);
+  const { masteryDamage, masteryScale, advancedMasteryStart, advancedMasteryDamage } = BALANCE.practice;
+  // Above the introductory range the original exponential is nearly flat.
+  const advanced = clamp((proficiency - advancedMasteryStart) / (BALANCE.proficiency.max - advancedMasteryStart), 0, 1);
+  const mastery = 1 + masteryDamage * -Math.expm1(-proficiency / masteryScale) + advancedMasteryDamage * advanced;
   return (weapon.atk + H.baseAtk) * mastery;
 }
 
@@ -625,6 +629,10 @@ class Pass {
   judgmentNow(): number {
     return this.a.judgment - (this.condition() === 'shaken' ? PSY.shakenJudgment : 0);
   }
+  lifeBonus(id: LifeId) {
+    return lifePercent(id, this.s.life?.[id]) / 100;
+  }
+
   /** Change persistent stress. Gains inside an encounter are capped per encounter. */
   stress(amount: number, encounter = true) {
     if (!PSY.enabled || !amount) return;
@@ -653,7 +661,7 @@ class Pass {
       escapeOption: this.s.crystals > 0 && !!this.area.crystalAllowed,
     });
     const { condition, tolerance } = judgeShock(severity, this.a.composure);
-    this.stress(shockStress(severity));
+    this.stress(shockStress(severity) * (1 - this.lifeBonus('tailoring')));
     this.r.psyche.shocks[condition]++;
     const round = (x: number) => Math.round(x * 10) / 10;
     this.r.psyche.recent.push({
@@ -732,7 +740,7 @@ class Pass {
     });
     const { condition } = judgeShock(severity, mind.composure);
     const p = this.allyPsy[j]!;
-    const gain = Math.min(shockStress(severity), Math.max(0, PSY.gain.encounterCap - p.gained));
+    const gain = Math.min(shockStress(severity) * (1 - this.lifeBonus('tailoring')), Math.max(0, PSY.gain.encounterCap - p.gained));
     p.gained += gain;
     this.allyStress[j] = Math.min(PSY.max, this.allyStress[j]! + gain);
     this.r.partyPsyche.allyShocks++;
@@ -888,11 +896,11 @@ class Pass {
     return this.hpFrac < 0.5 ? Math.max(0, H.composurePenaltyMax - 0.01 * d8(this.a.composure)) : 0;
   }
 
-  grow(which: 'weaponSkill' | 'searching' | 'hiding', base: number, challenge: number, context: string) {
+  grow(which: 'weaponSkill' | 'searching' | 'hiding', base: number, challenge: number, context: string, opponent: MonsterDef) {
     const sk = this.s[which];
     if (!sk) return;
     const before = which === 'weaponSkill' ? nextSwordSkill(sk.id, sk.proficiency) : null;
-    const g = gainFieldProficiency(this.area.floor, {
+    const g = gainFieldProficiency(proficiencyStat(opponent.stats, which), {
       current: sk.proficiency, base, challenge, recent: sk.recent, context,
       aptitude: 1 + 0.01 * d8(this.a.skillExecution),
     });
@@ -904,12 +912,12 @@ class Pass {
     }
   }
 
-  trainRecovery(i: number, mon: MonsterDef, damage: number) {
+  trainRecovery(i: number, mon: MonsterDef, damage: number, hpBefore: number) {
     if (damage <= 0) return;
     const stats = i ? this.allyRecovery[i - 1]! : this.s.familiarity;
     const level = i ? this.s.party!.allies[i - 1]!.level : this.s.level;
     stats.regeneration = learnRegeneration(stats.regeneration, damage,
-      challengeFor(mon) * fieldGrowthScale(this.area.floor, level), fieldLimits(this.area.floor).familiarity);
+      challengeFor(mon) * fieldGrowthScale(this.area.floor, level), fieldLimits(this.area.floor).familiarity, hpBefore);
   }
 
   damage(amount: number, mon: MonsterDef, ability: MonsterAbility | null, anticipated = true): boolean {
@@ -917,7 +925,7 @@ class Pass {
     const dmg = Math.max(1, Math.round(amount));
     this.s.hp = Math.max(0, this.s.hp - dmg);
     this.r.damageTaken += dmg;
-    this.trainRecovery(0, mon, dmg);
+    this.trainRecovery(0, mon, dmg, before / this.s.maxHp);
     this.r.minHpFraction = Math.min(this.r.minHpFraction, this.hpFrac);
     if (ability || dmg >= this.s.maxHp * 0.15) {
       this.log(`${ability ? `${mon.nameKo}의 ${ability.nameKo}` : mon.nameKo}에 ${dmg} 피해 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
@@ -958,15 +966,17 @@ class Pass {
   }
 
   gainXp(xp: number) {
-    if (xp <= 0) return;
-    const r = applyXp(this.s.level, this.s.xp, xp);
-    this.r.xpGained += xp;
+    if (xp <= 0) return 0;
+    const r = applyFloorXp(this.area.floor, this.s.level, this.s.xp, xp);
+    this.r.xpGained += r.credited;
     this.s.xp = r.xp;
     if (r.levelsGained.length) {
       this.s.level = r.level;
+      this.s.maxHp = maxHpFor(r.level, this.s.attributes);
       this.r.levelsGained.push(...r.levelsGained);
       this.log(`레벨 ${r.level} 도달`);
     }
+    return r.credited;
   }
 
   // Potion regeneration runs independently of targeting and natural recovery mastery.
@@ -1036,10 +1046,16 @@ class Pass {
   fight(first: MonsterDef, returning: boolean): 'won' | 'fled' | 'crystal' | 'dead' | 'reset' | 'avoided' {
     const a = this.a;
     const mon = this.shared ? { ...first, intervalMs: fieldInterval(first) } : first;
+    const defense = monsterDefense(getMonster(mon.id)!, this.area.floor);
     this.featureEvidence.clear();
     this.lastFeatureHit=undefined;
     this.psy = { cond: 'composed', until: 0, lowHp: false, nearDeath: false, largest: 0, gained: 0, alliesDown: 0, largestSeen: 0 };
     this.psyOnset = null;
+    // One special head per encounter. Ordinary pack members and reinforcements never chain summons.
+    const grove = this.area.id === 'f1-nepent-grove';
+    const morph = mon.id === 'littleNepenthes' ? new Rng(deriveSeed(this.rng.state, 0xf107)).next() : 1;
+    let variant: 'flower' | 'fruit' | undefined = morph < (grove ? 0.10 : 0.04) ? 'flower'
+      : morph < (grove ? 0.26 : 0.09) ? 'fruit' : undefined;
     let extraWolves = 0;
     let policy = this.encounterPolicy(mon);
     const speciesRule = policy.engage !== 'scout' && this.known(`monster:${mon.id}:sighted`)
@@ -1047,6 +1063,13 @@ class Pass {
     const scouting = !returning && policy.engage === 'scout';
     const survey = scouting && policy.scoutFocus === 'area';
     const tracking = scouting && policy.scoutFocus === 'monster';
+    const response = variant === 'fruit' && this.known('monster:littleNepenthes:ability:fruit')
+      ? policy.fruitResponse : undefined;
+    if (variant) {
+      this.addFragment('monster:littleNepenthes:ability:' + variant);
+      this.log(variant === 'flower' ? '꽃 핀 개체 발견 · 밑씨 채집 가능'
+        : response === 'precise' ? '붉은 열매를 피해 몸통을 조준' : '붉은 열매 발견 · 휩쓸기와 내려찍기 주의');
+    }
     const evadeBias = featurePreference(this.s.features, 'evade');
     const guardBias = featurePreference(this.s.features, 'guard');
     const styleId = scouting ? 'evade' : policy.defenseStyle ?? (evadeBias > guardBias && evadeBias > 0 ? 'evade' : guardBias > 0 ? 'guard' : 'balanced');
@@ -1073,7 +1096,10 @@ class Pass {
     const growth = fieldGrowthScale(this.area.floor, this.s.level);
     this.log(scouting ? `${mon.nameKo} 정보수집` : `${mon.nameKo}와 교전${returning ? ' (귀환 중 습격)' : ''}`);
 
-    const ambush = clamp(0.25 - 0.02 * (d8(a.detection) + this.skillBonus(this.s.searching))
+    // A lookout recognises the rustle above the trail after seeing this species.
+    const canopy = mon.id === 'forestWasp' ? (this.known('monster:forestWasp:sighted')
+      && (policy.groupSearch === 'cautious' || scouting) ? -0.12 : 0.12) : 0;
+    const ambush = clamp(0.25 + canopy - 0.02 * (d8(a.detection) + this.skillBonus(this.s.searching))
       - abilityBonus(this.s.familiarity.abilityPractice, 'intuition'), 0.02, 0.5);
     const stance = H.defenseStyle[styleId];
     const familiarityLimit = fieldLimits(this.area.floor).familiarity;
@@ -1118,7 +1144,7 @@ class Pass {
       ? leaderCoordination(abilityRating(this.s.familiarity.abilityPractice?.leadership), 'composed') : 0;
     if (captain && PP.enabled && PSY.enabled) this.coordination = leaderCoordination(captain.leadership, 'composed');
     const n = allies.length + 1;
-    this.ev({ t: 0, k: 'enc', mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...(scouting && { scout: true }) });
+    this.ev({ t: 0, k: 'enc', ...(variant && { variant }), mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...(scouting && { scout: true }) });
     // Keep the same maximum throughout a pack. Rewards and post-kill exertion use the species' base HP.
     const packBonus = this.shared && pack > 1 && n > 2 && !returning && !scouting
       ? Math.min(H.field.packHpBonusCap, (n - 2) * H.field.packHpPerHunterOverTwo) : 0;
@@ -1126,6 +1152,28 @@ class Pass {
     let monHp = maxMonHp;
     let firstAlly = 0;
     const frac = () => monHp <= 0 ? 0 : Math.max(0.01, Math.round((monHp / maxMonHp) * 100) / 100);
+    // Only connected direct hits can rupture fruit, including an ally's hit or the killing blow.
+    let webDisabled = false;
+    let pocketPicked = false;
+    const knowsMove = (id: string) => atLeast(this.known(`monster:${mon.id}:ability:${id}`), 'inferred');
+    const directHit = (power: number, pattern: AttackPattern) => {
+      let swarm = 0;
+      const careful = variant === 'fruit' && response === 'precise';
+      const damage = careful && power > 0 ? Math.max(1, power * 0.85) : power;
+      monHp -= damage;
+      if (damage > 0 && pattern === 'thrust' && mon.abilities.some(a => a.fieldEffect === 'web' && knowsMove(a.id))) {
+        webDisabled = true;
+      }
+      if (variant === 'fruit' && !careful && damage > 0 && (pattern === 'sweep' || pattern === 'slam')) {
+        variant = undefined;
+        if (!flankTimers.length) this.r.packs++;
+        swarm = 2;
+        for (let j = 0; j < swarm; j++) flankTimers.push({ due: t + 1600 + 400 * j, target: j % n });
+        this.r.largestPack = Math.max(this.r.largestPack, flankTimers.length + 1);
+        this.log('붉은 열매 파열 · 냄새를 맡은 네펜데스 두 마리가 합류');
+      }
+      return { damage, swarm };
+    };
     const end = (res: 'won' | 'fled' | 'crystal' | 'dead' | 'reset' | 'avoided') => {
       settlePractice();
       for (const c of cues) tallyCue(this.r.interrupts, c.stage!);
@@ -1177,14 +1225,13 @@ class Pass {
     /** how many hunters can engage this monster at once: its body, a sword's reach and swing room (abstract space) */
     const room = shared ? ringPlaces(bodyRadius({ monsterId: mon.id, side: 'enemy' }), 1.6, BALANCE.combat.occupancy.swing.oneHandedSword ?? 1.1) : Infinity;
     let attacks = 0;
-    const challenge = () => challengeFor(mon) * growth;
     let ssTurn = 0;
     let lastStartedSkill: string | undefined;
     let chainIdx = 0;
     let monSwings = 0;
     let scoutRetryAt = 0;
     // the Sword Skill in its startup (lands at landAt) and the technique the character is locked in
-    let pending: { ss: SwordSkillDef; landAt: number; hit: boolean; timedHit: boolean; readMiss: boolean; roll: number; pattern: AttackPattern; mult: number; crush: boolean; sw: boolean; cue?: Cast } | null = null;
+    let pending: { ss: SwordSkillDef; landAt: number; shot: Aim; roll: number; pattern: AttackPattern; mult: number; crush: boolean; sw: boolean; cue?: Cast } | null = null;
     let lockId: string | null = null;
     let lockHit = false;
     const recordExposure = (damage: number) => {
@@ -1215,6 +1262,8 @@ class Pass {
       ? cast.ability?.swordSkill ? H.punish.swordWindup : H.punish.windup
       : t < foeRecovery ? H.counterHitMult : 1;
     const punish = () => cast && exposedFoe() > 1 ? { punish: exposedFoe() } : {};
+    // A studied guard reveals openings only against the identified species in field combat.
+    const opening = 1 + BALANCE.knowledge.defenseRead[this.known(`monster:${mon.id}:defense`) ?? 'unknown'];
     // Evaluated only after contact. A handover to someone who has not started a
     // technique yet still changes hate, but earns no prepared relay bonus.
     const opportunity = (i: number, switched: boolean, clash: boolean) => {
@@ -1227,7 +1276,7 @@ class Pass {
     };
     const strike = (power: number, hits: number, pattern: AttackPattern, roll: number, mult = 1, pierce = 0, exposure = exposedFoe()) =>
       hits * Math.max(1, (baseDamage(this.s.weapon, a, this.s.weaponSkill?.proficiency) * roll * power * stance.damage * this.affinity(mon, pattern)
-        * mult * exposure * (scouting ? H.scouting.damageFactor : 1)) / hits - monDef(pierce));
+        * mult * opening * exposure * (scouting ? H.scouting.damageFactor : 1)) / hits - monDef(pierce));
     // Hitting with a pattern shows how the monster takes it: one observation per pattern per fight.
     const tried = new Set<string>();
     const learnAffinity = (pattern: AttackPattern) => {
@@ -1263,6 +1312,18 @@ class Pass {
     // ---- the monster's current attack: wind-up until landAt, aimed at tgt (`cover`: a partner stepped in front)
     type Cast = { ability: MonsterAbility | null; timing: MoveTiming; startedAt: number; landAt: number; tgt: number; cover?: number; responseChecked?: boolean; featureHeld?: boolean; planHeld?: boolean; stage?: CueStage; errMs?: number };
     let cast = null as Cast | null;
+    let recoveryUntil = 0;
+    // Freeze the attacker's roll. The target's commitment is evaluated at impact.
+    const aim = (base: number, pattern: AttackPattern, agility: number | undefined, roll: number, read: number): Aim =>
+      ({ base, evade: defense ? sidestep(defense, pattern, agility) : mon.evasion, roll, read });
+    const resolveAim = (shot: Aim, punishable = false) => {
+      const locked = defense && (cast || t < recoveryUntil || t < monStunUntil);
+      const chance = clamp(shot.base - (locked ? 0 : shot.evade), 0.3, 0.98);
+      const accuracy = punishable ? Math.min(0.98, chance + H.punish.accuracy) : chance;
+      const hit = shot.roll < accuracy - shot.read;
+      if (!hit && shot.roll < chance) this.r.readMisses++;
+      return hit;
+    };
     // Phase 14: perception rolls come from their own stream, derived without consuming the combat stream.
     const perc = new Rng(deriveSeed(this.rng.state, 0x14bea7));
     const cues: Cast[] = [];
@@ -1290,7 +1351,7 @@ class Pass {
       this.r.breaks += 1;
       this.ev({ t, k: 'break', ab: cast.ability?.id ?? null, ...(by ? { by } : {}) });
       this.log(`${mon.nameKo}의 ${cast.ability?.nameKo ?? '공격'}을(를) 소드 스킬로 끊음`);
-      monNext = monSeen = t + cast.timing.recoverMs;
+      recoveryUntil = monNext = monSeen = t + cast.timing.recoverMs;
       cast = null;
       addHate(by, H.hate.breakBonus);
       return true;
@@ -1720,6 +1781,7 @@ class Pass {
       return 1 - c;
     };
     const recoverMonster = (ability: MonsterAbility | null, timing: MoveTiming) => {
+      recoveryUntil = t + timing.recoverMs;
       if (ability?.swordSkill) {
         foeRecovery = t + timing.recoverMs;
         foeRecoveryCue = { from: t, fact: `monster:${mon.id}:ability:${ability.id}` };
@@ -1761,9 +1823,9 @@ class Pass {
           return;
         }
         const attack = ability ? ability.attack : mon.attack;
-        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, challenge(), familiarityLimit);
+        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
         const raw = mon.atk * (ability?.power ?? 1) * (0.85 + this.rng.next() * 0.3) - this.s.armorDef - H.baseDef;
-        const dmg = Math.max(1, Math.round(raw * stance.taken * coverCut(0) * BALANCE.weapon.clashDamage));
+        const dmg = Math.max(1, Math.round(raw * stance.taken * coverCut(0) * BALANCE.weapon.clashDamage * (1 - this.lifeBonus('smithing'))));
         const dead = this.damage(dmg, mon, ability);
         if (scouting) scoutRetryAt = t;
         this.ev({ t, k: 'mon', res: 'hit', dmg, ab: ability?.id ?? null, h: Math.round(this.s.hp) });
@@ -1849,7 +1911,7 @@ class Pass {
     const counterOf = (i: number) => H.counterHitMult * (t < hs[i]!.counterUntil ? hs[i]!.counterMult : 1);
 
     // Engage rule: try to slip past monsters the policy says to leave alone. Failing just means it noticed: the fight starts normally.
-    if (!returning && !ambushed && this.shouldAvoid(mon, policy)) {
+    if (!returning && !ambushed && (response === 'avoid' || this.shouldAvoid(mon, policy))) {
       if (!survey) this.addFragment(`monster:${mon.id}:pursuit`);
       if (this.rng.next() < Math.min(H.avoidMax, this.fleeChance(mon) * H.avoidFactor + (scouting ? H.scouting.slipBonus : 0))) {
         this.log(`${mon.nameKo}를 피해 지나감`);
@@ -1902,9 +1964,9 @@ class Pass {
         if (!alive(i)) continue;
         const relieved = t <= relievedUntil[i]!;
         const rates = regenerationEffect(i ? this.allyRecovery[i - 1]!.regeneration : this.s.familiarity.regeneration);
-        const rate = targeted(i) ? 0 : relieved ? rates.relieved : rates.free;
+        const rate = targeted(i) ? rates.targeted : relieved ? rates.relieved : rates.free;
         const al = allies[i - 1];
-        const hp = this.regenerate(i, al ? al.hp : this.s.hp, H.tickMs, rate, relieved && rate > 0, t);
+        const hp = this.regenerate(i, al ? al.hp : this.s.hp, H.tickMs, rate, relieved && !targeted(i) && rate > 0, t);
         if (al) al.hp = hp;
         else this.s.hp = hp;
       }
@@ -1957,14 +2019,14 @@ class Pass {
         if (party) this.r.aimed[tgt ? 1 : 0] += 1;
         if (ally) {
           this.r.allyDamageTaken += dmg;
-          this.trainRecovery(tgt, mon, dmg);
+          this.trainRecovery(tgt, mon, dmg, ally.hp / ally.a.maxHp);
           ally.hp = Math.max(0, ally.hp - dmg);
           this.allyDanger(tgt - 1, dmg, false);
           if (!ally.hp) { ally.down = true; hate[tgt] = 0; this.ev({ t, k: 'down', i: tgt }); this.allyFell(tgt); }
         } else {
           if (dmg) this.damage(dmg, mon, null, false);
           this.practice!.defend(mon.attack.pattern, avoided ? 'evade' : guarded ? 'guard' : 'hit', dmg);
-          this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack: mon.attack }, a.observation, challenge(), familiarityLimit);
+          this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack: mon.attack }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
           if (scouting && dmg) scoutRetryAt = t;
         }
         this.addFragment(`monster:${mon.id}:attack`);
@@ -2031,7 +2093,7 @@ class Pass {
           this.ev({ t, k: 'crystal', done: false });
           this.log(`전이 크리스털 발동 시도 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
         } else if (emergency?.action === 'retreat') {
-          this.grow('hiding', H.profPerFlee, challenge(), `flee:${mon.id}`);
+          this.grow('hiding', H.profPerFlee, growth, `flee:${mon.id}`, mon);
           this.addFragment(`monster:${mon.id}:pursuit`);
           if (this.rng.next() < this.fleeChance(mon) * H.field.escapeFactor ** flankTimers.filter(f => !f.target || !alive(f.target)).length) {
             this.log(`${mon.nameKo}에게서 이탈 성공`);
@@ -2061,22 +2123,20 @@ class Pass {
         const p = pending;
         pending = null;
         const st = this.stat(p.ss.id);
-        const connected = p.hit || (p.timedHit && !overlaps(0, p.landAt) && !!punish().punish);
+        const connected = resolveAim(p.shot, !overlaps(0, p.landAt) && !!punish().punish);
         const stillWinding = !!p.cue && cast === p.cue;
         // Same tick as the blow: the weapons meet (contact), which is neither a break nor a miss.
         if (p.cue) p.cue.stage = !stillWinding ? 'landedFirst' : !connected ? 'missed' : overlaps(0, p.landAt) ? 'clash' : 'unbreakable';
-        if (!connected && p.readMiss) this.r.readMisses++;
         if (connected) {
           const fx = p.ss.effect;
           const blow = contact(0, p.landAt);
           const bonus = opportunity(0, !!p.sw, !!blow.resolve);
-          const dmg = Math.max(1, blow.factor * strike(p.ss.power * H.swordSkillPower, p.ss.hits, p.pattern, p.roll, p.mult, fx.kind === 'pierce' ? fx.pct : 0, bonus.power));
-          monHp -= dmg;
+          const { damage: dmg, swarm } = directHit(Math.max(1, blow.factor * strike(p.ss.power * H.swordSkillPower, p.ss.hits, p.pattern, p.roll, p.mult, fx.kind === 'pierce' ? fx.pct : 0, bonus.power)), p.pattern);
           st.landed += 1;
           st.dmg += dmg;
           learnAffinity(p.pattern);
           addHate(0, dmg * H.hate.perDamage + H.hate.swordSkill);
-          this.ev({ t, k: 'hit', pattern: p.pattern, ...bonus.event, dmg: Math.round(dmg), ss: p.ss.id, m: frac(), ...affFlag(p.pattern), fx: fx.kind, ...(p.sw ? { sw: 1 as const } : {}) });
+          this.ev({ t, k: 'hit', ...(swarm && { swarm }), pattern: p.pattern, ...bonus.event, dmg: Math.round(dmg), ss: p.ss.id, m: frac(), ...affFlag(p.pattern), fx: fx.kind, ...(p.sw ? { sw: 1 as const } : {}) });
           if (blow.resolve?.()) { this.ev({ t, k: 'dead' }); return end('dead'); }
           sideEffect(0, fx, dmg, p.ss.id, stiffUntil);
           if ((shared ? impactHit(0, p.ss.id, p.crush || fx.kind === 'crush') === 'broke' : tryBreak(0, p.crush || fx.kind === 'crush')) && p.cue) p.cue.stage = 'broke';
@@ -2085,14 +2145,13 @@ class Pass {
             this.practice!.add('combination');
             const attack = swing(this.s.weapon.type, 0);
             const basicPattern = attack.pattern;
-            this.s.familiarity = learnAttack(this.s.familiarity, { side: 'use', attack }, a.observation, challenge(), familiarityLimit);
+            this.s.familiarity = learnAttack(this.s.familiarity, { side: 'use', attack }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
             learnAffinity(basicPattern);
-            const follow = Math.max(1, weaponImpact(this.s, false) * strike(0.8, 1, basicPattern, 1));
-            monHp -= follow;
+            const { damage: follow, swarm } = directHit(Math.max(1, weaponImpact(this.s, false) * strike(0.8, 1, basicPattern, 1)), basicPattern);
             if (shared) impactHit(0, null, false);
             this.stat('').dmg += follow;
             addHate(0, follow * H.hate.perDamage);
-            this.ev({ t, k: 'hit', pattern: basicPattern, ...punish(), dmg: Math.round(follow), ss: null, m: frac(), ...affFlag(basicPattern) });
+            this.ev({ t, k: 'hit', ...(swarm && { swarm }), pattern: basicPattern, ...punish(), dmg: Math.round(follow), ss: null, m: frac(), ...affFlag(basicPattern) });
           }
           callSwitch(0, fx, shared ? bonus.linked : p.sw);
         } else {
@@ -2328,12 +2387,10 @@ class Pass {
           const attack = ss ? playerAttack(this.s.weapon.type, ss.id) : swing(this.s.weapon.type, 0);
           const bonus = attackBonus(this.s.familiarity, attack, 'use', a.anticipation);
           const adapt = this.knownBand(mon, attack.pattern) === 'weak' ? clamp(d8(a.adaptability) * 0.01, 0, 0.08) : 0;
-          const chance = clamp(H.hitBase + H.perPointAccuracy * d8(hitRating(a)) - mon.evasion - pen + bonus + adapt + hitBonus(0), 0.3, 0.98);
+          const base = H.hitBase + H.perPointAccuracy * d8(hitRating(a)) - pen + bonus + adapt + hitBonus(0);
           const read = ss ? readSkill(0, ss.id) * H.learn.perStack : 0;
-          const hitRoll = this.rng.next();
-          const hit = hitRoll < chance - read;
-          const timedHit = hitRoll < Math.min(0.98, chance + H.punish.accuracy) - read;
-          this.s.familiarity = learnAttack(familiarity, { side: 'use', attack, swordSkillId: ss?.id }, a.observation, challenge(), familiarityLimit);
+          const shot = aim(base, attack.pattern, a.agility, this.rng.next(), read);
+          this.s.familiarity = learnAttack(familiarity, { side: 'use', attack, swordSkillId: ss?.id }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
           const roll = 0.85 + this.rng.next() * 0.3;
           const mult = dmgMult(0, ss?.effect ?? null);
           const interval = iv();
@@ -2349,30 +2406,29 @@ class Pass {
             const assessed = lastAssessed as { cue: Cast; skill: SwordSkillDef } | null;
             const answering = assessed && assessed.cue === cast && assessed.skill.id === ss.id ? assessed.cue : undefined;
             if (answering) answering.stage = 'attempted';
-            pending = { ss, landAt: t + startup, hit, timedHit, readMiss: hitRoll < chance, roll, pattern: attack.pattern, mult, crush: sw && !!styles[0]!.switchIn?.crush, sw, ...(answering && { cue: answering }) };
+            pending = { ss, landAt: t + startup, shot, roll, pattern: attack.pattern, mult, crush: sw && !!styles[0]!.switchIn?.crush, sw, ...(answering && { cue: answering }) };
             lockId = ss.id;
             lockHit = false;
             const st = this.stat(ss.id);
             st.uses += 1;
             st.ms += startup + timing.postMotionDelayMs;
-            this.grow('weaponSkill', H.profPerSwordSkill, challenge(), `hunt:${mon.id}:ss`);
+            this.grow('weaponSkill', H.profPerSwordSkill, growth, `hunt:${mon.id}:ss`, mon);
           } else {
             const st = this.stat('');
             st.uses += 1;
             st.ms += interval;
             this.ev({ t, k: 'act', a: 'basic', d: Math.round(interval) });
-            if (hit) {
+            if (resolveAim(shot)) {
               const blow = contact(0, dueAt(0));
-              const dmg = Math.max(1, blow.factor * strike(1, 1, attack.pattern, roll, mult));
-              monHp -= dmg;
+              const { damage: dmg, swarm } = directHit(Math.max(1, blow.factor * strike(1, 1, attack.pattern, roll, mult)), attack.pattern);
               if (shared) impactHit(0, null, false);
               st.landed += 1;
               st.dmg += dmg;
               learnAffinity(attack.pattern);
               addHate(0, dmg * H.hate.perDamage);
-              this.ev({ t, k: 'hit', pattern: attack.pattern, ...punish(), dmg: Math.round(dmg), ss: null, m: frac(), ...affFlag(attack.pattern) });
+              this.ev({ t, k: 'hit', ...(swarm && { swarm }), pattern: attack.pattern, ...punish(), dmg: Math.round(dmg), ss: null, m: frac(), ...affFlag(attack.pattern) });
               if (blow.resolve?.()) { this.ev({ t, k: 'dead' }); return end('dead'); }
-              this.grow('weaponSkill', H.profPerHit, challenge(), `hunt:${mon.id}`);
+              this.grow('weaponSkill', H.profPerHit, growth, `hunt:${mon.id}`, mon);
             } else {
               this.ev({ t, k: 'miss', ss: null });
             }
@@ -2392,18 +2448,16 @@ class Pass {
         if (al.pending && t >= al.pending.landAt) {
           const p = al.pending;
           al.pending = null;
-          const connected = p.hit || (p.timedHit && !overlaps(i, p.landAt) && !!punish().punish);
-          if (!connected && p.readMiss) this.r.readMisses++;
+          const connected = resolveAim(p.shot, !overlaps(i, p.landAt) && !!punish().punish);
           if (connected) {
             const fx = p.skill.effect;
             const pattern = playerAttack(al.a.weapon, p.skill.id).pattern;
             const blow = contact(i, p.landAt);
             const bonus = opportunity(i, !!p.sw, !!blow.resolve);
-            const dmg = Math.max(1, blow.factor * this.allyStrike(al, mon, p.skill.power, p.skill.hits, pattern, p.mult * bonus.power, monDef(fx.kind === 'pierce' ? fx.pct : 0)));
-            monHp -= dmg;
+            const { damage: dmg, swarm } = directHit(Math.max(1, blow.factor * this.allyStrike(al, mon, p.skill.power, p.skill.hits, pattern, p.mult * bonus.power, monDef(fx.kind === 'pierce' ? fx.pct : 0))), pattern);
             this.r.allyDmg += dmg;
             addHate(i, dmg * H.hate.perDamage + H.hate.swordSkill);
-            this.ev({ t, k: 'ally', i, pattern, ...bonus.event, ss: p.skill.id, dmg: Math.round(dmg), m: frac(), fx: fx.kind });
+            this.ev({ t, k: 'ally', ...(swarm && { swarm }), i, pattern, ...bonus.event, ss: p.skill.id, dmg: Math.round(dmg), m: frac(), fx: fx.kind });
             blow.resolve?.();
             if (al.down) continue;
             sideEffect(i, fx, dmg, p.skill.id, al.stiff);
@@ -2450,14 +2504,14 @@ class Pass {
         const use = step.skill;
         const read = use ? readSkill(i, use.id) * H.learn.perStack : 0;
         const hitRoll = this.rng.next();
-        const chance = clamp(P.hitBase + H.perPointAccuracy * d8(al.a.accuracy ?? 8) - mon.evasion + hitBonus(i), 0.3, 0.98);
-        const hit = hitRoll < chance - read;
-        const timedHit = hitRoll < Math.min(0.98, chance + H.punish.accuracy) - read;
+        const pattern = use ? playerAttack(al.a.weapon, use.id).pattern : swing(al.a.weapon, i).pattern;
+        const base = P.hitBase + H.perPointAccuracy * d8(al.a.accuracy ?? 8) + hitBonus(i);
+        const shot = aim(base, pattern, al.a.agility, hitRoll, read);
         const mult = dmgMult(i, use?.effect ?? null);
         if (use) {
           const sw = hs[i]!.switchIn;
           const startup = startupOf(i, use.startupMs);
-          al.pending = { skill: use, sw, landAt: t + startup, hit, timedHit, readMiss: hitRoll < chance, mult, crush: sw && !!styles[i]!.switchIn?.crush };
+          al.pending = { skill: use, sw, landAt: t + startup, shot, mult, crush: sw && !!styles[i]!.switchIn?.crush };
           this.ev({ t, k: 'act', a: 'skill', i, ss: use.id, s: Math.round(startup), d: Math.round(startup + use.postMotionDelayMs) });
           al.stiff = t + startup + use.postMotionDelayMs;
           al.next = Math.max(t + interval, al.stiff + interval * H.swordSkillRecovery);
@@ -2465,14 +2519,13 @@ class Pass {
           const impactAt = dueAt(i);
           al.next = t + interval;
           this.ev({ t, k: 'act', a: 'basic', i, d: Math.round(interval) });
-          const pattern = swing(al.a.weapon, i).pattern;
+          const hit = resolveAim(shot);
           const blow = hit ? contact(i, impactAt) : null;
-          const dmg = blow ? Math.max(1, blow.factor * this.allyStrike(al, mon, 1, 1, pattern, mult * exposedFoe(), monDef())) : 0;
-          monHp -= dmg;
+          const { damage: dmg, swarm } = directHit(blow ? Math.max(1, blow.factor * this.allyStrike(al, mon, 1, 1, pattern, mult * exposedFoe(), monDef())) : 0, pattern);
           if (shared && dmg > 0) impactHit(i, null, false);
           this.r.allyDmg += dmg;
           addHate(i, dmg * H.hate.perDamage);
-          this.ev({ t, k: 'ally', i, pattern, ...(hit && punish()), ss: null, dmg: Math.round(dmg), m: frac() });
+          this.ev({ t, k: 'ally', ...(swarm && { swarm }), i, pattern, ...(hit && punish()), ss: null, dmg: Math.round(dmg), m: frac() });
           blow?.resolve?.();
         }
         began(i, !!use);
@@ -2484,17 +2537,19 @@ class Pass {
         this.addFragment(`monster:${mon.id}:defense`);
         // Hunting together: the kill is shared, with a party bonus (A30).
         const share = (1 + P.bonusPerMember * (n - 1)) / n;
-        const col = this.scaled(this.rng.int(mon.col[0], mon.col[1]), H.lootScale * share);
+        const col = this.scaled(this.rng.int(mon.col[0], mon.col[1]), H.lootScale * share * (pocketPicked ? 0.5 : 1));
         this.r.col += col;
         const got: string[] = [];
         for (const d of mon.drops) {
-          if (this.rng.next() < d.chance * H.lootScale * share) {
+          const dropRoll = this.rng.next(); // Keep later encounter rolls independent of flowering.
+          if (d.flowerOnly && variant !== 'flower') continue;
+          if (dropRoll < d.chance * H.lootScale * share) {
             this.r.drops[d.itemId] = (this.r.drops[d.itemId] ?? 0) + 1;
             this.addFragment(`monster:${mon.id}:drop:${d.itemId}`);
             got.push(d.itemId);
           }
         }
-        const xp = this.scaled(mon.xp, H.xpScale * (this.s.xpMult ?? 1) * share * fieldXpScale(this.area.floor, this.s.level));
+        const xp = this.scaled(mon.xp * killXpMultiplier(this.area.floor, this.s.level, mon.level), H.xpScale * (this.s.xpMult ?? 1) * share * fieldXpScale(this.area.floor, this.s.level));
         // A prolonged fight costs stamina even when a blow is evaded. Share the load among
         // active hunters. Exertion alone cannot kill a character.
         const active = 1 + allies.filter(al => !al.down).length;
@@ -2508,18 +2563,20 @@ class Pass {
           if (cost) this.ev({ t, k: 'strain', i: allies.indexOf(al) + 1, h: Math.round(al.hp) });
         }
         this.r.minHpFraction = Math.min(this.r.minHpFraction, this.hpFrac);
-        this.ev({ t, k: 'kill', col, drops: got, xp, effort, h: Math.round(this.s.hp) });
-        this.gainXp(xp);
+        this.ev({ t, k: 'kill', col, drops: got, xp: this.gainXp(xp), effort, h: Math.round(this.s.hp) });
         if (flankTimers.length || extraWolves > 0) {
           if (flankTimers.length) flankTimers.shift();
           else extraWolves -= 1;
           settlePractice();
           this.practice = new FieldPractice(mon, styleId);
           this.observe(mon, undefined, scouting && !survey, tracking);
+          variant = undefined;
+          webDisabled = pocketPicked = false;
           monHp = maxMonHp;
           // Rotate same-tick priority without changing party indices, prep deadlines or explicit waits.
           if (shared && allies.length > 1) firstAlly = (firstAlly + 1) % allies.length;
           poise = freshPoise();
+          recoveryUntil = 0;
           monStunUntil = 0;
           foeRecovery = 0;
           cast = null;
@@ -2586,6 +2643,10 @@ class Pass {
         assessTable(cast, true);
         cast = null;
         recoverMonster(ability, timing);
+        if (webDisabled && ability?.fieldEffect === 'web') {
+          this.log('실샘이 손상되어 거미줄 발사 실패');
+          continue;
+        }
         if (ability?.kind === 'packHowl') {
           extraWolves += 1;
           this.log(`${mon.nameKo}가 울부짖어 무리를 부름`);
@@ -2612,8 +2673,8 @@ class Pass {
         }
         // Read with prior experience only. Even a telegraph avoided below was witnessed.
         const attack = ability ? ability.attack : mon.attack;
-        const bonus = attack ? attackBonus(this.s.familiarity, attack, 'face', a.anticipation) : 0;
-        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, challenge(), familiarityLimit);
+        const bonus = attack ? attackBonus(this.s.familiarity, attack, 'face', a.anticipation, mon.sprite) : 0;
+        if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
         const exposed = t < busyUntil || t < stiffUntil;
         const pen = this.composurePenalty();
         const sd = styles[0]!;
@@ -2665,6 +2726,21 @@ class Pass {
               dmg *= 1 - H.guardReduction;
               guarded = true;
             }
+          }
+        }
+        if (ability?.fieldEffect) {
+          const informed = knowsMove(ability.id);
+          const holdGround = informed && styleId === 'guard';
+          switch (ability.fieldEffect) {
+            case 'foam': if (informed && styleId === 'evade') dmg *= 0.5; break;
+            case 'lure': if (!holdGround) charNext = Math.max(charNext, t + 1250); break;
+            case 'web': charNext = Math.max(charNext, t + 1600); break;
+            case 'snatch':
+              if (!guarded && !holdGround && !pocketPicked) {
+                pocketPicked = true;
+                this.log('소매치기 당함 · 이 개체의 콜 보상 절반');
+              }
+              break;
           }
         }
         const inStartup = pending !== null;
@@ -2755,7 +2831,7 @@ class Pass {
     }
     const dealt = res === 'dodge' || res === 'evade' || res === 'parry' ? 0 : Math.max(1, Math.round(dmg));
     this.r.allyDamageTaken += dealt;
-    this.trainRecovery(i, mon, dealt);
+    this.trainRecovery(i, mon, dealt, al.hp / al.a.maxHp);
     al.hp = Math.max(0, al.hp - dealt);
     this.allyDanger(i - 1, dealt, true);
     this.ev({ t, k: 'mon', ...(al.pending && { startup: 1 as const }), res, dmg: dealt, ab: ability?.id ?? null, h: Math.round(this.s.hp), tgt: i, ah: Math.round(al.hp) });
@@ -2771,7 +2847,7 @@ class Pass {
   /** Phase D: a companion takes its share of a blow met together (no avoidance roll: it chose to meet it). */
   allyTakes(al: AllyRun, i: number, mon: MonsterDef, ability: MonsterAbility | null, t: number, dealt: number) {
     this.r.allyDamageTaken += dealt;
-    this.trainRecovery(i, mon, dealt);
+    this.trainRecovery(i, mon, dealt, al.hp / al.a.maxHp);
     al.hp = Math.max(0, al.hp - dealt);
     this.allyDanger(i - 1, dealt, true);
     this.ev({ t, k: 'mon', res: 'hit', dmg: dealt, ab: ability?.id ?? null, h: Math.round(this.s.hp), tgt: i, ah: Math.round(al.hp) });
@@ -2796,7 +2872,7 @@ class Pass {
     this.tBase = 0;
     this.elapsed = 0;
     // Prolonged exposure, and being out of supplies while hurt.
-    this.stress(PSY.gain.perFieldBout, false);
+    this.stress(PSY.gain.perFieldBout * (1 - this.lifeBonus('cooking')), false);
     if (s.potions === 0 && this.hpFrac < 0.5) this.stress(PSY.gain.lowSupplies, false);
     if (s.phase === 'returning') {
       const ambush = this.area.encounterChance * H.returnAmbushFactor * clamp(1 - 0.04 * (d8(this.a.detection) + this.skillBonus(this.s.hiding)), 0.2, 1.2);
@@ -2822,7 +2898,7 @@ class Pass {
     // Even a long expedition can rest and resume when the safety policy permits it.
     const resting = exhausted || this.hpFrac * 100 < restBelow;
     if (resting) this.ev({ t: 0, k: 'rest' });
-    if (resting && PSY.enabled && this.knowsCamp()) this.stress(-PSY.relief.campRestBout, false);
+    if (resting && PSY.enabled && this.knowsCamp()) this.stress(-PSY.relief.campRestBout * (1 + this.lifeBonus('fishing')), false);
     const restRate = resting ? H.rest.regenMult * selfCareMultiplier(this.a) : 1;
     const recover = (i: number, hp: number, max: number, rate: number) => {
       if (hp <= 0) return hp;
@@ -2868,7 +2944,7 @@ class Pass {
       const chance = this.area.encounterChance * (focus === 'area' ? H.scouting.surveyEncounterFactor : 1) * restFactor * (fights === 0 ? 1 : Math.min(1, left / (H.boutSeconds * 1000 * H.followUpHalf)));
       if (this.rng.next() >= chance) break;
       const monster = pickSpawn(this.area, this.rng);
-      this.grow('searching', H.profPerEncounter, challengeFor(monster) * fieldGrowthScale(this.area.floor, s.level), `search:${this.area.id}`);
+      this.grow('searching', H.profPerEncounter, fieldGrowthScale(this.area.floor, s.level), `search:${this.area.id}`, monster);
       const res = this.fight(monster, false);
       if (res === 'dead') return 'dead';
       if (res === 'crystal') {
@@ -2969,7 +3045,7 @@ export function npcAlly(npc: NpcAdventurerDef, plan?: NpcPlan | null, career?: N
     key: `npc:${npc.id}`, nameKo: npc.nameKo, kind: 'npc', role: build.role, weapon: npc.weapon, level: build.level, maxHp: build.hp,
     ...(!plan && {features:build.features}),
     mind: { composure: a.composure, judgment: a.judgment, stress: career?.hunt.familiarity.psyche?.stress ?? 0, ...(build.features && { features: build.features }) },
-    atk: baseDamage(build.weapon, a, build.proficiency), def: build.armorDef, accuracy: hitRating(a),
+    atk: baseDamage(build.weapon, a, build.proficiency), def: build.armorDef, accuracy: hitRating(a), agility: a.agility,
     ...(career && {weaponDurability:career.hunt.weaponDurability,regeneration:career.hunt.familiarity.regeneration}),
     intervalMs: attackIntervalMs(build.weapon, a), evade: clamp(H.evadeBase + H.perPointEvasion * d8(evadeRating(a)), 0, 0.6),
     guard: clamp(H.guardBase + H.perPointGuard * d8(guardActionRating(a)), 0, 0.7),
@@ -2990,7 +3066,7 @@ export function playerAlly(key: string, nameKo: string, role: RoleId, state: Hun
   const chain = policy.chain?.length ? policy.chain
     : rotation.length ? [...new Set(rotation)].flatMap((id) => [id, CHAIN_BASIC]).slice(0, 6) : [CHAIN_BASIC];
   return {
-    key, nameKo, kind: 'player', role, weaponDurability: state.weaponDurability, regeneration: state.familiarity.regeneration, weapon: state.weapon.type, level: state.level, maxHp: state.maxHp, hp: state.hp,
+    key, nameKo, kind: 'player', role, agility: a.agility, weaponDurability: state.weaponDurability, regeneration: state.familiarity.regeneration, weapon: state.weapon.type, level: state.level, maxHp: state.maxHp, hp: state.hp,
     atk: baseDamage(state.weapon, a, state.weaponSkill?.proficiency) * stance.damage, def: state.armorDef,
     intervalMs: attackIntervalMs(state.weapon, a) * stance.interval,
     evade: clamp(H.evadeBase + stance.evade + H.perPointEvasion * d8(evadeRating(a)), 0, 0.6),

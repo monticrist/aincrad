@@ -1,3 +1,5 @@
+import { settleWorkshop } from './workshop.ts';
+import { activeSkill, canUseChild, LIFE } from '@aincrad/game-data';
 import { randomInt } from 'node:crypto';
 import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
 import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getMonster, getNpc, getSkill, weaponSkillFor } from '@aincrad/game-data';
@@ -16,7 +18,7 @@ import { createPendingChoices, lockLivingCharacter, type CharacterRow } from './
 import { killCharacter } from './death.ts';
 import { addEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventory.ts';
-import { addObservations, knowledgeMap, type KnownFact } from './knowledge.ts';
+import { addObservations, knowledgeMap, type KnownFact, fieldKnowledge, openFieldFloor, trailProgress } from './knowledge.ts';
 import { membershipOf, runningBattleOf } from './party.ts';
 import { floorCleared } from './quests.ts';
 import { estimateAreaRisk } from './hunting.ts';
@@ -44,6 +46,7 @@ export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date, watching
   if (ch.status !== 'alive') return NONE;
   const [act] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
   if (!act) return NONE;
+  if (act.type === 'training' && act.params.work) return settleWorkshop(tx, ch, act, now);
   const elapsed = now.getTime() - act.checkpointAt.getTime();
   const bouts = Math.min(Math.floor(elapsed / boutMsFor(act.type)), BALANCE.activity.maxBoutsPerPass);
   if (bouts <= 0) return NONE;
@@ -54,7 +57,7 @@ async function settleTraining(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts:
   const skillId = act.params.skillId ?? '';
   const [skill] = await tx.select().from(characterSkills)
     .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, skillId))).limit(1);
-  if (!skill || skill.slot === null) {
+  if (!skill || !activeSkill(skill)) {
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
     await addEvent(tx, ch.id, 'activity_stopped', { reason: 'skill_unavailable' }, now);
     return { ...NONE, stopped: 'skill_unavailable' };
@@ -70,10 +73,10 @@ async function settleTraining(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts:
     bouts, act.rngState,
   );
   const settledTo = new Date(act.checkpointAt.getTime() + bouts * BOUT_MS);
-  const maxHp = maxHpFor(r.level, ch.attributes);
+  const maxHp = maxHpFor(r.level, r.attributes);
 
   // Safe zone: HP is restored to full.
-  await tx.update(characters).set({ level: r.level, xp: r.xp, maxHp, hp: maxHp, familiarity: r.familiarity, version: ch.version + 1 })
+  await tx.update(characters).set({ level: r.level, xp: r.xp, maxHp, hp: maxHp, attributes: r.attributes, familiarity: r.familiarity, version: ch.version + 1 })
     .where(eq(characters.id, ch.id));
   await tx.update(characterSkills).set({ proficiency: r.proficiency, recentUse: r.recent })
     .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, skill.skillId)));
@@ -110,7 +113,7 @@ export async function loadHuntState(
   if (!weaponRow || !weapon) return null;
   const armorRow = inv.find((i) => i.equippedSlot === 'armor');
   const slotted = (id: string): HuntSkill | null => {
-    const s = skills.find((x) => x.skillId === id && x.slot !== null);
+    const s = skills.find((x) => x.skillId === id && activeSkill(x));
     return s ? { id: s.skillId, proficiency: s.proficiency, recent: s.recentUse } : null;
   };
   const st: ActivityState = act?.state ?? {};
@@ -118,7 +121,7 @@ export async function loadHuntState(
   const areaId = act?.params.areaId;
   const area = areaId ? getHuntingArea(areaId) : undefined;
   const known = area && withKnowledge
-    ? await knowledgeMap(tx, ch.accountId, [`map:${area.id}:`, ...area.spawns.map((sp) => `monster:${sp.monsterId}:`)])
+    ? await fieldKnowledge(tx, ch.accountId, [`map:${area.id}:`, ...area.spawns.map((sp) => `monster:${sp.monsterId}:`)])
     : new Map();
   const state: HuntState = {
     features: characterFeatures(ch.rngSeed,ch.familiarity.featureHistory),
@@ -129,6 +132,10 @@ export async function loadHuntState(
     level: ch.level, xp: ch.xp, hp: ch.hp, maxHp: ch.maxHp, attributes: ch.attributes,
     familiarity: ch.familiarity,
     weapon, weaponDurability: weaponRow.durability, armorDef: armorRow ? getItem(armorRow.itemId)?.armor?.def ?? 0 : 0,
+    life: Object.fromEntries(LIFE.flatMap(s => {
+      const row = slotted(s.id);
+      return row ? [[s.id, row.proficiency]] : [];
+    })),
     weaponSkill: slotted(weaponSkillFor(weapon.type)), searching: slotted('searching'), hiding: slotted('hiding'),
     potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0,
     crystals: inv.find((i) => i.itemId === 'teleportCrystal')?.quantity ?? 0,
@@ -374,7 +381,9 @@ export async function settleOverdue(db: Db, now: Date, limit = 200): Promise<num
       and checkpoint_at <= ${threshold} and state ? 'trace'`);
   const due = await db.select({ characterId: activities.characterId }).from(activities)
     .where(and(lte(activities.checkpointAt, threshold), or(
-      eq(activities.type, 'training'),
+      // Private work has no external effect until its owner returns. Keeping long jobs
+      // out of this queue prevents an unfinished batch starving due combat settlements.
+      and(eq(activities.type, 'training'), sql`not (${activities.params} ? 'work')`),
       // Defer private expeditions. Party and open auction state is externally visible.
       sql`exists (select 1 from party_members pm where pm.character_id = ${activities.characterId})`,
       sql`exists (select 1 from auctions a where (a.seller_character_id = ${activities.characterId} or a.bidder_character_id = ${activities.characterId}) and a.status = 'open')`,
@@ -399,6 +408,9 @@ async function replaceActivity(tx: Tx, ch: CharacterRow, now: Date) {
 
 function checkHuntChoices(policy: HuntingPolicy, skill: HuntSkill | null, known: Map<string, KnownFact>) {
   const unlocked = new Set(skill ? unlockedSwordSkills(skill.id, skill.proficiency).map((s) => s.id) : []);
+  if (policy.fruitResponse && policy.fruitResponse !== 'normal' && !known.has('monster:littleNepenthes:ability:fruit')) {
+    throw new GameError('invalid_policy');
+  }
   for (const rule of policy.monsterRules ?? []) {
     // Unknown and invented IDs get the same response. Rules persist between hunting areas.
     if (!known.has(`monster:${rule.monsterId}:sighted`)) throw new GameError('monster_not_sighted');
@@ -429,8 +441,8 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
       if (!def || def.kind !== 'weapon') throw new GameError('skill_not_slotted');
       const [skill] = await tx.select().from(characterSkills)
         .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, req.skillId))).limit(1);
-      if (!skill || skill.slot === null) throw new GameError('skill_not_slotted');
-      if (req.swordSkillId && !unlockedSwordSkills(req.skillId, skill.proficiency).some((s) => s.id === req.swordSkillId)) {
+      if (!skill || !activeSkill(skill)) throw new GameError('skill_not_slotted');
+      if (req.swordSkillId && !canUseChild(skill, req.swordSkillId)) {
         throw new GameError('sword_skill_unavailable');
       }
       // Mutually exclusive: starting replaces whatever was running (already settled above).
@@ -445,7 +457,7 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     }
 
     const area = getHuntingArea(req.areaId);
-    if (!area || area.floor > ch.floor) throw new GameError('area_unknown');
+    if (!area || area.floor > await openFieldFloor(tx)) throw new GameError('area_unknown');
     if (validatePolicy(req.policy)) throw new GameError('invalid_policy');
     // Leaving town: the rest taken there is applied before the expedition starts.
     if (ch.familiarity.psyche?.safeSince !== undefined) {
@@ -456,6 +468,7 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     const loaded = await loadHuntState(tx, ch, null);
     if (!loaded) throw new GameError('no_weapon');
     const known = await knowledgeMap(tx, accountId);
+    if (!trailProgress(area, new Set(known.keys())).open) throw new GameError('area_unknown');
     checkHuntChoices(req.policy, loaded.state.weaponSkill, known);
     const risk = estimateAreaRisk(area, new Set(known.keys()), ch.level);
     if ((risk === 'high' || risk === 'uncertain' || risk === 'immediate') && !req.acknowledgeRisk) {

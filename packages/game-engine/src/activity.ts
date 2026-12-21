@@ -1,6 +1,7 @@
 import type { Attributes, WeaponType } from '@aincrad/shared';
 import { BALANCE, TRAINING_LOCATION_ID, getSkill, playerAttack } from '@aincrad/game-data';
 import { learnAttack, type AttackFamiliarity } from './familiarity.ts';
+import { awardPractice } from './practice.ts';
 import { Rng } from './rng.ts';
 import { applyXp } from './xp.ts';
 import { gainProficiency, nextSwordSkill, unlockedSwordSkills, type RecentUse } from './proficiency.ts';
@@ -22,6 +23,7 @@ export interface SwordSkillUnlock {
 }
 
 export interface TrainingResult {
+  attributes: Attributes;
   familiarity: AttackFamiliarity;
   level: number;
   xp: number;
@@ -63,13 +65,18 @@ export function simulateTraining(state: TrainingState, bouts: number, rngState: 
   }
   const own = weapon && playerAttack(weapon, swordSkillId);
   const incoming = state.opponentWeapon && playerAttack(state.opponentWeapon);
-  let familiarity = state.familiarity;
+  const attributes = { ...state.attributes };
+  let familiarity = structuredClone(state.familiarity);
+  const train = (key: 'parrying' | 'reaction') =>
+    awardPractice(attributes, familiarity, level, key, Math.min(1, (familiarity.practice?.[key] ?? 0) + 0.002));
 
   for (let b = 0; b < bouts; b++) {
     // Each bout contains one selected action and, in sparring, one response.
     if (own) {
+      train('parrying');
       familiarity = learnAttack(familiarity, { side: 'use', attack: own, swordSkillId }, state.attributes.observation, 'training');
       if (incoming) {
+        train('reaction');
         familiarity = learnAttack(familiarity, { side: 'face', attack: incoming }, state.attributes.observation, 'training');
       }
     }
@@ -77,7 +84,7 @@ export function simulateTraining(state: TrainingState, bouts: number, rngState: 
       const gained = Math.round(t.xpPerBout * (0.85 + rng.next() * 0.3));
       const r = applyXp(level, xp, gained);
       // XP beyond the cap level is not granted by training
-      xpGained += gained;
+      xpGained += gained - (r.level >= t.xpLevelCap ? r.xp : 0);
       level = r.level;
       xp = r.xp;
       levelsGained.push(...r.levelsGained);
@@ -96,7 +103,7 @@ export function simulateTraining(state: TrainingState, bouts: number, rngState: 
   }
 
   return {
-    level, xp, xpGained, levelsGained, familiarity,
+    level, xp, xpGained, levelsGained, familiarity, attributes,
     proficiency: prof, proficiencyGained: prof - state.skill.proficiency,
     recent, unlocks, bouts, rngState: rng.state,
     xpCapped: level >= t.xpLevelCap,

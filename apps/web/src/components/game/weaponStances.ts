@@ -1,11 +1,9 @@
 import type { WeaponType } from '@aincrad/shared';
 
-export const prototypes = {greatSword:'양손검', greatAxe:'양손도끼', saber:'한손곡검', katana:'카타나', scythe:'양손대낫'} as const;
-export type RigWeapon = WeaponType | keyof typeof prototypes;
-export function isLiveWeapon(w:RigWeapon): w is WeaponType { return !(w in prototypes); }
+export type RigWeapon = WeaponType;
 export const lengths: Record<RigWeapon,number> = {
   oneHandedSword:30, rapier:33, dagger:15, mace:22, spear:43,
-  greatSword:40, greatAxe:32, saber:30, katana:34, scythe:40,
+  greatsword:40, battleAxe:32, curvedSword:30, katana:34, scythe:40,
 };
 
 // Local wrist relative to the chest, blade pitch/yaw/roll in degrees, and foot placement.
@@ -50,20 +48,20 @@ export const stances = {
     pose('젠기아로 Zenghiaro', '창대를 낮은 위치에서 전방 위쪽으로 향하게 배치', -6, -3, -13, -19, 10, 10, 9, 7, 12),
     pose('피네스트라 Fenestra', '양손을 어깨와 머리 부근까지 올리고 창끝을 전방에 둠', -8, 0, 14, 2, 14, 3, 5, 7, 9),
   ],
-  greatSword: [
+  greatsword: [
     pose('미텔후트 Mittelhut', '양손으로 검을 몸 앞에 비스듬히 배치', -2, 11, -5, -42, 0, 4, 5, 6, 9),
     pose('폼탁 Vom Tag', '양손으로 검을 머리 위 또는 오른쪽 어깨 위에 듦', -3, 4, 15, -135, 2, 0, 4, 6, 10),
     pose('랑오르트 Langort', '양팔과 검을 전방으로 길게 뻗음', -2, 17, 0, -4, 0, 6, 5, 5, 11),
     pose('네벤후트 Nebenhut', '검을 오른쪽 골반 바깥 아래로 내림', -7, -3, -12, 18, -156, 4, 5, 7, 9),
     pose('크론 Kron', '손잡이를 이마 앞까지 높이고 검을 위쪽으로 세움', -2, 10, 10, -84, 0, 2, 6, 7, 10),
   ],
-  greatAxe: [
+  battleAxe: [
     pose('바흐트 Wacht', '도끼대를 몸 앞에 대각선으로 유지', -7, 3, -10, -47, 26, 5, 6, 8, 10),
     pose('케일러 Keiler', '도끼 머리를 앞쪽 어깨 높이에 배치하고 상체를 숙임', -6, 3, -9, -23, 13, 10, 10, 8, 13),
     pose('돈너슈라크 Donnerschlag', '도끼를 머리 뒤쪽까지 높이 들어 올림', -6, 0, 9, -135, -6, -2, 7, 9, 11),
     pose('슈투름 Sturm', '도끼대를 허리 높이에서 가로 방향으로 배치', -8, 3, -12, -5, 78, 6, 7, 9, 10),
   ],
-  saber: [
+  curvedSword: [
     pose('과르디아 Guardia', '검을 몸 앞에 비스듬히 세움. 왼손은 허리 근처', -6, 10, -7, -54, 5, 4, 5, 6, 9),
     pose('팔코네 Falcone', '검을 오른쪽 어깨 위로 올리고 상체를 전방으로 기울임', -9, 1, 8, -111, -6, 8, 6, 6, 11),
     pose('템페스타 Tempesta', '검을 몸 바깥쪽으로 넓게 뻗고 왼팔도 펼침', -16, 1, -2, -12, -120, 5, 6, 8, 10),
@@ -87,6 +85,6 @@ export const stances = {
 
 export function readyStance(w:RigWeapon, index:number|undefined, look:number, parry=false) {
   const poses=stances[w];
-  const block = {oneHandedSword:2, rapier:4, mace:2, spear:2, dagger:1} as const;
-  return poses[parry && isLiveWeapon(w) ? block[w] : index ?? (look%poses.length)] ?? poses[0];
+  const block = {oneHandedSword:2, rapier:4, mace:2, spear:2, dagger:1,greatsword:1,battleAxe:1,curvedSword:1,katana:1,scythe:1} as const;
+  return poses[parry ? block[w] : index ?? (look%poses.length)] ?? poses[0];
 }

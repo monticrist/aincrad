@@ -48,7 +48,7 @@ interface Floater { text: string; color: string; x: number; y: number; born: num
 interface Particle { kind: 'spark' | 'shard' | 'dust'; x: number; y: number; vx: number; vy: number; rot: number; vr: number; size: number; born: number; life: number; color: string }
 interface Monster {
   pack: number; level: number; target: number;
-  name: string; sprite: Sprite; frac: number; chip: number; chipAt: number; enterAt: number; dieAt: number | null; leaveAt: number | null;
+  variant?: 'flower' | 'fruit'; name: string; sprite: Sprite; frac: number; chip: number; chipAt: number; enterAt: number; dieAt: number | null; leaveAt: number | null;
   lungeAt: number; flashAt: number; knockAt: number; knock: number;
 }
 /** the character's current action, in playback time */
@@ -214,6 +214,14 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
       const relative=now-(s.playing?.start??now);
       const actor=e.k==='ally'?e.i:e.k==='hit'?0:-1;
       if(actor>=0 && s.playing?.motion.exchanges.some(x=>!x.cover&&x.to===actor&&x.impact!==null&&Math.abs(x.impact-relative)<0.001)) slowBeat(220);
+      if ((e.k === 'hit' || e.k === 'ally') && e.swarm) {
+        if (s.monster) {
+          s.monster.pack += e.swarm;
+          s.monster.variant = undefined;
+        }
+        pop('열매 파열', pal.hpLow);
+        pushLog(`${who(e.k === 'ally' ? e.i : 0)} · 붉은 열매 파열 · 네펜데스 ${e.swarm}마리 합류`);
+      }
       if ((e.k === 'hit' || e.k === 'ally') && (e.punish || e.relay)) {
         const bonus = (e.relay ? (e.punish ? '준비 공략 + 연계 ×' : '스위치 연계 ×') : '준비 중 적중 ×') + (e.relay ?? e.punish);
         float(bonus, pal.bronzeBright, mx, 32, 14);
@@ -246,7 +254,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
           if (!e.continuing) s.combo = 0;
           s.flankAt = e.continuing ? s.flankAt.slice(1) : [];
           s.flankTargets = e.continuing ? s.flankTargets.slice(1) : [];
-          s.monster = { pack:e.pack ?? 1, level:e.level ?? 1, target:0, name: e.name, sprite: e.sprite, frac: 1, chip: 1, chipAt: 0, enterAt: e.continuing ? now - 340 : now, dieAt: null, leaveAt: null, lungeAt: -1e9, flashAt: -1e9, knockAt: -1e9, knock: 0 };
+          s.monster = { variant:e.variant, pack:e.pack ?? 1, level:e.level ?? 1, target:0, name: e.name, sprite: e.sprite, frac: 1, chip: 1, chipAt: 0, enterAt: e.continuing ? now - 340 : now, dieAt: null, leaveAt: null, lungeAt: -1e9, flashAt: -1e9, knockAt: -1e9, knock: 0 };
           if (e.continuing) {
             setCaption(ko.hunting.packLeft(e.name, e.pack ?? 1));
             break;
@@ -587,7 +595,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
               drawFoe(ctx, at,scale, m.sprite,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
                 reduced?0:pose.lift*0.45, reduced?0:!i?recoil(now-m.knockAt):0,undefined,
                 isSentinel(m.name) ? axePose(wind ? (now-wind.start)/Math.max(1,wind.ms) : 0,
-                  stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined);
+                  stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined, i ? undefined : m.variant);
               label(at,i ? (crowded ? '' : '◆') : m.name, i ? 1 : m.frac,true,false);
               if(wind) {
                 const k=Math.min(1,(now-wind.start)/Math.max(1,wind.ms));

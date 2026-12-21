@@ -99,7 +99,7 @@ describe('combat understanding', () => {
     expect(empty).toEqual({ patterns: {}, weapons: {} });
     const otherThrust = attackBonus(f, playerAttack('spear'), 'use', 8);
     expect(otherThrust).toBeGreaterThan(0);
-    expect(attackBonus(f, playerAttack('rapier'), 'use', 8)).toBeGreaterThan(otherThrust);
+    expect(attackBonus(f, playerAttack('rapier'), 'use', 8)).toBe(otherThrust);
     expect(attackBonus(f, playerAttack('oneHandedSword'), 'use', 8)).toBe(0);
     expect(attackBonus(f, playerAttack('rapier'), 'face', 8)).toBe(attackBonus(f, playerAttack('spear'), 'face', 8));
   });

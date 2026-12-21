@@ -1,5 +1,5 @@
 import type { WeaponType } from '@aincrad/shared';
-import { resolveSwordSkillMotion, SWORD_SKILL_CATALOG } from '../../choreography/catalog.ts';
+import { priorMotionNames, resolveSwordSkillMotion, SWORD_SKILL_CATALOG } from '../../choreography/catalog.ts';
 import type { PrepStanceKind } from '../../choreography/types.ts';
 
 /** Client-local Sword Skill Pre-Motion channels injected into hunting field silhouettes. */
@@ -22,6 +22,7 @@ export function resolveSkillId(skillId: string | undefined, skillName: string | 
   if (skillName) {
     const byName = Object.values(SWORD_SKILL_CATALOG).find((s) => s.nameKo === skillName);
     if (byName) return byName.skillId;
+    return priorMotionNames.get(skillName) ?? skillId;
   }
   return skillId;
 }

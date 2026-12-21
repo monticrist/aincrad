@@ -1,29 +1,36 @@
 import { BALANCE, type AttackPattern, type MonsterDef } from '@aincrad/game-data';
+import { ABILITY_MAX } from '@aincrad/shared';
 import type { ActiveAbilityId, AttributeKey, Attributes, DefenseStyle } from '@aincrad/shared';
+import { practiceRate } from './opponent.ts';
 import { advanceAbility } from './abilityPractice.ts';
 import type { AttackFamiliarity } from './familiarity.ts';
+import { fieldLevelCap, fieldReference } from './xp.ts';
 
 const P = BALANCE.practice;
 
 export function fieldLimits(floor: number) {
-  const step = Math.sqrt(Math.max(0, floor - 1));
+  const f = Math.max(1, Math.min(BALANCE.xp.finalFloor, floor));
+  const step = Math.sqrt(f - 1);
+  // Keep the introductory two floors, distribute remaining mastery across the frontier.
+  const limit = (start: number, firstStep: number, end: number) =>
+    f === 1 ? start : start + firstStep + (end - start - firstStep) * (f - 2) / (BALANCE.xp.finalFloor - 2);
   return {
-    xpSlowdown: floor,
+    xpSlowdown: fieldReference(f), levelCap: fieldLevelCap(f),
     attributes: P.attributeLimit + P.attributePerFloor * step,
-    proficiency: Math.min(BALANCE.proficiency.max, P.proficiencyLimit + P.proficiencyPerFloor * step),
-    familiarity: Math.min(BALANCE.familiarity.max, P.familiarityLimit + P.familiarityPerFloor * step),
+    proficiency: BALANCE.proficiency.max,
+    familiarity: limit(P.familiarityLimit, P.familiarityPerFloor, BALANCE.familiarity.max),
   };
 }
 
 /** Keep level packages from bypassing practice limits by staying on the first floor indefinitely. */
 export function fieldGrowthScale(floor: number, level: number) {
-  const gap = Math.max(0, level - floor);
+  const gap = Math.max(0, level - fieldReference(floor));
   const exponent = Math.log(9) / Math.log(P.tenthGap / P.halfGap);
   return 1 / (1 + (gap / P.halfGap) ** exponent);
 }
 
 export function fieldXpScale(floor: number, level: number) {
-  return level >= BALANCE.xp.maxLevel ? 0 : fieldGrowthScale(floor, level);
+  return level >= fieldLevelCap(floor) ? 0 : fieldGrowthScale(floor, level);
 }
 
 /** Same learning opportunity for a novice at any level. */
@@ -31,7 +38,30 @@ export function challengeFor(mon: MonsterDef) {
   return Math.max(0.2, Math.min(1.5, mon.atk / 12 + mon.hp / 500));
 }
 
+/** Sensory and decision-making practice follows the player, not the avatar's level. */
+const personal = new Set<AttributeKey>(P.personalAttributes);
+const cognition = new Set<ActiveAbilityId>(P.personalAbilities);
+
 export type PracticePoints = Partial<Record<AttributeKey, number>>;
+
+export function practiceBudget(learned: AttackFamiliarity, level: number) {
+  const used = Object.entries(learned.practice ?? {}).reduce((sum, [key, value]) =>
+    sum + (personal.has(key as AttributeKey) ? 0 : Math.floor(value)), 0);
+  return { used, cap: BALANCE.growth.initialPractice + Math.min(level, BALANCE.xp.maxLevel) - 1 };
+}
+
+/** Only completed points consume capacity. Never remove points from legacy characters. */
+export function awardPractice(attrs: Attributes, learned: AttackFamiliarity, level: number, key: AttributeKey, next: number) {
+  const before = learned.practice?.[key] ?? 0;
+  if (next <= before) return;
+  const { used, cap } = personal.has(key)
+    ? { used: Math.floor(before), cap: P.personalLimit }
+    : practiceBudget(learned, level);
+  if (used >= cap) return;
+  const after = Math.min(next, Math.floor(before) + cap - used);
+  (learned.practice ??= {})[key] = after;
+  attrs[key] += Math.floor(after) - Math.floor(before);
+}
 
 const reads: Record<AttackPattern, AttributeKey> = {
   thrust: 'reaction', charge: 'anticipation', slash: 'judgment', strike: 'composure',
@@ -87,19 +117,28 @@ export class FieldPractice {
   /** Mutate the simulation's private copy only. Fractions persist across settlement boundaries.
    * The limit applies to field gains, never to starting attributes or allocated points. */
   apply(attributes: Attributes, learned: AttackFamiliarity, floor: number, level = floor) {
-    const challenge = challengeFor(this.monster);
-    const limit = fieldLimits(floor).attributes * Math.min(1, challenge);
+    const limits = fieldLimits(floor);
+    const scale = fieldGrowthScale(floor, level);
     for (const key of Object.keys(this.weights) as AttributeKey[]) {
+      const difficulty = practiceRate(this.monster.stats, key);
       const before = learned.practice?.[key] ?? 0;
+      if (personal.has(key)) {
+        const rate = Math.max(P.personalMinRate, 1 - before / P.personalLimit);
+        const gain = this.weights[key]! * P.pointsPerEncounter * P.personalPace * difficulty * rate;
+        awardPractice(attributes, learned, level, key, before + gain);
+        continue;
+      }
+      const limit = limits.attributes * Math.min(1, difficulty);
       if (before >= limit) continue;
-      const volume = this.weights[key]! * P.pointsPerEncounter * challenge * fieldGrowthScale(floor, level);
+      const volume = this.weights[key]! * P.pointsPerEncounter * difficulty * scale;
       const next = before + (limit - before) * -Math.expm1(-volume / limit);
-      (learned.practice ??= {})[key] = next;
-      attributes[key] += Math.floor(next) - Math.floor(before);
+      awardPractice(attributes, learned, level, key, next);
     }
     for (const key of Object.keys(this.abilityWeights) as ActiveAbilityId[]) {
-      const next = advanceAbility(learned.abilityPractice?.[key], this.abilityWeights[key]!, challenge,
-        fieldLimits(floor).attributes * 3, fieldGrowthScale(floor, level));
+      const difficulty = practiceRate(this.monster.stats, key);
+      const next = cognition.has(key)
+        ? advanceAbility(learned.abilityPractice?.[key], this.abilityWeights[key]!, 1, ABILITY_MAX, 1, difficulty * 1.5 / 3.4)
+        : advanceAbility(learned.abilityPractice?.[key], this.abilityWeights[key]!, Math.min(1, difficulty), limits.attributes * 3, scale, Math.max(1, difficulty));
       if (next) (learned.abilityPractice ??= {})[key] = next;
     }
   }

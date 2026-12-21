@@ -1,3 +1,4 @@
+import { SWORD_SKILLS } from '@aincrad/game-data';
 import { describe, expect, it } from 'vitest';
 import { effectiveMeasure, MEASURE_PROFILES, MEASURE_SKILLS } from '../src/combatMeasureProfiles.ts';
 import { capsulesOverlap, conflicts, distanceState, expireReservations, poseReservations, readyCandidates, releaseAction, surfaceDistance, travelReservation } from '../src/combatMeasure.ts';
@@ -15,7 +16,7 @@ describe('provisional combat measure primitives',()=>{
     }
   });
   it('covers every authored skill mapping with finite positive widths',()=>{
-    expect(Object.keys(MEASURE_SKILLS)).toHaveLength(21);
+    expect(Object.keys(MEASURE_SKILLS).sort()).toEqual(SWORD_SKILLS.map(s => s.id).sort());
     for(const [id,skill] of Object.entries(MEASURE_SKILLS)) {
       const p=effectiveMeasure(skill.weapon,.7,id);
       expect(p.width).toBeGreaterThanOrEqual(p.minWidth);

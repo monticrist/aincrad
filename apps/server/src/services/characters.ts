@@ -1,9 +1,9 @@
 import { randomInt } from 'node:crypto';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, lte } from 'drizzle-orm';
 import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView } from '@aincrad/shared';
-import { BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor } from '@aincrad/game-data';
+import { skillSlotRule, BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor } from '@aincrad/game-data';
 import {
-  DEFAULT_POLICY, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
+  DEFAULT_POLICY, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, practiceBudget, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
   ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponRecommendations,
   regenerationEffect, swordSkillEffect, unlockedSwordSkills, xpForNext, type TraceBout,
   currentStress,
@@ -94,7 +94,7 @@ export async function createCharacter(db: Db, accountId: string, input: CreateCh
       }).returning({ id: characters.id });
       const id = row!.id;
       await tx.insert(characterSkills).values([
-        { characterId: id, skillId: weaponSkillFor(startingWeapon), slot: 0 },
+        { characterId: id, skillId: weaponSkillFor(startingWeapon), slot: skillSlotRule(weaponSkillFor(startingWeapon))?.cost === 1 ? 0 : null },
         ...STARTING_UTILITY_SKILLS.map((skillId) => ({ characterId: id, skillId, slot: null })),
       ]);
       await grantStarterKit(tx, id, startingWeapon);
@@ -125,10 +125,10 @@ export async function chooseGrowth(db: Db, accountId: string, choiceId: string, 
     const ch = await lockLivingCharacter(tx, accountId);
     const [choice] = await tx.select().from(levelUpChoices)
       .where(and(eq(levelUpChoices.id, choiceId), eq(levelUpChoices.characterId, ch.id))).limit(1);
-    if (!choice) throw new GameError('not_found');
+    if (!choice || choice.level > BALANCE.xp.maxLevel) throw new GameError('not_found');
     if (choice.status !== 'pending') throw new GameError('choice_resolved');
     const [oldest] = await tx.select({ id: levelUpChoices.id }).from(levelUpChoices)
-      .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending')))
+      .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending'), lte(levelUpChoices.level, BALANCE.xp.maxLevel)))
       .orderBy(asc(levelUpChoices.level)).limit(1);
     if (oldest?.id !== choice.id) throw new GameError('choice_order');
     const pkg = choice.options[optionIndex];
@@ -149,7 +149,11 @@ export async function setSkillSlot(db: Db, accountId: string, skillId: string, s
     const ch = await lockLivingCharacter(tx, accountId);
     const skills = await tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id));
     const target = skills.find((s) => s.skillId === skillId);
-    if (!target) throw new GameError('skill_unknown');
+    if (!target || skillSlotRule(skillId)?.mode !== 'equipped') throw new GameError('skill_unknown');
+    if (getSkill(skillId)?.kind === 'life') {
+      const [activity] = await tx.select().from(activities).where(eq(activities.characterId, ch.id));
+      if (activity?.type === 'hunting') throw new GameError('not_in_town');
+    }
     const total = skillSlotsFor(ch.level);
     if (slot === null) {
       await tx.update(characterSkills).set({ slot: null })
@@ -174,7 +178,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
   const [skills, pending, act, events, inv] = await Promise.all([
     db.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id)),
     db.select().from(levelUpChoices)
-      .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending')))
+      .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending'), lte(levelUpChoices.level, BALANCE.xp.maxLevel)))
       .orderBy(asc(levelUpChoices.level)),
     db.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1),
     db.select().from(characterEvents).where(eq(characterEvents.characterId, ch.id))
@@ -200,7 +204,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     features: characterFeatures(ch.rngSeed,ch.familiarity.featureHistory),
     acquiredFeatures: ch.familiarity.featureHistory?.acquired??[],
     stress: Math.round(currentStress(ch.familiarity.psyche, now.getTime()) * 10) / 10,
-    practice: { floor, limits: fieldLimits(floor), points: ch.familiarity.practice ?? {} },
+    practice: { floor, budget: practiceBudget(ch.familiarity, ch.level), limits: fieldLimits(floor), points: ch.familiarity.practice ?? {} },
     familiarity: familiarityView(ch.familiarity, ch.attributes.anticipation),
     skillSlots: skillSlotsFor(ch.level),
     skills: skills
@@ -249,6 +253,7 @@ function activityView(
   const st = a.state;
   return {
     type: a.type,
+    ...(a.params.work && { work: a.params.work }),
     skillId: a.params.skillId ?? null,
     swordSkillId: a.params.swordSkillId ?? policy?.swordSkillId ?? null,
     opponentWeapon: a.params.opponentWeapon ?? null,
@@ -256,9 +261,9 @@ function activityView(
     checkpointAt: a.checkpointAt.toISOString(),
     risk,
     location: a.params.locationId,
-    locationNameKo: area?.nameKo ?? null,
+    locationNameKo: a.params.work ? (a.params.skillId === 'fishing' ? '마을 저수지' : '생활 공방') : area?.nameKo ?? null,
     totals: { ...a.totals, proficiency: Math.round(a.totals.proficiency * 10) / 10 },
-    xpCapped: !hunting && ch.level >= BALANCE.training.xpLevelCap,
+    xpCapped: !a.params.work && !hunting && ch.level >= BALANCE.training.xpLevelCap,
     areaId: area?.id ?? null,
     policy,
     phase: hunting ? st.phase ?? 'hunting' : null,
@@ -344,10 +349,10 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
       case 'enc': {
         monId = e.mon;
         const m = getMonster(e.mon);
-        return { t: e.t, k: 'enc', name: m?.nameKo ?? '?', sprite: m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
+        return { t: e.t, k: 'enc', ...(e.variant && { variant: e.variant }), name: (e.variant === 'fruit' ? '열매 달린 ' : e.variant === 'flower' ? '꽃 핀 ' : '') + (m?.nameKo ?? '?'), sprite: m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
       }
       case 'hit': return {
-        t: e.t, k: 'hit', patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),
+        t: e.t, k: 'hit', ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),
       };
       case 'cut': return { t: e.t, k: 'cut', skill: swordSkillName(e.ss) ?? '', ...(e.i ? { i: e.i } : {}) };
       case 'miss': return { t: e.t, k: 'miss', skill: swordSkillName(e.ss) };
@@ -359,7 +364,7 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
       };
       case 'wind': return { t: e.t, k: 'wind', ability: abilityName(e.ab), w: e.w, ...(e.tgt ? { tgt: e.tgt } : {}) };
       case 'break': return { t: e.t, k: 'break', ability: abilityName(e.ab), ...(e.by ? { by: e.by } : {}) };
-      case 'ally': return { t: e.t, k: 'ally', patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, i: e.i, skill: swordSkillName(e.ss), dmg: e.dmg, m: e.m, ...(e.fx ? { fx: e.fx } : {}) };
+      case 'ally': return { t: e.t, k: 'ally', ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, i: e.i, skill: swordSkillName(e.ss), dmg: e.dmg, m: e.m, ...(e.fx ? { fx: e.fx } : {}) };
       case 'read': return { t: e.t, k: 'read', who: e.who, skill: swordSkillName(e.ss) ?? '', n: e.n };
       case 'kill': return { t: e.t, k: 'kill', h: e.h, effort: e.effort, col: e.col, drops: e.drops.map(itemName), xp: e.xp };
       default: return e;

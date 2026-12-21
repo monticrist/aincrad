@@ -102,7 +102,7 @@ it('projects 47 distinct guards at every quarter turn and locks secondary grips 
         const p=sampleRig({...base,weapon,stance,yaw:i*Math.PI/8});
         expect(Number.isFinite(p.blade.angle+p.blade.length+p.grip.x+p.head.y)).toBe(true);
         if(i===4)seen.add(JSON.stringify([p.grip,p.blade]));
-        if(['greatSword','katana','spear','greatAxe','scythe'].includes(weapon)){
+        if(['greatsword','katana','spear','battleAxe','scythe'].includes(weapon)){
           expect(p.arms[1]!.hand.x-p.grip.x).toBeCloseTo(Math.cos(p.blade.angle)*p.gap);
           expect(p.arms[1]!.hand.y-p.grip.y).toBeCloseTo(Math.sin(p.blade.angle)*p.gap);
         }
