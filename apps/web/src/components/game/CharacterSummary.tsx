@@ -1,5 +1,5 @@
 import { ko, type CharacterView } from '@aincrad/shared';
-import { BALANCE } from '@aincrad/game-data/public';
+import { BALANCE, usedSkillSlots } from '@aincrad/game-data/public';
 import { fmt } from '../../lib/format.ts';
 import { HealthBar } from './HealthBar.tsx';
 import { AdventurerPortrait } from './AdventurerPortrait.tsx';
@@ -35,7 +35,7 @@ export function CharacterSummary({ c }: { c: CharacterView }) {
       </div>}
       <dl className="char-facts">
         <div><dt>{ko.character.col}</dt><dd className="num">{fmt(c.col)}</dd></div>
-        <div><dt>스킬 슬롯</dt><dd className="num">{c.skills.filter((s) => s.slot !== null).length}/{c.skillSlots}</dd></div>
+        <div><dt>스킬 슬롯</dt><dd className="num">{usedSkillSlots(c.skills).size}/{c.skillSlots}</dd></div>
       </dl>
     </div>
   );

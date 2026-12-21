@@ -1,7 +1,7 @@
 import { Workshop } from '../components/game/Workshop.tsx';
 import { useState } from 'react';
 import { Check, Sparkles } from 'lucide-react';
-import { getSkill } from '@aincrad/game-data/public';
+import { activeSkill, getSkill, usedSkillSlots } from '@aincrad/game-data/public';
 import { WeaponGlyph } from '../components/game/WeaponGlyph.tsx';
 import { ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
@@ -22,7 +22,7 @@ export function SkillsPage() {
     ?? c.skills.find((s) => s.skillId === c.activity?.skillId)
     ?? c.skills.find((s) => equipped && getSkill(s.skillId)?.weapon === equipped)
     ?? c.skills[0];
-  const used = new Set(c.skills.filter((s) => s.slot !== null).map((s) => s.slot));
+  const used = usedSkillSlots(c.skills);
   const freeSlot = Array.from({ length: c.skillSlots }, (_, i) => i).find((i) => !used.has(i)) ?? null;
   const act = async (skillId: string, slot: number | null) => {
     setBusy(skillId);
@@ -34,7 +34,7 @@ export function SkillsPage() {
   return (
     <div className="page-grid">
       <Plate title={ko.skills.title} headingLevel="h1" meta={<span className="num">{ko.skills.slots(used.size, c.skillSlots)}</span>} flush>
-        <p className="muted skills-note"><a href="#workshop">생활 공방으로 이동 ↓</a> · 생활 스킬과 전투 스킬은 슬롯을 공유합니다.</p>
+        <p className="muted skills-note"><a href="#workshop">생활 공방으로 이동 ↓</a> · 무기 숙련·색적·은폐·생활 스킬은 각각 1칸을 씁니다. 소드 스킬과 제작법은 해금해도 추가 슬롯을 쓰지 않습니다.</p>
         <div className="skill-browser">
           <div role="tablist" aria-label={ko.skills.choose} className="skill-tabs">
             {c.skills.map((s, i) => {
@@ -57,7 +57,7 @@ export function SkillsPage() {
                   }}>
                   {def?.weapon ? <WeaponGlyph weapon={def.weapon} size={36} /> : <Sparkles aria-hidden="true" />}
                   <span>{def?.nameKo ?? s.skillId}<small className="num">{s.proficiency.toFixed(1)}</small></span>
-                  {s.slot !== null && <Check aria-label={ko.skills.slotted} size={16} />}
+                  {activeSkill(s) && <Check aria-label={ko.skills.slotted} size={16} />}
                 </button>
               );
             })}

@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { and, asc, desc, eq, lte } from 'drizzle-orm';
 import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView } from '@aincrad/shared';
-import { BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor } from '@aincrad/game-data';
+import { skillSlotRule, BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor } from '@aincrad/game-data';
 import {
   DEFAULT_POLICY, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, practiceBudget, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
   ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponRecommendations,
@@ -94,7 +94,7 @@ export async function createCharacter(db: Db, accountId: string, input: CreateCh
       }).returning({ id: characters.id });
       const id = row!.id;
       await tx.insert(characterSkills).values([
-        { characterId: id, skillId: weaponSkillFor(startingWeapon), slot: 0 },
+        { characterId: id, skillId: weaponSkillFor(startingWeapon), slot: skillSlotRule(weaponSkillFor(startingWeapon))?.cost === 1 ? 0 : null },
         ...STARTING_UTILITY_SKILLS.map((skillId) => ({ characterId: id, skillId, slot: null })),
       ]);
       await grantStarterKit(tx, id, startingWeapon);
@@ -149,7 +149,7 @@ export async function setSkillSlot(db: Db, accountId: string, skillId: string, s
     const ch = await lockLivingCharacter(tx, accountId);
     const skills = await tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id));
     const target = skills.find((s) => s.skillId === skillId);
-    if (!target) throw new GameError('skill_unknown');
+    if (!target || skillSlotRule(skillId)?.mode !== 'equipped') throw new GameError('skill_unknown');
     if (getSkill(skillId)?.kind === 'life') {
       const [activity] = await tx.select().from(activities).where(eq(activities.characterId, ch.id));
       if (activity?.type === 'hunting') throw new GameError('not_in_town');

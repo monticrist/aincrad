@@ -1,5 +1,5 @@
 import { settleWorkshop } from './workshop.ts';
-import { LIFE } from '@aincrad/game-data';
+import { activeSkill, canUseChild, LIFE } from '@aincrad/game-data';
 import { randomInt } from 'node:crypto';
 import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
 import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getNpc, getSkill, weaponSkillFor } from '@aincrad/game-data';
@@ -57,7 +57,7 @@ async function settleTraining(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts:
   const skillId = act.params.skillId ?? '';
   const [skill] = await tx.select().from(characterSkills)
     .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, skillId))).limit(1);
-  if (!skill || skill.slot === null) {
+  if (!skill || !activeSkill(skill)) {
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
     await addEvent(tx, ch.id, 'activity_stopped', { reason: 'skill_unavailable' }, now);
     return { ...NONE, stopped: 'skill_unavailable' };
@@ -113,7 +113,7 @@ export async function loadHuntState(
   if (!weaponRow || !weapon) return null;
   const armorRow = inv.find((i) => i.equippedSlot === 'armor');
   const slotted = (id: string): HuntSkill | null => {
-    const s = skills.find((x) => x.skillId === id && x.slot !== null);
+    const s = skills.find((x) => x.skillId === id && activeSkill(x));
     return s ? { id: s.skillId, proficiency: s.proficiency, recent: s.recentUse } : null;
   };
   const st: ActivityState = act?.state ?? {};
@@ -421,8 +421,8 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
       if (!def || def.kind !== 'weapon') throw new GameError('skill_not_slotted');
       const [skill] = await tx.select().from(characterSkills)
         .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, req.skillId))).limit(1);
-      if (!skill || skill.slot === null) throw new GameError('skill_not_slotted');
-      if (req.swordSkillId && !unlockedSwordSkills(req.skillId, skill.proficiency).some((s) => s.id === req.swordSkillId)) {
+      if (!skill || !activeSkill(skill)) throw new GameError('skill_not_slotted');
+      if (req.swordSkillId && !canUseChild(skill, req.swordSkillId)) {
         throw new GameError('sword_skill_unavailable');
       }
       // Mutually exclusive: starting replaces whatever was running (already settled above).

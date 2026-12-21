@@ -720,6 +720,30 @@ describe('town workshop', () => {
   const learn = (id: string) => ({ kind: 'learn', id });
   const work = (id: string, count = 1) => ({ kind: 'work', id, count });
 
+  it('uses both a sword move and a recipe at 2/2, then keeps their unlocks across slot changes', async () => {
+    const p = await player('twoslots');
+    const change = (skillId: string, index: number | null) => p.post(slot, { skillId, slot: index });
+    const drill = () => p.post('/api/activity/start', { type: 'training', skillId: 'oneHandedSword', swordSkillId: 'slant' });
+    await p.post(path, learn('fishing'));
+    expect((await change('fishing', 1)).statusCode).toBe(200);
+    for (const id of ['slant', 'bank', 'intuition']) expect((await change(id, 1)).statusCode).toBe(404);
+    expect((await change('searching', 1)).statusCode).toBe(409);
+    expect((await drill()).statusCode).toBe(200);
+    await p.post('/api/activity/stop');
+    expect((await p.post(path, work('bank'))).statusCode).toBe(200);
+    advance(5);
+    const c = (await p.dash()).character!;
+    expect(c.skillSlots).toBe(2);
+    expect(c.skills.filter(s => s.slot !== null)).toHaveLength(2);
+    expect(c.skills.find(s => s.skillId === 'fishing')?.proficiency).toBe(4);
+    await change('oneHandedSword', null);
+    expect((await drill()).statusCode).toBe(409);
+    expect((await p.dash()).character!.skills.find(s => s.skillId === 'oneHandedSword')?.unlockedSwordSkills).toContain('slant');
+    await change('oneHandedSword', 0);
+    expect((await drill()).statusCode).toBe(200);
+    await p.post('/api/activity/stop');
+  });
+
   it('charges once, respects the shared slot and stops a partial offline job when unslotted', async () => {
     const p = await player('pond');
     const ch = (await p.dash()).character!;

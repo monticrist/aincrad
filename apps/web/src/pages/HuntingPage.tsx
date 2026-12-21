@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronUp, SlidersHorizontal, Swords } from 'lucide-react';
 import { ko, PARTY_ORDERS, PARTY_ORDER_INFO, canUsePartyOrder, type PartyOrder, type HuntingAreaView, type HuntingPolicy, type PartyResponse } from '@aincrad/shared';
-import { fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
+import { activeSkill, fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { Button } from '../components/ui/Button.tsx';
@@ -75,7 +75,7 @@ export function HuntingPage() {
   const crystals = c.inventory.find((i) => i.itemId === 'teleportCrystal')?.quantity ?? 0;
   const weapon = c.inventory.find((i) => i.equippedSlot === 'weapon');
   const weaponSkillId = weapon?.weapon && weaponSkillFor(weapon.weapon.type);
-  const weaponSlotted = c.skills.find((s) => s.skillId === weaponSkillId && s.slot !== null);
+  const weaponSlotted = c.skills.find((s) => s.skillId === weaponSkillId && activeSkill(s));
   const moves = weaponSlotted?.swordMastery ?? [];
   const swordSkillId = moves.find((s) => s.id === policy.swordSkillId)?.id;
   const allMoves = weaponSkillId ? SKILLS[weaponSkillId]?.swordSkills ?? [] : [];

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Fish, CookingPot, Scissors, Hammer } from 'lucide-react';
-import { affordable, FORGE, LIFE, lifeGrowth, lifePercent, MATERIAL_LABELS, MEALS, RECIPES, type LifeId } from '@aincrad/game-data/public';
+import { activeSkill, skillSlotRule, affordable, FORGE, LIFE, lifeGrowth, lifePercent, MATERIAL_LABELS, MEALS, RECIPES, type LifeId } from '@aincrad/game-data/public';
 import { ko, type CharacterView, type LifeAction } from '@aincrad/shared';
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
@@ -26,7 +26,8 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
   const [error, setError] = useState('');
   const stock = (id: string) => c.inventory.find(i => i.itemId === id)?.quantity ?? 0;
   const skill = c.skills.find(s => s.skillId === chosen);
-  const equipped = skill?.slot != null;
+  const equipped = !!skill && activeSkill(skill);
+  const slotCost = skillSlotRule(chosen)!.cost;
   const prof = skill?.proficiency ?? 0;
   const def = LIFE.find(s => s.id === chosen)!;
   const field = c.activity?.type === 'hunting';
@@ -66,7 +67,7 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
           return <button className="chip-btn" type="button" key={s.id} aria-pressed={chosen === s.id}
             onClick={() => { choose(s.id); setError(''); setBatch(1); }}>
             <Icon size={18} aria-hidden="true" />{s.name}
-            <small>{known ? (known.slot === null ? '보유' : '장착') : '입문'}</small>
+            <small>{known ? (activeSkill(known) ? '활성' : '보유') : '입문'}</small>
           </button>;
         })}
       </div>
@@ -77,12 +78,12 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
       <p>{hints[chosen]}</p>
       {chosen === 'smithing' && <p className="muted">같은 종류의 철제 무기 대비 담금질 +1, 흑림 +2, 각인 +3 공격력</p>}
       {chosen === 'tailoring' && <p className="muted">길잡이 조끼부터 황혼의 수의까지 방어력 3 · 5 · 6 · 7</p>}
-      <p className="work-perk">공용 슬롯 1칸 · {def.passive} {lifePercent(chosen, prof).toFixed(1)}% → 최대 {def.max}%</p>
+      <p className="work-perk">공용 슬롯 {slotCost}칸 · {def.passive} {lifePercent(chosen, prof).toFixed(1)}% → 최대 {def.max}%</p>
       {!skill ? <div className="work-line">
         <span>입문 비용 {def.cost} Col {def.proof && ' · ' + MATERIAL_LABELS[def.proof] + ' ' + stock(def.proof) + '/' + def.count + '개 소모'}</span>
         <button className="btn" data-kind="primary" disabled={busy || !!c.activity || c.col < def.cost || stock(def.proof) < def.count}
           onClick={() => act({ kind: 'learn', id: chosen })}>입문하기</button>
-      </div> : <div className="work-line">
+      </div> : slotCost === 0 ? <p>자동 적용</p> : <div className="work-line">
         <span>{equipped ? '장착 중 · 해제해도 숙련과 완성품은 유지됩니다.' :
           freeSlot === null ? '위 목록에서 다른 스킬을 해제해 주세요.' : '장착해야 제작과 사냥 효과가 활성화됩니다.'}</span>
         <button className="btn" disabled={busy || field || !!job || (!equipped && freeSlot === null)}
@@ -97,7 +98,7 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
           {Array.from({length: 24}, (_, i) => <option key={i} value={i+1}>{i+1}회</option>)}
         </select></label>
       </div>
-      <p className="muted">접속을 종료해도 진행됩니다. 매회 완성 시 재료를 소모하며 중지하면 미완성 회차의 시간만 사라집니다.</p>
+      <p className="muted">제작법과 낚시법은 추가 슬롯을 쓰지 않습니다. 접속을 종료해도 진행됩니다. 매회 완성 시 재료를 소모하며 중지하면 미완성 회차의 시간만 사라집니다.</p>
       {recipes.map(r => {
         const meal = MEALS.find(m => m.id === r.output);
         const need = Object.entries(r.inputs).map(([id, n]) => MATERIAL_LABELS[id] + ' ' + stock(id) + '/' + n * batch).join(' · ');

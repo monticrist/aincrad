@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import {
-  ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc, phaseNameKo,
+  activeSkill, ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc, phaseNameKo,
   weaponSkillFor, type DirectiveCategory,
 } from '@aincrad/game-data';
 import {
@@ -134,13 +134,13 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       const armor = inv.find((i) => i.equippedSlot === 'armor');
       const [skill] = await tx.select().from(characterSkills)
         .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, weaponSkillFor(weapon.type))));
-      const unlocked = skill && skill.slot !== null ? unlockedSwordSkills(skill.skillId, skill.proficiency) : [];
+      const unlocked = skill && activeSkill(skill) ? unlockedSwordSkills(skill.skillId, skill.proficiency) : [];
       const policy = normalizePolicy(c.huntingPolicy ?? { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'opportunistic' });
       const rotation = swordSkillRotation(policy, unlocked);
       combatants.push(playerCombatant({
         id: unitId, nameKo: c.name, role: mem.role, partyId: p.id, accountId: c.accountId, characterId: c.id, level: c.level, hp: c.hp, maxHp: c.maxHp,
         regeneration: c.familiarity.regeneration,
-        proficiency: skill?.slot != null ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, weaponDurability: weaponRow.durability, armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
+        proficiency: skill && activeSkill(skill) ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, weaponDurability: weaponRow.durability, armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
         swordSkills: [...new Map(rotation.map((s) => [s.id, s])).values()].map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })),
         potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0, retreatAt: Math.max(0.1, policy.retreatAt / 100),
       }, allyPos(), { snapshot: bossRules || flowRules, techniqueEffects: true }));
@@ -273,7 +273,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     const [equipped] = u.weaponType ? await tx.select().from(characterSkills)
       .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, weaponSkillFor(u.weaponType)))) : [];
     const { attributes, familiarity, skill } = battlePractice(s, events, u.id, enc.floor, c.attributes, c.familiarity,
-      equipped?.slot != null ? { id: equipped.skillId, proficiency: equipped.proficiency, recent: equipped.recentUse } : undefined, b.init.growthVersion);
+      equipped && activeSkill(equipped) ? { id: equipped.skillId, proficiency: equipped.proficiency, recent: equipped.recentUse } : undefined, b.init.growthVersion);
     if (skill && equipped && skill.proficiency > equipped.proficiency) {
       await tx.update(characterSkills).set({ proficiency: skill.proficiency, recentUse: skill.recent })
         .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, skill.id)));

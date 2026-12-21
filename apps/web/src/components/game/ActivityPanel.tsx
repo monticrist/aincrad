@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Pause, Play, FastForward, Swords, Undo2 } from 'lucide-react';
 import { ko, WEAPON_TYPES, type CharacterView, type WeaponType } from '@aincrad/shared';
-import { RECIPES, BALANCE, getSkill, getSwordSkill, weaponSkillFor } from '@aincrad/game-data/public';
+import { activeSkill, RECIPES, BALANCE, getSkill, getSwordSkill, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
 import { duration, fmt } from '../../lib/format.ts';
@@ -16,7 +16,7 @@ import { SwordSkillSelect } from './SwordSkillSelect.tsx';
 
 export function ActivityPanel({ c }: { c: CharacterView }) {
   const { mutate, now, me } = useGame();
-  const trainable = c.skills.filter((s) => s.slot !== null && getSkill(s.skillId)?.kind === 'weapon');
+  const trainable = c.skills.filter((s) => activeSkill(s) && getSkill(s.skillId)?.kind === 'weapon');
   const { state } = useLocation();
   const preset = trainable.find((s) => s.skillId === state?.training?.skillId &&
     s.swordMastery.some((move) => move.id === state.training.moveId));

@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm';
-import { affordable, BALANCE, lifeGrowth, lifeSkill, MEALS, RECIPES, type Recipe } from '@aincrad/game-data';
+import { activeSkill, canUseChild, affordable, BALANCE, lifeGrowth, lifeSkill, MEALS, RECIPES, type Recipe } from '@aincrad/game-data';
 import { currentStress, enterTown } from '@aincrad/game-engine';
 import type { LifeAction } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
@@ -56,8 +56,8 @@ export async function workshop(db: Db, accountId: string, action: LifeAction, no
     const r = RECIPES.find(row => row.id === action.id);
     if (!r) throw new GameError('invalid_request');
     const skill = skills.find(s => s.skillId === r.skill);
-    if (!skill || skill.slot === null) throw new GameError('skill_not_slotted');
-    if (skill.proficiency < r.need) throw new GameError('invalid_request');
+    if (!skill || !activeSkill(skill)) throw new GameError('skill_not_slotted');
+    if (!canUseChild(skill, r.id)) throw new GameError('invalid_request');
     if (await capacity(tx, ch.id, r) < action.count) throw new GameError('insufficient_items');
     await tx.insert(activities).values({
       characterId: ch.id, type: 'training', startedAt: now, checkpointAt: now, rngState: 1,
@@ -84,7 +84,7 @@ export async function settleWorkshop(tx: Tx, ch: CharacterRow, a: typeof activit
   if (due < 1) return { bouts: 0, levelsGained: [] };
   const match = and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, r.skill));
   const [skill] = await tx.select().from(characterSkills).where(match);
-  if (!skill || skill.slot === null || skill.proficiency < r.need) return stop('skill_unavailable');
+  if (!skill || !canUseChild(skill, r.id)) return stop('skill_unavailable');
   const available = await capacity(tx, ch.id, r);
   const n = Math.min(due, job.count - a.totals.bouts, available);
   if (n <= 0) return stop('insufficient_items');
