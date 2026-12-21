@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { setNpcPlanSchema, type OriginView, type StageSubscription } from '@aincrad/shared';
-import { setNpcPlan } from '../services/party.ts';
+import { changeFieldCommand, setNpcPlan } from '../services/party.ts';
+import { fieldCommandSchema } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -139,7 +140,8 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post('/api/hunting/policy', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    await updateHuntPolicy(db, account.id, parse(updateHuntPolicySchema, req.body).policy, now());
+    const { policy, saveOnly } = parse(updateHuntPolicySchema, req.body);
+    await updateHuntPolicy(db, account.id, policy, now(), saveOnly);
     return dashboard(account.id);
   });
 
@@ -278,6 +280,11 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/api/party/hire', mutateLimit, async (req) => {
     const account = requireAccount(req);
     await hireNpc(db, account.id, parse(hireNpcSchema, req.body).npcId);
+    return partyOut(account.id);
+  });
+  app.post('/api/party/field-command', mutateLimit, async req => {
+    const account = requireAccount(req);
+    await changeFieldCommand(db, account.id, parse(fieldCommandSchema, req.body), now());
     return partyOut(account.id);
   });
   app.post('/api/party/npc-plan', mutateLimit, async (req) => {

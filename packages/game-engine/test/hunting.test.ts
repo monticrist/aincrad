@@ -3,6 +3,11 @@ import { huntingPolicySchema } from '@aincrad/shared';
 import { BALANCE } from '@aincrad/game-data';
 import { DEFAULT_POLICY, normalizePolicy, simulateHunting, swordSkillRotation, validatePolicy, type HuntingPolicy } from '../src/index.ts';
 import { area, makeState, NO_POLICY } from './hunting-helpers.ts';
+import { getMonster } from '@aincrad/game-data';
+import { moveConditions, readingChance } from '../src/moveConditions.ts';
+import { getNpc } from '@aincrad/game-data';
+import { fieldSuggestion, npcAlly } from '../src/index.ts';
+import { executionDelay, selectSpeciesTable, timetablePrecision } from '../src/timing.ts';
 
 const deathRate = (mk: () => ReturnType<typeof makeState>, areaId: string, policy: HuntingPolicy, n = 300, bouts = 240) => {
   let dead = 0;
@@ -13,6 +18,122 @@ const deathRate = (mk: () => ReturnType<typeof makeState>, areaId: string, polic
 describe('scouting and species rules', () => {
   const west = { ...area('f1-west-field'), encounterChance: 1 };
   const scout = { ...DEFAULT_POLICY, engage: 'scout' } as const;
+
+  it('uses the accepted NPC position for both the opening action and replay without replacing the saved position', () => {
+    const state = makeState({ level: 5, armorDef: 35 });
+    const baren = getNpc('npc-tank-1')!;
+    const command = fieldSuggestion(baren, 'support');
+    const policy: HuntingPolicy = { ...DEFAULT_POLICY, position: 'vanguard', chain: ['basic'] };
+    const run = (accepted: boolean) => simulateHunting({ ...state, party: {
+      role: 'support', allies: [npcAlly(baren)], command: accepted ? command : undefined,
+    } }, west, policy, 1, 66, { traceBouts: 1 }).trace[0]!;
+    const own = run(false), led = run(true);
+    expect(own.me?.position).toBe('vanguard');
+    expect(led.me?.position).toBe('rear');
+    const first = (bout: typeof own) => bout.ev.find(e => e.k === 'act' && !e.i)!.t;
+    expect(first(led)).toBeGreaterThan(first(own));
+    expect(policy.position).toBe('vanguard');
+  });
+
+  it('teaches species-specific tells without inventing a target for a howl', () => {
+    const wolf = getMonster('forestWolf')!, boar = getMonster('frenzyBoar')!;
+    const howl = moveConditions(wolf, id => id.endsWith('ability:packHowl') ? 'verified' : undefined);
+    expect(howl.map(c => c.phase)).toEqual(['prepare', 'recover']);
+    const charge = moveConditions(boar, id => id.endsWith('ability:charge') ? 'observed' : undefined);
+    expect(charge.map(c => c.key)).toEqual(['cue:charge:prepare']);
+    const a = makeState().attributes;
+    expect(readingChance(charge[0]!, { ...a, anticipation: 18 }, boar))
+      .toBeGreaterThan(readingChance(charge[0]!, { ...a, anticipation: 2 }, boar));
+  });
+
+  it('executes an identified cue once per opportunity, skips unknown cues, and respects recovery limits', () => {
+    const run = (known: boolean, delay: number) => {
+      const state = makeState({ level: 4, armorDef: 45, attrs: {
+        observation: 18, anticipation: 18, judgment: 18, reaction: 18, accuracy: 18,
+      } });
+      state.knowledge = { 'monster:frenzyBoar:sighted': 'verified', ...(known ? {
+        'monster:frenzyBoar:attack': 'verified' as const, 'monster:frenzyBoar:ability:charge': 'verified' as const,
+      } : {}) };
+      return simulateHunting(state, west, { ...DEFAULT_POLICY, monsterRules: [{ monsterId: 'frenzyBoar',
+        timetables: { 1: { offsetMs: 0, chain: ['basic'] },
+          2: { when: 'cue:basic:prepare', offsetMs: delay, chain: ['slant'] },
+          3: { when: 'cue:charge:recover', offsetMs: delay, chain: ['slant'] } },
+      }] }, 120, 66, { traceBouts: 120 });
+    };
+    expect(run(false, 0).tableReads).toBeUndefined();
+    const slow = run(true, 2000);
+    expect(slow.tableReads?.late).toBeGreaterThan(0);
+    expect(slow.tableReads?.used).toBeUndefined();
+    const fast = run(true, 0);
+    expect(fast.tableReads?.used).toBeGreaterThan(0);
+    expect((fast.tableUses?.['2'] ?? 0) + (fast.tableUses?.['3'] ?? 0)).toBe(fast.tableReads!.used);
+    expect(fast.tableReads).toEqual(run(true, 0).tableReads);
+  });
+
+  it('chooses one table by contact conditions and preserves a disabled slot', () => {
+    const base = { offsetMs: 0, chain: ['basic'] };
+    const tables = { 1: base, 2: { ...base, when: 'ambush' as const }, 3: { ...base, when: 'surrounded' as const } };
+    const context = { ambushed: false, pack: 3, hpFraction: 1, party: false };
+    expect(selectSpeciesTable(tables, context)?.slot).toBe('3');
+    expect(selectSpeciesTable(tables, { ...context, ambushed: true })?.slot).toBe('2');
+    expect(selectSpeciesTable(tables, { ...context, pack: 1 })?.slot).toBe('1');
+    expect(selectSpeciesTable({ 1: { ...base, when: 'off' } }, context)).toBeUndefined();
+    expect(selectSpeciesTable({ 1: base, 2: { ...base, when: 'lowHp' } }, { ...context, hpFraction: .5 })?.slot).toBe('2');
+    const valid = (timetables: object) => huntingPolicySchema.safeParse({
+      ...DEFAULT_POLICY, monsterRules: [{ monsterId: 'frenzyBoar', timetables }],
+    }).success;
+    expect(valid(tables)).toBe(true);
+    expect(valid({ 1: base, 3: base })).toBe(false);
+    expect(valid({ 3: { ...base, gapsMs: [250] } })).toBe(false);
+    expect(valid({ 3: { ...base, chain: ['basic', 'basic'], gapsMs: [-250] } })).toBe(false);
+  });
+
+  it('schedules a gap after a wait in table three and leaves scouts alone', () => {
+    const state = makeState({ level: 9, prof: 80, armorDef: 44 });
+    state.knowledge = { 'monster:frenzyBoar:sighted': 'observed' };
+    const run = (gap: number, scouting = false) => simulateHunting(state, west, {
+      ...DEFAULT_POLICY, engage: scouting ? 'scout' : 'all', monsterRules: [{ monsterId: 'frenzyBoar',
+        timetables: { 1: { offsetMs: 0, chain: ['basic'] },
+          3: { when: 'solo', offsetMs: 0, chain: ['wait', 'slant'], gapsMs: [gap] } },
+      }],
+    }, 2, 66, { traceBouts: 2 });
+    const firstAttack = (gap: number) => run(gap).trace.flatMap(b => b.ev).find(e => e.k === 'act' && e.a !== 'wait')!;
+    expect(firstAttack(500)).toMatchObject({ t: firstAttack(0).t + 500, ss: 'slant' });
+    expect(run(500).tableUses?.['3']).toBeGreaterThan(0);
+    expect(run(500).tableUses?.['1']).toBeUndefined();
+    expect(run(500, true).tableUses).toBeUndefined();
+  });
+
+  it('delays a discovered species opener, repeats its own steps and preserves deterministic execution', () => {
+    const state = makeState({ level: 9, prof: 80, armorDef: 44 });
+    state.knowledge = { 'monster:frenzyBoar:sighted': 'observed' };
+    const run = (offsetMs: number) => {
+      const policy: HuntingPolicy = { ...DEFAULT_POLICY, doctrine: 'autonomous', swordSkills: 'aggressive',
+        monsterRules: [{ monsterId: 'frenzyBoar', timetable: { offsetMs, chain: ['wait', 'slant'] } }] };
+      const result = simulateHunting(state, west, policy, 8, 66, { traceBouts: 8 });
+      const events = result.trace.flatMap(b => b.ev).filter(e => e.k === 'act');
+      expect(result.timetableAttempts).toBe(events.filter(e => e.a !== 'wait').length);
+      expect(result.timetableLate ?? 0).toBeLessThanOrEqual(result.timetableAttempts!);
+      return events;
+    };
+    const early = run(0), delayed = run(500);
+    expect(delayed[0]).toMatchObject({ a: 'wait', t: early[0]!.t + 500 });
+    expect(delayed[1]).toMatchObject({ a: 'skill', ss: 'slant' });
+    expect(delayed).toEqual(run(500));
+    for (const [offsetMs, chain] of [[10, ['basic']], [30250, ['basic']], [0, ['wait']]] as const) {
+      expect(huntingPolicySchema.safeParse({ ...DEFAULT_POLICY, monsterRules: [
+        { monsterId: 'frenzyBoar', timetable: { offsetMs, chain } },
+      ] }).success).toBe(false);
+    }
+  });
+
+  it('bases lateness on timing attributes and individual mastery', () => {
+    const a = makeState().attributes;
+    expect(timetablePrecision(a, 3)).toBeLessThan(timetablePrecision(a, 16));
+    expect(timetablePrecision({ ...a, combination: 20 })).toBeGreaterThan(timetablePrecision(a));
+    const p = timetablePrecision(a);
+    expect([0, p, .999].map(r => executionDelay(a, undefined, r))).toEqual([0, 250, 500]);
+  });
 
   it('maps more ground, attempts escape before fighting and retries after damage without a Sword Skill', () => {
     // Keep the observer in the field long enough to sample repeated escape attempts.

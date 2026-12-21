@@ -7,7 +7,7 @@ import type { Attributes, AttributeKey } from './attributes.ts';
 import type { AbilityPractice } from './abilities.ts';
 import type { FeatureId } from './features.ts';
 import type { StatusId } from './statuses.ts';
-import { PARTY_ORDERS } from './partyOrders.ts';
+import { PARTY_ORDERS, type PartyOrder } from './partyOrders.ts';
 import type { BattleOperationView, MissionKind, MissionState, RaidOperationView } from './raidOperation.ts';
 import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, PositionId, RiskLevel, WeaponType } from './enums.ts';
 
@@ -54,14 +54,49 @@ export const chooseGrowthSchema = z.object({
 export type ChooseGrowthRequest = z.infer<typeof chooseGrowthSchema>;
 
 const pct = z.number().int().min(0).max(90);
+export const TABLE_SLOTS = ['1', '2', '3'] as const;
+export type TableSlot = typeof TABLE_SLOTS[number];
+export const TABLE_TRIGGERS = ['default', 'ambush', 'single', 'group', 'surrounded', 'lowHp', 'solo', 'party', 'off'] as const;
+export type ReadPhase = 'prepare' | 'self' | 'ally' | 'recover';
+export interface MoveCondition {
+  key: string;
+  move: string;
+  label: string;
+  phase: ReadPhase;
+  skills: AttributeKey[];
+  confidence: 'observed' | 'inferred' | 'verified';
+}
+export const TABLE_DELAY_MAX = 30000;
+const delay = z.number().int().min(0).max(TABLE_DELAY_MAX).multipleOf(250);
+const timetableSchema = z.object({
+  when: z.enum(TABLE_TRIGGERS).or(z.string().max(96).regex(/^cue:[A-Za-z0-9_-]+:(prepare|self|ally|recover)$/)).optional(),
+  offsetMs: delay,
+  chain: z.array(z.string().min(1).max(64)).min(1).max(CHAIN_MAX)
+    .refine(steps => steps.some(step => step !== 'wait'), 'empty_rotation'),
+  // Idle time between consecutive actions, repeated each cycle. The opener offset applies only once.
+  gapsMs: z.array(delay).max(CHAIN_MAX - 1).optional(),
+}).strict().refine(p => !p.gapsMs || p.gapsMs.length === p.chain.length - 1, 'invalid_spacing');
+export type SpeciesTimetable = z.infer<typeof timetableSchema>;
+export type SpeciesTables = Partial<Record<TableSlot, SpeciesTimetable>>;
+const tablesSchema = z.object({
+  '1': timetableSchema.optional(), '2': timetableSchema.optional(), '3': timetableSchema.optional(),
+}).strict().refine(tables => {
+  const rules = Object.values(tables).filter(t => t && t.when !== 'off').map(t => t?.when ?? 'default');
+  return Object.values(tables).some(Boolean) && new Set(rules).size === rules.length;
+}, 'duplicate_trigger');
 // Only combat choices are overridable. HP thresholds and emergency actions always stay global.
 const monsterRuleSchema = z.object({
   monsterId: z.string().min(1).max(64),
   mode: z.enum([...DEFENSE_STYLES, 'scout']).optional(),
+  timetable: timetableSchema.optional(), // saved before numbered tables
+  timetables: tablesSchema.optional(),
   swordSkills: z.enum(SWORD_SKILL_USAGES).optional(),
   swordSkillId: z.string().min(1).max(64).optional(),
-}).strict();
+}).strict().refine(r => !r.timetable || !r.timetables, 'duplicate_tables');
 export type MonsterRule = z.infer<typeof monsterRuleSchema>;
+export function speciesTables(rule?: MonsterRule): SpeciesTables {
+  return rule?.timetables ?? (rule?.timetable ? { '1': rule.timetable } : {});
+}
 export const huntingPolicySchema = z.object({
   monsterRules: z.array(monsterRuleSchema).max(64)
     .refine((rules) => new Set(rules.map((r) => r.monsterId)).size === rules.length).optional(),
@@ -108,7 +143,7 @@ export const huntingPolicySchema = z.object({
 });
 export type HuntingPolicy = z.infer<typeof huntingPolicySchema>;
 /** Change the running hunt's doctrine; it applies from now on (time already passed is settled first). */
-export const updateHuntPolicySchema = z.object({ policy: huntingPolicySchema });
+export const updateHuntPolicySchema = z.object({ policy: huntingPolicySchema, saveOnly: z.boolean().optional() });
 export type UpdateHuntPolicyRequest = z.infer<typeof updateHuntPolicySchema>;
 export type SwordSkillUsage = HuntingPolicy['swordSkills'];
 export type DoctrineMode = (typeof DOCTRINE_MODES)[number];
@@ -238,6 +273,11 @@ export interface HuntReportView {
   /** party hunting (zero / null when alone) */
   switches: number;
   linkedHits: number;
+  windowHits: number;
+  timetableAttempts?: number;
+  tableUses?: Record<string, number>;
+  tableReads?: Record<string, number>;
+  timetableLate?: number;
   packs: number;
   largestPack: number;
   aids: number;
@@ -308,7 +348,7 @@ type StagePayload =
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
   /** `aff`: +1 / −1 only when this account already knows the monster is weak / strong against that attack type */
   | { t: number; k: 'clash'; i: number; durability: number }
-  | { t: number; k: 'hit'; dmg: number; patternKo?: string; punish?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
+  | { t: number; k: 'hit'; dmg: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
   /** bleeding damage over the last second (companion `i`; omitted = the character's) */
   | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
   | { t: number; k: 'miss'; skill: string | null }
@@ -326,7 +366,7 @@ type StagePayload =
   /** a Sword Skill broke the wind-up off (`by` = companion; omitted = the character) */
   | { t: number; k: 'break'; ability: string | null; by?: number }
   /** a companion's attack; dmg 0 = missed */
-  | { t: number; k: 'ally'; i: number; patternKo?: string; punish?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
+  | { t: number; k: 'ally'; i: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
   | { t: number; k: 'down'; i: number }
   | { t: number; k: 'aid'; i: number; h: number; tgt?: number }
   | { t: number; k: 'strain'; i: number; h: number }
@@ -410,7 +450,7 @@ export interface ItemInfoView {
   kind: 'weapon' | 'armor' | 'consumable' | 'material';
   descKo: string;
   sell: number;
-  weapon?: { type: WeaponType; atk: number; intervalMs: number; durability: number };
+  weapon?: { type: WeaponType; atk: number; intervalMs: number; strengthScale?: number; durability: number };
   armor?: { def: number };
 }
 
@@ -429,7 +469,16 @@ export interface ShopItemView extends ItemInfoView {
  * inferred and exact when verified. `breakable`: 'testing' after Sword Skills have landed inside its wind-up a few
  * times, 'yes'/'no' once that break fact is inferred; null when never tried.
  */
+export interface LearnedRange {
+  low:number;
+  high:number;
+  confidence:'observed'|'inferred'|'verified';
+}
 export interface MonsterMoveView {
+  moveId?: string;
+  windup?: LearnedRange;
+  recovery?: LearnedRange;
+  swordSkill?: boolean;
   key: string;
   nameKo: string;
   /** attack kind (돌진, 찌르기 …); null for non-attacks such as a howl */
@@ -443,6 +492,10 @@ export interface MonsterMoveView {
 }
 
 export interface KnownMonsterView {
+  conditions?: MoveCondition[];
+  interval?: LearnedRange;
+  ratings?: {name:string; band:LearnedRange}[];
+  roleHint?: {name:string; cue:string};
   moves: MonsterMoveView[];
   /** time between attacks once measured: about 0.1 s when inferred, exact when verified; null otherwise */
   intervalMs: number | null;
@@ -759,6 +812,19 @@ export const npcPlanSchema = z.object({
 }).strict();
 export type NpcPlan = z.infer<typeof npcPlanSchema>;
 export const setNpcPlanSchema = hireNpcSchema.extend({ plan: npcPlanSchema });
+export const fieldCommandSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('appoint'), npcId: z.string().min(1).max(64).nullable() }),
+  z.object({ action: z.literal('reply'), npcId: z.string().min(1).max(64), accept: z.boolean() }),
+  z.object({ action: z.literal('reset'), npcId: z.string().min(1).max(64) }),
+]);
+export type FieldCommandRequest = z.infer<typeof fieldCommandSchema>;
+export const NPC_COMMAND_MIN = 3;
+export const DIRECT_ORDER_MIN = 2;
+export interface FieldSuggestion {
+  npcId: string; name: string; leadership: number; order: PartyOrder;
+  position: PositionId; tempo: 'disciplined' | 'efficient';
+  reply: 'accepted' | 'declined' | null;
+}
 export const setRoleSchema = z.object({ role: z.enum(ROLE_IDS) });
 export const directiveSchema = z.object({ category: z.enum(DIRECTIVE_CATEGORY_IDS), directiveId: z.string().min(1).max(32) });
 export const startBattleSchema = z.object({ encounterId: z.string().min(1).max(32), acknowledgeRisk: z.literal(true) });
@@ -822,6 +888,8 @@ export interface EncounterView {
 }
 
 export interface NpcHireView {
+  leadership: number;
+  ownPlan: NpcPlan;
   id: string;
   role: RoleId;
   nameKo: string;
@@ -847,6 +915,8 @@ export interface NpcHireView {
 }
 
 export interface PartyView {
+  fieldSuggestion?: FieldSuggestion;
+  myLeadership: number;
   id: string;
   name: string;
   status: 'forming' | 'in_battle' | 'disbanded';
@@ -966,7 +1036,9 @@ export interface BattleEventView {
   held?: boolean;
   /** combat-1.9: a raid boss's bound (from, to, ms in the air; `crash`: fighters it landed among). `target` is the
    * defender whose line stopped it short, when one did */
-  bound?: { x: number; y: number; tx: number; ty: number; ms: number; crash?: number; /** a thrown fighter stopped by a wall */ wall?: boolean };
+  bound?: { x: number; y: number; tx: number; ty: number; ms: number; crash?: number; radius?: number; /** a thrown fighter stopped by a wall */ wall?: boolean };
+  /** Already resolved landing area, in world metres. */
+  impact?: { x:number; y:number; radius:number };
   /** combat-1.9 relief: the party the raid commander sent in */
   byParty?: string;
 }

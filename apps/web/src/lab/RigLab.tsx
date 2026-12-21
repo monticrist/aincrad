@@ -4,6 +4,7 @@ import { loadIllfangStage } from '../components/game/stage/illfangStage.ts';
 import type { IllfangRigRenderer } from '../components/game/stage/illfangRigRuntime.js';
 import './raid-lab.css';
 import './rig-lab.css';
+import PlayerLab from './PlayerLab.tsx';
 
 const L = ko.rigLab;
 const clips = { axe: ['cleave','overhead','spin','idle','walk','stagger'], spear: ['thrust','charge','flurry','idle','walk','stagger'] } as const;
@@ -11,6 +12,10 @@ type Weapon = keyof typeof clips;
 const frame = 1/60;
 
 export default function RigLab() {
+  return new URLSearchParams(location.search).get('tab')==='players' ? <PlayerLab/> : <BossLab/>;
+}
+
+function BossLab() {
   const [weapon, equip] = useState<Weapon>(()=>new URLSearchParams(location.search).get('weapon')==='spear'?'spear':'axe');
   const [action, choose] = useState<string>(()=>new URLSearchParams(location.search).get('clip')==='idle'?'idle':clips[weapon][0]);
   const [playing, play] = useState(()=>!matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -61,6 +66,7 @@ export default function RigLab() {
   const seek=(t:number)=>{play(false);setTime(Math.min(duration,Math.max(0,t)));};
   return <main className="rl rig-lab">
     <header className="rl-header"><div><small>AINCRAD / RIG LAB　v0.4</small><h1>{L.title}</h1></div>
+      <a href="/rig-lab?tab=players">플레이어 장비 →</a>
       <a href="/raid-lab?rules=combat-1.9&preset=party6&loadout=experienced&seed=7&rig=1">{L.raid} →</a></header>
     <div className="rl-panel rig-panel">
       <section className="rig-view" data-action={action}>

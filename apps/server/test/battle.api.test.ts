@@ -43,6 +43,38 @@ async function player(name: string) {
 }
 
 describe('parties', () => {
+  it('delegates only field command, keeps consent personal, and gates full rewrites by leadership', async () => {
+    const owner = await player('fieldLead'), member = await player('fieldMember');
+    const url = '/api/party/field-command';
+    await owner.post('/api/party', { name: '지휘실', role: 'striker' });
+    const pid = (await owner.party()).party!.id;
+    await member.post('/api/party/' + pid + '/join', { role: 'support' });
+    const npcId = 'npc-tank-1';
+    await owner.post('/api/party/hire', { npcId });
+    await owner.post('/api/party/hire', { npcId: 'npc-striker-1' });
+    const plan = { delayMs: 0, steps: ['basic'] };
+    const submit = () => owner.post('/api/party/npc-plan', {npcId, plan});
+    expect((await submit()).json().error).toBe('leadership_required');
+    await handle.db.update(characters).set({ familiarity: { weapons: {}, patterns: {},
+      abilityPractice: { leadership: { value: 2, encounters: 12 } } } }).where(eq(characters.id, owner.characterId));
+    expect((await submit()).statusCode).toBe(200);
+    expect((await owner.post(url, { action:'reset', npcId })).statusCode).toBe(200);
+    const hired = (await owner.party()).npcs.find(n => n.id === npcId)!;
+    expect(hired.plan).toEqual(hired.ownPlan);
+    expect((await member.post(url, {action:'appoint', npcId})).json().error).toBe('not_leader');
+    expect((await owner.post(url, {action:'appoint', npcId:'npc-striker-1'})).json().error).toBe('leadership_required');
+    expect((await owner.post(url, {action:'appoint', npcId})).statusCode).toBe(200);
+    expect((await member.party()).party!.fieldSuggestion).toMatchObject({ npcId, reply:null, position:'rear' });
+    expect((await member.post(url, { action:'reply', npcId, accept:true })).statusCode).toBe(200);
+    expect((await owner.post(url, { action:'reply', npcId, accept:false })).statusCode).toBe(200);
+    expect((await owner.party()).party!.fieldSuggestion?.reply).toBe('declined');
+    expect((await member.party()).party!.fieldSuggestion?.reply).toBe('accepted');
+    expect((await owner.party()).party!.isLeader).toBe(true);
+    await owner.post(url, {action:'appoint', npcId:null});
+    expect((await member.party()).party!.fieldSuggestion).toBeUndefined();
+    await owner.post(url, {action:'appoint', npcId});
+    expect((await member.party()).party!.fieldSuggestion?.reply).toBeNull();
+  });
   it('uses the member’s own saved threshold and charges exactly one crystal across replay reads', async () => {
     const p = await player('crystalTrip');
     await p.post('/api/party', { name: '귀환', role: 'striker' });

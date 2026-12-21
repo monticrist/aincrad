@@ -39,8 +39,21 @@
   border-radius: 50%; background: var(--horizon);
 }
 .adventurer-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
-.equip-profile { display: grid; align-items: center; gap: var(--sp-5); grid-template-columns: auto minmax(0,1fr); }
-.equip-profile .adventurer-portrait, .profile .adventurer-portrait { width: 148px; }
+.equip-profile { display: grid; align-items: center; gap: var(--sp-5); grid-template-columns: minmax(0,224px) minmax(0,1fr); }
+@media (max-width: 940px) {
+  .equip-profile { grid-template-columns: minmax(0,1fr); gap: var(--sp-3); }
+}
+.avatar-spin { display:block; width:100%; cursor:grab; touch-action:pan-y; }
+.avatar-spin:active { cursor:grabbing; }
+.equipped-avatar { width:min(224px,100%); margin:auto; }
+.equipped-avatar canvas { background:radial-gradient(ellipse at 50% 65%,#e8ebec,#c3cbd4); border:1px solid var(--c-rule); }
+.equipped-avatar>div { display:flex;align-items:center;justify-content:space-between; font-variant-numeric:tabular-nums; }
+.equipped-avatar button { display:grid;place-items:center;width:40px;height:40px;color:inherit;cursor:pointer;background:none;border:0; }
+.cape-picker { display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px 12px;font-size:14px; }
+.cape-picker select { background:#fff;color:#30353a;border:1px solid #9da2a6;padding:6px;min-width:0; }
+.cape-picker small {grid-column:1/-1;font-size:12px;}
+.cape-picker+.cape-picker { margin-top:12px; }
+.profile .adventurer-portrait { width: 148px; }
 @media (min-width: 768px) {
   .profile .char-summary {
     display: grid; grid-template-columns: minmax(250px, 2fr) minmax(0, 3fr);
@@ -51,9 +64,7 @@
   .profile .char-level { display: flex; align-items: center; gap: var(--sp-2); }
 }
 @media (max-width: 767px) {
-  .equip-profile { grid-template-columns: minmax(0,1fr); gap: var(--sp-3); }
-  .equip-profile .adventurer-portrait { margin: auto; }
-  .profile .adventurer-portrait, .equip-profile .adventurer-portrait { width: 88px; }
+  .profile .adventurer-portrait { width: 88px; }
 }
 
 /* ---------- Attribute table (FM-style) ---------- */

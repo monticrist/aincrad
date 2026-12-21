@@ -6,9 +6,7 @@ import { WEAPON_PROFILES } from './profiles.ts';
  * Data-driven Sword Skill choreography catalog.
  * Preserves exact skill IDs and hit counts from packages/game-data/src/skills.ts without altering gameplay stats.
  *
- * Milestone 1 covers:
- * - Complete One-Handed Sword baseline (8 techniques, including diagonal/vertical/horizontal/thrust/leap/2-hit/4-hit/pierce)
- * - Representative techniques for Rapier, Dagger, Mace, and Spear
+ * Shared by the choreography lab, equipment preview and both combat renderers.
  */
 export const SWORD_SKILL_CATALOG: Record<string, SwordSkillMotionDef> = {
   slant: {
@@ -722,6 +720,39 @@ export const SWORD_SKILL_CATALOG: Record<string, SwordSkillMotionDef> = {
     vfxProfile: { glowColor: '#48ecff', arcColor: '#d9f6ff', sparkCount: 14, burstScale: 1.3 },
   },
 };
+
+// Keep the parent weapon's inertia, interruption and recovery curves. Each variation
+// owns its trigger pose and path, including the number of visual strokes per result.
+function variation(parent:string, skillId:string, nameKo:string, nameEn:string, hits:number,
+  stanceKind:SwordSkillMotionDef['prepPose']['stanceKind'], color:string,
+  x:number, y:number, angle:number, crouch:number, lean:number, twist:number,
+  kind:SwordSkillMotionDef['trajectory']['kind'], contact:number, exit:number, reach:number) {
+  const base=SWORD_SKILL_CATALOG[parent]!;
+  const prep=base.prepPose;
+  const subStrikes=hits===1 ? undefined : Array.from({length:hits},(_,i)=>({
+    entryAngle:i ? exit : angle, contactAngle:contact, exitAngle:exit,
+    twist:i%2 ? -.28 : .32, lean:.38, thrustExt:reach, arcSign:1 as const,
+  }));
+  SWORD_SKILL_CATALOG[skillId]={
+    ...base, motionId:base.weapon+'.'+skillId+'.v1',skillId,nameKo,nameEn,supportedHits:hits,subStrikes,
+    prepPose:{...prep,stanceKind,glowColor:color,weaponOffsetX:x,weaponOffsetY:y,weaponAngle:angle,
+      posture:{...prep.posture,crouch,lean,twist}},
+    activationPose:{...base.activationPose,weaponAngle:angle,twist},
+    trajectory:{...base.trajectory,kind,startAngle:angle,contactAngle:contact,exitAngle:exit,thrustReach:reach},
+    weaponOrientation:{...base.weaponOrientation,entryAngle:angle,contactAngle:contact,exitAngle:exit},
+    recoveryPose:{...base.recoveryPose,weaponAngle:exit},
+    vfxProfile:{...base.vfxProfile,glowColor:color},
+  };
+}
+variation('linear','rapierTwinThrust','쌍섬','Twin Thrust',2,'en_garde','#91e8ff',4,-30,.79,5,.23,-.48,'thrust_linear',.54,.75,13);
+variation('linear','rapierRisingPierce','상승 찌르기','Rising Pierce',1,'inline_thrust','#65ffdc',1,-19,1.22,10,.36,-.6,'thrust_linear',.23,-.12,15);
+variation('linear','rapierStarSplash','스타 스플래시','Star Splash',8,'en_garde','#e9baff',6,-37,.48,7,.16,-.72,'thrust_linear',.52,.61,14);
+variation('daggerTwinFang','daggerVitalThrust','급소 찌르기','Vital Thrust',1,'inline_thrust','#ffb849',-6,-22,.94,9,.42,-.64,'thrust_linear',.52,.82,10);
+variation('daggerTwinFang','daggerShadowCut','그림자 베기','Shadow Cut',1,'low_hip_coil','#c285ff',-10,-17,2.2,12,.52,-1,'slash_diag',.76,-.75,7);
+variation('maceDownswing','maceShatter','파쇄 일격','Shatter',1,'high_diagonal','#ff9054',-9,-38,-1.82,7,-.35,-1,'crush_slam',1.48,2.08,5);
+variation('maceDownswing','maceQuake','지축 강타','Quake',1,'overhead_twohand','#ffcd52',-1,-48,-.44,10,-.48,-.15,'crush_slam',1.98,2.72,3);
+variation('spearLineThrust','spearSweep','회전 쓸기','Sweep',1,'low_hip_coil','#7bffab',-11,-21,-1.96,7,.18,-1.1,'sweep_arc',1.14,2.82,6);
+variation('spearLineThrust','spearCharge','돌진창','Charge',1,'polearm_brace','#42ddff',-12,-23,.65,11,.58,-.65,'thrust_linear',.37,.65,22);
 
 export function resolveSwordSkillMotion(skillId: string | undefined, weapon: WeaponType): SwordSkillMotionDef {
   if (skillId && SWORD_SKILL_CATALOG[skillId]) return SWORD_SKILL_CATALOG[skillId]!;

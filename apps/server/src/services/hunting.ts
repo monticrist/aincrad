@@ -1,6 +1,7 @@
-import { ko, type HuntingAreaView, type MonsterMoveView, type RiskLevel } from '@aincrad/shared';
+import { ko, type HuntingAreaView, type LearnedRange, type MonsterMoveView, type RiskLevel } from '@aincrad/shared';
+import { fieldInterval, monsterRole } from '@aincrad/game-data';
 import { BALANCE, HUNTING_AREAS, PATTERN_NAMES, getMonster, type HuntingAreaDef, type MonsterDef, type MoveTiming } from '@aincrad/game-data';
-import { fieldGrowthScale } from '@aincrad/game-engine';
+import { fieldGrowthScale, moveConditions } from '@aincrad/game-engine';
 import type { KnownFact } from './knowledge.ts';
 import { monsterView } from './knowledgeViews.ts';
 
@@ -23,6 +24,31 @@ export function estimateAreaRisk(area: HuntingAreaDef, known: Set<string>, level
 /** Rounds to the nearest 100 ms ("about 1.0 s"). */
 const about = (ms: number) => Math.round(ms / 100) * 100;
 
+// Send bucket edges, never a symmetric range around a hidden exact value.
+function learned(value:number,f:KnownFact,stat=false):LearnedRange {
+  const confidence=f.confidence;
+  if(confidence==='verified')return {low:value,high:value,confidence};
+  const width=stat ? (confidence==='observed'?5:2) : (confidence==='observed'?500:100);
+  const low=stat ? Math.floor((value-1)/width)*width+1 : Math.max(0,Math.round(value/width)*width-width/2);
+  return {low,high:stat?Math.min(20,low+width-1):low+width,confidence};
+}
+
+function intelligence(mon:MonsterDef,facts:Map<string,KnownFact>){
+  const fact=(key:string)=>facts.get(`monster:${mon.id}:${key}`);
+  const attack=fact('attack'),interval=fact('interval'),sight=fact('sighted');
+  const role=monsterRole(mon.role);
+  const fields=[
+    ['순발력','quickness',interval],['보법','footwork',interval],
+    ['정밀성','precision',attack],['기만성','deception',attack],
+    ['균형','poise',sight],['압박','pressure',attack],
+  ] as const;
+  return {
+    ...(interval && {interval:learned(fieldInterval(mon),interval)}),
+    ratings:fields.flatMap(([name,key,source])=>source?[{name,band:learned(mon.stats[key],source,true)}]:[]),
+    ...(fact(role.evidence)?.confidence==='verified' && {roleHint:{name:role.nameKo,cue:role.cueKo}}),
+  };
+}
+
 /**
  * The moves this account has seen a monster use (basic attack once its attack fact is known, abilities once their
  * fact is). Precision follows the fact's confidence; nothing is sent for a move not yet seen.
@@ -41,6 +67,8 @@ export function monsterMoves(m: MonsterDef, facts: Map<string, KnownFact>): Mons
     const sure = tried && tried.confidence !== 'observed';
     out.push({
       key, nameKo, patternKo: pattern, state: f.confidence, band, windupMs: precise(w), recoverMs: precise(timing.recoverMs),
+      moveId: breakKey, windup:learned(w,f),recovery:learned(timing.recoverMs,f),
+      swordSkill:!!m.abilities.find(ab=>ab.id===breakKey)?.swordSkill,
       breakable: sure ? (timing.breakable ? 'yes' : 'no') : tried ? 'testing' : null,
       unblockable: f.confidence === 'verified' && unblockable,
     });
@@ -66,9 +94,11 @@ export function areaViews(facts: Map<string, KnownFact>, level: number, floor: n
         id: m.id,
         nameKo: m.nameKo,
         moves: monsterMoves(m, facts),
+        conditions: moveConditions(m, key => facts.get(key)?.confidence),
+        ...intelligence(m,facts),
         intervalMs: (() => {
           const f = facts.get(`monster:${m.id}:interval`);
-          return !f || f.confidence === 'observed' ? null : f.confidence === 'verified' ? m.intervalMs : about(m.intervalMs);
+          return !f || f.confidence === 'observed' ? null : f.confidence === 'verified' ? fieldInterval(m) : about(fieldInterval(m));
         })(),
         facts: monsterView(m, facts, seenAt).slots.filter((s) =>
           s.state !== 'unknown' && ['interval', 'attack', 'affinity', 'pursuit', 'ability', 'defense'].includes(s.category)),

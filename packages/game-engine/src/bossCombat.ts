@@ -612,7 +612,8 @@ export function resolveBossPattern(sim: BossSim, e: Unit, act: Act): number {
     const back = angleTo({ x: area.x, y: area.y }, e.pos);
     e.pos = { x: clamp(area.x + Math.cos(back) * 0.8, 0, sim.init.field.w), y: clamp(area.y + Math.sin(back) * 0.8, 0, sim.init.field.h) };
     e.facing = back + Math.PI;
-    sim.ev({ t, k: 'leap', u: e.id, x: Math.round(e.pos.x * 10) / 10, y: Math.round(e.pos.y * 10) / 10 });
+    sim.ev({ t, k: 'leap', u: e.id, x: Math.round(e.pos.x * 10) / 10, y: Math.round(e.pos.y * 10) / 10,
+      impact: { x:area.x, y:area.y, radius:area.radius } });
   }
   for (const a of sim.allies()) if (a.cue && a.cue.inst === act.instance && a.cue.caster === e.id) a.cue = undefined;
   bossState(e).recovering = { from: sim.t, pattern: p.id };

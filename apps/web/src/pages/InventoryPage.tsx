@@ -3,7 +3,8 @@ import { ko, type ShopItemView } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { Button } from '../components/ui/Button.tsx';
-import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
+import { InventoryMenu } from '../components/game/InventoryMenu.tsx';
+import { Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { fmt } from '../lib/format.ts';
@@ -37,38 +38,16 @@ export function InventoryPage() {
   const items = [...c.inventory].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.nameKo.localeCompare(b.nameKo, 'ko'));
 
   return (
-    <div className="inv">
-      <Plate title={ko.inventory.title} headingLevel="h1" meta={<span className="num">{fmt(c.col)} {ko.character.col}</span>} flush>
-        {items.length === 0 ? (
-          <EmptyState>{ko.inventory.empty}</EmptyState>
-        ) : (
-          <ul className="item-list">
-            {items.map((it) => (
-              <li key={it.id} className="item-row">
-                <span className="item-main">
-                  <strong>{it.nameKo}</strong>
-                  {it.quantity > 1 && <span className="num item-qty">×{fmt(it.quantity)}</span>}
-                  <span className="faint">{ko.inventory.kinds[it.kind]}</span>
-                  {it.equippedSlot && <span className="chip" data-on="">{ko.inventory.equipped}</span>}
-                  <ItemStats it={it} />
-                  <span className="item-desc muted">{it.descKo}</span>
-                </span>
-                <span className="item-side">
-                  <span className="faint num">{ko.inventory.sellPrice(it.sell)}</span>
-                  {!it.equippedSlot && it.sell > 0 && (
-                    <Button
-                      size="sm" kind="quiet" busy={busy === `s-${it.id}`} disabledReason={away}
-                      onClick={() => act(`s-${it.id}`, () => api.sell(it.id, it.quantity), ko.inventory.sold(it.nameKo, it.quantity))}
-                    >
-                      {it.quantity > 1 ? ko.inventory.sellAll : ko.inventory.sell}
-                    </Button>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Plate>
+    <div className="inventory-window">
+      <div className="saom-stage">
+        <header><h1>{ko.inventory.title}</h1><span className="num">{fmt(c.col)} {ko.character.col}</span></header>
+        <InventoryMenu key={c.id} c={c} items={items} busy={!!busy} away={away}
+          locked={away ?? (data?.battleId ? ko.equipment.lockedWhileFighting : null)}
+          sell={it=>act(`s-${it.id}`,()=>api.sell(it.id,it.quantity),ko.inventory.sold(it.nameKo,it.quantity))}
+          equip={it=>act(it.id,()=>it.equippedSlot?api.unequip(it.equippedSlot):api.equip(it.id),
+            it.nameKo+(it.equippedSlot?' 장착을 해제했습니다.':' 장착을 완료했습니다.'))}/>
+      </div>
+      {msg && <div className="inv-msg"><StatusLine tone={msg.tone} role="status">{msg.text}</StatusLine></div>}
       <Plate title={ko.inventory.shop} flush>
         <p className="muted item-note">{ko.inventory.shopNote}</p>
         {away && <div className="item-note"><StatusLine tone="caution">{away}</StatusLine></div>}
@@ -115,7 +94,6 @@ export function InventoryPage() {
           </ul>
         )}
       </Plate>
-      {msg && <div className="inv-msg"><StatusLine tone={msg.tone} role="status">{msg.text}</StatusLine></div>}
     </div>
   );
 }

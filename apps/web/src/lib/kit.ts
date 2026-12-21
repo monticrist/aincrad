@@ -5,7 +5,7 @@ import {
 import {
   BALANCE, POSITIONS, getSwordSkill, positionFor, styleFor, type PositionDef, type StyleDef, type SwordSkillEffect,
 } from '@aincrad/game-data/public';
-import { stepMs, type PlanHunter } from '@aincrad/game-engine/public';
+import { stepMs, swingMs, type PlanHunter } from '@aincrad/game-engine/public';
 
 /** Presentation of weapon styles, positions and technique side effects (A32), from public game data only. */
 const K = ko.kit;
@@ -128,8 +128,8 @@ export function myTimeline({ policy, weapon, weaponIntervalMs, agility, moves, r
   const style = styleFor(weapon, policy.style, role);
   const pos = positionFor(policy.position, role ?? undefined);
   const stance = BALANCE.hunting.defenseStyle[(policy.defenseStyle ?? 'balanced') as DefenseStyle];
-  const basicMs = weaponIntervalMs * Math.max(0.5, Math.min(1.4, 1 - 0.02 * (agility - BALANCE.creation.baseAttribute))) * stance.interval
-    * (1 + (style.base.interval ?? 0));
+  const basicMs = swingMs(weaponIntervalMs, agility) * stance.interval
+    * (1 + (style.base.interval ?? 0)) * (role === null ? 1 + (style.alone?.interval ?? 0) : 1);
   const usable = moves.filter((m) => (policy.swordSkillWeights?.[m.id] ?? 'sometimes') !== 'never');
   const chain = policy.chain?.length ? policy.chain
     : policy.swordSkills === 'none' || usable.length === 0 ? [CHAIN_BASIC] : usable.slice(0, 3).flatMap((m) => [m.id, CHAIN_BASIC]);

@@ -8,6 +8,14 @@ const hunter = (p: Partial<PlanHunter>): PlanHunter => ({
 });
 
 describe('party timetable planner (A32)', () => {
+  it('shortens post-motion only when the receiving sword skill is already in preparation', () => {
+    const planned = (openMs: number) => planTimetable([hunter({}), hunter({ openMs, order: 1 })], 1500, 'efficient');
+    const ready = planned(500), late = planned(1000);
+    expect(ready.switches[0]?.prepared).toBe(true);
+    expect(late.switches[0]?.prepared).toBe(false);
+    expect(late.actions[0]!.stiffEnd - ready.actions[0]!.stiffEnd).toBe(250);
+  });
+
   it('times steps like the field: a technique also takes a recovery tail', () => {
     expect(stepMs('wait', 0, 0, 1600)).toBe(500);
     expect(stepMs('basic', 0, 0, 1600)).toBe(1600);

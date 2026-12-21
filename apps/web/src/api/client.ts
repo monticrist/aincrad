@@ -51,6 +51,7 @@ export const api = {
   leaveParty: () => call<PartyResponse>('POST', '/api/party/leave', {}),
   hireNpc: (npcId: string) => call<PartyResponse>('POST', '/api/party/hire', { npcId }),
   setNpcPlan: (npcId: string, plan: NpcPlan) => call<PartyResponse>('POST', '/api/party/npc-plan', { npcId, plan }),
+  fieldCommand: (command: import('@aincrad/shared').FieldCommandRequest) => call<PartyResponse>('POST', '/api/party/field-command', command),
   dismissMember: (id: string) => call<PartyResponse>('POST', `/api/party/members/${encodeURIComponent(id)}/dismiss`, {}),
   setPartyRole: (role: RoleId) => call<PartyResponse>('POST', '/api/party/role', { role }),
   setPartyDirective: (category: DirectiveCategoryId, directiveId: string, encounterId?: string) =>
@@ -97,6 +98,6 @@ export const api = {
   unequip: (slot: 'weapon' | 'armor') => call<DashboardResponse>('POST', '/api/inventory/unequip', { slot }),
   acknowledgeDeath: () => call<DashboardResponse>('POST', '/api/death/acknowledge', {}),
   stopActivity: () => call<DashboardResponse>('POST', '/api/activity/stop', {}),
-  updateHuntPolicy: (policy: HuntingPolicy) => call<DashboardResponse>('POST', '/api/hunting/policy', { policy }),
+  updateHuntPolicy: (policy: HuntingPolicy, saveOnly = false) => call<DashboardResponse>('POST', '/api/hunting/policy', { policy, saveOnly }),
   devAdvance: (minutes: number) => call<DashboardResponse>('POST', '/api/dev/advance', { minutes }),
 };

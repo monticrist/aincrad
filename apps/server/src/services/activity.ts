@@ -1,12 +1,12 @@
 import { randomInt } from 'node:crypto';
 import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
-import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getNpc, getSkill, weaponSkillFor } from '@aincrad/game-data';
+import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getMonster, getNpc, getSkill, weaponSkillFor } from '@aincrad/game-data';
 import {
   addAttackStats, characterFeatures, enterTown, leaveTown, maxHpFor, mergePartyPsycheReport, mergePsycheReport, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
   type HuntParty, type HuntSkill, type HuntState,
-  GUARD_RULES_VERSION,
+  GUARD_RULES_VERSION, moveConditions, fieldSuggestion,
 } from '@aincrad/game-engine';
-import { ATTRIBUTE_KEYS, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
+import { ATTRIBUTE_KEYS, CHAIN_BASIC, CHAIN_WAIT, speciesTables, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
 import { readNpcCareers } from './npcCareer.ts';
 import type { Db, Tx } from '../db/client.ts';
@@ -16,7 +16,7 @@ import { createPendingChoices, lockLivingCharacter, type CharacterRow } from './
 import { killCharacter } from './death.ts';
 import { addEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventory.ts';
-import { addObservations, fragmentSet, knowledgeMap } from './knowledge.ts';
+import { addObservations, knowledgeMap, type KnownFact } from './knowledge.ts';
 import { membershipOf, runningBattleOf } from './party.ts';
 import { floorCleared } from './quests.ts';
 import { estimateAreaRisk } from './hunting.ts';
@@ -160,6 +160,7 @@ async function huntPartyFor(
   const rows = await tx.select().from(partyMembers).where(eq(partyMembers.partyId, m.party.id)).orderBy(asc(partyMembers.joinedAt));
   const allies: HuntAlly[] = [];
   const careers = rows.some(r=>r.npcId) ? await readNpcCareers(tx) : new Map();
+  const captain = getNpc(rows.find(r => r.fieldDuty === 'captain')?.npcId ?? '');
   for (const row of rows) {
     if (row.characterId === ch.id) continue;
     if (row.npcId) {
@@ -178,10 +179,15 @@ async function huntPartyFor(
     if (!other || other.status !== 'alive' || act?.type !== 'hunting' || act.params.areaId !== areaId || !act.params.policy) continue;
     if (act.state.phase === 'returning') continue;
     const loaded = await loadHuntState(tx, other, act, false);
-    if (loaded) allies.push(playerAlly(`pc:${other.id}`, other.name, row.role, loaded.state, act.params.policy));
+    const order = captain && row.fieldDuty === 'accepted' && fieldSuggestion(captain, row.role, careers.get(captain.id));
+    if (loaded) allies.push(playerAlly(`pc:${other.id}`, other.name, row.role, loaded.state,
+      order ? { ...act.params.policy, position: order.position, switch: 'mutual' } : act.params.policy));
   }
   for (const a of allies) if (carried[a.key] !== undefined) a.hp = carried[a.key];
-  return allies.length ? { leader: m.party.leaderCharacterId===ch.id, role: m.member.role, allies: allies.slice(0, BALANCE.capacity.legacyPartyMembers - 1) } : undefined;
+  const field = allies.slice(0, BALANCE.capacity.legacyPartyMembers - 1);
+  const command = captain && m.member.fieldDuty === 'accepted' && field.some(a => a.key === 'npc:' + captain.id)
+    ? fieldSuggestion(captain, m.member.role, careers.get(captain.id)) : undefined;
+  return field.length ? { command, leader: !command && m.party.leaderCharacterId === ch.id, role: m.member.role, allies: field } : undefined;
 }
 
 async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: number, watching: boolean): Promise<SettleResult> {
@@ -261,6 +267,11 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     readMisses: (prev.readMisses ?? 0) + r.readMisses,
     switches: (prev.switches ?? 0) + r.switches,
     linkedHits: (prev.linkedHits ?? 0) + r.linkedHits,
+    windowHits: (prev.windowHits ?? 0) + r.windowHits,
+    timetableAttempts: (prev.timetableAttempts ?? 0) + (r.timetableAttempts ?? 0),
+    tableUses: addCounts(prev.tableUses, r.tableUses ?? {}),
+    tableReads: addCounts(prev.tableReads, r.tableReads ?? {}),
+    timetableLate: (prev.timetableLate ?? 0) + (r.timetableLate ?? 0),
     packs: (prev.packs ?? 0) + r.packs,
     largestPack: Math.max(prev.largestPack ?? 0, r.largestPack),
     aids: (prev.aids ?? 0) + r.aids,
@@ -386,12 +397,21 @@ async function replaceActivity(tx: Tx, ch: CharacterRow, now: Date) {
   }
 }
 
-function checkHuntChoices(policy: HuntingPolicy, skill: HuntSkill | null, known: Set<string>) {
+function checkHuntChoices(policy: HuntingPolicy, skill: HuntSkill | null, known: Map<string, KnownFact>) {
   const unlocked = new Set(skill ? unlockedSwordSkills(skill.id, skill.proficiency).map((s) => s.id) : []);
   for (const rule of policy.monsterRules ?? []) {
     // Unknown and invented IDs get the same response. Rules persist between hunting areas.
     if (!known.has(`monster:${rule.monsterId}:sighted`)) throw new GameError('monster_not_sighted');
+    const conditions = Object.values(speciesTables(rule)).map(p => p?.when).filter(k => k?.startsWith('cue:'));
+    if (conditions.length) {
+      const mon = getMonster(rule.monsterId);
+      const allowed = mon && moveConditions(mon, key => known.get(key)?.confidence);
+      if (!allowed || conditions.some(key => !allowed.some(c => c.key === key))) throw new GameError('condition_unavailable');
+    }
     if (rule.swordSkillId && !unlocked.has(rule.swordSkillId)) throw new GameError('sword_skill_unavailable');
+    if (Object.values(speciesTables(rule)).some(plan => plan?.chain.some(id => id !== CHAIN_BASIC && id !== CHAIN_WAIT && !unlocked.has(id)))) {
+      throw new GameError('sword_skill_unavailable');
+    }
   }
   if (policy.swordSkillId && !unlocked.has(policy.swordSkillId)) throw new GameError('sword_skill_unavailable');
 }
@@ -435,9 +455,9 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     }
     const loaded = await loadHuntState(tx, ch, null);
     if (!loaded) throw new GameError('no_weapon');
-    const known = await fragmentSet(tx, accountId);
+    const known = await knowledgeMap(tx, accountId);
     checkHuntChoices(req.policy, loaded.state.weaponSkill, known);
-    const risk = estimateAreaRisk(area, known, ch.level);
+    const risk = estimateAreaRisk(area, new Set(known.keys()), ch.level);
     if ((risk === 'high' || risk === 'uncertain' || risk === 'immediate') && !req.acknowledgeRisk) {
       throw new GameError('risk_not_acknowledged');
     }
@@ -489,17 +509,22 @@ export async function stopActivity(db: Db, accountId: string, now: Date) {
  * Change the doctrine of the hunt in progress. Elapsed time is settled under the old policy first, so the change
  * only affects what happens from `now` on.
  */
-export async function updateHuntPolicy(db: Db, accountId: string, policy: HuntingPolicy, now: Date) {
+export async function updateHuntPolicy(db: Db, accountId: string, policy: HuntingPolicy, now: Date, saveOnly = false) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     const settled = await settleLocked(tx, ch, now);
     if (settled.stopped === 'death') return;
     const [act] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
-    if (!act || act.type !== 'hunting') throw new GameError('not_hunting');
+    if (saveOnly && act?.type === 'hunting') throw new GameError('activity_busy');
+    if (!saveOnly && act?.type !== 'hunting') throw new GameError('not_hunting');
     if (validatePolicy(policy)) throw new GameError('invalid_policy');
     if (policy.swordSkillId || policy.monsterRules?.length) {
-      const loaded = await loadHuntState(tx, ch, act);
-      checkHuntChoices(policy, loaded?.state.weaponSkill ?? null, await fragmentSet(tx, accountId));
+      const loaded = await loadHuntState(tx, ch, saveOnly ? null : act!);
+      checkHuntChoices(policy, loaded?.state.weaponSkill ?? null, await knowledgeMap(tx, accountId, ['monster:']));
+    }
+    if (saveOnly || !act) {
+      await tx.update(characters).set({ huntingPolicy: policy }).where(eq(characters.id, ch.id));
+      return;
     }
     await tx.update(activities).set({ params: { ...act.params, policy } }).where(eq(activities.characterId, ch.id));
     await tx.update(characters).set({ huntingPolicy: policy }).where(eq(characters.id, ch.id));

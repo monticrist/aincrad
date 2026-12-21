@@ -1,11 +1,13 @@
 import type { BattleFrame, BattleFrameUnit, BattlePhase, BattleUnitView, WeaponType } from '@aincrad/shared';
 import {
-  BIND, bindLeap, BOSS_BLOW, bossCastLight, throwArc, boundArc, clearanceFor, CONTACT_CLEARANCE, contactPoint, dodgeArc, exchangeEase, KNOCK, recoil, strikePose, strokeAround, type Pose, type Strike,
+  attackCycle, BIND, bindLeap, BOSS_BLOW, bossCastLight, throwArc, boundArc, clearanceFor, CONTACT_CLEARANCE, contactPoint, dodgeArc, exchangeEase, KNOCK, recoil, strikePose, strokeAround, withTechnique, type Pose, type Strike,
 } from '../combatMotion.ts';
 import { latestAt, type MotionScript, type ScriptAction, type ScriptReaction } from './motionScript.ts';
+import { defaultOutfit, lookFor, type Outfit } from '../hunterRig.ts';
 import { ACTOR_PX_PER_SCALE } from './projection.ts';
 import { skillSpace, type SkillMotionKind } from '@aincrad/game-data/public';
 import { sampleHunterPrepVisual, type HunterPrepVisual } from '../swordSkillPrep.ts';
+import { axePose, isSentinel } from '../sentinel.ts';
 
 /**
  * Common rendering interface: one presentation record per combatant at a (fractional) tick.
@@ -26,10 +28,13 @@ export interface StageActor {
   weapon: WeaponType | null;
   sprite: NonNullable<BattleUnitView['sprite']>;
   boss: boolean;
+  sentinel?: ReturnType<typeof axePose>;
   /** the body radius on the ground (m) when the server sends it: footprint and ground rings are drawn at this size */
   body: number | null;
   /** coat/hair index for the shared renderer (stable per party member) */
   look: number;
+  outfit?: Outfit;
+  reduced?: boolean;
   /** authoritative ground position (m) */
   x: number;
   y: number;
@@ -79,6 +84,10 @@ export interface StageActor {
   castLight: number;
   castGleam: number;
   moving: boolean;
+  action?: ReturnType<typeof attackCycle>;
+  travel?: number;
+  direction?: {dx:number;dy:number};
+  phaseOffset?: number;
   down: boolean;
   /** ms since the observable `down` event (null while standing) */
   downAge: number | null;
@@ -103,7 +112,28 @@ const WINDUP_MS = 420;
 /** Extra half-width (px at renderer scale 1) of the boss body over an ordinary monster's at its drawn scale. */
 export const BOSS_BODY_PX = 26;
 
-type FrameState = { x: number; y: number; hp: number; ph: BattlePhase; facing: number; moving: boolean };
+type FrameState = { x: number; y: number; hp: number; ph: BattlePhase; facing: number; moving: boolean;
+  travel?: number; direction?: {dx:number;dy:number} };
+
+// Metres along the recorded path. Cached by frame sequence so seeking and slow motion
+// give the same footfall. A switch or knockback must not turn into a flurry of steps.
+const paths = new WeakMap<BattleFrame[], Map<string, number>[]>();
+function distances(frames: BattleFrame[], index: number) {
+  let path = paths.get(frames);
+  if (!path) paths.set(frames, path = []);
+  while (path.length <= index) {
+    const i = path.length;
+    const prior = new Map(frames[i-1]?.u.map(u=>[u[0],u]));
+    const totals = new Map<string, number>();
+    for (const [id,x,y] of frames[i]!.u) {
+      const p = prior.get(id);
+      const step = p ? Math.min(1.35, Math.hypot(x-p[1],y-p[2])/10) : 0;
+      totals.set(id, (path[i-1]?.get(id) ?? 0) + step);
+    }
+    path.push(totals);
+  }
+  return path[index]!;
+}
 
 /**
  * Unit state at a fractional tick from frames sorted by t (binary search; frames every 2 ticks). `ease(id, t0, t1)`
@@ -119,13 +149,16 @@ export function frameStateAt(frames: BattleFrame[], tick: number, ease?: (id: st
   const b = frames[Math.min(frames.length - 1, lo)]!;
   const k = b.t === a.t ? 0 : Math.min(1, Math.max(0, (tick - a.t) / (b.t - a.t)));
   const bm = new Map(b.u.map((u) => [u[0], u]));
+  const distance = distances(frames, Math.max(0, lo-1));
   for (const ua of a.u) {
     const ub: BattleFrameUnit = bm.get(ua[0]) ?? ua;
     const moved = Math.abs(ub[1] - ua[1]) + Math.abs(ub[2] - ua[2]) > 0.5;
     const kk = ease?.(ua[0], a.t, b.t)?.(k) ?? k;
     out.set(ua[0], {
-      x: (ua[1] + (ub[1] - ua[1]) * kk) / 10, y: (ua[2] + (ub[2] - ua[2]) * kk) / 10, hp: ua[3], ph: ua[4], facing: ua[5] / 100,
-      moving: moved || ua[4] === 'move' || ua[4] === 'withdrawing',
+      x: (ua[1] + (ub[1] - ua[1]) * kk) / 10, y: (ua[2] + (ub[2] - ua[2]) * kk) / 10, hp: ua[3], ph: ua[4], facing: (ua[5] / 100) + kk * Math.atan2(Math.sin((ub[5]-ua[5])/100), Math.cos((ub[5]-ua[5])/100)),
+      moving: moved,
+      travel: (distance.get(ua[0]) ?? 0) + kk * Math.min(1.35, Math.hypot(ub[1]-ua[1],ub[2]-ua[2])/10),
+      direction: moved ? {dx:ub[1]-ua[1],dy:ub[2]-ua[2]} : undefined,
     });
   }
   for (const ub of b.u) if (!out.has(ub[0])) out.set(ub[0], { x: ub[1] / 10, y: ub[2] / 10, hp: ub[3], ph: ub[4], facing: ub[5] / 100, moving: false });
@@ -149,7 +182,15 @@ export function strokeFor(a: ScriptAction, now: number, nextStart: number | null
   // an ally's resolve time is visible to the viewer (it is on their timeline); otherwise wait for the result
   const at = a.impactMs !== null && a.impactMs <= now ? a.impactMs : a.expectedImpactMs;
   if (at === null) return null;
-  const s = strokeAround(at, committed ?? a.startMs, skill);
+  const contacts=a.strikes.length>1 ? [...new Set(a.strikes.map(x=>x.atMs))] : undefined;
+  const s = withTechnique(strokeAround(at, committed ?? a.startMs, skill), a.skillId ?? undefined, contacts);
+  if (s.skillId && !s.contacts && s.hold-at>150) {
+    const stop=Math.min(nextStart ?? Infinity, a.committedEndMs ?? Infinity);
+    if(stop>s.at && stop<s.end) {
+      s.end=stop;
+      s.hold=Math.min(s.hold,s.at+(stop-s.at)*.72);
+    }
+  }
   if (a.committedEndMs !== null) s.end = Math.max(s.hold + 60, Math.min(s.end, a.committedEndMs));
   if (nextStart !== null) s.end = Math.min(s.end, Math.max(s.hold, nextStart));
   return s;
@@ -174,19 +215,17 @@ export function sampleStage(
   };
   const state = frameStateAt(frames, tick, ease);
   const byId = new Map(units.map((u) => [u.id, u]));
-  const looks = new Map<string, number>();
   const out: StageActor[] = [];
   for (const u of units) {
     const p = state.get(u.id);
     if (!p || p.ph === 'withdrawn' || (script.crystals.get(u.id)?.escaped ?? Infinity) <= now) continue;
-    const party = u.partyId ?? u.side;
-    const look = looks.get(party) ?? 0;
-    looks.set(party, look + 1);
+    const look = u.side === 'ally' ? lookFor(u.nameKo, u.isMe) : 0;
     const hpFrac = u.side === 'enemy' ? p.hp / 1000 : p.hp / Math.max(1, u.maxHp ?? 1);
 
     const list = script.actions.get(u.id);
     const a = latestAt(list, now, (x) => x.startMs);
     let pose: Pose | null = null;
+    let action: StageActor['action'];
     let lunge = 0;
     let toward: { x: number; y: number } | null = null;
     let windup = 0;
@@ -216,6 +255,7 @@ export function sampleStage(
         const s = strokeFor(a, now, next);
         if (s && now >= s.start && now < s.end) {
           pose = strikePose(s, now);
+          if (!reduced && a.side==='ally') action = attackCycle(s, now);
           skillStroke = s.skill;
           if (!reduced && tgt && pose.reach > 0) {
             // the hunting dash: close in to the weapon's contact clearance in front of the target
@@ -232,9 +272,9 @@ export function sampleStage(
           windup = Math.min(1, (now - a.startMs) / WINDUP_MS);
         }
         const h = a.held;
-        if (h && h.releasedAtMs !== null && h.releasedAtMs <= now) {
+        if (a.cancelledAtMs !== null && a.cancelledAtMs <= now) {
           // given up before it committed: the stance breaks off (disengaging), no strike is drawn
-          if (now - h.releasedAtMs < 500) assault = 'release';
+          if (h && now - a.cancelledAtMs < 500) assault = 'release';
         } else if (h && (h.committedAtMs === null || h.committedAtMs > now) && (next === null || now < next)) {
           const pre = now < h.preEndMs;
           assault = pre ? 'pre' : 'armed';
@@ -246,11 +286,17 @@ export function sampleStage(
         } else if (h && h.committedAtMs !== null && h.committedAtMs <= now && (next === null || now < next)) {
           assault = 'committed';
           if (!resolved) charge = true;
-        } else if (a.kind === 'skill' && !resolved && a.cancelledAtMs === null && a.side === 'ally') {
+        } else if (a.kind === 'skill' && !resolved && a.side === 'ally') {
           charge = true;
           callout = a.skillName;
         }
         if (a.kind === 'skill' && resolved && a.impactMs !== null && now - a.impactMs < 650) callout = a.skillName;
+        // Commit can precede the dash by several ticks. Keep the loaded stance in that gap.
+        if (charge && !prep && !reduced && a.side==='ally' && !cancelled && (!s || now < s.dash)) {
+          const readyAt = h?.preEndMs ?? s?.dash ?? a.startMs+300;
+          prep = sampleHunterPrepVisual(a.skillId ?? undefined,a.skillName ?? undefined,u.weapon,
+            (now-a.startMs)/Math.max(1,readyAt-a.startMs), now);
+        }
       }
     }
     // the burst's hop spans the frame interval in which the engine relocated the partner
@@ -306,11 +352,17 @@ export function sampleStage(
     const th = u.side === 'ally' ? latestAt(script.throws?.get(u.id), now, (x) => x.atMs) : undefined;
     const thrown = th ? throwArc(now - th.atMs, th.ms, th.m, reduced) : 0;
     const hop = Math.max(blowHop, leapPx, thrown, bd19 ? boundArc(now - bd19.atMs, bd19.ms, bd19.m, reduced) : 0);
-    const cast = u.boss ? latestAt(script.casts?.get(u.id), now, (x) => x.atMs) : undefined;
+    const armored=u.side==='enemy' && u.sprite==='humanoid' && isSentinel(u.nameKo);
+    const cast = (u.boss||armored) ? latestAt(script.casts?.get(u.id), now, (x) => x.atMs) : undefined;
+    const cleave=armored && cast && (cast.brokenMs===null || cast.brokenMs>now) && now<cast.strikeMs+535 ? cast : null;
+    const sentinel=armored ? axePose(cleave ? (now-cleave.atMs)/Math.max(1,cleave.strikeMs-cleave.atMs) : windup,
+      cleave ? now-cleave.strikeMs : a?.impactMs!=null && a.impactMs<=now ? now-a.impactMs : undefined,
+      !!cleave,reduced || p.ph==='down') : undefined;
     const castL = cast && p.ph !== 'down' ? bossCastLight(now, cast.atMs, cast.strikeMs, cast.brokenMs) : { light: 0, gleam: 0 };
     out.push({
       id: u.id, side: u.side, name: u.nameKo, role: u.role, partyId: u.partyId, isMe: u.isMe,
-      weapon: u.weapon ?? null, sprite: u.sprite ?? 'humanoid', boss: Boolean(u.boss), body: u.body ?? null, look,
+      weapon: u.weapon ?? null, sprite: u.sprite ?? 'humanoid', boss: Boolean(u.boss), sentinel, body: u.body ?? null, look, reduced,
+      outfit: u.side === 'ally' ? defaultOutfit(u.kind === 'npc' ? look : 0) : undefined,
       x: p.x, y: p.y, facing: p.facing, phase: p.ph, hpFrac: Math.max(0, Math.min(1, hpFrac)),
       pose, lunge, toward, skillStroke, windup, charge,
       recoil: struck && !reduced ? recoil(age) : 0,
@@ -321,7 +373,8 @@ export function sampleStage(
       flash: struck && age < 110,
       dodge: evaded ? dodgeArc(age, reduced) : 0,
       exchangeLift, glow, hop, bind, bindFull, castLight: castL.light, castGleam: reduced ? 0 : castL.gleam,
-      moving: p.moving && p.ph !== 'down',
+      moving: p.moving && p.ph !== 'down', travel:p.travel, direction:p.direction, action,
+      phaseOffset: (u.partyId?.charCodeAt(0) ?? 0)*2.4 + look*1.71,
       down: p.ph === 'down',
       downAge: p.ph === 'down' ? now - (script.downAt.get(u.id) ?? now) : null,
       callout, cancelled, parryStance, reel, reelAge, assault, prep, motionKind,

@@ -4,13 +4,21 @@ import { Button } from '../ui/Button.tsx';
 import { Plate } from '../ui/Plate.tsx';
 import { FactSlot } from './Knowledge.tsx';
 import { MonsterMoves } from './MonsterMoves.tsx';
+import { MonsterTimetable } from './MonsterTimetable.tsx';
+import { speciesTables, type Attributes, type RoleId } from '@aincrad/shared';
+import { myTimeline } from '../../lib/kit.ts';
 
 const r = ko.hunting.rules;
 const d = ko.doctrine;
 const t = ko.tactics;
 
 /** Preserve other species (including those in other areas) when a single exception is reset. */
-export function MonsterRules({ area, policy, moves, weapon, onChange, busy }: {
+export function MonsterRules({ area, policy, moves, weapon, attributes, practice, positionOverride, role, weaponIntervalMs, onChange, busy }: {
+  practice?: import('@aincrad/shared').AbilityPractice;
+  positionOverride?: HuntingPolicy['position'];
+  attributes: Attributes;
+  role: RoleId | null;
+  weaponIntervalMs: number;
   area: HuntingAreaView;
   weapon: WeaponType;
   policy: HuntingPolicy;
@@ -21,7 +29,7 @@ export function MonsterRules({ area, policy, moves, weapon, onChange, busy }: {
   const rules = policy.monsterRules ?? [];
   const change = (rule: MonsterRule) => {
     const next = rules.filter((item) => item.monsterId !== rule.monsterId);
-    if (rule.mode || rule.swordSkills || rule.swordSkillId) next.push(rule);
+    if (rule.mode || rule.swordSkills || rule.swordSkillId || rule.timetable || rule.timetables) next.push(rule);
     onChange({ ...policy, monsterRules: next.length ? next : undefined });
   };
   const base = policy.engage === 'scout' ? d.engageOpts.scout
@@ -35,11 +43,17 @@ export function MonsterRules({ area, policy, moves, weapon, onChange, busy }: {
         const set = (fields: Partial<MonsterRule>) => change({ monsterId: mon.id, ...rule, ...fields });
         const scout = rule?.mode ? rule.mode === 'scout' : policy.engage === 'scout';
         const off = (rule?.swordSkills ?? policy.swordSkills) === 'none';
-        const selected = !scout && !off && rule?.swordSkillId ? `affinity-${swordSkillPattern(weapon, rule.swordSkillId)}` : null;
+        const tables = speciesTables(rule);
+        const hasDefault = Object.values(tables).some(p => p && (p.when ?? 'default') === 'default');
+        const selected = !scout && !off && !hasDefault && rule?.swordSkillId ? `affinity-${swordSkillPattern(weapon, rule.swordSkillId)}` : null;
+        const timelineFor = (chain: string[]) => myTimeline({
+          policy: { ...policy, position: positionOverride ?? policy.position, defenseStyle: rule?.mode && rule.mode !== 'scout' ? rule.mode : policy.defenseStyle, chain },
+          weapon, weaponIntervalMs, agility: attributes.agility, moves: off ? [] : moves, role,
+        });
         const affinities = mon.facts.filter((f) => f.category === 'affinity');
         const observations = mon.facts.filter((f) => f.category !== 'affinity');
         return (
-          <fieldset key={mon.id} className="monster-rule" disabled={busy} data-custom={rule ? '' : undefined}>
+          <fieldset key={mon.id} id={'timetable-' + mon.id} className="monster-rule" disabled={busy} data-custom={rule ? '' : undefined}>
             <legend>{mon.nameKo}</legend>
             <div className="monster-fields">
               <label>{r.mode}
@@ -58,18 +72,23 @@ export function MonsterRules({ area, policy, moves, weapon, onChange, busy }: {
                     {SWORD_SKILL_USAGES.map((usage) => <option key={usage} value={usage}>{t.usageOpts[usage]}</option>)}
                   </select>
                 </label>
-                <label>{r.move}
+                {!hasDefault && <label>{r.move}
                   <select className="select" disabled={off} value={rule?.swordSkillId ?? ''}
                     onChange={(e) => set({ swordSkillId: e.target.value || undefined })}>
                     <option value="">{r.inherit}</option>
                     {moves.map((move) => <option key={move.id} value={move.id}>{move.nameKo} · {move.patternKo}</option>)}
                   </select>
-                </label>
+                </label>}
               </>}
             </div>
             {scout ? <p className="monster-note">{r.scout}</p> : moves.length === 0 ? <p>{t.noWeaponSkill}</p> : off && <p>{r.none}</p>}
-            {!scout && policy.chain?.length && (rule?.swordSkills || rule?.swordSkillId) && <p className="monster-note">{r.overrideChain}</p>}
-            <MonsterMoves moves={mon.moves} techniques={moves} />
+            {!scout && !hasDefault && policy.chain?.length && (rule?.swordSkills || rule?.swordSkillId) && <p className="monster-note">{r.overrideChain}</p>}
+            <MonsterTimetable mon={mon} scout={scout} tables={tables} timelineFor={timelineFor}
+              moves={off ? [] : moves} attributes={attributes} practice={practice} preferred={rule?.swordSkillId}
+              onChange={next => set({ timetable: undefined, timetables: Object.values(next).some(Boolean) ? next : undefined })} />
+            {!!mon.moves.length && <details><summary>동작별 대응과 경직 판정</summary>
+              <MonsterMoves moves={mon.moves} techniques={moves} />
+            </details>}
             {affinities.length > 0 && <ul className="fact-grid">{affinities.map((f) =>
               <FactSlot key={f.key} slot={f} selected={selected === f.key} />)}</ul>}
             {observations.length > 0 && (

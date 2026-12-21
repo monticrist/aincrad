@@ -4,6 +4,7 @@ import type { PrepStanceKind } from '../../choreography/types.ts';
 
 /** Client-local Sword Skill Pre-Motion channels injected into hunting field silhouettes. */
 export type HunterPrepVisual = {
+  skillId: string;
   progress: number;
   glow: number;
   glowColor: string;
@@ -16,7 +17,7 @@ export type HunterPrepVisual = {
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const easeOutPow = (t: number, p: number) => 1 - (1 - clamp01(t)) ** p;
 
-function resolveSkillId(skillId: string | undefined, skillName: string | undefined): string | undefined {
+export function resolveSkillId(skillId: string | undefined, skillName: string | undefined): string | undefined {
   if (skillId && SWORD_SKILL_CATALOG[skillId]) return skillId;
   if (skillName) {
     const byName = Object.values(SWORD_SKILL_CATALOG).find((s) => s.nameKo === skillName);
@@ -48,6 +49,7 @@ export function sampleHunterPrepVisual(
   const glow = clamp01(baseRamp + pulse);
   const pp = def.prepPose;
   return {
+    skillId: def.skillId,
     progress: p,
     glow,
     glowColor: pp.glowColor,

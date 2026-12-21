@@ -99,6 +99,7 @@ export function PartyTimeline({ lanes, spanMs = 8000, bare = false, tempo }: {
           <p className="ptl-sum num">
             <ArrowDownUp aria-hidden="true" strokeWidth={1.75} />
             <span>{K.summary(secs(spanMs), plan.switches.length)}</span>
+            <span>선행 준비 연계 기회 {plan.switches.filter(s => s.prepared).length}회</span>
             <span>{K.exposed(secs(plan.exposedMs))}</span>
             <span>{K.allLocked(secs(plan.allLockedMs))}</span>
           </p>

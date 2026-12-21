@@ -94,6 +94,7 @@ export interface MotionScript {
   timeline: ScriptReaction[];
   /** combat-1.9: a raid boss's bounds, per boss, sorted by atMs (take-off, ms in the air, metres; crash: allies landed among) */
   bounds: Map<string, { atMs: number; ms: number; m: number; crash: number }[]>;
+  landings: {atMs:number; x:number; y:number; radius:number}[];
   /** combat-1.9: fighters thrown by a blow, per fighter, sorted by atMs (ms in the air, metres) */
   throws: Map<string, { atMs: number; ms: number; m: number }[]>;
   /** combat-1.9: an enemy's telegraphed attacks, per enemy, sorted by atMs (its strike at strikeMs; broken off at brokenMs) */
@@ -126,6 +127,7 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
   const parries: ScriptParry[] = [];
   const binds = new Map<string, ScriptBind[]>();
   const bounds = new Map<string, { atMs: number; ms: number; m: number; crash: number }[]>();
+  const landings:MotionScript['landings']=[];
   const throws = new Map<string, { atMs: number; ms: number; m: number }[]>();
   const casts = new Map<string, { atMs: number; strikeMs: number; brokenMs: number | null }[]>();
   const bind = (b: Omit<ScriptBind, 'takeoffMs'>) => { const l = binds.get(b.actorId) ?? []; l.push({ ...b, takeoffMs: b.atMs }); binds.set(b.actorId, l); };
@@ -269,12 +271,19 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
       case 'down':
         if (u && !downAt.has(u)) downAt.set(u, at);
         break;
+      case 'leap':
+        if(e.impact) landings.push({atMs:at,...e.impact});
+        break;
       case 'bound': {
         const b = e.bound;
         if (!u || !b) break;
         const l = bounds.get(u) ?? [];
         // a touch-down among fighters (ms 0) marks the landing of the bound before it
-        if (b.ms === 0) { const last = l.at(-1); if (last) last.crash = b.crash ?? 0; }
+        if (b.ms === 0) {
+          const last = l.at(-1);
+          if (last) last.crash = b.crash ?? 0;
+          landings.push({atMs:at,x:b.tx,y:b.ty,radius:b.radius ?? 2.4});
+        }
         else l.push({ atMs: at, ms: b.ms, m: Math.hypot(b.tx - b.x, b.ty - b.y), crash: 0 });
         bounds.set(u, l);
         break;
@@ -288,6 +297,7 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
         break;
       }
       // combat-1.9: a bound that tramples a fighter, a thrown fighter crashing down: blows that take HP like any other
+      case 'shockwave':
       case 'trample':
         if (e.target && u) react({ actorId: e.target, atMs: at, kind: 'hit', byId: u, dmg: e.dmg ?? 0 });
         break;
@@ -331,7 +341,7 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
     const breaks = (reactions.get(id) ?? []).filter((r) => r.kind === 'stagger' || r.kind === 'cut').map((r) => r.atMs);
     for (const c of l) c.brokenMs = breaks.find((x) => x > c.atMs && x < c.strikeMs) ?? null;
   }
-  return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries, binds, bounds, throws, casts, crystals };
+  return { tickMs, actions, reactions, switches, downAt, timeline, boss, guardClashes, parries, binds, bounds, landings, throws, casts, crystals };
 }
 
 /** Latest entry with `key(e) <= t` in a list sorted by key (binary search). */

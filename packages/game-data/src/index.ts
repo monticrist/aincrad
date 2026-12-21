@@ -7,6 +7,7 @@ export * from './archetypes.ts';
 export * from './floors.ts';
 export * from './items.ts';
 export * from './monsters.ts';
+export * from './monsterRoles.ts';
 export const GAME_DATA_VERSION = 'data-0.1';
 export * from './tactics.ts';
 export * from './encounters.ts';

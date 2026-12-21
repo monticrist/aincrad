@@ -132,6 +132,11 @@ export interface ActivityState {
   /** party hunting (A30) */
   switches?: number;
   linkedHits?: number;
+  windowHits?: number;
+  timetableAttempts?: number;
+  tableUses?: Record<string, number>;
+  tableReads?: Record<string, number>;
+  timetableLate?: number;
   packs?: number;
   largestPack?: number;
   aids?: number;
@@ -363,6 +368,7 @@ export const partyMembers = pgTable('party_members', {
   characterId: uuid('character_id').references(() => characters.id, { onDelete: 'cascade' }),
   npcId: text('npc_id'),
   npcPlan: jsonb('npc_plan').$type<NpcPlan>(),
+  fieldDuty: text('field_duty', { enum: ['captain', 'accepted', 'declined'] }),
   role: text('role', { enum: ['tank', 'striker', 'support'] }).notNull(),
   joinedAt: ts('joined_at').notNull().defaultNow(),
 }, (t) => [

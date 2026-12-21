@@ -16,7 +16,7 @@ export function itemInfo(itemId: string, durability: number = BALANCE.weapon.max
   if (!d) return { itemId, nameKo: itemId, kind: 'material', descKo: '', sell: 0 };
   return {
     itemId, nameKo: d.nameKo, kind: d.kind, descKo: d.descKo, sell: d.sell,
-    ...(d.weapon ? { weapon: { type: d.weapon.type, atk: d.weapon.atk, intervalMs: d.weapon.intervalMs, durability } } : {}),
+    ...(d.weapon ? { weapon: { type: d.weapon.type, atk: d.weapon.atk, intervalMs: d.weapon.intervalMs, strengthScale: d.weapon.strengthScale, durability } } : {}),
     ...(d.armor ? { armor: { def: d.armor.def } } : {}),
   };
 }

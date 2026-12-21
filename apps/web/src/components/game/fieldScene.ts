@@ -1,6 +1,5 @@
-import { smooth, type Pose } from './combatMotion.ts';
-import type { HunterPrepVisual } from './swordSkillPrep.ts';
 import type { StageView, StageEventView, WeaponType } from '@aincrad/shared';
+import { drawSentinel, type axePose } from './sentinel.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Scene = StageView['scene'];
@@ -168,161 +167,8 @@ export function makeLandscape(scene: Scene) {
   };
 }
 
-export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weapon: WeaponType | null, now: number,
-  running: boolean, direction: number, lunging: number, hurt: boolean, charge: boolean, down: boolean, resting: boolean, motion?: Pose,
-  prep?: HunterPrepVisual | null, footprint?: { w: number; h: number }, finish?: { age: number; target: Point; mask: boolean }) {
-  const colors = ['#296aab', '#bb5a40', '#3f8d75', '#9259ac', '#c58b38', '#445386'];
-  const coat = colors[index % colors.length]!;
-  // Lock idle sway while the Cardinal System recognizes a Sword Skill Pre-Motion stance
-  const step = prep ? 0 : running ? Math.sin(now / 82 + index * 1.8) : 0;
-  const bounce = prep ? 0 : Math.abs(step)*3 + (running ? 0 : Math.sin(now/325 + index) * 0.8);
-  const lift=motion?.lift??0, squash=motion?.squash??0;
-  const prepLean = prep ? prep.lean : 0;
-  const prepCrouch = prep ? prep.crouch * 0.55 : 0;
-  const glow = prep?.glow ?? (charge ? 0.85 : 0);
-  const glowColor = prep?.glowColor ?? '#86f6ff';
-  c.save(); c.translate(at.x,at.y); c.scale(direction * scale,scale);
-  // the ground shadow: the sprite's own size, or (combat stage) the body's real footprint in this figure's units
-  if (footprint) oval(c, '#263a4559', 0, 1, footprint.w, footprint.h);
-  else oval(c, '#263a4559', 2, 1, 18-lift*0.22, 5-lift*0.06);
-  if (down) { c.rotate(-1.25); c.scale(0.65,0.65); c.globalAlpha = 0.55; }
-  c.translate(0, -bounce - lift + prepCrouch + (resting ? 8 : 0));
-  c.scale(1+squash,1-squash);
-  const stride = step * 9;
-  const stance = prep?.stanceKind;
-  // Wider planted feet while locked in a Sword Skill Pre-Motion trigger stance
-  const stanceSpread = stance ? 1.45 : 1;
-  for (const side of [1,-1]) {
-    const foot = side * (4 * stanceSpread + stride + lift*0.26);
-    const yy = -1 + Math.min(0,step * side * 5) - lift*(side===1?0.21:0.08);
-    line(c, '#222f46', 6, side*4,-18,side*5+stride*side*0.55+3,-10,foot,yy);
-    line(c, '#45332f', 5, foot,yy-3,foot,yy,foot+4,yy-1);
-    line(c, '#c2a273', 1.5, foot-2,yy-4,foot+2,yy-4);
-  }
-  const bodyLean = prep
-    ? prepLean * 0.42 - (hurt ? 0.13 : 0)
-    : (running ? 0.14 : 0) + (motion ? motion.lean * 0.34 : lunging * 0.25) - (hurt ? 0.13 : 0);
-  c.rotate(bodyLean);
-
-  // Off-hand arm expresses each Pre-Motion trigger silhouette
-  let offArmX = 16, offArmY = -25 + step * 4;
-  if (stance === 'overhead_twohand' || stance === 'polearm_brace') {
-    offArmX = 8; offArmY = -42;
-  } else if (stance === 'high_diagonal' || stance === 'inline_thrust') {
-    offArmX = 18; offArmY = -30;
-  } else if (stance === 'low_hip_coil' || stance === 'sprinter_crouch') {
-    offArmX = 15; offArmY = -18;
-  } else if (stance === 'en_garde') {
-    offArmX = -10; offArmY = -42;
-  }
-  line(c, '#243349', 6, 6,-31,12,-23, offArmX, offArmY);
-
-  poly(c, '#192d47', -9,-35,7,-36,10,-15,-9,-13);
-  poly(c, '#7998af', -7,-33,6,-35,7,-21,1,-18,-8,-21);
-  poly(c, '#eff7fd', -6,-33,7,-35,8,-29,2,-26,-7,-28);
-  line(c,'#854c32',3,-7,-20,8,-22);
-  poly(c, '#20314b', -9,-33,4,-32,0,-12,-16-step*2,-10,-10,-22);
-  poly(c, coat, -8,-33,3,-32,-1,-14,-16-step*2,-12,-10,-22);
-  line(c,'#f2c578',1.4,-14-step*2,-14,-3,-16);
-
-  // Sword arm hilt anchor — raised for overhead/high stances, tucked for hip coils
-  let hiltX = 10, hiltY = -24 + step * 4;
-  if (stance === 'overhead_twohand') { hiltX = 4; hiltY = -44; }
-  else if (stance === 'high_diagonal') { hiltX = 2; hiltY = -38; }
-  else if (stance === 'low_hip_coil' || stance === 'inline_thrust') { hiltX = 8; hiltY = -18; }
-  else if (stance === 'sprinter_crouch') { hiltX = 9; hiltY = -20; }
-  else if (stance === 'en_garde' || stance === 'polearm_brace') { hiltX = 12; hiltY = -28; }
-  if (finish) hiltX += 5 * smooth((finish.age + 140) / 140) * (1 - smooth((finish.age - 80) / 200));
-  line(c,'#344052',6,-6,-30,(hiltX-6)*0.5-2,(hiltY-30)*0.5+3,hiltX,hiltY);
-  oval(c, '#d7e2ed', -6,-30,5,4);
-
-  c.save(); c.translate(hiltX, hiltY);
-  let weaponAngle: number;
-  if (running) weaponAngle = 1.9;
-  else if (prep) weaponAngle = prep.weaponAngle;
-  else if (motion && Math.abs(motion.swing) > 0.01) weaponAngle = 0.2 + motion.swing * (weapon === 'spear' || weapon === 'rapier' ? 0.95 : 1.95);
-  else if (charge) weaponAngle = -0.85;
-  else weaponAngle = 0.2 + lunging * 1.9;
-  if (finish) {
-    // Aim from the moving hilt in the fighter's local space, including facing and torso lean.
-    const { age, target } = finish;
-    const dx = target.x * direction - (hiltX * Math.cos(bodyLean) - hiltY * Math.sin(bodyLean));
-    const dy = target.y + lift + bounce - (hiltX * Math.sin(bodyLean) + hiltY * Math.cos(bodyLean));
-    // A boss directly behind the head in projection still needs a readable blade on the facing side.
-    const strike = Math.max(-1.03, Math.atan2(dy, Math.max(3, dx))) + Math.atan2(1, .65) - bodyLean;
-    const wind = strike + (weapon === 'rapier' || weapon === 'spear' ? .35 : 1.15);
-    const aim = wind + (strike - wind) * smooth((age + 145) / 145);
-    const weight = smooth((age + 345) / 175) * (1 - smooth((age - 85) / 240));
-    weaponAngle += (aim - weaponAngle) * weight;
-  }
-  c.rotate(weaponAngle);
-  const length = weapon === 'spear' ? 41 : weapon === 'dagger' ? 16 : 27;
-  const tipX = length * 0.65, tipY = -length;
-  if (finish && !finish.mask && finish.age >= 0 && finish.age < 220) {
-    const t = finish.age / 220;
-    c.save();
-    c.translate(tipX, tipY);
-    c.globalAlpha = 1 - t;
-    c.shadowColor = '#6deaff';
-    c.shadowBlur = 14;
-    for (let i = 0; i < 8; i++) {
-      c.rotate(Math.PI / 4);
-      const r = (i % 2 ? 8 : 17) * (1 + t * .65);
-      poly(c, '#e3fcff', 0, 0, -1.7, -5, 0, -r, 1.7, -5);
-    }
-    c.restore();
-  }
-
-  // Multi-layer Cardinal System recognition glow — boosted so party hunting silhouettes still read clearly
-  if (glow > 0.04) {
-    c.save();
-    const bloom = 1 / Math.max(0.55, scale);
-    c.shadowColor = glowColor;
-    c.shadowBlur = 18 * glow * bloom;
-    c.globalAlpha = Math.min(1, glow * 0.7);
-    line(c, glowColor, (weapon === 'rapier' ? 10 : 14) * Math.min(1.35, bloom), 1, -3, tipX * 1.04, tipY * 1.04);
-    c.shadowBlur = 0;
-    c.globalAlpha = Math.min(1, glow * 0.95);
-    line(c, glowColor, weapon === 'rapier' ? 5.2 : 7.5, 2, -3, tipX, tipY);
-    c.globalAlpha = 1;
-    line(c, '#ffffff', weapon === 'rapier' ? 2.2 : 3.2, 2, -3, tipX, tipY);
-    // System-Lock star glint near the hilt once stance is engaged
-    if ((prep?.progress ?? (charge ? 1 : 0)) > 0.08) {
-      const glint = (6 + 5 * Math.sin(now / 55)) * glow;
-      c.globalAlpha = glow * 0.95;
-      line(c, '#ffffff', 2.0, tipX * 0.2 - glint, tipY * 0.2, tipX * 0.2 + glint, tipY * 0.2);
-      line(c, '#ffffff', 2.0, tipX * 0.2, tipY * 0.2 - glint, tipX * 0.2, tipY * 0.2 + glint);
-      c.strokeStyle = glowColor;
-      c.lineWidth = 1.8;
-      c.globalAlpha = glow * 0.75;
-      c.beginPath();
-      c.arc(tipX * 0.2, tipY * 0.2, 5 + 3 * glow, 0, tau);
-      c.stroke();
-    }
-    c.restore();
-  }
-
-  line(c, '#36465b', 3, -4,6, tipX, tipY);
-  if (weapon === 'mace') {
-    poly(c, glow > 0.08 ? glowColor : '#d4ddea', 10,-24,14,-34,24,-34,26,-26,21,-20);
-    poly(c, '#71819a',10,-24,19,-28,24,-34,26,-26,21,-20);
-  } else {
-    line(c, glow > 0.08 ? '#ffffff' : '#f5fbff', weapon==='rapier'?1.6:2.6,3,-4, tipX, tipY);
-    line(c,'#d5993b',2.5,-2,-7,8,-1);
-  }
-  c.restore();
-  oval(c,'#edbb94',2,-41,9.6,10);
-  oval(c,'#322d39',-1,-45,11,10);
-  const hair = ['#23354b','#763e31','#e1bb72','#614457','#374756','#8c7b76'][index%6]!;
-  poly(c,hair,-12,-47,-8,-51,-10,-54,-2,-53,2,-57,10,-52,14,-46,8,-47,4,-38,2,-41,-1,-33,-6,-37,-10,-34);
-  line(c,'#ffffff53',1.6,-8,-49,-2,-51,5,-50);
-  line(c,'#ffc357',3,-9,-35,2,-34,7,-36);
-  if (hurt) oval(c,'#ffb1a499',0,-26,14,27);
-  c.restore();
-}
-
 export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: number, flash: boolean, moving: boolean, lift=0, recoil=0,
-  footprint?: { w: number; h: number }) {
+  footprint?: { w: number; h: number }, sentinel?:ReturnType<typeof axePose>) {
   c.save(); c.translate(at.x,at.y); c.scale(scale,scale);
   // the ground shadow: the sprite's own size, or (combat stage) the body's real footprint in this figure's units
   if (footprint) oval(c,'#29334561',0,1,footprint.w,footprint.h);
@@ -331,7 +177,8 @@ export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: 
   c.translate(0,-Math.abs(step)*3 + Math.cos(now/245)-lift);
   c.rotate(recoil*0.19);
   c.scale(1+recoil*0.10,1-recoil*0.10);
-  if (sprite === 'plant') {
+  if (sentinel) drawSentinel(c,sentinel,step,flash);
+  else if (sprite === 'plant') {
     for (const side of [-1,1]) {
       oval(c,'#225b47',side*10,-9,18,6,-side*0.47);
       line(c,'#377f56',5,0,-3,side*3,-25,-4,-36);

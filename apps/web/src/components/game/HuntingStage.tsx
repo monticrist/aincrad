@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { drawDashTrail, drawFloater, drawHunter, drawFoe, drawSlashArc, fieldLayout, makeLandscape, outlinedText } from './fieldScene.ts';
+import { drawDashTrail, drawFloater, drawFoe, drawSlashArc, fieldLayout, makeLandscape, outlinedText } from './fieldScene.ts';
 import {
-  activeStrike, clearanceFor, CONTACT_CLEARANCE, DODGE_STEP, KNOCK, contactPoint, DEATH_FADE_MS, dodgeArc, FLOAT_MS, formationAt, HURT_RECOIL, playbackDelta, recoil, SLASH_MS, strikePose,
+  activeStrike, attackCycle, clearanceFor, CONTACT_CLEARANCE, DODGE_STEP, KNOCK, contactPoint, DEATH_FADE_MS, dodgeArc, FLOAT_MS, formationAt, HURT_RECOIL, playbackDelta, recoil, SLASH_MS, strikePose,
 } from './combatMotion.ts';
 import { PlaybackBuffer, SPEED, scheduleBout, type Playing } from './playback.ts';
 import { sampleHunterPrepVisual } from './swordSkillPrep.ts';
+import { drawRig } from './hunterArt.ts';
+import { axePose, isSentinel } from './sentinel.ts';
+import { defaultOutfit, lookFor, type Outfit } from './hunterRig.ts';
 import { Crosshair } from 'lucide-react';
 import { ko, type StageEventView, type StageView, type WeaponType } from '@aincrad/shared';
-import { positionFor } from '@aincrad/game-data/public';
+import { positionFor, skillSpace } from '@aincrad/game-data/public';
 
 /**
  * Oblique field playback of the server's recorded fights. It never decides anything: every hit, miss and outcome
@@ -67,7 +70,7 @@ const AHEAD_MS = 3200;
 
 const easeOut = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
 
-export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp, preview }: { preview?: { current: number }; companions: import('@aincrad/shared').CompanionView[]; hp: number; maxHp: number; stage: StageView; areaName: string; returning: boolean }) {
+export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp, preview, outfit }: { outfit?: Outfit; preview?: { current: number }; companions: import('@aincrad/shared').CompanionView[]; hp: number; maxHp: number; stage: StageView; areaName: string; returning: boolean }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [caption, setCaption] = useState<string>(returning ? ko.hunting.stage.returning : ko.hunting.stage.searching);
@@ -211,8 +214,8 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
       const relative=now-(s.playing?.start??now);
       const actor=e.k==='ally'?e.i:e.k==='hit'?0:-1;
       if(actor>=0 && s.playing?.motion.exchanges.some(x=>!x.cover&&x.to===actor&&x.impact!==null&&Math.abs(x.impact-relative)<0.001)) slowBeat(220);
-      if ((e.k === 'hit' || e.k === 'ally') && e.punish) {
-        const bonus = '준비 중 적중 ×' + e.punish;
+      if ((e.k === 'hit' || e.k === 'ally') && (e.punish || e.relay)) {
+        const bonus = (e.relay ? (e.punish ? '준비 공략 + 연계 ×' : '스위치 연계 ×') : '준비 중 적중 ×') + (e.relay ?? e.punish);
         float(bonus, pal.bronzeBright, mx, 32, 14);
         pushLog(who(e.k === 'ally' ? e.i : 0) + ' · ' + bonus);
       }
@@ -582,7 +585,9 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
               ctx.save(); ctx.globalAlpha = 1-Math.max(0,fade);
               ring(at, '#fe7455', 25);
               drawFoe(ctx, at,scale, m.sprite,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
-                reduced?0:pose.lift*0.45, reduced?0:!i?recoil(now-m.knockAt):0);
+                reduced?0:pose.lift*0.45, reduced?0:!i?recoil(now-m.knockAt):0,undefined,
+                isSentinel(m.name) ? axePose(wind ? (now-wind.start)/Math.max(1,wind.ms) : 0,
+                  stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined);
               label(at,i ? (crowded ? '' : '◆') : m.name, i ? 1 : m.frac,true,false);
               if(wind) {
                 const k=Math.min(1,(now-wind.start)/Math.max(1,wind.ms));
@@ -644,8 +649,15 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
             const d=Math.hypot(dx,dy)||1;
             drawDashTrail(ctx,at,dx/d,dy/d,pose.trail,Boolean(stroke?.skill),scale);
           }
-          drawHunter(ctx,at,scale,i,weapon,clock,running,dir,lunge,
-            now-(a?.hurtAt ?? s.charHurtAt)<130,charge,a?.down ?? s.dead,s.resting,motion,prep);
+          const look = a ? lookFor(a.name) : 0;
+          const technique = stroke?.skillId ?? prep?.skillId;
+          const target = m ? layout.enemy(0) : null;
+          const yaw = target ? Math.atan2(target.x-from.x,(target.y-from.y)/.6) : (dir===1?2.1:2.1-Math.PI);
+          drawRig(ctx,at,scale,{ ...(a ? defaultOutfit(look) : outfit ?? defaultOutfit(0)), look, yaw, weapon,
+            time:clock, running, hurt:now-(a?.hurtAt ?? s.charHurtAt)<130, charge, down:a?.down ?? s.dead,
+            resting:s.resting, motion, prep, reduced, combat:!!m, phaseOffset:i*2.4,
+            action:stroke && !reduced && !(a?.down ?? s.dead) ? attackCycle(stroke,relative) : undefined,
+            style:(stroke?.skill || prep) && technique ? skillSpace(technique).motion : null });
           label({x:at.x,y:at.y-lift*scale},a?.name ?? S.me,hp,false,charge);
         }});
       }
@@ -975,7 +987,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
     };
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); };
-  }, [stage.boutMs, stage.scene, stage.weapon, preview]);
+  }, [stage.boutMs, stage.scene, stage.weapon, preview, outfit?.armor, outfit?.cape, outfit?.stance]);
 
   return (
     <figure className="stage" ref={wrapRef}>

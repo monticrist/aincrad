@@ -1,5 +1,5 @@
 import type { AbilityPractice } from '@aincrad/shared';
-import { BALANCE } from '@aincrad/game-data';
+import { BALANCE } from '@aincrad/game-data/public';
 import { abilityBonus } from './abilityPractice.ts';
 import type { Confidence } from './knowledge.ts';
 

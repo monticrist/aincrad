@@ -20,6 +20,16 @@ export function HuntReport({ a }: { a: ActivityView }) {
       <p className="hreport-loot num">나 · 받은 피해 {fmt(r.damageTaken)} · 회복 +{fmt(r.regeneration)}</p>
       {(r.allyDamageTaken > 0 || r.allyRegeneration > 0) && <p className="hreport-loot num">동료 합계 · 받은 피해 {fmt(r.allyDamageTaken)} · 회복 +{fmt(r.allyRegeneration)}</p>}
       {r.packs > 0 && <p className="hreport-loot num">{ko.hunting.packReport(r.packs, r.largestPack)}</p>}
+      {!!r.timetableAttempts && <p className="hreport-loot num">
+        <Link to="/hunting#monster-rules">몬스터별 타임테이블</Link> · 공격 {fmt(r.timetableAttempts)}회 중
+        {' '}실행 지연 {fmt(r.timetableLate ?? 0)}회 · 정시 판정 {Math.round(100 * (1 - (r.timetableLate ?? 0) / r.timetableAttempts))}%
+      </p>}
+      {r.tableUses && Object.keys(r.tableUses).length > 0 && <p className="hreport-loot num">
+        시간표 사용 · {Object.entries(r.tableUses).map(([slot, count]) => slot + '번 ' + fmt(count) + '회').join(' · ')}
+      </p>}
+      {r.tableReads && Object.keys(r.tableReads).length > 0 && <p className="hreport-loot num">
+        상황 판단 · 전환 {r.tableReads.used ?? 0}회 · 미감지 {r.tableReads.missed ?? 0}회 · 오판 {r.tableReads.wrong ?? 0}회 · 시간 부족 {r.tableReads.late ?? 0}회
+      </p>}
       <p className="hreport-loot num"><Link to="/knowledge">{ko.hunting.rules.gains(r.newFragments, r.upgradedFragments)}</Link></p>
       <div className="field-notes">
         {(['area', 'monster'] as const).map((key) => {
@@ -43,8 +53,9 @@ export function HuntReport({ a }: { a: ActivityView }) {
       {r.drops.length > 0 && (
         <p className="hreport-loot"><span className="faint">{ko.hunting.drops}</span> {r.drops.map((d) => `${d.nameKo} ${d.count}`).join(' · ')}</p>
       )}
+      {r.attacks.length > 0 && <p className="hreport-loot num">적의 준비 중 내 소드스킬 적중 {r.windowHits}회</p>}
       {a.companions.length > 0 && (
-        <p className="hreport-loot num">{ko.hunting.party.line(Math.round(r.allyShare * 100), r.aimedAtMe === null ? null : Math.round(r.aimedAtMe * 100), r.switches)} · 경직 중 연계 적중 {r.linkedHits}회</p>
+        <p className="hreport-loot num">{ko.hunting.party.line(Math.round(r.allyShare * 100), r.aimedAtMe === null ? null : Math.round(r.aimedAtMe * 100), r.switches)} · 스위치 연계 적중 {r.linkedHits}회</p>
       )}
       {r.attacks.length > 0 && <AttackStatsTable a={a} attacks={r.attacks} />}
     </div>

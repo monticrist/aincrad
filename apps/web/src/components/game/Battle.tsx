@@ -362,7 +362,7 @@ const THROWN_LINE_M = 3;
 const thrownM = (e: BattleEventView) => (e.bound ? Math.hypot(e.bound.tx - e.bound.x, e.bound.ty - e.bound.y) : 0);
 const FILTERS: Record<Filter, (e: BattleEventView) => boolean> = {
   all: () => true,
-  hits: (e) => e.k === 'hit' || e.k === 'switch' || e.k === 'telegraph' || e.k === 'trample' || e.k === 'fall' || (e.k === 'knock' && thrownM(e) >= THROWN_LINE_M),
+  hits: (e) => e.k === 'hit' || e.k === 'switch' || e.k === 'telegraph' || e.k === 'trample' || e.k === 'shockwave' || e.k === 'fall' || (e.k === 'knock' && thrownM(e) >= THROWN_LINE_M),
   defense: (e) => e.k === 'avoid' || e.k === 'cut' || e.k === 'guardClash' || e.k === 'clash' || (e.k === 'hit' && (e.res === 'guard' || e.res === 'counter' || e.res === 'clash' || e.res === 'met' || e.res === 'deflect')),
   tactics: (e) => e.k === 'brace' || e.k === 'tactic' || e.k === 'tacticApplied' || e.k === 'mission' || e.k === 'order' || e.k === 'relief' || e.k === 'rout',
   status: (e) => ['down', 'withdraw', 'withdrawn', 'crystal', 'teleport', 'fallback', 'nerve', 'desert', 'rout', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k) || (e.k === 'bound' && Boolean(e.bound?.crash)),
@@ -402,6 +402,7 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
     // only a landing among fighters is worth a line; an ordinary bound is seen on the stage
     case 'bound': return e.bound?.crash ? E.crash(name(e.u), e.bound.crash) : null;
     case 'trample': return E.trample(name(e.u), name(e.target), e.dmg ?? 0);
+    case 'shockwave': return E.shockwave(name(e.u), name(e.target), e.dmg ?? 0);
     case 'fall': return E.fall(name(e.u), e.dmg ?? 0);
     case 'brace': return E.brace(name(e.u), name(e.target));
     // only a real throw is worth a line (a few metres); the small ones are seen on the stage

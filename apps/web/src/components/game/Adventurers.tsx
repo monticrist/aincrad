@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Eye } from 'lucide-react';
+import { DIRECT_ORDER_MIN, NPC_COMMAND_MIN, PARTY_ORDER_INFO, type PartyView, type FieldCommandRequest } from '@aincrad/shared';
 import { ATTRIBUTE_KEYS, FEATURES, POSITION_IDS, ko, type AttributeKey, type NpcHireView, type NpcPlan, type PositionId } from '@aincrad/shared';
 import { SKILLS, positionFor, styleFor, stylesFor, weaponSkillFor } from '@aincrad/game-data/public';
 import { npcTimeline, positionLines, styleLines } from '../../lib/kit.ts';
@@ -12,6 +13,8 @@ import { SkillTimeline } from './SkillTimeline.tsx';
 const P = ko.party;
 const L = P.recruit;
 const seconds = (ms: number) => (ms / 1000).toFixed(2);
+const ownSequence = (n: NpcHireView) => n.ownPlan.steps.map(id =>
+  n.skills.find(s => s.id === id)?.nameKo ?? (id === 'wait' ? '대기' : '평타')).join(' → ');
 const stats: AttributeKey[] = ['strength', 'agility', 'endurance', 'guarding', 'evasion', 'reaction'];
 
 export function Adventurers({ npcs, blocked, busy, hire, preview, onPreview }: {
@@ -48,6 +51,7 @@ export function Adventurers({ npcs, blocked, busy, hire, preview, onPreview }: {
             <dl className="adv-stats">{criteria.map((k) => (
               <div data-focus={sort === k ? '' : undefined} key={k}><dt>{ko.attributes[k]}</dt><dd className="num">{n.attributes[k]}</dd></div>
             ))}</dl>
+            <p><strong>통솔력 {n.leadership}{n.leadership >= NPC_COMMAND_MIN && ' · 지휘 가능'}</strong>　자율 전술 · {ownSequence(n)}</p>
             <p><strong>{n.strengths.map((k) => `${ko.attributes[k]} ${n.attributes[k]}`).join(' · ')}</strong>　{L.interval(seconds(n.intervalMs))}{n.supplies ? ' · ' + L.supplies(n.supplies) : ''}</p>
             {n.career && <p className="field-hint">{n.career.activity==='dead'?'사망':n.career.paused?'고용 중 · 자율 활동 정지':n.career.activity==='training'?'훈련 중':n.career.activity==='hunting'?(n.career.areaNameKo??'필드')+' 탐험 중':'마을에서 휴식'} · 자율 활동 {n.career.steps}회 · 처치 {n.career.kills}회</p>}
             {!!n.features?.length && <p className="adv-kit">{n.features.map(id => <span key={id} className="chip" title={FEATURES[id].description}>{FEATURES[id].name}{n.acquiredFeatures?.includes(id)?' · 후천적':''}</span>)}</p>}
@@ -81,21 +85,53 @@ export function Adventurers({ npcs, blocked, busy, hire, preview, onPreview }: {
  * Hired adventurers' plans (A32): each companion follows the same rules as the character — a position (its opening
  * and Switch turn), a weapon style, and its own timeline run as a timetable. Only the leader of a forming party edits.
  */
-export function CompanionPlans({ npcs, readOnly, busy, save }: {
+export function CompanionPlans({ npcs, readOnly, busy, save, party, command }: {
+  party: PartyView;
+  command: (request: FieldCommandRequest) => Promise<boolean>;
   npcs: NpcHireView[]; readOnly: boolean; busy: string | null;
   save: (id: string, plan: NpcPlan) => Promise<boolean>;
 }) {
   const [drafts, setDrafts] = useState<Record<string, NpcPlan | undefined>>({});
   const rows = npcs.filter((n) => n.hired);
+  const lead = party.fieldSuggestion;
+  const direct = party.myLeadership >= DIRECT_ORDER_MIN;
   if (rows.length === 0) return null;
   return (
     <Plate title={L.title} id="npc-plan">
       <div className="adv-plan">
+        <section className="adv-track" aria-label="사냥 지휘">
+          <div className="adv-head"><strong>사냥 지휘</strong><span>내 통솔력 {party.myLeadership.toFixed(2)}</span></div>
+          {party.isLeader && <label className="adv-head">현장 지휘관
+            <select className="select" value={lead?.npcId ?? ''} disabled={readOnly || !!busy}
+              onChange={e => void command({ action: 'appoint', npcId: e.target.value || null })}>
+              <option value="">직접 지휘</option>
+              {rows.map(n => <option key={n.id} disabled={n.leadership < NPC_COMMAND_MIN || n.career?.activity === 'dead'} value={n.id}>
+                {n.nameKo} · 통솔 {n.leadership}</option>)}
+            </select>
+          </label>}
+          <p className="faint">통솔 {NPC_COMMAND_MIN} 이상의 동료에게 지휘를 맡길 수 있습니다. 파티원마다 제안 수락 여부를 정합니다.</p>
+          {lead && <div className="mtt">
+            <header><strong>{lead.name}의 제안</strong><span>{lead.reply === 'accepted' ? '수락함' : lead.reply === 'declined' ? '거절함' : '응답 대기'}</span></header>
+            <strong>{positionFor(lead.position).nameKo} · {lead.tempo === 'disciplined' ? '규율 중시' : '효율 중시'} · 상호 스위치</strong>
+            <p>{PARTY_ORDER_INFO[lead.order].name} · {PARTY_ORDER_INFO[lead.order].description}</p>
+            <p>지휘관과 사냥할 때만 적용됩니다. 내 기술 순서와 HP 안전 기준은 유지됩니다.</p>
+            <div className="stl-palette">
+              <Button kind="primary" size="sm" disabled={!!busy || party.status !== 'forming' || lead.reply === 'accepted'}
+                onClick={() => void command({ action: 'reply', npcId: lead.npcId, accept: true })}>제안 수락</Button>
+              <Button size="sm" disabled={!!busy || party.status !== 'forming' || lead.reply === 'declined'}
+                onClick={() => void command({ action: 'reply', npcId: lead.npcId, accept: false })}>거절하고 내 전술 유지</Button>
+            </div>
+          </div>}
+          {party.isLeader && <p>{direct ? '직접 지시 가능 · 선호 기술을 포함해 전체 순서를 변경할 수 있습니다.' :
+            '기본 조정 · 동료의 선호 기술을 하나 이상 남겨주세요. 통솔 ' + DIRECT_ORDER_MIN + '부터 전체 변경을 지시할 수 있습니다.'}</p>}
+        </section>
         <p className="muted">{L.planLead}</p>
         {rows.map((n) => {
           const plan = drafts[n.id] ?? n.plan;
           const edit = (next?: NpcPlan) => setDrafts((prev) => ({ ...prev, [n.id]: next }));
           const dirty = JSON.stringify(plan) !== JSON.stringify(n.plan);
+          const preferred = n.ownPlan.steps.filter(id => id !== 'basic' && id !== 'wait');
+          const needsLead = !direct && preferred.length > 0 && !preferred.some(id => plan.steps.includes(id));
           const pos = positionFor(plan.position, n.role, true);
           const style = styleFor(n.weapon, plan.style, n.role);
           const tl = npcTimeline(n, plan);
@@ -104,6 +140,12 @@ export function CompanionPlans({ npcs, readOnly, busy, save }: {
           return (
             <section className="adv-track" key={n.id} aria-label={n.nameKo}>
               <div className="adv-head"><strong>{n.nameKo}</strong><span>{dirty ? L.dirty : ko.weapons[n.weapon]}</span></div>
+              <div className="adv-head"><span>자율 전술 · {ownSequence(n)}</span>
+                {!readOnly && party.members.some(m => m.npcId === n.id && m.npcPlan) &&
+                  <Button size="sm" kind="quiet" disabled={!!busy} onClick={async () => {
+                    if (await command({action: 'reset', npcId: n.id})) edit();
+                  }}>자율 전술 복원</Button>}
+              </div>
               <fieldset className="adv-kitedit" disabled={readOnly || !!busy}>
                 <label>{ko.kit.position}
                   <select className="select" value={pos.id} onChange={(e) => edit({ ...plan, position: e.target.value as PositionId })}>
@@ -128,6 +170,7 @@ export function CompanionPlans({ npcs, readOnly, busy, save }: {
                 <div className="adv-head">
                   <Button size="sm" disabled={!!busy} kind="quiet" onClick={() => edit()}>{L.reset}</Button>
                   <Button size="sm" kind="primary" disabled={!!busy} busy={busy === 'plan-' + n.id}
+                    disabledReason={needsLead ? ko.errors.leadership_required : plan.steps.every(id => id === 'wait') ? '공격을 하나 이상 넣어주세요.' : null}
                     onClick={async () => { if (await save(n.id, plan)) edit(); }}>{L.save}</Button>
                 </div>
               )}

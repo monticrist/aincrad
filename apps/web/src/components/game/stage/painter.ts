@@ -1,6 +1,8 @@
+import { drawRig } from '../hunterArt.ts';
+import { defaultOutfit } from '../hunterRig.ts';
 import { ko } from '@aincrad/shared';
 import type { TelegraphColors } from '../telegraph.ts';
-import { drawArmedMark, drawDashTrail, drawFoe, drawHunter, drawSkillTrail, groundTexture, paintSky, prop } from '../fieldScene.ts';
+import { drawArmedMark, drawDashTrail, drawFoe, drawSkillTrail, groundTexture, paintSky, prop } from '../fieldScene.ts';
 import { BOSS_CAST, DODGE_STEP, HURT_RECOIL, type Pose } from '../combatMotion.ts';
 import { actorScale, AXIS_X, AXIS_Y, project, visible, type Camera, type Lod, type Vec, type Viewport } from './projection.ts';
 import type { StageActor } from './sampler.ts';
@@ -80,7 +82,6 @@ export const ENEMY_SCALE = { boss: 2.7, other: 1.1 } as const;
 /** Height (px at renderer scale 1) above the feet where a figure's HP bar sits. */
 export const headHeight = (a: Pick<StageActor, 'side' | 'boss'>) => (a.side === 'enemy' ? (a.boss ? 64 * ENEMY_SCALE.boss : 70) : 66);
 
-const COAT = ['#296aab', '#bb5a40', '#3f8d75', '#9259ac', '#c58b38', '#445386'];
 const IDLE: Pose = { reach: 0, lift: 0, swing: 0, lean: 0, squash: 0, trail: 0 };
 /** R1.7: blade raised across the body, weight back and low, waiting to meet a heavy blow */
 const PARRY_STANCE: Pose = { reach: 0, lift: 0.15, swing: -0.55, lean: -0.22, squash: 0.1, trail: 0 };
@@ -132,7 +133,6 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
       y: (a.dodge * DODGE_STEP.down + a.recoil * HURT_RECOIL.down) * k,
     };
     const p = { x: at.x + shift.x, y: at.y + shift.y };
-    if (lod === 'distant') return simpleFigure(g, a, p, k, dir);
     if (!mask && a.pose && a.pose.trail > 0 && a.lunge > 0 && a.toward) {
       const from = project(cam, vp, a.x, a.y);
       const to = project(cam, vp, a.toward.x, a.toward.y);
@@ -144,7 +144,12 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
     if (!mask && a.assault === 'armed' && a.prep) drawArmedMark(g, p, a.prep.glowColor, k, now);
     const foot = mask ? { w: 0, h: 0 } : a.body ? { w: (a.body * 0.95 * cam.s) / k, h: (a.body * 0.43 * cam.s) / k } : undefined;
     const prep = mask && a.prep ? { ...a.prep, glow: 0 } : a.prep;
-    drawHunter(g, p, k, a.look, a.weapon, now, a.moving, dir, 0, a.hurt, !mask && a.charge, a.down, false, motion, prep, foot, finish);
+    const aim = a.direction && !a.pose && !a.charge && !a.parryStance && !a.exchangeLift ? a.direction : h;
+    const yaw = Math.atan2(aim.dx*AXIS_X.x + aim.dy*AXIS_Y.x, (aim.dx*AXIS_X.y + aim.dy*AXIS_Y.y)/.6);
+    drawRig(g, p, Math.max(.18,k), { ...a.outfit ?? defaultOutfit(a.look), yaw, look:a.look, time:now,
+      weapon:a.weapon, running:a.moving, hurt:a.hurt, charge:!mask && a.charge, down:a.down, reduced:a.reduced,
+      motion, prep, footprint:foot, finish, combat:true, travel:a.travel, phaseOffset:a.phaseOffset,
+      style:a.motionKind, action:a.action, parry:a.parryStance || a.guard });
     // combat-1.9: the light of a boss's blow on the one it struck (brief, answering the hit)
     if (!mask && a.glow > 0) {
       g.save();
@@ -163,7 +168,7 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
   // hunting knockback: pushed back and up by the shared KNOCK distance, along the recoil curve
   const knock = a.knock * a.recoil * k * (a.boss ? 0.6 : 1);
   const p = { x: at.x + away * knock, y: at.y - knock * 0.45 };
-  if (lod === 'distant') return simpleFigure(g, a, p, scale, dir, fade);
+  if (lod === 'distant' && !a.sentinel) return simpleFigure(g, a, p, scale, dir, fade);
   g.save();
   g.globalAlpha = (a.down ? 0.55 * fade : 1) * see;
   // drawFoe faces left; mirror toward the heading
@@ -185,7 +190,7 @@ function figure(g: Ctx, a: StageActor, at: Vec, k: number, now: number, lod: Lod
   // contact distance stand at the edge of it, not inside a shadow twice its size
   const foot = a.body ? { w: (a.body * 0.95 * cam.s) / scale, h: (a.body * 0.43 * cam.s) / scale } : undefined;
   if (a.castLight > 0) castAura(g, scale, lift, a.castLight, false);
-  drawFoe(g, { x: 0, y: 0 }, scale, a.sprite, now, a.flash, a.moving, lift, a.recoil, foot);
+  drawFoe(g, { x: 0, y: 0 }, scale, a.sprite, now, a.flash, a.moving, lift, a.recoil, foot,a.sentinel);
   if (a.castLight > 0) castAura(g, scale, lift, a.castLight, true);
   if (a.castGleam > 0) castGleam(g, scale, lift, a.castGleam);
   g.restore();
@@ -252,14 +257,7 @@ function simpleFigure(g: Ctx, a: StageActor, at: Vec, k: number, dir: number, fa
   // off the ground (a leap into a blow, a boss's bound, a blow's hop): the body rises over its shadow
   if (a.hop > 0 && !a.down) g.translate(0, -a.hop);
   if (a.down) { g.rotate(-1.25); }
-  if (a.side === 'ally') {
-    g.lineCap = 'round';
-    g.strokeStyle = '#222f46'; g.lineWidth = 9; g.beginPath(); g.moveTo(0, -2); g.lineTo(0, -18); g.stroke();
-    g.strokeStyle = COAT[a.look % COAT.length]!; g.lineWidth = 15; g.beginPath(); g.moveTo(0, -18); g.lineTo(0, -34); g.stroke();
-    g.fillStyle = '#edbb94'; g.beginPath(); g.arc(1, -42, 9, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = a.charge ? '#86f6ff' : '#f5fbff'; g.lineWidth = 3.5;
-    g.beginPath(); g.moveTo(10, -24); g.lineTo(26, a.pose ? -24 + a.pose.swing * 8 : -42); g.stroke();
-  } else {
+  {
     // combat-1.9: a boss's technique lights it here too
     if (a.castLight > 0) {
       g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5 * a.castLight; g.fillStyle = BOSS_CAST.color;

@@ -89,4 +89,16 @@ Choreography Lab entries follow real-browser inspection of `/choreography-lab` a
 - **Contract**: Presentation-only — no fabricated strikes; impact/HP/log remain on the existing hunting presentation clock; cut clears prep glow.
 - **Verification**: `tests/sword-skill-prep.test.mjs`, `tests/choreography-motion.test.mjs`, `tests/combat-motion.test.mjs`, `npm run typecheck --workspace=@aincrad/web`.
 
+## Entry 006 — Player guards and movement
+- The player rig lab at `/rig-lab?tab=players` opens on Ochs. Rotate the guard, select a basic strike or a Sword Skill, and step through loading, impact and recovery. Compare with glow off at 1×, 0.5× and 0.25×.
+- Equipped weapons have 24 selectable guards. Another 23 belong to lab-only weapon previews. The selection is local to the browser, character and weapon type. It leaves all server timings and damage unchanged.
+- A six-person replay showed a dropped high guard between arming and committing Vertical. Keep the guard raised through the gap until the dash. Frame comparisons also exposed a blank face at a slightly rearward profile and independent hip sway during a run. Align the face and hair thresholds and drive the hips from the same travel phase as the feet.
+- `apps/web/test/hunter-rig.test.ts` samples 47 guards in 16 directions, checks support-hand alignment, repeatable footfalls and the held skill transition. Browser checks cover equipment persistence, player previews, hunting, raid playback and the last attack.
+
+## Entry 007 — Sword Skills on the player rig
+- Compared all 21 techniques through the raid sampler with effects off and the hunting sampler with effects on. The nine missing definitions previously inherited their weapon's first preparation. The player preview alone repeated the strike for combos.
+- The rig now uses chest-relative hand targets and blade orientation for each technique. The last 45 ms of projected blade travel provide a directional trail for sweeping cuts that pass through the camera axis. Lowered the end angle of Quake to avoid carrying the mace through the floor.
+- Both modes preserve a single authoritative damage result for a combined attack. Explicitly timed contacts in the hunting lab's Horizontal Square fixture override the visual cadence. Keep the actor in reach until the last contact. Check that an interrupted held skill loses its glow and cannot dash.
+- Local captures in `test-results` include `skill-0.png` through `skill-3.png` for joint inspection and `raid-motion.mp4` for the six-person replay at half speed.
+
 

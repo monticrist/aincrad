@@ -100,7 +100,7 @@ export function SkillTimeline({ chain, moves, all, basicMs, switchMode, enemies,
   const lands = enemy ? Array.from({ length: Math.max(0, 1 + Math.floor((cycleMs - firstLand) / enemy.intervalMs)) },
     (_, k) => firstLand + k * enemy.intervalMs) : [];
   const skillAt = window && first ? window.land + first.i * H.wait.ms : 0;
-  const aligned = window && skillAt > window.start && skillAt <= window.end;
+  const aligned = window && skillAt > window.start && skillAt < window.end;
 
   const move = (from: number, to: number) => {
     if (to < 0 || to >= chain.length || from === to) return;
@@ -206,7 +206,7 @@ export function SkillTimeline({ chain, moves, all, basicMs, switchMode, enemies,
         </div>
       ) : <p className="faint">{T.enemyUnknown}</p>}
 
-      {enemies && <p className="tac-now">적 준비 중 적중 ×{H.punish.windup} · 적 소드 스킬 준비 중 ×{H.punish.swordWindup} · 소드 스킬 명중률 최대 +20%p</p>}
+      {enemies && <p className="tac-now">준비 중 소드스킬 적중 · 일반 공격 공략 ×{H.punish.technique} · 소드스킬 공략 ×{H.punish.interrupt} · 명중률 최대 +{H.punish.accuracy * 100}%p</p>}
       {window && first?.skill && (
         <div className="stl-enemy-pick">
           <span className="num">기습이 없을 때 첫 일반 공격 준비 {secs(window.start)}~{secs(window.end)}초 · {first.name} {secs(skillAt)}초 적중 예상</span>

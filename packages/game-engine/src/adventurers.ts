@@ -7,6 +7,25 @@ import { Rng } from './rng.ts';
 import { characterFeatures, chooseFeatureGrowth, preferredTechnique, featurePreference } from './features.ts';
 import type { NpcCareer } from './npcCareer.ts';
 import { swordSkillEffect } from './familiarity.ts';
+import type { FieldSuggestion } from '@aincrad/shared';
+import { abilityRating } from './abilityPractice.ts';
+
+// Initial field experience. Persistent leadership practice can overtake it.
+const commandExperience: Record<string, number> = {
+  'npc-tank-1': 3, 'npc-tank-2': 2, 'npc-striker-1': 1, 'npc-striker-2': 4, 'npc-support-1': 2, 'npc-support-2': 5,
+};
+export function npcLeadership(npc: NpcAdventurerDef, career?: NpcCareer) {
+  return Math.max(commandExperience[npc.id] ?? 0, abilityRating(career?.hunt.familiarity.abilityPractice?.leadership));
+}
+export function fieldSuggestion(npc: NpcAdventurerDef, role: RoleId, career?: NpcCareer): FieldSuggestion {
+  const lead = adventurer(npc, career);
+  const order = lead.role === 'tank' ? 'coverHealthy' : lead.role === 'striker' ? 'relayReady' : 'adaptive';
+  return {
+    npcId: npc.id, name: npc.nameKo, leadership: npcLeadership(npc, career), order,
+    position: role === 'support' ? 'rear' : role === 'tank' ? 'anchor' : lead.role === 'tank' ? 'pivot' : 'flank',
+    tempo: lead.role === 'striker' ? 'efficient' : 'disciplined', reply: null,
+  };
+}
 
 const NPC_FEATURES: Record<string, readonly FeatureId[]> = {
   'npc-tank-1': ['ironWall','protector'], 'npc-tank-2': ['heavyHitter','prepared'],

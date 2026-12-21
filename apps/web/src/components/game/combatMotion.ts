@@ -1,12 +1,53 @@
 import type { StageEventView } from '@aincrad/shared';
+import { SWORD_SKILL_CATALOG } from '../../choreography/catalog.ts';
+import { resolveSkillId } from './swordSkillPrep.ts';
 
 /** Presentation only: times are the settled replay's milliseconds, never simulation time. */
 export type Point = { x: number; y: number };
-export type Strike = { at: number; start: number; dash: number; hold: number; end: number; skill: boolean; target: number };
+export type Strike = { at: number; start: number; dash: number; hold: number; end: number; skill: boolean; target: number; skillId?: string; contacts?: number[] };
 export type Pose = { reach: number; lift: number; swing: number; lean: number; squash: number; trail: number };
 export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const mix = (a: number, b: number, t: number) => a + (b-a)*t;
 export const smooth = (v: number) => { const t=clamp01(v); return t*t*(3-2*t); };
+
+// Both game modes resolve the whole combo in one event. Keep one dash and
+// one retreat and fit the remaining blade movements into the available recovery.
+export function withTechnique(s:Strike, id:string|undefined, contacts?:number[]):Strike {
+  if (!s.skill || !id || !SWORD_SKILL_CATALOG[id]) return s;
+  const extra=SWORD_SKILL_CATALOG[id]!.supportedHits-1;
+  if(extra && contacts && contacts.length>1){
+    const duration=contacts.at(-1)!-s.at;
+    return {...s,skillId:id,contacts,hold:s.hold+duration,end:s.end+duration};
+  }
+  const duration=Math.min(540,extra*155);
+  return {...s,skillId:id,hold:s.hold+duration,end:s.end+duration};
+}
+
+/** Joint timing, independent of the root dash. The edge crosses the aim line exactly at impact. */
+export function attackCycle(s: Strike, now: number) {
+  const age = now - s.at;
+  const def=s.skillId ? SWORD_SKILL_CATALOG[s.skillId] : undefined;
+  const count=def?.supportedHits ?? 1;
+  let span=count>1 ? Math.min(540,(count-1)*155,Math.max(0,s.hold-s.at-50)) : 0;
+  let beat=span>0 ? clamp01(age/span)*(count-1) : 0;
+  if(s.contacts){
+    span=s.contacts.at(-1)!-s.at;
+    beat=0;
+    for(let k=1;k<s.contacts.length;k++){
+      const start=s.contacts[k-1]!, end=s.contacts[k]!;
+      beat+=clamp01((now-start)/Math.max(1,end-start));
+    }
+  }
+  const pull=Math.sin(Math.PI*beat)**2;
+  const sweep=Math.sin(Math.PI*beat);
+  const drive = Math.max(s.start, s.skill ? s.dash : s.dash-24);
+  const load = smooth((now-s.start) / Math.max(1, drive-s.start));
+  const cut = age>=0 ? 1 : smooth((now-drive) / Math.max(1, s.at-drive));
+  const follow = smooth((age-span) / Math.max(1, s.hold-s.at-span+48));
+  const recover = smooth((now-s.hold) / Math.max(1, s.end-s.hold));
+  return { stroke:s, skill:s.skill, skillId:s.skillId, age, cut, follow, recover, beat, pull, sweep,
+    glowColor:def?.prepPose.glowColor, weight:(age>=0 || now>=drive ? 1:load)*(1-recover) };
+}
 const out = (v: number) => 1-(1-clamp01(v))**3;
 const idle: Pose = { reach:0, lift:0, swing:0, lean:0, squash:0, trail:0 };
 
@@ -45,15 +86,24 @@ export function activeStrike(track: Strike[] | undefined, now: number): Strike |
 export function buildMotion(events: StageEventView[], times: number[], count: number, initial?: number[]): MotionPlan {
   const hunters: Strike[][]=Array.from({length:count},()=>[]);
   const foes=new Map<number,Strike[]>();
-  const pending=new Map<number,number>();
+  const pending=new Map<number,{at:number;id?:string}>();
+  // Older recordings may already contain individually timed contacts under
+  // one action index. In that case their timestamps replace the visual spacing.
+  const contacts=new Map<number,number[]>();
+  events.forEach((e,i)=>{
+    if(e.action===undefined || (e.k!=='hit' && e.k!=='miss' && e.k!=='ally'))return;
+    const list=contacts.get(e.action)??[];
+    if(list.at(-1)!==times[i])list.push(times[i]!);
+    contacts.set(e.action,list);
+  });
   let wind=0, enc=0;
-  const add=(track:Strike[],at:number,skill:boolean,target:number,earliest:number,enemy=false)=>{
+  const add=(track:Strike[],at:number,skill:boolean,target:number,earliest:number,enemy=false,id?:string,beats?:number[])=>{
     const previous=track.at(-1);
     // Combo traces can contain two damage results on the same beat: retain the stronger stroke.
     if(previous?.at===at) { if(skill) previous.skill=true; return; }
     const afterPrevious=previous ? previous.at+Math.min(45,(at-previous.at)*0.25) : 0;
     // Field playback uses longer approach/hold windows so dash → contact → retreat reads as weight, not a teleport.
-    const stroke=strokeAround(at,Math.max(earliest,afterPrevious),skill,target,enemy,FIELD_STROKE);
+    const stroke=withTechnique(strokeAround(at,Math.max(earliest,afterPrevious),skill,target,enemy,FIELD_STROKE),id,beats);
     // End the preceding recovery before the next wind-up. No duplicate impacts.
     if(previous && previous.end>stroke.start) {
       previous.end=stroke.start;
@@ -64,14 +114,29 @@ export function buildMotion(events: StageEventView[], times: number[], count: nu
   events.forEach((e,i)=>{
     const at=times[i]!;
     if(e.k==='enc') { enc=at; wind=at; pending.clear(); return; }
-    if(e.k==='act') { if(e.a==='skill') pending.set(e.i??0,at); else pending.delete(e.i??0); return; }
+    if(e.k==='act') {
+      const actor=e.i??0;
+      if(e.a==='skill') {
+        const last=hunters[actor]?.at(-1);
+        if(last && last.end>at && last.at<at) {
+          last.end=at;
+          last.hold=Math.min(last.hold,last.at+(at-last.at)*.7);
+        }
+        pending.set(actor,{at,id:resolveSkillId(e.skillId,e.skill)});
+      } else pending.delete(actor);
+      return;
+    }
     if(e.k==='cut') { pending.delete(e.i??0); return; }
     if(e.k==='wind') { wind=at; return; }
     if(e.k==='break') { wind=at; return; }
     if(e.k==='hit'||e.k==='miss'||e.k==='ally') {
       const actor=e.k==='ally'?e.i:0;
       const track=hunters[actor];
-      if(track) add(track,at,!!e.skill,0,Math.max(enc,pending.get(actor)??enc));
+      const start=pending.get(actor);
+      const id=e.skillId ?? start?.id ?? (e.skill ? resolveSkillId(undefined,e.skill) : undefined);
+      const beats=e.action===undefined ? undefined : contacts.get(e.action);
+      if(beats && track?.at(-1)?.contacts===beats) return;
+      if(track) add(track,at,!!e.skill || !!id,0,Math.max(enc,start?.at??enc),false,id,beats);
       pending.delete(actor);
     } else if(e.k==='mon'||e.k==='flank') {
       const index=e.k==='flank'?e.side:0;

@@ -1,3 +1,4 @@
+import type { MonsterRoleId } from './monsterRoles.ts';
 import type { AttackPattern, AttackProfile } from './attacks.ts';
 
 export type MonsterAbilityKind = 'charge' | 'acidSpit' | 'packHowl' | 'arcCut' | 'heavyCleave' | 'lordSweep' | 'lordLeap';
@@ -66,9 +67,21 @@ export interface RaidWavesDef {
   waves: { id: string; atHp: number; count: number; nameKo: string; factKo: string }[];
 }
 
+/** Independent species ratings, 1..20. These describe what a fight trains. */
+export interface MonsterStats {
+  quickness: number;
+  footwork: number;
+  precision: number;
+  deception: number;
+  poise: number;
+  pressure: number;
+}
+
 export interface MonsterDef {
+  role: MonsterRoleId;
+  stats: MonsterStats;
   /** Open-field baseline. Tactical encounter templates retain their own scaling. */
-  field?: { hp: number; atk: number };
+  field?: { hp: number; atk: number; intervalMs: number };
   id: string;
   nameKo: string;
   sprite: MonsterSprite;
@@ -103,8 +116,10 @@ export interface MonsterDef {
 
 export const MONSTERS: Record<string, MonsterDef> = {
   frenzyBoar: {
+    role: 'charger',
+    stats: { quickness: 6, footwork: 4, precision: 4, deception: 2, poise: 5, pressure: 9 },
     id: 'frenzyBoar', sprite: 'beast', nameKo: '프렌지 보어', level: 1, hp: 50, atk: 7, def: 1, intervalMs: 2200, evasion: 0.03, pursuit: 0.05,
-    field: { hp: 46, atk: 32 },
+    field: { hp: 46, atk: 32, intervalMs: 1500 },
     xp: 12, col: [4, 9],
     drops: [{ itemId: 'boarMeat', chance: 0.4 }, { itemId: 'boarHide', chance: 0.25 }],
     attack: { pattern: 'thrust', weapon: 'fangs' }, timing: { windupMs: 650, recoverMs: 550, breakable: true },
@@ -113,7 +128,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     canon: true, canonRef: ['C06'],
   },
   littleNepenthes: {
-    field: { hp: 80, atk: 35 },
+    role: 'sprayer',
+    stats: { quickness: 3, footwork: 1, precision: 8, deception: 13, poise: 6, pressure: 4 },
+    field: { hp: 80, atk: 35, intervalMs: 1750 },
     id: 'littleNepenthes', sprite: 'plant', nameKo: '리틀 네펜데스', level: 3, hp: 100, atk: 11, def: 2, intervalMs: 2600, evasion: 0.02, pursuit: 0.0,
     xp: 26, col: [8, 16],
     drops: [{ itemId: 'nepenthesSap', chance: 0.35 }, { itemId: 'nepenthesOvule', chance: 0.04 }],
@@ -123,7 +140,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     canon: true, canonRef: ['C04'],
   },
   forestWolf: {
-    field: { hp: 68, atk: 37 },
+    role: 'skirmisher',
+    stats: { quickness: 14, footwork: 16, precision: 7, deception: 10, poise: 3, pressure: 6 },
+    field: { hp: 68, atk: 37, intervalMs: 1250 },
     id: 'forestWolf', sprite: 'canine', nameKo: '숲 늑대', level: 4, hp: 90, atk: 12, def: 2, intervalMs: 1800, evasion: 0.08, pursuit: 0.2,
     xp: 30, col: [6, 14],
     drops: [{ itemId: 'wolfFang', chance: 0.3 }],
@@ -133,7 +152,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     canon: false,
   },
   ruinKoboldTrooper: {
-    field: { hp: 155, atk: 38 },
+    role: 'bruiser',
+    stats: { quickness: 5, footwork: 5, precision: 9, deception: 5, poise: 14, pressure: 16 },
+    field: { hp: 155, atk: 38, intervalMs: 1500 },
     id: 'ruinKoboldTrooper', sprite: 'humanoid', nameKo: '루인 코볼트 트루퍼', level: 6, hp: 200, atk: 20, def: 5, intervalMs: 2400, evasion: 0.05, pursuit: 0.12,
     xp: 70, col: [20, 40],
     drops: [{ itemId: 'koboldScrap', chance: 0.35 }],
@@ -146,15 +167,21 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   /* ---- floor-1 boss room (C05). Names per C05 (status R); all numbers and move details are original (A23). */
   ruinKoboldSentinel: {
+    role: 'bulwark',
+    stats: { quickness: 12, footwork: 9, precision: 16, deception: 7, poise: 10, pressure: 7 },
     id: 'ruinKoboldSentinel', sprite: 'humanoid', nameKo: '루인 코볼트 센티넬', level: 6, hp: 170, atk: 18, def: 6, intervalMs: 2200, evasion: 0.04, pursuit: 0.1,
     xp: 60, col: [15, 30],
     drops: [{ itemId: 'koboldScrap', chance: 0.4 }],
-    attack: { pattern: 'thrust', weapon: 'axe' }, timing: { windupMs: 450, recoverMs: 600, breakable: true },
+    attack: { pattern: 'slash', weapon: 'axe' }, timing: { windupMs: 450, recoverMs: 600, breakable: true },
     affinity: { slash: 0.65, sweep: 0.75, thrust: 0.85, strike: 1.4, slam: 1.4 },
-    abilities: [],
+    abilities: [{ id: 'arcCut', kind: 'arcCut', swordSkill: true, attack: { pattern: 'slash', weapon: 'axe' },
+      nameKo: '호월 베기', factKo: '도끼를 치켜들고 전방을 넓게 벤다. 준비 중 소드 스킬로 끊을 수 있다.',
+      chance: 0.22, power: 1.5, telegraphed: true, timing: { windupMs: 1250, recoverMs: 1000, breakable: true } }],
     canon: true, canonRef: ['C05'],
   },
   koboldLord: {
+    role: 'commander',
+    stats: { quickness: 11, footwork: 8, precision: 14, deception: 15, poise: 17, pressure: 20 },
     id: 'koboldLord', sprite: 'humanoid', nameKo: '일루팡 더 코볼트 로드', level: 9, hp: 1900, atk: 25, def: 8, intervalMs: 2600, evasion: 0.02, pursuit: 0.3,
     xp: 900, col: [400, 600],
     drops: [{ itemId: 'koboldScrap', chance: 1 }],
@@ -186,6 +213,11 @@ export const MONSTERS: Record<string, MonsterDef> = {
 /** A boss phase by id, including its raid waves (their names and facts). */
 export function phaseNameKo(m: MonsterDef | undefined, phaseId: string): string {
   return m?.phases?.find((p) => p.id === phaseId)?.nameKo ?? m?.raidWaves?.waves.find((w) => w.id === phaseId)?.nameKo ?? '';
+}
+
+/** Field cadence is independent of raid and duel presets. */
+export function fieldInterval(mon: MonsterDef) {
+  return mon.field?.intervalMs ?? mon.intervalMs;
 }
 
 export function getMonster(id: string): MonsterDef | undefined {

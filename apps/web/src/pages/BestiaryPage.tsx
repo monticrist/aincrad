@@ -56,6 +56,8 @@ export function BestiaryPage() {
             </ul>
           </Plate>
           <Plate id="monster-entry" title={current.nameKo} meta={<span className="num">{k.known(current.known, current.slots.length)}</span>}>
+            {current.id==='ruinKoboldSentinel' && <img src="/ruin-kobold-sentinel.png" alt={current.nameKo}
+              style={{display:'block', width:'min(100%, 300px)', margin:'0 auto 16px'}}/>}
             <MonsterKnowledgeGrid monster={current} />
             <p className="faint kn-survives">{k.survives}</p>
           </Plate>

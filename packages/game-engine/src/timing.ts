@@ -1,11 +1,39 @@
 import { BALANCE } from '@aincrad/game-data/public';
-import type { SwitchMode } from '@aincrad/shared';
+import { TABLE_SLOTS, type SwitchMode, type Attributes, type SpeciesTables, type SpeciesTimetable } from '@aincrad/shared';
 
 /**
  * Timetable arithmetic shared by the field simulation and the planners (A32). Pure and public: it needs no monster
  * data, so the client can draw exactly the rhythm the server will run.
  */
 const H = BALANCE.hunting;
+
+/** Evaluate once, on contact. A more specific trigger wins over the ordinary opener. */
+export function selectSpeciesTable(tables: SpeciesTables, context: {
+  ambushed: boolean; hpFraction: number; pack: number; party: boolean;
+}) {
+  const priority: SpeciesTimetable['when'][] = [];
+  if (context.ambushed) priority.push('ambush');
+  if (context.hpFraction <= 0.5) priority.push('lowHp');
+  if (context.pack >= 3) priority.push('surrounded');
+  priority.push(context.pack > 1 ? 'group' : 'single', context.party ? 'party' : 'solo', 'default');
+  for (const trigger of priority) {
+    const slot = TABLE_SLOTS.find(id => tables[id] && (tables[id]!.when ?? 'default') === trigger);
+    if (slot) return { slot, plan: tables[slot]! };
+  }
+  return undefined;
+}
+
+/** Probability of starting a scheduled action on its first available field tick.
+ * Timing a practiced movement and identifying a monster's tell are separate skills. */
+export function timetablePrecision(a:Attributes, mastery?:number) {
+  const timing=.4*a.combination+.25*a.reaction+.2*a.composure+.15*a.judgment;
+  const practice=mastery===undefined ? 0 : (mastery-8)*.012;
+  return Math.min(.98,Math.max(.38,.70+(timing-8)*.023+practice));
+}
+export function executionDelay(a:Attributes,mastery:number|undefined,roll:number){
+  const onTime=timetablePrecision(a,mastery);
+  return roll<onTime ? 0 : roll<onTime+(1-onTime)*.8 ? H.tickMs : 2*H.tickMs;
+}
 
 /** basic swing interval for a weapon's base interval and the hunter's agility (before stance and style) */
 export function swingMs(weaponIntervalMs: number, agility: number): number {
@@ -25,12 +53,12 @@ export function stepMs(kind: 'skill' | 'basic' | 'wait', startupMs: number, post
 /** First unambushed attack in a field encounter. The client supplies only learned timings. */
 export function openingWindow(interval: number, windup: number, openMs: number, startup: number) {
   const tick = (ms: number) => Math.ceil(ms / H.tickMs) * H.tickMs;
-  const start = tick(interval * 0.8);
-  const end = start + windup;
+  const start = tick(interval * H.field.openingRatio);
+  const end = start + tick(windup);
   const land = Math.max(H.tickMs, tick(openMs)) + tick(startup);
   const waits = Math.max(0, Math.floor((start - land) / H.wait.ms) + 1);
   // At the instant the enemy starts preparing, our action has already resolved.
-  return { start, end, land, waits: land + waits * H.wait.ms <= end ? waits : null };
+  return { start, end, land, waits: land + waits * H.wait.ms < end ? waits : null };
 }
 
 export interface PlanStep {
@@ -98,7 +126,7 @@ export function planRelay(now: number, rotation: number[], slot: (index: number)
   return null;
 }
 
-export interface PlannedSwitch { at: number; from: number; to: number }
+export interface PlannedSwitch { at: number; from: number; to: number; prepared: boolean }
 
 export interface Timetable {
   actions: PlannedAction[];
@@ -165,12 +193,14 @@ export function planTimetable(hunters: PlanHunter[], spanMs: number, tempo: 'eff
               r.next = Math.max(t, r.next);
               r.switchIn = true;
             }
-            const cut = Math.min(Math.max(0, s.stiff - t), p.quick + Math.max(0, s.stiff - t) * -(h.switchOutPost ?? 0));
+            const prepared = !!r.pending;
+            const cut = Math.min(Math.max(0, s.stiff - t), p.quick + (prepared ? H.switch.relayCutMs : 0)
+              + Math.max(0, s.stiff - t) * -(h.switchOutPost ?? 0));
             s.stiff -= cut;
             s.next -= cut;
             p.action.stiffEnd = s.stiff;
             p.action.handedOver = true;
-            switches.push({ at: t, from: i, to });
+            switches.push({ at: t, from: i, to, prepared });
             break;
           }
         }

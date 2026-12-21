@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronUp, SlidersHorizontal, Swords } from 'lucide-react';
-import { ko, PARTY_ORDERS, PARTY_ORDER_INFO, canUsePartyOrder, type PartyOrder, type HuntingAreaView, type HuntingPolicy, type PartyResponse } from '@aincrad/shared';
+import { CHAIN_BASIC, CHAIN_WAIT, ko, PARTY_ORDERS, PARTY_ORDER_INFO, canUsePartyOrder, type PartyOrder, type HuntingAreaView, type HuntingPolicy, type PartyResponse } from '@aincrad/shared';
 import { fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
@@ -19,6 +19,8 @@ import { CombatDoctrine, DoctrineSummary } from '../components/game/CombatDoctri
 import { Companions } from '../components/game/Companions.tsx';
 import { PartyTimeline, type PartyLane } from '../components/game/PartyTimeline.tsx';
 import { myTimeline } from '../lib/kit.ts';
+import { handlingMultiplier } from '@aincrad/game-engine/public';
+import { TABLE_SLOTS, type SpeciesTimetable, type SpeciesTables } from '@aincrad/shared';
 
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 
@@ -81,9 +83,16 @@ export function HuntingPage() {
   const allMoves = weaponSkillId ? SKILLS[weaponSkillId]?.swordSkills ?? [] : [];
   const active = huntingNow ? c.activity!.policy : null;
   // Keep species preferences across equipment changes, dropping unavailable technique pins.
+  const usablePlan = (plan: SpeciesTimetable): SpeciesTimetable => ({
+    ...plan, chain: plan.chain.map(id => id === CHAIN_WAIT || moves.some(m => m.id === id) ? id : CHAIN_BASIC),
+  });
+  const usableTables = (tables: SpeciesTables) => Object.fromEntries(TABLE_SLOTS.flatMap(id =>
+    tables[id] ? [[id, usablePlan(tables[id])]] : []));
   const monsterRules = policy.monsterRules?.map((rule) => ({
     ...rule, swordSkillId: moves.find((m) => m.id === rule.swordSkillId)?.id,
-  })).filter((rule) => rule.mode || rule.swordSkills || rule.swordSkillId);
+    timetable: rule.timetable && usablePlan(rule.timetable),
+    timetables: rule.timetables && usableTables(rule.timetables),
+  })).filter((rule) => rule.mode || rule.swordSkills || rule.swordSkillId || rule.timetable || rule.timetables);
   const draft = { ...policy, swordSkillId, monsterRules: monsterRules?.length ? monsterRules : undefined };
   const countRules = (p: HuntingPolicy | null) =>
     area?.knownMonsters.filter((m) => p?.monsterRules?.some((r) => r.monsterId === m.id)).length ?? 0;
@@ -94,7 +103,7 @@ export function HuntingPage() {
   };
   const apply = async () => {
     setApplyState({ busy: true, error: null, done: false });
-    const err = await mutate(() => api.updateHuntPolicy(draft));
+    const err = await mutate(() => api.updateHuntPolicy(draft, !huntingNow));
     setApplyState({ busy: false, error: err ? errText(err) : null, done: !err });
     if (!err) setEditing(false);
   };
@@ -103,8 +112,13 @@ export function HuntingPage() {
   const group = fieldPackRange(mates.length + 1, policy.groupSearch);
   const role = mates.length ? partyRes?.party?.members.find((m) => m.isMe)?.role ?? null : null;
   const partyLeader=!!partyRes?.party?.members.find(m=>m.isMe&&m.isLeader);
+  const lead = partyRes?.party?.fieldSuggestion;
+  const accepted = lead?.reply === 'accepted';
+  const fieldPolicy = accepted ? { ...draft, position: lead.position, tempo: lead.tempo, switch: 'mutual' as const } : draft;
+  const weaponIntervalMs = weapon?.weapon
+    ? weapon.weapon.intervalMs * handlingMultiplier(c.attributes, weapon.weapon.strengthScale ?? 0) : 0;
   const mine = weapon?.weapon
-    ? myTimeline({ policy: draft, weapon: weapon.weapon.type, weaponIntervalMs: weapon.weapon.intervalMs, agility: c.attributes.agility, moves, role })
+    ? myTimeline({ policy: fieldPolicy, weapon: weapon.weapon.type, weaponIntervalMs, agility: c.attributes.agility, moves, role })
     : null;
   const lanes: PartyLane[] = mine ? [
     { key: 'me', name: c.name, me: true, timeline: mine },
@@ -151,18 +165,23 @@ export function HuntingPage() {
             )}
           </Plate>
         )}
+        {weapon?.weapon && !!area?.knownMonsters.length && <nav className="hunt-timetable-links" aria-label="몬스터 타임테이블 바로가기">
+          <strong>타임테이블</strong>
+          {area.knownMonsters.map(mon => <a key={mon.id} href={'#timetable-' + mon.id}>{mon.nameKo} ↓</a>)}
+        </nav>}
         {weapon && showEditor && (
           <Plate title={ko.doctrine.title} id="combat-doctrine">
             <CombatDoctrine
               policy={draft} onChange={edit} moves={moves} all={allMoves}
               proficiency={weaponSlotted ? weaponSlotted.proficiency : null} basicMs={mine?.basicMs}
               weapon={weapon?.weapon?.type ?? null} role={role}
-              party={lanes.length > 1 ? <><p className="tac-label">{ko.kit.party}</p><p className="faint">{ko.kit.partyLead}</p><PartyTimeline lanes={lanes} tempo={draft.tempo} /></> : null}
+              party={lanes.length > 1 ? <><p className="tac-label">{ko.kit.party}</p><p className="faint">{ko.kit.partyLead}</p><PartyTimeline lanes={lanes} tempo={fieldPolicy.tempo} /></> : null}
               enemies={(area?.knownMonsters ?? []).flatMap((m) => (m.intervalMs === null ? [] : [{
                 id: m.id, nameKo: m.nameKo, intervalMs: m.intervalMs, windupMs: m.moves.find((x) => x.key === 'basic')?.windupMs ?? null,
               }]))}
             />
-            {partyLeader && <div className="tac-group">
+            {lead && <p><Link to="/party#npc-plan">{lead.name}의 사냥 지휘 · {accepted ? PARTY_ORDER_INFO[lead.order].name + ' 수락함' : '제안 보기'}</Link></p>}
+            {partyLeader && !accepted && <div className="tac-group">
               <label className="tac-label" htmlFor="party-order">조건부 파티 지휘</label>
               <p className="faint">통솔력 {(c.abilityPractice?.leadership?.value??0).toFixed(2)} · 전술 설계 {(c.abilityPractice?.tacticalPlanning?.value??0).toFixed(2)}</p>
               <select id="party-order" value={draft.partyOrder??'formation'} onChange={ev=>edit({...draft,partyOrder:ev.target.value as PartyOrder})}>
@@ -177,7 +196,13 @@ export function HuntingPage() {
           <Button size="sm" onClick={() => void load()}>다시 불러오기</Button>
         </div>}
         {area && weapon?.weapon && <MonsterRules area={area} moves={moves} weapon={weapon.weapon.type}
+          attributes={c.attributes} practice={c.abilityPractice} positionOverride={fieldPolicy.position} role={role} weaponIntervalMs={weaponIntervalMs}
           policy={draft} onChange={edit} busy={busy || applyState.busy} />}
+        {!huntingNow && weapon?.weapon && !!area?.knownMonsters.length && <div className="hunt-start">
+          <Button kind="primary" busy={applyState.busy} disabled={busy} onClick={() => void apply()}>시간표와 사냥 설정 저장</Button>
+          {applyState.error && <StatusLine tone="danger" role="alert">{applyState.error}</StatusLine>}
+          {applyState.done && <StatusLine tone="success">다음 사냥에 사용할 설정을 저장했습니다.</StatusLine>}
+        </div>}
       </div>
       <aside className="hunt-side" aria-label={showEditor ? ko.hunting.policy : ko.doctrine.summary.title}>
         {huntingNow && !editing && (

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { FastForward, Pause, Play, Radio } from 'lucide-react';
 import { ko, type BattleEventView, type BattleFrame, type BattleView, type DirectiveCategoryId, type LiveOrder } from '@aincrad/shared';
+import { equippedLook } from '../components/game/hunterRig.ts';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { BattlePartyStatus, CombatEventLog, CombatTimeline, TacticalBattlefield, type FieldOverlay } from '../components/game/Battle.tsx';
@@ -23,7 +24,7 @@ const LIVE_LAG = 12;
 
 export function BattlePage() {
   const { id = '' } = useParams();
-  const { me, refresh } = useGame();
+  const { me, refresh, data } = useGame();
   const [view, setView] = useState<BattleView | null>(null);
   const [frames, setFrames] = useState<BattleFrame[]>([]);
   const [events, setEvents] = useState<BattleEventView[]>([]);
@@ -222,7 +223,7 @@ export function BattlePage() {
         )}
       >
         {fieldView === 'stage' ? (
-          <CombatStage
+          <CombatStage outfit={data?.character ? equippedLook(data.character) : undefined}
             field={view.field} scene={view.scene ?? 'ruins'} units={view.units} frames={frames} events={events} tick={head} tickMs={view.tickMs}
             highlight={hl} onHover={setHl} myPartyId={view.partyId} parties={view.raid?.parties ?? []}
             overlay={overlay} onPickPoint={canOrder ? setPicked : null}

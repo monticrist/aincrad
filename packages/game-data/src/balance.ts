@@ -238,12 +238,12 @@ export const BALANCE = {
      */
     learn: { perStack: 0.06, maxStacks: 3, fadeMs: 4000 },
     /** Switch timing in ms. The overlap planner delays starts without resetting cooldowns. */
-    switch: { hateDrop: 0.5, staggerMs: 750, windowMs: 800, relayGapMs: 500 },
+    switch: { hateDrop: 0.5, staggerMs: 750, windowMs: 800, relayGapMs: 500, relayPower: 1.65, relayCutMs: 250 },
     hitStaggerMs: 250,
     startupHitMult: 1.5,
     // Fractions of maximum HP per second. Natural regeneration stops under pressure.
     regen: { free: 0.016, relieved: 0.055, reliefMs: 4000, focusMs: 2500, rotateBelow: 0.82, gap: 0.12 },
-    punish: { windup: 1.6, swordWindup: 2.4, accuracy: 0.2 },
+    punish: { windup: 1.6, swordWindup: 2.4, accuracy: 0.2, technique: 2.35, interrupt: 2.8, combinedCap: 3.2 },
     /** a monster this many levels above the character counts as "strong" for the engage rule */
     strongLevelGap: 2,
     /** slipping past a monster before it engages is easier than fleeing mid-fight: flee chance × this, capped */
@@ -255,6 +255,7 @@ export const BALANCE = {
       evadeBonus: 0.12, damageFactor: 0.65, retryMs: 2400,
     },
     field: {
+      openingRatio: 0.8,
       levelSpread: 0.05,
       // Minimum opponents at an ordinary contact, indexed by the number of present hunters.
       // The maximum equals the party size. A rare ambush can raise small groups to three.
@@ -777,6 +778,8 @@ export const BALANCE = {
         // ≈ 5.5 m every 0.46 s: about 12 m/s, 2.7× a fighter's run (speed.npc 4.5): no one outruns it
         hopM: [4, 7] as [number, number], minHopM: 1.2, airMs: 300, landMs: 160, wallM: 4, wallWeight: 0.8, cornered: 0.5, escapeEveryMs: 4000,
         lineM: 1.3, crashRadius: 2.4, crashKnockM: 1.5, crashStunMs: 550, crashMorale: 0.05,
+        // Unbraced landing, excluding anyone already trampled on this bound.
+        shockAttack: 0.36, shockEdge: 0.16,
         /**
          * it hunts the wounded who run: a fighter running (withdrawing within rangeM, or falling back) draws + prey ×
          * (1 + loss) and pays only distKeep of the usual distance cost (attention.perMetre), so a runner outranks the

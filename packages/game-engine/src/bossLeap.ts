@@ -232,21 +232,36 @@ function crash(sim: LeapSim, e: Unit, b: BoundState) {
     sim.damage(u, n, e);
   }
   if (b.held) return;
-  const hit = sim.allies().filter((u) => !trampled.has(u.id) && dist(u.pos, b.to) <= L.crashRadius + bodyRadius(u));
+  const shock=sim.init.floorOneRevision===2;
+  const hit = sim.s.units.filter((u) => u.side==='ally' && (u.state==='active'||(shock && u.state==='withdrawing'))
+    && !trampled.has(u.id) && dist(u.pos, b.to) <= L.crashRadius + bodyRadius(u));
   const parties = new Set<string>();
   for (const u of hit) {
     const d = Math.max(0.01, dist(u.pos, b.to));
     const m = L.crashKnockM * (1 - 0.4 * Math.min(1, d / L.crashRadius));
     u.stats.crashed = (u.stats.crashed ?? 0) + 1;
+    // Use the exposed distance outside the boss footprint. No second hit reaction:
+    // the radial fling below already supplies the knockback and stagger.
+    if (u.partyId) parties.add(u.partyId);
+    if (shock) {
+      const gap = Math.max(0, d - bodyRadius(u) - bodyRadius(e));
+      const falloff = Math.min(1, gap / Math.max(.01, L.crashRadius - bodyRadius(e)));
+      const n = Math.max(1, Math.round(e.atk * (L.shockAttack + (L.shockEdge - L.shockAttack) * falloff)));
+      sim.ev({t:sim.t,k:'shockwave',u:e.id,target:u.id,dmg:n});
+      sim.damage(u, n, e, {noReact:true});
+      if (u.hp <= 0) continue;
+    }
     fling(sim, u, e, Math.atan2(u.pos.y - b.to.y, u.pos.x - b.to.x), m, L.crashStunMs);
     // an action still being prepared is lost (a committed technique carries on)
-    if (u.act && u.act.phase === 'prep' && !(u.act.assault?.stage === 'committed')) u.act = null;
-    if (u.partyId) parties.add(u.partyId);
+    if (u.act && u.act.phase === 'prep' && !(u.act.assault?.stage === 'committed')) {
+      if(shock && u.act.skill) sim.ev({t:sim.t,k:'cut',u:u.id,skill:u.act.skill.id});
+      u.act = null;
+    }
   }
   for (const id of trampled) { const p = sim.s.units.find((x) => x.id === id)?.partyId; if (p) parties.add(p); }
   const morale = sim.s.cohesion?.morale;
   if (morale) for (const p of parties) morale[p] = clamp((morale[p] ?? 0.5) - L.crashMorale, 0, 1);
-  if (hit.length + trampled.size) sim.ev({ t: sim.t, k: 'bound', u: e.id, x: Math.round(b.to.x * 10) / 10, y: Math.round(b.to.y * 10) / 10,
+  if (shock || hit.length + trampled.size) sim.ev({ t: sim.t, k: 'bound', u: e.id, ...(shock ? {radius:L.crashRadius} : {}), x: Math.round(b.to.x * 10) / 10, y: Math.round(b.to.y * 10) / 10,
     tx: Math.round(b.to.x * 10) / 10, ty: Math.round(b.to.y * 10) / 10, ms: 0, crash: hit.length + trampled.size });
 }
 

@@ -7,6 +7,7 @@ import { ACTOR_PX_PER_SCALE, actorScale, fitCamera, lodFor, SCREEN_UP, unproject
 import { headHeight, paintActors, paintGround, paintFinisher, feetOf, type StagePalette } from './painter.ts';
 import { paintOverlayGround, paintOverlayTop, paintTelegraphOccluded, type StageOverlay } from './overlay.ts';
 import { paintEffects } from './effects.ts';
+import { paintLandings } from './landing.ts';
 import { telegraphColors, telegraphsAt, telegraphSpans } from '../telegraph.ts';
 import { illfangWeapon, indexIllfangTimeline } from './illfangPose.js';
 import { loadIllfangStage, illfangLayer } from './illfangStage.ts';
@@ -21,6 +22,7 @@ const S = ko.stage;
 export type CameraMode = { kind: 'raid' } | { kind: 'party'; id: string } | { kind: 'unit'; id: string };
 
 interface StageProps {
+  outfit?: import('../hunterRig.ts').Outfit;
   field: { w: number; h: number };
   scene: 'meadow' | 'forest' | 'ruins';
   units: BattleUnitView[];
@@ -200,6 +202,7 @@ export function CombatStage(props: StageProps) {
       const tail=plan?Math.max(0,sceneMs-plan.endMs):0;
       const sampleTick=plan?Math.min(L.props.tick,plan.endMs/L.props.tickMs):L.props.tick;
       const actors = sampleStage(L.props.units, L.props.frames, L.script, sampleTick, { reduced });
+      if (L.props.outfit) for (const a of actors) if (a.isMe) a.outfit = L.props.outfit;
       if(tail>0){
         // Never extrapolate an unfinished preparation into a new strike after the engine ended.
         const q=1-smooth01(tail/260);
@@ -208,6 +211,7 @@ export function CombatStage(props: StageProps) {
           if(a.downAge!==null)a.downAge+=tail;
           a.lunge*=q; a.windup*=q; a.recoil*=q; a.hop*=q; a.glow*=q; a.bind*=q; a.exchangeLift*=q;
           if(a.pose)a.pose=q>0?{reach:a.pose.reach*q,lift:a.pose.lift*q,swing:a.pose.swing*q,lean:a.pose.lean*q,squash:a.pose.squash*q,trail:a.pose.trail*q}:null;
+          if(a.action)a.action={...a.action,weight:a.action.weight*q};
           a.charge=false;a.prep=null;a.assault=null;a.parryStance=false;a.guard=false;a.flash=false;a.hurt=false;
           if(q===0){a.callout=null;a.reel=null;}
         }
@@ -226,7 +230,7 @@ export function CombatStage(props: StageProps) {
       const key = `${plan?.key??'off'}|${L.rigStatus}|${L.props.riggedBoss ?? false}|${L.props.tick}|${L.props.highlight}|${vp.w}x${vp.h}|${settled ? `${target.cx},${target.cy},${target.s}` : now}|${L.props.events.length}|${JSON.stringify(L.props.overlay?.picked ?? null)}|${L.props.overlay?.destinations.length ?? 0}`;
       view.current.cam = settled ? target : cam;
       view.current.actors = actors;
-      const paintKey=key+'|'+(L.rig?.model.phase??'canvas');
+      const paintKey=key+'|'+L.props.outfit?.armor+'|'+L.props.outfit?.cape+'|'+L.props.outfit?.stance+'|'+(L.rig?.model.phase??'canvas');
       if (paintKey === view.current.lastKey) return;
       view.current.lastKey = paintKey;
       if(cv.dataset.bossClip)delete cv.dataset.bossClip;
@@ -241,6 +245,7 @@ export function CombatStage(props: StageProps) {
         paintHall(g, cam, vp, L.props.field);
       } else paintGround(g, cam, vp, L.props.field, L.props.scene);
       const tick = L.props.tick;
+      paintLandings(g,L.script.landings,tick*L.props.tickMs,cam,vp,reduced);
       const telegraphs = tail>0?[]:telegraphsAt(L.spans, tick, L.props.tickMs, reduced);
       const overlayPaint = { cam, vp, field: L.props.field, P, overlay: L.props.overlay, telegraphs, actors, tick };
       paintOverlayGround(g, overlayPaint);

@@ -5,5 +5,7 @@
 export * from './attributes.ts';
 export { attributeBand } from './band.ts';
 export * from './timing.ts';
+export { responseLatency } from './telegraphResponse.ts';
+export { handlingMultiplier } from './statusRules.ts';
 /** combat-1.7 attack trajectories: the shared path definition the telegraph renderer draws (pure maths, nothing hidden) */
 export * from './trajectory.ts';

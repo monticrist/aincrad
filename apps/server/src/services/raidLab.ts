@@ -57,6 +57,7 @@ export function simulateRaidLab(input: RaidLabInput) {
     operation:input.sentinels,sentinels:input.sentinels,field:input.field,
     ...(input.loadout==='default'?{}:{loadout:input.loadout}),tactics});
   if(!lab&&input.sentinels&&!hasOperation(init)) throw new Error('raid lab requires operations');
+  if(input.rules===CALIBRATION_RULES_VERSION) init.floorOneRevision=2;
   // Keep initial builds and knowledge independent of the chosen timing doctrine.
   // Give each synthetic character a unique display name without changing its ID.
   for(const u of init.combatants) if(u.side==='ally') {

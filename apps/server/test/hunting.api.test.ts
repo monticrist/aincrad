@@ -34,12 +34,13 @@ beforeAll(async () => {
 });
 afterAll(async () => { await app.close(); await handle.close(); });
 
-async function player(name: string, weapon = 'oneHandedSword') {
+async function player(name: string, weapon = 'oneHandedSword', origin?: number) {
   const res = await app.inject({ method: 'POST', url: '/api/auth/dev-login', payload: { name } });
   const cookie = `aincrad_session=${res.cookies.find((x) => x.name === 'aincrad_session')!.value}`;
   const get = (url: string) => app.inject({ method: 'GET', url, headers: { cookie } });
   const post = (url: string, payload: unknown = {}) => app.inject({ method: 'POST', url, payload: payload as object, headers: { cookie } });
   const create = (n: string) => post('/api/characters', { name: n, startingWeapon: weapon });
+  if (origin !== undefined) expect((await post('/api/dev/origin', { seed: origin })).statusCode).toBe(200);
   expect((await create(name.replace(/[^A-Za-z0-9]/g, '').slice(0, 16))).statusCode).toBe(201);
   const dash = async () => (await get('/api/dashboard')).json() as DashboardResponse;
   const areas = async () => ((await get('/api/hunting/areas')).json() as { areas: HuntingAreaView[] }).areas;
@@ -163,6 +164,9 @@ describe('offline hunting', () => {
 
   it('defers private hunts, sends committed deltas once, and never grants extra loot or mastery on replay', async () => {
     const p = await player('cursorCheck');
+    // Replay assertions require a living hunter. Seed the starting stats as well as the encounter.
+    const { attributes, hp, maxHp } = makeState({ attrs: { guarding: 16, evasion: 16 } });
+    await handle.db.update(characters).set({ attributes, hp, maxHp }).where(eq(characters.name, 'cursorCheck'));
     const start = (await p.post('/api/activity/start', { type:'hunting', areaId:'f1-west-field', policy:RECKLESS })).json() as DashboardResponse;
     const id = start.character!.id;
     await seedHunt(p, 4242);
@@ -209,18 +213,19 @@ describe('offline hunting', () => {
     expect(await handle.db.select().from(activities).where(eq(activities.characterId,id))).toHaveLength(0);
   });
   it('reveals only recorded facts, validates species and techniques, and saves a scouting exception', async () => {
-    const p = await player('observer1');
+    const p = await player('observer1', 'oneHandedSword', 3);
     // Pin the creation roll too. The same encounter seed with a random defence roll can kill the observer.
     const {attributes,hp,maxHp} = makeState();
     await handle.db.update(characters).set({attributes,hp,maxHp}).where(eq(characters.name,'observer1'));
     const policy = { ...SAFE, engage: 'scout' };
     const start = (value: object) => p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: value });
-    const rule = { monsterId: 'frenzyBoar', mode: 'guard', swordSkillId: 'slant' };
+    const rule = { monsterId: 'frenzyBoar', mode: 'guard', swordSkillId: 'slant',
+      timetable: { offsetMs: 250, chain: ['wait', 'slant', 'basic'] } };
     for (const monsterId of ['frenzyBoar', 'invented']) {
       expect((await start({ ...policy, monsterRules: [{ ...rule, monsterId }] })).json().error).toBe('monster_not_sighted');
     }
     expect((await start(policy)).statusCode).toBe(200);
-    await seedHunt(p);
+    await seedHunt(p, 1);
     // Settle until the first sighting, before it can be verified (at most four bouts per minute).
     for (let i = 0; i < 5; i++) {
       advance(1);
@@ -242,8 +247,9 @@ describe('offline hunting', () => {
     const update = (value: object) => p.post('/api/hunting/policy', { policy: { ...policy, monsterRules: [value] } });
     expect((await update({ ...rule, monsterId: 'forestWolf' })).json().error).toBe('monster_not_sighted');
     expect((await update({ ...rule, swordSkillId: 'unavailable' })).json().error).toBe('sword_skill_unavailable');
+    expect((await update({ ...rule, timetable: { offsetMs: 0, chain: ['vertical'] } })).json().error).toBe('sword_skill_unavailable');
     expect((await update(rule)).statusCode).toBe(200);
-    await seedHunt(p);
+    await seedHunt(p, 1);
     advance(1);
     const ch = (await p.dash()).character!;
     expect(ch.huntingPolicy.monsterRules).toEqual([rule]);
@@ -252,6 +258,24 @@ describe('offline hunting', () => {
     expect(report.upgradedFragments).toBeGreaterThan(0);
     expect(ch.activity!.report!.upgradedFragments).toBeGreaterThanOrEqual(report.upgradedFragments);
     expect(ch.activity!.report!.kills.length).toBeGreaterThan(0);
+    const timetables = {
+      1: { when: 'default', offsetMs: 0, chain: ['basic'] },
+      3: { when: 'surrounded', offsetMs: 250, chain: ['wait', 'slant'], gapsMs: [750] },
+    };
+    const save = (plans: object) => p.post('/api/hunting/policy', { saveOnly: true, policy: {
+      ...SAFE, monsterRules: [{ monsterId: rule.monsterId, timetables: plans }],
+    } });
+    expect((await save(timetables)).json().error).toBe('activity_busy');
+    await p.post('/api/activity/stop');
+    // A recall starts the return journey. Only a hunter back in town can use save-only.
+    advance(5);
+    expect((await p.dash()).character!.activity).toBeNull();
+    expect((await save({ 2: { when: 'cue:acidSpit:prepare', chain: ['basic'], offsetMs: 0 } })).json().error).toBe('condition_unavailable');
+    expect((await save({ 3: { when: 'off', chain: ['vertical'], offsetMs: 0 } })).json().error).toBe('sword_skill_unavailable');
+    expect((await save(timetables)).statusCode).toBe(200);
+    const saved = (await p.dash()).character!;
+    expect(saved.huntingPolicy.monsterRules?.[0]?.timetables).toEqual(timetables);
+    expect(saved.activity).toBeNull();
   });
 
   it('area list never leaks unobserved monster data', async () => {
@@ -425,8 +449,9 @@ describe('permanent death', () => {
 
 describe('party hunting (A30)', () => {
   it('hired NPCs and party members hunting the same area fight alongside, with hate, Switch and shared kills', async () => {
-    const lead = await player('partyHunt1');
-    const mate = await player('partyHunt2');
+    // Pin innate features as well as attributes. They can alter the opening and hate transfer.
+    const lead = await player('partyHunt1', 'oneHandedSword', 1);
+    const mate = await player('partyHunt2', 'oneHandedSword', 2);
     const { attributes, hp, maxHp } = makeState();
     for (const name of ['partyHunt1','partyHunt2']) {
       await handle.db.update(characters).set({ attributes, hp, maxHp }).where(eq(characters.name, name));
@@ -445,6 +470,7 @@ describe('party hunting (A30)', () => {
     expect(a.companions.map((c) => c.name)).toEqual(['바렌']);
     // Now the mate hunts the same area too.
     await mate.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE });
+    await seedHunt(mate, 3);
     await seedHunt(lead);
     advance(1);
     a = (await lead.dash()).character!.activity!;

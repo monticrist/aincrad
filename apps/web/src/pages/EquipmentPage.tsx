@@ -7,7 +7,7 @@ import { Button } from '../components/ui/Button.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
-import { AdventurerPortrait } from '../components/game/AdventurerPortrait.tsx';
+import { EquippedAvatar } from '../components/game/AvatarPreview.tsx';
 import { WeaponGlyph } from '../components/game/WeaponGlyph.tsx';
 
 export function ItemStats({ it }: { it: InventoryItemView | Omit<InventoryItemView, 'id' | 'quantity' | 'equippedSlot'> }) {
@@ -58,7 +58,7 @@ export function EquipmentPage() {
       <Plate title={ko.equipment.title} headingLevel="h1">
         {locked && <StatusLine tone="caution">{locked}</StatusLine>}
         <div className="equip-profile">
-          <AdventurerPortrait />
+          <EquippedAvatar key={c.id} character={c} />
           <ul className="equip-slots">
             {slots.map(([slot, label]) => {
               const it = c.inventory.find((i) => i.equippedSlot === slot);

@@ -149,6 +149,9 @@ export interface CombatantInit {
 }
 
 export interface CombatInit {
+  /** Snapshot the landing shockwave and Sentinel cleave rules for new Floor 1 raids.
+   * Missing on earlier recordings, whose event stream and RNG order must stay intact. */
+  floorOneRevision?: 2;
   /** combat-1.9: each party's leader (unit id); without it, the member best able to command leads */
   partyLeaders?: Record<string, string>;
   floor?: number;
@@ -445,7 +448,7 @@ export type CombatEvent =
   | { t: number; k: 'parryResolve'; u: string; ability: string; inst: number; res: 'full' | 'partial' | 'failed' | 'none'; participants: number; mitigated: number }
   | { t: number; k: 'counterWindow'; u: string; inst: number; until: number }
   | { t: number; k: 'counter'; u: string; target: string; inst: number; res: 'stagger' | 'late'; openers?: string[] }
-  | { t: number; k: 'leap'; u: string; x: number; y: number }
+  | { t: number; k: 'leap'; u: string; x: number; y: number; impact?: { x:number; y:number; radius:number } }
   | { t: number; k: 'switch'; u: string; partner: string; target: string; dmg: number }
   | { t: number; k: 'heal'; u: string; target: string; amount: number; overMs?: number }
   | { t: number; k: 'potion'; u: string; amount: number; overMs?: number }
@@ -472,6 +475,7 @@ export type CombatEvent =
   | { t: number; k: 'fall'; u: string; by: string; dmg: number }
   /** combat-1.9: a raid boss bounding through a fighter that did not meet it properly (bossLeap.ts) */
   | { t: number; k: 'trample'; u: string; target: string; dmg: number }
+  | { t: number; k: 'shockwave'; u: string; target: string; dmg: number }
   /** combat-1.9: an NPC ignored its orders and ran from the fight (`hp`: its HP fraction, rounded to 0.01) (rout.ts) */
   | { t: number; k: 'desert'; u: string; hp: number }
   /** combat-1.9: a party leader asked the raid commander to be relieved, and the commander's answer (`by`: the party sent in) */
@@ -480,7 +484,7 @@ export type CombatEvent =
   | { t: number; k: 'rout'; party: string }
   /** combat-1.9: a raid boss bounds from (x, y) to (tx, ty) over `ms`; `held`: the defender whose line stopped it short;
    * `crash`: allies it landed among (bossLeap.ts) */
-  | { t: number; k: 'bound'; u: string; x: number; y: number; tx: number; ty: number; ms: number; held?: string; crash?: number }
+  | { t: number; k: 'bound'; u: string; x: number; y: number; tx: number; ty: number; ms: number; held?: string; crash?: number; radius?:number }
   | { t: number; k: 'tactic'; party: string; category: DirectiveCategory; directive: string; applyAt: number }
   | { t: number; k: 'tacticApplied'; party: string; category: DirectiveCategory; directive: string }
   | { t: number; k: 'end'; outcome: CombatOutcome }
@@ -857,7 +861,7 @@ class Sim {
     }
 
     // combat-1.9: fighters thrown by a blow fly on (after everyone acted: the throw wins over their own steps)
-    if (this.v19) flightTick(this as never);
+    if (this.v19 || this.init.floorOneRevision===2) flightTick(this);
     // combat-1.2: a residual overlap (a boss landing on a fighter, a summon) is settled a few centimetres a tick
     if (this.v12) this.settleBodies();
 
@@ -2209,7 +2213,7 @@ class Sim {
   enemyDecide(e: Unit) {
     const t = this.t;
     // combat-1.9: a raid boss in the middle of a bound (or its landing) does nothing else (bossLeap.ts)
-    const leaps = this.v19 && isBossUnit(e) && !this.init.lab?.boss?.still;
+    const leaps = (this.v19 || this.init.floorOneRevision===2) && isBossUnit(e) && !this.init.lab?.boss?.still;
     if (leaps && boundTick(this, e)) return;
     if (t < e.staggerUntil) return;
     // its posture broken (the counter window open), it does not take off: the window is the fighters' to punish
@@ -2219,7 +2223,7 @@ class Sim {
     const boss17 = this.v17 && isBossUnit(e);
     if (boss17 && e.boss?.vuln && t >= e.boss.vuln.until) e.boss.vuln = undefined;
     if (boss17) commitAttention(this, e, target);
-    if (leaps) huntTick(this as never, e, target);
+    if (leaps && this.v19) huntTick(this as never, e, target);
     if (this.v6 && !boss17 && target.state === 'active' && this.tac(target).switch !== 'off'
         && this.hpFrac(target) < H.regen.rotateBelow && (e.focus?.until ?? 0) <= t) {
       const current = target;
@@ -2270,7 +2274,8 @@ class Sim {
     e.nextAttack = t + ticks(e.intervalMs * (0.9 + this.rng.next() * 0.2) * spacing);
     if (++e.swings === 2) this.obs(`monster:${e.monsterId}:interval`);
     const bossRules = this.v10 && isBossUnit(e);
-    const ability = (bossRules ? e.abilities.filter((ab) => ab.summon) : e.abilities).find((ab) => this.rng.next() < ab.chance) ?? null;
+    const abilities = e.monsterId==='ruinKoboldSentinel' && this.init.floorOneRevision!==2 ? [] : e.abilities;
+    const ability = (bossRules ? abilities.filter((ab) => ab.summon) : abilities).find((ab) => this.rng.next() < ab.chance) ?? null;
     if (ability?.summon) {
       if (!e.summoned && this.init.summons[ability.summon]) {
         e.summoned = true;

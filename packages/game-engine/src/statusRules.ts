@@ -1,5 +1,5 @@
 import { spatialRating, type Attributes } from '@aincrad/shared';
-import { BALANCE } from '@aincrad/game-data';
+import { BALANCE } from '@aincrad/game-data/public';
 const base= BALANCE.creation.baseAttribute;
 /** Combat outcomes combine capacities rather than reading dedicated action statistics. */
 export function hitRating(a:Attributes):number{return .5*a.accuracy+.3*a.parrying+.2*a.evasion;}

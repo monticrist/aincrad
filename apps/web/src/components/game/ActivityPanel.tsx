@@ -11,6 +11,7 @@ import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { HealthBar } from './HealthBar.tsx';
 import { HuntReport } from './HuntReport.tsx';
+import { equippedLook } from './hunterRig.ts';
 import { HuntingStage } from './HuntingStage.tsx';
 import { SwordSkillSelect } from './SwordSkillSelect.tsx';
 
@@ -117,7 +118,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
           </p>
           <RiskBadge level={a.risk} />
         </div>
-        {a.stage && <HuntingStage key={a.startedAt} companions={a.companions} hp={c.hp} maxHp={c.maxHp} stage={a.stage} areaName={a.locationNameKo ?? ''} returning={returning} />}
+        {a.stage && <HuntingStage outfit={equippedLook(c)} key={a.startedAt} companions={a.companions} hp={c.hp} maxHp={c.maxHp} stage={a.stage} areaName={a.locationNameKo ?? ''} returning={returning} />}
         <HealthBar hp={c.hp} maxHp={c.maxHp} thresholds={p ? { potion: p.potionAt, disengage: p.disengageAt, retreat: p.retreatAt } : undefined} />
         {p && pct <= p.retreatAt && <StatusLine tone="danger" role="alert">{ko.hunting.belowRetreat}</StatusLine>}
         {p && pct > p.retreatAt && pct <= p.disengageAt && !returning && <StatusLine tone="caution">{ko.hunting.belowDisengage}</StatusLine>}

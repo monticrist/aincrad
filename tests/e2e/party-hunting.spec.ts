@@ -84,6 +84,7 @@ test('party hunting: technique chain, Switch, companions, hate and monster moves
   const companions = page.getByRole('region', { name: '함께 사냥' });
   await expect(companions.getByText('NPC', { exact: true })).toBeVisible();
   await expect(page.getByText(/동료 공격 기여 \d+%/)).toBeVisible();
+  await expect(page.getByText(/스위치 연계 적중 \d+회/)).toBeVisible();
   const summary = page.getByRole('region', { name: '현재 운용' });
   await expect(summary.getByText(/규율 중시 · 적 소드 스킬 끊기 우선/)).toBeVisible();
   await expect(summary.getByText(/스위치 주고받기 · 연계 검술 · 교대/)).toBeVisible();
@@ -107,6 +108,7 @@ test('party hunting: technique chain, Switch, companions, hate and monster moves
 
   // monster tab: seen moves with attack kind
   const boar = page.getByRole('region', { name: '발견한 몬스터' }).getByRole('group', { name: '프렌지 보어' });
+  await boar.getByText('동작별 대응과 경직 판정', { exact: true }).click();
   await expect(boar.getByRole('heading', { name: '공격 패턴' })).toBeVisible();
   await expect(boar.locator('.move').first().getByText('찌르기')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

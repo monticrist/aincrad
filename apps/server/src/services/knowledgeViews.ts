@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import {
-  BOSS_PATTERNS,
+  BOSS_PATTERNS, fieldInterval,
   BALANCE, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterDef,
 } from '@aincrad/game-data';
 import { cellFragment, type Confidence } from '@aincrad/game-engine';
@@ -104,8 +104,9 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
     const p = v.pattern(PATTERN_NAMES[mon.attack.pattern]);
     return c === 'observed' ? p : c === 'inferred' ? `${p} · ${v.power(v.buckets[powerB])}` : `${p} · ${v.powerExact(power)}`;
   }, seenAt));
+  const period = fieldInterval(mon);
   slots.push(slot('interval', 'interval', k.slot.interval, f('interval'), (c) =>
-    c === 'observed' ? v.intervalMeasuring : c === 'inferred' ? v.intervalAbout(secs(mon.intervalMs, 1)) : v.intervalExact(secs(mon.intervalMs, 2)),
+    c === 'observed' ? v.intervalMeasuring : c === 'inferred' ? v.intervalAbout(secs(period, 1)) : v.intervalExact(secs(period, 2)),
   seenAt, (c) => (c === 'inferred' || c === 'verified' ? k.effect.interval[c] : null)));
   const defB = bucket(mon.def, 2, 4);
   slots.push(slot('defense', 'defense', k.slot.defense, f('defense'), (c) =>

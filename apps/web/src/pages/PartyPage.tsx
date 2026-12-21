@@ -169,6 +169,8 @@ export function PartyPage() {
           </Plate>
 
           <CompanionPlans key={party.members.filter((m) => m.npcId).map((m) => m.id).join(',')} npcs={res.npcs} busy={busy} readOnly={!party.isLeader || !!battling}
+            party={party} command={request => run('command', () => api.fieldCommand(request),
+              request.action === 'reset' ? '자율 전술을 복원했습니다.' : request.action === 'appoint' ? '사냥 지휘관을 변경했습니다.' : '제안에 대한 응답을 저장했습니다.')}
             save={(id, plan) => run('plan-' + id, () => api.setNpcPlan(id, plan), P.recruit.saved)} />
           <Adventurers npcs={res.npcs} busy={busy} preview={preview} onPreview={setPreview}
             blocked={!party.isLeader ? P.leaderOnly : battling ?? (party.members.length >= party.maxMembers ? ko.errors.party_full : null)}

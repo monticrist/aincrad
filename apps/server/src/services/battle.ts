@@ -174,6 +174,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   } : undefined;
   const rulesVersion = flowRules ? (C.guardClash.enabled ? WITHDRAW_RULES_VERSION : C.impact.enabled ? IMPACT_RULES_VERSION : C.occupancy.enabled ? OCCUPANCY_RULES_VERSION : FLOW_RULES_VERSION) : bossRules ? BOSS_RULES_VERSION : operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
   const init: CombatInit = {
+    ...(enc.boss && enc.floor===1 ? {floorOneRevision:2 as const} : {}),
     floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
     tactics: Object.fromEntries(ps.map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
     ...(operation ? { operation } : {}),
@@ -593,7 +594,7 @@ export function viewEvent(
     case 'counter':
       return { t: e.t, k: e.k, u: e.u, target: e.target, res: e.res };
     case 'leap':
-      return { t: e.t, k: e.k, u: e.u };
+      return { t: e.t, k: e.k, u: e.u, ...(e.impact ? { impact:e.impact } : {}) };
     case 'cut':
       return { t: e.t, k: e.k, u: e.u, nameKo: enemyIds.has(e.u) ? abilityName(e.u, e.skill) : SKILL_NAME(e.skill) };
     case 'tactic':
@@ -606,6 +607,7 @@ export function viewEvent(
     case 'knock':
       return e.air ? { t: e.t, k: e.k, u: e.u, target: e.by, bound: { x: e.x!, y: e.y!, tx: e.tx!, ty: e.ty!, ms: e.air, ...(e.wall ? { wall: true } : {}) } }
         : { t: e.t, k: e.k, u: e.u };
+    case 'shockwave':
     case 'trample':
       return { t: e.t, k: e.k, u: e.u, target: e.target, dmg: e.dmg };
     case 'fall':
@@ -628,7 +630,7 @@ export function viewEvent(
     case 'nerve':
       return { t: e.t, k: e.k, u: e.u, res: e.res, target: e.cause };
     case 'bound':
-      return { t: e.t, k: e.k, u: e.u, bound: { x: e.x, y: e.y, tx: e.tx, ty: e.ty, ms: e.ms, ...(e.crash ? { crash: e.crash } : {}) }, ...(e.held ? { target: e.held } : {}) };
+      return { t: e.t, k: e.k, u: e.u, bound: { x: e.x, y: e.y, tx: e.tx, ty: e.ty, ms: e.ms, ...(e.crash ? { crash: e.crash } : {}), ...(e.radius ? { radius:e.radius } : {}) }, ...(e.held ? { target: e.held } : {}) };
     case 'desert':
       return { t: e.t, k: e.k, u: e.u };
     case 'relief':

@@ -378,6 +378,7 @@ export const ko = {
       rout: (party: string) => `${party} 파티 — 지휘를 무시하고 전선 이탈 (진형 붕괴)`,
       crash: (boss: string, n: number) => `${boss} 방어선 없는 곳에 착지 — ${n}명 튕겨 나감`,
       trample: (boss: string, a: string, dmg: number) => `${boss}이(가) ${a}을(를) 짓밟고 지나감 ${dmg}`,
+      shockwave: (boss:string, a:string, dmg:number) => `${boss} 착지 충격파 · ${a} 피해 ${dmg}`,
       brace: (a: string, prey: string) => `${a} — ${prey}을(를) 쫓는 보스 앞을 가로막음`,
       fall: (a: string, dmg: number) => `${a} 바닥에 추락 ${dmg}`,
       thrown: (a: string, m: number, wall: boolean) => `${a} ${m.toFixed(1)}m 날아감${wall ? ' — 벽에 부딪힘' : ''}`,
@@ -1387,6 +1388,8 @@ export const ko = {
   },
   errors: {
     monster_not_sighted: '발견한 몬스터만 개별 운용을 지정할 수 있습니다.',
+    condition_unavailable: '아직 이 몬스터의 해당 동작을 충분히 파악하지 못했습니다.',
+    leadership_required: '통솔력이 부족합니다. 동료가 선호하는 기술을 유지하거나 지휘 가능한 동료를 선택하세요.',
     generic: '요청을 처리하지 못했습니다. 잠시 후 다시 시도하세요.',
     pageLoad: '화면을 표시할 수 없습니다. 연결을 확인하고 다시 불러오세요.',
     name_taken: '이미 사용 중인 이름입니다.',

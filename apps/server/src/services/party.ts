@@ -5,7 +5,9 @@ import {
 } from '@aincrad/game-data';
 import { DEFAULT_POLICY, adventurer, attackIntervalMs, atLeast, npcAlly, playerAlly, type Confidence, type Tactics } from '@aincrad/game-engine';
 import { CHAIN_BASIC, CHAIN_WAIT, type MemberTimelineView, type NpcPlan } from '@aincrad/shared';
-import { loadHuntState } from './activity.ts';
+import { loadHuntState, settleLocked } from './activity.ts';
+import { DIRECT_ORDER_MIN, NPC_COMMAND_MIN, type FieldCommandRequest } from '@aincrad/shared';
+import { fieldSuggestion, npcLeadership } from '@aincrad/game-engine';
 import { timelineOf } from './timeline.ts';
 import { hiredNpcIds, lockNpcCareer, readNpcCareer, readNpcCareers } from './npcCareer.ts';
 import {
@@ -115,7 +117,7 @@ export async function hireNpc(db: Db, accountId: string, npcId: string) {
 
 export async function setNpcPlan(db: Db, accountId: string, npcId: string, plan: NpcPlan) {
   return db.transaction(async (tx) => {
-    const { p } = await leaderParty(tx, accountId);
+    const { p, ch } = await leaderParty(tx, accountId);
     if (p.status !== 'forming') throw new GameError('battle_running');
     const npc = getNpc(npcId);
     const member = (await members(tx, p.id)).find((m) => m.npcId === npcId);
@@ -124,7 +126,48 @@ export async function setNpcPlan(db: Db, accountId: string, npcId: string, plan:
     const allowed = new Set([CHAIN_BASIC, CHAIN_WAIT, ...adventurer(npc,career).skills.map((s) => s.id)]);
     if (!plan.steps.every((id) => allowed.has(id))) throw new GameError('sword_skill_unavailable');
     if (plan.style && !stylesFor(npc.weapon).some((s) => s.id === plan.style)) throw new GameError('invalid_request');
+    const own = adventurer(npc, career).plan;
+    if (plan.steps.every(id => id === CHAIN_WAIT)) throw new GameError('invalid_request');
+    if ((ch.familiarity.abilityPractice?.leadership?.value ?? 0) < DIRECT_ORDER_MIN &&
+      own.steps.some(id => id !== CHAIN_BASIC) && !own.steps.some(id => id !== CHAIN_BASIC && plan.steps.includes(id))) {
+      throw new GameError('leadership_required');
+    }
     await tx.update(partyMembers).set({ npcPlan: plan }).where(eq(partyMembers.id, member.id));
+  });
+}
+
+/** Field command never transfers ownership, raid authority or another player's consent. */
+export async function changeFieldCommand(db: Db, accountId: string, req: FieldCommandRequest, now: Date) {
+  await db.transaction(async tx => {
+    const ch = await lockLivingCharacter(tx, accountId);
+    if ((await settleLocked(tx, ch, now)).stopped === 'death') return;
+    const membership = await membershipOf(tx, ch.id);
+    if (!membership) throw new GameError('not_in_party');
+    const p = await lockParty(tx, membership.party.id);
+    if (p.status !== 'forming') throw new GameError('battle_running');
+    if (req.action !== 'reply' && p.leaderCharacterId !== ch.id) throw new GameError('not_leader');
+    const rows = await members(tx, p.id);
+    const target = rows.find(r => r.npcId && r.npcId === req.npcId);
+    if (req.npcId && !target) throw new GameError('not_found');
+    if (req.action === 'reset') {
+      await tx.update(partyMembers).set({ npcPlan: null }).where(eq(partyMembers.id, target!.id));
+      return;
+    }
+    if (req.npcId) {
+      const npc = getNpc(req.npcId);
+      const career = await readNpcCareer(tx, req.npcId);
+      if (!npc || career?.activity === 'dead') throw new GameError('not_found');
+      if (npcLeadership(npc, career) < NPC_COMMAND_MIN) throw new GameError('leadership_required');
+    }
+    if (req.action === 'reply') {
+      if (target?.fieldDuty !== 'captain') throw new GameError('invalid_request');
+      await tx.update(partyMembers).set({ fieldDuty: req.accept ? 'accepted' : 'declined' })
+        .where(eq(partyMembers.id, membership.member.id));
+      return;
+    }
+    if (target?.fieldDuty === 'captain') return;
+    await tx.update(partyMembers).set({ fieldDuty: null }).where(eq(partyMembers.partyId, p.id));
+    if (target) await tx.update(partyMembers).set({ fieldDuty: 'captain' }).where(eq(partyMembers.id, target.id));
   });
 }
 
@@ -134,6 +177,7 @@ export async function dismissMember(db: Db, accountId: string, memberId: string)
     if (p.status !== 'forming') throw new GameError('battle_running');
     const [m] = await tx.select().from(partyMembers).where(and(eq(partyMembers.id, memberId), eq(partyMembers.partyId, p.id)));
     if (!m || m.characterId === ch.id) throw new GameError('not_found');
+    if (m.fieldDuty === 'captain') await tx.update(partyMembers).set({fieldDuty: null}).where(eq(partyMembers.partyId, p.id));
     await tx.delete(partyMembers).where(eq(partyMembers.id, m.id));
   });
 }
@@ -144,7 +188,7 @@ export async function setRole(db: Db, accountId: string, role: RoleId) {
     const m = await membershipOf(tx, ch.id);
     if (!m) throw new GameError('not_in_party');
     if (m.party.status !== 'forming') throw new GameError('battle_running');
-    await tx.update(partyMembers).set({ role }).where(eq(partyMembers.id, m.member.id));
+    await tx.update(partyMembers).set({ role, fieldDuty: role === m.member.role ? m.member.fieldDuty : null }).where(eq(partyMembers.id, m.member.id));
   });
 }
 
@@ -247,6 +291,7 @@ export async function partyResponse(db: Db, accountId: string, encounterId?: str
         id: n.id, role: build.role, nameKo: n.nameKo, floor: n.floor, level: build.level, hp: build.hp, fee: n.fee, noteKo: n.noteKo, hired: hired.has(n.id),
         ...(career && {career:{activity:career.activity,areaId:career.areaId,areaNameKo:career.areaId?getHuntingArea(career.areaId)?.nameKo??null:null,paused:occupied.has(n.id),steps:career.steps,kills:career.kills,hp:career.hunt.hp,xp:career.hunt.xp}}),
         features: build.features,
+        leadership: npcLeadership(n, career), ownPlan: build.plan,
         acquiredFeatures: career?.hunt.familiarity.featureHistory?.acquired??[],
         strengths: [...n.focus].filter(k => k !== 'positioning').sort((a, b) => build.attributes[b] - build.attributes[a]).slice(0, 2),
         weapon: n.weapon, equipment: build.equipment, proficiency: build.proficiency, supplies: n.supplies, attributes: build.attributes,
@@ -276,6 +321,9 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
   // Each member's field timeline: what hunting together will actually run (A32).
   const careers=await readNpcCareers(db);
   const timelines = new Map<string, MemberTimelineView | null>();
+  const captain = getNpc(ms.find(m => m.fieldDuty === 'captain')?.npcId ?? '');
+  const commander = captain && careers.get(captain.id)?.activity !== 'dead' ? captain : undefined;
+  const me = ms.find(m => m.characterId === meId)!;
   for (const m of ms) {
     if (m.npcId) {
       const n = getNpc(m.npcId);
@@ -284,7 +332,10 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
     }
     const c = chars.find((x) => x.id === m.characterId);
     const loaded = c ? await loadHuntState(db, c, null, false) : null;
-    timelines.set(m.id, c && loaded ? timelineOf(playerAlly(`pc:${c.id}`, c.name, m.role, loaded.state, c.huntingPolicy ?? DEFAULT_POLICY)) : null);
+    const suggestion = commander && m.fieldDuty === 'accepted' && fieldSuggestion(commander, m.role, careers.get(commander.id));
+    const policy = c?.huntingPolicy ?? DEFAULT_POLICY;
+    timelines.set(m.id, c && loaded ? timelineOf(playerAlly(`pc:${c.id}`, c.name, m.role, loaded.state,
+      suggestion ? { ...policy, position: suggestion.position, switch: 'mutual' } : policy)) : null);
   }
   const views: PartyMemberView[] = ms.map((m) => {
     if (m.npcId) {
@@ -309,6 +360,9 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
   });
   return {
     id: p.id, name: p.name, status: p.status, isLeader, members: views, maxMembers: BALANCE.capacity.partyMembers,
+    myLeadership: chars.find(c => c.id === meId)?.familiarity.abilityPractice?.leadership?.value ?? 0,
+    ...(commander && { fieldSuggestion: { ...fieldSuggestion(commander, me.role, careers.get(commander.id)),
+      reply: me.fieldDuty === 'accepted' || me.fieldDuty === 'declined' ? me.fieldDuty : null } }),
     directives: directiveViews(p.tactics, enc, known), battleId: running?.id ?? null,
     totalFee: views.reduce((s, v) => s + (v.fee ?? 0), 0),
     raidId: p.raidId,
