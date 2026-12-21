@@ -1,3 +1,4 @@
+import { Workshop } from '../components/game/Workshop.tsx';
 import { useState } from 'react';
 import { Check, Sparkles } from 'lucide-react';
 import { getSkill } from '@aincrad/game-data/public';
@@ -33,6 +34,7 @@ export function SkillsPage() {
   return (
     <div className="page-grid">
       <Plate title={ko.skills.title} headingLevel="h1" meta={<span className="num">{ko.skills.slots(used.size, c.skillSlots)}</span>} flush>
+        <p className="muted skills-note"><a href="#workshop">생활 공방으로 이동 ↓</a> · 생활 스킬과 전투 스킬은 슬롯을 공유합니다.</p>
         <div className="skill-browser">
           <div role="tablist" aria-label={ko.skills.choose} className="skill-tabs">
             {c.skills.map((s, i) => {
@@ -74,6 +76,7 @@ export function SkillsPage() {
         <p className="muted skills-note">{ko.skills.growthNote} {ko.skills.slotHint}</p>
         {error && <div style={{ padding: 16 }}><StatusLine tone="danger" role="alert">{error}</StatusLine></div>}
       </Plate>
+      <Workshop c={c} freeSlot={freeSlot} />
     </div>
   );
 }

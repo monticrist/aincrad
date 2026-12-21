@@ -1,3 +1,4 @@
+import { LIFE } from './life.ts';
 import { TECHNIQUES } from './techniques.ts';
 import { WEAPON_TYPES, type WeaponType } from '@aincrad/shared';
 
@@ -76,7 +77,7 @@ export interface SwordSkillDef {
 export interface SkillDef {
   id: string;
   nameKo: string;
-  kind: 'weapon' | 'utility';
+  kind: 'weapon' | 'utility' | 'life';
   weapon?: WeaponType;
   swordSkills: SwordSkillDef[];
   canonRef?: readonly string[];
@@ -162,6 +163,9 @@ export const SKILLS: Record<string, SkillDef> = {
       swordSkills: SWORD_SKILLS.filter((s) => s.weaponSkillId === skill.id).sort((a, b) => a.unlockAt - b.unlockAt),
     } satisfies SkillDef];
   })),
+  ...Object.fromEntries(LIFE.map(({ id, name }) => [id, {
+    id, nameKo: name, kind: 'life', canon: false, swordSkills: [],
+  } satisfies SkillDef])),
   searching: { id: 'searching', nameKo: '색적', kind: 'utility', swordSkills: [], canon: true, canonRef: ['C11'] },
   hiding: { id: 'hiding', nameKo: '은폐', kind: 'utility', swordSkills: [], canon: true, canonRef: ['C11'] },
 };

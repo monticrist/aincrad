@@ -1,0 +1,105 @@
+import { and, eq } from 'drizzle-orm';
+import { affordable, BALANCE, lifeGrowth, lifeSkill, MEALS, RECIPES, type Recipe } from '@aincrad/game-data';
+import { currentStress, enterTown } from '@aincrad/game-engine';
+import type { LifeAction } from '@aincrad/shared';
+import type { Db, Tx } from '../db/client.ts';
+import { activities, characters, characterSkills } from '../db/schema.ts';
+import { GameError } from '../errors.ts';
+import { lockLivingCharacter, type CharacterRow } from './characters.ts';
+import { addEvent } from './events.ts';
+import { consumeStack, grantItem, inventoryOf, itemName } from './inventory.ts';
+import { runningBattleOf } from './party.ts';
+
+async function capacity(tx: Tx, id: string, r: Recipe) {
+  if (!Object.keys(r.inputs).length) return 24;
+  const inv = await inventoryOf(tx, id);
+  return affordable(r.inputs, key => inv.find(row => row.itemId === key)?.quantity ?? 0);
+}
+
+async function relieve(tx: Tx, ch: CharacterRow, at: Date, amount: number) {
+  const before = currentStress(ch.familiarity.psyche, at.getTime());
+  if (before <= 0) return 0;
+  const stress = Math.max(0, before - amount);
+  const psyche = enterTown({ ...ch.familiarity.psyche, stress }, at.getTime());
+  await tx.update(characters).set({ familiarity: { ...ch.familiarity, psyche } }).where(eq(characters.id, ch.id));
+  return before - stress;
+}
+
+/** Caller first settles elapsed work. Learn without auto-equipping or evicting an existing skill. */
+export async function workshop(db: Db, accountId: string, action: LifeAction, now: Date) {
+  return db.transaction(async tx => {
+    const ch = await lockLivingCharacter(tx, accountId);
+    if (await runningBattleOf(tx, ch.id)) throw new GameError('in_battle');
+    const [active] = await tx.select().from(activities).where(eq(activities.characterId, ch.id));
+    if (active?.type === 'hunting') throw new GameError('not_in_town');
+    if (action.kind === 'eat') {
+      const meal = MEALS.find(m => m.id === action.id);
+      if (!meal) throw new GameError('invalid_request');
+      const relief = await relieve(tx, ch, now, meal.relief);
+      if (!relief) throw new GameError('invalid_request');
+      await consumeStack(tx, ch.id, meal.id, 1);
+      await addEvent(tx, ch.id, 'life_meal', { name: meal.name, relief }, now);
+      return;
+    }
+    if (active) throw new GameError('activity_busy');
+    const skills = await tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id));
+    if (action.kind === 'learn') {
+      const def = lifeSkill(action.id);
+      if (!def || skills.some(s => s.skillId === def.id)) throw new GameError('invalid_request');
+      if (ch.col < def.cost) throw new GameError('insufficient_col');
+      if (def.proof) await consumeStack(tx, ch.id, def.proof, def.count);
+      await tx.update(characters).set({ col: ch.col - def.cost }).where(eq(characters.id, ch.id));
+      await tx.insert(characterSkills).values({ characterId: ch.id, skillId: def.id, slot: null });
+      await addEvent(tx, ch.id, 'life_learned', { skillId: def.id, cost: def.cost }, now);
+      return;
+    }
+    const r = RECIPES.find(row => row.id === action.id);
+    if (!r) throw new GameError('invalid_request');
+    const skill = skills.find(s => s.skillId === r.skill);
+    if (!skill || skill.slot === null) throw new GameError('skill_not_slotted');
+    if (skill.proficiency < r.need) throw new GameError('invalid_request');
+    if (await capacity(tx, ch.id, r) < action.count) throw new GameError('insufficient_items');
+    await tx.insert(activities).values({
+      characterId: ch.id, type: 'training', startedAt: now, checkpointAt: now, rngState: 1,
+      params: { locationId: 'workshop', skillId: r.skill, work: { recipe: r.id, count: action.count } },
+      totals: { xp: 0, proficiency: 0, bouts: 0 },
+    });
+    await addEvent(tx, ch.id, 'life_started', { name: r.name, count: action.count }, now);
+  });
+}
+
+/** Called under the same character lock as hunting. Only full units cost materials. */
+export async function settleWorkshop(tx: Tx, ch: CharacterRow, a: typeof activities.$inferSelect, now: Date) {
+  const job = a.params.work!;
+  const r = RECIPES.find(row => row.id === job.recipe && row.skill === a.params.skillId);
+  const owner = eq(activities.characterId, ch.id);
+  const stop = async (reason: string) => {
+    await tx.delete(activities).where(owner);
+    await addEvent(tx, ch.id, 'life_stopped', { reason }, now);
+    return { bouts: 0, levelsGained: [], stopped: reason };
+  };
+  if (!r) return stop('skill_unavailable');
+  const unitMs = r.minutes * 60_000;
+  const due = Math.floor((now.getTime() - a.checkpointAt.getTime()) / unitMs);
+  if (due < 1) return { bouts: 0, levelsGained: [] };
+  const match = and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, r.skill));
+  const [skill] = await tx.select().from(characterSkills).where(match);
+  if (!skill || skill.slot === null || skill.proficiency < r.need) return stop('skill_unavailable');
+  const available = await capacity(tx, ch.id, r);
+  const n = Math.min(due, job.count - a.totals.bouts, available);
+  if (n <= 0) return stop('insufficient_items');
+  const at = new Date(a.checkpointAt.getTime() + n * unitMs);
+  for (const [key, cost] of Object.entries(r.inputs)) await consumeStack(tx, ch.id, key, cost * n);
+  await grantItem(tx, ch.id, r.output, n * r.quantity);
+  if (r.relief) await relieve(tx, ch, at, n * r.relief);
+  const proficiency = lifeGrowth(skill.proficiency, r, n);
+  await tx.update(characterSkills).set({ proficiency }).where(match);
+  const totals = { ...a.totals, bouts: a.totals.bouts + n, proficiency: a.totals.proficiency + proficiency - skill.proficiency };
+  const finished = totals.bouts >= job.count;
+  const short = !finished && available === n;
+  if (finished || short) await tx.delete(activities).where(owner);
+  else await tx.update(activities).set({ totals, checkpointAt: at }).where(owner);
+  await addEvent(tx, ch.id, 'life_output', { name: itemName(r.output), quantity: n * r.quantity,
+    gain: proficiency - skill.proficiency, finished, short }, at);
+  return { bouts: n, levelsGained: [], stopped: finished ? 'completed' : short ? 'insufficient_items' : undefined };
+}

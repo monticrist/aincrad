@@ -146,6 +146,13 @@ export const sellSchema = z.object({ inventoryId: z.string().uuid(), quantity: z
 export const equipSchema = z.object({ inventoryId: z.string().uuid() });
 export const unequipSchema = z.object({ slot: z.enum(['weapon', 'armor']) });
 
+export const lifeActionSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('learn'), id: z.string().min(1).max(48) }).strict(),
+  z.object({ kind: z.literal('eat'), id: z.string().min(1).max(48) }).strict(),
+  z.object({ kind: z.literal('work'), id: z.string().min(1).max(48), count: z.number().int().min(1).max(24) }).strict(),
+]);
+export type LifeAction = z.infer<typeof lifeActionSchema>;
+
 export const slotSkillSchema = z.object({
   skillId: z.string().min(1).max(64),
   slot: z.number().int().min(0).max(31).nullable(),
@@ -379,6 +386,7 @@ export interface StageView {
 }
 
 export interface ActivityView {
+  work?: { recipe: string; count: number };
   type: ActivityType;
   opponentWeapon: WeaponType | null;
   /** training only */

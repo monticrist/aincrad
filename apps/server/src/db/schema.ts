@@ -85,6 +85,7 @@ export const levelUpChoices = pgTable('level_up_choices', {
 }, (t) => [uniqueIndex('level_up_choices_char_level').on(t.characterId, t.level)]);
 
 export interface ActivityParams {
+  work?: { recipe: string; count: number };
   locationId: string;
   /** training: the practised skill */
   skillId?: string;

@@ -1,3 +1,4 @@
+import { FORGE, MEALS } from './life.ts';
 import { UPPER_ITEMS } from './upperFloors.ts';
 import type { WeaponType } from '@aincrad/shared';
 
@@ -82,8 +83,29 @@ export const ITEMS: Record<string, ItemDef> = {
   waspSting: { id: 'waspSting', nameKo: '말벌의 독침', kind: 'material', stackable: true, sell: 9, descKo: '단단한 침 끝에 독액이 말라붙어 있다.', canon: false },
   wolfFang: { id: 'wolfFang', nameKo: '늑대 송곳니', kind: 'material', stackable: true, sell: 16, descKo: '날카로운 송곳니.', canon: false },
   koboldScrap: { id: 'koboldScrap', nameKo: '코볼트 쇳조각', kind: 'material', stackable: true, sell: 28, descKo: '녹슨 금속 조각.', canon: false },
+  riverTrout: { id: 'riverTrout', nameKo: '강송어', kind: 'material', stackable: true, sell: 5, descKo: '소금구이와 차우더의 재료.', canon: false },
+  silverChar: { id: 'silverChar', nameKo: '은빛 곤들매기', kind: 'material', stackable: true, sell: 15, descKo: '귀환 전골의 재료.', canon: false },
   ...UPPER_ITEMS,
 };
+
+for (const { id, name, relief } of MEALS) {
+  ITEMS[id] = { id, nameKo: name, kind: 'consumable', stackable: true, sell: Math.ceil(relief * 0.9),
+    descKo: '마을의 스킬 → 생활 공방에서 먹으면 스트레스 −' + relief, canon: false };
+}
+for (const [id, nameKo, def] of [
+  ['trailVest', '길잡이 조끼', 3], ['silkCoat', '안개 비단 외투', 5],
+  ['bearMantle', '겨울잠 망토', 6], ['duskMantle', '황혼의 수의', 7],
+] as const) {
+  ITEMS[id] = { id, nameKo, kind: 'armor', stackable: false, armor: { def }, sell: 12 * def,
+    descKo: '재봉으로 만든 방어구.', canon: false };
+}
+for (const [id, name] of FORGE) {
+  const base = ITEMS[id]!.weapon!;
+  for (const [prefix, title, bonus] of [['honed', '담금질한 ', 1], ['tempered', '흑림의 ', 2], ['runic', '각인의 ', 3]] as const) {
+    const key = prefix + id;
+    ITEMS[key] = w(key, title + name, base.type, base.atk + bonus, base.intervalMs, base.strengthScale, undefined, '공방에서 벼린 무기.');
+  }
+}
 
 export function getItem(id: string): ItemDef | undefined {
   return Object.prototype.hasOwnProperty.call(ITEMS, id) ? ITEMS[id] : undefined;

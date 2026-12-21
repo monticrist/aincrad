@@ -1,3 +1,4 @@
+import { MEALS } from '@aincrad/game-data/public';
 import { useEffect, useState } from 'react';
 import { ko, type ShopItemView } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
@@ -55,6 +56,13 @@ export function InventoryPage() {
                 </span>
                 <span className="item-side">
                   <span className="faint num">{ko.inventory.sellPrice(it.sell)}</span>
+                  {MEALS.some(m => m.id === it.itemId) && (
+                    <Button size="sm" busy={busy === 'eat-' + it.id}
+                      disabledReason={away ?? ((c.stress ?? 0) <= 0 ? '스트레스가 없습니다.' : null)}
+                      onClick={() => act('eat-' + it.id, () => api.life({ kind: 'eat', id: it.itemId }), it.nameKo + ' 한 끼를 먹었습니다.')}>
+                      먹기 · 스트레스 {c.stress ?? 0}
+                    </Button>
+                  )}
                   {!it.equippedSlot && it.sell > 0 && (
                     <Button
                       size="sm" kind="quiet" busy={busy === `s-${it.id}`} disabledReason={away}

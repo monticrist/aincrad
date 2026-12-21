@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Pause, Play, FastForward, Swords, Undo2 } from 'lucide-react';
 import { ko, WEAPON_TYPES, type CharacterView, type WeaponType } from '@aincrad/shared';
-import { BALANCE, getSkill, getSwordSkill, weaponSkillFor } from '@aincrad/game-data/public';
+import { RECIPES, BALANCE, getSkill, getSwordSkill, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
 import { duration, fmt } from '../../lib/format.ts';
@@ -138,6 +138,24 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
   }
 
   const elapsed = now - new Date(a.startedAt).getTime();
+  const work = a.work;
+  const recipe = RECIPES.find(r => r.id === work?.recipe);
+  if (work && recipe) {
+    const remaining = (work.count - a.totals.bouts) * recipe.minutes * 60000 - (now - Date.parse(a.checkpointAt));
+    return <div className="activity" data-state="running">
+      <div className="activity-head">
+        <p className="activity-title">{a.locationNameKo} · {recipe.name}</p>
+        <RiskBadge level={a.risk} />
+      </div>
+      <p>{a.totals.bouts} / {work.count}회 · 숙련 +{a.totals.proficiency.toFixed(1)} · {remaining > 0 ? duration(Math.ceil(remaining / 60000) * 60000) + ' 남음' : '정산 중'}</p>
+      <p className="muted">중지하면 완성한 만큼만 받습니다.</p>
+      <div className="activity-actions">
+        <Button onClick={() => run('stop', api.stopActivity)} busy={busy === 'stop'}>작업 중지</Button>
+        <Link className="btn" to="/skills">생활 공방</Link>
+      </div>
+      {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
+    </div>;
+  }
   const trainingSkill = getSkill(a.skillId ?? '');
   const technique = a.swordSkillId ? getSwordSkill(a.swordSkillId) : undefined;
   return (

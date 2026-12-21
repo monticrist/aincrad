@@ -1,3 +1,5 @@
+import { settleWorkshop } from './workshop.ts';
+import { LIFE } from '@aincrad/game-data';
 import { randomInt } from 'node:crypto';
 import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
 import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getNpc, getSkill, weaponSkillFor } from '@aincrad/game-data';
@@ -44,6 +46,7 @@ export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date, watching
   if (ch.status !== 'alive') return NONE;
   const [act] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
   if (!act) return NONE;
+  if (act.type === 'training' && act.params.work) return settleWorkshop(tx, ch, act, now);
   const elapsed = now.getTime() - act.checkpointAt.getTime();
   const bouts = Math.min(Math.floor(elapsed / boutMsFor(act.type)), BALANCE.activity.maxBoutsPerPass);
   if (bouts <= 0) return NONE;
@@ -129,6 +132,10 @@ export async function loadHuntState(
     level: ch.level, xp: ch.xp, hp: ch.hp, maxHp: ch.maxHp, attributes: ch.attributes,
     familiarity: ch.familiarity,
     weapon, weaponDurability: weaponRow.durability, armorDef: armorRow ? getItem(armorRow.itemId)?.armor?.def ?? 0 : 0,
+    life: Object.fromEntries(LIFE.flatMap(s => {
+      const row = slotted(s.id);
+      return row ? [[s.id, row.proficiency]] : [];
+    })),
     weaponSkill: slotted(weaponSkillFor(weapon.type)), searching: slotted('searching'), hiding: slotted('hiding'),
     potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0,
     crystals: inv.find((i) => i.itemId === 'teleportCrystal')?.quantity ?? 0,
@@ -363,7 +370,9 @@ export async function settleOverdue(db: Db, now: Date, limit = 200): Promise<num
       and checkpoint_at <= ${threshold} and state ? 'trace'`);
   const due = await db.select({ characterId: activities.characterId }).from(activities)
     .where(and(lte(activities.checkpointAt, threshold), or(
-      eq(activities.type, 'training'),
+      // Private work has no external effect until its owner returns. Keeping long jobs
+      // out of this queue prevents an unfinished batch starving due combat settlements.
+      and(eq(activities.type, 'training'), sql`not (${activities.params} ? 'work')`),
       // Defer private expeditions. Party and open auction state is externally visible.
       sql`exists (select 1 from party_members pm where pm.character_id = ${activities.characterId})`,
       sql`exists (select 1 from auctions a where (a.seller_character_id = ${activities.characterId} or a.bidder_character_id = ${activities.characterId}) and a.status = 'open')`,

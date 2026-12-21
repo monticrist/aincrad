@@ -150,6 +150,10 @@ export async function setSkillSlot(db: Db, accountId: string, skillId: string, s
     const skills = await tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id));
     const target = skills.find((s) => s.skillId === skillId);
     if (!target) throw new GameError('skill_unknown');
+    if (getSkill(skillId)?.kind === 'life') {
+      const [activity] = await tx.select().from(activities).where(eq(activities.characterId, ch.id));
+      if (activity?.type === 'hunting') throw new GameError('not_in_town');
+    }
     const total = skillSlotsFor(ch.level);
     if (slot === null) {
       await tx.update(characterSkills).set({ slot: null })
@@ -249,6 +253,7 @@ function activityView(
   const st = a.state;
   return {
     type: a.type,
+    ...(a.params.work && { work: a.params.work }),
     skillId: a.params.skillId ?? null,
     swordSkillId: a.params.swordSkillId ?? policy?.swordSkillId ?? null,
     opponentWeapon: a.params.opponentWeapon ?? null,
@@ -256,9 +261,9 @@ function activityView(
     checkpointAt: a.checkpointAt.toISOString(),
     risk,
     location: a.params.locationId,
-    locationNameKo: area?.nameKo ?? null,
+    locationNameKo: a.params.work ? (a.params.skillId === 'fishing' ? '마을 저수지' : '생활 공방') : area?.nameKo ?? null,
     totals: { ...a.totals, proficiency: Math.round(a.totals.proficiency * 10) / 10 },
-    xpCapped: !hunting && ch.level >= BALANCE.training.xpLevelCap,
+    xpCapped: !a.params.work && !hunting && ch.level >= BALANCE.training.xpLevelCap,
     areaId: area?.id ?? null,
     policy,
     phase: hunting ? st.phase ?? 'hunting' : null,

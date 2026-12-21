@@ -4,7 +4,7 @@ import {
   CHAIN_BASIC, CHAIN_WAIT, FEATURES, effectivePartyOrder, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
 } from '@aincrad/shared';
 import {
-  BALANCE, SWORD_SKILLS, fieldPackRange, basicAttack, affinityBand, getMonster, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
+  lifePercent, type LifeId, BALANCE, SWORD_SKILLS, fieldPackRange, basicAttack, affinityBand, getMonster, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
   type MonsterAbility, type MonsterDef, type MoveTiming, type NpcAdventurerDef, type PositionDef, type StyleDef, type SwordSkillDef,
   type SwordSkillEffect, type WeaponStats,
 } from '@aincrad/game-data';
@@ -101,6 +101,7 @@ export interface AllyRecovery {
 }
 
 export interface HuntState {
+  life?: Partial<Record<LifeId, number>>;
   features?: readonly FeatureId[];
   weaponDurability?: number;
   allyRecovery?: Record<string, AllyRecovery>;
@@ -617,6 +618,10 @@ class Pass {
   judgmentNow(): number {
     return this.a.judgment - (this.condition() === 'shaken' ? PSY.shakenJudgment : 0);
   }
+  lifeBonus(id: LifeId) {
+    return lifePercent(id, this.s.life?.[id]) / 100;
+  }
+
   /** Change persistent stress. Gains inside an encounter are capped per encounter. */
   stress(amount: number, encounter = true) {
     if (!PSY.enabled || !amount) return;
@@ -645,7 +650,7 @@ class Pass {
       escapeOption: this.s.crystals > 0 && !!this.area.crystalAllowed,
     });
     const { condition, tolerance } = judgeShock(severity, this.a.composure);
-    this.stress(shockStress(severity));
+    this.stress(shockStress(severity) * (1 - this.lifeBonus('tailoring')));
     this.r.psyche.shocks[condition]++;
     const round = (x: number) => Math.round(x * 10) / 10;
     this.r.psyche.recent.push({
@@ -724,7 +729,7 @@ class Pass {
     });
     const { condition } = judgeShock(severity, mind.composure);
     const p = this.allyPsy[j]!;
-    const gain = Math.min(shockStress(severity), Math.max(0, PSY.gain.encounterCap - p.gained));
+    const gain = Math.min(shockStress(severity) * (1 - this.lifeBonus('tailoring')), Math.max(0, PSY.gain.encounterCap - p.gained));
     p.gained += gain;
     this.allyStress[j] = Math.min(PSY.max, this.allyStress[j]! + gain);
     this.r.partyPsyche.allyShocks++;
@@ -1689,7 +1694,7 @@ class Pass {
         const attack = ability ? ability.attack : mon.attack;
         if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
         const raw = mon.atk * (ability?.power ?? 1) * (0.85 + this.rng.next() * 0.3) - this.s.armorDef - H.baseDef;
-        const dmg = Math.max(1, Math.round(raw * stance.taken * coverCut(0) * BALANCE.weapon.clashDamage));
+        const dmg = Math.max(1, Math.round(raw * stance.taken * coverCut(0) * BALANCE.weapon.clashDamage * (1 - this.lifeBonus('smithing'))));
         const dead = this.damage(dmg, mon, ability);
         if (scouting) scoutRetryAt = t;
         this.ev({ t, k: 'mon', res: 'hit', dmg, ab: ability?.id ?? null, h: Math.round(this.s.hp) });
@@ -2704,7 +2709,7 @@ class Pass {
     this.tBase = 0;
     this.elapsed = 0;
     // Prolonged exposure, and being out of supplies while hurt.
-    this.stress(PSY.gain.perFieldBout, false);
+    this.stress(PSY.gain.perFieldBout * (1 - this.lifeBonus('cooking')), false);
     if (s.potions === 0 && this.hpFrac < 0.5) this.stress(PSY.gain.lowSupplies, false);
     if (s.phase === 'returning') {
       const ambush = this.area.encounterChance * H.returnAmbushFactor * clamp(1 - 0.04 * (d8(this.a.detection) + this.skillBonus(this.s.hiding)), 0.2, 1.2);
@@ -2730,7 +2735,7 @@ class Pass {
     // Even a long expedition can rest and resume when the safety policy permits it.
     const resting = exhausted || this.hpFrac * 100 < restBelow;
     if (resting) this.ev({ t: 0, k: 'rest' });
-    if (resting && PSY.enabled && this.knowsCamp()) this.stress(-PSY.relief.campRestBout, false);
+    if (resting && PSY.enabled && this.knowsCamp()) this.stress(-PSY.relief.campRestBout * (1 + this.lifeBonus('fishing')), false);
     const restRate = resting ? H.rest.regenMult * selfCareMultiplier(this.a) : 1;
     const recover = (i: number, hp: number, max: number, rate: number) => {
       if (hp <= 0) return hp;

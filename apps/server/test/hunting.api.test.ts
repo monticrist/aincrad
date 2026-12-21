@@ -713,3 +713,97 @@ it('gates upper hunts and the atlas on world openings, then checks exploration s
     await db.update(worldFloors).set({ state: 'locked' }).where(second);
   }
 });
+
+describe('town workshop', () => {
+  const path = '/api/character/life';
+  const slot = '/api/character/skills/slot';
+  const learn = (id: string) => ({ kind: 'learn', id });
+  const work = (id: string, count = 1) => ({ kind: 'work', id, count });
+
+  it('charges once, respects the shared slot and stops a partial offline job when unslotted', async () => {
+    const p = await player('pond');
+    const ch = (await p.dash()).character!;
+    expect((await p.post(path, learn('fishing'))).statusCode).toBe(200);
+    expect((await p.post(path, learn('fishing'))).statusCode).toBe(400);
+    expect((await p.dash()).character!.col).toBe(ch.col - 30);
+    expect((await p.post(path, work('bank'))).statusCode).toBe(409);
+    expect((await p.post(slot, { skillId: 'fishing', slot: 0 })).statusCode).toBe(409);
+    expect((await p.post(slot, { skillId: 'fishing', slot: 1 })).statusCode).toBe(200);
+    expect((await p.post(path, work('moon'))).statusCode).toBe(400);
+    expect((await p.post(path, work('bank', 25))).statusCode).toBe(400);
+    expect((await p.post(path, work('bank', 3))).statusCode).toBe(200);
+    advance(4);
+    expect((await p.dash()).character!.activity?.totals.bouts).toBe(0);
+    advance(7);
+    const dashboards = await Promise.all([p.dash(), p.dash()]);
+    for (const d of dashboards) expect(d.character!.inventory.find(i => i.itemId === 'riverTrout')?.quantity).toBe(2);
+    expect((await p.post(slot, { skillId: 'fishing', slot: null })).statusCode).toBe(200);
+    advance(120);
+    const after = (await p.dash()).character!;
+    expect(after.activity).toBeNull();
+    expect(after.skills.find(s => s.skillId === 'fishing')).toMatchObject({ proficiency: 8, slot: null });
+    expect(after.xp).toBe(ch.xp);
+    expect(after.inventory.find(i => i.itemId === 'riverTrout')?.quantity).toBe(2);
+  });
+
+  it('locks life slots in the field and applies town recovery exactly once during fishing', async () => {
+    const p = await player('angler');
+    const ch = (await p.dash()).character!;
+    await p.post(path, learn('fishing'));
+    await p.post(slot, { skillId: 'fishing', slot: 1 });
+    await handle.db.update(characters).set({ familiarity: { patterns: {}, weapons: {}, psyche: { stress: 80, safeSince: t } } }).where(eq(characters.id, ch.id));
+    await p.post(path, work('bank', 4));
+    advance(8);
+    expect((await p.dash()).character!.stress).toBeCloseTo(74.8);
+    advance(17);
+    expect((await p.dash()).character!.stress).toBe(62);
+    expect((await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE, acknowledgeRisk: true })).statusCode).toBe(200);
+    expect((await p.post(slot, { skillId: 'fishing', slot: null })).statusCode).toBe(409);
+    expect((await p.post(path, work('bank'))).statusCode).toBe(409);
+  });
+
+  it('consumes real ingredients, settles the exact meal batch and never double counts town rest', async () => {
+    const p = await player('supper');
+    const ch = (await p.dash()).character!;
+    expect((await p.post(path, learn('cooking'))).statusCode).toBe(409);
+    await handle.db.insert(inventoryItems).values({ characterId: ch.id, itemId: 'boarMeat', stackable: true, quantity: 3 });
+    await handle.db.update(characters).set({ familiarity: { patterns: {}, weapons: {}, psyche: { stress: 60, safeSince: t } } }).where(eq(characters.id, ch.id));
+    expect((await p.post(path, learn('cooking'))).statusCode).toBe(200);
+    await p.post(slot, { skillId: 'cooking', slot: 1 });
+    expect((await p.post(path, work('emberSkewer', 3))).statusCode).toBe(409);
+    expect((await p.post(path, work('emberSkewer', 2))).statusCode).toBe(200);
+    advance(10);
+    const after = (await p.dash()).character!;
+    expect(after.activity).toBeNull();
+    expect(after.inventory.some(i => i.itemId === 'boarMeat')).toBe(false);
+    expect(after.inventory.find(i => i.itemId === 'emberSkewer')?.quantity).toBe(2);
+    expect(after.stress).toBe(56);
+    await p.post(slot, { skillId: 'cooking', slot: null });
+    expect((await p.post(path, { kind: 'eat', id: 'emberSkewer' })).statusCode).toBe(200);
+    advance(5);
+    expect((await p.dash()).character!.stress).toBe(44);
+    advance(180);
+    expect((await p.post(path, { kind: 'eat', id: 'emberSkewer' })).statusCode).toBe(400);
+    expect((await p.dash()).character!.inventory.find(i => i.itemId === 'emberSkewer')?.quantity).toBe(1);
+  });
+
+  it.each([
+    ['tailoring', 'boarHide', 'trailVest', 'armor'],
+    ['smithing', 'koboldScrap', 'ironSpear', 'weapon'],
+  ] as const)('produces usable gear for %s', async (id, material, output, kind) => {
+    const p = await player('maker' + id);
+    const ch = (await p.dash()).character!;
+    await handle.db.insert(inventoryItems).values({ characterId: ch.id, itemId: material, stackable: true, quantity: 4 });
+    expect((await p.post(path, learn(id))).statusCode).toBe(200);
+    await p.post(slot, { skillId: id, slot: 1 });
+    expect((await p.post(path, work(output))).statusCode).toBe(200);
+    advance(25);
+    const finished = (await p.dash()).character!;
+    const gear = finished.inventory.find(i => i.itemId === output)!;
+    expect(gear.kind).toBe(kind);
+    const result = await p.post('/api/inventory/equip', { inventoryId: gear.id });
+    expect(result.statusCode).toBe(200);
+    expect((await p.dash()).character!.inventory.find(i => i.id === gear.id)?.equippedSlot).toBe(kind);
+    expect(finished.inventory.some(i => i.itemId === material)).toBe(false);
+  });
+});

@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
-import { setNpcPlanSchema, type OriginView, type StageSubscription } from '@aincrad/shared';
+import { workshop } from '../services/workshop.ts';
+import { lifeActionSchema, setNpcPlanSchema, type OriginView, type StageSubscription } from '@aincrad/shared';
 import { setNpcPlan } from '../services/party.ts';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -114,6 +115,15 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const { choiceId, optionIndex } = parse(chooseGrowthSchema, req.body);
     await settleAccount(db, account.id, now());
     await chooseGrowth(db, account.id, choiceId, optionIndex, now());
+    return dashboard(account.id);
+  });
+
+  app.post('/api/character/life', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const action = parse(lifeActionSchema, req.body);
+    const at = now();
+    await settleAccount(db, account.id, at);
+    await workshop(db, account.id, action, at);
     return dashboard(account.id);
   });
 
