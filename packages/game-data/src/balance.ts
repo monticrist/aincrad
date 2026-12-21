@@ -466,7 +466,7 @@ export const BALANCE = {
     monsterAtkScale: 1.15,
     /** metres per second */
     speed: { player: 4.5, npc: 4.5, monster: 3.6 },
-    reach: { oneHandedSword: 1.6, rapier: 1.7, dagger: 1.3, mace: 1.5, spear: 2.6, monster: 1.8 },
+    reach: { oneHandedSword: 1.6, rapier: 1.7, dagger: 1.3, mace: 1.5, greatsword: 2.1, scythe: 2.4, battleAxe: 1.95, curvedSword: 1.65, katana: 1.8, spear: 2.6, monster: 1.8 },
     /** basic attack wind-up before the hit lands */
     basicPrepMs: 250,
     basicFollowMs: 200,
@@ -505,7 +505,7 @@ export const BALANCE = {
       /** a Sword Skill may start from as far as its authored reach; the body closes to contact during startup */
       contact: 0.8,
       /** metres stepped back during post-motion, by weapon (light weapons disengage further) */
-      recoil: { oneHandedSword: 0.6, rapier: 0.9, dagger: 1.0, mace: 0.35, spear: 0.7 } as Record<string, number>,
+      recoil: { oneHandedSword: 0.6, rapier: 0.9, dagger: 1.0, mace: 0.35, greatsword: 0.42, scythe: 0.74, battleAxe: 0.33, curvedSword: 0.86, katana: 0.66, spear: 0.7 } as Record<string, number>,
       recoilBasic: 0.15,
       /** chain: wanted gap after the previous visible impact = hunting's Switch relay gap, tighter with timing sense */
       chainGapPerTiming: -20, chainGapMin: 250,
@@ -553,7 +553,7 @@ export const BALANCE = {
     },
     impact: {
       enabled: true,
-      weapon: { oneHandedSword: 1, rapier: 0.7, dagger: 0.6, mace: 1.45, spear: 1.1 } as Record<string, number>,
+      weapon: { oneHandedSword: 1, rapier: 0.7, dagger: 0.6, mace: 1.45, greatsword: 1.42, scythe: 1.14, battleAxe: 1.55, curvedSword: 0.9, katana: 1.06, spear: 1.1 } as Record<string, number>,
       /** authored technique impact (relative to a basic blow); the rest derive from power, hits and effect shape */
       skill: { maceQuake: 3.2, maceShatter: 3.4, sonicLeap: 2.9, spearCharge: 2.8, vorpalStrike: 3.6 } as Record<string, number>,
       shape: { stagger: 1.35, crush: 1.5, opener: 1.15 },
@@ -578,10 +578,10 @@ export const BALANCE = {
       monsterBody: { frenzyBoar: 0.55, littleNepenthes: 0.5, forestWolf: 0.45, ruinKoboldTrooper: 0.4, ruinKoboldSentinel: 0.45, koboldLord: 1.1 } as Record<string, number>,
       monsterBodyDefault: 0.45,
       /** lateral room (m) a weapon needs on the ring; `tight`/`spread` formations scale it */
-      swing: { oneHandedSword: 1.1, rapier: 0.8, dagger: 0.7, mace: 1.0, spear: 0.75, monster: 1.2 } as Record<string, number>,
+      swing: { oneHandedSword: 1.1, rapier: 0.8, dagger: 0.7, mace: 1.0, greatsword: 1.48, scythe: 1.75, battleAxe: 1.32, curvedSword: 1.18, katana: 1.12, spear: 0.75, monster: 1.2 } as Record<string, number>,
       formationRoom: { tight: 0.85, line: 1, spread: 1.25 } as Record<string, number>,
       /** fraction of an intervening body's radius a strike line must clear (spear: past a shoulder) */
-      clearance: { oneHandedSword: 1, rapier: 0.85, dagger: 1, mace: 1, spear: 0.3, monster: 1 } as Record<string, number>,
+      clearance: { oneHandedSword: 1, rapier: 0.85, dagger: 1, mace: 1, greatsword: 1, scythe: 1, battleAxe: 1, curvedSword: 1, katana: 0.95, spear: 0.3, monster: 1 } as Record<string, number>,
       /** a weapon this long may strike from a second ring behind the front (reach in m) */
       secondRingReach: 2.2,
       /** headings tried when the straight step is blocked (radians, the preferred side first) */
@@ -865,7 +865,7 @@ export const BALANCE = {
       lateCounterGraceMs: 1500,
       parry: {
         /** how well each weapon can meet a heavy two-handed blow (shields are not modelled) */
-        weapon: { oneHandedSword: 1, mace: 0.95, spear: 0.75, rapier: 0.45, dagger: 0.3 } as Record<string, number>,
+        weapon: { oneHandedSword: 1, mace: 0.95, greatsword: 0.9, scythe: 0.55, battleAxe: 0.72, curvedSword: 0.65, katana: 0.85, spear: 0.75, rapier: 0.45, dagger: 0.3 } as Record<string, number>,
         /** below this a weapon cannot take part */
         minWeapon: 0.4,
         /** timing window (ms, ±) from timing sense (combination) and reflex (reaction) */

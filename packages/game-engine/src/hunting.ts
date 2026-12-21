@@ -4,7 +4,7 @@ import {
   CHAIN_BASIC, CHAIN_WAIT, FEATURES, effectivePartyOrder, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
 } from '@aincrad/shared';
 import {
-  BALANCE, SWORD_SKILLS, fieldPackRange, basicAttack, affinityBand, getMonster, getSkill, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
+  BALANCE, SWORD_SKILLS, fieldPackRange, basicAttack, affinityBand, getMonster, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
   type MonsterAbility, type MonsterDef, type MoveTiming, type NpcAdventurerDef, type PositionDef, type StyleDef, type SwordSkillDef,
   type SwordSkillEffect, type WeaponStats,
 } from '@aincrad/game-data';
@@ -83,11 +83,7 @@ export function validatePolicy(p: HuntingPolicy): string | null {
 }
 
 function getSwordSkillDef(id: string): SwordSkillDef | undefined {
-  for (const weapon of ['oneHandedSword', 'rapier', 'dagger', 'mace', 'spear'] as const) {
-    const found = getSkill(weaponSkillFor(weapon))?.swordSkills.find((s) => s.id === id);
-    if (found) return found;
-  }
-  return undefined;
+  return SWORD_SKILLS.find(s => s.id === id);
 }
 
 export interface HuntSkill {

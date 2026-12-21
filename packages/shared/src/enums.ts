@@ -1,4 +1,4 @@
-export const WEAPON_TYPES = ['oneHandedSword', 'rapier', 'dagger', 'mace', 'spear'] as const;
+export const WEAPON_TYPES = ['oneHandedSword', 'rapier', 'dagger', 'mace', 'spear', 'greatsword', 'scythe', 'battleAxe', 'curvedSword', 'katana'] as const;
 export type WeaponType = (typeof WEAPON_TYPES)[number];
 
 export const RISK_LEVELS = ['safeZone', 'low', 'uncertain', 'high', 'immediate'] as const;

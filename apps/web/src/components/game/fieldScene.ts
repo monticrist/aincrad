@@ -168,6 +168,49 @@ export function makeLandscape(scene: Scene) {
   };
 }
 
+const FIELD_LENGTH: Partial<Record<WeaponType, number>> = {
+  spear: 41, dagger: 16, greatsword: 39, scythe: 42, battleAxe: 35, curvedSword: 29, katana: 32,
+};
+
+/** Both field and close-up rigs use the same hilt-local coordinates. */
+export function drawSpecialBlade(c: Ctx, weapon: WeaponType | null, x: number, y: number, edge: string): boolean {
+  if (weapon === 'scythe' || weapon === 'battleAxe') {
+    line(c, '#674933', 3.5, -9, 14, x, y);
+    c.save();
+    c.translate(x, y);
+    c.rotate(0.576);
+    if (weapon === 'scythe') {
+      c.fillStyle = edge;
+      c.beginPath();
+      c.moveTo(-3, 0);
+      c.quadraticCurveTo(20, -4, 32, 20);
+      c.quadraticCurveTo(17, 6, -3, 7);
+      c.fill();
+    } else {
+      poly(c, edge, -5, 0, 13, -5, 18, 4, 16, 16, 3, 12, -5, 9);
+      poly(c, '#708097', -4, 1, 10, -2, 14, 5, 13, 12, -4, 8);
+    }
+    line(c, '#dea55a', 3, -2, 9, 2, 9);
+    c.restore();
+  } else if (weapon === 'greatsword') {
+    line(c, '#4e3f36', 4, -7, 11, 3, -5);
+    poly(c, edge, -1, -6, x-7, y+4, x, y, x-1, y+9, 7, -1);
+    line(c, '#8191ab', 2, 4, -6, x-4, y+6);
+    line(c, '#d5993b', 3, -5, -9, 11, 1);
+  } else if (weapon === 'curvedSword' || weapon === 'katana') {
+    const curve = weapon === 'katana' ? 3 : 8;
+    line(c, '#433745', 3, -5, 8, 3, -4);
+    c.beginPath();
+    c.moveTo(2, -4);
+    c.quadraticCurveTo(x / 2 + curve, y / 2 + curve, x, y);
+    c.quadraticCurveTo(x / 2 + curve * 0.35, y / 2, 0, -6);
+    c.fillStyle = edge;
+    c.fill();
+    line(c, '#d5993b', 2.5, -2, -7, 7, -1);
+  } else return false;
+  return true;
+}
+
 export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weapon: WeaponType | null, now: number,
   running: boolean, direction: number, lunging: number, hurt: boolean, charge: boolean, down: boolean, resting: boolean, motion?: Pose,
   prep?: HunterPrepVisual | null, footprint?: { w: number; h: number }, variant?: 'fruit' | 'flower') {
@@ -243,7 +286,7 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
   else if (charge) weaponAngle = -0.85;
   else weaponAngle = 0.2 + lunging * 1.9;
   c.rotate(weaponAngle);
-  const length = weapon === 'spear' ? 41 : weapon === 'dagger' ? 16 : 27;
+  const length = weapon ? FIELD_LENGTH[weapon] ?? 27 : 27;
   const tipX = length * 0.65, tipY = -length;
 
   // Multi-layer Cardinal System recognition glow — boosted so party hunting silhouettes still read clearly
@@ -275,11 +318,14 @@ export function drawHunter(c: Ctx, at: Point, scale: number, index: number, weap
     c.restore();
   }
 
-  line(c, '#36465b', 3, -4,6, tipX, tipY);
-  if (weapon === 'mace') {
+  if (drawSpecialBlade(c, weapon, tipX, tipY, glow > 0.08 ? glowColor : '#f5fbff')) {
+    // The blade includes its grip.
+  } else if (weapon === 'mace') {
+    line(c, '#36465b', 3, -4,6, tipX, tipY);
     poly(c, glow > 0.08 ? glowColor : '#d4ddea', 10,-24,14,-34,24,-34,26,-26,21,-20);
     poly(c, '#71819a',10,-24,19,-28,24,-34,26,-26,21,-20);
   } else {
+    line(c, '#36465b', 3, -4,6, tipX, tipY);
     line(c, glow > 0.08 ? '#ffffff' : '#f5fbff', weapon==='rapier'?1.6:2.6,3,-4, tipX, tipY);
     line(c,'#d5993b',2.5,-2,-7,8,-1);
   }

@@ -5,7 +5,13 @@ import { fieldLimits, playerCombatant, runCombat, simulateHunting, unlockedSword
 import { area, makeState, NO_POLICY } from './hunting-helpers.ts';
 import { party } from './combat.helpers.ts';
 
-const equipment = { oneHandedSword: 'ironSword', rapier: 'ironRapier', dagger: 'ironDagger', mace: 'ironMace', spear: 'ironSpear' };
+const equipment = { oneHandedSword: 'ironSword', rapier: 'ironRapier', dagger: 'ironDagger', mace: 'ironMace', spear: 'ironSpear',
+  greatsword: 'ironGreatsword',
+  scythe: 'ironScythe',
+  battleAxe: 'ironBattleAxe',
+  curvedSword: 'ironCurvedSword',
+  katana: 'ironKatana',
+};
 
 function trial(s: SwordSkillDef) {
   const init = party('f1-e1', { seed: 62, npcs: [] });
@@ -24,9 +30,9 @@ function trial(s: SwordSkillDef) {
 }
 
 describe('extended Sword Skill catalogue', () => {
-  it('keeps five weapon progressions with an accessible first-floor addition and late milestones', () => {
-    expect(SWORD_SKILLS).toHaveLength(60);
-    expect(TECHNIQUES).toHaveLength(39);
+  it('keeps ten weapon progressions with an accessible first-floor addition and late milestones', () => {
+    expect(SWORD_SKILLS).toHaveLength(120);
+    expect(TECHNIQUES).toHaveLength(99);
     for (const weapon of WEAPON_TYPES) {
       const skills = getSkill(weapon)!.swordSkills;
       expect(skills).toHaveLength(12);

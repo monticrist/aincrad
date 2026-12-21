@@ -63,11 +63,15 @@ const BASE_SPACE: Readonly<Record<string, SkillSpaceDef>> = {
   spearCharge: sp('lungeThrust', 0.45, 1.15, 0.1, 0, 0.5, 1400),
 };
 
+const SWING_SCALE: Partial<Record<typeof TECHNIQUES[number]['weaponSkillId'], number>> = {
+  dagger: 0.85, mace: 1.12, greatsword: 1.32, scythe: 1.48, battleAxe: 1.24, curvedSword: 1.08, katana: 1.05,
+};
+
 export const SKILL_SPACE: Readonly<Record<string, SkillSpaceDef>> = {
   ...BASE_SPACE,
   ...Object.fromEntries(TECHNIQUES.map(s => {
     const base = BASE_SPACE[s.template]!;
-    const scale = s.weaponSkillId === 'dagger' ? 0.85 : s.weaponSkillId === 'mace' ? 1.12 : 1;
+    const scale = SWING_SCALE[s.weaponSkillId] ?? 1;
     const rear = s.weaponSkillId === 'spear' ? Math.max(1.05, base.rear) : base.rear * scale;
     return [s.id, { ...base, lateral: base.lateral * scale, blade: base.blade * scale, rear, multi: s.hits > 1 }];
   })),

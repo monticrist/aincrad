@@ -7,7 +7,7 @@ import { TECHNIQUES, skillSpace } from '@aincrad/game-data';
  * All values are design hypotheses, not SAO canon or measured fencing dimensions.
  * Move these into the canonical game-data balance/skill definitions when integrating.
  */
-export type MeasureWeapon = 'oneHandedSword' | 'rapier' | 'dagger' | 'mace' | 'spear';
+export type MeasureWeapon = import('@aincrad/shared').WeaponType;
 export type MeasureStyle = 'cut' | 'thrust' | 'overhead' | 'sweep' | 'leap' | 'charge';
 export interface Band { min: number; max: number }
 export interface MeasureProfile {
@@ -26,6 +26,11 @@ export const MEASURE_PROFILES: Readonly<Record<MeasureWeapon, MeasureProfile>> =
   rapier: { direct: {min: 1.2, max: 1.9}, ready: {min: 2.5, max: 3.8}, exit: {min: 1.2, max: 1.8}, minWidth: .95, noviceWidth: 1.7, minRear: .45, noviceRear: .8, style: 'thrust' },
   mace: { direct: {min: .9, max: 1.5}, ready: {min: 2.2, max: 3.2}, exit: {min: .8, max: 1.4}, minWidth: 1.45, noviceWidth: 2.6, minRear: .6, noviceRear: 1, style: 'overhead' },
   spear: { direct: {min: 1.8, max: 2.8}, ready: {min: 3.5, max: 4.8}, exit: {min: .8, max: 1.5}, minWidth: 1.05, noviceWidth: 1.8, minRear: 1.15, noviceRear: 1.7, style: 'thrust' },
+  greatsword: { direct: {min: 1.16, max: 2.1}, ready: {min: 3.1, max: 4.1}, exit: {min: 1, max: 1.6}, minWidth: 1.9, noviceWidth: 3.04, minRear: 0.85, noviceRear: 1.36, style: 'cut' },
+  scythe: { direct: {min: 1.32, max: 2.4}, ready: {min: 3.4, max: 4.4}, exit: {min: 1, max: 1.6}, minWidth: 2.6, noviceWidth: 4.16, minRear: 1, noviceRear: 1.6, style: 'sweep' },
+  battleAxe: { direct: {min: 1.07, max: 1.95}, ready: {min: 2.95, max: 3.95}, exit: {min: 1, max: 1.6}, minWidth: 1.7, noviceWidth: 2.72, minRear: 0.8, noviceRear: 1.28, style: 'overhead' },
+  curvedSword: { direct: {min: 0.91, max: 1.65}, ready: {min: 2.65, max: 3.65}, exit: {min: 1, max: 1.6}, minWidth: 1.5, noviceWidth: 2.4, minRear: 0.48, noviceRear: 0.77, style: 'cut' },
+  katana: { direct: {min: 0.99, max: 1.8}, ready: {min: 2.8, max: 3.8}, exit: {min: 1, max: 1.6}, minWidth: 1.4, noviceWidth: 2.24, minRear: 0.5, noviceRear: 0.8, style: 'cut' },
 };
 type SkillOverride = Partial<Pick<MeasureProfile,'style'|'minWidth'|'noviceWidth'|'minRear'|'noviceRear'>> & { weapon: MeasureWeapon };
 function techniqueMeasure(s: typeof TECHNIQUES[number]): SkillOverride {

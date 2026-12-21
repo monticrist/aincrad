@@ -8,6 +8,11 @@ export const WEAPON_SKILLS = {
   dagger: { id: 'dagger', nameKo: '단검', canon: false },
   mace: { id: 'mace', nameKo: '한손 둔기', canon: false },
   spear: { id: 'spear', nameKo: '양손창', canon: false },
+  greatsword: { id: 'greatsword', nameKo: '양손검', canon: false },
+  scythe: { id: 'scythe', nameKo: '대낫', canon: false },
+  battleAxe: { id: 'battleAxe', nameKo: '양손도끼', canon: false },
+  curvedSword: { id: 'curvedSword', nameKo: '한손곡도', canon: false },
+  katana: { id: 'katana', nameKo: '카타나', canon: false },
 } as const satisfies Record<WeaponType, { id: string; nameKo: string; canon: boolean; canonRef?: readonly string[] }>;
 
 export type WeaponSkillId = (typeof WEAPON_SKILLS)[WeaponType]['id'];

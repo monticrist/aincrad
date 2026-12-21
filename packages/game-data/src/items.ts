@@ -49,7 +49,17 @@ export const ITEMS: Record<string, ItemDef> = {
   woodenMace: w('woodenMace', '우든 메이스', 'mace', 15, 2200, 0.065, 120, '단단한 나무로 만든 기본 둔기.'),
   ironMace: w('ironMace', '아이언 메이스', 'mace', 20, 2300, 0.065, 900, '쇠머리를 단 둔기.'),
   shortSpear: w('shortSpear', '숏 스피어', 'spear', 14, 2000, 0.05, 120, '기본 양손창.'),
+  basicGreatsword: w('basicGreatsword', '그레이트 소드', 'greatsword', 16, 2150, 0.063, 120, '긴 칼날로 정면을 막고 무겁게 내려친다.'),
+  basicScythe: w('basicScythe', '워 사이드', 'scythe', 14, 1850, 0.058, 120, '넓은 반경을 쓸어 출혈을 남긴다. 옆 공간이 필요하다.'),
+  basicBattleAxe: w('basicBattleAxe', '배틀 액스', 'battleAxe', 17, 2350, 0.066, 120, '긴 준비 동작 뒤 갑옷과 자세를 무너뜨린다.'),
+  basicCurvedSword: w('basicCurvedSword', '시미터', 'curvedSword', 11, 1500, 0.034, 120, '비껴 베고 빠지며 동료에게 공격을 넘긴다.'),
+  basicKatana: w('basicKatana', '우치가타나', 'katana', 12, 1660, 0.041, 120, '발도와 받아치기, 짧은 연격에 강하다.'),
   ironSpear: w('ironSpear', '아이언 스피어', 'spear', 18, 2050, 0.05, 900, '쇠 창날을 단 양손창.'),
+  ironGreatsword: w('ironGreatsword', '아이언 그레이트 소드', 'greatsword', 21, 2200, 0.063, 900, '긴 칼날로 정면을 막고 무겁게 내려친다.'),
+  ironScythe: w('ironScythe', '아이언 워 사이드', 'scythe', 18, 1900, 0.058, 900, '넓은 반경을 쓸어 출혈을 남긴다. 옆 공간이 필요하다.'),
+  ironBattleAxe: w('ironBattleAxe', '아이언 배틀 액스', 'battleAxe', 22, 2400, 0.066, 900, '긴 준비 동작 뒤 갑옷과 자세를 무너뜨린다.'),
+  ironCurvedSword: w('ironCurvedSword', '아이언 시미터', 'curvedSword', 15, 1550, 0.034, 900, '비껴 베고 빠지며 동료에게 공격을 넘긴다.'),
+  ironKatana: w('ironKatana', '아이언 우치가타나', 'katana', 16, 1710, 0.041, 900, '발도와 받아치기, 짧은 연격에 강하다.'),
 
   clothTunic: { id: 'clothTunic', nameKo: '천 튜닉', kind: 'armor', stackable: false, sell: 10, armor: { def: 1 }, descKo: '방어력은 거의 없다.', canon: false },
   leatherCoat: { id: 'leatherCoat', nameKo: '레더 코트', kind: 'armor', stackable: false, buy: 450, sell: 135, armor: { def: 4 }, descKo: '가죽을 덧댄 외투.', canon: false },
@@ -81,6 +91,11 @@ export function getItem(id: string): ItemDef | undefined {
 
 export const STARTER_WEAPON: Record<WeaponType, string> = {
   oneHandedSword: 'smallSword', rapier: 'thinRapier', dagger: 'shortDagger', mace: 'woodenMace', spear: 'shortSpear',
+  greatsword: 'basicGreatsword',
+  scythe: 'basicScythe',
+  battleAxe: 'basicBattleAxe',
+  curvedSword: 'basicCurvedSword',
+  katana: 'basicKatana',
 };
 export const STARTER_KIT = { armor: 'clothTunic', potions: 3 } as const;
 
@@ -88,5 +103,7 @@ export const STARTER_KIT = { armor: 'clothTunic', potions: 3 } as const;
 export const SHOP_STOCK = [
   'healingPotion', 'teleportCrystal', 'leatherCoat',
   'smallSword', 'thinRapier', 'shortDagger', 'woodenMace', 'shortSpear',
+  'basicGreatsword', 'basicScythe', 'basicBattleAxe', 'basicCurvedSword', 'basicKatana',
   'ironSword', 'ironRapier', 'ironDagger', 'ironMace', 'ironSpear',
+  'ironGreatsword', 'ironScythe', 'ironBattleAxe', 'ironCurvedSword', 'ironKatana',
 ] as const;

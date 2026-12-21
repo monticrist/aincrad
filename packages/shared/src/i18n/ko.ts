@@ -775,6 +775,11 @@ export const ko = {
     dagger: '단검',
     mace: '한손 둔기',
     spear: '양손 창',
+  greatsword: '양손검',
+  scythe: '대낫',
+  battleAxe: '양손도끼',
+  curvedSword: '한손곡도',
+  katana: '카타나',
   },
   weaponBlurb: {
     oneHandedSword: '공격과 방어의 균형. 소드 스킬 계보가 넓다.',
@@ -782,6 +787,11 @@ export const ko = {
     dagger: '짧은 사거리, 빠른 연계, 은신과 궁합이 좋다.',
     mace: '느리지만 묵직하다. 방어를 무너뜨리는 데 강하다.',
     spear: '긴 사거리로 거리를 지배한다. 근접 압박에 약하다.',
+  greatsword: '긴 칼날로 정면을 막고 무겁게 내려친다.',
+  scythe: '넓은 반경을 쓸어 출혈을 남긴다. 옆 공간이 필요하다.',
+  battleAxe: '긴 준비 동작 뒤 갑옷과 자세를 무너뜨린다.',
+  curvedSword: '비껴 베고 빠지며 동료에게 공격을 넘긴다.',
+  katana: '발도와 받아치기, 짧은 연격에 강하다.',
   },
   risk: {
     safeZone: '안전 구역',

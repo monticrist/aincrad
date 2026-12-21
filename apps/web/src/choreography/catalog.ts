@@ -737,7 +737,10 @@ for (const s of SWORD_SKILLS) {
     diagonal: 'slant', horizontal: 'horizontal', rotation: 'horizontal',
   };
   const path = SWORD_SKILL_CATALOG[paths[space.motion]]!;
-  const stance = Object.values(SWORD_SKILL_CATALOG).find(m => m.weapon === s.weaponSkillId)!;
+  const stanceWeapon: Partial<Record<WeaponType, WeaponType>> = { greatsword: 'mace', battleAxe: 'mace',
+    scythe: 'spear', curvedSword: 'oneHandedSword', katana: 'oneHandedSword' };
+  const baseWeapon = stanceWeapon[s.weaponSkillId] ?? s.weaponSkillId;
+  const stance = Object.values(SWORD_SKILL_CATALOG).find(m => m.weapon === baseWeapon)!;
   const { entryAngle, contactAngle, exitAngle } = path.weaponOrientation;
   const strikes: NonNullable<SwordSkillMotionDef['subStrikes']> = [];
   for (let i = 0; i < s.hits; i++) {

@@ -1,5 +1,5 @@
 import type { WeaponType } from '@aincrad/shared';
-import { drawWasp, fieldLayout, makeLandscape } from '../components/game/fieldScene.ts';
+import { drawSpecialBlade, drawWasp, fieldLayout, makeLandscape } from '../components/game/fieldScene.ts';
 import { WEAPON_PROFILES } from './profiles.ts';
 import type {
   ActorPoseState,
@@ -101,7 +101,9 @@ function drawWeaponGeometry(
   }
 
   // 2. Weapon shaft / spine (always clearly visible even with VFX disabled)
-  if (weapon === 'mace') {
+  if (drawSpecialBlade(c, weapon, tipX, tipY, showGlow ? glowColor : '#edf5ff')) {
+    // Continue with the shared pre-motion glow.
+  } else if (weapon === 'mace') {
     line(c, '#4c3e35', 3.4, -3, 6, len * 0.56, -len * 0.82);
     poly(c, showGlow ? glowColor : '#d4ddea', 9, -23, 13, -34, 24, -34, 27, -25, 21, -18);
     poly(c, '#6c7c96', 9, -23, 19, -28, 24, -34, 27, -25, 21, -18);
@@ -350,6 +352,13 @@ function drawArticulatedHunter(
         offHandY = hiltY - 2;
         break;
     }
+  }
+  if (actor.weapon === 'greatsword' || actor.weapon === 'battleAxe' || actor.weapon === 'scythe' || actor.weapon === 'katana') {
+    const grip = actor.weapon === 'scythe' || actor.weapon === 'battleAxe' ? 13 : 8;
+    offHandX = hiltX - grip * Math.sin(weaponState.angle + 0.576);
+    offHandY = hiltY + grip * Math.cos(weaponState.angle + 0.576);
+    offElbowX = (offHandX + offShoulderX) / 2 - 4;
+    offElbowY = (offHandY + offShoulderY) / 2 + 6;
   }
   line(c, '#223147', 5.2, offShoulderX, offShoulderY, offElbowX, offElbowY, offHandX, offHandY);
 

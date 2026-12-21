@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { and, eq } from 'drizzle-orm';
-import type { DashboardResponse, OriginView } from '@aincrad/shared';
+import { WEAPON_TYPES, type DashboardResponse, type OriginView } from '@aincrad/shared';
 import { STARTER_WEAPON, weaponSkillFor } from '@aincrad/game-data';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -50,7 +50,7 @@ describe('character origins (server-authoritative pending profile)', () => {
     const raw = (await again.get('/api/characters/origin')).body;
     expect(raw).not.toMatch(/seed/i);
     expect(first.features).toHaveLength(2);
-    expect(first.recommendations.map((r) => r.weapon).sort()).toEqual(['dagger', 'mace', 'oneHandedSword', 'rapier', 'spear']);
+    expect(first.recommendations.map((r) => r.weapon).sort()).toEqual([...WEAPON_TYPES].sort());
     // Another account has its own profile and cannot address this one.
     const b = await session('origin2');
     expect(await b.origin()).not.toEqual(first);
@@ -86,6 +86,19 @@ describe('character origins (server-authoritative pending profile)', () => {
     expect(await handle.db.select().from(characterOrigins).where(eq(characterOrigins.accountId, row!.accountId))).toHaveLength(0);
     expect((await p.get('/api/characters/origin')).statusCode).toBe(409);
     expect((await p.post('/api/characters', { name: 'Second', startingWeapon: weapon })).statusCode).toBe(409);
+  });
+
+  it.each(WEAPON_TYPES)('equips the starter and slots the matching skill for %s', async (weapon) => {
+    const index = WEAPON_TYPES.indexOf(weapon);
+    const p = await session('weapon' + index);
+    const created = await p.post('/api/characters', { name: 'Tester' + index, startingWeapon: weapon });
+    expect(created.statusCode).toBe(201);
+    const ch = (created.json() as DashboardResponse).character!;
+    expect(ch.startingWeapon).toBe(weapon);
+    const items = await handle.db.select().from(inventoryItems).where(eq(inventoryItems.characterId, ch.id));
+    expect(items.filter(item => item.itemId === STARTER_WEAPON[weapon] && item.equippedSlot === 'weapon')).toHaveLength(1);
+    const skills = await handle.db.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id));
+    expect(skills.filter(s => s.slot === 0).map(s => s.skillId)).toEqual([weaponSkillFor(weapon)]);
   });
 
   it('creates at most one character and one starter kit under concurrent requests', async () => {
