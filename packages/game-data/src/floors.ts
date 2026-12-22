@@ -14,6 +14,11 @@ export interface LocationDef {
 export interface HuntingAreaDef extends LocationDef {
   floor: number;
   trail?: { from: string; cells: number };
+  /**
+   * What surveying this area tells about the floor boss (A37): once `cells` cells are mapped, the account knows each
+   * fragment at least this many times. Server-only, like everything about a monster not yet seen.
+   */
+  bossTraces?: readonly { cells: number; knowledge: Record<string, number> }[];
   /** probability of an encounter per bout */
   encounterChance: number;
   /** Fraction of first contacts with a group of three. */
@@ -96,6 +101,11 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
     id: 'f1-labyrinth-outskirts', floor: 1, nameKo: '미궁 구역 외곽', kind: 'dungeon', safeZone: false, risk: 'high',
     encounterChance: 0.65, surroundChance: 0.08, spawns: [{ monsterId: 'ruinKoboldTrooper', weight: 1 }], scene: 'ruins', returnBouts: 16, crystalAllowed: true,
     publicNoteKo: '톨바나 북쪽, 최전선 공략조가 드나드는 탑 주변. 혼자 다니는 사람은 드물다.', canon: false,
+    bossTraces: [
+      { cells: 10, knowledge: { 'monster:koboldLord:sighted': 1, 'monster:ruinKoboldSentinel:sighted': 1 } },
+      { cells: 20, knowledge: { 'monster:koboldLord:ability:lordSweep': 2 } },
+      { cells: 30, knowledge: { 'monster:koboldLord:ability:lordCleave': 2, 'monster:koboldLord:ability:lordOverhead': 2 } },
+    ],
     map: [
       'RRRDRRRR',
       'RPPPRCRR',

@@ -1,15 +1,20 @@
 // Replay fingerprint for a spatial rules version from combat-1.0 on (boss raids of several sizes and party
 // encounters), chunked and one-shot. Identical hashes before and after a change mean battles stored under that
 // version replay byte-for-byte. Usage: node --import tsx scripts/flow-fingerprint.mjs <rulesVersion>
+// The battles are frozen inputs (scripts/fixtures/flow-inits.json.gz), as a stored battle is: monster data, growth and
+// other live tuning change new battles, not stored ones. `--freeze <file>` writes today's inputs for a newly pinned
+// version's fixture; it must run on the code that version was pinned with.
 // `--check` runs every pinned version and fails on a difference (run it before committing an engine change).
 import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { ENCOUNTERS } from '@aincrad/game-data';
 import { initCombat, runCombat, stepCombat } from '@aincrad/game-engine';
 import { bossRaid, PARTY6 } from '../packages/game-engine/test/boss.helpers.ts';
 import { party } from '../packages/game-engine/test/combat.helpers.ts';
 
 /** Released rules versions: their battles must replay unchanged. Pin a new version once its tuning is committed. */
-const PINNED = { 'combat-1.0': '1d495e4dcbf3d702', 'combat-1.1': 'cbc91a53581eaea2', 'combat-1.2': 'eb998e347a695776', 'combat-1.3': '20335be0c2a2680c', 'combat-1.4': 'ce1f78178bb9ea06', 'combat-1.5': '4e43f9f412e1bdb1', 'combat-1.6': 'ba72da8e712e87a5', 'combat-1.7': 'ee49b5eb3dfc3f7f', 'combat-1.8': 'ddcb7c56490b90b3' };
+const PINNED = { 'combat-1.0': 'e3fbfa4aeea9f5f0', 'combat-1.1': '5dfc82c3f53e1fcc', 'combat-1.2': 'a2082b506125f99d', 'combat-1.3': '437939606f2f2db2', 'combat-1.4': '2e187f8b655c65ce', 'combat-1.5': '970142294f417a91', 'combat-1.6': '5bae30b2a4dba692', 'combat-1.7': '7bfc2f3428c06f99', 'combat-1.8': 'cea9fae3bfd6dd8d' };
 if (process.argv[2] === '--check') {
   const { execFileSync } = await import('node:child_process');
   let bad = 0;
@@ -21,13 +26,18 @@ if (process.argv[2] === '--check') {
   }
   process.exit(bad ? 1 : 0);
 }
-const rules = process.argv[2] ?? 'combat-1.1';
+const PINNED_PLAYER_HP = 254;
+const FIXTURE = new URL('./fixtures/flow-inits.json.gz', import.meta.url);
+const freezeTo = process.argv[2] === '--freeze' ? process.argv[3] : null;
+const rules = freezeTo ? 'combat-1.8' : process.argv[2] ?? 'combat-1.1';
 // authored pattern fields added for a later rules version (combat-1.7 `trajectory`) ride along in the unit snapshot;
 // rules before it never read them, so they are left out of the hash: the battle itself must still be identical
 // (combat-1.8 `weaponMastery`: the frozen weapon proficiency, read only by the 1.8 assault rules; combat-1.9
 // `calibratedPower`: a heavy attack's calibrated first-contact power, read only by the 1.9 calibration)
 const LATER = { trajectory: 'combat-1.7', weaponMastery: 'combat-1.8', calibratedPower: 'combat-1.9' };
-const hash = (v) => createHash('sha256').update(JSON.stringify(v, (k, x) => (Object.hasOwn(LATER, k) && rules < LATER[k] ? undefined : x))).digest('hex').slice(0, 16);
+// display names (`nameKo`) are left out: renaming a technique does not change the battle
+// and so is a leap's `impact`, the landing circle added to the event for the renderer
+const hash = (v) => createHash('sha256').update(JSON.stringify(v, function (k, x) { return (k === 'nameKo' || (k === 'impact' && this.k === 'leap') || (Object.hasOwn(LATER, k) && rules < LATER[k]) ? undefined : x); })).digest('hex').slice(0, 16);
 const rows = {};
 const record = (key, init) => {
   const r = runCombat(init, [], init.maxTicks, 1);
@@ -38,9 +48,20 @@ const record = (key, init) => {
   if (hash({ events: ev, units: s.units, tick: s.tick, outcome: s.outcome }) !== oneShot) throw new Error(`chunked replay differs for ${key}`);
   rows[key] = { outcome: r.state.outcome, endTick: r.state.tick, result: oneShot };
 };
-for (const [p, seeds] of [[1, [1, 2]], [4, [1, 2, 3]], [8, [1]]]) for (const seed of seeds) record(`raid:${p}x6:s${seed}`, bossRaid({ parties: p, npcs: PARTY6, seed, rules }));
-for (const enc of ENCOUNTERS.filter((e) => !e.boss)) for (const seed of [1, 2]) for (const [label, npcs] of [['solo', []], ['p4', undefined]]) {
-  record(`party:${enc.id}:${label}:s${seed}`, { ...party(enc.id, { seed, ...(npcs ? { npcs } : {}) }), rulesVersion: rules });
+function* liveInputs(v) {
+  for (const [p, seeds] of [[1, [1, 2]], [4, [1, 2, 3]], [8, [1]]]) for (const seed of seeds) yield [`raid:${p}x6:s${seed}`, bossRaid({ parties: p, npcs: PARTY6, seed, rules: v })];
+  for (const enc of ENCOUNTERS.filter((e) => !e.boss)) for (const seed of [1, 2]) for (const [label, npcs] of [['solo', []], ['p4', undefined]]) {
+    const init = party(enc.id, { seed, ...(npcs ? { npcs } : {}) });
+    // the health these battles were pinned with (200 + 6 x endurance), whatever today's level curve gives
+    for (const c of init.combatants) if (c.kind === 'player') c.hp = c.maxHp = PINNED_PLAYER_HP;
+    yield [`party:${enc.id}:${label}:s${seed}`, { ...init, rulesVersion: v }];
+  }
 }
+if (freezeTo) {
+  writeFileSync(freezeTo, gzipSync(JSON.stringify(Object.fromEntries(Object.keys(PINNED).map((v) => [v, Object.fromEntries(liveInputs(v))]))), { level: 9 }));
+  process.exit(0);
+}
+const frozen = JSON.parse(gunzipSync(readFileSync(FIXTURE)).toString('utf8'))[rules];
+for (const [key, init] of frozen ? Object.entries(frozen) : liveInputs(rules)) record(key, init);
 const outcomes = Object.values(rows).reduce((a, r) => ({ ...a, [r.outcome ?? 'timeout']: (a[r.outcome ?? 'timeout'] ?? 0) + 1 }), {});
 console.log(JSON.stringify({ rulesVersion: rules, battles: Object.keys(rows).length, outcomes, fingerprint: hash(rows) }));

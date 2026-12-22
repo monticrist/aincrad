@@ -66,6 +66,7 @@ Weapon condition uses a native meter with a numeric value on equipment and shop 
 | `RaidCommandPanel` (RaidPage `raid-directives`) | Raid-wide categories for the raid leader; read-only with reason for others | Built M5 |
 | `DirectivePresets` | Saved directive sets, diff preview (current → preset, blocked categories with reasons), apply | Built M5 |
 | `QuestSteps` (QuestsPage) | Steps done / current / upcoming (name only), branch choice with requirement state and reward | Built M5 |
+| `RaidPath` | Hunting, exploration, growth, quest, party and raid as one list: icon + state text, 필수/권장, one 다음 할 일 with its link. Dashboard and raid page. All facts come from `/api/raid-path` | Built |
 | `CombatTimeline` | Observable preparation/execution/recovery tracks | Built M4 |
 | `CombatLab` | Development-only /combat-lab. Seven deterministic v1 recordings feed the normal HuntingStage, clock controls and a synchronized event inspector. | Phase 01 |
 | `TacticalBattlefield` | 2D canvas battlefield synced with timeline; optional raid-operation overlay (zones, party destinations, picked point) and click-to-pick for authorized orders | Built M4, R1 |

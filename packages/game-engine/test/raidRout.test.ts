@@ -313,7 +313,7 @@ describe('combat-1.9 the hunt: a runner within its range is run down', () => {
     expect(caught / hunts).toBeGreaterThanOrEqual(0.75);
     expect(escaped).toBe(0);
     expect(restBroken).toBe(0);
-  });
+  }, 120_000); // 48 fighters stepped tick by tick: about 38 s alone
 });
 
 describe('combat-1.9 Sword Skills: planted preparation, dash on execution', () => {

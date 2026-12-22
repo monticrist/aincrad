@@ -4,12 +4,14 @@ import { defineConfig } from '@playwright/test';
  * Browser verification. Runs an isolated server (in-memory DB) + Vite on dedicated ports so it never touches
  * the developer's local database. Uses the installed Chrome channel.
  */
-const API_PORT = 8799;
-const WEB_PORT = 5199;
+/** E2E_SLOT=1,2,… gives a run its own ports and output, so viewports can run side by side (--project=…). */
+const SLOT = Number(process.env.E2E_SLOT ?? 0);
+const API_PORT = 8799 + SLOT * 10;
+const WEB_PORT = 5199 + SLOT * 10;
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  outputDir: 'test-results',
+  outputDir: SLOT ? `test-results/slot-${SLOT}` : 'test-results',
   fullyParallel: false,
   workers: 1,
   reporter: [['list']],

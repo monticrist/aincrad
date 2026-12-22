@@ -7,7 +7,8 @@ export type QuestRequirement =
   | { kind: 'level'; level: number }
   | { kind: 'knowledge'; fragmentId: string; min: 'observed' | 'inferred' | 'verified' }
   | { kind: 'deliver'; itemId: string; quantity: number }
-  | { kind: 'battleWin'; encounterId: string };
+  /** kills in one area, over hunts started after the quest was accepted (a party's kills count) */
+  | { kind: 'kills'; areaId: string; count: number };
 
 export interface QuestReward {
   xp?: number;
@@ -84,9 +85,9 @@ export const QUESTS: readonly QuestDef[] = [
             reward: { xp: 120, col: 400 }, rewardKo: '경험치 120 · 400 콜',
           },
           {
-            id: 'vanguard', nameKo: '선발대', textKo: '미궁 외곽 순찰대를 직접 토벌해 길을 연다.',
-            requirement: { kind: 'battleWin', encounterId: 'f1-e3' },
-            requirementKo: '이 퀘스트를 받은 뒤 「미궁 외곽 순찰대」 토벌에서 승리',
+            id: 'vanguard', nameKo: '선발대', textKo: '미궁 외곽을 지키는 적을 사냥해 공략대가 지날 길을 연다.',
+            requirement: { kind: 'kills', areaId: 'f1-labyrinth-outskirts', count: 12 },
+            requirementKo: '퀘스트를 받은 뒤 새로 시작한 사냥에서 「미궁 구역 외곽」의 적 12마리 처치',
             reward: { xp: 350, knowledge: { 'monster:ruinKoboldSentinel:sighted': 1 } }, rewardKo: '경험치 350 · 지식 조각 1개',
           },
         ],

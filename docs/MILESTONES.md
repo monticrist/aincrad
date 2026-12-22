@@ -34,7 +34,7 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
 
 ## Milestone 5 acceptance
 - [x] Floor quest `f1-strategy` (A24, C03): rumor (level) → branch choice 정찰 / 보급 / 선발대 (knowledge, delivery
-      consumed, battle win after acceptance) → strategy meeting. Upcoming steps show their name only; requirement
+      consumed, 12 labyrinth kills in hunts begun after acceptance; it was a battle win until separate skirmishes ended with A32) → strategy meeting. Upcoming steps show their name only; requirement
       labels name nothing undiscovered. Progress is per character (`character_quests`); knowledge rewards are account-level.
 - [x] Floor-1 boss (C05 names, status R; numbers and moves original A23): 회전 베기 (circle around the boss), phase
       `guards` at 50 % (two sentinels join), phase `weapon` at 25 % (weapon change: abilities replaced by 도약 베기, a circle

@@ -34,6 +34,22 @@ create character ─► train / hunt (idle, server-simulated) ─► level up �
        └─ retained: map + monster knowledge, unlocked tactical knowledge. Lost: everything else.
 ```
 
+### 3.1 One flow: hunting → exploration → growth → raid
+
+What the routine side earns is what the boss raid is prepared with:
+
+| Step | What it gives the raid | Needed to form a raid |
+|---|---|---|
+| 사냥 (level) | HP, growth packages; the boss encounter's suggested level | no (recommended) |
+| 탐험 (labyrinth outskirts map) | boss traces at 10 / 20 / 30 mapped cells (A37): the boss is known, then its moves; a move known to 추정 opens the 미리 벌리기 directive | no (recommended) |
+| 성장 | growth choices made, potions packed (`BALANCE.raid.pathPotions`) | no (recommended) |
+| 공략 퀘스트 | the meeting; its three branches are exploration, supplies and hunting | yes |
+| 파티 → 레이드 | members, plan | yes |
+
+`GET /api/raid-path` reports these with one next step; the dashboard and the raid page show it (`RaidPath`). It sends
+counts only, never the boss's name or how much is left to learn. On a cleared floor it points to the next hunting
+ground. Floors 2 and up have no boss encounter yet, so the flow ends at floor 2's hunting grounds.
+
 ## 4. Character
 
 ### 4.1 Identity

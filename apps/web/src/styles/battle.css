@@ -158,6 +158,19 @@
 .qs-branches { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-2); }
 .qs-branch { display: grid; gap: var(--sp-2); align-content: start; padding: var(--sp-3); border: 1px solid var(--c-rule-strong); background: var(--c-plate); }
 
+/* raid path: one checklist from hunting to the boss */
+.rp-steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.rp-step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-3); border-top: 1px solid var(--c-rule); border-left: 2px solid transparent; }
+.rp-step > svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--c-ivory-3); }
+.rp-step[data-state='done'] > svg { color: var(--c-bronze-bright); }
+.rp-step[data-state='next'] { border-left-color: var(--c-bronze); background: var(--c-plate-raised); }
+.rp-step[data-state='next'] > svg { color: var(--c-bronze-bright); }
+.rp-main { display: grid; gap: var(--sp-1); flex: 1 1 12rem; min-width: 0; font-size: var(--fs-sm); }
+.rp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); }
+.rp-head .faint, .rp-state { font-size: var(--fs-xs); }
+.rp-step[data-state='next'] .rp-state { color: var(--c-bronze-bright); font-weight: var(--fw-semibold); }
+.rp-fact, .rp-why { color: var(--c-ivory-2); }
+
 .preset { display: grid; gap: var(--sp-2); }
 .preset-pick { display: grid; gap: var(--sp-1); max-width: 20rem; }
 .preset-diff { display: grid; gap: var(--sp-1); }
