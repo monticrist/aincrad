@@ -15,7 +15,8 @@
 .hloc:last-child { border-bottom: 0; }
 .hloc[data-selected] { border-left-color: var(--c-bronze); background: var(--c-bronze-wash); }
 .hloc-label { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-3); row-gap: var(--sp-1); cursor: pointer; }
-.hloc-radio { grid-row: 1 / span 4; margin-top: 4px; accent-color: var(--c-bronze); width: 16px; height: 16px; }
+.hloc-label > :not(.hloc-radio) { grid-column: 2; min-width: 0; }
+.hloc-radio { grid-column: 1; grid-row: 1; margin-top: 4px; accent-color: var(--c-bronze); width: 16px; height: 16px; }
 .hloc-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .hloc-name { font-size: var(--fs-md); }
 .hloc-note { font-size: var(--fs-sm); }

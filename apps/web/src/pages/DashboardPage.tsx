@@ -10,6 +10,7 @@ import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { ActivityPanel } from '../components/game/ActivityPanel.tsx';
 import { CharacterSummary } from '../components/game/CharacterSummary.tsx';
 import { LevelUpChoice } from '../components/game/LevelUpChoice.tsx';
+import { RaidPath } from '../components/game/RaidPath.tsx';
 import { ProgressFeed } from '../components/game/ProgressFeed.tsx';
 import { AttributeTable } from '../components/game/AttributeTable.tsx';
 
@@ -62,6 +63,7 @@ export function DashboardPage() {
         <Plate title={ko.dashboard.currentActivity}>
           <ActivityPanel c={c} />
         </Plate>
+        <RaidPath />
         <Plate title={ko.dashboard.recent} flush>
           <ProgressFeed events={c.recentEvents} now={now} />
         </Plate>

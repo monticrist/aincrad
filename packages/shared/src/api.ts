@@ -1152,6 +1152,18 @@ export interface RaidResponse {
   floorCleared: boolean;
 }
 
+export type RaidPathStepId = 'hunt' | 'explore' | 'growth' | 'quest' | 'party' | 'raid';
+export interface RaidPathStepView { id: RaidPathStepId; /** needed to form a raid (the rest makes it safer) */ required: boolean; done: boolean; factKo: string }
+/** How the character's hunting, exploration and growth lead to this floor's boss raid */
+export interface RaidPathResponse {
+  floor: number;
+  /** highest floor open for hunting */
+  openFloor: number;
+  cleared: boolean;
+  next: RaidPathStepId | null;
+  steps: RaidPathStepView[];
+}
+
 export interface PresetView { id: string; name: string; tactics: Record<DirectiveCategoryId, string> }
 export interface PresetsResponse { presets: PresetView[]; max: number }
 export interface PresetApplyResult { applied: DirectiveCategoryId[]; skipped: { category: DirectiveCategoryId; reasonKo: string }[] }

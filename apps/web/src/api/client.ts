@@ -1,7 +1,7 @@
 import type {
   ApiError, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreaView, HuntingPolicy, InfoPurchaseResult,
   KnowledgeResponse, MarketResponse, MeResponse, ShopItemView, WeaponType, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
-  QuestsResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
+  QuestsResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
 } from '@aincrad/shared';
 
 export class ApiFailure extends Error {
@@ -30,6 +30,7 @@ async function call<T>(method: 'GET' | 'POST', url: string, body?: unknown): Pro
 }
 
 export const api = {
+  raidPath: () => call<RaidPathResponse>('GET', '/api/raid-path'),
   quests: () => call<QuestsResponse>('GET', '/api/quests'),
   acceptQuest: (id: string) => call<QuestAdvanceResult>('POST', `/api/quests/${encodeURIComponent(id)}/accept`, {}),
   advanceQuest: (id: string, branch?: string) => call<QuestAdvanceResult>('POST', `/api/quests/${encodeURIComponent(id)}/advance`, branch ? { branch } : {}),

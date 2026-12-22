@@ -61,14 +61,27 @@ export async function addFragments(tx: Tx, accountId: string, ids: string[], sou
   return (await addObservations(tx, accountId, Object.fromEntries(ids.map((id) => [id, 1])), source, at)).added;
 }
 
+export function mappedCells(areaId: string, known: Set<string>) {
+  let count = 0;
+  HUNTING_AREAS[areaId]!.map.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) if (known.has(`map:${areaId}:${x}.${y}`)) count++;
+  });
+  return count;
+}
+
+/** Raises boss knowledge to what the mapped part of this area shows. Idempotent: reaching a mark again adds nothing. */
+export async function learnBossTraces(tx: Tx, accountId: string, area: import('@aincrad/game-data').HuntingAreaDef, at: Date) {
+  if (!area.bossTraces) return { added: 0, upgraded: 0, changed: [] as string[] };
+  const cells = mappedCells(area.id, new Set((await knowledgeMap(tx, accountId, [`map:${area.id}:`])).keys()));
+  const targets = Object.assign({}, ...area.bossTraces.filter((b) => cells >= b.cells).map((b) => b.knowledge)) as Record<string, number>;
+  return mergeObservations(tx, accountId, targets, 'exploration', at);
+}
+
 // A visit cannot be purchased. Once there, mapped terrain (including shared maps) can guide exploration.
 export function trailProgress(area: import('@aincrad/game-data').HuntingAreaDef, known: Set<string>) {
   if (!area.trail) return { open: true, count: 0 };
   const { from, cells } = area.trail;
-  let count = 0;
-  HUNTING_AREAS[from]!.map.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) if (known.has(`map:${from}:${x}.${y}`)) count++;
-  });
+  const count = mappedCells(from, known);
   return { open: known.has(`map:${from}:visited`) && count >= cells, count };
 }
 

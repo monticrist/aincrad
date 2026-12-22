@@ -1,0 +1,70 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Check, CircleDashed, CircleDot } from 'lucide-react';
+import { Link } from 'react-router';
+import { ko, type RaidPathResponse, type RaidPathStepId } from '@aincrad/shared';
+import { useGame } from '../../api/GameContext.tsx';
+import { api } from '../../api/client.ts';
+import { Button } from '../ui/Button.tsx';
+import { Skeleton } from '../ui/EmptyState.tsx';
+import { Plate } from '../ui/Plate.tsx';
+import { StatusLine } from '../ui/StatusLine.tsx';
+
+const K = ko.raidPath;
+const TO: Record<RaidPathStepId, string> = { hunt: '/hunting', explore: '/hunting', growth: '/inventory', quest: '/quests', party: '/party', raid: '/raid' };
+
+/** Hunting → exploration → growth → raid as one checklist, with the one thing to do next. Everything comes from the server. */
+export function RaidPath() {
+  const { data } = useGame();
+  const c = data?.character;
+  const [path, setPath] = useState<RaidPathResponse | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    api.raidPath().then((r) => { setPath(r); setFailed(false); }, () => setFailed(true));
+  }, []);
+  // re-read when something the path depends on has changed
+  useEffect(load, [load, c?.id, c?.level, c?.pendingChoices.length, c?.activity?.type, data?.knowledge.fragments, data?.battleId]);
+
+  if (!path) {
+    return (
+      <Plate id="raid-path" title={K.loading}>
+        {failed ? <StatusLine tone="danger" role="alert">{ko.errors.generic} <Button size="sm" kind="quiet" onClick={load}>{ko.common.retry}</Button></StatusLine> : <Skeleton rows={4} />}
+      </Plate>
+    );
+  }
+  if (path.cleared || path.steps.length === 0) {
+    if (!path.cleared) return null;
+    return (
+      <Plate id="raid-path" title={K.title(path.floor)}>
+        <StatusLine tone="success">{K.cleared(path.floor, path.openFloor)} <Link to="/hunting">{K.goHunting}</Link></StatusLine>
+      </Plate>
+    );
+  }
+  return (
+    <Plate id="raid-path" title={K.title(path.floor)}>
+      <p className="muted kn-lead">{K.lead}</p>
+      {!path.next && <StatusLine tone="success">{K.ready} <Link to="/raid">{K.go.raid}</Link></StatusLine>}
+      <ol className="rp-steps">
+        {path.steps.map((s) => {
+          const next = s.id === path.next;
+          const Icon = next ? CircleDot : s.done ? Check : CircleDashed;
+          const to = s.id === 'growth' && c?.pendingChoices.length ? '/#growth' : TO[s.id];
+          return (
+            <li key={s.id} className="rp-step" data-state={next ? 'next' : s.done ? 'done' : 'open'} aria-current={next ? 'step' : undefined}>
+              <Icon aria-hidden="true" strokeWidth={1.75} />
+              <div className="rp-main">
+                <div className="rp-head">
+                  <strong>{K.step[s.id]}</strong>
+                  <span className="faint">{s.required ? K.required : K.recommended}</span>
+                  <span className="rp-state">{next ? K.next : s.done ? K.done : K.open}</span>
+                </div>
+                <span className="rp-fact num">{s.factKo}</span>
+                {next && <span className="rp-why">{K.why[s.id]}</span>}
+              </div>
+              {next && <Link className="btn" data-kind="secondary" data-size="sm" to={to}>{K.go[s.id]}</Link>}
+            </li>
+          );
+        })}
+      </ol>
+    </Plate>
+  );
+}

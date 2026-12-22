@@ -1,9 +1,9 @@
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray } from 'drizzle-orm';
 import { QUESTS, getQuest, type QuestDef, type QuestRequirement, type QuestReward } from '@aincrad/game-data';
 import { applyFloorXp, atLeast, maxHpFor } from '@aincrad/game-engine';
 import { ko, type QuestRequirementView, type QuestStepView, type QuestView, type QuestsResponse } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
-import { battleParticipants, battles, characterQuests, characters, inventoryItems, worldFloors } from '../db/schema.ts';
+import { activities, characterEvents, characterQuests, characters, inventoryItems, worldFloors } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { addEvent, audit } from './events.ts';
 import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
@@ -29,14 +29,25 @@ async function check(db: Db | Tx, ch: CharacterRow, row: QuestRow | undefined, r
       const have = inv?.q ?? 0;
       return { labelKo, met: have >= req.quantity, progressKo: Q.progress(Math.min(have, req.quantity), req.quantity) };
     }
-    case 'battleWin': {
-      if (!row) return { labelKo, met: false, progressKo: null };
-      const [w] = await db.select({ n: sql<number>`count(*)::int` }).from(battleParticipants)
-        .innerJoin(battles, eq(battles.id, battleParticipants.battleId))
-        .where(and(eq(battleParticipants.characterId, ch.id), eq(battles.encounterId, req.encounterId), eq(battles.status, 'won'), gte(battles.startedAt, row.startedAt)));
-      return { labelKo, met: (w?.n ?? 0) > 0, progressKo: null };
+    case 'kills': {
+      const have = row ? await killsSince(db, ch.id, req.areaId, row.startedAt) : 0;
+      return { labelKo, met: have >= req.count, progressKo: Q.progress(Math.min(have, req.count), req.count) };
     }
   }
+}
+
+/** Kills in an area over the hunts begun at or after `since`: those that ended (their report) and the one running. */
+async function killsSince(db: Db | Tx, characterId: string, areaId: string, since: Date) {
+  const sum = (kills: unknown) => Object.values((kills ?? {}) as Record<string, number>).reduce((a, n) => a + n, 0);
+  const ended = await db.select({ payload: characterEvents.payload }).from(characterEvents).where(and(
+    eq(characterEvents.characterId, characterId), inArray(characterEvents.type, ['hunt_withdrawn', 'hunt_escaped']), gte(characterEvents.createdAt, since)));
+  let n = 0;
+  for (const { payload: p } of ended) {
+    if (p.areaId === areaId && typeof p.startedAt === 'number' && p.startedAt >= since.getTime()) n += sum((p.report as { kills?: unknown } | undefined)?.kills);
+  }
+  const [act] = await db.select().from(activities).where(eq(activities.characterId, characterId));
+  if (act?.type === 'hunting' && act.params.areaId === areaId && act.startedAt >= since) n += sum(act.state.kills);
+  return n;
 }
 
 export async function floorCleared(db: Db | Tx, floor: number) {
@@ -44,7 +55,7 @@ export async function floorCleared(db: Db | Tx, floor: number) {
   return Boolean(f?.at);
 }
 
-async function questView(db: Db, ch: CharacterRow, q: QuestDef, row: QuestRow | undefined): Promise<QuestView> {
+export async function questView(db: Db, ch: CharacterRow, q: QuestDef, row: QuestRow | undefined): Promise<QuestView> {
   const status: QuestView['status'] = !row ? 'available' : row.status === 'done' ? 'done' : 'active';
   const cur = row && row.status === 'active' ? q.steps.findIndex((s) => s.id === row.step) : row ? q.steps.length : -1;
   const steps: QuestStepView[] = [];

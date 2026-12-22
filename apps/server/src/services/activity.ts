@@ -18,7 +18,7 @@ import { createPendingChoices, lockLivingCharacter, type CharacterRow } from './
 import { killCharacter } from './death.ts';
 import { addEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventory.ts';
-import { addObservations, fragmentSet, fieldKnowledge, openFieldFloor, trailProgress } from './knowledge.ts';
+import { addObservations, learnBossTraces, fragmentSet, fieldKnowledge, openFieldFloor, trailProgress } from './knowledge.ts';
 import { membershipOf, runningBattleOf } from './party.ts';
 import { floorCleared } from './quests.ts';
 import { estimateAreaRisk } from './hunting.ts';
@@ -241,6 +241,12 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     bucket.added += result.added;
     bucket.upgraded += result.upgraded;
   }
+  // Surveying the approach to the boss room tells something about the boss itself (A37).
+  const traces = await learnBossTraces(tx, ch.accountId, area, settledTo);
+  newFragments += traces.added;
+  upgraded += traces.upgraded;
+  research.monster.added += traces.added;
+  research.monster.upgraded += traces.upgraded;
   const practice = { ...prev.practice };
   for (const k of ATTRIBUTE_KEYS) {
     const gain = (r.state.familiarity.practice?.[k] ?? 0) - (ch.familiarity.practice?.[k] ?? 0);
@@ -328,7 +334,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   if (backInTown) {
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
     await addEvent(tx, ch.id, r.outcome === 'escaped' ? 'hunt_escaped' : 'hunt_withdrawn', {
-      areaId: area.id, reason: report.stopReason, totals, report, finalLog: r.log.slice(-12),
+      areaId: area.id, startedAt: act.startedAt.getTime(), reason: report.stopReason, totals, report, finalLog: r.log.slice(-12),
     }, settledTo);
     return { bouts: r.boutsUsed, levelsGained: r.levelsGained, stopped: r.outcome };
   }

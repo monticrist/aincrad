@@ -6,6 +6,7 @@ import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
 import { OperationPlanEditor } from '../components/game/RaidOperation.tsx';
+import { RaidPath } from '../components/game/RaidPath.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
@@ -64,6 +65,7 @@ export function RaidPage() {
           {res.floorCleared ? <StatusLine tone="success">{K.floorCleared}</StatusLine> : <StatusLine tone="info">{K.none}</StatusLine>}
           {message}
         </Plate>
+        <RaidPath />
         <div className="mk-grid">
           <Plate id="raid-open" title={K.open} flush>
             {res.openRaids.length === 0 ? <EmptyState>{K.noOpen}</EmptyState> : (
