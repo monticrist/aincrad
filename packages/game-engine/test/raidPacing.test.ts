@@ -58,7 +58,7 @@ describe('combat-1.9 raid pacing: raid health and the break window', () => {
     const hits = ev.filter((e) => e.k === 'hit' && e.target === boss.id) as Extract<CombatEvent, { k: 'hit' }>[];
     const inWindow = hits.filter((e) => e.vuln).reduce((a, e) => a + e.dmg, 0);
     expect(inWindow / hits.reduce((a, e) => a + e.dmg, 0)).toBeGreaterThan(0.25);
-  });
+  }, 90_000); // about 7 s alone; the whole suite running beside it can take it past the default 30 s
 });
 
 describe('combat-1.9 guard waves through the inner passages', () => {
