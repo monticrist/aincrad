@@ -124,7 +124,7 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await expect(op.getByText('지정 위치로 이동').first()).toBeVisible();
   // a point can also be picked on the battlefield
   const canvas = page.getByRole('region', { name: '전장' }).locator('canvas');
-  await expect(canvas).toHaveAttribute('aria-label', /전술 지점 6곳/);
+  await expect(canvas).toHaveAttribute('aria-label', /전술 지점 8곳/);
   const box = (await canvas.boundingBox())!;
   await canvas.click({ position: { x: box.width * 0.25, y: box.height * 0.5 } });
   await form.getByLabel('대상 파티').selectOption({ label: leadParty });
@@ -138,7 +138,7 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await page.waitForTimeout(500);
   await fieldRegion.screenshot({ path: `test-results/screens/${p}/op-stage-overlay.png` });
   await fieldRegion.getByRole('button', { name: '전술 지도' }).click();
-  await expect(fieldRegion.locator('canvas')).toHaveAttribute('aria-label', /전술 지점 6곳/);
+  await expect(fieldRegion.locator('canvas')).toHaveAttribute('aria-label', /전술 지점 8곳/);
   await fieldRegion.screenshot({ path: `test-results/screens/${p}/op-tactical-overlay.png` });
   // a point picked on the tactical map also feeds the order form
   const tbox = (await fieldRegion.locator('canvas').boundingBox())!;
@@ -164,5 +164,5 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await expect(page.getByRole('region', { name: '작전' }).getByText('전달됨').first()).toBeVisible();
   await page.getByRole('region', { name: '전투 기록' }).getByRole('button', { name: '전술' }).click();
   await expect(page.getByRole('region', { name: '전투 기록' }).getByText(new RegExp(`${otherParty}에 명령 전달`))).toBeVisible();
-  await page.request.post('/api/dev/battle-advance', { data: { battleId: page.url().split('/').pop(), seconds: 400 } });
+  await page.request.post('/api/dev/battle-advance', { data: { battleId: page.url().split('/').pop(), seconds: 800 } });
 });

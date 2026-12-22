@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BALANCE } from '@aincrad/game-data';
 import type { OperationPlan } from '@aincrad/shared';
 import {
@@ -17,6 +17,14 @@ function run(init: CombatInit, until: number) {
   const ev: CombatEvent[] = [];
   while (s.tick < until && !s.outcome) ev.push(...stepCombat(init, s, [], Math.min(until, s.tick + 50)));
   return { s, ev };
+}
+
+/** What happens to those who run is the subject here, so many run: the live game keeps desertion rare (raid pacing). */
+function manyDesert() {
+  const D = RT.desert as { hpWeight: number; morale: number };
+  const live = { ...D };
+  beforeAll(() => { Object.assign(D, { hpWeight: 0.2, morale: 0.1 }); });
+  afterAll(() => { Object.assign(D, live); });
 }
 
 const unit = (hp: number, z: number) => ({ hp, maxHp: 100, flow: { coh: { pace: 1, z } } }) as unknown as Unit;
@@ -99,6 +107,7 @@ describe('combat-1.9 relief: leaders ask, the commander decides', () => {
 });
 
 describe('combat-1.9 relief: a post goes only to a party that can hold it', () => {
+  manyDesert();
   it('a strained party takes over a post only with postQuorum of it still fighting; a broken one is not given it', () => {
     const plan = { version: 1, parties: {
       A: [{ id: 'a-boss', kind: 'engageBoss' }],
@@ -177,6 +186,7 @@ describe('combat-1.9 boss bounds', () => {
 });
 
 describe('combat-1.9 the boss hunts those who run', () => {
+  manyDesert();
   it('a fighter running away draws it, the more the more wounded; a wounded one still fighting a little', () => {
     const u = (hp: number, state: Unit['state']) => ({ hp, maxHp: 100, state }) as unknown as Unit;
     const sim = {} as LeapSim;
@@ -289,9 +299,10 @@ describe('combat-1.9 thrown by a blow, trampled by a bound', () => {
 });
 
 describe('combat-1.9 the hunt: a runner within its range is run down', () => {
+  manyDesert();
   it('a hunt ends in a catch (or, rarely, is given up); runners it hunts do not get away, and it rests after one', () => {
     const C = LP.chase;
-    const init = bossRaid({ parties: 8, npcs: FULL_PARTY.slice(0, 5), seed: 11, knowledge: 'verified' as never, rules: CALIBRATION_RULES_VERSION, sentinels: true, maxTicks: 3000 });
+    const init = bossRaid({ parties: 8, npcs: FULL_PARTY.slice(0, 5), seed: 16, knowledge: 'verified' as never, rules: CALIBRATION_RULES_VERSION, sentinels: true, maxTicks: 3000 });
     const s = initCombat(init);
     let hunts = 0, caught = 0, escaped = 0, cur: string | null = null, lastEnd = -Infinity, restBroken = 0;
     while (s.tick < 3000 && !s.outcome) {

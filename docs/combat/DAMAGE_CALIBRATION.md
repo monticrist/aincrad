@@ -470,3 +470,38 @@ the walk in, so the mean is above the strike distance.
 - The bind is drawn from the result event. In a live view the dash begins at contact, not before (nothing is predicted).
 - The waiting ring at 4 × does not fit a 40 × 20 room everywhere. It falls back to nearer rings, so measured waiting
   distance is about 3.2 × the 1.8 value, not 4 ×.
+
+## 10. The live raid runs combat-1.9 (2026-12-22)
+
+Floor boss raids started from the raid page now run combat-1.9: raid health, guard waves through the inner passages,
+party leaders, morale, 12 minutes at most. Field and party battles stay on combat-1.5. Stored battles keep their version.
+
+### Measure the raid the server builds, not the laboratory one
+
+The laboratory raid gives every companion proficiency 250. Real companions stand at 52-130, so a boss tuned to
+ten minutes in the laboratory (`bossHp` 2.0) timed out in 9 of 9 live raids. `scripts/raid-live-init.mts` starts a
+full raid through the API and saves the battle; `scripts/raid-tune.mjs` replays it over seeds, with overrides. The same
+roster number is the same eight people at any level: random attributes otherwise swamp the effect of growth.
+
+### What changed
+
+| Number | Before | Now | Why |
+|---|---|---|---|
+| `rout.desert.hpWeight` / `morale` | 0.2 / 0.1 | 0.015 / 0.002 | about 30 of 48 ran, most of them lightly hurt, and the raid collapsed after them |
+| `rout.relief.breakAt` | 0.6 | 0.8 | six parties left in a chain |
+| `pacing.bossHp` | 1.3 | 1.2 | ten minutes for the real roster |
+
+### Measurements (server raid, 48 players in 8 parties, seeds 21-23 on two rosters, not used for tuning)
+
+| Players | Won | Minutes | Downs of 48 | Players down of 8 |
+|---|---|---|---|---|
+| level 3, proficiency 30, no boss knowledge | 6 of 6 | 9.4-11.6 (10.5) | 4-16 (9.3) | 0-2 |
+| level 8, proficiency 250, labyrinth traces | 6 of 6 | 10.0-10.9 (10.5) | 4-12 (7.7) | 0-3 |
+
+### Limits
+
+- Growth shows little in a full raid: 40 of the 48 are companions. It separates more clearly near the time limit (at
+  `bossHp` 1.25, level 3 won 4 of 6 and level 8 won 5 of 6). Six raids a side is too few to state a difference.
+- Replaying a whole raid takes about 33 s of server time (54 s before the placement code was made lazy). The server does
+  it in steps, so others are not held up, and an order continues from the present instead of replaying. The person who
+  opens an old raid after a restart still waits for it.

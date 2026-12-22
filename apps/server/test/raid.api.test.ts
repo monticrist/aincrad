@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import type { BattleView, DashboardResponse, PartyResponse, PresetApplyResult, PresetsResponse, QuestAdvanceResult, QuestsResponse, RaidResponse } from '@aincrad/shared';
-import { WITHDRAW_RULES_VERSION, isOrder, runCombat } from '@aincrad/game-engine';
+import { CALIBRATION_RULES_VERSION, isOrder, runCombat } from '@aincrad/game-engine';
 import { BALANCE, BOSS_PATTERNS } from '@aincrad/game-data';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -122,7 +122,7 @@ describe('raid operation (R1): party missions and positioning orders', () => {
     expect((await other.post(`/api/raid/${created.raid!.id}/join`)).statusCode).toBe(200);
     expect((await third.post(`/api/raid/${created.raid!.id}/join`)).statusCode).toBe(200);
 
-    // the authored template applies until someone edits it: first party on the boss, second on the guards, third in reserve
+    // the authored template applies until someone edits it: first party on the boss, second on the guards, third on the boss too
     const rr = await lead.get('/api/raid');
     let raid = (rr.json() as RaidResponse).raid!;
     const leadParty = raid.parties.find((p) => p.isMine)!.id;
@@ -130,7 +130,9 @@ describe('raid operation (R1): party missions and positioning orders', () => {
     expect(raid.operation!.issues).toEqual([]);
     expect(raid.operation!.plan.parties[leadParty]!.map((s) => s.kind)).toEqual(['engageBoss']);
     const second = Object.keys(raid.operation!.plan.parties).find((id) => raid.operation!.plan.parties[id]![0]!.kind === 'clearAdds')!;
-    const reserve = Object.keys(raid.operation!.plan.parties).find((id) => raid.operation!.plan.parties[id]![0]!.kind === 'hold')!;
+    const reserve = Object.keys(raid.operation!.plan.parties).find((id) => id !== leadParty && raid.operation!.plan.parties[id]![0]!.kind === 'engageBoss')!;
+    // the inner passages the guards come through can be posted
+    expect(raid.operation!.zones.map((z) => z.id)).toEqual(expect.arrayContaining(['rally', 'gateNorth', 'gateSouth']));
     expect(new Set([second, reserve])).toEqual(new Set([otherParty, thirdParty]));
     expect(Object.values(raid.operation!.editLockKo).every((x) => x === null)).toBe(true);
     const ov = ((await other.get('/api/raid')).json() as RaidResponse).raid!;
@@ -172,9 +174,14 @@ describe('raid operation (R1): party missions and positioning orders', () => {
     const battleId = started.json().battleId as string;
     expect((await other.post('/api/raid/plan', { partyId: otherParty, steps: mine })).json().error).toBe('battle_running');
     let [row] = await handle.db.select().from(battles).where(eq(battles.id, battleId));
-    // R1.6b: new battles run combat-1.5 (boss patterns, operation layer, shared combat flow, physical occupancy, impact and poise, cooperative defensive clashes, a way around bodies when withdrawing)
-    expect(row!.rulesVersion).toBe(WITHDRAW_RULES_VERSION);
-    expect(row!.init.rulesVersion).toBe(WITHDRAW_RULES_VERSION);
+    // a floor boss raid runs the paced combat-1.9 fight, led by each party's own leader where that leader fights
+    expect(row!.rulesVersion).toBe(CALIBRATION_RULES_VERSION);
+    expect(row!.init.rulesVersion).toBe(CALIBRATION_RULES_VERSION);
+    expect(row!.init.maxTicks).toBe(BALANCE.combat.calibration.pacing.maxTicks);
+    expect(row!.init.combatants.find((c) => c.monsterId === 'koboldLord')!.bossBasic).toBeDefined();
+    for (const p of [leadParty, otherParty, thirdParty]) {
+      expect(row!.init.combatants.find((c) => c.id === row!.init.partyLeaders![p])).toMatchObject({ partyId: p, kind: 'player' });
+    }
     expect(row!.init.combatants.find((c) => c.monsterId === 'koboldLord')!.patterns!.map((p) => p.id)).toContain('lordCrusher');
     expect(row!.init.combatants.filter((c) => c.side === 'ally').every((c) => c.attributes)).toBe(true);
     expect(row!.init.operation!.plan.parties[otherParty]!.map((s) => s.id)).toEqual(['g-adds', 'g-flank', 'g-boss']);
@@ -265,7 +272,7 @@ describe('raid operation (R1): party missions and positioning orders', () => {
     expect(new Map(replay.state.op!.missions.map((m) => [m.id, m.state] as const))).toEqual(served);
 
     // the fight settles in one transaction as before
-    advanceSec(400);
+    advanceSec(800);
     const end = (await lead.get(`/api/battles/${battleId}`)).json() as BattleView;
     expect(end.status).not.toBe('running');
     expect(end.report).not.toBeNull();
@@ -376,7 +383,7 @@ describe('raids', () => {
     const [row] = await handle.db.select().from(battles).where(eq(battles.id, battleId));
     expect(row!.commands.map((c) => ('scope' in c ? c.scope.kind : c.kind))).toEqual(['party', 'raid']);
 
-    advanceSec(400);
+    advanceSec(800);
     const end = (await lead.get(`/api/battles/${battleId}`)).json() as BattleView;
     expect(end.status).not.toBe('running');
     const ps2 = await handle.db.select().from(parties).where(eq(parties.id, otherParty));

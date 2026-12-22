@@ -89,6 +89,7 @@ function fromQuery(q:URLSearchParams):{settings:Settings;seed:string|null}{
   const field=q.get('field');if(field==='40x20'||field==='60x40')s.field=field;
   const lo=q.get('loadout');if(lo==='novice'||lo==='experienced'||lo==='default')s.loadout=lo;
   const sen=q.get('sentinels');if(sen==='0'||sen==='1')s.sentinels=sen==='1';
+  const n=Number(q.get('parties'));if(Number.isInteger(n)&&n>=1&&n<=8)s.parties=n;
   const seed=q.get('seed');
   return {settings:s,seed:seed&&/^\d+$/.test(seed)?seed:null};
 }

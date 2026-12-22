@@ -109,6 +109,8 @@ export const FLOOR1_WAVE_ZONES: readonly ZoneDef[] = [
 
 /** Zones per encounter. Only the boss room has authored markers so far. */
 export const OPERATION_ZONES: Record<string, readonly ZoneDef[]> = { 'f1-boss': FLOOR1_ZONES };
+/** Markers a paced raid (combat-1.9) adds to its room. */
+export const WAVE_ZONES: Record<string, readonly ZoneDef[]> = { 'f1-boss': FLOOR1_WAVE_ZONES };
 
 /* ------------------------------------------------------------ schemas (server input) */
 

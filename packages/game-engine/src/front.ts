@@ -195,7 +195,12 @@ function intendedSpots(sim: FrontSim, u: Unit, boss: Unit): Vec[] {
   return out;
 }
 
+/** Surely further apart than `w` on one axis (cheap; the small slack keeps every borderline case for the exact test). */
+const apart = (a: Vec, b: Vec, w: number) => Math.abs(a.x - b.x) > w + 1e-6 || Math.abs(a.y - b.y) > w + 1e-6;
+
 function nearLane(p: Vec, lane: { from: Vec; to: Vec }, w: number) {
+  const { from, to } = lane, m = w + 1e-6;
+  if (p.x < Math.min(from.x, to.x) - m || p.x > Math.max(from.x, to.x) + m || p.y < Math.min(from.y, to.y) - m || p.y > Math.max(from.y, to.y) + m) return false;
   const dx = lane.to.x - lane.from.x, dy = lane.to.y - lane.from.y;
   const len2 = dx * dx + dy * dy;
   if (len2 < 1e-6) return dist(p, lane.from) < w;
@@ -246,8 +251,14 @@ function exposures(sim: FrontSim, u: Unit, boss: Unit): Exposure[] {
 
 function context(sim: FrontSim, u: Unit, boss: Unit, clear?: { from: Vec; to: Vec }): Ctx {
   const sense = u.attributes ? u.attributes.spatialAwareness - BASE : 0;
+  // most ticks only re-check the place held, which reads few of these: the costly ones are worked out when first read
+  // (within the same decision, before anything moves, so the value is the one it would have had here)
+  let holds: Taken[] | undefined, spots: Vec[] | undefined, expo: Exposure[] | undefined;
+  const weighs = sim.v19 && sim.init.lab?.exposure !== false;
   return {
-    holds: attackHolds(sim, u, boss), spots: intendedSpots(sim, u, boss),
+    get holds() { return (holds ??= attackHolds(sim, u, boss)); },
+    get spots() { return (spots ??= intendedSpots(sim, u, boss)); },
+    get expo() { return weighs ? (expo ??= exposures(sim, u, boss)) : undefined; },
     solid: sim.solid().filter((b) => b.id !== u.id && b.id !== boss.id), room: sim.v18 ? assaultRoom(u) : swingRoom(u, sim.tac(u).formation),
     holder: u.role === 'tank' || holdsBoss(boss, u, sim),
     // how strongly it reads the boss's front: a poor sense of space barely avoids it
@@ -255,7 +266,6 @@ function context(sim: FrontSim, u: Unit, boss: Unit, clear?: { from: Vec; to: Ve
     side: taste(u.id, 1) < 0.5 ? 1 : -1,
     flank: ((FR.flankDeg + FR.flankSpreadDeg * taste(u.id, 4)) * Math.PI) / 180,
     ...(clear ? { clear } : {}),
-    ...(sim.v19 && sim.init.lab?.exposure !== false ? { expo: exposures(sim, u, boss) } : {}),
   };
 }
 
@@ -267,7 +277,7 @@ function blockedAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: n
   // a body on the place: not one only passing (walking to its own place elsewhere)
   const passing = (b: Unit) => b.side === 'ally' && b.state === 'active' && !b.act && Boolean(b.flow?.intent)
     && dist(placeOf(boss, b.flow!.intent!.theta, b.flow!.intent!.r), b.pos) > 0.6;
-  if (c.solid.some((b) => dist(b.pos, p) < ra + bodyRadius(b) - 0.02 && !passing(b))) return 'body';
+  if (c.solid.some((b) => !apart(b.pos, p, ra + bodyRadius(b)) && dist(b.pos, p) < ra + bodyRadius(b) - 0.02 && !passing(b))) return 'body';
   if (perceivedDanger(u, boss, p)) return 'danger';
   if (c.clear && nearLane(p, c.clear, ra * 2 + 0.2)) return 'lane';
   if (mode === 'attack') {
@@ -275,8 +285,8 @@ function blockedAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: n
       const sameRing = Math.abs(h.r - r) < ra * 2 + 0.2;
       if (sameRing && angDiff(h.theta, theta) * Math.min(r, h.r) < (c.room + h.room) / 2) return 'reserved';
     }
-    if (strikeBlocker({ ...u, pos: p }, boss, c.solid)) return 'line';
-  } else if (c.spots.some((q) => dist(q, p) < ra * 2.1)) return 'spot';
+    if (strikeBlocker({ id: u.id, side: u.side, monsterId: u.monsterId, reach: u.reach, ...(u.weaponType ? { weaponType: u.weaponType } : {}), pos: p }, boss, c.solid)) return 'line';
+  } else if (c.spots.some((q) => !apart(q, p, ra * 2.1) && dist(q, p) < ra * 2.1)) return 'spot';
   return null;
 }
 
@@ -290,7 +300,8 @@ function costAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: numb
   let cost = FR.wTravel * walk;
   // bodies on the straight way there (each one is a detour or a stop on the way)
   const ra = bodyRadius(u);
-  for (const b of c.solid) if (nearLane(b.pos, { from: u.pos, to: p }, ra + bodyRadius(b)) && dist(b.pos, p) > 0.05) cost += FR.wPath;
+  const way = { from: u.pos, to: p };
+  for (const b of c.solid) if (nearLane(b.pos, way, ra + bodyRadius(b)) && dist(b.pos, p) > 0.05) cost += FR.wPath;
   const front = Math.cos(angDiff(theta, boss.facing));
   if (c.holder) cost -= FR.wHolderFront * front;
   else cost += FR.wFront * c.aware * Math.max(0, front - 0.2) * (mode === 'observe' ? 0.5 : 1);
@@ -298,11 +309,12 @@ function costAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: numb
   // that shapes where it waits; for an attack the nearest good place matters more)
   if (!c.holder) cost -= FR.wPersonal * (mode === 'attack' ? 0.35 : 1) * Math.cos(angDiff(theta, boss.facing + c.side * c.flank));
   for (const b of c.solid) {
-    if (b.side !== 'ally') continue;
+    if (b.side !== 'ally' || apart(b.pos, p, FR.crowdRadius)) continue;
     const d = dist(b.pos, p);
     if (d < FR.crowdRadius) cost += FR.wCrowd * (FR.crowdRadius - d);
   }
   for (const q of c.spots) {
+    if (apart(q, p, FR.crowdRadius)) continue;
     const d = dist(q, p);
     if (d < FR.crowdRadius) cost += FR.wCrowd * 0.5 * (FR.crowdRadius - d);
   }

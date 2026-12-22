@@ -5,12 +5,12 @@ import {
   weaponSkillFor, type DirectiveCategory,
 } from '@aincrad/game-data';
 import {
-  combatBonuses, bodyRadius, BOSS_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyFloorXp, killXpMultiplier, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
+  combatBonuses, bodyRadius, BOSS_RULES_VERSION, CALIBRATION_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyFloorXp, killXpMultiplier, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   swordSkillEffect, swordSkillRotation, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder,
 } from '@aincrad/game-engine';
 import {
-  OPERATION_ZONES, checkOrder, ko, type BattleEventView, type BattleFrame, type BattleUnitReport, type BattleView, type LiveOrder, type OperationPlan,
+  OPERATION_ZONES, WAVE_ZONES, checkOrder, ko, type BattleEventView, type BattleFrame, type BattleUnitReport, type BattleView, type LiveOrder, type OperationPlan,
   type RoleId,
 } from '@aincrad/shared';
 import { operationView } from './operationView.ts';
@@ -105,6 +105,8 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   // (combat-1.2), impact/poise separate from damage (combat-1.3), cooperative defensive clashes (combat-1.4) and a way around bodies when
   // withdrawing (combat-1.5); members carry their attributes
   const flowRules = C.flow.enabled;
+  // a floor boss raid runs the paced combat-1.9 fight: raid health, guard waves, Switch moments, morale
+  const paced = Boolean(flowRules && bossRules && raidId && opts.operation && C.calibration.enabled);
   const careers=await readNpcCareers(tx);
   const combatants: CombatantInit[] = [];
   const participants: { characterId: string; accountId: string; unitId: string }[] = [];
@@ -160,19 +162,19 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       const pos = mon.boss ? { x: 34, y: C.field.h / 2 }
         : enc.boss ? { x: 29, y: 3 + ((n - 2) * 7) % (C.field.h - 4) }
           : { x: 30 + (n % 2) * 2.5, y: 2 + ((n * 2.6) % (C.field.h - 3)) };
-      combatants.push(monsterCombatant(mon, `e${n}`, pos, ABILITY_SHAPES, mon.boss ? { hpScale, ...(bossRules ? { patterns } : {}) } : { defenseFloor: enc.floor }));
+      combatants.push(monsterCombatant(mon, `e${n}`, pos, ABILITY_SHAPES, mon.boss ? { hpScale, ...(bossRules ? { patterns } : {}), raidPacing: paced } : { defenseFloor: enc.floor }));
     }
   }
   const summonIds = new Set(enc.enemies.flatMap((e) => [e.monsterId, ...(getMonster(e.monsterId)!.phases ?? []).flatMap((ph) => (ph.summon ? [ph.summon.monsterId] : []))]));
   const summons = Object.fromEntries([...summonIds].map((id) => [id, monsterCombatant(getMonster(id)!, 'tmpl', { x: 0, y: 0 }, ABILITY_SHAPES, { defenseFloor: enc.floor })]));
   const leaders = await tx.select({ accountId: characters.accountId }).from(characters).where(inArray(characters.id, ps.map((p) => p.leaderCharacterId)));
   // Raid Operation (combat-0.9): the plan, the room's tactical markers and the boss/add split are frozen into the battle
-  const zones = OPERATION_ZONES[enc.id];
+  const zones = OPERATION_ZONES[enc.id] ? [...OPERATION_ZONES[enc.id]!, ...(paced ? WAVE_ZONES[enc.id] ?? [] : [])] : undefined;
   const operation = opts.operation && zones ? {
     plan: structuredClone(opts.operation), zones: zones.map((z) => ({ ...z })),
     enemyClass: Object.fromEntries([...summonIds].map((id) => [id, getMonster(id)!.boss ? 'boss' as const : 'add' as const])),
   } : undefined;
-  const rulesVersion = flowRules ? (C.guardClash.enabled ? WITHDRAW_RULES_VERSION : C.impact.enabled ? IMPACT_RULES_VERSION : C.occupancy.enabled ? OCCUPANCY_RULES_VERSION : FLOW_RULES_VERSION) : bossRules ? BOSS_RULES_VERSION : operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
+  const rulesVersion = paced ? CALIBRATION_RULES_VERSION : flowRules ? (C.guardClash.enabled ? WITHDRAW_RULES_VERSION : C.impact.enabled ? IMPACT_RULES_VERSION : C.occupancy.enabled ? OCCUPANCY_RULES_VERSION : FLOW_RULES_VERSION) : bossRules ? BOSS_RULES_VERSION : operation ? OPERATION_RULES_VERSION : COMBAT_RULES_VERSION;
   const opponents = [...summonIds].map(id => getMonster(id)!);
   const bonuses = Object.fromEntries(participants.map(p => {
     const c = chars.find(ch => ch.id === p.characterId)!;
@@ -181,9 +183,13 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   const init: CombatInit = {
     ...(enc.boss && enc.floor===1 ? {floorOneRevision:2 as const} : {}),
     bonuses,
-    growthVersion: 2, floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
+    growthVersion: 2, floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: paced ? C.calibration.pacing.maxTicks : enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
     tactics: Object.fromEntries(ps.map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
     ...(operation ? { operation } : {}),
+    ...(paced ? { partyLeaders: Object.fromEntries(ps.flatMap((p) => {
+      const lead = participants.find((x) => x.characterId === p.leaderCharacterId);
+      return lead ? [[p.id, lead.unitId]] : [];
+    })) } : {}),
   };
   const [b] = await tx.insert(battles).values({
     partyId: ps[0]!.id, raidId, encounterId: enc.id, rulesVersion, init, commands: [], startedAt: now,
@@ -204,9 +210,16 @@ const encounters = new EncounterCache();
 function simulate(b: BattleRow, untilTick: number) {
   return encounters.read(b.id, b.init, b.commands, untilTick);
 }
+/** Outside a transaction, before a `simulate`: a long replay is caught up without holding up other requests. */
+const catchUp = (b: BattleRow, untilTick: number) => encounters.catchUp(b.id, b.init, b.commands, untilTick);
+async function catchUpRunning(db: Db, battleId: string, now: Date) {
+  const [b] = await db.select().from(battles).where(eq(battles.id, battleId));
+  if (b?.status === 'running') await catchUp(b, currentTick(b, now));
+}
 
 /** Applies a finished battle's results exactly once (row lock + status check). */
 async function settleBattle(db: Db, battleId: string, now: Date) {
+  await catchUpRunning(db, battleId, now);
   await db.transaction(async (tx) => {
     const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('update');
     if (!b || b.status !== 'running') return;
@@ -375,6 +388,7 @@ async function commandRights(db: Db | Tx, b: BattleRow, accountId: string) {
 const isRaidCategory = (c: string) => (R.raidCategories as readonly string[]).includes(c);
 
 export async function issueCommand(db: Db, accountId: string, battleId: string, category: DirectiveCategory, directiveId: string, now: Date) {
+  await catchUpRunning(db, battleId, now);
   await db.transaction(async (tx) => {
     const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('update');
     if (!b) throw new GameError('not_found');
@@ -409,6 +423,7 @@ export async function issueCommand(db: Db, accountId: string, battleId: string, 
  * and reaches the party after a relay delay; it never moves anyone itself — the engine walks them there.
  */
 export async function issueOrder(db: Db, accountId: string, battleId: string, partyId: string, order: LiveOrder, requestId: string, now: Date) {
+  await catchUpRunning(db, battleId, now);
   return db.transaction(async (tx) => {
     const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('update');
     if (!b) throw new GameError('not_found');
@@ -469,6 +484,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   }
   const enc = getEncounter(b.encounterId)!;
   const tick = b.status === 'running' ? currentTick(b, now) : b.result!.endTick;
+  if (b.status !== 'running') await catchUp(b, b.init.maxTicks);
   const r = simulate(b, b.status === 'running' ? tick : b.init.maxTicks);
   const s = r.state;
   const known = await fieldKnowledge(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`));
@@ -682,7 +698,7 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
       dmgDealt: u.stats.dmgDealt, dmgTaken: u.stats.dmgTaken, healed: u.stats.healed, kills: u.stats.kills, skillsUsed: u.stats.skillsUsed,
       switches: u.stats.switches, dodges: u.stats.dodges, hitByTelegraph: u.stats.hitByTelegraph, counterHitsTaken: u.stats.counterHitsTaken,
       guarded: u.stats.guarded, potionsUsed: u.stats.potionsUsed + u.stats.suppliesUsed, skillsCut: u.stats.skillsCut ?? 0, notesKo: notes,
-      ...([BOSS_RULES_VERSION, FLOW_RULES_VERSION, OCCUPANCY_RULES_VERSION, IMPACT_RULES_VERSION, GUARD_RULES_VERSION, WITHDRAW_RULES_VERSION].includes(b.init.rulesVersion) ? { bossCombat: {
+      ...([BOSS_RULES_VERSION, FLOW_RULES_VERSION, OCCUPANCY_RULES_VERSION, IMPACT_RULES_VERSION, GUARD_RULES_VERSION, WITHDRAW_RULES_VERSION, CALIBRATION_RULES_VERSION].includes(b.init.rulesVersion) ? { bossCombat: {
         parryAttempts: u.stats.parryAttempts ?? 0, parrySuccesses: u.stats.parrySuccesses ?? 0, impactMitigated: u.stats.impactMitigated ?? 0,
         counterWindowsOpened: u.stats.counterWindows ?? 0, counterAttempts: u.stats.counterAttempts ?? 0, staggerCounters: u.stats.staggerCounters ?? 0,
         staggerAssists: u.stats.staggerAssists ?? 0, evadeDecisions: u.stats.evadeDecisions ?? 0,

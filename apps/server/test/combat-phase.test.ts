@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_POLICY, npcAlly, runCombat, simulateHunting } from '@aincrad/game-engine';
+import { bossRaid, DEFAULT_POLICY, npcAlly, PARTY6, runCombat, simulateHunting, type Command } from '@aincrad/game-engine';
 import { NPC_ADVENTURERS } from '@aincrad/game-data';
 import { indexActions, readBouts, type StageView } from '@aincrad/shared';
 import { raid } from '../../../packages/game-engine/test/combat.helpers.ts';
@@ -90,5 +90,24 @@ describe('settlement boundaries',()=>{
     expect(second).toEqual(runCombat(init,[],225,10));
     cache.read('b',init,[],20);
     expect(cache.read('a',init,[],225)).toEqual(second);
+  });
+  it('continues a battle through a new order, and catches up in steps, exactly as one replay from the start',async()=>{
+    const init=bossRaid({parties:2,npcs:PARTY6,seed:3,rules:'combat-1.9'});
+    const order={kind:'order',atTick:300,seq:1,issuerAccountId:'x',issuerRole:'raid',partyId:'B',order:{kind:'move',destination:{kind:'zone',zoneId:'rally'}},requestId:'r1'} as Command;
+    const cache=new EncounterCache(2);
+    cache.read('a',init,[],290);
+    const continued=cache.read('a',init,[order],420);
+    const whole=runCombat(init,[order],420,10);
+    expect(whole.events).not.toEqual(runCombat(init,[],420,10).events);
+    expect(continued).toEqual(whole);
+    // an order reaching back into what was simulated (never issued by the server) is replayed, not ignored
+    expect(cache.read('a',init,[{...order,atTick:200}],420)).toEqual(runCombat(init,[{...order,atTick:200}],420,10));
+    // a cold catch-up lets other work run in between
+    const cold=new EncounterCache(2);
+    let turns=0; const spin=setInterval(()=>{turns++;},0);
+    await Promise.all([cold.catchUp('a',init,[order],420),cold.catchUp('a',init,[order],420)]);
+    clearInterval(spin);
+    expect(turns).toBeGreaterThan(3);
+    expect(cold.read('a',init,[order],420)).toEqual(whole);
   });
 });

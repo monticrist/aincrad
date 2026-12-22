@@ -7,7 +7,7 @@ test('boss stagger precedes victory and seeking restores the actual last attacke
   page.on('pageerror', e => errors.push(e.message));
   const login = await page.request.post('/api/auth/dev-login', { data: { name: 'la' + Date.now() } });
   expect(login.ok()).toBeTruthy();
-  await page.goto('/raid-lab?preset=party6&sentinels=0&rules=combat-1.9&loadout=experienced&seed=5&rig=1');
+  await page.goto('/raid-lab?preset=party6&parties=2&sentinels=0&rules=combat-1.9&loadout=experienced&seed=5&rig=1');
   const run = page.waitForResponse(r => r.url().endsWith('/raid-lab/run'));
   await page.getByRole('button', { name: '새 레이드 시작' }).click();
   const { view } = await (await run).json();

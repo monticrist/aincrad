@@ -148,6 +148,17 @@ export function skillGeometry(u: Unit, skill: CombatSkill): SkillGeometry {
 
 /** Lateral room (m) a fighter needs on a ring of attack places: its narrowest technique, never less than its body. */
 export function assaultRoom(u: Unit): number {
+  // asked for every ally many times a tick; it depends only on the fighter's loadout
+  const mastery = masteryOf(u);
+  const hit = ROOMS.get(u.skills);
+  if (hit && hit.n === u.skills.length && hit.mastery === mastery && hit.side === u.side && hit.monsterId === u.monsterId) return hit.room;
+  const room = roomOf(u);
+  ROOMS.set(u.skills, { n: u.skills.length, mastery, side: u.side, monsterId: u.monsterId, room });
+  return room;
+}
+const ROOMS = new WeakMap<object, { n: number; mastery: number; side: Unit['side']; monsterId: Unit['monsterId']; room: number }>();
+
+function roomOf(u: Unit): number {
   const narrow = u.skills.length ? Math.min(...u.skills.map((s) => skillGeometry(u, s).lateral)) : 0.5;
   return 2 * Math.max(bodyRadius(u) + 0.02, narrow);
 }

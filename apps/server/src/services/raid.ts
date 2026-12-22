@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { BALANCE, ENCOUNTERS, getDirective, getEncounter, type DirectiveCategory } from '@aincrad/game-data';
 import type { Tactics } from '@aincrad/game-engine';
 import {
-  OPERATION_ZONES, floor1Template, ko, validateOperation, type MissionStep, type OperationPlan, type RaidOperationView, type RaidResponse, type RaidView,
+  OPERATION_ZONES, WAVE_ZONES, floor1Template, ko, validateOperation, type MissionStep, type OperationPlan, type RaidOperationView, type RaidResponse, type RaidView,
 } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, battles, characters, parties, partyMembers, raids } from '../db/schema.ts';
@@ -35,11 +35,16 @@ const bossEncounter = (floor: number) => ENCOUNTERS.find((e) => e.boss && e.floo
 const fieldOrder = <T extends { id: string; leaderCharacterId: string }>(ps: T[], raidLeaderId: string) =>
   [...ps.filter((p) => p.leaderCharacterId === raidLeaderId), ...ps.filter((p) => p.leaderCharacterId !== raidLeaderId).sort((a, b) => (a.id < b.id ? -1 : 1))];
 
-const operationZones = (encounterId: string) => (R.operation.enabled ? OPERATION_ZONES[encounterId] ?? null : null);
+/** The live raid is the paced one (combat-1.9): guards come in waves through the inner passages. */
+const waves = BALANCE.combat.calibration.enabled;
+const operationZones = (encounterId: string) => {
+  const zones = R.operation.enabled ? OPERATION_ZONES[encounterId] : undefined;
+  return zones ? [...zones, ...(waves ? WAVE_ZONES[encounterId] ?? [] : [])] : null;
+};
 
 /** The plan that would run now: the leaders' edits for parties still in the raid, the template for the rest. */
 function effectivePlan(stored: OperationPlan | null, partyIds: string[]): { plan: OperationPlan; isDefault: boolean } {
-  const template = floor1Template(partyIds);
+  const template = floor1Template(partyIds, { waves });
   if (!stored) return { plan: template, isDefault: true };
   const parties: OperationPlan['parties'] = {};
   for (const id of partyIds) {

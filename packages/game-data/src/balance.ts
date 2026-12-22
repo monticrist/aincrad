@@ -703,8 +703,10 @@ export const BALANCE = {
      * heavy attacks' own first-contact power is authored data (`trajectory.calibratedPower`).
      */
     calibration: {
+      /** floor boss raids of the live game run under combat-1.9 (else combat-1.5) */
+      enabled: true,
       /**
-       * combat-1.9 raid pacing (measured in docs/combat/DAMAGE_CALIBRATION.md §9): a raid against a floor boss should be
+       * combat-1.9 raid pacing (measured in docs/combat/DAMAGE_CALIBRATION.md §10): a raid against a floor boss should be
        * decided in about ten minutes. The boss's raid health is lower, and the break after a full clash (the SAO Switch
        * moment) is worth more: Sword Skills landing inside it deal × this, for this long. The blows the boss deals and
        * the clash/guard calibration are unchanged.
@@ -787,9 +789,9 @@ export const BALANCE = {
         spread: { sigma: 0.22, min: 0.65, max: 1.9 },
         hpFar: 1.2,
         flee: 2,
-        desert: { checkMs: 1000, below: 0.85, hpWeight: 0.2, morale: 0.1, perCommand: 0.012, max: 0.4 },
+        desert: { checkMs: 1000, below: 0.85, hpWeight: 0.015, morale: 0.002, perCommand: 0.012, max: 0.4 },
         relief: {
-          checkMs: 2000, wDown: 0.5, wLoss: 0.35, wMorale: 0.3, requestAt: 0.35, breakAt: 0.6, cooldownMs: 15000,
+          checkMs: 2000, wDown: 0.5, wLoss: 0.35, wMorale: 0.3, requestAt: 0.35, breakAt: 0.8, cooldownMs: 15000,
           // postQuorum: a strained party trades places with a party at a post only while this share of it still fights
           // (fewer would lose the post: the post holder stays, and only a party in reserve can relieve it)
           decideMs: 2400, decidePerPointMs: 150, decideMinMs: 800, margin: 0.12, quorum: 0.5, postQuorum: 0.66,
@@ -831,7 +833,7 @@ export const BALANCE = {
          */
         trample: { atkMult: 0.5, landMult: 1.3, corridorM: 0.25 },
       },
-      pacing: { bossHp: 1.3, swordSkillDamageMultiplier: 3.25, vulnerabilityMs: 2800, maxTicks: 7200, patternIntervalMult: 2.1 },
+      pacing: { bossHp: 1.2, swordSkillDamageMultiplier: 3.25, vulnerabilityMs: 2800, maxTicks: 7200, patternIntervalMult: 2.1 },
       clash: {
         /** full: × residual, then half the armour; partial: × partialMax (barely) … partialMin (nearly full), then armour */
         fullResidual: 0.333, partialMax: 0.58, partialMin: 0.48,

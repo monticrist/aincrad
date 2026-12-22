@@ -117,7 +117,14 @@ export function paintOverlayTop(g: Ctx, o: OverlayPaint) {
   if (!o.overlay) return;
   const { P } = o;
   g.save();
-  for (const z of o.overlay.zones) label(g, P, z.nameKo, project(o.cam, o.vp, z.x, z.y - z.radius), P.ivory2);
+  // names sit at the far edge of their circle; one that would cover a name already drawn goes to the near edge instead
+  const named: { x: number; y: number }[] = [];
+  for (const z of o.overlay.zones) {
+    const far = project(o.cam, o.vp, z.x, z.y - z.radius);
+    const at = named.some((q) => Math.abs(q.x - far.x) < 96 && Math.abs(q.y - far.y) < 18) ? project(o.cam, o.vp, z.x, z.y + z.radius) : far;
+    named.push(at);
+    label(g, P, z.nameKo, at, P.ivory2);
+  }
   for (const d of o.overlay.destinations) {
     const p = project(o.cam, o.vp, d.x, d.y);
     label(g, P, d.label, { x: p.x, y: p.y + 18 }, d.mine ? P.bronzeBright : P.steelBright);

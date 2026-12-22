@@ -1,10 +1,10 @@
-// How much growth and boss knowledge change a small floor-1 raid under the rules the game uses (combat-1.5).
+// How much growth and boss knowledge change a small floor-1 raid under the rules the game uses (or RULES=combat-1.x).
 // Usage: node --import tsx scripts/raid-readiness.mjs <parties> <level> <novice|experienced> <none|traces|observed|inferred|verified> [seeds=12]
 import { bossRaid, initCombat, PARTY6, stepCombat, WITHDRAW_RULES_VERSION } from '@aincrad/game-engine';
-const [parties, level, loadout, knowledge, seeds = '12'] = process.argv.slice(2);
+const [parties, level, loadout, knowledge, seeds = '12', first = '1'] = process.argv.slice(2);
 let won = 0, downs = 0, playerDown = 0, boss = 0, min = 0; const n = Number(seeds);
-for (let seed = 1; seed <= n; seed++) {
-  const init = bossRaid({ parties: +parties, npcs: PARTY6, seed, knowledge: knowledge === 'traces' ? 'none' : knowledge, rules: WITHDRAW_RULES_VERSION, level: +level, loadout });
+for (let seed = +first; seed < +first + n; seed++) {
+  const init = bossRaid({ parties: +parties, npcs: PARTY6, seed, knowledge: knowledge === 'traces' ? 'none' : knowledge, rules: process.env.RULES ?? WITHDRAW_RULES_VERSION, level: +level, loadout });
   // the three moves a finished labyrinth survey teaches (A37)
   if (knowledge === 'traces') for (const m of ['lordSweep', 'lordCleave', 'lordOverhead']) init.knowledge[`monster:koboldLord:ability:${m}`] = 'inferred';
   const s = initCombat(init);

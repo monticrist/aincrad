@@ -68,7 +68,8 @@ Recent commits on `feature/raid-operation` (newest first):
 ## 3. Current state of the combat rules
 
 Rules versions are chained flags in `packages/game-engine/src/combat.ts` (`v15 → v14 → v13 → v12 → v11 → v10 → …`).
-The server creates new spatial battles as **combat-1.5** (`apps/server/src/services/battle.ts` ~line 171).
+The server creates field and party battles as **combat-1.5** and, since 2026-12-22, floor boss raids as **combat-1.9**
+(`paced` in `apps/server/src/services/battle.ts`; `BALANCE.combat.calibration.enabled`). See DAMAGE_CALIBRATION §10.
 
 | Version | Constant (file) | Adds | Pinned flow fingerprint |
 |---|---|---|---|

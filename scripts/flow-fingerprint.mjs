@@ -14,12 +14,14 @@ import { bossRaid, PARTY6 } from '../packages/game-engine/test/boss.helpers.ts';
 import { party } from '../packages/game-engine/test/combat.helpers.ts';
 
 /** Released rules versions: their battles must replay unchanged. Pin a new version once its tuning is committed. */
-const PINNED = { 'combat-1.0': 'e3fbfa4aeea9f5f0', 'combat-1.1': '5dfc82c3f53e1fcc', 'combat-1.2': 'a2082b506125f99d', 'combat-1.3': '437939606f2f2db2', 'combat-1.4': '2e187f8b655c65ce', 'combat-1.5': '970142294f417a91', 'combat-1.6': '5bae30b2a4dba692', 'combat-1.7': '7bfc2f3428c06f99', 'combat-1.8': 'cea9fae3bfd6dd8d' };
+const PINNED = { 'combat-1.0': 'e3fbfa4aeea9f5f0', 'combat-1.1': '5dfc82c3f53e1fcc', 'combat-1.2': 'a2082b506125f99d', 'combat-1.3': '437939606f2f2db2', 'combat-1.4': '2e187f8b655c65ce', 'combat-1.5': '970142294f417a91', 'combat-1.6': '5bae30b2a4dba692', 'combat-1.7': '7bfc2f3428c06f99', 'combat-1.8': 'cea9fae3bfd6dd8d', 'combat-1.9': 'e02cc447ab989201' };
 if (process.argv[2] === '--check') {
-  const { execFileSync } = await import('node:child_process');
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
   let bad = 0;
-  for (const [v, pin] of Object.entries(PINNED)) {
-    const out = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', import.meta.filename, v], { encoding: 'utf8' }));
+  const runs = Object.entries(PINNED).map(async ([v, pin]) => [v, pin, (await promisify(execFile)(process.execPath, ['--import', 'tsx', import.meta.filename, v], { encoding: 'utf8' })).stdout]);
+  for (const [v, pin, stdout] of await Promise.all(runs)) {
+    const out = JSON.parse(stdout);
     const ok = out.fingerprint === pin;
     bad += ok ? 0 : 1;
     console.log(`${v} ${out.fingerprint} ${ok ? 'unchanged' : `CHANGED (pinned ${pin})`}`);
