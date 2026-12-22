@@ -833,7 +833,9 @@ export const BALANCE = {
          */
         trample: { atkMult: 0.5, landMult: 1.3, corridorM: 0.25 },
       },
-      pacing: { bossHp: 1.2, swordSkillDamageMultiplier: 3.25, vulnerabilityMs: 2800, maxTicks: 7200, patternIntervalMult: 2.1 },
+      /** going for the Last Attack (A38): from this share of the boss's health; within this many of its own best blows it holds */
+      lastAttack: { below: 0.04, holdBlows: 4 },
+      pacing: { bossHp: 1.5, swordSkillDamageMultiplier: 3.25, vulnerabilityMs: 2800, maxTicks: 7200, patternIntervalMult: 2.1 },
       clash: {
         /** full: × residual, then half the armour; partial: × partialMax (barely) … partialMin (nearly full), then armour */
         fullResidual: 0.333, partialMax: 0.58, partialMin: 0.48,
@@ -986,6 +988,25 @@ export const BALANCE = {
     wall: { notice: 7, noticePerPoint: 0.8, noticeMin: 2, noticeMax: 11, shift: 0.45, shiftPerPoint: 0.08, shiftMax: 0.85 } },
     },
   },
+  /**
+   * Climbing as a competition (A39, docs/CLIMB.md): one floor is one race, from its opening to its boss's fall. Growth
+   * limits keep the field close on any one floor, so what is counted is what a character did there, never its level.
+   */
+  climb: {
+    /** what a member's part in a raid is made of; each is its share of the whole raid's, 1 = an even share */
+    contribution: { offense: 0.5, defense: 0.25, support: 0.1, teamwork: 0.15 },
+    points: {
+      /** a map cell or a fact nobody on the server had recorded yet */
+      discovery: 1,
+      /** the best raid: × contribution × how far the boss was brought down */
+      raid: 80, raidMax: 240,
+      clear: 120, lastAttack: 120,
+    },
+    /** share of the boss's bonus Col that follows contribution (up to `contributionCap` even shares) */
+    colByContribution: 0.5, contributionCap: 2,
+    boardSize: 20, attemptsShown: 8,
+  },
+
   /** M5: raids, floor bosses, frontier (A23–A26) */
   raid: {
     /** healing potions the raid path counts as supplied (what one member can expect to drink in a boss fight) */

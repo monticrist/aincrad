@@ -6,7 +6,6 @@ import { readFileSync } from 'node:fs';
 import { bossRaid, initCombat, PARTY6, stepCombat } from '@aincrad/game-engine';
 const [label, over, level, loadout, knowledge, seeds, crystals = '1'] = process.argv.slice(2);
 if (!['none', 'traces', 'observed', 'inferred', 'verified'].includes(knowledge)) throw new Error(`knowledge: ${knowledge}`);
-const hpWas = BALANCE.combat.calibration.pacing.bossHp;
 for (const [path, v] of Object.entries(JSON.parse(over))) {
   const keys = path.split('.'), last = keys.pop();
   const at = keys.reduce((o, k) => o[k], BALANCE.combat.calibration);
@@ -16,10 +15,13 @@ for (const [path, v] of Object.entries(JSON.parse(over))) {
 for (const seed of seeds.split(',').map(Number)) {
   // a .json loadout is a battle captured from the real server (raid-live-init.mts); boss health follows an override
   const live = loadout.endsWith('.json');
-  const init = live ? { ...JSON.parse(readFileSync(loadout, 'utf8')), seed }
+  const captured = live ? JSON.parse(readFileSync(loadout, 'utf8')) : null;
+  if (live && !captured.bossHp) throw new Error(`${loadout}: made by an older raid-live-init; make it again`);
+  const init = live ? { ...captured.init, seed }
     : bossRaid({ parties: 8, npcs: PARTY6, seed, knowledge: knowledge === 'traces' ? 'none' : knowledge, rules: 'combat-1.9', level: +level, loadout });
   init.floorOneRevision = 2;
-  if (live && hpWas !== BALANCE.combat.calibration.pacing.bossHp) for (const c of init.combatants) if (c.monsterId === 'koboldLord') c.hp = c.maxHp = Math.round(c.maxHp * BALANCE.combat.calibration.pacing.bossHp / hpWas);
+  init.crystalRevision = 2;
+  if (live) for (const c of init.combatants) if (c.monsterId === 'koboldLord') c.hp = c.maxHp = Math.round(c.maxHp * BALANCE.combat.calibration.pacing.bossHp / captured.bossHp);
   // what exploring the labyrinth teaches (A37)
   if (knowledge === 'traces') for (const m of ['lordSweep', 'lordCleave', 'lordOverhead']) init.knowledge[`monster:koboldLord:ability:${m}`] = 'inferred';
   for (const c of init.combatants) if (c.kind === 'player' && +crystals && !live) c.crystal = { at: 0.15, count: +crystals };
@@ -36,6 +38,11 @@ for (const seed of seeds.split(',').map(Number)) {
   }
   const a = s.units.filter((u) => u.side === 'ally'), b = s.units.find((u) => u.monsterId === 'koboldLord');
   const down = a.filter((u) => u.state === 'down');
-  console.log([label, `Lv${level}`, knowledge, `s${seed}`, s.outcome ?? 'timeout', (s.tick / 600).toFixed(1), `downs ${down.length} players ${down.filter((u) => u.kind === 'player').length}/8`,
-    `left ${a.filter((u) => u.state === 'withdrawn').length}`, `desert ${n.desert ?? 0} rout ${n.rout ?? 0}`, `boss ${Math.round(100 * b.hp / b.maxHp)}%`, deaths.join(' ')].join(' '));
+  // the player's own part: damage against a companion's, places among everyone, and who landed the last blow
+  const mean = (kind) => { const xs = a.filter((u) => u.kind === kind); return xs.reduce((n2, u) => n2 + u.stats.dmgDealt, 0) / Math.max(1, xs.length); };
+  const order = [...a].sort((x, y) => y.stats.dmgDealt - x.stats.dmgDealt);
+  const places = order.flatMap((u, i) => (u.kind === 'player' ? [i + 1] : []));
+  const finisher = s.outcome === 'won' ? a.find((u) => u.id === b.lastHitBy)?.kind : '-';
+  console.log([label, `Lv${level}`, knowledge, `s${seed}`, s.outcome ?? 'timeout', (s.tick / 600).toFixed(1), `downs ${down.length} players ${down.filter((u) => u.kind === 'player').length}/8 still in ${a.filter((u) => u.kind === 'player' && u.state === 'active').length}`,
+    `left ${a.filter((u) => u.state === 'withdrawn').length}`, `desert ${n.desert ?? 0} rout ${n.rout ?? 0}`, `boss ${Math.round(100 * b.hp / b.maxHp)}%`, `share ${(mean('player') / mean('npc')).toFixed(1)}x places ${places.join(',')} LA ${finisher}`, deaths.join(' ')].join(' '));
 }

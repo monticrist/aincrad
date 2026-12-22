@@ -26,6 +26,8 @@ const ticks = (ms: number) => Math.max(1, Math.round(ms / TICK));
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export interface FlowState {
+  /** lastAttack.ts: the strongest Sword Skill it has landed on the boss (kept only by one going for the Last Attack) */
+  bestBlow?: number;
   /** combat-1.8: the wind-up whose visible defensive clash this fighter already weighed (assault anticipation) */
   assaultSeen?: number;
   /** combat-1.8: whether it noticed the defender squaring up to that wind-up (decided once) */

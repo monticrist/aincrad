@@ -62,6 +62,8 @@ export const ITEMS: Record<string, ItemDef> = {
   ironCurvedSword: w('ironCurvedSword', '아이언 시미터', 'curvedSword', 15, 1550, 0.034, 900, '비껴 베고 빠지며 동료에게 공격을 넘긴다.'),
   ironKatana: w('ironKatana', '아이언 우치가타나', 'katana', 16, 1710, 0.041, 900, '발도와 받아치기, 짧은 연격에 강하다.'),
 
+  // Last Attack bonus of the floor-1 boss: one per world. The name is C23 (status R); the numbers are ours.
+  coatOfMidnight: { id: 'coatOfMidnight', nameKo: '코트 오브 미드나이트', kind: 'armor', stackable: false, sell: 400, armor: { def: 6 }, descKo: '제1층 보스에게 마지막 일격을 넣은 사람에게 주어진 검은 외투. 이 세계에 한 벌뿐이다.', canon: true, canonRef: ['C23'] },
   clothTunic: { id: 'clothTunic', nameKo: '천 튜닉', kind: 'armor', stackable: false, sell: 10, armor: { def: 1 }, descKo: '방어력은 거의 없다.', canon: false },
   leatherCoat: { id: 'leatherCoat', nameKo: '레더 코트', kind: 'armor', stackable: false, buy: 450, sell: 135, armor: { def: 4 }, descKo: '가죽을 덧댄 외투.', canon: false },
 

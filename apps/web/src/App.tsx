@@ -17,6 +17,7 @@ import { DeathPage } from './pages/DeathPage.tsx';
 const HuntingPage = lazy(() => import('./pages/HuntingPage.tsx').then((m) => ({ default: m.HuntingPage })));
 const EquipmentPage = lazy(() => import('./pages/EquipmentPage.tsx').then((m) => ({ default: m.EquipmentPage })));
 const InventoryPage = lazy(() => import('./pages/InventoryPage.tsx').then((m) => ({ default: m.InventoryPage })));
+const ClimbPage = lazy(() => import('./pages/ClimbPage.tsx').then((m) => ({ default: m.ClimbPage })));
 const WorldMapPage = lazy(() => import('./pages/WorldMapPage.tsx').then((m) => ({ default: m.WorldMapPage })));
 const BestiaryPage = lazy(() => import('./pages/BestiaryPage.tsx').then((m) => ({ default: m.BestiaryPage })));
 const KnowledgePage = lazy(() => import('./pages/KnowledgePage.tsx').then((m) => ({ default: m.KnowledgePage })));
@@ -62,6 +63,7 @@ function Gate() {
         <Route path="hunting" element={<HuntingPage />} />
         <Route path="equipment" element={<EquipmentPage />} />
         <Route path="inventory" element={<InventoryPage />} />
+        <Route path="climb" element={<ClimbPage />} />
         <Route path="world" element={<WorldMapPage />} />
         <Route path="bestiary" element={<BestiaryPage />} />
         <Route path="knowledge" element={<KnowledgePage />} />

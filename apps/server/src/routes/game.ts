@@ -9,7 +9,7 @@ import { lifeActionSchema } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  advanceQuestSchema, applyPresetSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
+  type ClimbResponse, climbQuerySchema, lastAttackSchema, advanceQuestSchema, applyPresetSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreaView, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
   type PresetsResponse, type PresetApplyResult,
@@ -30,7 +30,8 @@ import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/k
 import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
 import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
 import { acceptQuest, advanceQuest, questsResponse } from '../services/quests.ts';
-import { createRaid, joinRaid, leaveRaid, raidResponse, setRaidDirective, setRaidPlan, startRaid } from '../services/raid.ts';
+import { climbResponse } from '../services/climb.ts';
+import { createRaid, joinRaid, leaveRaid, raidResponse, setLastAttack, setRaidDirective, setRaidPlan, startRaid } from '../services/raid.ts';
 import { raidPathResponse } from '../services/raidPath.ts';
 import { applyPresetInBattle, applyPresetToParty, createPreset, deletePreset, presetsResponse } from '../services/presets.ts';
 import { buyInfo, cancelAuction, closeInfoListing, createAuction, createInfoListing, marketView, placeBid } from '../services/market.ts';
@@ -367,6 +368,16 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     return { quests: await questsResponse(db, account.id), ...r };
   });
 
+  app.get('/api/climb', async (req): Promise<ClimbResponse> => {
+    const account = requireAccount(req);
+    await settleBattlesOf(db, account.id, now());
+    return climbResponse(db, account.id, parse(climbQuerySchema, req.query).floor);
+  });
+  app.post('/api/raid/last-attack', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await setLastAttack(db, account.id, parse(lastAttackSchema, req.body).seek);
+    return raidResponse(db, account.id);
+  });
   app.get('/api/raid-path', async (req): Promise<RaidPathResponse> => raidPathResponse(db, requireAccount(req).id));
   app.get('/api/raid', async (req): Promise<RaidResponse> => {
     const account = requireAccount(req);

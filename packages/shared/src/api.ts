@@ -1107,6 +1107,8 @@ export interface BattleUnitReport {
   notesKo: string[];
   /** R1.6 boss combat records (combat-1.0 and later battles), kept for the contribution system (R6) */
   bossCombat?: BossCombatRecord;
+  /** floor boss raids: this member's part (1 = an even share) and place among everyone who fought */
+  contribution?: { score: number; rank: number };
 }
 
 export interface BossCombatRecord {
@@ -1156,6 +1158,8 @@ export interface BattleView {
     outcome: string;
     causes: string[];
     units: BattleUnitReport[];
+    /** floor boss raids: who ended it */
+    lastAttack?: { nameKo: string; kind: 'player' | 'npc'; mine: boolean } | null;
     mine: { xp: number; col: number; items: { nameKo: string; quantity: number }[]; died: boolean } | null;
   } | null;
 }
@@ -1164,6 +1168,8 @@ export interface BattleView {
 
 export const advanceQuestSchema = z.object({ branch: z.string().max(32).optional() });
 export const createRaidSchema = z.object({ name: z.string().trim().min(1).max(24) });
+export const climbQuerySchema = z.object({ floor: z.coerce.number().int().min(1).max(100).optional() });
+export const lastAttackSchema = z.object({ seek: z.boolean() });
 export const raidDirectiveSchema = z.object({ category: z.enum(DIRECTIVE_CATEGORY_IDS), directiveId: z.string().max(32) });
 export const createPresetSchema = z.object({ name: z.string().trim().min(1).max(20) });
 export const applyPresetSchema = z.object({ presetId: z.string().uuid(), encounterId: z.string().max(32).optional() });
@@ -1218,6 +1224,8 @@ export interface RaidView {
   battleId: string | null;
   /** party missions for the boss fight (null when the encounter has no operation map or the feature is off) */
   operation: RaidOperationView | null;
+  /** the viewer's own choice for their own character: go for the Last Attack (A38) */
+  seeksLast: boolean;
 }
 export interface OpenRaidView { id: string; name: string; leaderName: string; parties: number; maxParties: number }
 export interface RaidResponse {
@@ -1240,6 +1248,51 @@ export interface RaidPathResponse {
   cleared: boolean;
   next: RaidPathStepId | null;
   steps: RaidPathStepView[];
+}
+
+/** Growth limits of one floor: they are why climbing is the way to keep growing */
+export interface FloorLimitsView {
+  floor: number;
+  /** hunting gives no XP from this level on */
+  levelCap: number;
+  /** the level this floor is meant for: from here XP starts to thin out (half at +5, a tenth at +10) */
+  reference: number;
+  /** what hunting can add to one attribute */
+  attributes: number;
+  /** combat understanding (0–20) reachable */
+  understanding: number;
+}
+export interface ClimbStandingView {
+  rank: number; name: string; level: number; points: number; discoveries: number; raidPoints: number; raids: number; lastAttack: boolean;
+  /** dead characters keep their place */
+  fallen: boolean; isMe: boolean;
+}
+export interface ClimbAttemptView {
+  raidName: string; leaderName: string; status: 'running' | 'won' | 'lost' | 'withdrawn' | 'timeout'; startedAt: string; durationMs: number | null;
+  /** % of the boss's health left (null: still fighting, or fought before this was recorded) */
+  bossHpLeft: number | null;
+  /** players who died there */
+  fallen: number;
+}
+export interface MonumentView {
+  floor: number; clearedAt: string;
+  record: {
+    raidName: string; leaderName: string; attempts: number; openedAt: string | null; durationMs: number;
+    lastAttack: { name: string; kind: 'player' | 'npc' } | null;
+    names: { name: string; party: string; fallen: boolean; isMe: boolean }[];
+  } | null;
+}
+/** One floor is one race: growth limits here, standings and raids on the frontier, and the record of cleared floors (A39, A40) */
+export interface ClimbResponse {
+  /** open floors, highest first: the race of each can be looked at, a finished one as it ended */
+  floors: { floor: number; cleared: boolean }[];
+  frontier: { floor: number; openedAt: string | null; cleared: boolean; hasBoss: boolean };
+  growth: { level: number; /** % of hunting XP this character still gets here */ xpRate: number; here: FloorLimitsView; next: FloorLimitsView | null };
+  standings: ClimbStandingView[];
+  me: ClimbStandingView | null;
+  racers: number;
+  attempts: ClimbAttemptView[];
+  monument: MonumentView[];
 }
 
 export interface PresetView { id: string; name: string; tactics: Record<DirectiveCategoryId, string> }

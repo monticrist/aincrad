@@ -1,15 +1,16 @@
 // Writes the battle a real server creates for a full floor-1 raid (8 players, 40 companions, through the API on an
 // in-memory database), so balance is measured on what players will actually fight.
-// Usage: node --import tsx scripts/raid-live-init.mts <level> <proficiency> <out.json> [roster=1]
+// Usage: [WEAPON=ironSword] [CRYSTAL=1] node --import tsx scripts/raid-live-init.mts <level> <proficiency> <out.json> [roster=1]
 // The same roster at two levels is the same eight people, later in their careers (level-up packages chosen in turn).
 import { writeFileSync } from 'node:fs';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
+import { BALANCE } from '@aincrad/game-data';
 import { PARTY6, Rng, applyGrowth, generateGrowthOptions, maxHpFor, startingAttributes } from '@aincrad/game-engine';
 import { buildApp } from '../apps/server/src/app.ts';
 import { loadConfig } from '../apps/server/src/config.ts';
 import { openDb } from '../apps/server/src/db/client.ts';
 import { seedWorld } from '../apps/server/src/db/seed.ts';
-import { battles, characters, characterSkills } from '../apps/server/src/db/schema.ts';
+import { battles, characters, characterSkills, inventoryItems } from '../apps/server/src/db/schema.ts';
 import { grantItem } from '../apps/server/src/services/inventory.ts';
 
 const [level, proficiency, out, roster = '1'] = process.argv.slice(2);
@@ -33,6 +34,8 @@ for (let i = 0; i < 8; i++) {
   await handle.db.update(characters).set({ attributes, level: +level!, maxHp: hp, hp, col: 100_000 }).where(eq(characters.id, id));
   await handle.db.update(characterSkills).set({ proficiency: +proficiency! }).where(eq(characterSkills.characterId, id));
   await handle.db.transaction((tx) => grantItem(tx, id, 'healingPotion', 10));
+  if (process.env.CRYSTAL) await handle.db.transaction((tx) => grantItem(tx, id, 'teleportCrystal', +process.env.CRYSTAL!));
+  if (process.env.WEAPON) await handle.db.update(inventoryItems).set({ itemId: process.env.WEAPON }).where(and(eq(inventoryItems.characterId, id), eq(inventoryItems.equippedSlot, 'weapon')));
   await post('/api/party', { name: `P${i}`, role: 'striker' });
   for (const npcId of PARTY6) await post('/api/party/hire', { npcId });
   players.push({ get, post });
@@ -46,7 +49,8 @@ const raid = (await lead.post('/api/raid', { name: 'live' })).raid;
 for (const p of players.slice(1)) await p.post(`/api/raid/${raid.id}/join`);
 const { battleId } = await lead.post('/api/raid/start', { acknowledgeRisk: true });
 const [b] = await handle.db.select().from(battles).where(eq(battles.id, battleId));
-writeFileSync(out!, JSON.stringify(b!.init));
+// the boss health factor it was made with goes along: raid-tune scales from it, whatever the balance says later
+writeFileSync(out!, JSON.stringify({ bossHp: BALANCE.combat.calibration.pacing.bossHp, init: b!.init }));
 const allies = b!.init.combatants.filter((c) => c.side === 'ally');
 console.log(b!.rulesVersion, b!.init.maxTicks, `${allies.length} allies`, `player hp ${allies.find((c) => c.kind === 'player')!.maxHp}`, `npc hp ${allies.filter((c) => c.kind === 'npc').slice(0, 5).map((c) => c.maxHp)}`,
   `boss hp ${b!.init.combatants.find((c) => c.monsterId === 'koboldLord')!.maxHp}`, `knowledge ${Object.keys(b!.init.knowledge).length}`);

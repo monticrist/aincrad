@@ -243,3 +243,21 @@
 }
 /* the tactical map keeps its 2:1 field but never grows taller than the viewport allows */
 .bt-field .bf-wrap { max-width: calc(72vh * 2); margin-inline: auto; }
+
+/* Climbing race (ClimbPage) */
+.cl-front { display: grid; gap: var(--sp-2); }
+.cl-floors { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.cl-note { margin: var(--sp-3) 0 0; font-size: var(--fs-xs); }
+.cl-limits { margin-top: var(--sp-3); }
+.cl-limits th[scope='row'], .cl-limits thead th:first-child { min-width: 0; }
+.cl-standings th[scope='row'], .cl-standings thead th:first-child { min-width: 6rem; }
+.cl-standings th[scope='row'] .chip { margin-left: var(--sp-1); }
+.cl-standings tr[data-me] > * { background: var(--c-bronze-wash); }
+.cl-fallen { text-decoration: line-through; }
+.cl-outcome { display: grid; justify-items: end; gap: var(--sp-1); font-size: var(--fs-sm); }
+@media (max-width: 480px) { .cl-outcome { justify-items: start; } }
+.cl-monument { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); }
+.cl-monument > li { display: grid; gap: var(--sp-1); padding-top: var(--sp-3); border-top: 1px solid var(--c-rule); font-size: var(--fs-sm); }
+.cl-stone-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); }
+.cl-names { list-style: none; margin: var(--sp-1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-family: var(--font-title); }
+.cl-names li[data-me] { font-weight: var(--fw-semibold); }

@@ -30,8 +30,9 @@ import type { TrajectoryView } from './trajectory.ts';
 import { CALIBRATION_RULES_VERSION, noteBlow } from './calibration.ts';
 import { cohesionTick, moraleOf, nerveOf, orderTaken, paceOf, type CohesionState } from './cohesion.ts';
 import { fleeFactor, routTick } from './rout.ts';
+import { goesForLast, holdsForLast, noteOwnBlow, strikesForLast } from './lastAttack.ts';
 import { boundTick, boundToward, fling, flightTick, huntTick, hunting, preyCaught, preyScore, wallEscape } from './bossLeap.ts';
-import { actualInterference, ASSAULT_RULES_VERSION, assaultTick, considerAssault, pickSkill, prepare, seenOpening, type AssaultAct, type ReleaseWhy } from './assault.ts';
+import { actualInterference, ASSAULT_RULES_VERSION, assaultTick, considerAssault, pickSkill, prepare, seenOpening, strikeLast, type AssaultAct, type ReleaseWhy } from './assault.ts';
 import {
   OPERATION_RULES_VERSION, applyOrder, hasOperation, initOperation, intentFor, updateOperation, type OperationEvent, type OperationInit,
   type OperationState,
@@ -129,6 +130,8 @@ export interface CombatantInit {
   crystal?: { at: number; count: number };
   /** HP fraction at which this combatant leaves the field (its own safety line) */
   retreatAt: number;
+  /** this player chose to go for the Last Attack (lastAttack.ts) */
+  seeksLast?: boolean;
   abilities: CombatAbility[];
   pos: Vec;
   phases?: CombatPhase[];
@@ -156,6 +159,8 @@ export interface CombatInit {
   /** Snapshot the landing shockwave and Sentinel cleave rules for new Floor 1 raids.
    * Missing on earlier recordings, whose event stream and RNG order must stay intact. */
   floorOneRevision?: 2;
+  /** 2: fear alone never spends a crystal; only a wounded fighter leaves by one (absent: battles stored before) */
+  crystalRevision?: 2;
   /** Omitted from historical snapshots. */
   growthVersion?: 2;
   bonuses?: Record<string, ReturnType<typeof combatBonuses>>;
@@ -551,6 +556,9 @@ export interface PlayerCombatInput {
   proficiency?: number;
   armorDef: number;
   swordSkills: SwordSkillDef[];
+  /** the character's own timeline (battleTechniques); absent = no fixed order */
+  plan?: NpcPlan;
+  seeksLast?: boolean;
   potions: number;
   crystal?: CombatantInit['crystal'];
   retreatAt: number;
@@ -573,6 +581,8 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot
     weaponType: p.weapon.type, pattern: playerAttack(p.weapon.type).pattern, regeneration: p.regeneration,
     potions: p.potions, supplies: p.role === 'support' ? Math.min(p.potions, 4) : 0, retreatAt: p.retreatAt, abilities: [], pos,
     ...(p.crystal && { crystal: p.crystal }),
+    ...(p.plan && { npcPlan: p.plan }),
+    ...(p.seeksLast && { seeksLast: true }),
     ...(opts.snapshot ? { attributes: { ...a } } : {}),
     // combat-1.8 reads the weapon's proficiency as mastery of its techniques' handling (assault.ts); older rules never do
     ...(opts.snapshot && p.proficiency !== undefined ? { weaponMastery: clamp(p.proficiency / BALANCE.combat.assault.masteryAt, 0, 1) } : {}),
@@ -770,6 +780,14 @@ class Sim {
       if (!u.crystal || u.crystal.count <= 0 || u.crystalUntil !== undefined || (u.state !== 'active' && u.state !== 'withdrawing')) continue;
       const frac = this.hpFrac(u);
       if (frac <= u.crystal.at) this.useCrystal(u, 'hp');
+      else if (this.init.crystalRevision === 2) {
+        // Shaken or panicked but not wounded, it backs away like anyone without a crystal and comes back. One going for
+        // the Last Attack has settled that already: only its own HP line takes it out (above), or a blow it knows it cannot survive.
+        const boss = this.enemies().find(isBossUnit);
+        const afraid = frac <= H.crystal.woundedAt && !(boss && goesForLast(u, boss));
+        if (afraid && this.v19 && moraleOf(this, u.partyId) <= H.crystal.moraleFloor) this.useCrystal(u, 'morale');
+        else if ((afraid && this.v19 && nerveOf(u, t) === 'panicked') || this.lethalThreat(u)) this.useCrystal(u, 'danger');
+      }
       // Morale is shared by the whole party. A collapse must not evacuate six healthy fighters together.
       else if (this.v19 && moraleOf(this, u.partyId) <= H.crystal.moraleFloor &&
                (frac <= H.crystal.woundedAt || nerveOf(u,t) !== null)) this.useCrystal(u, 'morale');
@@ -1324,7 +1342,9 @@ class Sim {
     const frac = this.hpFrac(u);
     const hasCrystal = !!u.crystal && u.crystal.count > (u.stats.crystalsUsed ?? 0);
     // Leave room between taking cover and actually leaving the fight.
-    const retreatLine = Math.max(hasCrystal ? H.crystal.regroupAt : 0, u.retreatAt + (tac.withdrawal === 'early' ? C.withdrawEarly : 0));
+    const last = this.v19 && u.seeksLast ? this.enemies().find((e) => isBossUnit(e) && goesForLast(u, e)) : undefined;
+    const retreatLine = last ? 0 : Math.max(hasCrystal ? H.crystal.regroupAt : 0, u.retreatAt + (tac.withdrawal === 'early' ? C.withdrawEarly : 0));
+    if (last && u.flow) u.flow.fallback = undefined;
     if (frac < retreatLine) {
       if (!this.v19 && !hasCrystal) return this.startWithdraw(u);
       // combat-1.9: its safety line takes it out of the fight first: it falls back out of every enemy's reach and
@@ -1431,7 +1451,8 @@ class Sim {
       const ft = frontTick(this, u, target, want);
       frontBasic = want.basic;
       // combat-1.8: prepare a technique for an opening it sees, or one it expects from a defender's visible clash
-      if (this.v18 && !want.rest && considerAssault(this as never, u, target, { reserving: reservingSkill(this, u) })) return;
+      if (this.v19 && strikesForLast(u, target) && strikeLast(this as never, u, target)) return;
+      if (this.v18 && !want.rest && !holdsForLast(u, target) && considerAssault(this as never, u, target, { reserving: reservingSkill(this, u) })) return;
       // combat-1.9: a repositioning walk at its own pace (out of a seen telegraph: at full speed)
       const pace = this.v19 && ft.intent.why !== 'danger' ? paceOf(u) : 1;
       if (ft.intent.mode !== 'attack') {
@@ -2200,6 +2221,7 @@ class Sim {
     }
     by.stats.dmgDealt += dmg;
     target.lastHitBy = by.id;
+    if (opts?.skill && isBossUnit(target)) noteOwnBlow(by, dmg);
     if (this.v17 && by.side === 'ally' && isBossUnit(target)) addAttention(target, by, dmg * BALANCE.combat.sweep.attention.damage);
     if (target.hp <= 0 && target.state === 'active') {
       target.state = 'down';

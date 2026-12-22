@@ -6,7 +6,7 @@ import {
 } from '@aincrad/game-data';
 import {
   combatBonuses, bodyRadius, BOSS_RULES_VERSION, CALIBRATION_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyFloorXp, killXpMultiplier, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
-  swordSkillEffect, swordSkillRotation, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
+  raidContributions, swordSkillEffect, battleTechniques, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder,
 } from '@aincrad/game-engine';
 import {
@@ -22,6 +22,7 @@ import { addEvent, audit } from './events.ts';
 import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { killCharacter } from './death.ts';
 import { consumeStack, grantItem, saveWeaponWear } from './inventory.ts';
+import { bonusFor, bossStands, engrave, recordRaid } from './climb.ts';
 import { addObservations, fieldKnowledge } from './knowledge.ts';
 import { commanderKnowledge, directiveUnlocked, directiveViews, disband, membershipOf } from './party.ts';
 import { EncounterCache } from './encounterCache.ts';
@@ -138,12 +139,13 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
         .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, weaponSkillFor(weapon.type))));
       const unlocked = skill && activeSkill(skill) ? unlockedSwordSkills(skill.skillId, skill.proficiency) : [];
       const policy = normalizePolicy(c.huntingPolicy ?? { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'opportunistic' });
-      const rotation = swordSkillRotation(policy, unlocked);
+      const technique = battleTechniques(policy, unlocked);
       combatants.push(playerCombatant({
         id: unitId, nameKo: c.name, role: mem.role, partyId: p.id, accountId: c.accountId, characterId: c.id, level: c.level, hp: c.hp, maxHp: c.maxHp,
         regeneration: c.familiarity.regeneration,
         proficiency: skill && activeSkill(skill) ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, weaponDurability: weaponRow.durability, armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
-        swordSkills: [...new Map(rotation.map((s) => [s.id, s])).values()].map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })),
+        swordSkills: technique.skills.map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })), ...(technique.plan ? { plan: technique.plan } : {}),
+        ...(mem.seeksLast && enc.boss ? { seeksLast: true } : {}),
         potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0, retreatAt: Math.max(0.1, policy.retreatAt / 100),
         ...(policy.crystalAt !== null && getHuntingArea(enc.areaId)?.crystalAllowed && {
           crystal: { at: policy.crystalAt / 100, count: inv.find(i => i.itemId === 'teleportCrystal')?.quantity ?? 0 },
@@ -182,6 +184,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   }));
   const init: CombatInit = {
     ...(enc.boss && enc.floor===1 ? {floorOneRevision:2 as const} : {}),
+    crystalRevision: 2 as const,
     bonuses,
     growthVersion: 2, floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: paced ? C.calibration.pacing.maxTicks : enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
     tactics: Object.fromEntries(ps.map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
@@ -237,7 +240,15 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
   const players = s.units.filter((u) => u.kind === 'player');
   const survivors = players.filter((u) => u.state !== 'down');
   const defeated = killed.map(u => getMonster(u.monsterId!)!);
-  let colEach = s.outcome === 'won' ? enc.bonusCol : 0;
+  const boss = enc.boss ? s.units.find((u) => u.monsterId === enc.enemies[0]!.monsterId) : undefined;
+  const finisher = boss && s.outcome === 'won' ? s.units.find((u) => u.id === boss.lastHitBy && u.side === 'ally') : undefined;
+  const raidResult: BattleResult['raid'] = boss && b.raidId ? {
+    bossHpLeft: boss.state === 'down' ? 0 : boss.hp / boss.maxHp,
+    lastAttack: finisher ? { unitId: finisher.id, nameKo: finisher.nameKo, kind: finisher.kind as 'player' | 'npc', characterId: finisher.characterId } : null,
+    contributions: raidContributions(s),
+  } : undefined;
+  const raceOpen = raidResult ? await bossStands(tx, enc.floor) : false;
+  let colEach = 0;
   const items = new Map<string, Record<string, number>>();
   for (const k of killed) {
     const mon = getMonster(k.monsterId!)!;
@@ -301,21 +312,24 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
         }, at);
       }
     }
+    const col = colEach + (s.outcome !== 'won' ? 0 : raidResult ? bonusFor(enc.bonusCol, raidResult.contributions[u.id]) : enc.bonusCol);
     const maxHp = maxHpFor(xp.level, attributes);
     // An older running battle can still contain the pre-migration health pool.
     const hpEnd = Math.min(maxHp, Math.max(1, Math.round(u.hp * c.maxHp / u.maxHp)));
     await tx.update(characters).set({
-      level: xp.level, xp: xp.xp, maxHp, hp: hpEnd, attributes, familiarity, col: sql`${characters.col} + ${colEach}`,
+      level: xp.level, xp: xp.xp, maxHp, hp: hpEnd, attributes, familiarity, col: sql`${characters.col} + ${col}`,
       version: c.version + 1,
     }).where(eq(characters.id, c.id));
     const bag = items.get(c.id) ?? {};
+    // the Last Attack bonus: one per floor, to the player who landed it. A companion who lands it keeps it.
+    if (raceOpen && enc.lastAttackItem && raidResult?.lastAttack?.characterId === c.id) bag[enc.lastAttackItem] = 1;
     for (const [itemId, q] of Object.entries(bag)) await grantItem(tx, c.id, itemId, q);
     for (const lv of xp.levelsGained) await addEvent(tx, c.id, 'level_up', { level: lv }, at);
     await createPendingChoices(tx, c, xp.levelsGained, at);
-    rewards[c.id] = { xp: earnedXp, col: colEach, items: bag, died: false, hpEnd, potionsUsed: used };
-    await addEvent(tx, c.id, 'battle_end', { battleId: b.id, outcome: s.outcome, xp: earnedXp, col: colEach }, at);
+    rewards[c.id] = { xp: earnedXp, col, items: bag, died: false, hpEnd, potionsUsed: used };
+    await addEvent(tx, c.id, 'battle_end', { battleId: b.id, outcome: s.outcome, xp: earnedXp, col }, at);
   }
-  const result: BattleResult = { outcome: s.outcome!, endTick: s.tick, causes: analyzeCombat(b.init, s), rewards };
+  const result: BattleResult = { outcome: s.outcome!, endTick: s.tick, causes: analyzeCombat(b.init, s), rewards, ...(raidResult ? { raid: raidResult } : {}) };
   await tx.update(battles).set({ status: s.outcome!, endedAt: at, result }).where(eq(battles.id, b.id));
   // every party goes back to forming (or disbands if its leader died); a raid ends after a victory or its leader's death
   const partyIds = Object.keys(b.init.tactics);
@@ -334,7 +348,14 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
       await tx.update(parties).set({ raidId: null }).where(eq(parties.raidId, raid.id));
     } else await tx.update(raids).set({ status: 'forming' }).where(eq(raids.id, raid.id));
   }
-  if (enc.boss && s.outcome === 'won') await clearFloor(tx, enc.floor, b.id, parts.map((x) => x.characterId), at);
+  if (raidResult && raceOpen) await recordRaid(tx, enc.floor, raidResult, parts, s.outcome === 'won', at);
+  if (enc.boss && s.outcome === 'won' && await clearFloor(tx, enc.floor, b.id, parts.map((x) => x.characterId), at) && raidResult) {
+    const names = new Map((await tx.select({ id: parties.id, name: parties.name }).from(parties).where(inArray(parties.id, partyIds))).map((p) => [p.id, p.name]));
+    await engrave(tx, enc.floor, b, raidResult, parts.map((p) => {
+      const u = s.units.find((x) => x.id === p.unitId)!;
+      return { ...p, name: u.nameKo, level: u.level, partyName: names.get(u.partyId ?? '') ?? '', fallen: u.state === 'down' };
+    }), at);
+  }
 }
 
 /**
@@ -344,10 +365,11 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
 export async function clearFloor(tx: Tx, floor: number, battleId: string, characterIds: string[], at: Date) {
   const cleared = await tx.update(worldFloors).set({ state: 'boss_defeated', bossDefeatedAt: at })
     .where(and(eq(worldFloors.floor, floor), isNull(worldFloors.bossDefeatedAt))).returning({ floor: worldFloors.floor });
-  if (cleared.length === 0) return;
+  if (cleared.length === 0) return false;
   await tx.update(worldFloors).set({ state: 'open_unexplored', openedAt: at }).where(and(eq(worldFloors.floor, floor + 1), eq(worldFloors.state, 'locked')));
   for (const id of characterIds) await addEvent(tx, id, 'floor_cleared', { floor, battleId }, at);
   await audit(tx, null, 'floor.cleared', { floor, battleId });
+  return true;
 }
 
 /** Settles battles that have run their course (worker + lazy reads). */
@@ -679,6 +701,7 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
   const totalTaken = allies.reduce((n, u) => n + u.stats.dmgTaken, 0) || 1;
   const totalDealt = allies.reduce((n, u) => n + u.stats.dmgDealt, 0) || 1;
   const R = B.roleNotes;
+  const raidPart = b.result?.raid;
   const units: BattleUnitReport[] = allies.map((u) => {
     const notes: string[] = [];
     if (u.role === 'tank') {
@@ -703,6 +726,7 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
         counterWindowsOpened: u.stats.counterWindows ?? 0, counterAttempts: u.stats.counterAttempts ?? 0, staggerCounters: u.stats.staggerCounters ?? 0,
         staggerAssists: u.stats.staggerAssists ?? 0, evadeDecisions: u.stats.evadeDecisions ?? 0,
       } } : {}),
+      ...(raidPart?.contributions[u.id] ? { contribution: { score: Math.round(raidPart.contributions[u.id]!.score * 10) / 10, rank: raidPart.contributions[u.id]!.rank } } : {}),
     };
   });
   const rw = myCharacterId ? b.result?.rewards[myCharacterId] : undefined;
@@ -710,6 +734,7 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
     outcome: b.status,
     causes: b.result?.causes ?? [],
     units,
+    ...(raidPart ? { lastAttack: raidPart.lastAttack ? { nameKo: raidPart.lastAttack.nameKo, kind: raidPart.lastAttack.kind, mine: raidPart.lastAttack.characterId === myCharacterId } : null } : {}),
     mine: rw ? {
       xp: rw.xp, col: rw.col, died: rw.died,
       items: Object.entries(rw.items).map(([id, q]) => ({ nameKo: getItem(id)?.nameKo ?? id, quantity: q })),

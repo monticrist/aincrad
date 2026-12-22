@@ -79,6 +79,12 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await expect(theirLead.getByRole('button', { name: '임무 추가' })).toHaveCount(0);
   const own = otherPlan.getByRole('region', { name: otherParty });
   await expect(own.getByLabel('임무', { exact: true }).first()).toHaveValue('clearAdds');
+  // each player's own choice for their own character: the other's stays as it was
+  const seek = other.getByRole('checkbox', { name: '마지막 일격 노리기' });
+  await expect(seek).not.toBeChecked();
+  await seek.click();
+  await expect(other.getByText('마지막 일격을 노립니다.')).toBeVisible();
+  await expect(seek).toBeChecked();
   await shot(other, 'op-raid-plan-member-leader', p);
 
   // the raid leader redirects the second party's approach to the north flank

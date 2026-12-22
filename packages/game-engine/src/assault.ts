@@ -656,6 +656,15 @@ export function considerAssault(sim: AssaultSim, u: Unit, target: Unit, o: { res
   return false;
 }
 
+/** Going for the Last Attack (lastAttack.ts), with the boss one of its blows from falling: any technique with room, at once. */
+export function strikeLast(sim: AssaultSim, u: Unit, target: Unit): boolean {
+  if (u.act || !u.skills.some((s) => (u.skillReady[s.id] ?? 0) <= sim.t)) return false;
+  const p = pickSkill(sim, u, target, { opening: seenOpening(sim, u, target), anticipating: false });
+  if (!p || p.blocked || !placed(sim, p)) return false;
+  prepare(sim, u, target, p, 'direct');
+  return true;
+}
+
 /** Counts a narrower technique chosen because the strongest one had no room (congestion). */
 function noteAlternative(sim: AssaultSim, u: Unit, target: Unit, p: Pick, opening: Opening) {
   const best = u.skills.filter((s) => (u.skillReady[s.id] ?? 0) <= sim.t).sort((a, b) => b.power - a.power)[0];

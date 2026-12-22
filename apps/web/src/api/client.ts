@@ -1,5 +1,5 @@
 import type {
-  ApiError, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreaView, HuntingPolicy, InfoPurchaseResult,
+  ApiError, ClimbResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreaView, HuntingPolicy, InfoPurchaseResult,
   KnowledgeResponse, MarketResponse, MeResponse, ShopItemView, WeaponType, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
   QuestsResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
 } from '@aincrad/shared';
@@ -30,6 +30,8 @@ async function call<T>(method: 'GET' | 'POST', url: string, body?: unknown): Pro
 }
 
 export const api = {
+  climb: (floor?: number) => call<ClimbResponse>('GET', `/api/climb${floor ? `?floor=${floor}` : ''}`),
+  setLastAttack: (seek: boolean) => call<RaidResponse>('POST', '/api/raid/last-attack', { seek }),
   raidPath: () => call<RaidPathResponse>('GET', '/api/raid-path'),
   quests: () => call<QuestsResponse>('GET', '/api/quests'),
   acceptQuest: (id: string) => call<QuestAdvanceResult>('POST', `/api/quests/${encodeURIComponent(id)}/accept`, {}),

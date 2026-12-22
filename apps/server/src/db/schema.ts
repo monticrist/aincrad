@@ -198,6 +198,46 @@ export const worldFloors = pgTable('world_floors', {
   bossDefeatedAt: ts('boss_defeated_at'),
 });
 
+/** Who recorded a floor's cell or fact first on this server (A39). The fragment id never leaves the server. */
+export const firstDiscoveries = pgTable('first_discoveries', {
+  fragmentId: text('fragment_id').primaryKey(),
+  floor: integer('floor').notNull(),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  foundAt: ts('found_at').notNull(),
+});
+
+/** A character's part in one floor's race: counted while its boss stands, kept for good afterwards (A39). */
+export const climbMerits = pgTable('climb_merits', {
+  floor: integer('floor').notNull(),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  discoveries: integer('discoveries').notNull().default(0),
+  /** the best single raid, not a sum: losing on purpose again and again earns nothing */
+  raidPoints: integer('raid_points').notNull().default(0),
+  raids: integer('raids').notNull().default(0),
+  cleared: boolean('cleared').notNull().default(false),
+  lastAttack: boolean('last_attack').notNull().default(false),
+  updatedAt: ts('updated_at').notNull(),
+}, (t) => [primaryKey({ columns: [t.floor, t.characterId] })]);
+
+export interface FloorClearRecord {
+  raidName: string;
+  leaderName: string;
+  /** raids sent at this boss, this one included */
+  attempts: number;
+  openedAt: string | null;
+  durationMs: number;
+  lastAttack: { name: string; kind: 'player' | 'npc' } | null;
+  /** the players who fought, most contribution first; names as they were that day */
+  roster: { characterId: string; name: string; level: number; party: string; fallen: boolean }[];
+}
+/** The Monument of Swordsmen: one record per floor, written once by the raid that opened the way (A40). */
+export const floorClears = pgTable('floor_clears', {
+  floor: integer('floor').primaryKey(),
+  battleId: uuid('battle_id').references(() => battles.id, { onDelete: 'set null' }),
+  clearedAt: ts('cleared_at').notNull(),
+  record: jsonb('record').$type<FloorClearRecord>().notNull(),
+});
+
 /** One canonical autonomous career per catalogue NPC. Locked before every advancement or hire. */
 export const npcCareers = pgTable('npc_careers', {
   npcId: text('npc_id').primaryKey(),
@@ -371,6 +411,8 @@ export const partyMembers = pgTable('party_members', {
   npcPlan: jsonb('npc_plan').$type<NpcPlan>(),
   fieldDuty: text('field_duty', { enum: ['captain', 'accepted', 'declined'] }),
   role: text('role', { enum: ['tank', 'striker', 'support'] }).notNull(),
+  /** the player's own choice to go for the Last Attack in the next raid (A38); never a companion's */
+  seeksLast: boolean('seeks_last').notNull().default(false),
   joinedAt: ts('joined_at').notNull().defaultNow(),
 }, (t) => [
   index('party_members_party_idx').on(t.partyId),
@@ -413,4 +455,10 @@ export interface BattleResult {
   endTick: number;
   causes: string[];
   rewards: Record<string, { xp: number; col: number; items: Record<string, number>; died: boolean; hpEnd: number; potionsUsed: number }>;
+  /** floor boss raids (A38, A39): how far it got, who ended it, and everyone's part (by unit id) */
+  raid?: {
+    bossHpLeft: number;
+    lastAttack: { unitId: string; nameKo: string; kind: 'player' | 'npc'; characterId: string | null } | null;
+    contributions: Record<string, import('@aincrad/game-engine').Contribution>;
+  };
 }

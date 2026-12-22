@@ -20,7 +20,8 @@ function untilWave(init: CombatInit, waveId: string): { s: CombatState; ev: Comb
   const s = initCombat(init);
   const ev: CombatEvent[] = [];
   while (s.tick < init.maxTicks && !s.outcome) {
-    const step = stepCombat(init, s, [], s.tick + 10);
+    // tick by tick: the guards are looked at where they enter, before they have walked
+    const step = stepCombat(init, s, [], s.tick + 1);
     ev.push(...step);
     if (step.some((e) => e.k === 'phase' && e.phase === waveId)) break;
   }

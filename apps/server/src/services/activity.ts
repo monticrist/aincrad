@@ -21,6 +21,7 @@ import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventor
 import { addObservations, learnBossTraces, knowledgeMap, type KnownFact, fieldKnowledge, openFieldFloor, trailProgress } from './knowledge.ts';
 import { membershipOf, runningBattleOf } from './party.ts';
 import { floorCleared } from './quests.ts';
+import { recordDiscoveries } from './climb.ts';
 import { estimateAreaRisk } from './hunting.ts';
 
 const BOUT_MS = BALANCE.activity.boutSeconds * 1000;
@@ -242,6 +243,8 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     const result = await addObservations(tx, ch.accountId, Object.fromEntries(facts), 'hunting', settledTo);
     newFragments += result.added;
     upgraded += result.upgraded;
+    // first on the whole server: counted in the floor's race (A39)
+    await recordDiscoveries(tx, ch.id, area.floor, result.changed, settledTo);
     const bucket = research[category];
     bucket.observations += facts.reduce((sum, [, count]) => sum + count, 0);
     bucket.added += result.added;

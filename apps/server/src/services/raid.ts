@@ -133,6 +133,18 @@ export async function joinRaid(db: Db, accountId: string, raidId: string) {
   });
 }
 
+/** The caller's own choice, for their own character: go for the Last Attack in the next raid, or fight as usual (A38). */
+export async function setLastAttack(db: Db, accountId: string, seek: boolean) {
+  return db.transaction(async (tx) => {
+    const ch = await lockLivingCharacter(tx, accountId);
+    const m = await membershipOf(tx, ch.id);
+    if (!m?.party.raidId) throw new GameError('not_in_raid');
+    const [r] = await tx.select({ status: raids.status }).from(raids).where(eq(raids.id, m.party.raidId)).for('update');
+    if (r?.status !== 'forming') throw new GameError('battle_running');
+    await tx.update(partyMembers).set({ seeksLast: seek }).where(eq(partyMembers.characterId, ch.id));
+  });
+}
+
 /** A party leader takes their party out; the raid leader leaving dissolves the raid. */
 export async function leaveRaid(db: Db, accountId: string) {
   return db.transaction(async (tx) => {
@@ -243,6 +255,7 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string)
   const ready = await partyReadiness(db, ps.map((x) => x.p));
   const leaderParty = ps.find((x) => x.p.leaderCharacterId === r.leaderCharacterId)?.p;
   const [running] = await db.select({ id: battles.id }).from(battles).where(and(eq(battles.raidId, r.id), eq(battles.status, 'running'))).limit(1);
+  const [mine] = await db.select({ seeks: partyMembers.seeksLast }).from(partyMembers).where(eq(partyMembers.characterId, meId));
   let operation: RaidOperationView | null = null;
   const zones = operationZones(r.encounterId);
   if (zones) {
@@ -268,6 +281,7 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string)
     directives: directiveViews(leaderParty?.tactics ?? ps[0]!.p.tactics, enc, shared).filter((d) => isRaidCategory(d.category)),
     battleId: running?.id ?? null,
     operation,
+    seeksLast: mine?.seeks ?? false,
   };
 }
 

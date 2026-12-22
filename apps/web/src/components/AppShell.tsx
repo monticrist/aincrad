@@ -4,7 +4,7 @@ import { StatusLine } from './ui/StatusLine.tsx';
 import { Skeleton } from './ui/EmptyState.tsx';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import {
-  Backpack, BookOpen, Castle, Compass, Gauge, Library, LogOut, Map as MapIcon, Menu, ScrollText, Shield, Sparkles,
+  Backpack, BookOpen, Castle, Compass, Gauge, Library, LogOut, Map as MapIcon, Menu, Mountain, ScrollText, Shield, Sparkles,
   Store, Swords, User, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -35,6 +35,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: ko.nav.groups.world,
     items: [
+      { to: '/climb', label: ko.nav.climb, icon: Mountain },
       { to: '/world', label: ko.nav.worldMap, icon: MapIcon },
       { to: '/quests', label: ko.nav.quests, icon: ScrollText },
       { to: '/bestiary', label: ko.nav.bestiary, icon: BookOpen },

@@ -14,6 +14,7 @@ import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 
 const K = ko.raid;
+const C = ko.climb;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 type Msg = { tone: 'success' | 'danger'; text: string } | null;
 
@@ -148,6 +149,17 @@ export function RaidPage() {
               {enc.enemies.map((x) => <span key={x.nameKo}>{x.nameKo} ×{x.count}</span>)}
               {enc.unknownEnemies > 0 && <span>{ko.party.enemyUnknown(enc.unknownEnemies)}</span>}
             </span>
+          </Plate>
+
+          <Plate id="raid-last" title={C.lastAttack}>
+            <label className="check">
+              <input type="checkbox" checked={raid.seeksLast} disabled={busy === 'seek' || Boolean(battling)}
+                onChange={(e) => { const on = e.target.checked; void run('seek', () => api.setLastAttack(on), on ? C.seekOn : C.seekOff); }} />
+              <span>{C.seek}</span>
+            </label>
+            {battling && <span className="faint">{battling}</span>}
+            <p className="muted cl-note">{C.seekLead}</p>
+            <p className="faint cl-note">{C.seekReward}</p>
           </Plate>
 
           {raid.operation && (

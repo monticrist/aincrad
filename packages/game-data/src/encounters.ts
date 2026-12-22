@@ -156,6 +156,8 @@ export interface EncounterDef {
   bonusCol: number;
   /** floor boss: fought by a raid only, after the floor quest; victory opens the next floor */
   boss?: boolean;
+  /** given once, to the one who lands the Last Attack (A38); never named before that */
+  lastAttackItem?: string;
 }
 
 export const ENCOUNTERS: readonly EncounterDef[] = [
@@ -164,7 +166,7 @@ export const ENCOUNTERS: readonly EncounterDef[] = [
   { id: 'f1-e3', floor: 1, areaId: 'f1-labyrinth-outskirts', nameKo: '미궁 외곽 순찰대', level: 5, enemies: [{ monsterId: 'ruinKoboldTrooper', count: 3 }], bonusCol: 60 },
   {
     id: 'f1-boss', floor: 1, areaId: 'f1-labyrinth-outskirts', nameKo: '제1층 보스 방', level: 8,
-    enemies: [{ monsterId: 'koboldLord', count: 1 }, { monsterId: 'ruinKoboldSentinel', count: 3 }], bonusCol: 300, boss: true,
+    enemies: [{ monsterId: 'koboldLord', count: 1 }, { monsterId: 'ruinKoboldSentinel', count: 3 }], bonusCol: 300, boss: true, lastAttackItem: 'coatOfMidnight',
   },
 ];
 

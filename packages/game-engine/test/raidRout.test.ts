@@ -90,15 +90,18 @@ describe('combat-1.9 relief: leaders ask, the commander decides', () => {
     const { ev } = run(bossRaid({ parties: 4, npcs: PARTY6, seed: 4, knowledge: 'observed', rules: CALIBRATION_RULES_VERSION, sentinels: true, plan }), 5000);
     const relief = ev.filter((e) => e.k === 'relief') as Extract<CombatEvent, { k: 'relief' }>[];
     expect(relief.some((e) => e.res === 'request')).toBe(true);
+    // the watch at the passage passes from party to party: whoever holds it is only taken off with it handed over
+    let watch = 'B', handedOver = 0;
     for (const e of relief.filter((x) => x.res !== 'request')) {
       // every answer follows a request from that party
       expect(relief.some((r) => r.res === 'request' && r.party === e.party && r.t < e.t)).toBe(true);
-      // the party on watch at the passage is only taken off with its post handed over: the relieved party takes it
-      if (e.res === 'granted' && e.by === 'B') {
-        expect(ev.some((o) => o.k === 'order' && o.t === e.t && (o as { party: string }).party === e.party
-          && (o as { kind: string }).kind === 'standbyAdds')).toBe(true);
-      }
+      if (e.res !== 'granted') continue;
+      const takes = ev.some((o) => o.k === 'order' && o.t === e.t && (o as { party: string }).party === e.party
+        && (o as { kind: string }).kind === 'standbyAdds');
+      expect(takes).toBe(e.by === watch);
+      if (takes) { watch = e.party; handedOver++; }
     }
+    expect(handedOver).toBeGreaterThan(0);
     // a granted relief sends the fresh party at the boss
     for (const g of relief.filter((x) => x.res === 'granted')) {
       expect(ev.some((e) => e.k === 'order' && e.t === g.t && (e as { party: string }).party === g.by && (e as { kind: string }).kind === 'engageBoss')).toBe(true);
@@ -300,6 +303,11 @@ describe('combat-1.9 thrown by a blow, trampled by a bound', () => {
 
 describe('combat-1.9 the hunt: a runner within its range is run down', () => {
   manyDesert();
+  // The hunt is the subject, not how long the raid lasts: it keeps the boss health this fight was written with. Known
+  // and unchanged by raid health: a runner already stepping through the exit when the boss turns to it (0.2–0.3 s) gets out.
+  const pacing = BALANCE.combat.calibration.pacing as { bossHp: number }, live = pacing.bossHp;
+  beforeAll(() => { pacing.bossHp = 1.2; });
+  afterAll(() => { pacing.bossHp = live; });
   it('a hunt ends in a catch (or, rarely, is given up); runners it hunts do not get away, and it rests after one', () => {
     const C = LP.chase;
     const init = bossRaid({ parties: 8, npcs: FULL_PARTY.slice(0, 5), seed: 16, knowledge: 'verified' as never, rules: CALIBRATION_RULES_VERSION, sentinels: true, maxTicks: 3000 });

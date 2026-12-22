@@ -10,6 +10,10 @@ Non-commercial, free fan game. No monetization of any kind.
 3. **Difficult tactical progression.** The frontier is gated by knowledge and preparation, not inflated numbers.
 4. **Persistent collective knowledge.** Map and monster knowledge survives death at account level and can be traded.
 
+5. **Climbing is a race.** Every floor is one season, run on what a character does there. Growth limits keep the field
+   close; growing decides how much of the raid you carry. Hired companions never grow with the player.
+   Reasons, limits and rules: [CLIMB.md](CLIMB.md).
+
 Anything that does not serve one of these pillars is out of scope until it does.
 
 ## 2. Two gameplay modes
@@ -49,6 +53,10 @@ What the routine side earns is what the boss raid is prepared with:
 `GET /api/raid-path` reports these with one next step; the dashboard and the raid page show it (`RaidPath`). It sends
 counts only, never the boss's name or how much is left to learn. On a cleared floor it points to the next hunting
 ground. Floors 2 and up have no boss encounter yet, so the flow ends at floor 2's hunting grounds.
+
+What the raid gives back: contribution (rank among all who fought, share of the boss's bonus Col), the floor's
+standings, the Last Attack item and a name on the monument (`GET /api/climb?floor=`, 등반 경쟁 page). Players fight with
+every Sword Skill they have learnt, in the order set for hunting.
 
 ## 4. Character
 
@@ -105,7 +113,7 @@ engine (Milestone 4) consumes the rest. Documentation of each formula lives next
   regenerates them.
 - Multiple levels gained offline produce multiple pending choices, resolved oldest first. Excess XP carries forward.
   Each new package grants two distinct +1s. Saved choices retain their original values.
-- Level unlocks choices and slots. Maximum HP is 200 + 6 × endurance. Basic attacks use the weapon, strength
+- Level unlocks choices and slots. Maximum HP grows with level and endurance (`maxHpFor`). Basic attacks use the weapon, strength
   and the equipped weapon skill. Combat rules 0.4 remove direct level bonuses from both sides of damage rolls.
 - [Field practice and first-floor measurements](FIELD_PRACTICE.md) describe growth from encounters and the
   separate curves for experience, attribute gains, proficiency and personal combat ratings.
@@ -115,8 +123,8 @@ engine (Milestone 4) consumes the rest. Documentation of each formula lives next
 - Skills have proficiency 0–1000 (the 1000 cap follows the original novels' "complete" mastery; see CANON_REFERENCES).
 - Proficiency grows only through **use** in a matching context, with diminishing returns:
   `gain = base × challenge × (1 − p/1000)^k × repetition`, where `repetition` decays when the same context
-  (skill × target type × location) is repeated within a rolling window. Field gains also scale with
-  `max(0, 1 − p / fieldLimit)`. A lower floor preserves higher proficiency earned elsewhere.
+  (skill × target type × location) is repeated within a rolling window. Floors do not cap weapon proficiency; they cap
+  level, attribute practice and combat understanding (table in [CLIMB.md](CLIMB.md)).
 - Skill **slots** limit how many skills can be equipped (and therefore grow). Slots unlock with level
   (thresholds configurable; canonical values unverified — see register).
 - Weapon skills unlock **Sword Skills** at proficiency thresholds (names canonical where documented,

@@ -281,6 +281,9 @@ export function BattlePage() {
 function BattleReport({ view }: { view: BattleView }) {
   const r = view.report!;
   const S = B.stats;
+  // a raid of 48: most contribution first
+  const ranked = r.units.some((u) => u.contribution);
+  const units = ranked ? [...r.units].sort((a, b) => (a.contribution?.rank ?? 99) - (b.contribution?.rank ?? 99)) : r.units;
   return (
     <Plate id="battle-report" title={B.report} tone={r.outcome === 'lost' ? 'danger' : 'default'}>
       <div className="br">
@@ -292,6 +295,7 @@ function BattleReport({ view }: { view: BattleView }) {
             </div>
           )
         )}
+        {r.lastAttack && <StatusLine tone={r.lastAttack.mine ? 'success' : 'info'}>{r.lastAttack.mine ? B.lastAttackMine : B.lastAttackBy(r.lastAttack.nameKo)}</StatusLine>}
         {r.causes.length === 0 ? <StatusLine tone="success">{B.noCauses}</StatusLine> : (
           <ul className="br-causes">
             {r.causes.map((c) => <li key={c}><StatusLine tone="caution">{B.causes[c as keyof typeof B.causes]}</StatusLine></li>)}
@@ -301,17 +305,18 @@ function BattleReport({ view }: { view: BattleView }) {
           <table className="br-table">
             <thead>
               <tr>
-                <th scope="col">{ko.party.members}</th><th scope="col">{S.dealt}</th><th scope="col">{S.taken}</th><th scope="col">{S.healed}</th>
+                <th scope="col">{ko.party.members}</th>{ranked && <th scope="col">{B.contribution}</th>}<th scope="col">{S.dealt}</th><th scope="col">{S.taken}</th><th scope="col">{S.healed}</th>
                 <th scope="col">{S.kills}</th><th scope="col">{S.dodges}</th><th scope="col">{S.counter}</th><th scope="col">{S.cut}</th>
               </tr>
             </thead>
             <tbody>
-              {r.units.map((u) => (
+              {units.map((u) => (
                 <tr key={u.id}>
                   <th scope="row">
                     <span>{u.nameKo}</span> <span className="faint">{u.kind === 'npc' ? ko.party.npc : u.role ? ko.party.roles[u.role] : ''} · {B.unitState[u.state]}</span>
                     {u.notesKo.length > 0 && <span className="br-notes">{u.notesKo.join(' ')}</span>}
                   </th>
+                  {ranked && <td className="num">{u.contribution ? B.contributionOf(u.contribution.score, u.contribution.rank) : '–'}</td>}
                   <td className="num">{fmt(u.dmgDealt)}</td><td className="num">{fmt(u.dmgTaken)}</td><td className="num">{fmt(u.healed)}</td>
                   <td className="num">{u.kills}</td><td className="num">{u.dodges}</td><td className="num">{u.counterHitsTaken}</td><td className="num">{u.skillsCut}</td>
                 </tr>
@@ -319,6 +324,7 @@ function BattleReport({ view }: { view: BattleView }) {
             </tbody>
           </table>
         </div>
+        {ranked && <p className="faint cl-note">{B.contributionNote}</p>}
       </div>
     </Plate>
   );

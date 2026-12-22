@@ -1,7 +1,7 @@
 import { monsterDefense, sidestep } from './monsterDefense.ts';
 import { weaponImpact } from './weapon.ts';
 import {
-  CHAIN_BASIC, CHAIN_WAIT, FEATURES, effectivePartyOrder, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
+  CHAIN_BASIC, CHAIN_MAX, CHAIN_WAIT, FEATURES, effectivePartyOrder, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
 } from '@aincrad/shared';
 import {
   lifePercent, type LifeId, BALANCE, SWORD_SKILLS, fieldPackRange, basicAttack, affinityBand, getMonster, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
@@ -72,6 +72,23 @@ export function swordSkillRotation<T extends { id: string }>(policy: HuntingPoli
   }
   // A technique unlocked after the policy was saved counts as 'sometimes'.
   return unlocked.flatMap((s) => Array<T>(BALANCE.hunting.swordSkillWeight[w[s.id] ?? 'sometimes']).fill(s));
+}
+
+/**
+ * What a player's character takes into a tactical battle: every technique it has learned (one set to 'never' stays
+ * out) and the timeline it hunts by. Companions always brought theirs; a player used to bring only the technique the
+ * hunting rotation showed first, so what practice had unlocked was missing from the raid it was practised for.
+ */
+export function battleTechniques<T extends { id: string }>(policy: HuntingPolicy, unlocked: readonly T[]): { skills: T[]; plan?: NpcPlan } {
+  const chain = policy.chain ?? [];
+  const wanted = unlocked.filter((s) => chain.includes(s.id) || policy.swordSkillWeights?.[s.id] !== 'never');
+  const skills = wanted.length ? [...wanted] : [...unlocked];
+  // the pinned technique, or the timeline's own, comes first
+  const first = (s: T) => (chain.includes(s.id) ? chain.indexOf(s.id) : s.id === policy.swordSkillId ? 0 : CHAIN_MAX);
+  skills.sort((a, b) => first(a) - first(b));
+  // a step of another weapon's technique is skipped, as in the field
+  const steps = chain.filter((step) => step === CHAIN_BASIC || step === CHAIN_WAIT || skills.some((s) => s.id === step));
+  return { skills, ...(steps.some((step) => step !== CHAIN_WAIT) ? { plan: { steps, delayMs: 0 } } : {}) };
 }
 
 export function validatePolicy(p: HuntingPolicy): string | null {

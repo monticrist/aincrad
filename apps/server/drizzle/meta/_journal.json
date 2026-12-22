@@ -120,6 +120,13 @@
       "when": 1797803222911,
       "tag": "0016_level_ceiling",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797803222912,
+      "tag": "0017_climb",
+      "breakpoints": true
     }
   ]
 }

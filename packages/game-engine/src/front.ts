@@ -8,6 +8,7 @@ import { assaultRoom } from './assault.ts';
 import { enduranceCall, failLossOf, strikerMustStepBack } from './calibration.ts';
 import { bossSeenBy } from './cohesion.ts';
 import { distanceFactor } from './rout.ts';
+import { goesForLast } from './lastAttack.ts';
 
 /**
  * Illfang Stage 3 (rules combat-1.6): the combat front around a boss.
@@ -146,6 +147,8 @@ export function bandRadii(sim: FrontSim, u: Unit, boss: Unit) {
   // (lost HP squared): some stand nearer, some further, the wounded well back. Never inside the boss's reach.
   const k = distanceFactor(u);
   const floor19 = bossReach + FR.readyMargin;
+  // going for the Last Attack it does not wait back there, wounded or not: right at the edge of the boss's reach
+  if (goesForLast(u, boss)) return { attack, ready: floor19, observe: floor19 + FR.observeMin };
   const ready19 = Math.max(floor19, (isDefender(u) ? ready : Math.max(ready, D.attackerReach * bossReach + FR.readySpread * taste(u.id, 2))) * k);
   return { attack, ready: ready19, observe: Math.max(observe * D.waiting * k, ready19 + FR.observeMin) };
 }
@@ -411,6 +414,8 @@ export function placesShort(sim: FrontSim, u: Unit, boss: Unit): boolean {
 /** What a fighter wants at the boss right now, from what it can see and its own cooldowns. */
 export function frontWant(sim: FrontSim & { t: number }, u: Unit, boss: Unit, o: { reserving: boolean; hpFrac: number }): FrontWant {
   const t = sim.t;
+  // going for the Last Attack: no turn to wait for and no rest; only a blow it sees coming moves it
+  if (goesForLast(u, boss)) return { attack: true, soon: true, basic: !perceivedDanger(u, boss, u.pos), queue: false };
   let v17Strike = false;
   if (sim.v17) {
     const role = sweepRole(sim, u, boss, o.hpFrac);
