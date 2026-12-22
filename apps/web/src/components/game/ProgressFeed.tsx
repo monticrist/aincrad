@@ -1,6 +1,6 @@
 import { ko, type CharacterEventView } from '@aincrad/shared';
 import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
-import { appointment, relativeTime, fmt } from '../../lib/format.ts';
+import { appointment, relativeTime, fmt, walkMinutes } from '../../lib/format.ts';
 import { EmptyState } from '../ui/EmptyState.tsx';
 
 const E = ko.events;
@@ -9,6 +9,8 @@ export function describe(e: CharacterEventView, now: number): string {
   const p = e.payload as Record<string, unknown>;
   const skillName = (id: unknown) => (typeof id === 'string' ? getSkill(id)?.nameKo ?? id : '');
   const technique = typeof p.swordSkillId === 'string' ? getSwordSkill(p.swordSkillId)?.nameKo : undefined;
+  /** events from before towns were places of their own do not say which one it was */
+  const town = typeof p.townKo === 'string' ? p.townKo : '마을';
   switch (e.type) {
     case 'life_learned': return skillName(p.skillId) + ' 입문 · −' + p.cost + ' Col';
     case 'life_started': return String(p.name) + ' · ' + p.count + '회 시작';
@@ -25,13 +27,14 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'sword_skill_unlocked':
       return `소드 스킬 「${technique ?? p.swordSkillId}」 개방`;
     case 'activity_started':
-      return p.activity === 'hunting' ? '사냥 시작' : `${technique || skillName(p.skillId)} 훈련 시작`;
+      return p.activity === 'travel' ? E.travel_started(town)
+        : p.activity === 'hunting' ? E.hunt_started(p.walk ? walkMinutes(Number(p.walk)) : null) : `${technique || skillName(p.skillId)} 훈련 시작`;
     case 'hunt_settled':
       return `사냥 ${fmt(Math.max(1, Math.round((Number(p.bouts) * BALANCE.hunting.boutSeconds) / 60)))}분 · 처치 ${fmt(Number(p.kills))} · 경험치 +${fmt(Number(p.xp))} · 콜 +${fmt(Number(p.col))}${Number(p.potionsUsed) > 0 ? ` · 포션 ${p.potionsUsed}` : ''} · 최저 HP ${p.minHp}%`
         + (Number(p.newFragments) || Number(p.upgradedFragments) ? ` · ${ko.hunting.rules.gains(Number(p.newFragments ?? 0), Number(p.upgradedFragments ?? 0))}` : '')
         + (Number(p.predictedEvades) > 0 ? ` · ${ko.familiarity.predicted(Number(p.predictedEvades))}` : '');
-    case 'hunt_recall':
-      return p.reason === 'raid' ? '레이드 출발 전 귀환 — 마을로 걸어서 돌아가는 중' : '귀환 명령 — 마을로 걸어서 돌아가는 중';
+    case 'hunt_recall': return E.hunt_recall(town, p.reason === 'raid');
+    case 'town_found': return E.town_found(town, String(p.by), p.turned === true);
     case 'raid_joined': return E.raid_joined(String(p.party));
     case 'raid_booked': return E.raid_booked(String(p.raid), appointment(Date.parse(String(p.startsAt)), now));
     case 'raid_unbooked': return E.raid_unbooked(String(p.raid));
@@ -41,10 +44,8 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'floor_cleared': return E.floor_cleared(Number(p.floor));
     case 'hunt_policy_changed':
       return '사냥 중 운용 방식을 바꿨습니다 — 지금부터 적용';
-    case 'hunt_withdrawn':
-      return p.reason === 'player' ? '마을에 도착했습니다' : p.reason === 'exhausted' ? '회복 수단이 떨어져 귀환했습니다' : p.reason === 'fled' ? '전투에서 이탈해 귀환했습니다' : '정책에 따라 귀환했습니다';
-    case 'hunt_escaped':
-      return '전이 크리스털로 긴급 귀환했습니다';
+    case 'hunt_withdrawn': return E.hunt_withdrawn(town, p.reason === 'player' || p.travelTo ? '' : String(p.reason));
+    case 'hunt_escaped': return E.hunt_escaped(town);
     case 'shop_buy':
       return `구입 · 콜 -${fmt(Number(p.cost))}`;
     case 'shop_sell':

@@ -60,7 +60,7 @@ export function InventoryPage() {
             it.nameKo+(it.equippedSlot?' 장착을 해제했습니다.':' 장착을 완료했습니다.'))}/>
       </div>
       {msg && <div className="inv-msg"><StatusLine tone={msg.tone} role="status">{msg.text}</StatusLine></div>}
-      <Plate id="shop" title={ko.inventory.shop(c.floor)} meta={<FloorPicker titled />} flush>
+      <Plate id="shop" title={ko.inventory.shop(c.town.nameKo)} meta={<FloorPicker titled />} flush>
         <p className="muted item-note">{ko.inventory.shopNote}</p>
         {away && <div className="item-note"><StatusLine tone="caution">{away}</StatusLine></div>}
         {shopError ? (

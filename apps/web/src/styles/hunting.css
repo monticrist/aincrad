@@ -1,7 +1,11 @@
 /* ---------- Hunting page ---------- */
-.hunt { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: var(--sp-5); align-items: start; }
+/* native controls sit on light plates here: unpicked radios must not look filled */
+.hunt { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: var(--sp-5); align-items: start; color-scheme: light; }
 .hunt-main, .hunt-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); min-width: 0; }
 .hunt-side { position: sticky; top: 5rem; }
+/* with something to start or apply, the column runs the length of the page and its button stays in sight */
+.hunt-side:has(> .hunt-start) { display: flex; flex-direction: column; align-self: stretch; position: static; }
+.hunt-side > .hunt-start { position: sticky; bottom: var(--sp-4); z-index: 2; }
 .hunt-lead { padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); border-bottom: 1px solid var(--c-rule); }
 .hunt-pad { padding: var(--sp-4); display: grid; gap: var(--sp-3); justify-items: start; }
 .hunt-start { display: grid; gap: var(--sp-3); padding: var(--sp-4); background: var(--c-plate); border: 1px solid var(--c-rule-strong); }
@@ -11,7 +15,7 @@
 
 /* ---------- Hunting location ---------- */
 .hloc-list { list-style: none; margin: 0; padding: 0; }
-.hloc { display: grid; gap: var(--sp-3); padding: var(--sp-4); border-bottom: 1px solid var(--c-rule); border-left: 3px solid transparent; }
+.hloc { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--c-rule); border-left: 3px solid transparent; }
 .hloc:last-child { border-bottom: 0; }
 .hloc[data-selected] { border-left-color: var(--c-bronze); background: var(--c-bronze-wash); }
 .hloc-label { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-3); row-gap: var(--sp-1); cursor: pointer; }
@@ -27,8 +31,25 @@
 .hloc-known-title { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--c-bronze-bright); }
 .hloc-unknown { font-size: var(--fs-xs); }
 .hloc-monsters { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.hloc-mhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
 .hloc-mname { font-weight: var(--fw-semibold); }
 .hloc-abilities { margin: 2px 0 0; padding-left: var(--sp-5); font-size: var(--fs-xs); color: var(--c-ivory-2); }
+
+/* ---------- Towns and the grounds around them ---------- */
+.htown-list { list-style: none; margin: 0; padding: 0; }
+.htown + .htown { border-top: 1px solid var(--c-rule-strong); }
+.htown-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); background: var(--c-plate-raised); border-bottom: 1px solid var(--c-rule); }
+.htown-main { display: grid; gap: var(--sp-1); flex: 1 1 16rem; min-width: 0; }
+.htown-name { font-family: var(--font-title); font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.htown-go { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.htown-via { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); font-size: var(--fs-xs); }
+.told-by { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--c-steel-bright); }
+.told-by svg { width: var(--icon-sm); height: var(--icon-sm); }
+
+/* ---------- The way home ---------- */
+.recall { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); min-width: 0; }
+.recall-to, .fruit-order { display: grid; justify-items: start; gap: var(--sp-1); min-width: 0; font-size: var(--fs-xs); color: var(--c-ivory-2); }
+.recall-to .select, .fruit-order .select { max-width: 100%; min-height: var(--hit-min); }
 
 /* ---------- Encounter rules ---------- */
 .monster-lead, .monster-rule { font-size: var(--fs-sm); }
@@ -331,7 +352,8 @@
 .stage-caption { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; font-size: var(--fs-sm); }
 .stage-now { font-weight: var(--fw-semibold); }
 .stage-note { font-size: var(--fs-xs); }
-.stage-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: var(--fs-xs); color: var(--c-ivory-2); }
+/* room for its three lines from the first one on: a line more or less must not move what lies below */
+.stage-log { list-style: none; margin: 0; padding: 0; display: grid; align-content: start; gap: 2px; min-height: calc(3lh + 4px); font-size: var(--fs-xs); color: var(--c-ivory-2); }
 .stage-log li:first-child { color: var(--c-ivory); }
 .stage-log li:nth-child(n + 3) { color: var(--c-ivory-3); }
 
@@ -407,10 +429,13 @@
   .hunt { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); }
 }
 @media (max-width: 1023px) {
-  .hunt, .inv { grid-template-columns: minmax(0, 1fr); }
-  .hunt-side { position: static; }
+  .inv { grid-template-columns: minmax(0, 1fr); }
+  .hunt { display: flex; flex-direction: column; align-items: stretch; }
+  .hunt-main, .hunt-side, .hunt-side:has(> .hunt-start) { display: contents; }
 }
 @media (max-width: 767px) {
+  .stage-caption { display: grid; gap: 2px; }
+  .hunt-side > .hunt-start { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
   .death-split { grid-template-columns: minmax(0, 1fr); }
   .hloc-known { margin-left: 0; }
   .item-row { grid-template-columns: minmax(0, 1fr); }

@@ -1,0 +1,713 @@
+{
+  "floor": 9,
+  "theme": "기록이 적은 층에서, 성벽과 안뜰을 오가며 열린 문과 닫힌 문을 가려 서는 법을 배운다.",
+  "lesson": "미궁의 적이 창을 들어 문을 가리키는 동작은 보스의 문지방 찌르기와 같은 신호다. 성벽 위에서 깃발이 한꺼번에 넘어가는 동작은 보스가 안뜰 둘레를 닫는 기술과 같다. 끊을 준비와 문을 옮길 준비를 가른 뒤에 보스 방에 들어간다.",
+  "towns": [
+    {
+      "id": "f9-wallhaven",
+      "name": "성밑마을",
+      "about": "높은 성벽 아래에 선 큰 마을. 전이문이 있고 성문이 하루에도 여러 번 바뀐다.",
+      "source": null
+    },
+    {
+      "id": "f9-gatewatch",
+      "name": "문앞마을",
+      "about": "미궁 성문 앞에 선 작은 마을. 탑을 오를 사람들이 여기서 문을 기다린다.",
+      "source": null
+    }
+  ],
+  "areas": [
+    {
+      "id": "f9-outerwall",
+      "name": "성밖 돌언덕",
+      "kind": "field",
+      "scene": "meadow",
+      "after": null,
+      "note": "성벽 밖 언덕에 무너진 돌이 쌓여 있고, 풀 사이로 창끝이 보인다.",
+      "map": ["GGGTGGDG", "GGPPGGGG", "EPPGPPPG", "GDGWWGPG", "GGWWGCGG"],
+      "source": null
+    },
+    {
+      "id": "f9-courtyard",
+      "name": "성안 빈뜰",
+      "kind": "field",
+      "scene": "ruins",
+      "after": "f9-outerwall",
+      "note": "성문을 지나면 빈 안뜰이 나오고, 닫힌 문마다 창이 기대어 있다.",
+      "map": ["RRRDPRRR", "RPRRPRCR", "EPPPPPPR", "RPRRDRPR", "RRPDPPPR"],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/321.html", "took": "구층에 성이 있다는 점" }
+    },
+    {
+      "id": "f9-labyrinth",
+      "name": "성채 미궁 외곽",
+      "kind": "labyrinth",
+      "scene": "ruins",
+      "after": "f9-courtyard",
+      "note": "안뜰 너머, 성벽 틈마다 문이 있고 열린 문과 닫힌 문이 번갈아 보인다.",
+      "map": ["RRDPRRPR", "RPPPRPCR", "EPPPPPPR", "RPPRRDPR", "RRPPPDPR"],
+      "source": null
+    }
+  ],
+  "monsters": [
+    {
+      "id": "wallSpearman",
+      "name": "성밖 창지기",
+      "home": "f9-outerwall",
+      "share": "common",
+      "look": "humanoid",
+      "role": "stinger",
+      "traits": { "quickness": 3, "footwork": 3, "precision": 4, "deception": 2, "poise": 3, "pressure": 3 },
+      "attack": { "pattern": "thrust", "weapon": "blade" },
+      "weakTo": ["thrust", "sweep"],
+      "resists": ["slash"],
+      "skill": {
+        "name": "창끝 겨누기",
+        "pattern": "thrust",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "none",
+        "fact": "창을 들어 앞을 겨누었다가 찌른다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "창이 앞으로 모이면 먼저 끊고, 끊지 못하면 옆으로 비키세요.",
+      "material": { "name": "성밖 창술", "about": "닳은 창술 조각." },
+      "answer": "창이 앞으로 모이면 소드 스킬로 끊는다. 끊지 못하면 옆으로 비키고, 찌른 뒤를 벤다.",
+      "unlike": "타락한 엘프 경비병은 방패 뒤에서 짧게 찌른다. 이쪽은 창을 들어 겨누는 준비가 보이고, 끊을 수 있다.",
+      "source": null
+    },
+    {
+      "id": "wallHound",
+      "name": "성밖 돌개",
+      "home": "f9-outerwall",
+      "share": "some",
+      "look": "canine",
+      "role": "skirmisher",
+      "traits": { "quickness": 4, "footwork": 4, "precision": 2, "deception": 3, "poise": 2, "pressure": 2 },
+      "attack": { "pattern": "bite", "weapon": "fangs" },
+      "weakTo": ["sweep", "charge"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "언덕 옆돌기",
+        "pattern": "bite",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "none",
+        "fact": "언덕을 따라 옆을 돈 뒤 문다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "언덕을 따라 옆을 돌면 휩쓸기로 길을 막으세요.",
+      "material": { "name": "돌개 목털", "about": "거친 목덜미 털." },
+      "answer": "언덕을 따라 옆을 돌면 휩쓸기로 길을 막는다. 물기가 시작되면 소드 스킬로 끊는다.",
+      "unlike": "숲 늑대는 숲에서 옆을 돈다. 이쪽은 성벽 밖 언덕을 따라 옆을 돈다.",
+      "source": null
+    },
+    {
+      "id": "wallRam",
+      "name": "성밖 들이양",
+      "home": "f9-outerwall",
+      "share": "some",
+      "look": "beast",
+      "role": "charger",
+      "traits": { "quickness": 3, "footwork": 2, "precision": 2, "deception": 1, "poise": 3, "pressure": 4 },
+      "attack": { "pattern": "thrust", "weapon": null },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["thrust"],
+      "skill": {
+        "name": "언덕 들이받기",
+        "pattern": "charge",
+        "windup": "medium",
+        "breakable": false,
+        "effect": "none",
+        "fact": "뿔을 숙인 뒤 언덕을 따라 한 줄로 달린다. 준비는 끊기지 않는다."
+      },
+      "hint": "뿔을 숙이면 옆으로 비키고, 지나친 직후를 베세요.",
+      "material": { "name": "들이양 굽은뿔", "about": "옆으로 굽은 뿔." },
+      "answer": "뿔이 숙여지면 공격을 멈추고 옆으로 비킨다. 지나친 뒤에 옆구리를 벤다.",
+      "unlike": "트렘블링 카우는 들판에서 들이받는다. 이쪽은 성벽 밖 언덕을 따라 한 줄로 달린다.",
+      "source": null
+    },
+    {
+      "id": "wallBanner",
+      "name": "성밖 깃발지기",
+      "home": "f9-outerwall",
+      "share": "rare",
+      "look": "humanoid",
+      "role": "bruiser",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 2, "poise": 4, "pressure": 4 },
+      "attack": { "pattern": "slash", "weapon": "blade" },
+      "weakTo": ["slash", "thrust"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "깃대 내려찍기",
+        "pattern": "slam",
+        "windup": "medium",
+        "breakable": false,
+        "effect": "none",
+        "fact": "깃대를 높이 들었다가 내려찍는다. 준비는 끊기지 않는다."
+      },
+      "hint": "깃대가 올라가면 막거나 물러서고, 찍은 뒤를 베세요.",
+      "material": { "name": "찢긴 성깃", "about": "찢긴 성벽 깃발." },
+      "answer": "깃대가 머리 위로 올라가면 때리기를 멈추고 막거나 물러선다. 내려찍은 뒤의 빈틈을 벤다.",
+      "unlike": "루인 코볼트 트루퍼는 도끼를 들어 찍는다. 이쪽은 깃대를 들어 찍고, 준비는 끊기지 않는다.",
+      "source": null
+    },
+    {
+      "id": "courtShield",
+      "name": "안뜰 문패병",
+      "home": "f9-courtyard",
+      "share": "common",
+      "look": "humanoid",
+      "role": "bulwark",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 1, "poise": 5, "pressure": 3 },
+      "attack": { "pattern": "slash", "weapon": "blade" },
+      "weakTo": ["strike", "slam"],
+      "resists": ["slash", "sweep"],
+      "skill": {
+        "name": "문패 밀치기",
+        "pattern": "strike",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "cut",
+        "fact": "문패 같은 방패를 앞으로 세운 뒤 민다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "문패가 서면 타격으로 열고, 밀치기는 먼저 끊으세요.",
+      "material": { "name": "안뜰 문패", "about": "금이 간 문패." },
+      "answer": "문패가 길을 막으면 타격으로 연다. 밀치기가 시작되면 큰 기술을 아끼고 소드 스킬로 끊는다.",
+      "unlike": "타락한 엘프 경비병은 방패 뒤에서 찌른다. 이쪽은 문패로 안뜰 길을 막고, 밀치기는 끊을 수 있다.",
+      "source": null
+    },
+    {
+      "id": "courtArcher",
+      "name": "안뜰 틈새궁",
+      "home": "f9-courtyard",
+      "share": "some",
+      "look": "humanoid",
+      "role": "stinger",
+      "traits": { "quickness": 3, "footwork": 3, "precision": 4, "deception": 3, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "thrust", "weapon": null },
+      "weakTo": ["thrust", "charge"],
+      "resists": ["slam"],
+      "skill": {
+        "name": "문틈 쏘기",
+        "pattern": "thrust",
+        "windup": "short",
+        "breakable": false,
+        "effect": "none",
+        "fact": "닫힌 문틈에서 짧게 쏜다. 짧은 준비는 끊을 수 없다."
+      },
+      "hint": "문틈에서 화살이 보이면 먼저 찌르기로 견제하세요.",
+      "material": { "name": "안뜰 화살깃", "about": "짧은 화살깃." },
+      "answer": "문틈에서 화살이 보이면 먼저 찌르기로 견제한다. 짧은 급습은 끊을 수 없고, 나온 뒤를 벤다.",
+      "unlike": "윈드 와스프는 공중에서 내려온다. 이쪽은 닫힌 문틈에서 짧게 쏜다.",
+      "source": null
+    },
+    {
+      "id": "courtCenser",
+      "name": "안뜰 향연기",
+      "home": "f9-courtyard",
+      "share": "some",
+      "look": "humanoid",
+      "role": "sprayer",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 4, "poise": 2, "pressure": 2 },
+      "attack": { "pattern": "sweep", "weapon": null },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "향연 뿜기",
+        "pattern": "spray",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "foam",
+        "fact": "향로가 열리면 연기를 부채꼴로 뿜는다. 막거나 쳐낼 수 없다."
+      },
+      "hint": "향로가 열리면 막지 말고 회피 위주로 싸우세요.",
+      "material": { "name": "안뜰 향재", "about": "타고 남은 향재." },
+      "answer": "향로가 열리면 막기를 버리고 회피 위주로 바꾼다. 알고 나면 그 자세가 연기 피해를 줄인다.",
+      "unlike": "고디 네펜데스는 산액을 뿜는다. 이쪽은 안뜰에서 향연을 뿜고, 준비는 끊을 수 있다.",
+      "source": null
+    },
+    {
+      "id": "courtMason",
+      "name": "안뜰 성벽공",
+      "home": "f9-courtyard",
+      "share": "rare",
+      "look": "humanoid",
+      "role": "bruiser",
+      "traits": { "quickness": 2, "footwork": 1, "precision": 3, "deception": 2, "poise": 4, "pressure": 4 },
+      "attack": { "pattern": "strike", "weapon": "axe" },
+      "weakTo": ["slash", "thrust"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "성돌 내려찍기",
+        "pattern": "slam",
+        "windup": "long",
+        "breakable": false,
+        "effect": "none",
+        "fact": "성돌을 높이 들었다가 내려찍는다. 준비는 끊기지 않는다."
+      },
+      "hint": "성돌이 올라가면 자리를 옮기고, 찍은 뒤를 베세요.",
+      "material": { "name": "안뜰 성돌", "about": "모서리가 닳은 성돌." },
+      "answer": "성돌이 머리 위로 올라가면 때리기를 멈추고 자리를 옮긴다. 내려찍은 뒤의 빈틈을 벤다.",
+      "unlike": "유적 골렘은 주먹을 맞대면 돌이 떨어진다. 이쪽은 성돌을 들어 직접 내려찍는다.",
+      "source": null
+    },
+    {
+      "id": "keepGatepike",
+      "name": "성채 문창병",
+      "home": "f9-labyrinth",
+      "share": "common",
+      "look": "humanoid",
+      "role": "stinger",
+      "traits": { "quickness": 3, "footwork": 3, "precision": 4, "deception": 3, "poise": 3, "pressure": 3 },
+      "attack": { "pattern": "thrust", "weapon": "blade" },
+      "weakTo": ["thrust", "charge"],
+      "resists": ["slam"],
+      "skill": {
+        "name": "문지방 겨누기",
+        "pattern": "thrust",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "cut",
+        "fact": "창을 들어 문지방을 가리킨 뒤 찌른다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "창이 문을 가리키면 먼저 끊고, 끊지 못하면 옆으로 비키세요.",
+      "material": { "name": "성채 창날", "about": "문지방에 긁힌 창날." },
+      "answer": "창이 문을 가리키면 큰 기술을 아끼고 소드 스킬로 끊는다. 끊지 못하면 옆으로 비키고, 찌른 뒤를 벤다.",
+      "unlike": "타락한 엘프 경비병은 방패 뒤에서 짧게 찌른다. 이쪽은 문지방을 가리킨 뒤 찌른다.",
+      "source": null
+    },
+    {
+      "id": "keepBannerfall",
+      "name": "성채 깃넘어",
+      "home": "f9-labyrinth",
+      "share": "some",
+      "look": "humanoid",
+      "role": "bruiser",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 3, "poise": 3, "pressure": 4 },
+      "attack": { "pattern": "sweep", "weapon": "blade" },
+      "weakTo": ["slash", "strike"],
+      "resists": ["thrust"],
+      "skill": {
+        "name": "깃발 한꺼번에",
+        "pattern": "slam",
+        "windup": "long",
+        "breakable": false,
+        "effect": "none",
+        "fact": "성벽 깃발이 한꺼번에 넘어가며 둘레를 친다. 준비는 끊기지 않는다."
+      },
+      "hint": "깃발이 넘어가면 자리를 옮기고, 넘긴 뒤를 베세요.",
+      "material": { "name": "성채 깃대", "about": "부러진 깃대." },
+      "answer": "깃발이 한꺼번에 넘어가면 때리기를 멈추고 자리를 옮긴다. 넘긴 뒤의 빈틈을 벤다.",
+      "unlike": "루인 코볼트 트루퍼는 도끼를 들어 한 곳을 찍는다. 이쪽은 깃발이 넘어가며 둘레를 친다.",
+      "source": null
+    },
+    {
+      "id": "keepPortcullis",
+      "name": "성채 창살지기",
+      "home": "f9-labyrinth",
+      "share": "some",
+      "look": "humanoid",
+      "role": "bulwark",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 2, "poise": 5, "pressure": 3 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["strike", "slam"],
+      "resists": ["slash", "sweep"],
+      "skill": {
+        "name": "창살 내리기",
+        "pattern": "strike",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "none",
+        "fact": "창살을 내려 길을 막은 뒤 민다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "창살이 내려오면 타격으로 열고, 밀치기는 먼저 끊으세요.",
+      "material": { "name": "성채 창살", "about": "굽은 창살 조각." },
+      "answer": "창살이 길을 막으면 타격으로 연다. 밀치기가 시작되면 큰 기술을 아끼고 소드 스킬로 끊는다.",
+      "unlike": "타락한 엘프 경비병은 방패 뒤에서 찌른다. 이쪽은 창살을 내려 성채 문을 닫는다.",
+      "source": null
+    },
+    {
+      "id": "keepWhisper",
+      "name": "성채 문속삭",
+      "home": "f9-labyrinth",
+      "share": "rare",
+      "look": "humanoid",
+      "role": "skirmisher",
+      "traits": { "quickness": 4, "footwork": 4, "precision": 3, "deception": 4, "poise": 2, "pressure": 2 },
+      "attack": { "pattern": "slash", "weapon": "blade" },
+      "weakTo": ["sweep", "thrust"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "닫힌문 부르기",
+        "pattern": null,
+        "windup": "medium",
+        "breakable": true,
+        "effect": "howl",
+        "fact": "닫힌 문 너머로 속삭이면 같은 무리가 다가온다. 부르기 시작하면 끊을 수 있다."
+      },
+      "hint": "문 너머로 부르면 끊고, 옆 복도는 휩쓸기로 막으세요.",
+      "material": { "name": "성채 문고리", "about": "손때가 묻은 문고리." },
+      "answer": "닫힌 문 너머로 부르기 시작하면 소드 스킬로 끊는다. 옆 복도로 도는 무리는 휩쓸기로 길을 막는다.",
+      "unlike": "숲 늑대는 울어 무리를 부른다. 이쪽은 닫힌 문 너머로 불러 다른 문의 무리를 부른다.",
+      "source": null
+    }
+  ],
+  "fights": [
+    {
+      "id": "f9-e1",
+      "name": "성벽 밖 언덕",
+      "area": "f9-outerwall",
+      "enemies": [{ "monster": "wallSpearman", "count": 2 }, { "monster": "wallHound", "count": 2 }],
+      "idea": "창 겨누기를 끊는 사람과, 언덕을 도는 무리를 휩쓸기로 막는 사람으로 나뉜다."
+    },
+    {
+      "id": "f9-e2",
+      "name": "닫힌 문의 안뜰",
+      "area": "f9-courtyard",
+      "enemies": [{ "monster": "courtShield", "count": 2 }, { "monster": "courtArcher", "count": 1 }, { "monster": "courtCenser", "count": 1 }],
+      "idea": "문패를 타격으로 여는 사람과, 문틈 화살을 견제하는 사람과, 향연이 나오기 전에 자리를 옮기는 사람으로 나뉜다."
+    },
+    {
+      "id": "f9-e3",
+      "name": "열린 문과 닫힌 문",
+      "area": "f9-labyrinth",
+      "enemies": [{ "monster": "keepGatepike", "count": 2 }, { "monster": "keepBannerfall", "count": 1 }, { "monster": "keepPortcullis", "count": 1 }],
+      "idea": "문지방 찌르기를 끊는 사람과, 깃발이 넘어가면 자리를 옮기는 사람과, 창살을 타격으로 여는 사람으로 나뉜다."
+    }
+  ],
+  "bosses": [
+    {
+      "id": "gateSovereign",
+      "name": "문지기왕",
+      "look": "humanoid",
+      "body": "성문보다 큰 갑옷 형상. 보스 방 한가운데 문 앞에 서서 공략대를 본다.",
+      "traits": { "quickness": 3, "footwork": 2, "precision": 4, "deception": 3, "poise": 5, "pressure": 5 },
+      "weakTo": ["strike", "slam"],
+      "resists": ["slash", "thrust"],
+      "idea": "정면 파티가 창을 받아 내는 동안 다른 파티는 옆문과 통로를 지킨다. 체력이 줄면 문이 닫히므로, 쉬는 자리도 깃발이 넘어가는 것을 보고 옮겨야 한다.",
+      "basic": {
+        "name": "문고리 치기",
+        "pattern": "strike",
+        "fact": "가까운 앞쪽을 문고리로 짧게 친다. 막거나 한 걸음 물러서면 덜 다친다."
+      },
+      "moves": [
+        {
+          "id": "gateFan",
+          "name": "앞문 휩쓸기",
+          "kind": "frontal",
+          "pattern": "sweep",
+          "windup": "medium",
+          "danger": 4,
+          "often": "often",
+          "from": 100,
+          "fact": "앞문을 열어 젖히며 부채꼴을 친다. 앞에 몰릴수록 많이 맞는다.",
+          "answer": "정면에는 맡은 사람만 남긴다. 그 사람은 막거나 옆으로 빠진다."
+        },
+        {
+          "id": "gatePike",
+          "name": "문지방 찌르기",
+          "kind": "overhead",
+          "pattern": "thrust",
+          "windup": "medium",
+          "danger": 3,
+          "often": "often",
+          "from": 100,
+          "fact": "한 줄의 문지방을 따라 창을 찌른다. 옆으로 비키면 피할 수 있다.",
+          "answer": "노려진 줄의 사람이 옆으로 비킨다. 같은 줄에 선 이도 함께 벗어난다."
+        },
+        {
+          "id": "gateClose",
+          "name": "안뜰 문닫기",
+          "kind": "circle",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 50,
+          "fact": "둘레의 문이 한꺼번에 닫히며 친다. 붙어 있으면 옆과 뒤도 안전하지 않다.",
+          "answer": "둘레에 있던 파티가 아직 열린 문 앞으로 옮긴다."
+        },
+        {
+          "id": "gateLeap",
+          "name": "성벽 낙하",
+          "kind": "leap",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 25,
+          "fact": "성벽 돌이 멀리 모인 무리 위로 떨어진다. 착지 자리에 예고가 보인다.",
+          "answer": "뒤에서 쉬던 파티가 흩어진다. 한곳에 모여 있으면 표적이 된다."
+        },
+        {
+          "id": "gateBreak",
+          "name": "성문 가르기",
+          "kind": "signature",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 5,
+          "often": "rare",
+          "from": 100,
+          "fact": "오래 힘을 모은 뒤 앞쪽 성문을 통째로 가른다. 혼자서는 받아낼 수 없다.",
+          "answer": "두 사람 이상이 때를 맞춰 함께 쳐낸다. 성공하면 공략대가 몰아칠 틈이 생긴다."
+        }
+      ],
+      "changes": [
+        { "at": 75, "what": "guards", "text": "안쪽 통로에서 근위병이 들어온다." },
+        { "at": 50, "what": "guards", "text": "근위병이 다시 들어오고, 옆문이 닫힌다." },
+        { "at": 25, "what": "weapon", "text": "창을 버리고 성문을 들어 친다. 뒤쪽이 더 이상 쉬는 자리가 아니다." }
+      ],
+      "guard": {
+        "id": "gateWarden",
+        "name": "성문 파수",
+        "look": "humanoid",
+        "role": "bulwark",
+        "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 2, "poise": 5, "pressure": 3 },
+        "attack": { "pattern": "slash", "weapon": "blade" },
+        "weakTo": ["strike", "slam"],
+        "resists": ["slash"],
+        "skill": {
+          "name": "성문 밀치기",
+          "pattern": "strike",
+          "windup": "medium",
+          "breakable": true,
+          "effect": "cut",
+          "fact": "작은 성문을 앞으로 세워 통로를 막으며 민다. 준비 중 소드 스킬로 끊을 수 있다."
+        },
+        "hint": "성문이 앞으로 오면 타격으로 열고, 밀치기는 먼저 끊으세요.",
+        "answer": "통로를 맡은 파티가 성문을 타격으로 열고 밀치기를 끊는다.",
+        "unlike": "타락한 엘프 경비병보다 문이 두껍다. 통로를 막아 공략대의 이동을 늦춘다."
+      },
+      "raidWork": [
+        "보스 정면에서 앞문을 받아 낸다",
+        "옆문에서 보스의 빈 옆구리를 친다",
+        "두 통로에서 들어오는 근위병을 막는다",
+        "문이 닫히면 열린 문 앞으로 옮긴다",
+        "큰 가르기가 모이면 앞으로 나가 함께 쳐낸다"
+      ],
+      "clues": [
+        { "cells": 10, "reveals": ["boss", "guard"] },
+        { "cells": 20, "reveals": ["gateClose"] },
+        { "cells": 30, "reveals": ["gateFan", "gateBreak"] }
+      ],
+      "lastAttackItem": {
+        "name": "성문의 창",
+        "slot": "weapon",
+        "weapon": "spear",
+        "about": "보스에게 마지막 일격을 넣은 사람에게 주어진 성문 창. 이 세계에 하나뿐이다."
+      },
+      "needsNew": [],
+      "source": null
+    },
+    {
+      "id": "gateSovereign",
+      "name": "문지기왕",
+      "look": "humanoid",
+      "body": "성문보다 큰 갑옷 형상. 방 안의 문이 싸움 중에 바뀌고, 닫힌 문은 지날 수 없다.",
+      "traits": { "quickness": 3, "footwork": 3, "precision": 4, "deception": 4, "poise": 5, "pressure": 5 },
+      "weakTo": ["strike", "charge"],
+      "resists": ["sweep"],
+      "idea": "보스보다 열린 문을 먼저 본다. 파티는 열린 문을 나눠 지키고, 문이 바뀌면 다음 문으로 옮긴다. 한 파티만 한 문에 남으면 닫힌 문에 고립된다.",
+      "basic": {
+        "name": "문틈 바람",
+        "pattern": "spray",
+        "fact": "가까운 문틈으로 짧은 바람을 뿜는다. 한 걸음 물러서면 덜 다친다."
+      },
+      "moves": [
+        {
+          "id": "openFan",
+          "name": "열린문 휩쓸기",
+          "kind": "frontal",
+          "pattern": "sweep",
+          "windup": "medium",
+          "danger": 4,
+          "often": "often",
+          "from": 100,
+          "fact": "아직 열린 문 앞쪽을 문짝으로 쓸어 친다. 앞에 사람이 많을수록 자주 쓴다.",
+          "answer": "열린 문 정면 인원을 줄이고, 맡은 사람은 막은 뒤 바로 교대한다."
+        },
+        {
+          "id": "openPike",
+          "name": "좁은문 찌르기",
+          "kind": "overhead",
+          "pattern": "thrust",
+          "windup": "medium",
+          "danger": 3,
+          "often": "often",
+          "from": 100,
+          "fact": "좁아진 문의 한 줄로 창을 찌른다. 옆으로 비키면 피할 수 있다.",
+          "answer": "노려진 줄에서 모두 옆으로 빠진다. 닫힌 쪽으로 비키면 발이 묶인다."
+        },
+        {
+          "id": "openClose",
+          "name": "문목 닫기",
+          "kind": "circle",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 75,
+          "fact": "둘레의 옆문이 한꺼번에 닫힌다. 예비 동작이 길다.",
+          "answer": "옆문의 파티가 아직 열린 문으로 옮긴다. 문이 하나면 순서를 정한다."
+        },
+        {
+          "id": "openLeap",
+          "name": "고립 성벽낙하",
+          "kind": "leap",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 50,
+          "fact": "닫힌 문에 갈라져 남은 무리 위로 성벽 돌이 떨어진다. 착지 자리에 예고가 보인다.",
+          "answer": "갈라진 파티가 한곳에 모이지 않는다. 예고가 보이면 열린 문으로 흩어진다."
+        },
+        {
+          "id": "openBreak",
+          "name": "열린문 가르기",
+          "kind": "signature",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 5,
+          "often": "rare",
+          "from": 25,
+          "fact": "오래 힘을 모은 뒤 앞쪽 열린 문을 통째로 가른다. 혼자서는 받아낼 수 없다.",
+          "answer": "같은 문에 선 두 사람 이상이 함께 쳐낸다. 문이 닫힌 채로 받으면 실패한다."
+        }
+      ],
+      "changes": [
+        { "at": 75, "what": "new", "text": "열린 문이 바뀐다. 서 있던 문이 닫힌다." },
+        { "at": 50, "what": "guards", "text": "안쪽 통로에서 근위병이 들어온다." },
+        { "at": 25, "what": "new", "text": "열린 문이 더 줄어든다. 여러 파티가 한 문을 나눠 써야 한다." }
+      ],
+      "guard": "gateWarden",
+      "raidWork": [
+        "열린 문마다 파티를 나눠 자리를 지킨다",
+        "문이 바뀌면 보스도 따라 옮긴다",
+        "통로 쪽 문에서 근위병을 막는다",
+        "한 문이 닫히면 가까운 파티가 다음 문을 연다",
+        "큰 가르기가 모이면 같은 문에서 함께 쳐낸다"
+      ],
+      "clues": [
+        { "cells": 10, "reveals": ["boss", "guard"] },
+        { "cells": 20, "reveals": ["openClose"] },
+        { "cells": 30, "reveals": ["openFan", "openBreak"] }
+      ],
+      "lastAttackItem": {
+        "name": "성문 외투",
+        "slot": "armor",
+        "weapon": null,
+        "about": "보스에게 마지막 일격을 넣은 사람에게 주어진 성문 외투. 이 세계에 한 벌뿐이다."
+      },
+      "needsNew": [
+        "보스 방의 문이 닫히고, 닫힌 문은 지날 수 없다. 열린 문은 싸움 중에 바뀐다.",
+        "열린 문이 모자라면 여러 파티가 한 문을 나눠 서야 한다."
+      ],
+      "source": null
+    }
+  ],
+  "quest": {
+    "name": "제9층 공략 준비",
+    "summary": "문 앞 마을에 탑 꼭대기 방을 열 회의가 잡혔다는 말이 돈다. 문을 지날 준비를 하고, 공략에 보탤 일을 고른다.",
+    "steps": [
+      {
+        "name": "문앞마을의 소문",
+        "text": "문 앞 마을 사람들이 탑 꼭대기에서 문이 여닫히는 소리가 난다고 전한다. 회의에 이름을 올리려면 먼저 혼자 사냥을 버틸 수 있어야 한다.",
+        "goal": { "kind": "level" },
+        "goalText": "레벨 {n} 이상",
+        "reward": ["xp"]
+      },
+      {
+        "name": "공략에 보탤 것",
+        "text": "회의 전에 각자 할 일을 고른다. 하나만 고를 수 있고, 고른 길에 따라 얻는 것이 다르다.",
+        "choices": [
+          {
+            "name": "정찰",
+            "text": "성채 문을 따라 적의 준비 동작을 적는다. 돌아온 정찰대는 꼭대기에서 들은 말을 나눠 준다.",
+            "goal": { "kind": "observe", "monster": "keepGatepike", "fact": "skill" },
+            "goalText": "미궁 외곽 적의 특기를 한 번 이상 관찰",
+            "reward": ["xp", "clue"]
+          },
+          {
+            "name": "보급",
+            "text": "회의에 모일 사람들이 쓸 회복 포션을 모아 마을 창고에 넣는다.",
+            "goal": { "kind": "deliver", "item": "healingPotion" },
+            "goalText": "회복 포션 {n}개 전달 (전달하면 사라집니다)",
+            "reward": ["xp", "col"]
+          },
+          {
+            "name": "선발대",
+            "text": "성채 길을 막는 적을 줄여 공략대가 입구까지 걷게 한다.",
+            "goal": { "kind": "kills", "area": "f9-labyrinth" },
+            "goalText": "「성채 미궁 외곽」의 적 {n}마리 처치",
+            "reward": ["xp", "clue"]
+          }
+        ]
+      },
+      {
+        "name": "공략 회의",
+        "text": "문앞마을 광장에 사람들이 모였다. 누가 앞을 맡고 누가 문을 옮길지 정한 뒤에야 보스 방에 들어갈 수 있다.",
+        "goal": { "kind": "level" },
+        "goalText": "회의에 참석",
+        "reward": ["xp", "clue"]
+      }
+    ]
+  },
+  "companions": [
+    {
+      "name": "성민",
+      "role": "defender",
+      "weapon": "greatsword",
+      "focus": ["guarding", "endurance", "composure"],
+      "note": "성밖 언덕에서 창 앞에 서서 뒤를 지켰다."
+    },
+    {
+      "name": "유나",
+      "role": "defender",
+      "weapon": "mace",
+      "focus": ["parrying", "judgment", "strength"],
+      "note": "안뜰에서 문패 앞에 서서 닫힌 길을 열었다."
+    },
+    {
+      "name": "도겸",
+      "role": "striker",
+      "weapon": "spear",
+      "focus": ["accuracy", "skillExecution", "combination"],
+      "note": "미궁 정찰대에서 창이 문을 가리킬 때 옆을 찔렀다."
+    },
+    {
+      "name": "서연",
+      "role": "striker",
+      "weapon": "katana",
+      "focus": ["agility", "reaction", "evasion"],
+      "note": "문틈의 짧은 화살을 받아 치고 앞으로 나갔다."
+    },
+    {
+      "name": "하람",
+      "role": "supporter",
+      "weapon": "dagger",
+      "focus": ["cooperation", "observation", "detection"],
+      "note": "성밑마을에서 길을 잃은 파티를 문 앞 마을로 데려왔다."
+    },
+    {
+      "name": "미래",
+      "role": "supporter",
+      "weapon": "scythe",
+      "focus": ["adaptability", "concealment", "spatialAwareness"],
+      "note": "열린 문과 닫힌 문을 표시해 두고 다음 길을 먼저 찾았다."
+    }
+  ],
+  "gear": {
+    "shopPrefix": "성벽",
+    "shopArmor": { "id": "wallCoat", "name": "성벽 코트", "about": "성돌 가루를 먹인 외투." },
+    "forgePrefix": "문쇠",
+    "forgeFrom": ["keepPortcullis", "courtShield"],
+    "needleArmor": { "id": "bannerVest", "name": "깃발 조끼" },
+    "needleFrom": ["wallBanner", "keepBannerfall"]
+  },
+  "questions": [
+    "구층은 연 위키에 성과 여왕만 있고 마을, 몬스터, 보스 이름이 없었다. 성밑마을, 문앞마을, 문지기왕은 창작이다.",
+    "여왕과 성의 본이름은 확인하지 못해 쓰지 않았다. 원작 이름이 확인되면 바꿀지 정해 달라.",
+    "문이 닫히는 싸움을 지금 규칙의 예고 기술로 옮길지, 열린 문이 바뀌는 새 규칙으로 둘지 정해 달라.",
+    "구층 동료 이름은 창작이다. 앞 층 초안과 겹치지 않게 지었다.",
+    "마지막 일격 장비의 원작 이름은 확인하지 못해 창작했다."
+  ]
+}

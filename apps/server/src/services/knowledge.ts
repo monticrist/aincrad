@@ -1,6 +1,6 @@
-import { BALANCE, HUNTING_AREAS } from '@aincrad/game-data';
+import { BALANCE, FLOORS, HUNTING_AREAS, type HuntingAreaDef } from '@aincrad/game-data';
 import { and, isNotNull, eq, inArray, like, or, sql } from 'drizzle-orm';
-import { factKind, confidenceFor, type Confidence } from '@aincrad/game-engine';
+import { factKind, confidenceFor, townFragment, type Confidence } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
 import { accountKnowledge, worldFloors } from '../db/schema.ts';
 import { GameError, type ErrorCode } from '../errors.ts';
@@ -62,7 +62,10 @@ export async function addFragments(tx: Tx, accountId: string, ids: string[], sou
   return (await addObservations(tx, accountId, Object.fromEntries(ids.map((id) => [id, 1])), source, at)).added;
 }
 
-export function mappedCells(areaId: string, known: Set<string>) {
+/** whatever can say whether a fragment is known */
+export type Facts = { has(fragmentId: string): boolean };
+
+export function mappedCells(areaId: string, known: Facts) {
   let count = 0;
   HUNTING_AREAS[areaId]!.map.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) if (known.has(`map:${areaId}:${x}.${y}`)) count++;
@@ -71,19 +74,29 @@ export function mappedCells(areaId: string, known: Set<string>) {
 }
 
 /** Raises boss knowledge to what the mapped part of this area shows. Idempotent: reaching a mark again adds nothing. */
-export async function learnBossTraces(tx: Tx, accountId: string, area: import('@aincrad/game-data').HuntingAreaDef, at: Date) {
+export async function learnBossTraces(tx: Tx, accountId: string, area: HuntingAreaDef, at: Date) {
   if (!area.bossTraces) return { added: 0, upgraded: 0, changed: [] as string[] };
   const cells = mappedCells(area.id, new Set((await knowledgeMap(tx, accountId, [`map:${area.id}:`])).keys()));
   const targets = Object.assign({}, ...area.bossTraces.filter((b) => cells >= b.cells).map((b) => b.knowledge)) as Record<string, number>;
   return mergeObservations(tx, accountId, targets, 'exploration', at);
 }
 
-// A visit cannot be purchased. Once there, mapped terrain (including shared maps) can guide exploration.
-export function trailProgress(area: import('@aincrad/game-data').HuntingAreaDef, known: Set<string>) {
+/** A map got in town shows where its roads lead as well as one drawn on the spot (A44; the engine reads the latter). Idempotent. */
+export async function learnTowns(tx: Tx, accountId: string, area: HuntingAreaDef, at: Date) {
+  const cells = mappedCells(area.id, await knowledgeMap(tx, accountId, [`map:${area.id}:`]));
+  const shown = area.roads.filter((r) => r.cells > 0 && cells >= r.cells);
+  return mergeObservations(tx, accountId, Object.fromEntries(shown.map((r) => [townFragment(r.town), 1])), 'exploration', at);
+}
+
+/**
+ * Whether the way to a ground is known. A visit cannot be purchased. Once there, mapped terrain (including shared maps) can
+ * guide exploration. Whoever has been to the ground itself, led there by a companion's map, finds it again.
+ */
+export function trailProgress(area: HuntingAreaDef, known: Facts) {
   if (!area.trail) return { open: true, count: 0 };
   const { from, cells } = area.trail;
   const count = mappedCells(from, known);
-  return { open: known.has(`map:${from}:visited`) && count >= cells, count };
+  return { open: known.has(`map:${area.id}:visited`) || (known.has(`map:${from}:visited`) && count >= cells), count };
 }
 
 export async function fragmentSet(db: Db | Tx, accountId: string): Promise<Set<string>> {
@@ -142,6 +155,12 @@ export async function fieldKnowledge(db: Db | Tx, accountId: string, prefixes?: 
     .from(worldFloors).where(isNotNull(worldFloors.bossDefeatedAt));
   if (!cleared.length) return known;
   const dates = new Map(cleared.map(f => [f.floor, f.at!]));
+  // Everybody knows the towns of a floor that has been broken through.
+  for (const [floor, at] of dates) for (const town of FLOORS[floor]?.towns ?? []) {
+    const id = townFragment(town.id);
+    if (known.has(id) || (prefixes?.length && !prefixes.some(p => id.startsWith(p)))) continue;
+    known.set(id, { confidence: 'verified', observations: 1, changedAt: at, acquiredAt: at, source: 'public' });
+  }
   const areas = Object.values(HUNTING_AREAS);
   const frontier = new Set(areas.filter(a => !dates.has(a.floor)).flatMap(a => a.spawns.map(s => s.monsterId)));
   const allowed = new Map<string, Date>();

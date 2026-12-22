@@ -161,6 +161,19 @@ export const BALANCE = {
     profScale: 0.35,
     /** chance per returning bout of an ambush = area encounter chance × this */
     returnAmbushFactor: 0.1,
+    /**
+     * Walking (A44). A hunting ground within `nearBouts` of the town you stand in belongs to that town: the hunt starts at once.
+     * Farther out you walk the difference first. A town with nobody's information on it can be found on the way.
+     */
+    travel: {
+      nearBouts: 12,
+      /** shortest walk between two towns */
+      minLegBouts: 4,
+      /** chance per walking bout to come upon an unknown town that lies nearer than where you are heading */
+      discoverChance: 0.08,
+      /** effective awareness from which the way home is one bout shorter */
+      surefootedAwareness: 6,
+    },
     /** how many recent bouts are kept for the visual playback */
     traceBouts: 8,
     /** a settlement covering at least this many bouts (5 min) writes a summary line to the progress feed */
@@ -463,6 +476,8 @@ export const BALANCE = {
       sighted: [3, 10], habitat: [2, 6], attack: [5, 25], interval: [3, 12], defense: [3, 10], pursuit: [2, 6],
       ability: [2, 6], drop: [2, 8], cell: [2, 5], visited: [1, 1], affinity: [3, 10],
       break: [2, 5],
+      /** where a town lies: seen once is known for good */
+      place: [1, 1],
     },
     /** opening judgment margin (ms) by how well the monster's recovery window is known */
     openingMarginMs: { unknown: 400, observed: 400, inferred: 250, verified: 120 },
@@ -605,7 +620,8 @@ export const BALANCE = {
       enabled: true,
       allyBody: 0.3,
       refBody: 0.45,
-      monsterBody: { frenzyBoar: 0.55, littleNepenthes: 0.5, forestWolf: 0.45, ruinKoboldTrooper: 0.4, ruinKoboldSentinel: 0.45, koboldLord: 1.1 } as Record<string, number>,
+      monsterBody: { frenzyBoar: 0.55, littleNepenthes: 0.5, forestWolf: 0.45, ruinKoboldTrooper: 0.4, ruinKoboldSentinel: 0.45, koboldLord: 1.1,
+        cragGoat: 0.55, mireSlime: 0.6, dustElemental: 0.55, largeNepenthes: 0.8, toughElemental: 0.75, koboldSlinger: 0.4 } as Record<string, number>,
       monsterBodyDefault: 0.45,
       /** lateral room (m) a weapon needs on the ring; `tight`/`spread` formations scale it */
       swing: { oneHandedSword: 1.1, rapier: 0.8, dagger: 0.7, mace: 1.0, greatsword: 1.48, scythe: 1.75, battleAxe: 1.32, curvedSword: 1.18, katana: 1.12, spear: 0.75, monster: 1.2 } as Record<string, number>,

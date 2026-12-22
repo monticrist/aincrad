@@ -69,7 +69,8 @@ These HP colours are reserved for HP; they do not mean "safe" elsewhere.
 
 Scale (rem, 16px base, ratio ≈1.2): `--fs-xs .75` · `--fs-sm .8125` · `--fs-md .9375` (body) · `--fs-lg 1.125` ·
 `--fs-xl 1.375` · `--fs-2xl 1.75` · `--fs-3xl 2.25`. Korean body line-height 1.6; headings 1.25; numbers in tables 1.4.
-`word-break: keep-all` for Korean text so words are not split mid-syllable cluster.
+`word-break: keep-all` for Korean text so words are not split mid-syllable cluster. A particle after a name comes from
+`withParticle` / `subject` (`packages/shared/src/i18n/particle.ts`), never written as 이(가) in the text.
 No all-caps labels. Latin system words (e.g. `LV`, `HP`) appear only as genuine abbreviations.
 
 ## 4. Space, shape, depth

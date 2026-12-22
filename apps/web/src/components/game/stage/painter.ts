@@ -2,7 +2,7 @@ import { drawRig } from '../hunterArt.ts';
 import { defaultOutfit } from '../hunterRig.ts';
 import { ko } from '@aincrad/shared';
 import type { TelegraphColors } from '../telegraph.ts';
-import { drawArmedMark, drawDashTrail, drawFoe, drawSkillTrail, groundTexture, paintSky, prop } from '../fieldScene.ts';
+import { BODY_COLOR, drawArmedMark, drawDashTrail, drawFoe, drawSkillTrail, groundTexture, paintSky, prop } from '../fieldScene.ts';
 import { BOSS_CAST, DODGE_STEP, HURT_RECOIL, type Pose } from '../combatMotion.ts';
 import { actorScale, AXIS_X, AXIS_Y, project, visible, type Camera, type Lod, type Vec, type Viewport } from './projection.ts';
 import type { StageActor } from './sampler.ts';
@@ -18,7 +18,7 @@ import type { RiggedActorLayer } from './illfangStage.ts';
 
 type Ctx = CanvasRenderingContext2D;
 const S = ko.hunting.stage;
-type Scene = 'meadow' | 'forest' | 'ruins';
+type Scene = import('@aincrad/shared').FieldScene;
 
 /** Token colours resolved from CSS (HUD only; figure art keeps the shared renderer's own palette). */
 export interface StagePalette {
@@ -263,7 +263,7 @@ function simpleFigure(g: Ctx, a: StageActor, at: Vec, k: number, dir: number, fa
       g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5 * a.castLight; g.fillStyle = BOSS_CAST.color;
       g.beginPath(); g.ellipse(0, -22, 26, 30, 0, 0, Math.PI * 2); g.fill(); g.restore();
     }
-    g.fillStyle = a.sprite === 'insect' ? '#dc9825' : a.sprite === 'humanoid' ? '#663c36' : a.sprite === 'canine' ? '#536983' : a.sprite === 'plant' ? '#225b47' : '#834837';
+    g.fillStyle = BODY_COLOR[a.sprite];
     g.beginPath(); g.ellipse(0, -20 - a.windup * 4, 16, 20, 0, 0, Math.PI * 2); g.fill();
     if (a.flash) { g.fillStyle = '#ffefbf88'; g.beginPath(); g.ellipse(0, -22, 20, 18, 0, 0, Math.PI * 2); g.fill(); }
   }

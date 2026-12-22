@@ -1,6 +1,7 @@
 import { UPPER_MONSTERS } from './upperFloors.ts';
 import type { MonsterRoleId } from './monsterRoles.ts';
 import type { AttackPattern, AttackProfile } from './attacks.ts';
+import type { MonsterSprite } from '@aincrad/shared';
 
 export type MonsterAbilityKind = 'charge' | 'acidSpit' | 'packHowl' | 'arcCut' | 'heavyCleave' | 'lordSweep' | 'lordLeap' | 'fieldMove';
 
@@ -39,8 +40,7 @@ export interface MonsterAbility {
   timing: MoveTiming;
 }
 
-/** Silhouette family used by the battle playback. Generic on purpose: it reveals nothing beyond a sighting. */
-export type MonsterSprite = 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect';
+export type { MonsterSprite };
 
 /**
  * A boss phase: when HP first falls to `atHp`, the monster changes behaviour (C05 weapon change) and/or calls
@@ -195,6 +195,130 @@ export const MONSTERS: Record<string, MonsterDef> = {
       { id: 'arcCut', kind: 'arcCut', swordSkill: true, attack: { pattern: 'slash', weapon: 'axe' }, nameKo: '호월 베기', factKo: '준비 중인 소드 스킬을 끊는다. 먼저 소드 스킬을 맞히면 준비를 취소시킬 수 있다.',
         chance: 0.25, power: 1.7, telegraphed: true, timing: { windupMs: 1250, recoverMs: 1000, breakable: true } }],
     canon: true, canonRef: ['C05'],
+  },
+  /* ---- the wider floor 1 (A44). Large Nepenthes, Swamp Kobold Trapper, Dust and Tough Elemental and the worm and
+     beetle of the plains follow a fan list of floor-1 species (not checked, so canon: false); the rest, and every
+     number, move and answer, is ours. Each asks something else of the hunter. */
+  greenWorm: {
+    role: 'sprayer', id: 'greenWorm', nameKo: '그린 웜', sprite: 'worm', canon: false,
+    stats: { quickness: 3, footwork: 2, precision: 5, deception: 4, poise: 4, pressure: 3 },
+    level: 1, hp: 42, atk: 6, def: 0, intervalMs: 2300, evasion: 0.02, pursuit: 0,
+    field: { hp: 40, atk: 25, intervalMs: 1800 }, xp: 10, col: [3, 7], drops: [{ itemId: 'wormSilk', chance: 0.35 }],
+    attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 550, recoverMs: 650, breakable: true },
+    affinity: { slash: 1.25, sweep: 1.15, strike: 0.85 },
+    hintKo: '고개를 치켜들면 실을 뿜습니다. 막지 말고 그 전에 끊거나 비켜서세요.',
+    abilities: [{ id: 'acidSpit', kind: 'acidSpit', attack: { pattern: 'spray', weapon: null }, nameKo: '끈끈한 실', factKo: '고개를 들었다가 실을 뿜는다. 막거나 쳐낼 수 없지만 준비가 길어 끊기 쉽다.',
+      chance: 0.18, power: 1.35, unblockable: true, telegraphed: true, timing: { windupMs: 1050, recoverMs: 950, breakable: true } }],
+  },
+  hornBeetle: {
+    role: 'bulwark', id: 'hornBeetle', nameKo: '뿔딱정벌레', sprite: 'beetle', canon: false,
+    stats: { quickness: 4, footwork: 4, precision: 6, deception: 2, poise: 11, pressure: 6 },
+    level: 2, hp: 64, atk: 8, def: 3, intervalMs: 2400, evasion: 0.01, pursuit: 0.03,
+    field: { hp: 54, atk: 27, intervalMs: 1950 }, xp: 15, col: [4, 9], drops: [{ itemId: 'beetleShell', chance: 0.3 }],
+    attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 600, recoverMs: 700, breakable: true },
+    affinity: { slash: 0.75, sweep: 0.8, strike: 1.35, slam: 1.35, thrust: 1.05 },
+    hintKo: '등딱지는 베기를 흘립니다. 타격이나 내려찍기로 두드리세요.',
+    abilities: [{ id: 'hornLift', kind: 'fieldMove', attack: { pattern: 'strike', weapon: null }, nameKo: '뿔 들어올리기', factKo: '뿔을 땅에 대고 밀고 들어와 위로 들어올린다. 준비 중에 소드 스킬로 끊을 수 있다.',
+      chance: 0.2, power: 1.6, telegraphed: true, timing: { windupMs: 950, recoverMs: 1000, breakable: true } }],
+  },
+  cragGoat: {
+    role: 'charger', id: 'cragGoat', nameKo: '바위뿔 산양', sprite: 'goat', canon: false,
+    stats: { quickness: 8, footwork: 11, precision: 6, deception: 3, poise: 7, pressure: 10 },
+    level: 3, hp: 72, atk: 11, def: 2, intervalMs: 2200, evasion: 0.05, pursuit: 0.15,
+    field: { hp: 62, atk: 33, intervalMs: 1700 }, xp: 22, col: [6, 12], drops: [{ itemId: 'goatMeat', chance: 0.4 }, { itemId: 'goatHorn', chance: 0.2 }],
+    attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 500, recoverMs: 550, breakable: true },
+    affinity: { slash: 1.15, thrust: 1.15, strike: 0.8, slam: 0.85 },
+    hintKo: '발굽을 구르면 내리막으로 들이받습니다. 끊기지 않으니 비켜선 뒤 옆구리를 노리세요.',
+    abilities: [{ id: 'charge', kind: 'charge', attack: { pattern: 'charge', weapon: null }, nameKo: '내리막 들이받기', factKo: '발굽을 구르고 내리막을 달려 들이받는다. 준비 동작은 끊기지 않지만 지나친 뒤 한참 돌아선다.',
+      chance: 0.24, power: 1.9, telegraphed: true, timing: { windupMs: 1100, recoverMs: 1400, breakable: false } }],
+  },
+  mireSlime: {
+    role: 'sprayer', id: 'mireSlime', nameKo: '진흙 슬라임', sprite: 'slime', canon: false,
+    stats: { quickness: 4, footwork: 3, precision: 7, deception: 11, poise: 9, pressure: 6 },
+    level: 4, hp: 96, atk: 10, def: 1, intervalMs: 2400, evasion: 0.01, pursuit: 0.02,
+    field: { hp: 92, atk: 34, intervalMs: 1900 }, xp: 30, col: [7, 14], drops: [{ itemId: 'slimeCore', chance: 0.25 }],
+    attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 650, recoverMs: 700, breakable: true },
+    affinity: { thrust: 1.35, slash: 1.05, strike: 0.6, slam: 0.65 },
+    hintKo: '두드려도 출렁일 뿐입니다. 몸속의 핵을 찌르세요.',
+    abilities: [{ id: 'acidSpit', kind: 'acidSpit', fieldEffect: 'web', attack: { pattern: 'spray', weapon: null }, nameKo: '진흙 끼얹기', factKo: '진흙을 끼얹어 다음 행동을 늦춘다. 막을 수 없다. 이 기술을 추론한 뒤 찌르기를 적중시키면 핵이 상해 그 개체는 더 끼얹지 못한다.',
+      chance: 0.2, power: 1.0, unblockable: true, telegraphed: true, timing: { windupMs: 950, recoverMs: 900, breakable: true } }],
+  },
+  valeCrow: {
+    role: 'stinger', id: 'valeCrow', nameKo: '골짜기 큰까마귀', sprite: 'bird', canon: false,
+    stats: { quickness: 14, footwork: 13, precision: 10, deception: 9, poise: 2, pressure: 4 },
+    level: 4, hp: 58, atk: 10, def: 0, intervalMs: 1900, evasion: 0.08, pursuit: 0.16,
+    field: { hp: 54, atk: 31, intervalMs: 1500 }, xp: 26, col: [10, 18], drops: [{ itemId: 'crowFeather', chance: 0.35 }],
+    attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 450, recoverMs: 500, breakable: true },
+    affinity: { thrust: 1.35, sweep: 1.2, slam: 0.7 },
+    hintKo: '높이 떠올랐다가 내리꽂힙니다. 내려오는 순간을 찌르세요.',
+    abilities: [{ id: 'swoop', kind: 'fieldMove', fieldEffect: 'snatch', attack: { pattern: 'thrust', weapon: null }, nameKo: '반짝임 낚아채기', factKo: '높이 떠올라 내리꽂힌다. 막지 못하고 맞으면 이 개체의 콜 보상이 절반이 된다. 기술을 추론한 뒤 방어 위주로 싸우면 지킬 수 있다.',
+      chance: 0.24, power: 1.25, telegraphed: true, timing: { windupMs: 800, recoverMs: 850, breakable: true } }],
+  },
+  dustElemental: {
+    role: 'skirmisher', id: 'dustElemental', nameKo: '더스트 엘리멘탈', sprite: 'elemental', canon: false,
+    stats: { quickness: 10, footwork: 13, precision: 6, deception: 14, poise: 5, pressure: 7 },
+    level: 5, hp: 92, atk: 12, def: 1, intervalMs: 2100, evasion: 0.07, pursuit: 0.12,
+    field: { hp: 80, atk: 34, intervalMs: 1650 }, xp: 38, col: [8, 16], drops: [{ itemId: 'dustCrystal', chance: 0.3 }],
+    attack: { pattern: 'sweep', weapon: null }, timing: { windupMs: 500, recoverMs: 550, breakable: true },
+    affinity: { sweep: 1.35, slash: 1.1, thrust: 0.65 },
+    hintKo: '찌르면 흩어졌다 뭉칩니다. 넓게 휩쓸어 흩뜨리세요.',
+    abilities: [{ id: 'dustVeil', kind: 'fieldMove', fieldEffect: 'foam', attack: { pattern: 'spray', weapon: null }, nameKo: '모래 장막', factKo: '몸을 부풀렸다가 모래를 터뜨린다. 가드를 통과한다. 기술을 추론한 뒤 회피 위주로 싸우면 피해가 절반이 된다.',
+      chance: 0.24, power: 1.45, unblockable: true, telegraphed: true, timing: { windupMs: 1000, recoverMs: 950, breakable: true } }],
+  },
+  goblinLooter: {
+    role: 'skirmisher', id: 'goblinLooter', nameKo: '고블린 도굴꾼', sprite: 'humanoid', canon: false,
+    stats: { quickness: 12, footwork: 12, precision: 8, deception: 13, poise: 5, pressure: 7 },
+    level: 5, hp: 100, atk: 14, def: 2, intervalMs: 1950, evasion: 0.06, pursuit: 0.18,
+    field: { hp: 92, atk: 35, intervalMs: 1500 }, xp: 42, col: [14, 28], drops: [{ itemId: 'lootedTrinket', chance: 0.3 }],
+    attack: { pattern: 'slash', weapon: 'blade' }, timing: { windupMs: 400, recoverMs: 500, breakable: true },
+    affinity: { sweep: 1.3, strike: 1.1, thrust: 0.85 },
+    hintKo: '좌우로 뛰며 파고듭니다. 휩쓸기로 길을 막으세요.',
+    abilities: [{ id: 'cutpurse', kind: 'fieldMove', fieldEffect: 'snatch', attack: { pattern: 'slash', weapon: 'blade' }, nameKo: '돈주머니 베기', factKo: '품으로 파고들어 허리춤을 벤다. 막지 못하고 맞으면 이 개체의 콜 보상이 절반이 된다. 기술을 추론한 뒤 방어 위주로 싸우면 지킬 수 있다.',
+      chance: 0.24, power: 1.2, telegraphed: true, timing: { windupMs: 700, recoverMs: 800, breakable: true } }],
+  },
+  koboldSlinger: {
+    role: 'stinger', id: 'koboldSlinger', nameKo: '코볼트 투석병', sprite: 'humanoid', canon: false,
+    stats: { quickness: 7, footwork: 8, precision: 15, deception: 6, poise: 5, pressure: 9 },
+    level: 5, hp: 96, atk: 15, def: 2, intervalMs: 2300, evasion: 0.04, pursuit: 0.1,
+    field: { hp: 84, atk: 36, intervalMs: 1850 }, xp: 42, col: [14, 26], drops: [{ itemId: 'koboldScrap', chance: 0.2 }],
+    attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 750, recoverMs: 700, breakable: true },
+    affinity: { thrust: 1.3, charge: 1.3, slash: 1.05 },
+    hintKo: '줄을 돌리기 시작하면 찌르기나 돌진으로 단숨에 거리를 지우세요.',
+    abilities: [{ id: 'stoneVolley', kind: 'fieldMove', attack: { pattern: 'strike', weapon: null }, nameKo: '연속 투석', factKo: '줄을 머리 위로 크게 돌린 뒤 돌을 잇달아 던진다. 도는 동안 소드 스킬로 끊을 수 있다.',
+      chance: 0.24, power: 1.7, telegraphed: true, timing: { windupMs: 1200, recoverMs: 1000, breakable: true } }],
+  },
+  swampKoboldTrapper: {
+    role: 'skirmisher', id: 'swampKoboldTrapper', nameKo: '스왐프 코볼트 트래퍼', sprite: 'humanoid', canon: false,
+    stats: { quickness: 9, footwork: 10, precision: 9, deception: 15, poise: 7, pressure: 9 },
+    level: 5, hp: 112, atk: 15, def: 3, intervalMs: 2200, evasion: 0.05, pursuit: 0.14,
+    field: { hp: 98, atk: 38, intervalMs: 1700 }, xp: 45, col: [14, 26], drops: [{ itemId: 'trapCord', chance: 0.3 }],
+    attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 500, recoverMs: 600, breakable: true },
+    affinity: { sweep: 1.3, slash: 1.1, thrust: 0.85 },
+    hintKo: '물러서며 덫으로 끌어들입니다. 쫓지 말고 제자리를 지키세요.',
+    abilities: [{ id: 'snareLure', kind: 'fieldMove', fieldEffect: 'lure', attack: { pattern: 'thrust', weapon: null }, nameKo: '올가미 유인', factKo: '물러서는 척 덫 쪽으로 끌어들인다. 덫을 밟으면 다음 행동이 늦어진다. 기술을 추론한 뒤 방어 위주로 자리를 지키면 걸리지 않는다.',
+      chance: 0.24, power: 1.3, telegraphed: true, timing: { windupMs: 900, recoverMs: 900, breakable: true } }],
+  },
+  largeNepenthes: {
+    role: 'sprayer', id: 'largeNepenthes', nameKo: '라지 네펜데스', sprite: 'plant', canon: false,
+    stats: { quickness: 4, footwork: 1, precision: 10, deception: 13, poise: 13, pressure: 12 },
+    level: 5, hp: 190, atk: 16, def: 3, intervalMs: 2700, evasion: 0.01, pursuit: 0,
+    field: { hp: 150, atk: 39, intervalMs: 1950 }, xp: 66, col: [18, 34], drops: [{ itemId: 'nepenthesSap', chance: 0.8 }],
+    attack: { pattern: 'sweep', weapon: 'vine' }, timing: { windupMs: 650, recoverMs: 800, breakable: true },
+    affinity: { thrust: 0.6, strike: 0.75, slash: 1.35, sweep: 1.3 },
+    hintKo: '줄기가 굵어 베기가 가장 잘 듭니다. 주머니가 부풀면 옆으로 빠지세요.',
+    abilities: [{ id: 'acidSpit', kind: 'acidSpit', attack: { pattern: 'spray', weapon: null }, nameKo: '산성액 폭포', factKo: '주머니를 부풀렸다가 산성액을 쏟아붓는다. 막거나 쳐낼 수 없다. 부푸는 동안 소드 스킬로 끊을 수 있다.',
+      chance: 0.22, power: 1.75, unblockable: true, telegraphed: true, timing: { windupMs: 1250, recoverMs: 1200, breakable: true } }],
+  },
+  toughElemental: {
+    role: 'bulwark', id: 'toughElemental', nameKo: '터프 엘리멘탈', sprite: 'elemental', canon: false,
+    stats: { quickness: 3, footwork: 3, precision: 7, deception: 4, poise: 18, pressure: 15 },
+    level: 7, hp: 230, atk: 21, def: 6, intervalMs: 2700, evasion: 0.01, pursuit: 0.04,
+    field: { hp: 180, atk: 46, intervalMs: 1900 }, xp: 84, col: [18, 36], drops: [{ itemId: 'oreShard', chance: 0.35 }],
+    attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 700, recoverMs: 800, breakable: true },
+    affinity: { slash: 0.65, sweep: 0.7, thrust: 0.8, strike: 1.4, slam: 1.4 },
+    hintKo: '날붙이가 미끄러집니다. 타격과 내려찍기로 금을 내세요.',
+    abilities: [{ id: 'heavyCleave', kind: 'heavyCleave', attack: { pattern: 'slam', weapon: null }, nameKo: '바위 주먹', factKo: '두 팔을 하나로 뭉쳐 내려찍는다. 준비는 길지만 끊기지 않는다. 내려찍은 뒤 팔을 푸는 동안 빈틈이 크다.',
+      chance: 0.2, power: 2.2, telegraphed: true, timing: { windupMs: 1300, recoverMs: 1700, breakable: false } }],
   },
   /* ---- floor-1 boss room (C05). Names per C05 (status R); all numbers and move details are original (A23). */
   ruinKoboldSentinel: {

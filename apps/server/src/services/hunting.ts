@@ -1,14 +1,15 @@
 import { ko, type LearnedRange, type HuntingAreaView, type MonsterMoveView, type RiskLevel } from '@aincrad/shared';
 import { fieldInterval, BALANCE, HUNTING_AREAS, PATTERN_NAMES, getMonster, monsterRole, type HuntingAreaDef, type MonsterDef, type MoveTiming } from '@aincrad/game-data';
-import { moveConditions, fieldGrowthScale, fieldReference, fieldXpScale, fieldMonster } from '@aincrad/game-engine';
-import { trailProgress, type KnownFact } from './knowledge.ts';
+import { boutsToGround, moveConditions, fieldGrowthScale, fieldReference, fieldXpScale, fieldMonster, gateTown, getTown, townsAround } from '@aincrad/game-engine';
+import { trailProgress, type Facts, type KnownFact } from './knowledge.ts';
 import { monsterView } from './knowledgeViews.ts';
+import { reachFrom } from './towns.ts';
 
 /**
  * Risk shown to the player. Uses only (a) the area's public reputation and (b) what this account has actually
  * observed. Hidden monster data never influences it, so the badge cannot leak undiscovered information.
  */
-export function estimateAreaRisk(area: HuntingAreaDef, known: Set<string>, level: number): RiskLevel {
+export function estimateAreaRisk(area: HuntingAreaDef, known: Facts, level: number): RiskLevel {
   if (area.safeZone) return 'safeZone';
   if (!known.has(`map:${area.id}:visited`)) return area.risk === 'low' ? 'low' : area.risk === 'high' ? 'high' : 'uncertain';
   const seen = area.spawns.map((s) => getMonster(s.monsterId)!).filter((m) => known.has(`monster:${m.id}:sighted`));
@@ -92,19 +93,33 @@ function roleHint(m: MonsterDef, facts: Map<string, KnownFact>) {
     ? { roleHint: `${role.nameKo} · ${m.hintKo ?? role.cueKo}` } : {};
 }
 
-/** The hunting grounds of one floor (the one the character stands on) that this account has found the way to. */
-export function areaViews(facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null): HuntingAreaView[] {
+/** What the ways on from a ground have come to: those found by name, and how far the next one is off. */
+function trailHint(from: HuntingAreaDef, areas: HuntingAreaDef[], known: Facts): string | undefined {
+  const ways = areas.filter((a) => a.trail?.from === from.id).map((a) => ({ a, cells: a.trail!.cells, ...trailProgress(a, known) }));
+  const found = ways.filter((w) => w.open), next = ways.filter((w) => !w.open).sort((x, y) => x.cells - y.cells)[0];
+  return [
+    ...(found.length ? [ko.hunting.trail.open(found.map((w) => w.a.nameKo).join(', '))] : []),
+    ...(next ? [ko.hunting.trail.next(Math.min(next.count, next.cells), next.cells)] : []),
+  ].join(' · ') || undefined;
+}
+
+/**
+ * The hunting grounds of one floor that the character knows the way to, seen from the town it stands in. `facts` is what it
+ * can act on; `told` names the companion for what it has only been told (A44).
+ */
+export function areaViews(
+  facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null, here = gateTown(floor), told: Map<string, string> = new Map(),
+): HuntingAreaView[] {
   const known = new Set(facts.keys());
+  const { knows, open, routes } = reachFrom(floor, here, facts);
+  const own = { has: (id: string) => facts.has(id) && !told.has(id) };
   const areas = Object.values(HUNTING_AREAS).filter((a) => a.floor === floor);
-  const trails = new Map<string, string>();
-  for (const next of areas) {
-    if (!next.trail) continue;
-    const { open, count } = trailProgress(next, known);
-    trails.set(next.trail.from, open ? `새 길 개방 · ${next.nameKo}`
-      : `갈림길 조사 · 직접 방문 후 지도 ${Math.min(count, next.trail.cells)}/${next.trail.cells}칸 확보 · 정보수집에서 지형을 조사하세요.`);
-  }
-  return areas.filter((a) => trailProgress(a, known).open).map((a) => ({
-    ...(trails.has(a.id) && { trailHint: trails.get(a.id) }),
+  /** the companion without whose map this ground would not be found */
+  const guide = (a: HuntingAreaDef) => (trailProgress(a, own).open ? undefined
+    : told.get(`map:${a.id}:visited`) ?? [...told].find(([id]) => id.startsWith(`map:${a.trail!.from}:`))?.[1]);
+  return areas.filter((a) => open(a.id)).map((a) => ({
+    ...(trailHint(a, areas, known) && { trailHint: trailHint(a, areas, known) }),
+    ...(guide(a) && { toldBy: guide(a) }),
     ...(a.spawns.some(s => s.monsterId === 'littleNepenthes') && {
       ...(known.has('monster:littleNepenthes:ability:fruit') && { fruitKnown: true }),
       ...(known.has('monster:littleNepenthes:ability:flower') && { flowerKnown: true }),
@@ -115,7 +130,7 @@ export function areaViews(facts: Map<string, KnownFact>, level: number, floor: n
     nameKo: a.nameKo,
     publicNoteKo: a.publicNoteKo,
     risk: estimateAreaRisk(a, known, level),
-    visited: known.has(`map:${a.id}:visited`),
+    visited: own.has(`map:${a.id}:visited`),
     // Only monsters, abilities and drops this account has observed are sent to the client.
     knownMonsters: a.spawns
       .map((s) => getMonster(s.monsterId)!)
@@ -123,6 +138,7 @@ export function areaViews(facts: Map<string, KnownFact>, level: number, floor: n
       .map((m) => ({
         id: m.id,
         nameKo: m.nameKo,
+        ...(told.has(`monster:${m.id}:sighted`) && { toldBy: told.get(`monster:${m.id}:sighted`) }),
         ...(facts.get(`monster:${m.id}:attack`)?.confidence === 'verified' ? { practiceHint: practiceHint(m) } : {}),
         moves: monsterMoves(m, facts),
         conditions: moveConditions(m, key => facts.get(key)?.confidence),
@@ -139,6 +155,7 @@ export function areaViews(facts: Map<string, KnownFact>, level: number, floor: n
         drops: m.drops.filter((d) => known.has(`monster:${m.id}:drop:${d.itemId}`)).map((d) => d.itemId),
       })),
     crystalAllowed: a.crystalAllowed,
-    returnBouts: a.returnBouts,
+    approachBouts: boutsToGround(a, here, routes),
+    towns: townsAround(a).filter((t) => knows(t.town)).map((t) => ({ id: t.town, nameKo: getTown(t.town)!.nameKo, bouts: t.bouts })),
   }));
 }

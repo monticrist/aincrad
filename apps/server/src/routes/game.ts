@@ -10,8 +10,8 @@ import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
-  bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, unequipSchema, updateHuntPolicySchema,
-  type DashboardResponse, type HuntingAreaView, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
+  bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, stopActivitySchema, unequipSchema, updateHuntPolicySchema,
+  type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
   type PresetsResponse, type PresetApplyResult,
 } from '@aincrad/shared';
 import type { AppContext } from '../app.ts';
@@ -35,6 +35,7 @@ import { bookRaid, createRaid, devDepart, joinRaid, keepAppointments, leaveRaid,
 import { departureOf } from '../services/raidRoster.ts';
 import { raidPathResponse } from '../services/raidPath.ts';
 import { devOpenFloors, floorsResponse, travel } from '../services/travel.ts';
+import { townViews, whereabouts } from '../services/towns.ts';
 import { applyPresetInBattle, applyPresetToParty, createPreset, deletePreset, presetsResponse } from '../services/presets.ts';
 import { buyInfo, cancelAuction, closeInfoListing, createAuction, createInfoListing, marketView, placeBid } from '../services/market.ts';
 
@@ -151,7 +152,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post('/api/activity/stop', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    await stopActivity(db, account.id, now());
+    await stopActivity(db, account.id, now(), 'player', parse(stopActivitySchema, req.body ?? {}).town);
     return dashboard(account.id);
   });
 
@@ -448,13 +449,13 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     return applyPresetInBattle(db, account.id, parse(idParam, req.params).id, parse(applyPresetSchema, req.body).presetId, now());
   });
 
-  app.get('/api/hunting/areas', async (req): Promise<{ areas: HuntingAreaView[] }> => {
+  app.get('/api/hunting/areas', async (req): Promise<HuntingAreasResponse> => {
     const account = requireAccount(req);
     await settleAccount(db, account.id, now());
     const ch = await findLivingCharacter(db, account.id);
     if (!ch) throw new GameError('no_character');
-    const [facts, seenAt] = await Promise.all([fieldKnowledge(db, account.id), knowledgeSeenAt(db, account.id)]);
-    return { areas: areaViews(facts, ch.level, ch.floor, seenAt) };
+    const [at, seenAt] = await Promise.all([whereabouts(db, ch), knowledgeSeenAt(db, account.id)]);
+    return { areas: areaViews(at.facts, ch.level, ch.floor, seenAt, at.here, at.told), towns: townViews(at, ch.level) };
   });
 
   app.get('/api/floors', async (req): Promise<FloorsResponse> => floorsResponse(db, requireAccount(req).id));
@@ -464,7 +465,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     // a hunt that has just come home, or a fight that is over, no longer holds one back
     await settleAccount(db, account.id, now());
     await settleBattlesOf(db, account.id, now());
-    await travel(db, account.id, floor);
+    await travel(db, account.id, floor, now());
     return dashboard(account.id);
   });
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronUp, SlidersHorizontal, Swords } from 'lucide-react';
-import { CHAIN_BASIC, CHAIN_WAIT, ko, PARTY_ORDERS, PARTY_ORDER_INFO, canUsePartyOrder, type PartyOrder, type HuntingAreaView, type HuntingPolicy, type PartyResponse } from '@aincrad/shared';
+import { CHAIN_BASIC, CHAIN_WAIT, ko, PARTY_ORDERS, PARTY_ORDER_INFO, canUsePartyOrder, type PartyOrder, type HuntingAreasResponse, type HuntingPolicy, type PartyResponse, type RiskLevel, type TownPlaceView } from '@aincrad/shared';
 import { activeSkill, fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
@@ -14,16 +14,21 @@ import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { ActivityPanel } from '../components/game/ActivityPanel.tsx';
 import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import { HuntingLocation } from '../components/game/HuntingLocation.tsx';
+import { TownGrounds } from '../components/game/TownGrounds.tsx';
 import { MonsterRules } from '../components/game/MonsterRules.tsx';
 import { HuntingSafetyPolicy } from '../components/game/HuntingSafetyPolicy.tsx';
 import { CombatDoctrine, DoctrineSummary } from '../components/game/CombatDoctrine.tsx';
 import { Companions } from '../components/game/Companions.tsx';
 import { PartyTimeline, type PartyLane } from '../components/game/PartyTimeline.tsx';
 import { myTimeline } from '../lib/kit.ts';
+import { walkMinutes } from '../lib/format.ts';
 import { handlingMultiplier } from '@aincrad/game-engine/public';
 import { TABLE_SLOTS, type SpeciesTimetable, type SpeciesTables } from '@aincrad/shared';
 
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
+const K = ko.hunting.towns;
+/** Ground one sets foot on only after saying so. */
+const isRisky = (risk: RiskLevel) => ['high', 'uncertain', 'immediate'].includes(risk);
 
 /** Policy with defaults filled and keys sorted, to tell whether local edits differ from the running hunt. */
 function canon(p: HuntingPolicy): string {
@@ -38,20 +43,25 @@ function canon(p: HuntingPolicy): string {
 export function HuntingPage() {
   const { data, mutate } = useGame();
   const c = data?.character;
-  const [areas, setAreas] = useState<HuntingAreaView[] | null>(null);
+  const [places, setPlaces] = useState<HuntingAreasResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [areaId, setAreaId] = useState<string | null>(null);
   const [policy, setPolicy] = useState<HuntingPolicy | null>(c?.huntingPolicy ?? null);
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** a lethal departure waiting for a yes: into the chosen ground, or on foot to a town */
+  const [confirm, setConfirm] = useState<'hunt' | TownPlaceView | null>(null);
+  /** what is being asked of the server, and what it refused: 'hunt', or the town one wanted to walk to */
+  const [pending, setPending] = useState<string | null>(null);
+  const [refused, setRefused] = useState<{ what: string; text: string } | null>(null);
   const [applyState, setApplyState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
   /** in the field the page is for watching; the doctrine editor opens on request */
   const [editing, setEditing] = useState(false);
   const knowledge = data?.knowledge.fragments ?? 0;
   const huntingNow = c?.activity?.type === 'hunting';
   const currentArea = huntingNow ? c.activity?.areaId : null;
-  const floor = c?.floor;
+  /** a walk from town to town crosses a ground without choosing it */
+  const onTrip = c?.activity?.walk?.kind === 'trip';
+  const floor = c?.floor, here = c?.town.id;
+  const busy = pending !== null;
   const loadId = useRef(0);
 
   const load = useCallback(async () => {
@@ -60,23 +70,26 @@ export function HuntingPage() {
     try {
       const r = await api.huntingAreas();
       if (id !== loadId.current) return;
-      setAreas(r.areas);
-      setAreaId((cur) => currentArea ?? (r.areas.some((a) => a.id === cur) ? cur : r.areas[0]?.id ?? null));
+      setPlaces(r);
+      setAreaId((cur) => (onTrip ? null : currentArea ?? (r.areas.some((a) => a.id === cur) ? cur : null)));
     } catch (e) {
       if (id !== loadId.current) return;
       setLoadError(errText(e instanceof ApiFailure ? e.code : 'generic'));
     }
-  }, [currentArea]);
+  }, [currentArea, onTrip]);
   // another floor has other hunting grounds: the old ones do not linger while its own are fetched
-  useEffect(() => setAreas(null), [floor]);
-  // Area knowledge changes as fragments are recorded.
-  useEffect(() => { void load(); }, [load, floor, knowledge, c?.activity?.report?.upgradedFragments]);
+  useEffect(() => setPlaces(null), [floor]);
+  // Area knowledge changes as fragments are recorded, and every distance with the town one stands in.
+  useEffect(() => { void load(); }, [load, floor, here, knowledge, c?.activity?.report?.upgradedFragments]);
   // Party members' field timelines, to line my own up against theirs (A32).
   const [partyRes, setPartyRes] = useState<PartyResponse | null>(null);
   useEffect(() => { api.party().then(setPartyRes, () => setPartyRes(null)); }, [c?.activity?.type]);
 
   if (!c || !policy) return null;
-  const area = areas?.find((a) => a.id === (currentArea ?? areaId)) ?? null;
+  const areas = places?.areas;
+  // until one is picked: the first ground around the town one is in
+  const area = areas?.find((a) => a.id === (currentArea ?? areaId))
+    ?? (huntingNow ? null : areas?.find((a) => a.towns[0]?.id === here) ?? areas?.[0] ?? null);
   const potions = c.inventory.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0;
   const crystals = c.inventory.find((i) => i.itemId === 'teleportCrystal')?.quantity ?? 0;
   const weapon = c.inventory.find((i) => i.equippedSlot === 'weapon');
@@ -128,18 +141,22 @@ export function HuntingPage() {
     { key: 'me', name: c.name, me: true, timeline: mine },
     ...mates.flatMap((m) => (m.timeline ? [{ key: m.id, name: m.name, timeline: m.timeline }] : [])),
   ] : [];
-  const needsConfirm = area ? ['high', 'uncertain', 'immediate'].includes(area.risk) : false;
+  const needsConfirm = !!area && isRisky(area.risk);
 
-  const start = async (acknowledgeRisk: boolean) => {
-    if (!area) return;
-    setBusy(true);
-    setError(null);
-    const err = await mutate(() => api.startHunting(area.id, draft, acknowledgeRisk));
-    setBusy(false);
-    setConfirm(false);
-    if (err) setError(errText(err));
+  const setOut = async (what: 'hunt' | TownPlaceView, acknowledgeRisk: boolean) => {
+    const key = what === 'hunt' ? what : what.id;
+    if (what === 'hunt' && !area) return;
+    setPending(key);
+    setRefused(null);
+    const err = await mutate(() => (what === 'hunt'
+      ? api.startHunting(area!.id, draft, acknowledgeRisk) : api.walkTo(what.id, draft, acknowledgeRisk)));
+    setPending(null);
+    setConfirm(null);
+    if (err) setRefused({ what: key, text: errText(err) });
   };
+  const askOrGo = (what: 'hunt' | TownPlaceView, risky: boolean) => (risky ? setConfirm(what) : void setOut(what, false));
   const disabledReason = !weapon ? ko.hunting.noWeapon : !area ? ko.hunting.area : null;
+  const trip = confirm !== 'hunt' ? confirm : null;
 
   return (
     <div className="hunt">
@@ -152,21 +169,33 @@ export function HuntingPage() {
         {/* While in the field the area cannot change: the battle doctrine takes this place instead. */}
         {!huntingNow && (
           <Plate title={ko.hunting.areas(c.floor)} headingLevel="h1" meta={<FloorPicker titled />} flush>
-            <p className="muted hunt-lead">{ko.hunting.lead}</p>
+            <p className="muted hunt-lead">{ko.hunting.lead} {ko.hunting.walk.lead}</p>
             {loadError ? (
               <div className="hunt-pad">
                 <StatusLine tone="danger" role="alert">{loadError}</StatusLine>
                 <Button size="sm" onClick={() => void load()}>다시 불러오기</Button>
               </div>
-            ) : !areas ? (
+            ) : !places || !areas ? (
               <div className="hunt-pad"><Skeleton rows={4} /></div>
-            ) : areas.length === 0 ? <EmptyState>{ko.hunting.noAreas}</EmptyState> : (
-              <ul className="hloc-list" aria-label={ko.hunting.areas(c.floor)}>
-                {areas.map((a) => (
-                  <HuntingLocation key={a.id} area={a} name="hunting-area" selected={a.id === areaId} onSelect={() => setAreaId(a.id)} />
-                ))}
+            ) : areas.length === 0 ? <EmptyState>{ko.hunting.noAreas}</EmptyState> : <>
+              <ul className="htown-list" aria-label={ko.hunting.areas(c.floor)}>
+                {places.towns.map((t) => {
+                  const around = areas.filter((a) => (a.towns[0]?.id ?? places.towns[0]?.id) === t.id);
+                  return (
+                    <TownGrounds
+                      key={t.id} town={t} busy={pending === t.id} blocked={weapon ? null : K.needWeapon}
+                      error={refused?.what === t.id ? refused.text : null} onTravel={() => askOrGo(t, isRisky(t.via!.risk))}
+                    >
+                      {around.map((a) => (
+                        <HuntingLocation key={a.id} area={a} name="hunting-area" selected={a.id === area?.id} onSelect={() => setAreaId(a.id)} />
+                      ))}
+                      {!around.length && <li className="hunt-lead faint">{K.noGrounds}</li>}
+                    </TownGrounds>
+                  );
+                })}
               </ul>
-            )}
+              <p className="faint hunt-lead">{K.more}</p>
+            </>}
           </Plate>
         )}
         {weapon?.weapon && !!area?.knownMonsters.length && <nav className="hunt-timetable-links" aria-label="몬스터 타임테이블 바로가기">
@@ -188,7 +217,7 @@ export function HuntingPage() {
             {partyLeader && !accepted && <div className="tac-group">
               <label className="tac-label" htmlFor="party-order">조건부 파티 지휘</label>
               <p className="faint">통솔력 {(c.abilityPractice?.leadership?.value??0).toFixed(2)} · 전술 설계 {(c.abilityPractice?.tacticalPlanning?.value??0).toFixed(2)}</p>
-              <select id="party-order" value={draft.partyOrder??'formation'} onChange={ev=>edit({...draft,partyOrder:ev.target.value as PartyOrder})}>
+              <select id="party-order" className="select" value={draft.partyOrder??'formation'} onChange={ev=>edit({...draft,partyOrder:ev.target.value as PartyOrder})}>
                 {PARTY_ORDERS.map(o=><option key={o} value={o} disabled={!canUsePartyOrder(o,c.abilityPractice,partyLeader)}>{PARTY_ORDER_INFO[o].name}{o==='formation'?'':` (통솔 ${PARTY_ORDER_INFO[o].leadership} / 전술 ${PARTY_ORDER_INFO[o].planning})`}</option>)}
               </select>
               <p className="faint">{PARTY_ORDER_INFO[draft.partyOrder??'formation'].description} 기존 동의, 체력, 위치 및 행동 준비 제한은 유지됩니다.</p>
@@ -203,8 +232,8 @@ export function HuntingPage() {
           {area.flowerKnown && <p>꽃이 핀 개체에서만 밑씨를 얻을 수 있습니다.</p>}
           {area.fruitKnown && <>
             <p>붉은 열매에 휩쓸기나 내려찍기가 적중하면 두 마리가 더 몰려옵니다. 동료의 공격도 포함됩니다.</p>
-            <label>열매 개체 대응
-              <select value={draft.fruitResponse ?? 'normal'} disabled={busy || applyState.busy || (huntingNow && !editing)}
+            <label className="fruit-order">열매 개체 대응
+              <select className="select" value={draft.fruitResponse ?? 'normal'} disabled={busy || applyState.busy || (huntingNow && !editing)}
                 onChange={e => edit({ ...draft, fruitResponse: e.target.value as HuntingPolicy['fruitResponse'] })}>
                 <option value="normal">기존 전술 유지</option>
                 <option value="avoid">우회 시도 · 들키거나 귀환 중이면 교전</option>
@@ -264,7 +293,7 @@ export function HuntingPage() {
           </dl>
           {weapon?.weapon?.durability === 0 && <StatusLine tone="caution">{ko.equipment.worn} · <Link to="/equipment">{ko.equipment.title}</Link></StatusLine>}
           {weapon && !weaponSlotted && <StatusLine tone="caution">{ko.hunting.weaponUnslotted} <Link to="/skills">스킬</Link></StatusLine>}
-          {!huntingNow && <p className="faint"><Link to="/inventory">{ko.inventory.shop(c.floor)}</Link> · <Link to="/equipment">{ko.equipment.title}</Link></p>}
+          {!huntingNow && <p className="faint"><Link to="/inventory">{ko.inventory.shop(c.town.nameKo)}</Link> · <Link to="/equipment">{ko.equipment.title}</Link></p>}
         </Plate>
         {huntingNow ? (
           (editing || dirty) && (
@@ -290,32 +319,35 @@ export function HuntingPage() {
                 <RiskBadge level={area.risk} />
               </p>
             )}
+            {!!area?.approachBouts && <p className="muted num">{ko.hunting.walk.far(walkMinutes(area.approachBouts))}</p>}
             <Button
-              kind="primary" icon={<Swords aria-hidden="true" strokeWidth={1.75} />} busy={busy && !confirm}
+              kind="primary" icon={<Swords aria-hidden="true" strokeWidth={1.75} />} busy={pending === 'hunt' && !confirm}
               disabledReason={disabledReason}
-              onClick={() => (needsConfirm ? setConfirm(true) : void start(false))}
+              onClick={() => askOrGo('hunt', needsConfirm)}
             >
               {ko.hunting.start}
             </Button>
-            {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
+            {refused?.what === 'hunt' && <StatusLine tone="danger" role="alert">{refused.text}</StatusLine>}
           </div>
         )}
       </aside>
       <ConfirmDialog
-        open={confirm} title={ko.hunting.confirmTitle} confirmLabel={ko.hunting.confirmGo} cancelLabel={ko.hunting.cancel}
-        busy={busy} onCancel={() => setConfirm(false)} onConfirm={() => void start(true)}
+        open={confirm !== null} cancelLabel={ko.hunting.cancel} title={trip ? K.confirmTitle : ko.hunting.confirmTitle}
+        confirmLabel={trip ? K.confirmGo : ko.hunting.confirmGo}
+        busy={busy} onCancel={() => setConfirm(null)} onConfirm={() => confirm && void setOut(confirm, true)}
       >
-        {area && <p className="confirm-target"><strong>{area.nameKo}</strong> <RiskBadge level={area.risk} /></p>}
-        <p>{ko.hunting.confirmBody}</p>
+        {trip ? <p className="confirm-target"><strong>{K.goTo(trip.nameKo)}</strong> <span>{K.via(trip.via!.nameKo)}</span> <RiskBadge level={trip.via!.risk} /></p>
+          : area && <p className="confirm-target"><strong>{area.nameKo}</strong> <RiskBadge level={area.risk} /></p>}
+        <p>{trip ? K.confirmBody : ko.hunting.confirmBody}</p>
         <ul className="confirm-list">
-          {policy.engage !== 'scout' && <li>{ko.doctrine.searchModes[policy.groupSearch ?? 'normal']} · {ko.hunting.packForecast(mates.length + 1, group.min, group.max)}</li>}
+          {!trip && policy.engage !== 'scout' && <li>{ko.doctrine.searchModes[policy.groupSearch ?? 'normal']} · {ko.hunting.packForecast(mates.length + 1, group.min, group.max)}</li>}
           <li>{ko.hunting.potionAt} HP {policy.potionAt}% · {ko.hunting.potions(potions)}</li>
           <li>{ko.hunting.disengageAt} HP {policy.disengageAt}%</li>
           <li>{ko.hunting.retreatAt} HP {policy.retreatAt}%</li>
           <li>{policy.engage === 'scout' ? ko.doctrine.focus[policy.scoutFocus ?? 'mixed'] : ko.tactics.confirm(ko.tactics.usageOpts[policy.swordSkills])}</li>
           {countRules(draft) > 0 && <li>{ko.hunting.rules.count(countRules(draft))}</li>}
           <li>{ko.hunting.crystalAt}: {policy.crystalAt === null ? ko.hunting.crystalOff : `HP ${policy.crystalAt}% · ${ko.hunting.crystals(crystals)}`}</li>
-          {area && <li>{area.knownMonsters.length === 0 ? ko.hunting.noKnownMonsters : `${ko.hunting.knownMonsters}: ${area.knownMonsters.map((m) => m.nameKo).join(', ')}`}</li>}
+          {!trip && area && <li>{area.knownMonsters.length === 0 ? ko.hunting.noKnownMonsters : `${ko.hunting.knownMonsters}: ${area.knownMonsters.map((m) => m.nameKo).join(', ')}`}</li>}
         </ul>
         <p className="confirm-note">{ko.hunting.policyNote}</p>
       </ConfirmDialog>

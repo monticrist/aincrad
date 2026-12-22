@@ -1,0 +1,713 @@
+{
+  "floor": 8,
+  "theme": "물이 깔린 숲에서 땅보다 가지와 다리를 먼저 고르고, 미궁에서는 끊긴 길을 다시 잇는 법을 배운다.",
+  "lesson": "미궁의 적이 가지를 흔들며 내려오는 동작은 보스의 가지 낙하와 같은 신호다. 물 위로 뿌리를 들어 길을 막는 동작은 보스가 둘레의 다리를 걷어 올리는 기술과 같다. 끊을 준비와 다리를 옮길 준비를 가른 뒤에 보스 방에 들어간다.",
+  "towns": [
+    {
+      "id": "f8-freuben",
+      "name": "프리벤",
+      "about": "둥근 인공 호수의 바깥 숲에 있는 큰 마을. 전이문이 있다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/319.html", "took": "마을 이름, 주 마을, 인공 호수 바깥" }
+    },
+    {
+      "id": "f8-boughrest",
+      "name": "가지쉼",
+      "about": "미궁 앞 나무다리 위에 선 작은 마을. 탑을 오를 사람들이 여기서 짐을 나눈다.",
+      "source": null
+    }
+  ],
+  "areas": [
+    {
+      "id": "f8-wetwood",
+      "name": "물숲 바깥길",
+      "kind": "field",
+      "scene": "forest",
+      "after": null,
+      "note": "땅에는 물이 고여 있고, 가지와 좁은 다리가 나무 사이를 잇는다.",
+      "map": ["TTWTTDTT", "TGPPTTWT", "EPPGPPGT", "TGCTWPTT", "TTTGWDTT"],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/319.html", "took": "숲의 층, 땅에 물이 있고 가지와 다리로 이동" }
+    },
+    {
+      "id": "f8-innerwood",
+      "name": "호숫가 안숲",
+      "kind": "field",
+      "scene": "forest",
+      "after": "f8-wetwood",
+      "note": "호수를 따라가면 나무 사이 물길이 좁아지고, 다리 난간에 이끼가 두껍다.",
+      "map": ["TTDTTWTT", "TGPPTTDT", "EPPWPPGT", "TGCTTPTT", "TTTGDWTT"],
+      "source": null
+    },
+    {
+      "id": "f8-labyrinth",
+      "name": "수목 미궁 외곽",
+      "kind": "labyrinth",
+      "scene": "forest",
+      "after": "f8-innerwood",
+      "note": "안숲 너머, 끊긴 다리 아래로 물이 깊고 위쪽 가지만 이어져 있다.",
+      "map": ["TTDTTWTT", "TPPPTPCT", "EPPPPPWT", "TPPTWDPT", "TTWPPDTT"],
+      "source": null
+    }
+  ],
+  "monsters": [
+    {
+      "id": "wetwoodLeech",
+      "name": "물숲 거머리",
+      "home": "f8-wetwood",
+      "share": "common",
+      "look": "insect",
+      "role": "stinger",
+      "traits": { "quickness": 3, "footwork": 3, "precision": 4, "deception": 3, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "thrust", "weapon": null },
+      "weakTo": ["thrust", "slash"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "다리밑 달라붙기",
+        "pattern": "thrust",
+        "windup": "short",
+        "breakable": false,
+        "effect": "none",
+        "fact": "다리 밑에서 짧게 뛰어올라 달라붙는다. 짧은 준비는 끊을 수 없다."
+      },
+      "hint": "다리 밑이 출렁이면 먼저 찌르기로 견제하세요.",
+      "material": { "name": "물숲 거머리피", "about": "질긴 거머리 껍질." },
+      "answer": "다리 밑이 출렁이면 먼저 찌르기로 견제한다. 짧은 급습은 끊을 수 없고, 떨어진 뒤를 벤다.",
+      "unlike": "윈드 와스프는 공중에서 내려온다. 이쪽은 다리 밑 물에서 짧게 뛰어오른다.",
+      "source": null
+    },
+    {
+      "id": "wetwoodHeron",
+      "name": "물숲 긴목새",
+      "home": "f8-wetwood",
+      "share": "some",
+      "look": "beast",
+      "role": "skirmisher",
+      "traits": { "quickness": 4, "footwork": 4, "precision": 3, "deception": 3, "poise": 1, "pressure": 2 },
+      "attack": { "pattern": "thrust", "weapon": null },
+      "weakTo": ["sweep", "slash"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "가지 옆찍기",
+        "pattern": "thrust",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "none",
+        "fact": "가지를 따라 옆을 돈 뒤 부리로 찍는다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "가지를 따라 옆을 돌면 휩쓸기로 길을 막으세요.",
+      "material": { "name": "긴목 깃털", "about": "길고 가는 깃털." },
+      "answer": "가지를 따라 옆을 돌면 휩쓸기로 길을 막는다. 부리가 모이면 소드 스킬로 끊는다.",
+      "unlike": "숲 늑대는 땅에서 옆을 돈다. 이쪽은 가지 위를 옮겨 다니며 옆에서 찍는다.",
+      "source": null
+    },
+    {
+      "id": "wetwoodBoar",
+      "name": "물숲 진창멧",
+      "home": "f8-wetwood",
+      "share": "some",
+      "look": "beast",
+      "role": "charger",
+      "traits": { "quickness": 3, "footwork": 2, "precision": 2, "deception": 1, "poise": 3, "pressure": 4 },
+      "attack": { "pattern": "thrust", "weapon": "fangs" },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "진창 돌진",
+        "pattern": "charge",
+        "windup": "medium",
+        "breakable": false,
+        "effect": "none",
+        "fact": "진창에서 몸을 낮춘 뒤 한 줄로 달린다. 준비는 끊기지 않는다."
+      },
+      "hint": "진창에서 몸이 낮아지면 옆으로 비키고, 지나친 뒤를 베세요.",
+      "material": { "name": "진창 멧가죽", "about": "진흙이 밴 가죽." },
+      "answer": "진창에서 몸이 낮아지면 공격을 멈추고 옆으로 비킨다. 지나친 뒤에 옆구리를 벤다.",
+      "unlike": "프렌지 보어는 마른 들판에서 달린다. 이쪽은 물이 고인 진창에서 한 줄로 달린다.",
+      "source": null
+    },
+    {
+      "id": "wetwoodBloom",
+      "name": "물숲 물주머니",
+      "home": "f8-wetwood",
+      "share": "rare",
+      "look": "plant",
+      "role": "sprayer",
+      "traits": { "quickness": 1, "footwork": 1, "precision": 3, "deception": 4, "poise": 2, "pressure": 2 },
+      "attack": { "pattern": "sweep", "weapon": "vine" },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["thrust"],
+      "skill": {
+        "name": "물안개 뿜기",
+        "pattern": "spray",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "foam",
+        "fact": "주머니가 부풀면 물안개를 부채꼴로 뿜는다. 막거나 쳐낼 수 없다."
+      },
+      "hint": "주머니가 부풀면 막지 말고 회피 위주로 싸우세요.",
+      "material": { "name": "물숲 씨주머니", "about": "물을 머금은 씨주머니." },
+      "answer": "주머니가 부풀면 막기를 버리고 회피 위주로 바꾼다. 알고 나면 그 자세가 물안개 피해를 줄인다.",
+      "unlike": "고디 네펜데스는 산액을 뿜는다. 이쪽은 물안개를 뿜고, 다리 위에서 자리를 옮겨야 한다.",
+      "source": null
+    },
+    {
+      "id": "innerwoodApe",
+      "name": "안숲 가지원숭",
+      "home": "f8-innerwood",
+      "share": "common",
+      "look": "beast",
+      "role": "skirmisher",
+      "traits": { "quickness": 4, "footwork": 5, "precision": 3, "deception": 3, "poise": 2, "pressure": 2 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["sweep", "thrust"],
+      "resists": ["slam"],
+      "skill": {
+        "name": "가지 건너뛰기",
+        "pattern": "charge",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "none",
+        "fact": "가지를 잡고 옆 나무로 건너뛴다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "가지를 잡으면 휩쓸기로 길을 막고, 뛰기 전에 끊으세요.",
+      "material": { "name": "안숲 긴팔털", "about": "가지를 잡는 긴 팔털." },
+      "answer": "가지를 잡으면 휩쓸기로 길을 막는다. 건너뛰기 시작하면 소드 스킬로 끊는다.",
+      "unlike": "숲 늑대는 땅에서 옆을 돈다. 이쪽은 가지를 건너뛰며 자리를 바꾼다.",
+      "source": null
+    },
+    {
+      "id": "innerwoodTurtle",
+      "name": "안숲 다리가북",
+      "home": "f8-innerwood",
+      "share": "some",
+      "look": "beast",
+      "role": "bulwark",
+      "traits": { "quickness": 1, "footwork": 2, "precision": 2, "deception": 1, "poise": 5, "pressure": 3 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["strike", "slam"],
+      "resists": ["slash", "sweep"],
+      "skill": {
+        "name": "등딱지 막기",
+        "pattern": "strike",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "none",
+        "fact": "등딱지를 앞으로 세워 다리를 막은 뒤 민다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "등딱지가 서면 타격으로 열고, 밀치기는 먼저 끊으세요.",
+      "material": { "name": "다리가북 딱지", "about": "두꺼운 등딱지 조각." },
+      "answer": "등딱지가 서면 타격으로 연다. 밀치기가 시작되면 큰 기술을 아끼고 소드 스킬로 끊는다.",
+      "unlike": "스커틀 크랩은 거품으로 가드를 뚫는다. 이쪽은 등딱지로 나무다리를 막고, 밀치기는 끊을 수 있다.",
+      "source": null
+    },
+    {
+      "id": "innerwoodRoot",
+      "name": "안숲 뿌리손",
+      "home": "f8-innerwood",
+      "share": "some",
+      "look": "plant",
+      "role": "bruiser",
+      "traits": { "quickness": 1, "footwork": 1, "precision": 3, "deception": 3, "poise": 4, "pressure": 4 },
+      "attack": { "pattern": "sweep", "weapon": "vine" },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "뿌리 들어막기",
+        "pattern": "slam",
+        "windup": "long",
+        "breakable": false,
+        "effect": "none",
+        "fact": "물 위로 뿌리를 들어 길을 막으며 내려찍는다. 준비는 끊기지 않는다."
+      },
+      "hint": "뿌리가 물 위로 올라오면 자리를 옮기고, 찍은 뒤를 베세요.",
+      "material": { "name": "안숲 젖은뿌리", "about": "물이 밴 굵은 뿌리." },
+      "answer": "뿌리가 물 위로 올라오면 때리기를 멈추고 자리를 옮긴다. 내려찍은 뒤의 빈틈을 벤다.",
+      "unlike": "엘더 트렌트는 뿌리가 땅에서 솟는다. 이쪽은 물 위로 뿌리를 들어 다리를 막는다.",
+      "source": null
+    },
+    {
+      "id": "innerwoodMoth",
+      "name": "안숲 이끼나방",
+      "home": "f8-innerwood",
+      "share": "rare",
+      "look": "insect",
+      "role": "sprayer",
+      "traits": { "quickness": 3, "footwork": 3, "precision": 3, "deception": 4, "poise": 1, "pressure": 2 },
+      "attack": { "pattern": "sweep", "weapon": null },
+      "weakTo": ["slash", "charge"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "이끼가루 뿌리기",
+        "pattern": "spray",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "foam",
+        "fact": "날개가 멈추면 이끼가루를 부채꼴로 뿌린다. 막거나 쳐낼 수 없다."
+      },
+      "hint": "날개가 멈추면 막지 말고 회피 위주로 싸우세요.",
+      "material": { "name": "이끼 날개가루", "about": "이끼가 묻은 날개가루." },
+      "answer": "날개가 멈추면 막기를 버리고 회피 위주로 바꾼다. 알고 나면 그 자세가 가루 피해를 줄인다.",
+      "unlike": "고디 네펜데스는 산액을 뿜는다. 이쪽은 이끼가루를 뿌리고, 다리 난간에 앉는다.",
+      "source": null
+    },
+    {
+      "id": "boughLurker",
+      "name": "미궁 가지숨이",
+      "home": "f8-labyrinth",
+      "share": "common",
+      "look": "beast",
+      "role": "stinger",
+      "traits": { "quickness": 4, "footwork": 4, "precision": 4, "deception": 4, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "slash", "weapon": "blade" },
+      "weakTo": ["thrust", "sweep"],
+      "resists": ["slam"],
+      "skill": {
+        "name": "가지 흔들어내리기",
+        "pattern": "slash",
+        "windup": "short",
+        "breakable": false,
+        "effect": "none",
+        "fact": "가지를 흔들며 짧게 내려와 벤다. 짧은 준비는 끊을 수 없다."
+      },
+      "hint": "가지가 흔들리면 먼저 찌르기로 견제하세요.",
+      "material": { "name": "가지숨이 칼집", "about": "이끼 낀 짧은 칼집." },
+      "answer": "가지가 흔들리면 먼저 찌르기로 견제한다. 짧은 급습은 끊을 수 없고, 내려온 뒤를 벤다.",
+      "unlike": "윈드 와스프는 공중에서 내려온다. 이쪽은 가지를 흔든 뒤 칼로 벤다.",
+      "source": null
+    },
+    {
+      "id": "boughWeaver",
+      "name": "미궁 다리아님",
+      "home": "f8-labyrinth",
+      "share": "some",
+      "look": "insect",
+      "role": "skirmisher",
+      "traits": { "quickness": 3, "footwork": 4, "precision": 3, "deception": 4, "poise": 2, "pressure": 2 },
+      "attack": { "pattern": "bite", "weapon": "fangs" },
+      "weakTo": ["sweep", "slash"],
+      "resists": ["thrust"],
+      "skill": {
+        "name": "다리아래 실",
+        "pattern": "spray",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "web",
+        "fact": "다리 아래에서 실을 걸어 다음 동작을 늦춘다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "다리 아래 실이 보이면 휩쓸기로 막고, 걸기 전에 끊으세요.",
+      "material": { "name": "다리 밑 실뭉치", "about": "다리 밑에 걸린 실." },
+      "answer": "다리 아래로 옆을 도니 휩쓸기로 길을 막는다. 실을 걸기 시작하면 소드 스킬로 끊고, 맞으면 찌르기로 실샘을 노린다.",
+      "unlike": "시켓 스파이더는 수풀에서 그물을 쏜다. 이쪽은 끊긴 다리 아래에서 실을 건다.",
+      "source": null
+    },
+    {
+      "id": "boughRootwall",
+      "name": "미궁 뿌리다리",
+      "home": "f8-labyrinth",
+      "share": "some",
+      "look": "plant",
+      "role": "bulwark",
+      "traits": { "quickness": 1, "footwork": 1, "precision": 2, "deception": 2, "poise": 5, "pressure": 3 },
+      "attack": { "pattern": "strike", "weapon": "vine" },
+      "weakTo": ["strike", "slash"],
+      "resists": ["sweep"],
+      "skill": {
+        "name": "뿌리다리 세우기",
+        "pattern": "strike",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "cut",
+        "fact": "뿌리를 세워 길을 막으며 민다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "뿌리가 서면 타격으로 열고, 밀치기는 먼저 끊으세요.",
+      "material": { "name": "뿌리다리 껍질", "about": "다리처럼 굳은 뿌리 껍질." },
+      "answer": "뿌리가 길을 막으면 타격으로 연다. 밀치기가 시작되면 큰 기술을 아끼고 소드 스킬로 끊는다.",
+      "unlike": "엘더 트렌트는 뿌리가 땅에서 솟는다. 이쪽은 끊긴 다리 자리에 뿌리를 세워 길을 바꾼다.",
+      "source": null
+    },
+    {
+      "id": "boughCaller",
+      "name": "미궁 물울음새",
+      "home": "f8-labyrinth",
+      "share": "rare",
+      "look": "beast",
+      "role": "skirmisher",
+      "traits": { "quickness": 3, "footwork": 3, "precision": 3, "deception": 3, "poise": 3, "pressure": 3 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["sweep", "slash"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "물울음 부르기",
+        "pattern": null,
+        "windup": "medium",
+        "breakable": true,
+        "effect": "howl",
+        "fact": "물 위로 울음이 퍼지면 같은 무리가 다가온다. 울기 시작하면 끊을 수 있다."
+      },
+      "hint": "물울음이 시작되면 끊고, 옆길은 휩쓸기로 막으세요.",
+      "material": { "name": "물울음 깃", "about": "물에 젖은 깃." },
+      "answer": "물울음이 시작되면 소드 스킬로 끊는다. 옆 가지로 도는 무리는 휩쓸기로 길을 막는다.",
+      "unlike": "숲 늑대는 땅에서 운다. 이쪽은 물 위로 울음을 보내 끊긴 다리 건너에서 무리를 부른다.",
+      "source": null
+    }
+  ],
+  "fights": [
+    {
+      "id": "f8-e1",
+      "name": "물 고인 바깥길",
+      "area": "f8-wetwood",
+      "enemies": [{ "monster": "wetwoodLeech", "count": 2 }, { "monster": "wetwoodHeron", "count": 2 }],
+      "idea": "다리 밑 급습을 견제하는 사람과, 가지 위 옆돌기를 휩쓸기로 막는 사람으로 나뉜다."
+    },
+    {
+      "id": "f8-e2",
+      "name": "호숫가의 좁은 다리",
+      "area": "f8-innerwood",
+      "enemies": [{ "monster": "innerwoodApe", "count": 2 }, { "monster": "innerwoodTurtle", "count": 1 }, { "monster": "innerwoodRoot", "count": 1 }],
+      "idea": "가지 건너뛰기를 끊는 사람과, 등딱지를 타격으로 여는 사람과, 뿌리가 올라오면 자리를 옮기는 사람으로 나뉜다."
+    },
+    {
+      "id": "f8-e3",
+      "name": "끊긴 다리 위",
+      "area": "f8-labyrinth",
+      "enemies": [{ "monster": "boughLurker", "count": 2 }, { "monster": "boughWeaver", "count": 1 }, { "monster": "boughRootwall", "count": 1 }],
+      "idea": "가지 급습을 견제하는 사람과, 다리 밑 실을 끊는 사람과, 뿌리 벽을 타격으로 여는 사람으로 나뉜다."
+    }
+  ],
+  "bosses": [
+    {
+      "id": "boughWarden",
+      "name": "가지지기",
+      "look": "plant",
+      "body": "여러 나무의 가지가 한몸으로 얽힌 큰 형상. 보스 방 한가운데 물 위에 뿌리를 내리고 공략대를 본다.",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 4, "poise": 5, "pressure": 4 },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["strike", "thrust"],
+      "idea": "정면 파티가 가지를 받아 내는 동안 다른 파티는 옆 다리와 통로를 지킨다. 체력이 줄면 다리가 걷히므로, 쉬는 자리도 물이 차오르는 것을 보고 옮겨야 한다.",
+      "basic": {
+        "name": "잔가지 후리기",
+        "pattern": "sweep",
+        "fact": "가까운 앞쪽을 잔가지로 짧게 후린다. 막거나 한 걸음 물러서면 덜 다친다."
+      },
+      "moves": [
+        {
+          "id": "boughFan",
+          "name": "앞가지 쓸기",
+          "kind": "frontal",
+          "pattern": "sweep",
+          "windup": "medium",
+          "danger": 4,
+          "often": "often",
+          "from": 100,
+          "fact": "앞쪽 가지를 한꺼번에 저어 부채꼴을 친다. 앞에 몰릴수록 많이 맞는다.",
+          "answer": "정면에는 맡은 사람만 남긴다. 그 사람은 막거나 옆으로 빠진다."
+        },
+        {
+          "id": "boughLine",
+          "name": "한다리 찌르기",
+          "kind": "overhead",
+          "pattern": "thrust",
+          "windup": "medium",
+          "danger": 3,
+          "often": "often",
+          "from": 100,
+          "fact": "한 줄의 다리 위로 곧은 가지를 찌른다. 옆으로 비키면 피할 수 있다.",
+          "answer": "노려진 줄의 사람이 옆으로 비킨다. 같은 줄에 선 이도 함께 벗어난다."
+        },
+        {
+          "id": "boughLift",
+          "name": "둘레 다리걷기",
+          "kind": "circle",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 50,
+          "fact": "둘레의 다리가 한꺼번에 걷힌다. 붙어 있으면 옆과 뒤도 안전하지 않다.",
+          "answer": "둘레에 있던 파티가 가운데 남은 다리로 옮긴다."
+        },
+        {
+          "id": "boughDrop",
+          "name": "가지 낙하",
+          "kind": "leap",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 25,
+          "fact": "굵은 가지가 멀리 모인 무리 위로 떨어진다. 착지 자리에 예고가 보인다.",
+          "answer": "뒤에서 쉬던 파티가 흩어진다. 한곳에 모여 있으면 표적이 된다."
+        },
+        {
+          "id": "boughBreak",
+          "name": "한다리 가르기",
+          "kind": "signature",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 5,
+          "often": "rare",
+          "from": 100,
+          "fact": "오래 힘을 모은 뒤 앞쪽 다리를 가지로 가른다. 혼자서는 받아낼 수 없다.",
+          "answer": "두 사람 이상이 때를 맞춰 함께 쳐낸다. 성공하면 공략대가 몰아칠 틈이 생긴다."
+        }
+      ],
+      "changes": [
+        { "at": 75, "what": "guards", "text": "안쪽 통로에서 근위병이 들어온다." },
+        { "at": 50, "what": "guards", "text": "근위병이 다시 들어오고, 둘레의 물이 높아진다." },
+        { "at": 25, "what": "weapon", "text": "가지를 물에 담그고 뿌리로 친다. 뒤쪽이 더 이상 쉬는 자리가 아니다." }
+      ],
+      "guard": {
+        "id": "boughGuard",
+        "name": "가지 파수",
+        "look": "plant",
+        "role": "bulwark",
+        "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 2, "poise": 4, "pressure": 3 },
+        "attack": { "pattern": "sweep", "weapon": "vine" },
+        "weakTo": ["strike", "slash"],
+        "resists": ["sweep"],
+        "skill": {
+          "name": "가지 밀치기",
+          "pattern": "strike",
+          "windup": "medium",
+          "breakable": true,
+          "effect": "none",
+          "fact": "가지를 앞으로 세워 통로를 막으며 민다. 준비 중 소드 스킬로 끊을 수 있다."
+        },
+        "hint": "가지가 앞으로 오면 타격으로 열고, 밀치기는 먼저 끊으세요.",
+        "answer": "통로를 맡은 파티가 가지를 타격으로 열고 밀치기를 끊는다.",
+        "unlike": "미궁 뿌리다리보다 작고 가지가 가늘다. 통로를 막아 공략대의 이동을 늦춘다."
+      },
+      "raidWork": [
+        "보스 정면에서 앞가지를 받아 낸다",
+        "옆 다리에서 보스의 빈 몸통을 벤다",
+        "두 통로에서 들어오는 근위병을 막는다",
+        "다리가 걷히면 남은 다리로 옮긴다",
+        "큰 가르기가 모이면 앞으로 나가 함께 쳐낸다"
+      ],
+      "clues": [
+        { "cells": 10, "reveals": ["boss", "guard"] },
+        { "cells": 20, "reveals": ["boughLift"] },
+        { "cells": 30, "reveals": ["boughFan", "boughBreak"] }
+      ],
+      "lastAttackItem": {
+        "name": "물가지의 창",
+        "slot": "weapon",
+        "weapon": "spear",
+        "about": "보스에게 마지막 일격을 넣은 사람에게 주어진 가지 창. 이 세계에 하나뿐이다."
+      },
+      "needsNew": [],
+      "source": null
+    },
+    {
+      "id": "boughWarden",
+      "name": "가지지기",
+      "look": "plant",
+      "body": "여러 나무의 가지가 한몸으로 얽힌 큰 형상. 방 안의 다리가 싸움 중에 바뀌고, 걷힌 다리는 건널 수 없다.",
+      "traits": { "quickness": 2, "footwork": 3, "precision": 3, "deception": 5, "poise": 5, "pressure": 4 },
+      "weakTo": ["slash", "charge"],
+      "resists": ["slam"],
+      "idea": "보스보다 남은 다리를 먼저 본다. 파티는 열린 다리를 나눠 지키고, 다리가 걷히면 다음 다리로 옮긴다. 한 파티만 한 다리에 남으면 물에 고립된다.",
+      "basic": {
+        "name": "물이끼 뿌리기",
+        "pattern": "spray",
+        "fact": "가까운 다리에 짧은 물이끼를 뿌린다. 한 걸음 물러서면 덜 다친다."
+      },
+      "moves": [
+        {
+          "id": "spanFan",
+          "name": "열린다리 쓸기",
+          "kind": "frontal",
+          "pattern": "sweep",
+          "windup": "medium",
+          "danger": 4,
+          "often": "often",
+          "from": 100,
+          "fact": "아직 열린 다리 앞쪽을 가지로 쓸어 친다. 앞에 사람이 많을수록 자주 쓴다.",
+          "answer": "열린 다리 정면 인원을 줄이고, 맡은 사람은 막은 뒤 바로 교대한다."
+        },
+        {
+          "id": "spanLine",
+          "name": "좁은다리 찌르기",
+          "kind": "overhead",
+          "pattern": "thrust",
+          "windup": "medium",
+          "danger": 3,
+          "often": "often",
+          "from": 100,
+          "fact": "좁아진 다리의 한 줄로 가지를 찌른다. 옆으로 비키면 피할 수 있다.",
+          "answer": "노려진 줄에서 모두 옆으로 빠진다. 걷힌 쪽으로 비키면 발이 묶인다."
+        },
+        {
+          "id": "spanLift",
+          "name": "다리목 걷기",
+          "kind": "circle",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 75,
+          "fact": "둘레의 낮은 다리가 물에 잠기며 걷힌다. 예비 동작이 길다.",
+          "answer": "낮은 다리의 파티가 아직 열린 다리로 옮긴다. 다리가 하나면 순서를 정한다."
+        },
+        {
+          "id": "spanDrop",
+          "name": "고립 가지낙하",
+          "kind": "leap",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 50,
+          "fact": "물에 갈라져 남은 무리 위로 가지가 떨어진다. 착지 자리에 예고가 보인다.",
+          "answer": "갈라진 파티가 한곳에 모이지 않는다. 예고가 보이면 열린 다리로 흩어진다."
+        },
+        {
+          "id": "spanBreak",
+          "name": "열린다리 가르기",
+          "kind": "signature",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 5,
+          "often": "rare",
+          "from": 25,
+          "fact": "오래 힘을 모은 뒤 앞쪽 열린 다리를 가지로 가른다. 혼자서는 받아낼 수 없다.",
+          "answer": "같은 다리에 선 두 사람 이상이 함께 쳐낸다. 다리가 끊긴 채로 받으면 실패한다."
+        }
+      ],
+      "changes": [
+        { "at": 75, "what": "new", "text": "다리가 바뀐다. 서 있던 낮은 다리가 걷힌다." },
+        { "at": 50, "what": "guards", "text": "안쪽 통로에서 근위병이 들어온다." },
+        { "at": 25, "what": "new", "text": "열린 다리가 더 줄어든다. 여러 파티가 한 다리를 나눠 써야 한다." }
+      ],
+      "guard": "boughGuard",
+      "raidWork": [
+        "열린 다리마다 파티를 나눠 자리를 지킨다",
+        "다리가 바뀌면 보스도 따라 옮긴다",
+        "통로 쪽 다리에서 근위병을 막는다",
+        "한 다리가 걷히면 가까운 파티가 다음 다리를 연다",
+        "큰 가르기가 모이면 같은 다리에서 함께 쳐낸다"
+      ],
+      "clues": [
+        { "cells": 10, "reveals": ["boss", "guard"] },
+        { "cells": 20, "reveals": ["spanLift"] },
+        { "cells": 30, "reveals": ["spanFan", "spanBreak"] }
+      ],
+      "lastAttackItem": {
+        "name": "물가지 외투",
+        "slot": "armor",
+        "weapon": null,
+        "about": "보스에게 마지막 일격을 넣은 사람에게 주어진 잎 외투. 이 세계에 한 벌뿐이다."
+      },
+      "needsNew": [
+        "보스 방의 다리가 걷히고, 걷힌 다리는 건널 수 없다. 열린 다리는 싸움 중에 바뀐다.",
+        "열린 다리가 모자라면 여러 파티가 한 다리를 나눠 서야 한다."
+      ],
+      "source": null
+    }
+  ],
+  "quest": {
+    "name": "제8층 공략 준비",
+    "summary": "나무다리 마을에 탑 꼭대기 방을 열 회의가 잡혔다는 말이 돈다. 건널 준비를 하고, 공략에 보탤 일을 고른다.",
+    "steps": [
+      {
+        "name": "가지쉼의 소문",
+        "text": "다리 마을 사람들이 탑 아래에서 다리가 흔들린다고 전한다. 회의에 이름을 올리려면 먼저 혼자 사냥을 버틸 수 있어야 한다.",
+        "goal": { "kind": "level" },
+        "goalText": "레벨 {n} 이상",
+        "reward": ["xp"]
+      },
+      {
+        "name": "공략에 보탤 것",
+        "text": "회의 전에 각자 할 일을 고른다. 하나만 고를 수 있고, 고른 길에 따라 얻는 것이 다르다.",
+        "choices": [
+          {
+            "name": "정찰",
+            "text": "끊긴 다리를 따라 적의 준비 동작을 적는다. 돌아온 정찰대는 꼭대기에서 들은 말을 나눠 준다.",
+            "goal": { "kind": "observe", "monster": "boughLurker", "fact": "skill" },
+            "goalText": "미궁 외곽 적의 특기를 한 번 이상 관찰",
+            "reward": ["xp", "clue"]
+          },
+          {
+            "name": "보급",
+            "text": "회의에 모일 사람들이 쓸 회복 포션을 모아 마을 창고에 넣는다.",
+            "goal": { "kind": "deliver", "item": "healingPotion" },
+            "goalText": "회복 포션 {n}개 전달 (전달하면 사라집니다)",
+            "reward": ["xp", "col"]
+          },
+          {
+            "name": "선발대",
+            "text": "수목 길을 막는 적을 줄여 공략대가 입구까지 걷게 한다.",
+            "goal": { "kind": "kills", "area": "f8-labyrinth" },
+            "goalText": "「수목 미궁 외곽」의 적 {n}마리 처치",
+            "reward": ["xp", "clue"]
+          }
+        ]
+      },
+      {
+        "name": "공략 회의",
+        "text": "가지쉼 광장에 사람들이 모였다. 누가 앞을 맡고 누가 다리를 옮길지 정한 뒤에야 보스 방에 들어갈 수 있다.",
+        "goal": { "kind": "level" },
+        "goalText": "회의에 참석",
+        "reward": ["xp", "clue"]
+      }
+    ]
+  },
+  "companions": [
+    {
+      "name": "수현",
+      "role": "defender",
+      "weapon": "spear",
+      "focus": ["guarding", "endurance", "spatialAwareness"],
+      "note": "물숲 다리에서 넘어진 동료를 창으로 끌어 올렸다."
+    },
+    {
+      "name": "라온",
+      "role": "defender",
+      "weapon": "mace",
+      "focus": ["parrying", "composure", "strength"],
+      "note": "안숲 다리에서 등딱지 앞에 서서 뒤를 지켰다."
+    },
+    {
+      "name": "예준",
+      "role": "striker",
+      "weapon": "oneHandedSword",
+      "focus": ["agility", "skillExecution", "combination"],
+      "note": "미궁 정찰대에서 가지가 흔들릴 때 옆을 베었다."
+    },
+    {
+      "name": "하윤",
+      "role": "striker",
+      "weapon": "rapier",
+      "focus": ["accuracy", "reaction", "evasion"],
+      "note": "다리 밑에서 뛰어오른 적을 찌르고 다음 가지로 옮겨 갔다."
+    },
+    {
+      "name": "소율",
+      "role": "supporter",
+      "weapon": "dagger",
+      "focus": ["cooperation", "observation", "detection"],
+      "note": "프리벤에서 길을 잃은 파티를 다리 마을로 데려왔다."
+    },
+    {
+      "name": "이든",
+      "role": "supporter",
+      "weapon": "scythe",
+      "focus": ["adaptability", "concealment", "judgment"],
+      "note": "끊긴 다리마다 표시를 남기고 다음 길을 먼저 찾았다."
+    }
+  ],
+  "gear": {
+    "shopPrefix": "물들인",
+    "shopArmor": { "id": "wetwoodCoat", "name": "물들인 코트", "about": "물을 덜 먹는 잎 외투." },
+    "forgePrefix": "가지엮은",
+    "forgeFrom": ["boughRootwall", "innerwoodRoot"],
+    "needleArmor": { "id": "boughVest", "name": "가지 조끼" },
+    "needleFrom": ["wetwoodHeron", "boughWeaver"]
+  },
+  "questions": [
+    "팔층 몬스터와 보스 이름은 연 위키에 없었다. 가지지기와 사냥터 이름은 창작이다.",
+    "프리벤만 주 마을로 확인했고, 미궁 앞 마을 가지쉼은 창작이다. 원작 마을이 확인되면 바꿀지 정해 달라.",
+    "호수 안쪽 숲의 수도 이름은 초안에 넣지 않았다. 사냥터로 쓸지 정해 달라.",
+    "다리가 걷히는 싸움을 지금 규칙의 예고 기술로 옮길지, 다리가 바뀌는 새 규칙으로 둘지 정해 달라.",
+    "마지막 일격 장비의 원작 이름은 확인하지 못해 창작했다."
+  ]
+}

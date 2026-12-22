@@ -12,7 +12,7 @@ import { settleAccount } from './activity.ts';
 import { addEvent, audit } from './events.ts';
 import { findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { grantItem, itemInfo } from './inventory.ts';
-import { knowledgeMap, mergeObservations } from './knowledge.ts';
+import { knowledgeMap, learnTowns, mergeObservations } from './knowledge.ts';
 import { areaMapView, monsterView } from './knowledgeViews.ts';
 
 const M = BALANCE.market;
@@ -228,7 +228,10 @@ export async function buyInfo(db: Db, accountId: string, listingId: string, now:
     const result = await mergeObservations(
       tx, accountId, Object.fromEntries(l.fragments.map((f) => [f.id, tradedObservations(f.id, f.observations)])), 'trade', now,
     );
+    // a map, bought or drawn, shows where its roads lead
+    const shown = l.subjectKind === 'area' ? await learnTowns(tx, accountId, getHuntingArea(l.subjectId)!, now) : null;
     await addEvent(tx, ch.id, 'info_bought', { newFragments: result.added, upgraded: result.upgraded, price: l.price }, now);
+    for (const id of shown?.changed ?? []) await addEvent(tx, ch.id, 'town_found', { town: id.split(':')[1], by: 'map', areaId: l.subjectId }, now);
     await audit(tx, accountId, 'market.info.buy', { listingId: l.id, price: l.price, added: result.added });
     const known = await knowledgeMap(tx, accountId);
     const [acc] = await tx.select({ seenAt: accounts.knowledgeSeenAt }).from(accounts).where(eq(accounts.id, accountId));

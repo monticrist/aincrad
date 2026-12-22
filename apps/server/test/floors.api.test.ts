@@ -121,7 +121,7 @@ describe('each player chooses the floor they stand on (A43)', () => {
     expect((await p.dash()).character!.activity!.phase).toBe('returning');
     expect(await p.travel(1)).toBe('not_in_town');
     // the walk is over: the request itself settles it
-    t += (HUNTING_AREAS['f2-savanna']!.returnBouts * BALANCE.hunting.boutSeconds * 1000) + 2 * MIN;
+    t += (HUNTING_AREAS['f2-savanna']!.roads[0]!.bouts * BALANCE.hunting.boutSeconds * 1000) + 2 * MIN;
     expect(await p.travel(1)).toBe('ok');
     expect((await p.dash()).character).toMatchObject({ floor: 1, activity: null });
   });

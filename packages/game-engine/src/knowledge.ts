@@ -9,11 +9,13 @@ const K = BALANCE.knowledge;
 /**
  * Fragment ids:
  *  map:<area>:visited · map:<area>:<x>.<y>
+ *  town:<id>:place
  *  monster:<id>:sighted · :habitat:<area> · :attack · :interval · :defense · :pursuit · :ability:<id> · :drop:<item>
  */
 export function factKind(id: string): FactKind | null {
   const p = id.split(':');
   if (p[0] === 'map' && p.length === 3) return p[2] === 'visited' ? 'visited' : /^\d+\.\d+$/.test(p[2]!) ? 'cell' : null;
+  if (p[0] === 'town' && p.length === 3) return p[2] === 'place' ? 'place' : null;
   if (p[0] === 'monster' && p[2] && Object.prototype.hasOwnProperty.call(K.thresholds, p[2])) return p[2] as FactKind;
   return null;
 }
@@ -32,6 +34,10 @@ export function tradedObservations(id: string, sellerObservations: number): numb
 }
 
 export const cellFragment = (areaId: string, x: number, y: number) => `map:${areaId}:${x}.${y}`;
+/** Knowing where a town lies: enough to walk there, or to make for it in a retreat (A44). */
+export const townFragment = (townId: string) => `town:${townId}:place`;
 
 const RANK: Record<Confidence | 'unknown', number> = { unknown: 0, observed: 1, inferred: 2, verified: 3 };
 export const atLeast = (c: Confidence | undefined, min: Confidence) => RANK[c ?? 'unknown'] >= RANK[min];
+/** the surer of two people's knowledge of the same fact */
+export const surer = (a: Confidence | undefined, b: Confidence | undefined) => (RANK[b ?? 'unknown'] > RANK[a ?? 'unknown'] ? b : a);

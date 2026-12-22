@@ -64,7 +64,7 @@ test('the shop has the line of the floor one stands on', async ({ page }, info) 
     expect((await page.request.post('/api/travel', { data: { floor: 2 } })).ok()).toBe(true);
     await page.goto('/inventory');
     const shop = page.locator('#shop');
-    await expect(shop.getByRole('heading', { name: '제2층 마을 상점' })).toBeVisible();
+    await expect(shop.getByRole('heading', { name: '울바스 상점' })).toBeVisible();
     await expect(shop.locator('.shop-shelf')).toHaveText(['소모품', '제2층 장비']);
     await expect(shop).toContainText('레벨 8부터 장착');
     await expect(shop).not.toContainText('아이언 소드');

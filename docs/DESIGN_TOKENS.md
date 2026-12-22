@@ -83,6 +83,7 @@ Ground decal for an enemy's committed attack on the animated stage, the tactical
 | `--dur-fast` / `--dur-base` | `120ms` / `200ms` (0ms under reduced motion) |
 | `--ease-out` | `cubic-bezier(.16, 1, .3, 1)` |
 | `--hit-min` | `36px` (44px under `pointer: coarse`) |
+| `--tabbar-h` | `57px`: the phone's tab bar without the safe area. The page keeps this much free at its foot, and what sticks to the foot of the screen sits on it |
 
 ## Breakpoints
 `sm 390` (reference phone) · `md 768` · `lg 1024` · `xl 1366` · `2xl 1920`.

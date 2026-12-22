@@ -120,7 +120,7 @@ export interface EnemyPreset {
   nameKo: string;
   sprite: MonsterSprite;
   abilityKo: string;
-  scene: 'meadow' | 'forest' | 'ruins';
+  scene: import('@aincrad/shared').FieldScene;
 }
 
 export const ENEMY_PRESETS: readonly EnemyPreset[] = [

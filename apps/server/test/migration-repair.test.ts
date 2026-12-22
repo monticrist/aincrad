@@ -38,3 +38,26 @@ it.each([history[9]!.folderMillis, 1797735600000, 1797803222895])('upgrades earl
     await pg.close();
   }
 });
+
+it('finds the towns that maps drawn before towns were hidden already lead to, and no others', async () => {
+  const pg = new PGlite();
+  try {
+    const towns = history.findIndex((m) => m.sql.some((s) => s.includes('ADD COLUMN "town"')));
+    for (const migration of history.slice(0, towns)) for (const statement of migration.sql) await pg.exec(statement);
+    const account = async (name: string) => (await pg.query<{ id: string }>('INSERT INTO accounts (display_name) VALUES ($1) RETURNING id', [name])).rows[0]!;
+    const mapper = await account('mapper'), beginner = await account('beginner');
+    const know = (owner: string, fragment: string) => pg.query(
+      `INSERT INTO account_knowledge (account_id, fragment_id, confidence, source) VALUES ($1, $2, 'observed', 'hunting')`, [owner, fragment]);
+    for (const [area, n] of [['f1-horunka-forest', 3], ['f1-nepent-grove', 2], ['f1-labyrinth-outskirts', 2]] as const) {
+      await know(mapper.id, `map:${area}:visited`);
+      for (let i = 0; i < n; i++) await know(mapper.id, `map:${area}:${i}.1`);
+    }
+    await know(beginner.id, 'map:f1-horunka-forest:visited');
+    for (const statement of history[towns]!.sql) await pg.exec(statement);
+    const { rows } = await pg.query(`SELECT account_id, fragment_id, confidence, observations FROM account_knowledge WHERE fragment_id LIKE 'town:%'`);
+    // two maps lead to Horunka, the third one is a cell short of Tolbana
+    expect(rows).toEqual([{ account_id: mapper.id, fragment_id: 'town:f1-horunka:place', confidence: 'verified', observations: 1 }]);
+  } finally {
+    await pg.close();
+  }
+});

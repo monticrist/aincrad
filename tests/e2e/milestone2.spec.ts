@@ -201,7 +201,8 @@ test('dangerous area confirmation, low-HP warning and permanent death', async ({
   await noHorizontalOverflow(page);
   await shot(page, '14-risk-confirm', p);
   await dialog.getByRole('button', { name: '위험을 이해하고 시작' }).click();
-  await expect(page.getByText('사냥 중 · 미궁 구역 외곽').first()).toBeVisible();
+  // It is a long way from the Town of Beginnings: the walk comes first, and is already part of the danger (A44).
+  await expect(page.getByText('사냥터로 가는 중 · 미궁 구역 외곽').first()).toBeVisible();
 
   // Advance an hour on the pinned hunt seed: the fixture character dies to a monster blow under the normal rules.
   // (Thresholds of 0 do not guarantee this for every character: psyche may pull one out, see dev-fixture.api.test.ts.)

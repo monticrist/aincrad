@@ -79,15 +79,25 @@ species(5, 'moldyMummy', '몰디 머미', 'humanoid', 'bruiser', ratings(3,3,8,6
 species(5, 'ruinGolem', '유적 골렘', 'humanoid', 'bulwark', ratings(3,2,7,3,17,16), 115,34,4,2850,
   'strike',null,{ strike: 1.5, thrust: 0.7 }, move('collapse','석주 낙하','slam',1600,2,'두 주먹을 맞대면 돌기둥이 떨어진다. 준비가 길고 타격에 취약하다.'), '각인 석편');
 
+/** The main town of each floor (C28): where the teleport gate stands, and so far the only town these floors have. */
+const GATES: Record<number, { id: string; nameKo: string; noteKo: string }> = {
+  2: { id: 'f2-urbus', nameKo: '울바스', noteKo: '탁자 모양 산을 파내어 만든 2층의 거점.' },
+  3: { id: 'f3-zumfut', nameKo: '줌푸트', noteKo: '커다란 나무 속을 파고 층층이 쌓아 올린 3층의 거점.' },
+  4: { id: 'f4-rovia', nameKo: '로비아', noteKo: '물길이 거리를 대신하는 4층의 거점.' },
+  5: { id: 'f5-karluin', nameKo: '카를루인', noteKo: '오래된 유적 위에 자리 잡은 5층의 거점.' },
+};
+
 function zone(floor: number, key: string, nameKo: string, scene: HuntingAreaDef['scene'],
   weights: Record<string, number>, publicNoteKo: string, map: string[], from?: string) {
   const id = 'f' + floor + '-' + key;
-  UPPER_FLOORS[floor] ??= { floor, nameKo: '제' + floor + '층', canon: false, towns: [], activityLocations: [] };
+  const gate = GATES[floor]!;
+  UPPER_FLOORS[floor] ??= { floor, nameKo: '제' + floor + '층', canon: false, activityLocations: [],
+    towns: [{ ...gate, kind: 'town', safeZone: true, risk: 'safeZone', canon: true, canonRef: ['C28'] }] };
   UPPER_AREAS[id] = {
     floor, id, nameKo, scene, map, publicNoteKo, canon: false, safeZone: false,
     kind: scene === 'ruins' ? 'dungeon' : 'field', risk: from ? 'high' : 'uncertain',
     encounterChance: from ? 0.8 : 0.7, surroundChance: from ? 0.015 : 0.006,
-    returnBouts: from ? 20 : 12, crystalAllowed: true,
+    roads: [{ town: gate.id, bouts: from ? 20 : 12, cells: 0 }], crystalAllowed: true,
     spawns: Object.entries(weights).map(([monsterId, weight]) => ({ monsterId, weight })),
     ...(from && { trail: { from, cells: 6 } }),
   };

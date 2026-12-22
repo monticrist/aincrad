@@ -61,4 +61,18 @@ test('a full party of six meets a full pack on the west field (A34 capacity)', a
   await expect(page.locator('.hate-row')).toHaveCount(6);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   await scene.screenshot({ path: `test-results/screens/${project}/pack.png` });
+  // two species share this field, and a group may hold both: each kind is named with its number (A45)
+  const mixed = page.locator('.stage').getByText(/[가-힣 ]+ \d마리, [가-힣 ]+ \d마리와 교전/).first();
+  for (let i = 0; i < 6 && !await mixed.isVisible(); i++) {
+    await Promise.all([page.waitForResponse(r => r.url().includes('/api/dev/advance')), advance.click()]);
+    await expect(advance).toBeEnabled();
+    await mixed.waitFor({ state: 'visible', timeout: 8_000 }).catch(() => undefined);
+  }
+  await expect(mixed).toBeVisible();
+  await scene.screenshot({ path: `test-results/screens/${project}/pack-mixed.png` });
+  // the end of a fight leaves everything below the stage where it was, the recall button too
+  const depth = () => page.locator('.stage').evaluate((el) => Math.round(el.getBoundingClientRect().bottom - el.querySelector('canvas')!.getBoundingClientRect().bottom));
+  const during = await depth();
+  await expect(page.locator('.stage-now')).toHaveText('사냥감을 찾는 중', { timeout: 20_000 });
+  expect(await depth()).toBe(during);
 });

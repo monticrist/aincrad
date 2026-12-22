@@ -3,6 +3,7 @@ import type { FeatureId, HuntingPolicy } from '@aincrad/shared';
 import { adventurer } from './adventurers.ts';
 import { stressOf, townRelief } from './psyche.ts';
 import { simulateHunting, type HuntState } from './hunting.ts';
+import { headFor, nearestTown, townKnown } from './roads.ts';
 import { simulateTraining } from './activity.ts';
 import { maxHpFor } from './character.ts';
 import { chooseFeatureGrowth, preferredTechnique } from './features.ts';
@@ -69,7 +70,7 @@ function grow(c:NpcCareer,n:NpcAdventurerDef,levels:readonly number[]){
 }
 function town(c:NpcCareer){
   c.activity='town';c.areaId=null;c.expeditionBouts=0;c.hunt.phase='hunting';
-  c.hunt.returnLeft=0;c.hunt.hotMs=0;c.hunt.hotRate=0;
+  c.hunt.returnLeft=0;c.hunt.hotMs=0;c.hunt.hotRate=0;delete c.hunt.walk;
 }
 /** One authoritative minute of NPC activity. One real training bout or one field bout;
  * unused field time is travel/downtime. No account rewards, free XP or simulated party copies. */
@@ -109,7 +110,8 @@ export function advanceNpcCareer(initial:NpcCareer,n:NpcAdventurerDef,areas:read
   const area=areas.find(a=>a.id===c.areaId)??getHuntingArea(c.areaId??'');
   if(!area){town(c);c.lastAction='return';return c;}
   if(c.expeditionBouts>=EXPEDITION_LIMIT&&h.phase!=='returning'){
-    h.phase='returning';h.returnLeft=area.returnBouts;
+    const home=nearestTown(area,id=>townKnown(id,fact=>h.knowledge?.[fact]));
+    h.phase='returning';h.walk=headFor(home.town);h.returnLeft=home.bouts;
   }
   const r=simulateHunting(h,area,npcCareerPolicy(f),1,c.rngState);
   c.hunt=r.state;c.rngState=r.rngState;c.col+=r.col;c.kills+=Object.values(r.kills).reduce((a,b)=>a+b,0);

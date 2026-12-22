@@ -1,5 +1,5 @@
 import type { WeaponType } from '@aincrad/shared';
-import { drawSpecialBlade, drawWasp, fieldLayout, makeLandscape } from '../components/game/fieldScene.ts';
+import { drawCreature, drawQuadruped, drawSpecialBlade, drawWasp, fieldLayout, makeLandscape } from '../components/game/fieldScene.ts';
 import { WEAPON_PROFILES } from './profiles.ts';
 import type {
   ActorPoseState,
@@ -16,9 +16,9 @@ const TAU = Math.PI * 2;
 const COAT_COLORS = ['#296aab', '#bb5a40', '#3f8d75', '#9259ac', '#c58b38', '#445386'];
 const HAIR_COLORS = ['#23354b', '#763e31', '#e1bb72', '#614457', '#374756', '#8c7b76'];
 
-const terrainCache = new Map<'meadow' | 'forest' | 'ruins', ReturnType<typeof makeLandscape>>();
+const terrainCache = new Map<RenderOptions['scene'], ReturnType<typeof makeLandscape>>();
 
-function getTerrain(scene: 'meadow' | 'forest' | 'ruins') {
+function getTerrain(scene: RenderOptions['scene']) {
   let fn = terrainCache.get(scene);
   if (!fn) {
     fn = makeLandscape(scene);
@@ -672,28 +672,8 @@ function drawArticulatedEnemy(
     oval(c, '#a46444', -4, -42, 12, 12);
     poly(c, '#894936', -9, -48, -19, -59, 2, -50, 11, -61, 7, -43);
     oval(c, '#ffd07f', -10, -43, 2, 1.5);
-  } else {
-    const wolf = sprite === 'canine';
-    const coat = wolf ? '#536983' : '#834837';
-    const dark = wolf ? '#344358' : '#492e30';
-    const lit = wolf ? '#93a6b9' : '#b46b46';
-    for (const i of [-1, 1]) {
-      for (const side of [-1, 1]) {
-        const x = i * 14 + side * 3;
-        line(c, dark, 5, x, -17, x, -5, x - 2, -2);
-      }
-    }
-    line(c, dark, wolf ? 6 : 2, 17, -19, 27, -22, 30, wolf ? -30 : -19);
-    oval(c, dark, 2, -19, 23, wolf ? 10 : 15);
-    oval(c, coat, 4, -23, 22, wolf ? 10 : 14);
-    poly(c, lit, -16, -27, -16, -38, -10, -34, -8, -41, 3, -35, 13, -35, 21, -30, 10, -30, -2, -24);
-    oval(c, coat, -15, -21, 13, 14, -0.5);
-    poly(c, dark, -24, -26, -29, wolf ? -45 : -35, -17, -30, -5, -29, -2, wolf ? -46 : -36, 0, -22, -13, -15, -19, -12, -27, -18);
-    poly(c, lit, -22, -28, -14, -29, -7, -23, -19, -21);
-    oval(c, wolf ? '#d5d4cc' : '#ab7363', -23, -15, 8, 6);
-    oval(c, dark, -27, -16, 4.3, 3);
-    line(c, '#ffca76', 2.3, -19, -21, -15, -23);
-    if (!wolf) poly(c, '#fff6d1', -19, -10, -11, -15, -12, -21, -16, -16, -23, -14);
+  } else if (!drawCreature(c, sprite, 0, 0)) {
+    drawQuadruped(c, sprite === 'canine' || sprite === 'goat' ? sprite : 'beast', 0);
   }
 
   if (actor.hurtIntensity > 0.08) {

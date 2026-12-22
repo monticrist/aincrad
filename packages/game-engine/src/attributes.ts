@@ -45,5 +45,5 @@ export const ATTRIBUTE_EFFECTS: Record<AttributeKey, AttributeEffect[]> = {
   ],
   detection: [{ consumer: 'hunting.ambush', description: '기습(몬스터 선공) 방지', status: 'implemented', milestone: 2 }],
   concealment: [{ consumer: 'statusRules.selfCareMultiplier', description: '자기관리: 휴식 중 회복 효율', status: 'implemented', milestone: 2 }],
-  spatialAwareness: [{ consumer: 'hunting.returnBouts', description: '귀환 경로 단축', status: 'implemented', milestone: 2 }, { consumer: 'knowledge.mapFragmentChance', description: '지도 조각 기록', status: 'planned', milestone: 3 }],
+  spatialAwareness: [{ consumer: 'hunting.homeBouts', description: '귀환 경로 단축', status: 'implemented', milestone: 2 }, { consumer: 'knowledge.mapFragmentChance', description: '지도 조각 기록', status: 'planned', milestone: 3 }],
 };

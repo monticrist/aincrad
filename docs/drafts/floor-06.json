@@ -1,0 +1,714 @@
+{
+  "floor": 6,
+  "theme": "독이 흔한 황야와 숲을 지난 뒤, 면이 바뀌는 미궁에서 설 자리를 다시 고르는 법을 배운다.",
+  "lesson": "미궁의 적이 몸을 비틀어 면을 바꾸는 동작은 보스의 면 돌리기와 같은 신호다. 독침을 들어 올리는 동작은 보스가 한 면을 통째로 물들이는 기술과 같다. 끊을 준비와 자리를 옮길 준비를 가른 뒤에 보스 방에 들어간다.",
+  "towns": [
+    {
+      "id": "f6-stachion",
+      "name": "스타키온",
+      "about": "회색 돌덩이로 쌓은 네모난 큰 마을. 남쪽 광장에 전이문이 있다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/286.html", "took": "마을 이름, 주 마을, 회색 돌, 네모난 마을, 전이문 광장" }
+    },
+    {
+      "id": "f6-murutsuki",
+      "name": "무르츠키",
+      "about": "모래빛 돌집과 큰 샘이 있는 마을. 미궁으로 가는 사람들이 여기서 물을 채운다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/286.html", "took": "마을 이름, 샘, 모래빛 돌집" }
+    }
+  ],
+  "areas": [
+    {
+      "id": "f6-waste",
+      "name": "북서 독황야",
+      "kind": "field",
+      "scene": "meadow",
+      "after": null,
+      "note": "풀이 누렇게 마른 들판에 구멍이 많고, 구멍마다 흙이 축축하다.",
+      "map": ["GGGTGGDG", "GGPPGGGG", "EPPGPPPG", "GDGWWGPG", "GGWWGCGG"],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/1095.html", "took": "북서 황야, 독이 있는 몬스터가 많다는 점" }
+    },
+    {
+      "id": "f6-woods",
+      "name": "스타키온 근교 숲",
+      "kind": "field",
+      "scene": "forest",
+      "after": "f6-waste",
+      "note": "마을 밖 숲에 깨진 열매 껍질이 쌓여 있고, 나뭇가지가 자주 흔들린다.",
+      "map": ["TTDTTGTT", "TGPPTTDT", "EPPGPPGT", "TGCTTPTT", "TTTGDGTT"],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/1095.html", "took": "스타키온 근교 숲" }
+    },
+    {
+      "id": "f6-labyrinth",
+      "name": "오각 미궁 외곽",
+      "kind": "labyrinth",
+      "scene": "ruins",
+      "after": "f6-woods",
+      "note": "위에서 보면 다섯 모서리의 탑이고, 바깥 벽에 같은 크기의 돌칸이 이어진다.",
+      "map": ["RRDPRRPR", "RPPPRPCR", "EPPPPPPR", "RPPRRDPR", "RRPPPDPR"],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/286.html", "took": "오각형 미궁, 돌칸으로 된 탑" }
+    }
+  ],
+  "monsters": [
+    {
+      "id": "wasteScorpion",
+      "name": "황야 독전갈",
+      "home": "f6-waste",
+      "share": "common",
+      "look": "insect",
+      "role": "stinger",
+      "traits": { "quickness": 3, "footwork": 3, "precision": 4, "deception": 3, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "thrust", "weapon": null },
+      "weakTo": ["thrust", "strike"],
+      "resists": ["slash"],
+      "skill": {
+        "name": "독침 들어찍기",
+        "pattern": "thrust",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "none",
+        "fact": "꼬리 독침을 높이 들었다가 짧게 찍는다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "독침이 올라가면 먼저 끊고, 끊지 못하면 옆으로 비키세요.",
+      "material": { "name": "황야 독침", "about": "끝이 검은 독침." },
+      "answer": "독침이 올라가면 소드 스킬로 끊는다. 끊지 못하면 옆으로 비키고, 찍은 뒤를 찌른다.",
+      "unlike": "윈드 와스프는 짧게 급강하한다. 이쪽은 독침을 들어 올리는 준비가 보이고, 끊을 수 있다.",
+      "source": null
+    },
+    {
+      "id": "wasteCentipede",
+      "name": "황야 긴지네",
+      "home": "f6-waste",
+      "share": "some",
+      "look": "insect",
+      "role": "skirmisher",
+      "traits": { "quickness": 4, "footwork": 4, "precision": 2, "deception": 3, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "bite", "weapon": "fangs" },
+      "weakTo": ["sweep", "slash"],
+      "resists": ["thrust"],
+      "skill": {
+        "name": "몸통 감기",
+        "pattern": "sweep",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "lure",
+        "fact": "긴 몸으로 발을 감아 다음 동작을 늦춘다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "몸이 옆으로 휘면 휩쓸기로 길을 막고, 감기 전에 끊으세요.",
+      "material": { "name": "지네 마디", "about": "딱딱한 몸통 마디." },
+      "answer": "몸이 옆으로 휘면 휩쓸기로 길을 막는다. 감기 시작하면 소드 스킬로 끊고, 맞으면 방어 위주로 버틴다.",
+      "unlike": "숲 늑대는 옆을 돌며 문다. 이쪽은 긴 몸으로 발을 감아 다음 동작을 늦춘다.",
+      "source": null
+    },
+    {
+      "id": "wasteSolifuge",
+      "name": "황야 털거미",
+      "home": "f6-waste",
+      "share": "some",
+      "look": "insect",
+      "role": "charger",
+      "traits": { "quickness": 4, "footwork": 3, "precision": 2, "deception": 2, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "bite", "weapon": "fangs" },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "구멍 뛰쳐나오기",
+        "pattern": "charge",
+        "windup": "medium",
+        "breakable": false,
+        "effect": "none",
+        "fact": "구멍에서 몸을 낮춘 뒤 한 줄로 뛰어나온다. 준비는 끊기지 않는다."
+      },
+      "hint": "구멍에서 몸이 낮아지면 옆으로 비키고, 지나친 뒤를 베세요.",
+      "material": { "name": "털거미 턱", "about": "단단한 턱." },
+      "answer": "구멍에서 몸이 낮아지면 공격을 멈추고 옆으로 비킨다. 지나친 뒤에 옆구리를 벤다.",
+      "unlike": "프렌지 보어는 들판에서 몸을 낮춘다. 이쪽은 구멍에서 갑자기 나와 한 줄로 뛴다.",
+      "source": null
+    },
+    {
+      "id": "wasteWorm",
+      "name": "황야 모래벌레",
+      "home": "f6-waste",
+      "share": "rare",
+      "look": "beast",
+      "role": "bruiser",
+      "traits": { "quickness": 2, "footwork": 1, "precision": 3, "deception": 3, "poise": 4, "pressure": 4 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["slash", "slam"],
+      "resists": ["thrust"],
+      "skill": {
+        "name": "모래 솟구치기",
+        "pattern": "slam",
+        "windup": "long",
+        "breakable": false,
+        "effect": "none",
+        "fact": "땅이 부풀었다가 몸이 솟아 내려찍는다. 준비는 끊기지 않는다."
+      },
+      "hint": "땅이 부풀면 자리를 옮기고, 솟은 뒤를 베세요.",
+      "material": { "name": "모래벌레 이빨", "about": "굵은 고리 이빨." },
+      "answer": "땅이 부풀면 때리기를 멈추고 자리를 옮긴다. 몸이 솟은 뒤의 빈틈을 벤다.",
+      "unlike": "숲흑곰은 두 발로 서서 앞발을 찍는다. 이쪽은 땅속에서 솟아 내려찍고, 준비는 끊기지 않는다.",
+      "source": null
+    },
+    {
+      "id": "muriquiSnatcher",
+      "name": "무리키 스내처",
+      "home": "f6-woods",
+      "share": "common",
+      "look": "beast",
+      "role": "skirmisher",
+      "traits": { "quickness": 4, "footwork": 4, "precision": 3, "deception": 4, "poise": 2, "pressure": 2 },
+      "attack": { "pattern": "slash", "weapon": null },
+      "weakTo": ["sweep", "thrust"],
+      "resists": ["slam"],
+      "skill": {
+        "name": "긴팔 가로채기",
+        "pattern": "strike",
+        "windup": "short",
+        "breakable": false,
+        "effect": "snatch",
+        "fact": "옆에서 손을 뻗어 허리춤을 낚아챈다. 짧은 준비는 끊을 수 없다."
+      },
+      "hint": "손이 허리로 오면 지키고, 휩쓸기로 길을 막으세요.",
+      "material": { "name": "무리키 긴팔털", "about": "긴 팔의 털." },
+      "answer": "옆걸음이 빠르니 휩쓸기로 길을 막는다. 손이 허리로 오면 방어 위주로 지켜 콜을 지킨다.",
+      "unlike": "슬라이 슈루맨도 주머니를 낚아챈다. 이쪽은 나무 사이를 오가며 옆에서 손을 뻗는다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/1095.html", "took": "이름과 스타키온 근교 숲" }
+    },
+    {
+      "id": "muriquiBrawler",
+      "name": "무리키 브롤러",
+      "home": "f6-woods",
+      "share": "some",
+      "look": "beast",
+      "role": "bruiser",
+      "traits": { "quickness": 3, "footwork": 2, "precision": 3, "deception": 2, "poise": 4, "pressure": 4 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["slash", "thrust"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "두손 내려찍기",
+        "pattern": "slam",
+        "windup": "medium",
+        "breakable": false,
+        "effect": "none",
+        "fact": "두 손을 높이 들었다가 내려찍는다. 준비는 끊기지 않는다."
+      },
+      "hint": "두 손이 올라가면 막거나 물러서고, 찍은 뒤를 베세요.",
+      "material": { "name": "무리키 이빨", "about": "굵은 송곳니." },
+      "answer": "두 손이 머리 위로 올라가면 때리기를 멈추고 막거나 물러선다. 내려찍은 뒤의 빈틈을 벤다.",
+      "unlike": "숲흑곰은 두 발로 서서 앞발을 찍는다. 이쪽은 나무 아래에서 두 손을 들어 찍고, 준비는 끊기지 않는다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/1095.html", "took": "이름과 스타키온 근교 숲" }
+    },
+    {
+      "id": "muriquiThrower",
+      "name": "무리키 넛츠스로워",
+      "home": "f6-woods",
+      "share": "some",
+      "look": "beast",
+      "role": "bruiser",
+      "traits": { "quickness": 3, "footwork": 3, "precision": 4, "deception": 3, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["thrust", "charge"],
+      "resists": ["slash"],
+      "skill": {
+        "name": "열매 던지기",
+        "pattern": "slam",
+        "windup": "long",
+        "breakable": false,
+        "effect": "none",
+        "fact": "단단한 열매를 머리 위로 돌리다가 멀리 던진다. 준비는 끊기지 않는다."
+      },
+      "hint": "열매가 머리 위에서 돌면 자리를 옮기고, 던진 뒤를 찌르세요.",
+      "material": { "name": "단단한 숲열매", "about": "껍질이 돌처럼 단단한 열매." },
+      "answer": "열매가 머리 위에서 돌면 멀리 있어도 자리를 옮긴다. 던진 뒤의 빈손을 찌른다.",
+      "unlike": "윈드 와스프는 짧게 급강하한다. 이쪽은 멀리서 오래 겨눈 뒤 열매를 던진다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/1095.html", "took": "이름과 스타키온 근교 숲" }
+    },
+    {
+      "id": "woodsFrog",
+      "name": "숲가 큰개구리",
+      "home": "f6-woods",
+      "share": "rare",
+      "look": "beast",
+      "role": "sprayer",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 3, "poise": 3, "pressure": 2 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "목주머니 뿜기",
+        "pattern": "spray",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "foam",
+        "fact": "목주머니가 부풀면 독물을 부채꼴로 뿜는다. 막거나 쳐낼 수 없다."
+      },
+      "hint": "목주머니가 부풀면 막지 말고 회피 위주로 싸우세요.",
+      "material": { "name": "개구리 목주머니", "about": "늘어나는 목주머니." },
+      "answer": "목주머니가 부풀면 막기를 버리고 회피 위주로 바꾼다. 알고 나면 그 자세가 독물 피해를 줄인다.",
+      "unlike": "고디 네펜데스는 꽃받침에서 산액을 뿜는다. 이쪽은 목주머니가 먼저 부풀고, 준비는 끊을 수 있다.",
+      "source": null
+    },
+    {
+      "id": "ophidian",
+      "name": "오피디안",
+      "home": "f6-labyrinth",
+      "share": "common",
+      "look": "humanoid",
+      "role": "stinger",
+      "traits": { "quickness": 4, "footwork": 4, "precision": 4, "deception": 3, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "thrust", "weapon": "blade" },
+      "weakTo": ["thrust", "sweep"],
+      "resists": ["slam"],
+      "skill": {
+        "name": "면모서리 찌르기",
+        "pattern": "thrust",
+        "windup": "short",
+        "breakable": false,
+        "effect": "none",
+        "fact": "돌칸 모서리에서 짧게 찌른다. 짧은 준비는 끊을 수 없다."
+      },
+      "hint": "모서리에서 칼끝이 보이면 먼저 찌르기로 견제하세요.",
+      "material": { "name": "뱀눈 비늘", "about": "가느다란 비늘." },
+      "answer": "모서리에서 칼끝이 보이면 먼저 찌르기로 견제한다. 짧은 급습은 끊을 수 없고, 나온 뒤를 벤다.",
+      "unlike": "윈드 와스프는 공중에서 내려온다. 이쪽은 돌칸 모서리에서 나와 짧게 찌른다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/1095.html", "took": "이름과 육층 미궁에 산다는 점" }
+    },
+    {
+      "id": "cubeBeetle",
+      "name": "돌칸 갑충",
+      "home": "f6-labyrinth",
+      "share": "some",
+      "look": "insect",
+      "role": "bulwark",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 2, "poise": 5, "pressure": 3 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["strike", "slam"],
+      "resists": ["slash", "sweep"],
+      "skill": {
+        "name": "면 바꾸기",
+        "pattern": "strike",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "none",
+        "fact": "몸을 비틀어 단단한 면을 앞으로 돌린 뒤 민다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "면이 돌아가면 타격으로 열고, 밀치기는 먼저 끊으세요.",
+      "material": { "name": "돌칸 갑각", "about": "네모난 갑각 조각." },
+      "answer": "면이 돌아가면 타격으로 연다. 밀치기가 시작되면 큰 기술을 아끼고 소드 스킬로 끊는다.",
+      "unlike": "레드 스포티드 비틀은 머리를 등딱지 아래 숨긴다. 이쪽은 몸을 비틀어 다른 면을 앞으로 돌린다.",
+      "source": null
+    },
+    {
+      "id": "cubeOoze",
+      "name": "돌칸 점액",
+      "home": "f6-labyrinth",
+      "share": "some",
+      "look": "plant",
+      "role": "sprayer",
+      "traits": { "quickness": 1, "footwork": 1, "precision": 3, "deception": 4, "poise": 3, "pressure": 2 },
+      "attack": { "pattern": "sweep", "weapon": null },
+      "weakTo": ["slash", "charge"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "한면 물들이기",
+        "pattern": "spray",
+        "windup": "long",
+        "breakable": false,
+        "effect": "foam",
+        "fact": "한 면의 바닥이 점액으로 물든다. 준비는 끊기지 않는다."
+      },
+      "hint": "바닥이 물들면 막지 말고 다른 면으로 옮기세요.",
+      "material": { "name": "끈적한 돌가루", "about": "끈적한 돌가루 점액." },
+      "answer": "바닥이 물들면 막기를 버리고 다른 면으로 옮긴다. 알고 나면 회피 위주 자세가 점액 피해를 줄인다.",
+      "unlike": "물목 독주머니는 물이 차오른다. 이쪽은 돌바닥 한 면이 점액으로 물든다.",
+      "source": null
+    },
+    {
+      "id": "cubeMason",
+      "name": "돌칸 석공",
+      "home": "f6-labyrinth",
+      "share": "rare",
+      "look": "humanoid",
+      "role": "bulwark",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 1, "poise": 4, "pressure": 3 },
+      "attack": { "pattern": "slash", "weapon": "axe" },
+      "weakTo": ["strike", "thrust"],
+      "resists": ["slash"],
+      "skill": {
+        "name": "돌칸 맞추기",
+        "pattern": "slash",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "cut",
+        "fact": "도끼로 돌칸을 맞춰 길을 막으며 벤다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "도끼가 옆으로 열리면 먼저 끊고, 돌몸은 타격으로 여세요.",
+      "material": { "name": "석공 쇳조각", "about": "돌가루가 묻은 쇳조각." },
+      "answer": "돌몸이 길을 막으면 타격으로 연다. 큰 베기가 시작되면 소드 스킬로 끊는다.",
+      "unlike": "루인 코볼트 센티넬은 도끼로 기술을 끊는다. 이쪽은 돌칸을 맞춰 길을 바꾸는 동안 벤다.",
+      "source": null
+    }
+  ],
+  "fights": [
+    {
+      "id": "f6-e1",
+      "name": "마른 들의 구멍",
+      "area": "f6-waste",
+      "enemies": [{ "monster": "wasteScorpion", "count": 2 }, { "monster": "wasteCentipede", "count": 2 }],
+      "idea": "독침을 끊는 사람과, 긴 몸을 휩쓸기로 묶는 사람으로 나뉜다."
+    },
+    {
+      "id": "f6-e2",
+      "name": "숲가의 흔들림",
+      "area": "f6-woods",
+      "enemies": [{ "monster": "muriquiSnatcher", "count": 2 }, { "monster": "muriquiThrower", "count": 1 }, { "monster": "muriquiBrawler", "count": 1 }],
+      "idea": "주머니를 지키는 사람과, 열매가 돌기 전에 자리를 옮기는 사람과, 두 손 찍기를 받는 사람으로 나뉜다."
+    },
+    {
+      "id": "f6-e3",
+      "name": "다섯 모서리의 탑",
+      "area": "f6-labyrinth",
+      "enemies": [{ "monster": "ophidian", "count": 2 }, { "monster": "cubeBeetle", "count": 1 }, { "monster": "cubeOoze", "count": 1 }],
+      "idea": "모서리 찌르기를 견제하는 사람과, 갑충의 면을 타격으로 여는 사람과, 점액이 물들기 전에 자리를 옮기는 사람으로 나뉜다."
+    }
+  ],
+  "bosses": [
+    {
+      "id": "irrationalCube",
+      "name": "이레셔널 큐브",
+      "look": "humanoid",
+      "body": "사람보다 큰 돌 입방체. 면마다 다른 무늬가 있고, 보스 방 한가운데에서 천천히 돌아간다.",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 4, "deception": 4, "poise": 5, "pressure": 4 },
+      "weakTo": ["strike", "slam"],
+      "resists": ["slash", "thrust"],
+      "idea": "정면 파티가 열린 면을 받아 내는 동안 다른 파티는 옆면과 통로를 지킨다. 체력이 줄면 면이 돌아가므로, 서 있던 자리가 더 이상 안전하지 않다.",
+      "basic": {
+        "name": "모서리 밀기",
+        "pattern": "strike",
+        "fact": "가까운 앞쪽을 모서리로 짧게 민다. 막거나 한 걸음 물러서면 덜 다친다."
+      },
+      "moves": [
+        {
+          "id": "cubeFan",
+          "name": "앞면 쓸기",
+          "kind": "frontal",
+          "pattern": "sweep",
+          "windup": "medium",
+          "danger": 4,
+          "often": "often",
+          "from": 100,
+          "fact": "앞면의 돌칸이 한꺼번에 밀려 부채꼴을 친다. 앞에 몰릴수록 많이 맞는다.",
+          "answer": "정면에는 맡은 사람만 남긴다. 그 사람은 막거나 옆으로 빠진다."
+        },
+        {
+          "id": "cubeLine",
+          "name": "한줄 밀기",
+          "kind": "overhead",
+          "pattern": "charge",
+          "windup": "medium",
+          "danger": 3,
+          "often": "often",
+          "from": 100,
+          "fact": "한 줄의 돌칸이 앞으로 밀려 나온다. 옆으로 비키면 피할 수 있다.",
+          "answer": "노려진 줄의 사람이 옆으로 비킨다. 같은 줄에 선 이도 함께 벗어난다."
+        },
+        {
+          "id": "cubeSpin",
+          "name": "면 돌리기",
+          "kind": "circle",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 50,
+          "fact": "몸 전체가 돌아가며 둘레의 면을 친다. 붙어 있으면 옆과 뒤도 안전하지 않다.",
+          "answer": "붙어 있던 파티가 모두 물러났다가, 회전이 끝난 뒤에 다시 붙는다."
+        },
+        {
+          "id": "cubeLeap",
+          "name": "윗면 낙하",
+          "kind": "leap",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 25,
+          "fact": "윗면의 돌칸이 멀리 모인 무리 위로 떨어진다. 착지 자리에 예고가 보인다.",
+          "answer": "뒤에서 쉬던 파티가 흩어진다. 한곳에 모여 있으면 표적이 된다."
+        },
+        {
+          "id": "cubeBreak",
+          "name": "전면 가르기",
+          "kind": "signature",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 5,
+          "often": "rare",
+          "from": 100,
+          "fact": "오래 힘을 모은 뒤 앞면을 통째로 밀어 가른다. 혼자서는 받아낼 수 없다.",
+          "answer": "두 사람 이상이 때를 맞춰 함께 쳐낸다. 성공하면 공략대가 몰아칠 틈이 생긴다."
+        }
+      ],
+      "changes": [
+        { "at": 75, "what": "guards", "text": "안쪽 통로에서 근위병이 들어온다." },
+        { "at": 50, "what": "guards", "text": "근위병이 다시 들어오고, 면이 한 칸 돌아간다." },
+        { "at": 25, "what": "weapon", "text": "아래쪽 면이 앞으로 온다. 뒤쪽이 더 이상 쉬는 자리가 아니다." }
+      ],
+      "guard": {
+        "id": "cubeWarden",
+        "name": "돌칸 파수",
+        "look": "humanoid",
+        "role": "bulwark",
+        "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 2, "poise": 5, "pressure": 3 },
+        "attack": { "pattern": "strike", "weapon": null },
+        "weakTo": ["strike", "slam"],
+        "resists": ["slash"],
+        "skill": {
+          "name": "칸막이 밀치기",
+          "pattern": "strike",
+          "windup": "medium",
+          "breakable": true,
+          "effect": "none",
+          "fact": "작은 입방체가 통로를 막으며 민다. 준비 중 소드 스킬로 끊을 수 있다."
+        },
+        "hint": "칸막이가 나오면 타격으로 열고, 밀치기는 먼저 끊으세요.",
+        "answer": "통로를 맡은 파티가 칸막이를 타격으로 열고 밀치기를 끊는다.",
+        "unlike": "돌칸 갑충보다 작고 면이 단순하다. 통로를 막아 공략대의 이동을 늦춘다."
+      },
+      "raidWork": [
+        "보스 정면에서 앞면을 받아 낸다",
+        "옆면에서 보스의 빈 모서리를 친다",
+        "두 통로에서 들어오는 근위병을 막는다",
+        "면이 돌아가면 자리를 옮긴다",
+        "큰 가르기가 모이면 앞으로 나가 함께 쳐낸다"
+      ],
+      "clues": [
+        { "cells": 10, "reveals": ["boss", "guard"] },
+        { "cells": 20, "reveals": ["cubeSpin"] },
+        { "cells": 30, "reveals": ["cubeFan", "cubeBreak"] }
+      ],
+      "lastAttackItem": {
+        "name": "여섯 면의 핵",
+        "slot": "armor",
+        "weapon": null,
+        "about": "보스에게 마지막 일격을 넣은 사람에게 주어진 돌핵 흉갑. 이 세계에 하나뿐이다."
+      },
+      "needsNew": [],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/860.html", "took": "이름, 육층 보스, 맞추는 입방체" }
+    },
+    {
+      "id": "irrationalCube",
+      "name": "이레셔널 큐브",
+      "look": "humanoid",
+      "body": "사람보다 큰 돌 입방체. 방 바닥도 같은 돌칸이고, 안전한 면만 잠시 빛난다.",
+      "traits": { "quickness": 2, "footwork": 3, "precision": 4, "deception": 5, "poise": 5, "pressure": 4 },
+      "weakTo": ["strike", "charge"],
+      "resists": ["sweep"],
+      "idea": "보스보다 빛나는 면을 먼저 본다. 파티는 빛 칸을 나눠 지키고, 면이 돌아가면 자리도 함께 옮긴다. 한 파티만 한 면에 남으면 돌아간 면에 고립된다.",
+      "basic": {
+        "name": "칸가루 뿌리기",
+        "pattern": "spray",
+        "fact": "가까운 돌칸에 짧은 돌가루를 뿌린다. 한 걸음 물러서면 덜 다친다."
+      },
+      "moves": [
+        {
+          "id": "faceFan",
+          "name": "빛면 쓸기",
+          "kind": "frontal",
+          "pattern": "sweep",
+          "windup": "medium",
+          "danger": 4,
+          "often": "often",
+          "from": 100,
+          "fact": "빛나는 면 앞쪽을 돌칸째 쓸어 친다. 앞에 사람이 많을수록 자주 쓴다.",
+          "answer": "빛 면 정면 인원을 줄이고, 맡은 사람은 막은 뒤 바로 교대한다."
+        },
+        {
+          "id": "faceLine",
+          "name": "칸사이 밀기",
+          "kind": "overhead",
+          "pattern": "charge",
+          "windup": "medium",
+          "danger": 3,
+          "often": "often",
+          "from": 100,
+          "fact": "빛 칸과 칸 사이의 한 줄이 밀려 나온다. 옆으로 비키면 피할 수 있다.",
+          "answer": "노려진 줄에서 모두 옆으로 빠진다. 빛 칸 밖으로 나가면 면이 친다."
+        },
+        {
+          "id": "faceSpin",
+          "name": "바닥면 돌리기",
+          "kind": "circle",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 75,
+          "fact": "빛 칸 바깥 바닥이 돌아가며 친다. 예비 동작이 길다.",
+          "answer": "바깥에 있던 파티가 가까운 빛 칸으로 들어간다. 칸이 모자라면 나눠 선다."
+        },
+        {
+          "id": "faceLeap",
+          "name": "빈칸 낙하",
+          "kind": "leap",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 50,
+          "fact": "사람이 적은 빛 칸 위로 돌칸이 떨어진다. 착지 자리에 예고가 보인다.",
+          "answer": "한 칸에 몰리지 않는다. 예고가 보이면 옆 칸으로 흩어진다."
+        },
+        {
+          "id": "faceBreak",
+          "name": "빛면 가르기",
+          "kind": "signature",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 5,
+          "often": "rare",
+          "from": 25,
+          "fact": "오래 힘을 모은 뒤 앞쪽 빛 면을 통째로 가른다. 혼자서는 받아낼 수 없다.",
+          "answer": "같은 칸에 선 두 사람 이상이 함께 쳐낸다. 흩어진 채로 받으면 실패한다."
+        }
+      ],
+      "changes": [
+        { "at": 75, "what": "new", "text": "빛나는 면이 자리를 옮긴다. 서 있던 칸이 돌아간다." },
+        { "at": 50, "what": "guards", "text": "안쪽 통로에서 근위병이 들어온다." },
+        { "at": 25, "what": "new", "text": "빛 칸이 더 줄어든다. 여러 파티가 한 칸을 나눠 써야 한다." }
+      ],
+      "guard": "cubeWarden",
+      "raidWork": [
+        "빛 칸마다 파티를 나눠 자리를 지킨다",
+        "면이 돌아가면 싸우던 자리도 함께 옮긴다",
+        "통로 쪽 칸에서 근위병을 막는다",
+        "한 칸이 비면 가까운 파티가 그 칸을 메운다",
+        "큰 가르기가 모이면 같은 칸에서 함께 쳐낸다"
+      ],
+      "clues": [
+        { "cells": 10, "reveals": ["boss", "guard"] },
+        { "cells": 20, "reveals": ["faceSpin"] },
+        { "cells": 30, "reveals": ["faceFan", "faceBreak"] }
+      ],
+      "lastAttackItem": {
+        "name": "돌아간 면의 외투",
+        "slot": "armor",
+        "weapon": null,
+        "about": "보스에게 마지막 일격을 넣은 사람에게 주어진 돌무늬 외투. 이 세계에 한 벌뿐이다."
+      },
+      "needsNew": [
+        "보스 방 바닥이 입방체처럼 돌아가고, 빛나는 칸만 안전하다. 그 칸은 싸움 중에 자리를 옮긴다.",
+        "빛 칸이 모자라면 여러 파티가 한 칸을 나눠 서야 한다."
+      ],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/860.html", "took": "이름, 육층 보스, 맞추는 입방체" }
+    }
+  ],
+  "quest": {
+    "name": "제6층 공략 준비",
+    "summary": "돌마을에 다섯 모서리 탑의 방을 열 회의가 잡혔다는 말이 돈다. 오를 준비를 하고, 공략에 보탤 일을 고른다.",
+    "steps": [
+      {
+        "name": "무르츠키의 소문",
+        "text": "샘 마을 사람들이 탑 꼭대기에서 돌 돌아가는 소리가 난다고 전한다. 회의에 이름을 올리려면 먼저 혼자 사냥을 버틸 수 있어야 한다.",
+        "goal": { "kind": "level" },
+        "goalText": "레벨 {n} 이상",
+        "reward": ["xp"]
+      },
+      {
+        "name": "공략에 보탤 것",
+        "text": "회의 전에 각자 할 일을 고른다. 하나만 고를 수 있고, 고른 길에 따라 얻는 것이 다르다.",
+        "choices": [
+          {
+            "name": "정찰",
+            "text": "돌칸 탑 둘레를 돌며 적의 준비 동작을 적는다. 돌아온 정찰대는 꼭대기에서 들은 말을 나눠 준다.",
+            "goal": { "kind": "observe", "monster": "ophidian", "fact": "skill" },
+            "goalText": "미궁 외곽 적의 특기를 한 번 이상 관찰",
+            "reward": ["xp", "clue"]
+          },
+          {
+            "name": "보급",
+            "text": "회의에 모일 사람들이 쓸 회복 포션을 모아 마을 창고에 넣는다.",
+            "goal": { "kind": "deliver", "item": "healingPotion" },
+            "goalText": "회복 포션 {n}개 전달 (전달하면 사라집니다)",
+            "reward": ["xp", "col"]
+          },
+          {
+            "name": "선발대",
+            "text": "탑 아래 길을 막는 적을 줄여 공략대가 입구까지 걷게 한다.",
+            "goal": { "kind": "kills", "area": "f6-labyrinth" },
+            "goalText": "「오각 미궁 외곽」의 적 {n}마리 처치",
+            "reward": ["xp", "clue"]
+          }
+        ]
+      },
+      {
+        "name": "공략 회의",
+        "text": "무르츠키 광장에 사람들이 모였다. 누가 앞을 맡고 누가 면을 옮길지 정한 뒤에야 보스 방에 들어갈 수 있다.",
+        "goal": { "kind": "level" },
+        "goalText": "회의에 참석",
+        "reward": ["xp", "clue"]
+      }
+    ]
+  },
+  "companions": [
+    {
+      "name": "현무",
+      "role": "defender",
+      "weapon": "greatsword",
+      "focus": ["guarding", "endurance", "composure"],
+      "note": "독황야에서 구멍 앞에 서서 뒤를 지켰다."
+    },
+    {
+      "name": "보라",
+      "role": "defender",
+      "weapon": "mace",
+      "focus": ["parrying", "judgment", "strength"],
+      "note": "근교 숲에서 두 손 찍기를 받아 내며 길을 열었다."
+    },
+    {
+      "name": "진우",
+      "role": "striker",
+      "weapon": "spear",
+      "focus": ["accuracy", "skillExecution", "combination"],
+      "note": "미궁 정찰대에서 면이 돌아갈 때 모서리를 찔렀다."
+    },
+    {
+      "name": "하늘",
+      "role": "striker",
+      "weapon": "katana",
+      "focus": ["agility", "reaction", "evasion"],
+      "note": "돌칸 모서리의 짧은 찌르기를 받아 치고 앞으로 나갔다."
+    },
+    {
+      "name": "다래",
+      "role": "supporter",
+      "weapon": "dagger",
+      "focus": ["cooperation", "observation", "detection"],
+      "note": "스타키온에서 퍼즐 문에 갇힌 사람을 밖으로 이끌었다."
+    },
+    {
+      "name": "마루",
+      "role": "supporter",
+      "weapon": "curvedSword",
+      "focus": ["adaptability", "concealment", "spatialAwareness"],
+      "note": "황야의 구멍을 표시해 두고 다음 길을 먼저 찾았다."
+    }
+  ],
+  "gear": {
+    "shopPrefix": "화강",
+    "shopArmor": { "id": "graniteCoat", "name": "화강 코트", "about": "회색 돌가루를 먹인 외투." },
+    "forgePrefix": "맞물린",
+    "forgeFrom": ["cubeBeetle", "cubeMason"],
+    "needleArmor": { "id": "puzzleVest", "name": "퍼즐 조끼" },
+    "needleFrom": ["muriquiSnatcher", "ophidian"]
+  },
+  "questions": [
+    "소설 원문은 열지 못했고 팬 위키만 열었다. 스타키온, 무르츠키, 이레셔널 큐브, 무리키, 오피디안의 한국어 표기를 확정해 달라.",
+    "무르츠키가 미궁에서 가장 가까운 마을인지는 연 글에 없었다. 미궁 앞 마을로 둘지 정해 달라.",
+    "이레셔널 큐브의 실루엣은 목록에 없어 사람 꼴로 두었다. 다른 실루엣이 필요하면 정해 달라.",
+    "입방체가 돌아가는 싸움을 지금 규칙의 예고 기술로 옮길지, 바닥 면이 바뀌는 새 규칙으로 둘지 정해 달라.",
+    "황야 몬스터는 목록에 정식 이름이 없어 창작했다. 나중에 이름이 확인되면 바꿀지 정해 달라.",
+    "마지막 일격 장비의 원작 이름은 확인하지 못해 창작했다."
+  ]
+}

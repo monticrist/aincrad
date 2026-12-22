@@ -1,8 +1,21 @@
 import type { Attributes } from '@aincrad/shared';
-import { HUNTING_AREAS, ITEMS, weaponSkillFor } from '@aincrad/game-data';
-import { Rng, maxHpFor, startingAttributes, simulateHunting, type HuntState, type HuntingPolicy } from '../src/index.ts';
+import { HUNTING_AREAS, ITEMS, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
+import { Rng, gateTown, maxHpFor, startingAttributes, simulateHunting, type HuntState, type HuntingPolicy } from '../src/index.ts';
 
-export const area = (id: string) => HUNTING_AREAS[id]!;
+/**
+ * Combat tests name a ground for the enemy they need: one kind of it, in groups of its own kind, with a single road home.
+ * The real encounter tables, mixed groups and roads are the subject of ground.test.ts, which reads HUNTING_AREAS itself.
+ */
+const PLAIN: Record<string, { bouts: number; spawns: [string, number][] }> = {
+  'f1-west-field': { bouts: 8, spawns: [['frenzyBoar', 1]] },
+  'f1-horunka-forest': { bouts: 12, spawns: [['littleNepenthes', 0.6], ['forestWolf', 0.4]] },
+  'f1-labyrinth-outskirts': { bouts: 16, spawns: [['ruinKoboldTrooper', 1]] },
+};
+export const area = (id: string): HuntingAreaDef => {
+  const real = HUNTING_AREAS[id]!, plain = PLAIN[id];
+  return plain ? { ...real, spawns: plain.spawns.map(([monsterId, weight]) => ({ monsterId, weight })),
+    roads: [{ town: gateTown(real.floor), bouts: plain.bouts, cells: 0 }] } : real;
+};
 
 export function makeState(opts: { level?: number; attrs?: Partial<Attributes>; potions?: number; crystals?: number; prof?: number; weapon?: string; armorDef?: number } = {}): HuntState {
   const weapon = ITEMS[opts.weapon ?? 'smallSword']!.weapon!;

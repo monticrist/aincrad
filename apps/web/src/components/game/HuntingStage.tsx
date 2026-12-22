@@ -9,7 +9,7 @@ import { drawRig } from './hunterArt.ts';
 import { axePose, isSentinel } from './sentinel.ts';
 import { defaultOutfit, lookFor, type Outfit } from './hunterRig.ts';
 import { Crosshair } from 'lucide-react';
-import { ko, type StageEventView, type StageView, type WeaponType } from '@aincrad/shared';
+import { ko, type HuntPhase, type MonsterSprite, type StageEventView, type StageView, type WeaponType } from '@aincrad/shared';
 import { positionFor, skillSpace } from '@aincrad/game-data/public';
 
 /**
@@ -21,8 +21,6 @@ import { positionFor, skillSpace } from '@aincrad/game-data/public';
  * between fights the character runs. Impact: hit-stop, screen shake, knockback, sparks and a shatter on kills
  * (reduced motion keeps the flashes and numbers, drops shake and particles).
  */
-
-type Sprite = Extract<StageEventView, { k: 'enc' }>['sprite'];
 
 interface Palette {
   night: string; plate: string; raised: string; navy: string; rule: string; ruleStrong: string;
@@ -48,7 +46,9 @@ interface Floater { text: string; color: string; x: number; y: number; born: num
 interface Particle { kind: 'spark' | 'shard' | 'dust'; x: number; y: number; vx: number; vy: number; rot: number; vr: number; size: number; born: number; life: number; color: string }
 interface Monster {
   pack: number; level: number; target: number;
-  variant?: 'flower' | 'fruit'; name: string; sprite: Sprite; frac: number; chip: number; chipAt: number; enterAt: number; dieAt: number | null; leaveAt: number | null;
+  /** a mixed group: who stands behind the one in front, in that order */
+  others: readonly { name: string; sprite: MonsterSprite }[];
+  variant?: 'flower' | 'fruit'; name: string; sprite: MonsterSprite; frac: number; chip: number; chipAt: number; enterAt: number; dieAt: number | null; leaveAt: number | null;
   lungeAt: number; flashAt: number; knockAt: number; knock: number;
 }
 /** the character's current action, in playback time */
@@ -68,12 +68,30 @@ const PAST_MS = 1600;
 const AHEAD_MS = 3200;
 
 
+/** What the figure is doing while nothing is met. */
+const CAPTION: Record<HuntPhase, string> = {
+  approach: ko.hunting.stage.approach, hunting: ko.hunting.stage.searching, returning: ko.hunting.stage.returning,
+};
+
+/** A group by kinds, each with its number: 프렌지 보어 2마리, 그린 웜 1마리 */
+function groupNames(first: string, others: readonly { name: string }[] | undefined, count: number): string {
+  const kinds = new Map<string, number>();
+  for (let i = 0; i < count; i++) {
+    const name = i ? others?.[i - 1]?.name ?? first : first;
+    kinds.set(name, (kinds.get(name) ?? 0) + 1);
+  }
+  return [...kinds].map(([name, n]) => ko.hunting.packCount(name, n)).join(', ');
+}
+
 const easeOut = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
 
-export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp, preview, outfit }: { outfit?: Outfit; preview?: { current: number }; companions: import('@aincrad/shared').CompanionView[]; hp: number; maxHp: number; stage: StageView; areaName: string; returning: boolean }) {
+export function HuntingStage({ stage, areaName, phase, trip = false, companions, hp, maxHp, preview, outfit }: { outfit?: Outfit; preview?: { current: number }; companions: import('@aincrad/shared').CompanionView[]; hp: number; maxHp: number; stage: StageView; areaName: string; phase: HuntPhase;
+  /** walking from town to town: nobody turned back, so the figure does not either */
+  trip?: boolean }) {
+  const idle = trip ? ko.hunting.walk.heading.trip : CAPTION[phase], returning = phase === 'returning' && !trip;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [caption, setCaption] = useState<string>(returning ? ko.hunting.stage.returning : ko.hunting.stage.searching);
+  const [caption, setCaption] = useState<string>(idle);
   const [log, setLog] = useState<string[]>([]);
   /** hate per hunter (index 0 = the character) and their names, in party fights only */
   const [hate, setHate] = useState<{ names: string[]; v: number[] } | null>(null);
@@ -107,10 +125,11 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
     shakeAt: -1e9, shakeMag: 0,
     flashAt: -1e9,
     visible: true,
-    returning,
+    returning, idle,
     lastFrame: 0,
   });
   st.current.returning = returning;
+  st.current.idle = idle;
 
   // Enqueue newly settled bouts. On first sight (and when catching up after time away) start from the most
   // recent bout that contained a fight, instead of replaying history or opening on an empty walk.
@@ -254,14 +273,14 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
           if (!e.continuing) s.combo = 0;
           s.flankAt = e.continuing ? s.flankAt.slice(1) : [];
           s.flankTargets = e.continuing ? s.flankTargets.slice(1) : [];
-          s.monster = { variant:e.variant, pack:e.pack ?? 1, level:e.level ?? 1, target:0, name: e.name, sprite: e.sprite, frac: 1, chip: 1, chipAt: 0, enterAt: e.continuing ? now - 340 : now, dieAt: null, leaveAt: null, lungeAt: -1e9, flashAt: -1e9, knockAt: -1e9, knock: 0 };
+          s.monster = { variant:e.variant, others:e.others ?? [], pack:e.pack ?? 1, level:e.level ?? 1, target:0, name: e.name, sprite: e.sprite, frac: 1, chip: 1, chipAt: 0, enterAt: e.continuing ? now - 340 : now, dieAt: null, leaveAt: null, lungeAt: -1e9, flashAt: -1e9, knockAt: -1e9, knock: 0 };
           if (e.continuing) {
             setCaption(ko.hunting.packLeft(e.name, e.pack ?? 1));
             break;
           }
           pop(S.encounterPop, e.amb ? pal.hpMid : pal.ivory);
           burst('dust', cx - 8, layout.hunter(0).y, 6, pal.ivory3);
-          setCaption((e.pack ?? 1) > 1 ? ko.hunting.packStart(e.name, e.pack!) : S.encounter(e.name, e.amb, e.scout));
+          setCaption((e.pack ?? 1) > 1 ? ko.hunting.packStart(groupNames(e.name, e.others, e.pack!)) : S.encounter(e.name, e.amb, e.scout));
           pushLog(S.encounter(e.name, e.amb, e.scout));
           break;
         case 'act': {
@@ -592,11 +611,11 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
             jobs.push({ y:at.y, draw:() => {
               ctx.save(); ctx.globalAlpha = 1-Math.max(0,fade);
               ring(at, '#fe7455', 25);
-              drawFoe(ctx, at,scale, m.sprite,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
+              drawFoe(ctx, at,scale, i ? m.others[i-1]?.sprite ?? m.sprite : m.sprite,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
                 reduced?0:pose.lift*0.45, reduced?0:!i?recoil(now-m.knockAt):0,undefined,
                 isSentinel(m.name) ? axePose(wind ? (now-wind.start)/Math.max(1,wind.ms) : 0,
                   stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined, i ? undefined : m.variant);
-              label(at,i ? (crowded ? '' : '◆') : m.name, i ? 1 : m.frac,true,false);
+              label(at,i ? (crowded ? '' : m.others[i-1]?.name ?? '◆') : m.name, i ? 1 : m.frac,true,false);
               if(wind) {
                 const k=Math.min(1,(now-wind.start)/Math.max(1,wind.ms));
                 ctx.fillStyle='#ffcd43'; ctx.fillRect(at.x-22*scale, at.y-47*scale,44*scale*k,3);
@@ -944,7 +963,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
           ];
           if (lanes() !== lanesBefore) resize();
           setHate(party.length ? { names: [S.me, ...party.map((c) => c.name)], v: [0, ...party.map(() => 0)] } : null);
-          if (next.ev.length === 0) setCaption(next.phase === 'returning' ? S.returning : S.searching);
+          if (next.ev.length === 0) setCaption(next.phase === 'returning' ? s.idle : CAPTION[next.phase]);
         }
       }
       const p = s.playing;
@@ -962,7 +981,7 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
           s.clk=now;
         }
         if (p.next >= p.bout.ev.length && now >= p.end && !s.monster && !s.dead && !s.gone) {
-          setCaption(s.returning ? S.returning : S.searching);
+          setCaption(s.idle);
         }
       }
 
@@ -1004,7 +1023,8 @@ export function HuntingStage({ stage, areaName, returning, companions, hp, maxHp
         <span className="stage-now">{caption}</span>
         <span className="faint stage-note">{ko.hunting.stage.replayNote}</span>
       </figcaption>
-      {hate && hate.v.some((x) => x > 0) && <HateBars names={hate.names} values={hate.v} />}
+      {/* on the ground they stay between fights: what lies below, the recall too, must not move under the hand */}
+      {hate && (phase === 'hunting' || hate.v.some((x) => x > 0)) && <HateBars names={hate.names} values={hate.v} />}
       {/* history below the caption; the newest line is already the caption, so it is not repeated */}
       {log.filter((l, i) => !(i === 0 && l === caption)).length > 0 && (
         <ol className="stage-log" aria-label={ko.hunting.stage.logLabel}>

@@ -23,6 +23,7 @@ export * from './activity.ts';
 export * from './attributes.ts';
 export * from './hunting.ts';
 export * from './knowledge.ts';
+export * from './roads.ts';
 export * from './familiarity.ts';
 export * from './combat.ts';
 export * from './raidOperation.ts';

@@ -76,9 +76,14 @@ export function familiarityEffect(axis: FamiliarityAxis, stat: FamiliarityStat |
   };
 }
 
-export type MonsterFamily = Exclude<MonsterDef['sprite'], 'canine'>;
+/** What a hunter has learned to read: a body plan, not a silhouette. */
+export type MonsterFamily = 'beast' | 'humanoid' | 'plant' | 'insect' | 'formless';
+const FAMILY: Record<MonsterDef['sprite'], MonsterFamily> = {
+  beast: 'beast', goat: 'beast', canine: 'beast', bird: 'beast', humanoid: 'humanoid', plant: 'plant',
+  insect: 'insect', beetle: 'insect', worm: 'insect', slime: 'formless', elemental: 'formless',
+};
 export function monsterFamily(sprite: MonsterDef['sprite']): MonsterFamily {
-  return sprite === 'canine' ? 'beast' : sprite;
+  return FAMILY[sprite];
 }
 
 export function familyEvade(stat?: FamiliarityStat) {

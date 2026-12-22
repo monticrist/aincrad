@@ -59,7 +59,7 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | `accounts` | `id uuid pk`, `display_name`, `email`, `role` (`player`/`admin`), `created_at` | |
 | `auth_identities` | `provider`, `subject` (unique pair), `account_id` | Google `sub` |
 | `sessions` | `token_hash pk`, `account_id`, `expires_at`, `created_at` | Expired rows ignored/purged |
-| `characters` | `id uuid pk`, `account_id`, `name` (unique among living, case-insensitive), `status`, `level`, `xp`, `hp`, `max_hp`, `col`, `attributes jsonb`, `starting_weapon`, `rng_seed`, `floor`, `died_at`, `version int` | `version` = optimistic concurrency counter |
+| `characters` | `id uuid pk`, `account_id`, `name` (unique among living, case-insensitive), `status`, `level`, `xp`, `hp`, `max_hp`, `col`, `attributes jsonb`, `starting_weapon`, `rng_seed`, `floor`, `town`, `died_at`, `version int` | `version` = optimistic concurrency counter. `town`: the town of that floor last reached, null for the gate town (`services/towns.ts` `townOf`) |
 | `character_skills` | `(character_id, skill_id) pk`, `proficiency int 0..1000`, `slot int null`, `recent_use jsonb` | `recent_use` feeds repetition decay |
 | `level_up_choices` | `id`, `character_id`, `level`, `options jsonb`, `status pending/resolved`, `chosen_index`, `resolved_at` | unique `(character_id, level)` |
 | `activities` | `character_id pk`, `type`, `params jsonb`, `started_at`, `checkpoint_at`, `rng_state`, `bouts_done` | PK ⇒ one activity per character |
@@ -118,10 +118,16 @@ Properties
 - **Restart-safe:** state is in the DB; after a restart the worker settles externally visible activities. Private field hunts catch up on demand.
 - **Deterministic:** RNG state is persisted; same checkpoint + same bouts ⇒ same results.
 - **Cheap:** inactive characters cost nothing until read or until the worker's batched pass.
-- **Party hunting (A30):** at settlement `huntPartyFor` adds the party's hired NPCs and members who are alive, hunting
-  the same area and not returning, built from *their* stored policy/state as stand-ins (read-only; their own row is
+- **Party hunting (A30):** at settlement `huntPartyFor` adds the party's hired NPCs and members who are alive and hunting
+  on the same ground (not walking to or from it), built from *their* stored policy/state as stand-ins (read-only; their own row is
   settled by their own pass). Companion HP is carried in `activities.state.allyHp`. Each character's fate is
   decided only in its own simulation.
+- **Walking (A44):** the road is part of the hunt. `activities.state.phase` is `approach`, `hunting` or `returning`, and
+  `state.walk` says where on which road the character is (`game-engine/roads.ts`, pure geometry). A walk between towns is
+  the same activity with `params.travelTo`. Arriving sets `characters.town` in the settling transaction.
+- **Party information (A44):** `services/towns.ts` `partyWord` reads what the others in the party know, players' accounts and
+  hired NPCs alike. The simulation gets it as `HuntState.told`, the screens through `sharedFacts` with the teller's name.
+  It is never written to the listener's `account_knowledge`.
 - **Stops** on death / withdrawal / exhaustion / unavailability (engine returns `stopReason`, row deleted).
 - **One rule set (A32):** `POST /api/party/battle` no longer starts skirmishes (`hunt_together`; bosses →
   `raid_required`); raids still run `launch()` in `battle.ts`. `game-engine/timing.ts` (`swingMs`, `stepMs`,

@@ -1,4 +1,5 @@
-import { ko } from '@aincrad/shared';
+import { ko, type ActivityView } from '@aincrad/shared';
+import { BALANCE } from '@aincrad/game-data/public';
 
 export function relativeTime(iso: string, nowMs: number): string {
   const s = Math.max(0, Math.round((nowMs - new Date(iso).getTime()) / 1000));
@@ -17,6 +18,12 @@ export function duration(ms: number): string {
 }
 
 export const fmt = (n: number) => n.toLocaleString('ko-KR');
+
+/** Walking time in lists: whole minutes, never zero. */
+export const walkMinutes = (bouts: number) => Math.max(1, Math.round((bouts * BALANCE.hunting.boutSeconds) / 60));
+/** What a character out in the field is doing, and where: 사냥 중 · 호른카 숲, 마을로 귀환 중 · 톨바나 */
+export const fieldLabel = (a: ActivityView) => `${a.walk ? ko.hunting.walk.heading[a.walk.kind]
+  : a.policy?.engage === 'scout' ? ko.hunting.scoutingIn : ko.hunting.huntingIn} · ${a.walk?.toKo ?? a.locationNameKo ?? ''}`;
 
 /* ---- appointments, always on the viewer's own clock */
 const CLOCK = new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });

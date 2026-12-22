@@ -24,7 +24,7 @@ export type CameraMode = { kind: 'raid' } | { kind: 'party'; id: string } | { ki
 interface StageProps {
   outfit?: import('../hunterRig.ts').Outfit;
   field: { w: number; h: number };
-  scene: 'meadow' | 'forest' | 'ruins';
+  scene: import('@aincrad/shared').FieldScene;
   units: BattleUnitView[];
   frames: BattleFrame[];
   events: BattleEventView[];

@@ -47,7 +47,7 @@ export function MonsterRules({ area, policy, moves, weapon, attributes, practice
         const hasDefault = Object.values(tables).some(p => p && (p.when ?? 'default') === 'default');
         const selected = !scout && !off && !hasDefault && rule?.swordSkillId ? `affinity-${swordSkillPattern(weapon, rule.swordSkillId)}` : null;
         const timelineFor = (chain: string[]) => myTimeline({
-          policy: { ...policy, position: positionOverride ?? policy.position, defenseStyle: rule?.mode && rule.mode !== 'scout' ? rule.mode : policy.defenseStyle, chain },
+          policy: { ...policy, position: positionOverride ?? policy.position, defenseStyle: rule?.mode && rule.mode !== 'scout' && rule.mode !== 'avoid' ? rule.mode : policy.defenseStyle, chain },
           weapon, weaponIntervalMs, agility: attributes.agility, moves: off ? [] : moves, role,
         });
         const affinities = mon.facts.filter((f) => f.category === 'affinity');
@@ -55,6 +55,7 @@ export function MonsterRules({ area, policy, moves, weapon, attributes, practice
         return (
           <fieldset key={mon.id} id={'timetable-' + mon.id} className="monster-rule" disabled={busy} data-custom={rule ? '' : undefined}>
             <legend>{mon.nameKo}</legend>
+            {mon.toldBy && <p className="faint">{r.toldBy(mon.toldBy)}</p>}
             <div className="monster-fields">
               <label>{r.mode}
                 <select className="select" value={rule?.mode ?? ''}
@@ -62,6 +63,7 @@ export function MonsterRules({ area, policy, moves, weapon, attributes, practice
                   <option value="">{r.defaultMode(base)}</option>
                   {DEFENSE_STYLES.map((mode) => <option key={mode} value={mode}>{d.defenseOpts[mode]}</option>)}
                   <option value="scout">{d.engageOpts.scout}</option>
+                  <option value="avoid">{r.avoid}</option>
                 </select>
               </label>
               {!scout && moves.length > 0 && <>
@@ -81,6 +83,7 @@ export function MonsterRules({ area, policy, moves, weapon, attributes, practice
                 </label>}
               </>}
             </div>
+            {rule?.mode === 'avoid' && <p className="monster-note">{r.avoidNote}</p>}
             {scout ? <p className="monster-note">{r.scout}</p> : moves.length === 0 ? <p>{t.noWeaponSkill}</p> : off && <p>{r.none}</p>}
             {!scout && !hasDefault && policy.chain?.length && (rule?.swordSkills || rule?.swordSkillId) && <p className="monster-note">{r.overrideChain}</p>}
             <MonsterTimetable mon={mon} scout={scout} tables={tables} timelineFor={timelineFor}

@@ -1,0 +1,536 @@
+{
+  "floor": 4,
+  "theme": "물길이 갈리는 층에서, 서 있던 자리가 잠기면 다음 발판을 먼저 고르는 법을 배운다.",
+  "lesson": "미궁의 적이 수면을 가르며 솟는 동작은 보스의 물줄기 찌르기와 같은 신호다. 둘레의 물이 한꺼번에 차오르는 동작은 보스가 방 가장자리를 잠그게 하는 기술과 같다. 끊을 준비와 발판을 옮길 준비를 가른 뒤에 보스 방에 들어간다.",
+  "towns": [
+    {
+      "id": "f4-robia",
+      "name": "로비아",
+      "about": "흰 벽과 물길이 있는 큰 마을. 전이문이 있고 작은 배가 골목을 지난다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/282.html", "took": "마을 이름, 주 마을, 수로의 마을, 흰 벽" }
+    },
+    {
+      "id": "f4-usko",
+      "name": "우스코",
+      "about": "초승달 호수 위에 뜬 작은 마을. 미궁으로 가는 사람들이 여기서 배를 갈아탄다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/282.html", "took": "마을 이름, 호수 위의 마을" }
+    }
+  ],
+  "areas": [
+    {
+      "id": "f4-labyrinth",
+      "name": "물목 미궁 외곽",
+      "kind": "labyrinth",
+      "scene": "ruins",
+      "after": "f4-sunken",
+      "note": "수몰 회랑 너머, 계단 아래로 물소리가 나고 발판이 중간중간 끊긴다.",
+      "map": ["RRWWRDWR", "RPPPRPCR", "EPPWPPPR", "RPWRRDPR", "RRWPPDWR"],
+      "source": null
+    }
+  ],
+  "monsters": [
+    {
+      "id": "ichthyoidCultivator",
+      "name": "익티오이드 컬티베이터",
+      "home": "f4-labyrinth",
+      "share": "common",
+      "look": "humanoid",
+      "role": "bruiser",
+      "traits": { "quickness": 2, "footwork": 3, "precision": 3, "deception": 2, "poise": 4, "pressure": 4 },
+      "attack": { "pattern": "slash", "weapon": "blade" },
+      "weakTo": ["thrust", "strike"],
+      "resists": ["slash"],
+      "skill": {
+        "name": "물칼 내려찍기",
+        "pattern": "slam",
+        "windup": "medium",
+        "breakable": false,
+        "effect": "none",
+        "fact": "물 묻은 긴 칼을 높이 들었다가 내려찍는다. 준비는 끊기지 않는다."
+      },
+      "hint": "칼이 올라가면 막거나 물러서고, 찍은 뒤를 찌르세요.",
+      "material": { "name": "물비늘 조각", "about": "젖은 비늘 조각." },
+      "answer": "칼이 머리 위로 올라가면 때리기를 멈추고 막거나 물러선다. 내려찍은 뒤의 빈틈을 찌른다.",
+      "unlike": "타락한 엘프 경비병은 방패 뒤에서 짧게 찌른다. 이쪽은 큰 한 방을 들고, 준비는 끊기지 않는다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/1093.html", "took": "이름과 사층 미궁에 산다는 점" }
+    },
+    {
+      "id": "fordSkipper",
+      "name": "여울 뛰치",
+      "home": "f4-labyrinth",
+      "share": "some",
+      "look": "beast",
+      "role": "charger",
+      "traits": { "quickness": 4, "footwork": 3, "precision": 2, "deception": 2, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "thrust", "weapon": "fangs" },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["thrust"],
+      "skill": {
+        "name": "수면 가르기",
+        "pattern": "charge",
+        "windup": "medium",
+        "breakable": false,
+        "effect": "none",
+        "fact": "수면을 가르며 한 줄로 뛰어든다. 준비는 끊기지 않는다."
+      },
+      "hint": "수면이 갈라지면 옆으로 비키고, 지나친 직후를 베세요.",
+      "material": { "name": "젖은 지느러미", "about": "물기가 남은 지느러미." },
+      "answer": "수면이 갈라지면 공격을 멈추고 옆으로 비킨다. 지나친 뒤에 옆구리를 벤다.",
+      "unlike": "트렘블링 옥스는 땅에서 뿔을 대고 달린다. 이쪽은 물에서 솟아 한 줄로 뛰어든다.",
+      "source": null
+    },
+    {
+      "id": "lockShell",
+      "name": "갑문 딱지",
+      "home": "f4-labyrinth",
+      "share": "some",
+      "look": "insect",
+      "role": "bulwark",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 1, "poise": 5, "pressure": 3 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["strike", "slam"],
+      "resists": ["slash", "sweep"],
+      "skill": {
+        "name": "딱지 밀치기",
+        "pattern": "strike",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "none",
+        "fact": "넓은 딱지를 앞으로 세운 뒤 몸으로 민다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "딱지를 세우면 타격으로 열고, 밀치기는 먼저 끊으세요.",
+      "material": { "name": "갑문 딱지 조각", "about": "두꺼운 딱지 조각." },
+      "answer": "딱지를 앞으로 세우면 타격으로 연다. 밀치기가 시작되면 큰 기술을 아끼고 소드 스킬로 끊는다.",
+      "unlike": "스커틀 크랩은 거품으로 가드를 뚫는다. 이쪽은 딱지로 길을 막고, 밀치기는 끊을 수 있다.",
+      "source": null
+    },
+    {
+      "id": "weirBloom",
+      "name": "물목 독주머니",
+      "home": "f4-labyrinth",
+      "share": "some",
+      "look": "plant",
+      "role": "sprayer",
+      "traits": { "quickness": 1, "footwork": 1, "precision": 3, "deception": 4, "poise": 2, "pressure": 2 },
+      "attack": { "pattern": "sweep", "weapon": "vine" },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "물보라 뿜기",
+        "pattern": "spray",
+        "windup": "long",
+        "breakable": false,
+        "effect": "foam",
+        "fact": "둘레의 물이 한꺼번에 차오르며 물보라를 뿜는다. 준비는 끊기지 않는다."
+      },
+      "hint": "물이 차오르면 막지 말고 높은 발판으로 옮기세요.",
+      "material": { "name": "물목 씨주머니", "about": "물을 머금은 씨주머니." },
+      "answer": "물이 차오르면 막기를 버리고 높은 발판으로 옮긴다. 알고 나면 회피 위주 자세가 물보라 피해를 줄인다.",
+      "unlike": "고디 네펜데스는 꽃받침에서 산액을 뿜는다. 이쪽은 바닥 물이 먼저 차오르고, 준비는 끊기지 않는다.",
+      "source": null
+    },
+    {
+      "id": "reedLurker",
+      "name": "갈대 잠복자",
+      "home": "f4-labyrinth",
+      "share": "rare",
+      "look": "humanoid",
+      "role": "stinger",
+      "traits": { "quickness": 4, "footwork": 4, "precision": 4, "deception": 4, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "thrust", "weapon": "blade" },
+      "weakTo": ["thrust", "sweep"],
+      "resists": ["slam"],
+      "skill": {
+        "name": "갈대 찌르기",
+        "pattern": "thrust",
+        "windup": "short",
+        "breakable": false,
+        "effect": "none",
+        "fact": "갈대 그늘에서 짧게 찌른다. 짧은 준비는 끊을 수 없다."
+      },
+      "hint": "갈대 그늘에서 칼끝이 보이면 먼저 찌르기로 견제하세요.",
+      "material": { "name": "젖은 칼집", "about": "물에 불은 칼집." },
+      "answer": "갈대 그늘에서 칼끝이 보이면 먼저 찌르기로 견제한다. 짧은 급습은 끊을 수 없고, 나온 뒤를 벤다.",
+      "unlike": "윈드 와스프는 공중에서 내려온다. 이쪽은 물가 갈대에 붙어 있다가 짧게 찌른다.",
+      "source": null
+    },
+    {
+      "id": "currentOtter",
+      "name": "물살 수달",
+      "home": "f4-labyrinth",
+      "share": "rare",
+      "look": "beast",
+      "role": "skirmisher",
+      "traits": { "quickness": 4, "footwork": 5, "precision": 2, "deception": 3, "poise": 1, "pressure": 2 },
+      "attack": { "pattern": "bite", "weapon": "fangs" },
+      "weakTo": ["sweep", "charge"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "물살 울음",
+        "pattern": null,
+        "windup": "medium",
+        "breakable": true,
+        "effect": "howl",
+        "fact": "물살 위로 울음이 퍼지면 같은 무리가 다가온다. 울기 시작하면 끊을 수 있다."
+      },
+      "hint": "물살을 따라 옆을 도니 휩쓸기로 길을 막으세요.",
+      "material": { "name": "수달 물갈퀴", "about": "얇은 물갈퀴." },
+      "answer": "물살을 따라 옆을 도니 휩쓸기로 길을 막는다. 울기 시작하면 소드 스킬로 끊는다.",
+      "unlike": "숲 늑대는 마른 숲에서 옆을 돈다. 이쪽은 물살을 따라 발판 사이를 오간다.",
+      "source": null
+    }
+  ],
+  "fights": [
+    {
+      "id": "f4-e1",
+      "name": "숲길의 그늘",
+      "area": "f4-bear-wood",
+      "enemies": [{ "monster": "forestBear", "count": 2 }, { "monster": "gaudyNepent", "count": 2 }],
+      "idea": "앞발을 받는 사람과, 막을 수 없는 산액을 피해 자리를 옮기는 사람으로 나뉜다."
+    },
+    {
+      "id": "f4-e2",
+      "name": "회랑의 물거품",
+      "area": "f4-sunken",
+      "enemies": [{ "monster": "scuttleCrab", "count": 3 }, { "monster": "fallenElvenGuard", "count": 1 }],
+      "idea": "갑각을 타격으로 여는 사람과, 방패 뒤의 짧은 찌르기를 받아 내는 사람으로 나뉜다."
+    },
+    {
+      "id": "f4-e3",
+      "name": "끊긴 발판",
+      "area": "f4-labyrinth",
+      "enemies": [{ "monster": "ichthyoidCultivator", "count": 2 }, { "monster": "weirBloom", "count": 1 }, { "monster": "lockShell", "count": 1 }],
+      "idea": "앞에서 큰 칼을 받는 사람과, 물이 차오르기 전에 발판을 옮기는 사람과, 딱지를 타격으로 여는 사람으로 나뉜다."
+    }
+  ],
+  "bosses": [
+    {
+      "id": "wisgee",
+      "name": "위스게",
+      "look": "beast",
+      "body": "위는 말의 몸이고 아래는 물고기의 몸이다. 보스 방 한가운데 물가에 서서 공략대를 본다.",
+      "traits": { "quickness": 4, "footwork": 4, "precision": 3, "deception": 3, "poise": 4, "pressure": 4 },
+      "weakTo": ["thrust", "slash"],
+      "resists": ["strike"],
+      "idea": "정면 파티가 물줄기를 옆으로 흘리는 동안 다른 파티는 통로와 높은 발판을 지킨다. 체력이 줄면 가장자리가 잠기므로, 쉬는 자리도 물 높이를 보고 옮겨야 한다.",
+      "basic": {
+        "name": "앞발 차기",
+        "pattern": "strike",
+        "fact": "가까운 앞쪽을 앞발로 짧게 찬다. 막거나 한 걸음 물러서면 덜 다친다."
+      },
+      "moves": [
+        {
+          "id": "wisFan",
+          "name": "갈기 휩쓸기",
+          "kind": "frontal",
+          "pattern": "sweep",
+          "windup": "medium",
+          "danger": 4,
+          "often": "often",
+          "from": 100,
+          "fact": "갈기와 물줄기를 한꺼번에 저어 앞쪽 부채꼴을 친다. 앞에 몰릴수록 많이 맞는다.",
+          "answer": "정면에는 맡은 사람만 남긴다. 그 사람은 막거나 옆으로 빠진다."
+        },
+        {
+          "id": "wisJet",
+          "name": "물줄기 찌르기",
+          "kind": "overhead",
+          "pattern": "thrust",
+          "windup": "medium",
+          "danger": 3,
+          "often": "often",
+          "from": 100,
+          "fact": "한 줄로 물줄기를 곧게 뿜는다. 옆으로 비키면 피할 수 있다.",
+          "answer": "노려진 줄의 사람이 옆으로 비킨다. 같은 줄에 선 이도 함께 벗어난다."
+        },
+        {
+          "id": "wisTide",
+          "name": "가장자리 범람",
+          "kind": "circle",
+          "pattern": "spray",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 50,
+          "fact": "방 가장자리의 물이 한꺼번에 차오른다. 붙어 있으면 옆과 뒤도 안전하지 않다.",
+          "answer": "가장자리에 있던 파티가 가운데 높은 발판으로 옮긴다."
+        },
+        {
+          "id": "wisLeap",
+          "name": "물꼬리 도약",
+          "kind": "leap",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 25,
+          "fact": "꼬리로 물을 차고 멀리 모인 무리 위로 뛰어든다. 착지 자리에 예고가 보인다.",
+          "answer": "뒤에서 쉬던 파티가 흩어진다. 한곳에 모여 있으면 표적이 된다."
+        },
+        {
+          "id": "wisBreak",
+          "name": "쌍류 가르기",
+          "kind": "signature",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 5,
+          "often": "rare",
+          "from": 100,
+          "fact": "오래 힘을 모은 뒤 앞쪽을 두 물줄기로 가른다. 혼자서는 받아낼 수 없다.",
+          "answer": "두 사람 이상이 때를 맞춰 함께 쳐낸다. 성공하면 공략대가 몰아칠 틈이 생긴다."
+        }
+      ],
+      "changes": [
+        { "at": 75, "what": "guards", "text": "안쪽 통로에서 근위병이 들어온다." },
+        { "at": 50, "what": "guards", "text": "근위병이 다시 들어오고, 가장자리 물이 높아진다." },
+        { "at": 25, "what": "weapon", "text": "앞발을 물에 담그고 꼬리로 친다. 뒤쪽이 더 이상 쉬는 자리가 아니다." }
+      ],
+      "guard": {
+        "id": "tideWarden",
+        "name": "물목 파수",
+        "look": "humanoid",
+        "role": "bulwark",
+        "traits": { "quickness": 3, "footwork": 3, "precision": 3, "deception": 2, "poise": 4, "pressure": 3 },
+        "attack": { "pattern": "slash", "weapon": "blade" },
+        "weakTo": ["strike", "thrust"],
+        "resists": ["slash"],
+        "skill": {
+          "name": "물문 베기",
+          "pattern": "slash",
+          "windup": "medium",
+          "breakable": true,
+          "effect": "cut",
+          "fact": "물가에서 긴 칼을 넓게 벤다. 준비 중 소드 스킬로 끊을 수 있다."
+        },
+        "hint": "칼이 옆으로 열리면 먼저 끊고, 갑옷은 타격으로 여세요.",
+        "answer": "통로를 맡은 파티가 큰 베기를 끊거나 받아 낸다. 큰 소드 스킬은 상대가 베고 난 뒤에 쓴다.",
+        "unlike": "익티오이드 컬티베이터보다 작게 베지만, 준비 중인 소드 스킬을 끊어 공략대의 박자를 무너뜨린다."
+      },
+      "raidWork": [
+        "보스 정면에서 물줄기를 옆으로 흘린다",
+        "옆에서 보스의 빈 옆구리를 친다",
+        "두 통로에서 들어오는 근위병을 막는다",
+        "가장자리가 잠기면 높은 발판으로 옮긴다",
+        "큰 가르기가 모이면 앞으로 나가 함께 쳐낸다"
+      ],
+      "clues": [
+        { "cells": 10, "reveals": ["boss", "guard"] },
+        { "cells": 20, "reveals": ["wisTide"] },
+        { "cells": 30, "reveals": ["wisFan", "wisBreak"] }
+      ],
+      "lastAttackItem": {
+        "name": "해마의 비늘창",
+        "slot": "weapon",
+        "weapon": "spear",
+        "about": "보스에게 마지막 일격을 넣은 사람에게 주어진 비늘 창. 이 세계에 하나뿐이다."
+      },
+      "needsNew": [],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/737.html", "took": "이름, 위는 말 아래는 물고기, 물을 다루는 힘" }
+    },
+    {
+      "id": "wisgee",
+      "name": "위스게",
+      "look": "beast",
+      "body": "위는 말의 몸이고 아래는 물고기의 몸이다. 방 안의 물길이 싸움 중에 바뀌고, 잠긴 발판은 건널 수 없다.",
+      "traits": { "quickness": 4, "footwork": 5, "precision": 3, "deception": 4, "poise": 4, "pressure": 4 },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["thrust"],
+      "idea": "보스보다 물길을 먼저 본다. 파티는 열린 발판을 나눠 지키고, 물이 차면 다음 길로 옮긴다. 한 파티만 보스 앞에 남으면 잠긴 길에 고립된다.",
+      "basic": {
+        "name": "꼬리 물장구",
+        "pattern": "sweep",
+        "fact": "꼬리로 가까운 물을 짧게 친다. 한 걸음 물러서면 덜 다친다."
+      },
+      "moves": [
+        {
+          "id": "pathFan",
+          "name": "열린길 휩쓸기",
+          "kind": "frontal",
+          "pattern": "sweep",
+          "windup": "medium",
+          "danger": 4,
+          "often": "often",
+          "from": 100,
+          "fact": "아직 열린 발판 앞쪽을 물과 함께 쓸어 친다. 앞에 사람이 많을수록 자주 쓴다.",
+          "answer": "열린 길 정면 인원을 줄이고, 맡은 사람은 막은 뒤 바로 교대한다."
+        },
+        {
+          "id": "pathJet",
+          "name": "좁은목 물줄기",
+          "kind": "overhead",
+          "pattern": "thrust",
+          "windup": "medium",
+          "danger": 3,
+          "often": "often",
+          "from": 100,
+          "fact": "좁아진 물목의 한 줄로 물줄기를 뿜는다. 옆으로 비키면 피할 수 있다.",
+          "answer": "노려진 줄에서 모두 옆으로 빠진다. 잠긴 쪽으로 비키면 발이 묶인다."
+        },
+        {
+          "id": "pathTide",
+          "name": "길목 잠그기",
+          "kind": "circle",
+          "pattern": "spray",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 75,
+          "fact": "둘레의 낮은 발판이 물에 잠긴다. 예비 동작이 길다.",
+          "answer": "낮은 발판의 파티가 아직 열린 길로 옮긴다. 길이 하나면 순서를 정한다."
+        },
+        {
+          "id": "pathLeap",
+          "name": "고립 도약",
+          "kind": "leap",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 50,
+          "fact": "물에 갈라져 남은 무리 위로 뛰어든다. 착지 자리에 예고가 보인다.",
+          "answer": "갈라진 파티가 한곳에 모이지 않는다. 예고가 보이면 열린 길로 흩어진다."
+        },
+        {
+          "id": "pathBreak",
+          "name": "물목 가르기",
+          "kind": "signature",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 5,
+          "often": "rare",
+          "from": 25,
+          "fact": "오래 힘을 모은 뒤 앞쪽 물목을 두 갈래로 가른다. 혼자서는 받아낼 수 없다.",
+          "answer": "같은 발판에 선 두 사람 이상이 함께 쳐낸다. 길이 끊긴 채로 받으면 실패한다."
+        }
+      ],
+      "changes": [
+        { "at": 75, "what": "new", "text": "물길이 바뀐다. 서 있던 낮은 발판이 잠긴다." },
+        { "at": 50, "what": "guards", "text": "안쪽 통로에서 근위병이 들어온다." },
+        { "at": 25, "what": "new", "text": "열린 길이 더 줄어든다. 여러 파티가 한 발판을 나눠 써야 한다." }
+      ],
+      "guard": "tideWarden",
+      "raidWork": [
+        "열린 발판마다 파티를 나눠 자리를 지킨다",
+        "물길이 바뀌면 보스도 따라 옮긴다",
+        "통로 쪽 발판에서 근위병을 막는다",
+        "한 길이 잠기면 가까운 파티가 다음 길을 연다",
+        "큰 가르기가 모이면 같은 발판에서 함께 쳐낸다"
+      ],
+      "clues": [
+        { "cells": 10, "reveals": ["boss", "guard"] },
+        { "cells": 20, "reveals": ["pathTide"] },
+        { "cells": 30, "reveals": ["pathFan", "pathBreak"] }
+      ],
+      "lastAttackItem": {
+        "name": "물비늘 외투",
+        "slot": "armor",
+        "weapon": null,
+        "about": "보스에게 마지막 일격을 넣은 사람에게 주어진 비늘 외투. 이 세계에 한 벌뿐이다."
+      },
+      "needsNew": [
+        "보스 방의 물 높이가 바뀌고, 잠긴 발판은 건널 수 없다. 열린 길은 싸움 중에 옮겨 다닌다.",
+        "열린 길이 모자라면 여러 파티가 한 발판을 나눠 서야 한다."
+      ],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/737.html", "took": "이름, 위는 말 아래는 물고기, 물을 다루는 힘" }
+    }
+  ],
+  "quest": {
+    "name": "제4층 공략 준비",
+    "summary": "물목 앞 마을에 탑 꼭대기 방을 열 회의가 잡혔다는 말이 돈다. 배에 오를 준비를 하고, 공략에 보탤 일을 고른다.",
+    "steps": [
+      {
+        "name": "우스코의 소문",
+        "text": "호수 마을 사람들이 탑 아래에서 물소리가 커졌다고 전한다. 회의에 이름을 올리려면 먼저 혼자 사냥을 버틸 수 있어야 한다.",
+        "goal": { "kind": "level" },
+        "goalText": "레벨 {n} 이상",
+        "reward": ["xp"]
+      },
+      {
+        "name": "공략에 보탤 것",
+        "text": "회의 전에 각자 할 일을 고른다. 하나만 고를 수 있고, 고른 길에 따라 얻는 것이 다르다.",
+        "choices": [
+          {
+            "name": "정찰",
+            "text": "끊긴 발판을 따라 적의 준비 동작을 적는다. 돌아온 정찰대는 꼭대기에서 들은 말을 나눠 준다.",
+            "goal": { "kind": "observe", "monster": "ichthyoidCultivator", "fact": "skill" },
+            "goalText": "미궁 외곽 적의 특기를 한 번 이상 관찰",
+            "reward": ["xp", "clue"]
+          },
+          {
+            "name": "보급",
+            "text": "회의에 모일 사람들이 쓸 회복 포션을 모아 마을 창고에 넣는다.",
+            "goal": { "kind": "deliver", "item": "healingPotion" },
+            "goalText": "회복 포션 {n}개 전달 (전달하면 사라집니다)",
+            "reward": ["xp", "col"]
+          },
+          {
+            "name": "선발대",
+            "text": "물목 길을 막는 적을 줄여 공략대가 입구까지 걷게 한다.",
+            "goal": { "kind": "kills", "area": "f4-labyrinth" },
+            "goalText": "「물목 미궁 외곽」의 적 {n}마리 처치",
+            "reward": ["xp", "clue"]
+          }
+        ]
+      },
+      {
+        "name": "공략 회의",
+        "text": "우스코 광장에 사람들이 모였다. 누가 앞을 맡고 누가 발판을 옮길지 정한 뒤에야 보스 방에 들어갈 수 있다.",
+        "goal": { "kind": "level" },
+        "goalText": "회의에 참석",
+        "reward": ["xp", "clue"]
+      }
+    ]
+  },
+  "companions": [
+    {
+      "name": "도윤",
+      "role": "defender",
+      "weapon": "greatsword",
+      "focus": ["guarding", "endurance", "strength"],
+      "note": "수몰 회랑에서 거품 앞에 서서 뒤를 지켰다."
+    },
+    {
+      "name": "하람",
+      "role": "defender",
+      "weapon": "battleAxe",
+      "focus": ["parrying", "judgment", "composure"],
+      "note": "곰의 숲에서 넘어진 동료를 도끼로 길을 막아 지켰다."
+    },
+    {
+      "name": "예린",
+      "role": "striker",
+      "weapon": "rapier",
+      "focus": ["agility", "accuracy", "combination"],
+      "note": "물목 정찰대에서 수면이 갈라질 때 옆을 찔렀다."
+    },
+    {
+      "name": "시우",
+      "role": "striker",
+      "weapon": "katana",
+      "focus": ["reaction", "skillExecution", "evasion"],
+      "note": "회랑 경비병의 짧은 찌르기를 받아 치고 앞으로 나갔다."
+    },
+    {
+      "name": "나래",
+      "role": "supporter",
+      "weapon": "scythe",
+      "focus": ["cooperation", "observation", "adaptability"],
+      "note": "로비아 수로에서 길을 잃은 파티를 배로 건넸다."
+    },
+    {
+      "name": "온유",
+      "role": "supporter",
+      "weapon": "dagger",
+      "focus": ["detection", "concealment", "spatialAwareness"],
+      "note": "잠긴 계단을 표시해 두고 다음 발판을 먼저 찾았다."
+    }
+  ],
+  "gear": null,
+  "questions": [
+    "소설 원문은 열지 못했고 팬 위키만 열었다. 로비아, 우스코, 위스게, 익티오이드 컬티베이터의 한국어 표기를 확정해 달라.",
+    "우스코가 미궁에서 가장 가까운 마을인지는 연 글에 없었다. 미궁 앞 마을로 둘지 정해 달라.",
+    "위스게의 물 다루기를 지금 규칙의 예고 분사로 옮길지, 물길이 바뀌는 새 규칙으로 둘지 정해 달라.",
+    "해마의 비늘창은 위키에 적힌 비늘 이야기를 참고해 창작했다. 원작 마지막 일격 장비인지는 확인하지 못했다.",
+    "물살 수달과 여울 뛰치, 갑문 딱지는 창작이다. 사층 미궁 몬스터로 둘지 정해 달라."
+  ]
+}

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { and, eq } from 'drizzle-orm';
-import type { DashboardResponse, PartyResponse, RaidPathResponse, RaidResponse } from '@aincrad/shared';
+import type { DashboardResponse, HuntingAreasResponse, PartyResponse, RaidPathResponse, RaidResponse } from '@aincrad/shared';
 import { BALANCE, HUNTING_AREAS } from '@aincrad/game-data';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -68,8 +68,8 @@ describe('the boss room is booked by the hour, one raid at a time (A41)', () => 
   it('a slot always outlasts the longest boss fight, so one raid is out before the next goes in', () => {
     const fight = (BALANCE.combat.calibration.pacing.maxTicks * BALANCE.combat.tickMs) / MIN;
     expect(B.graceMinutes + fight).toBeLessThan(B.slotMinutes);
-    // and whoever is called back from a hunt is home in time, even from the far end of the farthest field
-    const walk = Math.max(...Object.values(HUNTING_AREAS).map((a) => a.returnBouts)) * BALANCE.hunting.boutSeconds / 60;
+    // and whoever is called back from a hunt is home in time, even with no nearer town known than the farthest
+    const walk = Math.max(...Object.values(HUNTING_AREAS).flatMap((a) => a.roads.map((r) => r.bouts))) * BALANCE.hunting.boutSeconds / 60;
     expect(walk).toBeLessThan(B.noticeMinutes);
   });
 
@@ -126,7 +126,7 @@ describe('the boss room is booked by the hour, one raid at a time (A41)', () => 
     t = hour - B.noticeMinutes * MIN;
     await keepAppointments(handle.db, new Date(t));
     expect(((await hunter.get('/api/dashboard')).json() as DashboardResponse).character!.activity!.phase).toBe('returning');
-    expect(await hunter.told('hunt_recall')).toEqual([{ areaId: 'f1-west-field', reason: 'raid' }]);
+    expect(await hunter.told('hunt_recall')).toEqual([{ areaId: 'f1-west-field', reason: 'raid', town: 'f1-town-of-beginnings' }]);
     expect((await hunt(unarmed)).json().error).toBe('raid_departing');
 
     await unarmed.arm(false);
@@ -144,6 +144,12 @@ describe('the boss room is booked by the hour, one raid at a time (A41)', () => 
     expect(battle!.startedAt.getTime()).toBe(hour);
     expect(battle!.init.combatants.filter((c) => c.kind === 'player').map((c) => c.nameKo).sort()).toEqual(['go1', 'go2']);
     expect(battle!.init.combatants.filter((c) => c.kind === 'player').every((c) => c.hp === c.maxHp)).toBe(true);
+    // the raid went in from the last town before the labyrinth, and will come back to it; now they know where it lies
+    const stands = async (p: Player) => ((await p.get('/api/dashboard')).json() as DashboardResponse).character!.town.id;
+    const knows = async (p: Player) => ((await p.get('/api/hunting/areas')).json() as HuntingAreasResponse).towns.map((x) => x.id);
+    expect(await Promise.all([lead, hunter, unarmed].map(stands))).toEqual(['f1-tolbana', 'f1-tolbana', 'f1-town-of-beginnings']);
+    expect(await knows(hunter)).toContain('f1-tolbana');
+    expect(await knows(unarmed)).toEqual(['f1-town-of-beginnings']);
     // the one left behind keeps their party and is told why
     expect(await unarmed.told('raid_left_behind')).toEqual([{ raid: 'go1대', why: '무기를 들지 않은 인원이 있음' }]);
     expect(((await unarmed.get('/api/party')).json() as PartyResponse).party!.raidId).toBeNull();

@@ -2,8 +2,8 @@ import { sql } from 'drizzle-orm';
 import {
   bigint, bigserial, boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, OperationPlan, WeaponType } from '@aincrad/shared';
-import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, Tactics, TraceBout, NpcCareer } from '@aincrad/game-engine';
+import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, OperationPlan, RiskLevel, WeaponType } from '@aincrad/shared';
+import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, HuntState, Tactics, TraceBout, NpcCareer } from '@aincrad/game-engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -42,6 +42,8 @@ export const characters = pgTable('characters', {
   maxHp: integer('max_hp').notNull(),
   col: integer('col').notNull().default(0),
   floor: integer('floor').notNull().default(1),
+  /** the town of that floor the character last came to (null: the gate town, see townOf) */
+  town: text('town'),
   attributes: jsonb('attributes').$type<Attributes>().notNull(),
   familiarity: jsonb('attack_familiarity').$type<AttackFamiliarity>().notNull().default({ patterns: {}, weapons: {} }),
   startingWeapon: text('starting_weapon').notNull(),
@@ -94,20 +96,25 @@ export interface ActivityParams {
   /** hunting */
   areaId?: string;
   policy?: HuntingPolicy;
+  /** a walk to another town, across `areaId` (A44) */
+  travelTo?: string;
 }
 /** Mutable simulation state carried between settlement passes (hunting). */
 export interface ActivityState {
   /** R1.6b Phase D: shared combat foundations the hunt runs under (set at start; absent = the hunt's original rules) */
   combatRules?: string;
-  formation?: import('@aincrad/game-engine').HuntState['formation'];
-  allyRecovery?: import('@aincrad/game-engine').HuntState['allyRecovery'];
+  formation?: HuntState['formation'];
+  allyRecovery?: HuntState['allyRecovery'];
   allyDamageTaken?: number;
   regeneration?: number;
   allyRegeneration?: number;
   research?: import('@aincrad/shared').HuntReportView['research'];
   practice?: Partial<Attributes>;
-  phase?: 'hunting' | 'returning';
+  phase?: HuntState['phase'];
   returnLeft?: number;
+  walk?: HuntState['walk'];
+  /** the towns on this ground's roads that are known, by the character or by anyone in its party, as of the last pass */
+  towns?: string[];
   hotMs?: number;
   hotRate?: number;
   /** running report since start */
@@ -118,6 +125,8 @@ export interface ActivityState {
   partyPsyche?: import('@aincrad/game-engine').PartyPsycheReport;
   /** Phase 13: companions' stress carried between settlements, by ally key */
   allyStress?: Record<string, number>;
+  /** how dangerous the ground is by what is known of it, as of the last settlement: the same estimate the list of grounds shows */
+  risk?: RiskLevel;
   /** Phase 13: hired NPCs that asked to rest and left this expedition, by ally key */
   restingAllies?: string[];
   drops?: Record<string, number>;

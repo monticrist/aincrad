@@ -8,4 +8,5 @@ export * from './api.ts';
 export * from './combatProtocol.ts';
 export * from './raidOperation.ts';
 export { ko } from './i18n/ko.ts';
+export { particle, subject, withParticle } from './i18n/particle.ts';
 export type { Messages } from './i18n/ko.ts';

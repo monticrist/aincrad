@@ -87,7 +87,8 @@ const tablesSchema = z.object({
 // Only combat choices are overridable. HP thresholds and emergency actions always stay global.
 const monsterRuleSchema = z.object({
   monsterId: z.string().min(1).max(64),
-  mode: z.enum([...DEFENSE_STYLES, 'scout']).optional(),
+  /** how to meet this species: a defensive habit, watch it, or slip past it whenever it can be done */
+  mode: z.enum([...DEFENSE_STYLES, 'scout', 'avoid']).optional(),
   timetable: timetableSchema.optional(), // saved before numbered tables
   timetables: tablesSchema.optional(),
   swordSkills: z.enum(SWORD_SKILL_USAGES).optional(),
@@ -173,8 +174,17 @@ export const startActivitySchema = z.discriminatedUnion('type', [
     /** required for high / uncertain risk areas */
     acknowledgeRisk: z.boolean().default(false),
   }),
+  /** walk to another town of the floor (A44); whatever is met on the road is met under the hunting policy */
+  z.object({
+    type: z.literal('travel'),
+    town: z.string().min(1).max(64),
+    policy: huntingPolicySchema,
+    acknowledgeRisk: z.boolean().default(false),
+  }),
 ]);
 export type StartActivityRequest = z.infer<typeof startActivitySchema>;
+/** Calling a hunt (or a walk) home. Without a town: to the nearest one that is known. */
+export const stopActivitySchema = z.object({ town: z.string().min(1).max(64).optional() });
 
 export const buySchema = z.object({ itemId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(99) });
 export const sellSchema = z.object({ inventoryId: z.string().uuid(), quantity: z.number().int().min(1).max(999) });
@@ -351,8 +361,16 @@ export type StageEventView = StagePayload & {
   actor?: number;
   target?: number;
 };
+/** Backdrop family of a field, and silhouette family of what lives there. Generic on purpose: neither says more than a sighting. */
+export const FIELD_SCENES = ['meadow', 'forest', 'ruins', 'crag', 'marsh'] as const;
+export type FieldScene = (typeof FIELD_SCENES)[number];
+export const MONSTER_SPRITES = ['beast', 'goat', 'canine', 'bird', 'plant', 'humanoid', 'insect', 'beetle', 'worm', 'slime', 'elemental'] as const;
+export type MonsterSprite = (typeof MONSTER_SPRITES)[number];
+
 type StagePayload =
-  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; name: string; sprite: 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect'; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number }
+  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; name: string; sprite: MonsterSprite; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number;
+      /** a mixed group (A45): the others waiting behind this one, in the order they step up */
+      others?: { name: string; sprite: MonsterSprite }[] }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
   /** `aff`: +1 / −1 only when this account already knows the monster is weak / strong against that attack type */
   | { t: number; k: 'clash'; i: number; durability: number }
@@ -396,6 +414,9 @@ type StagePayload =
   | { t: number; k: 'avoid'; ok: boolean }
   | { t: number; k: 'rest' };
 
+/** walking out to the ground, hunting there, or walking to a town */
+export type HuntPhase = 'approach' | 'hunting' | 'returning';
+
 export interface StageBoutView {
   /** Omitted on v0 saves. Actor 0 is self, 1..N are party members, -1 is the primary enemy. */
   encounterId?: string;
@@ -403,7 +424,7 @@ export interface StageBoutView {
   profiles?: { weapon?: WeaponType; tempo?: number; masteryBand?: number }[];
   /** real start time of this bout (ISO) */
   at: string;
-  phase: 'hunting' | 'returning';
+  phase: HuntPhase;
   /** simulated fight time (ms) */
   dur: number;
   h0: number;
@@ -420,7 +441,7 @@ export interface StageView {
   version?: 1;
   cursor?: number;
   boutMs: number;
-  scene: 'meadow' | 'forest' | 'ruins';
+  scene: FieldScene;
   weapon: WeaponType | null;
   bouts: StageBoutView[];
 }
@@ -447,7 +468,18 @@ export interface ActivityView {
   /** hunting only */
   areaId: string | null;
   policy: HuntingPolicy | null;
-  phase: 'hunting' | 'returning' | null;
+  phase: HuntPhase | null;
+  /** on the road: out to the ground, home from it, or between two towns (null while hunting) */
+  walk: {
+    kind: 'out' | 'home' | 'trip';
+    /** the ground or the town at the end of the walk */
+    toKo: string;
+    town: string | null;
+    /** bouts of walking left */
+    bouts: number;
+  } | null;
+  /** the towns one can turn to from here, nearest first: where a recall leads (hunting only) */
+  recall: TownDistance[];
   report: HuntReportView | null;
   /** recent bouts for the side-scrolling battle playback (hunting only) */
   stage: StageView | null;
@@ -514,12 +546,41 @@ export interface KnownMonsterView {
   facts: FactSlotView[];
   id: string;
   nameKo: string;
+  /** the companion who has met it; the character has not */
+  toldBy?: string;
   abilities: { id: string; nameKo: string; factKo: string }[];
   drops: string[];
 }
 
+/** A town the character knows, or has from a companion, and the walk to it in bouts (A44). */
+export interface TownDistance {
+  id: string;
+  nameKo: string;
+  bouts: number;
+}
+
+export interface TownPlaceView extends TownDistance {
+  noteKo: string;
+  /** the crime-prevention code holds: here the nerves settle as well */
+  safeZone: boolean;
+  /** the town the character stands in */
+  here: boolean;
+  /** the ground the walk crosses: what lives there is what one meets (null: here) */
+  via: { nameKo: string | null; risk: RiskLevel } | null;
+  /** the companion whose word this is; the character has neither been there nor mapped the way */
+  toldBy?: string;
+}
+
+export interface HuntingAreasResponse {
+  areas: HuntingAreaView[];
+  /** the towns of this floor that are known, the one the character stands in first */
+  towns: TownPlaceView[];
+}
+
 export interface HuntingAreaView {
   trailHint?: string;
+  /** the companion whose map shows the way here */
+  toldBy?: string;
   fruitKnown?: boolean;
   flowerKnown?: boolean;
   floor: number;
@@ -533,7 +594,10 @@ export interface HuntingAreaView {
   visited: boolean;
   knownMonsters: KnownMonsterView[];
   crystalAllowed: boolean;
-  returnBouts: number;
+  /** the walk before the hunt starts, from the town the character stands in (0: it starts at once) */
+  approachBouts: number;
+  /** the known towns one can walk to from here, nearest first: an automatic retreat makes for the first */
+  towns: TownDistance[];
 }
 
 export interface DeathView {
@@ -617,6 +681,8 @@ export interface CharacterView {
   maxHp: number;
   col: number;
   floor: number;
+  /** the town the character stands in; while it is out, the one it set out from */
+  town: { id: string; nameKo: string; safeZone: boolean };
   startingWeapon: WeaponType;
   attributes: Attributes;
   /** Sparse additional use-based abilities; absent on older servers and saves. */
@@ -698,7 +764,7 @@ export interface FactSlotView {
 export interface MonsterKnowledgeView {
   id: string;
   nameKo: string;
-  sprite: 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect';
+  sprite: MonsterSprite;
   isNew: boolean;
   slots: FactSlotView[];
   known: number;
@@ -989,7 +1055,7 @@ export interface BattleUnitView {
   /** R1.5 presentation: the weapon an ally visibly carries (drives the shared articulated renderer) */
   weapon?: WeaponType | null;
   /** R1.5 presentation: what an enemy looks like on sight — appearance only, never stats or abilities */
-  sprite?: 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect' | null;
+  sprite?: MonsterSprite | null;
   /** R1.5 presentation: a floor boss is drawn at boss scale (its presence is plain to anyone in the room) */
   boss?: boolean;
   /** Illfang Stage 3 presentation: a unit's body radius on the ground (m; its size is plain to see). The stage draws
@@ -1147,7 +1213,7 @@ export interface BattleView {
   currentTick: number;
   field: { w: number; h: number };
   /** R1.5 presentation: ground art of the area, shared with the hunting stage */
-  scene?: 'meadow' | 'forest' | 'ruins';
+  scene?: FieldScene;
   units: BattleUnitView[];
   frames: BattleFrame[];
   events: BattleEventView[];

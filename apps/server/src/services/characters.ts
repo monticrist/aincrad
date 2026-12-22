@@ -1,20 +1,21 @@
 import { randomInt } from 'node:crypto';
 import { and, asc, desc, eq, lte } from 'drizzle-orm';
 import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView } from '@aincrad/shared';
-import { skillSlotRule, BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor } from '@aincrad/game-data';
+import { skillSlotRule, BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
 import {
   DEFAULT_POLICY, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, practiceBudget, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
   ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponRecommendations,
   regenerationEffect, swordSkillEffect, unlockedSwordSkills, xpForNext, type TraceBout,
-  currentStress,
+  currentStress, gateTown, getTown,
 } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characterEvents, characterOrigins, characterSkills, characters, inventoryItems, levelUpChoices } from '../db/schema.ts';
+import { activities, characterEvents, characterOrigins, characterSkills, characters, inventoryItems, levelUpChoices, type ActivityState } from '../db/schema.ts';
 import { GameError, mapDbError } from '../errors.ts';
 import { addEvent, audit } from './events.ts';
 import { familiarityView } from './familiarity.ts';
 import { grantStarterKit, itemInfo, itemName } from './inventory.ts';
 import { fragmentSet } from './knowledge.ts';
+import { retreats, townOf } from './towns.ts';
 
 export type CharacterRow = typeof characters.$inferSelect;
 
@@ -187,6 +188,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
   ]);
   const a = act[0];
   const floor = getHuntingArea(a?.params.areaId ?? '')?.floor ?? ch.floor;
+  const { id: town, nameKo: townKo, safeZone } = townOf(ch);
   return {
     id: ch.id,
     name: ch.name,
@@ -198,6 +200,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     maxHp: ch.maxHp,
     col: ch.col,
     floor: ch.floor,
+    town: { id: town, nameKo: townKo, safeZone },
     startingWeapon: ch.startingWeapon as CharacterView['startingWeapon'],
     attributes: ch.attributes,
     abilityPractice: ch.familiarity.abilityPractice ?? {},
@@ -229,11 +232,15 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     activity: a ? activityView(a, ch, a.type === 'hunting' && sub.interest === 'stage' ? await fragmentSet(db, ch.accountId) : new Set(), inv, sub) : null,
     inventory: inv.map((i) => ({ ...itemInfo(i.itemId, i.durability), id: i.id, quantity: i.quantity, equippedSlot: i.equippedSlot })),
     huntingPolicy: normalizePolicy(ch.huntingPolicy ?? DEFAULT_POLICY),
-    recentEvents: events.map((e) => ({ id: e.id, type: e.type, payload: e.payload, createdAt: e.createdAt.toISOString() })),
+    recentEvents: events.map((e) => ({ id: e.id, type: e.type, payload: withTownName(e.payload), createdAt: e.createdAt.toISOString() })),
     createdAt: ch.createdAt.toISOString(),
     serverTime: now.toISOString(),
   };
 }
+
+/** Events keep the id of the town they happened in; the client has no list of towns to look the name up in. */
+const withTownName = (payload: Record<string, unknown>) =>
+  (typeof payload.town === 'string' ? { ...payload, townKo: getTown(payload.town)?.nameKo } : payload);
 
 export function assertKnownSkill(skillId: string) {
   if (!getSkill(skillId)) throw new GameError('skill_unknown');
@@ -247,10 +254,10 @@ function activityView(
   const area = hunting ? getHuntingArea(a.params.areaId ?? '') : undefined;
   const policy = a.params.policy ? normalizePolicy(a.params.policy) : null;
   const pct = (ch.hp / ch.maxHp) * 100;
-  const risk = !hunting ? 'safeZone' as const
-    : policy && pct <= policy.retreatAt ? 'immediate' as const
-    : area?.risk ?? 'uncertain';
   const st = a.state;
+  const risk = !hunting ? townOf(ch).risk
+    : policy && pct <= policy.retreatAt ? 'immediate' as const
+    : st.risk ?? area?.risk ?? 'uncertain';
   return {
     type: a.type,
     ...(a.params.work && { work: a.params.work }),
@@ -267,6 +274,8 @@ function activityView(
     areaId: area?.id ?? null,
     policy,
     phase: hunting ? st.phase ?? 'hunting' : null,
+    walk: walkView(st, area),
+    recall: area ? retreats(area, st, ch.attributes) : [],
     companions: hunting ? (st.companions ?? []).map(({ name, role, kind, hp, maxHp, timeline }) => ({ name, role, kind, hp, maxHp, ...(timeline && { timeline }) })) : [],
     report: hunting ? {
       regen: regenerationEffect(ch.familiarity.regeneration),
@@ -321,6 +330,14 @@ function activityView(
   };
 }
 
+/** Where the road leads and how much of it is left. */
+function walkView(st: ActivityState, area: HuntingAreaDef | undefined): NonNullable<CharacterView['activity']>['walk'] {
+  if (!area || (st.phase ?? 'hunting') === 'hunting') return null;
+  if (st.phase === 'approach') return { kind: 'out', toKo: area.nameKo, town: null, bouts: st.walk?.off ?? 1 };
+  const town = st.walk?.to ?? gateTown(area.floor);
+  return { kind: st.walk?.trip ? 'trip' : 'home', toKo: getTown(town)!.nameKo, town, bouts: st.returnLeft ?? 1 };
+}
+
 /** Bouts sent per poll; the client queues them and plays each over one bout of real time. */
 const STAGE_BOUTS = BALANCE.hunting.traceBouts;
 
@@ -349,7 +366,8 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
       case 'enc': {
         monId = e.mon;
         const m = getMonster(e.mon);
-        return { t: e.t, k: 'enc', ...(e.variant && { variant: e.variant }), name: (e.variant === 'fruit' ? '열매 달린 ' : e.variant === 'flower' ? '꽃 핀 ' : '') + (m?.nameKo ?? '?'), sprite: m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
+        const others = e.others?.map((id) => getMonster(id)!).map((o) => ({ name: o.nameKo, sprite: o.sprite }));
+        return { t: e.t, k: 'enc', ...(others && { others }), ...(e.variant && { variant: e.variant }), name: (e.variant === 'fruit' ? '열매 달린 ' : e.variant === 'flower' ? '꽃 핀 ' : '') + (m?.nameKo ?? '?'), sprite: m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
       }
       case 'hit': return {
         t: e.t, k: 'hit', ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),

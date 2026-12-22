@@ -1,0 +1,415 @@
+{
+  "floor": 1,
+  "theme": "처음으로 목숨을 걸고 들판에 나가, 적의 예비 동작을 읽는 법을 배운다.",
+  "lesson": "미궁의 적이 도끼를 높이 드는 동작은 보스의 큰 기술과 같은 신호다. 작은 싸움에서 피할 때와 끊을 때를 익히고 보스 방에 들어간다.",
+  "towns": [
+    {
+      "id": "f1-town-of-beginnings",
+      "name": "시작의 도시",
+      "about": "모두가 처음 눈을 뜬 도시. 광장과 훈련장, 경매장이 있다.",
+      "source": { "ref": "C02", "took": "도시 이름" }
+    },
+    {
+      "id": "f1-tolbana",
+      "name": "톨바나",
+      "about": "미궁 앞의 작은 마을. 공략 회의가 이곳 광장에서 열린다.",
+      "source": { "ref": "C03", "took": "마을 이름과 공략 회의" }
+    },
+    {
+      "id": "f1-horunka",
+      "name": "호른카 마을",
+      "about": "서쪽 숲 어귀의 작은 마을. 숲에서 다친 사람이 가장 먼저 찾는 곳이다.",
+      "source": { "ref": "C04", "took": "마을 이름과 있는 곳" }
+    }
+  ],
+  "areas": [
+    {
+      "id": "f1-west-field",
+      "name": "시작의 도시 서쪽 평원",
+      "kind": "field",
+      "scene": "meadow",
+      "after": null,
+      "near": ["f1-town-of-beginnings"],
+      "note": "시작의 도시 주민들이 처음 나서는 이에게 권하는 초원.",
+      "map": ["GGGTGGGG", "GDGGGWWG", "EPPPPPCG", "GGGGDGGG", "GTGGGGTG"],
+      "source": { "ref": "C06", "took": "멧돼지가 사는 들판" }
+    },
+    {
+      "id": "f1-horunka-forest",
+      "name": "호른카 숲",
+      "kind": "field",
+      "scene": "forest",
+      "after": null,
+      "near": ["f1-horunka", "f1-town-of-beginnings"],
+      "note": "서쪽으로 이어지는 깊은 숲. 다녀온 사람마다 안쪽에는 혼자 들어가지 말라고 한다.",
+      "map": ["TTTDTTTT", "TGTTTWTD", "EPPTCTGT", "TTPPPTTT", "TDTTPPRT"],
+      "source": { "ref": "C04", "took": "마을 이름" }
+    },
+    {
+      "id": "f1-labyrinth-outskirts",
+      "name": "미궁 구역 외곽",
+      "kind": "labyrinth",
+      "scene": "ruins",
+      "after": null,
+      "near": ["f1-tolbana", "f1-town-of-beginnings"],
+      "note": "평원 북쪽 끝, 최전선 공략조가 드나드는 탑 주변. 혼자 다니는 사람은 드물다.",
+      "map": ["RRRDRRRR", "RPPPRCRR", "EPRPPPDR", "RPRRRPRR", "RDRRPPPR"],
+      "source": null
+    }
+  ],
+  "monsters": [
+    {
+      "id": "frenzyBoar",
+      "name": "프렌지 보어",
+      "home": "f1-west-field",
+      "with": ["greenWorm"],
+      "share": "common",
+      "look": "beast",
+      "role": "charger",
+      "traits": { "quickness": 2, "footwork": 1, "precision": 1, "deception": 1, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "thrust", "weapon": "fangs" },
+      "weakTo": ["thrust", "charge"],
+      "resists": ["strike", "slam"],
+      "skill": {
+        "name": "돌진",
+        "pattern": "charge",
+        "windup": "medium",
+        "breakable": false,
+        "effect": "none",
+        "fact": "몸을 낮춘 뒤 돌진한다. 예비 동작을 보고 피할 수 있다."
+      },
+      "hint": "몸을 낮추면 돌진에 대비하고, 지나간 직후를 노리세요.",
+      "material": { "name": "멧돼지 가죽", "about": "방어구 재료." },
+      "answer": "몸을 낮추는 순간 공격을 멈추고 비켜선다. 돌진이 빗나간 직후가 때릴 때다.",
+      "unlike": "가장 처음 만나는 적이다. 신호가 하나뿐이고 느려서 예비 동작을 읽는 연습이 된다.",
+      "source": { "ref": "C06", "took": "이름과 사는 곳" }
+    },
+    {
+      "id": "greenWorm",
+      "name": "그린 웜",
+      "home": "f1-west-field",
+      "with": ["frenzyBoar"],
+      "share": "some",
+      "look": "worm",
+      "role": "sprayer",
+      "traits": { "quickness": 1, "footwork": 1, "precision": 2, "deception": 2, "poise": 2, "pressure": 1 },
+      "attack": { "pattern": "bite", "weapon": "fangs" },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "끈끈한 실",
+        "pattern": "spray",
+        "windup": "long",
+        "breakable": true,
+        "effect": "none",
+        "fact": "고개를 들었다가 실을 뿜는다. 막거나 쳐낼 수 없지만 준비가 길어 끊기 쉽다."
+      },
+      "hint": "고개를 치켜들면 막지 말고 끊거나 비켜서세요.",
+      "material": { "name": "그린 웜의 실", "about": "마르면 질겨지는 가는 실." },
+      "answer": "막기를 버리고 고개를 드는 동안 끊는다. 멧돼지 떼에 섞여 있으면 찌르던 무기를 베는 쪽으로 바꾼다.",
+      "unlike": "프렌지 보어는 끊을 수 없어 비켜서지만, 이쪽은 비켜서기 전에 끊는 편이 낫다.",
+      "source": null
+    },
+    {
+      "id": "littleNepenthes",
+      "name": "리틀 네펜데스",
+      "home": "f1-horunka-forest",
+      "share": "common",
+      "look": "plant",
+      "role": "sprayer",
+      "traits": { "quickness": 1, "footwork": 1, "precision": 2, "deception": 4, "poise": 2, "pressure": 1 },
+      "attack": { "pattern": "sweep", "weapon": "vine" },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["thrust", "strike"],
+      "skill": {
+        "name": "산성액",
+        "pattern": "spray",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "none",
+        "fact": "산성액을 뱉는다. 막거나 쳐낼 수 없다."
+      },
+      "hint": "산성액은 가드와 패링을 뚫습니다. 회피할 시간을 남기세요.",
+      "material": { "name": "네펜데스 수액", "about": "끈적한 수액." },
+      "answer": "막기 위주의 자세를 버리고 피한다. 덩굴은 찌르지 말고 벤다.",
+      "unlike": "프렌지 보어처럼 달려들지 않는다. 제자리에 있지만 막기가 통하지 않는 첫 적이다.",
+      "source": { "ref": "C04", "took": "이름과 사는 곳" }
+    },
+    {
+      "id": "forestWolf",
+      "name": "숲 늑대",
+      "home": "f1-horunka-forest",
+      "share": "some",
+      "look": "canine",
+      "role": "skirmisher",
+      "traits": { "quickness": 4, "footwork": 4, "precision": 2, "deception": 3, "poise": 1, "pressure": 2 },
+      "attack": { "pattern": "bite", "weapon": "fangs" },
+      "weakTo": ["sweep", "charge"],
+      "resists": ["strike", "slam"],
+      "skill": {
+        "name": "울부짖음",
+        "pattern": null,
+        "windup": "medium",
+        "breakable": true,
+        "effect": "howl",
+        "fact": "울부짖어 무리를 부른다. 쓰러뜨리기 전에 다음 늑대가 합류할 수 있다."
+      },
+      "hint": "빠르게 움직이므로 휩쓸기로 이동 경로를 덮으세요.",
+      "material": { "name": "늑대 송곳니", "about": "날카로운 송곳니." },
+      "answer": "휩쓸기로 움직임을 묶고, 울기 시작하면 소드 스킬로 끊는다. 오래 끌면 수가 늘어난다.",
+      "unlike": "프렌지 보어와 달리 곧게 오지 않는다. 기다리는 싸움이 오히려 불리해진다.",
+      "source": null
+    },
+    {
+      "id": "ruinKoboldTrooper",
+      "name": "루인 코볼트 트루퍼",
+      "home": "f1-labyrinth-outskirts",
+      "share": "common",
+      "look": "humanoid",
+      "role": "bruiser",
+      "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 2, "poise": 4, "pressure": 4 },
+      "attack": { "pattern": "slash", "weapon": "axe" },
+      "weakTo": ["strike", "slam"],
+      "resists": ["slash", "sweep"],
+      "skill": {
+        "name": "내려찍기",
+        "pattern": "slam",
+        "windup": "medium",
+        "breakable": false,
+        "effect": "none",
+        "fact": "도끼를 높이 들었다가 내려찍는다. 직격하면 치명적이다."
+      },
+      "hint": "도끼를 높이 들면 방어를 우선하고 내려찍은 뒤 반격하세요.",
+      "material": { "name": "코볼트 쇳조각", "about": "녹슨 금속 조각." },
+      "answer": "도끼가 올라가면 때리기를 멈추고 막거나 물러선다. 칼날이 잘 안 들어서 둔기가 있으면 훨씬 빨리 끝난다.",
+      "unlike": "숲 늑대보다 느리지만 한 번의 실수가 치명적이다. 보스가 쓰는 도끼와 같은 신호를 작게 보여 준다.",
+      "source": { "ref": "C05", "took": "코볼트가 미궁을 지킨다는 설정" }
+    }
+  ],
+  "fights": [
+    {
+      "id": "f1-e1",
+      "name": "평원의 무리",
+      "area": "f1-west-field",
+      "enemies": [{ "monster": "frenzyBoar", "count": 4 }],
+      "idea": "한꺼번에 돌진하므로, 버티는 사람이 시선을 모으고 나머지가 한 마리씩 떼어 낸다."
+    },
+    {
+      "id": "f1-e2",
+      "name": "숲 속의 습격",
+      "area": "f1-horunka-forest",
+      "enemies": [{ "monster": "forestWolf", "count": 3 }, { "monster": "littleNepenthes", "count": 1 }],
+      "idea": "늑대를 휩쓸기로 묶는 사람과, 막을 수 없는 산성액을 먼저 끊으러 가는 사람으로 나뉜다."
+    },
+    {
+      "id": "f1-e3",
+      "name": "미궁 외곽 순찰대",
+      "area": "f1-labyrinth-outskirts",
+      "enemies": [{ "monster": "ruinKoboldTrooper", "count": 3 }],
+      "idea": "큰 한 방을 누가 먼저 받을지 정하고 교대로 버틴다. 둔기를 든 사람이 앞장선다."
+    }
+  ],
+  "bosses": [
+    {
+      "id": "koboldLord",
+      "name": "일루팡 더 코볼트 로드",
+      "look": "humanoid",
+      "body": "도끼와 방패를 든 거대한 코볼트 왕. 보스 방 안쪽에서 공략대를 기다린다.",
+      "traits": { "quickness": 3, "footwork": 2, "precision": 4, "deception": 4, "poise": 5, "pressure": 5 },
+      "weakTo": ["strike", "slam"],
+      "resists": ["slash", "sweep"],
+      "idea": "정면의 파티가 교대로 버티는 동안 다른 파티가 통로에서 들어오는 근위병을 막는다. 마지막에는 무기가 바뀌어, 안전하던 뒤쪽이 위험해진다.",
+      "basic": {
+        "name": "도끼 휘두르기",
+        "pattern": "slash",
+        "fact": "틈틈이 도끼를 짧게 휘둘러 앞쪽 가까이를 넓게 벤다. 막거나 물러서면 덜 다친다."
+      },
+      "moves": [
+        {
+          "id": "lordCleave",
+          "name": "전방 휩쓸기",
+          "kind": "frontal",
+          "pattern": "sweep",
+          "windup": "medium",
+          "danger": 5,
+          "often": "often",
+          "from": 100,
+          "fact": "도끼를 옆으로 크게 휘둘러 앞쪽 넓은 부채꼴을 벤다. 앞에 몰려 있을수록 많이 맞는다.",
+          "answer": "정면에는 맡은 사람만 남긴다. 그 사람은 막거나 소드 스킬로 맞부딪친다."
+        },
+        {
+          "id": "lordOverhead",
+          "name": "수직 내려치기",
+          "kind": "overhead",
+          "pattern": "slam",
+          "windup": "medium",
+          "danger": 3,
+          "often": "often",
+          "from": 100,
+          "fact": "도끼를 머리 위로 들었다가 노린 방향으로 길게 내려친다. 옆으로 비키면 피할 수 있다.",
+          "answer": "노려진 사람이 옆으로 비킨다. 같은 줄에 서 있던 사람도 함께 벗어난다."
+        },
+        {
+          "id": "lordSweep",
+          "name": "회전 베기",
+          "kind": "circle",
+          "pattern": "sweep",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 100,
+          "fact": "도끼를 크게 돌려 주변을 한꺼번에 벤다. 예비 동작이 길다.",
+          "answer": "붙어 있던 파티가 모두 물러났다가 다시 붙는다. 옆과 뒤도 안전하지 않다."
+        },
+        {
+          "id": "lordLeap",
+          "name": "도약 내려찍기",
+          "kind": "leap",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 25,
+          "fact": "뛰어올라 목표 지점을 창으로 내려찍는다. 착지 지점에 예고가 보인다.",
+          "answer": "뒤에서 쉬던 파티가 흩어진다. 한곳에 모여 있으면 표적이 된다."
+        },
+        {
+          "id": "lordCrusher",
+          "name": "대지 가르기",
+          "kind": "signature",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 5,
+          "often": "rare",
+          "from": 100,
+          "fact": "오래 힘을 모았다가 앞쪽을 땅째 가른다. 혼자서는 받아낼 수 없고, 여럿이 함께 쳐내면 크게 흔들린다.",
+          "answer": "두 사람 이상이 때를 맞춰 함께 쳐낸다. 성공하면 공략대 전체가 몰아칠 틈이 생긴다."
+        }
+      ],
+      "changes": [
+        { "at": 75, "what": "guards", "text": "안쪽 통로에서 근위병이 들어온다." },
+        { "at": 50, "what": "guards", "text": "근위병이 다시 들어온다." },
+        { "at": 25, "what": "weapon", "text": "도끼와 방패를 버리고 창을 든다. 공격이 빨라지고 뛰어올라 내려찍기 시작한다." }
+      ],
+      "guard": {
+        "id": "ruinKoboldSentinel",
+        "name": "루인 코볼트 센티넬",
+        "look": "humanoid",
+        "role": "bulwark",
+        "traits": { "quickness": 3, "footwork": 3, "precision": 4, "deception": 2, "poise": 3, "pressure": 2 },
+        "attack": { "pattern": "slash", "weapon": "axe" },
+        "weakTo": ["strike", "slam"],
+        "resists": ["slash", "sweep"],
+        "skill": {
+          "name": "호월 베기",
+          "pattern": "slash",
+          "windup": "medium",
+          "breakable": true,
+          "effect": "cut",
+          "fact": "도끼를 치켜들고 전방을 넓게 벤다. 준비 중 소드 스킬로 끊을 수 있다."
+        },
+        "hint": "단단한 방어를 뚫으려면 타격을 쓰세요.",
+        "answer": "둔기를 든 파티가 통로에서 막는다. 큰 소드 스킬은 상대가 베고 난 뒤에 쓴다.",
+        "unlike": "트루퍼보다 작게 베지만, 준비 중인 소드 스킬을 끊어 공략대의 박자를 무너뜨린다."
+      },
+      "raidWork": [
+        "보스 정면을 맡아 교대로 버틴다",
+        "옆에서 보스를 친다",
+        "두 통로에서 들어오는 근위병을 막는다",
+        "뒤에서 쉬며 다음 교대를 준비한다"
+      ],
+      "clues": [
+        { "cells": 10, "reveals": ["boss", "guard"] },
+        { "cells": 20, "reveals": ["lordSweep"] },
+        { "cells": 30, "reveals": ["lordCleave", "lordOverhead"] }
+      ],
+      "lastAttackItem": {
+        "name": "코트 오브 미드나이트",
+        "slot": "armor",
+        "weapon": null,
+        "about": "보스에게 마지막 일격을 넣은 사람에게 주어진 검은 외투. 이 세계에 한 벌뿐이다."
+      },
+      "needsNew": [],
+      "source": { "ref": "C05", "took": "이름, 근위병, 무기 교체" }
+    }
+  ],
+  "quest": {
+    "name": "제1층 공략 준비",
+    "summary": "미궁 앞 마을 톨바나에서 보스 공략 회의가 열린다는 소문이 돈다. 회의에 낄 자격을 갖추고, 공략에 무엇을 보탤지 정한다.",
+    "steps": [
+      {
+        "name": "톨바나의 소문",
+        "text": "광장에서 누군가 미궁 최상층의 보스 방을 찾았다고 한다. 회의에 나가려면 적어도 혼자 몸은 지킬 줄 알아야 한다.",
+        "goal": { "kind": "level" },
+        "goalText": "레벨 {n} 이상",
+        "reward": ["xp"]
+      },
+      {
+        "name": "공략에 보탤 것",
+        "text": "회의 전에 각자 할 일을 고른다. 하나만 고를 수 있고, 고른 길에 따라 얻는 것이 다르다.",
+        "choices": [
+          {
+            "name": "정찰",
+            "text": "미궁 외곽을 돌며 적의 움직임을 기록한다. 정찰대는 보스 방 앞에서 들은 이야기를 나눠 준다.",
+            "goal": { "kind": "observe", "monster": "ruinKoboldTrooper", "fact": "interval" },
+            "goalText": "미궁 외곽 적의 공격 간격을 한 번 이상 관찰",
+            "reward": ["xp", "clue"]
+          },
+          {
+            "name": "보급",
+            "text": "공략대가 쓸 회복 포션을 모아 회의에 가져간다.",
+            "goal": { "kind": "deliver", "item": "healingPotion" },
+            "goalText": "회복 포션 {n}개 전달 (전달하면 사라집니다)",
+            "reward": ["xp", "col"]
+          },
+          {
+            "name": "선발대",
+            "text": "미궁 외곽을 지키는 적을 사냥해 공략대가 지날 길을 연다.",
+            "goal": { "kind": "kills", "area": "f1-labyrinth-outskirts" },
+            "goalText": "「미궁 구역 외곽」의 적 {n}마리 처치",
+            "reward": ["xp", "clue"]
+          }
+        ]
+      },
+      {
+        "name": "공략 회의",
+        "text": "톨바나의 광장에 공략대가 모였다. 보스 방의 위치와 분담이 정해진다. 이제 레이드를 꾸려 보스에 도전할 수 있다.",
+        "goal": { "kind": "level" },
+        "goalText": "회의에 참석",
+        "reward": ["xp", "clue"]
+      }
+    ]
+  },
+  "companions": [
+    {
+      "name": "바렌",
+      "role": "defender",
+      "weapon": "oneHandedSword",
+      "focus": ["guarding", "endurance", "parrying"],
+      "note": "서쪽 평원에서 동료의 빈틈을 메우며 지냈다."
+    },
+    {
+      "name": "카이엔",
+      "role": "striker",
+      "weapon": "oneHandedSword",
+      "focus": ["strength", "skillExecution", "combination"],
+      "note": "미궁 정찰대에서 연계 기술을 익혔다."
+    },
+    {
+      "name": "미오",
+      "role": "supporter",
+      "weapon": "dagger",
+      "focus": ["cooperation", "agility", "reaction"],
+      "note": "시작의 도시에서 구조대와 함께 활동했다."
+    }
+  ],
+  "gear": {
+    "shopPrefix": "아이언",
+    "shopArmor": { "id": "leatherCoat", "name": "레더 코트", "about": "가죽을 덧댄 외투." },
+    "forgePrefix": "철제",
+    "forgeFrom": ["ruinKoboldTrooper"],
+    "needleArmor": { "id": "trailVest", "name": "길잡이 조끼" },
+    "needleFrom": ["frenzyBoar"]
+  },
+  "questions": []
+}

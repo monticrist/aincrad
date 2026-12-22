@@ -32,6 +32,8 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
 | Branching quest, presets with diff preview, raid hierarchy (read-only with reasons), live boss raid | Covered (`tests/e2e/milestone5.spec.ts`) |
 | Raid disconnect/reconnect | Covered by the shared battle page (reconnect banner + data age); not forced in the M5 spec |
 | Booking the boss room, setting out, the beaten floor | Covered (`milestone5.spec.ts`, `raid-operation.spec.ts`, `climb.spec.ts`); the clock itself is tested on the server (`raid-booking.api.test.ts`) |
+| Finding a town, walking there and hunting from it; a far ground in one press; a companion's information; the way home chosen or changed | Covered (`tests/e2e/towns.spec.ts`). A retreat forced by low HP is covered on the server and in the engine (`towns.api.test.ts`, `ground.test.ts`) |
+| Mixed groups on the hunting stage | Covered (`tests/e2e/party-pack.spec.ts`) |
 | Choosing a floor; hunting, shop, quests, party and raid there | Covered (`tests/e2e/floors.spec.ts`); a raid seen from another floor uses a changed response, since only floor 1 has a boss raid |
 | Gear by level and floor | Covered (`tests/e2e/gear.spec.ts`) |
 
@@ -81,6 +83,22 @@ Rules, reasons and measurements: [CLIMB.md](CLIMB.md).
 - [x] A beaten boss is never fought again. The monument names the party leaders (a lone party: everyone) and the Last
       Attack (A40). Personal scores, standings and first discoveries are gone.
 - [x] Migration `0018_boss_booking` adds `raids.starts_at`, drops the two score tables of 0017 and `parties.floor`.
+
+## The wider first floor (2026-12-22)
+Content, rules and measurements: [FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md).
+- [x] Floor 1 has five towns, twelve hunting grounds and eighteen field species (before: one town with a name in play, five
+      grounds, seven species). Two backdrops and six monster looks were drawn for them.
+- [x] Several species share a ground and also a group; the rules for a species are applied whenever it is the one in front,
+      and a species can be avoided (A45). `사냥 시작` is still the only button.
+- [x] Roads between towns and grounds (A44): near grounds are hunted at once, for far ones the walk comes first. Towns are
+      found through maps, on the road or by walking in, and can then be travelled to.
+- [x] A retreat goes to the nearest town known, one found on the way included; a recall may name the town and change it.
+- [x] What one member of a party knows works for all of them, in the screens and in the fight.
+- [x] Migration `0019_towns` adds `characters.town` (empty: the gate town) and gives an account the towns its maps already
+      show the way to. Hunts already under way end at the gate town.
+- [ ] Floors 2–5 have only their gate town. The brief for floor drafts asks for more towns, grounds and mixed groups now
+      ([CURSOR_BRIEF.md](drafts/CURSOR_BRIEF.md)). First drafts for floors 2–10 have arrived, all from before that change
+      (two towns, one to three new grounds, one species to a group); none of them is in the game yet.
 
 ## Milestone 5 known issues
 - Boss balance was tuned against NPC-filled parties in a probe; real player raids need live tuning.

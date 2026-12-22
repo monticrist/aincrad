@@ -1,5 +1,5 @@
 import type {
-  ApiError, ClimbResponse, FloorsResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreaView, HuntingPolicy, InfoPurchaseResult,
+  ApiError, ClimbResponse, FloorsResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreasResponse, HuntingPolicy, InfoPurchaseResult,
   KnowledgeResponse, MarketResponse, MeResponse, ShopItemView, WeaponType, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
   QuestsResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
 } from '@aincrad/shared';
@@ -96,7 +96,7 @@ export const api = {
     call<DashboardResponse>('POST', '/api/activity/start', { type: 'training', skillId, opponentWeapon, swordSkillId }),
   startHunting: (areaId: string, policy: HuntingPolicy, acknowledgeRisk: boolean) =>
     call<DashboardResponse>('POST', '/api/activity/start', { type: 'hunting', areaId, policy, acknowledgeRisk }),
-  huntingAreas: () => call<{ areas: HuntingAreaView[] }>('GET', '/api/hunting/areas'),
+  huntingAreas: () => call<HuntingAreasResponse>('GET', '/api/hunting/areas'),
   floors: () => call<FloorsResponse>('GET', '/api/floors'),
   travel: (floor: number) => call<DashboardResponse>('POST', '/api/travel', { floor }),
   shop: () => call<{ floor: number; items: ShopItemView[] }>('GET', '/api/shop'),
@@ -106,7 +106,10 @@ export const api = {
   equip: (inventoryId: string) => call<DashboardResponse>('POST', '/api/inventory/equip', { inventoryId }),
   unequip: (slot: 'weapon' | 'armor') => call<DashboardResponse>('POST', '/api/inventory/unequip', { slot }),
   acknowledgeDeath: () => call<DashboardResponse>('POST', '/api/death/acknowledge', {}),
-  stopActivity: () => call<DashboardResponse>('POST', '/api/activity/stop', {}),
+  walkTo: (town: string, policy: HuntingPolicy, acknowledgeRisk: boolean) =>
+    call<DashboardResponse>('POST', '/api/activity/start', { type: 'travel', town, policy, acknowledgeRisk }),
+  /** training and work end at once; a hunt turns home, to the nearest known town or the one named */
+  stopActivity: (town?: string) => call<DashboardResponse>('POST', '/api/activity/stop', { town }),
   updateHuntPolicy: (policy: HuntingPolicy, saveOnly = false) => call<DashboardResponse>('POST', '/api/hunting/policy', { policy, saveOnly }),
   devAdvance: (minutes: number) => call<DashboardResponse>('POST', '/api/dev/advance', { minutes }),
 };

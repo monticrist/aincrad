@@ -1,8 +1,8 @@
-import type { WeaponType } from '@aincrad/shared';
+import type { FieldScene, MonsterSprite, WeaponType } from '@aincrad/shared';
 
 export type Point = { x: number; y: number };
 
-export type MonsterSprite = 'beast' | 'plant' | 'canine' | 'humanoid' | 'insect';
+export type { MonsterSprite };
 
 /** All 14 independent motion phases defined by the choreography architecture. */
 export type MotionPhase =
@@ -372,5 +372,5 @@ export interface RenderOptions {
   showDebugOverlay: boolean;
   qualityTier: QualityTier;
   reducedMotion: boolean;
-  scene: 'meadow' | 'forest' | 'ruins';
+  scene: FieldScene;
 }

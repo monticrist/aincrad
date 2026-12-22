@@ -9,6 +9,7 @@ import { lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { addEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, itemName } from './inventory.ts';
 import { runningBattleOf } from './party.ts';
+import { townOf } from './towns.ts';
 
 async function capacity(tx: Tx, id: string, r: Recipe) {
   if (!Object.keys(r.inputs).length) return 24;
@@ -20,7 +21,7 @@ async function relieve(tx: Tx, ch: CharacterRow, at: Date, amount: number) {
   const before = currentStress(ch.familiarity.psyche, at.getTime());
   if (before <= 0) return 0;
   const stress = Math.max(0, before - amount);
-  const psyche = enterTown({ ...ch.familiarity.psyche, stress }, at.getTime());
+  const psyche = townOf(ch).safeZone ? enterTown({ ...ch.familiarity.psyche, stress }, at.getTime()) : { stress };
   await tx.update(characters).set({ familiarity: { ...ch.familiarity, psyche } }).where(eq(characters.id, ch.id));
   return before - stress;
 }

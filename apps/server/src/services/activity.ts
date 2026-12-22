@@ -2,27 +2,27 @@ import { settleWorkshop } from './workshop.ts';
 import { activeSkill, canUseChild, LIFE } from '@aincrad/game-data';
 import { randomInt } from 'node:crypto';
 import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
-import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getMonster, getNpc, getSkill, weaponSkillFor } from '@aincrad/game-data';
+import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getMonster, getNpc, getSkill, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
 import {
-  addAttackStats, characterFeatures, enterTown, leaveTown, maxHpFor, mergePartyPsycheReport, mergePsycheReport, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
+  addAttackStats, boutsToGround, characterFeatures, enterTown, getTown, leaveTown, setOut, setOutFor, townKnown, turnTo, maxHpFor, mergePartyPsycheReport, mergePsycheReport, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
   type HuntParty, type HuntSkill, type HuntState,
   GUARD_RULES_VERSION, moveConditions, fieldSuggestion,
 } from '@aincrad/game-engine';
 import { ATTRIBUTE_KEYS, CHAIN_BASIC, CHAIN_WAIT, speciesTables, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
-import { readNpcCareers } from './npcCareer.ts';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characterSkills, characters, partyMembers, type ActivityState } from '../db/schema.ts';
+import { activities, characterSkills, characters, type ActivityState } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { createPendingChoices, lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { killCharacter } from './death.ts';
 import { addEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventory.ts';
-import { addObservations, learnBossTraces, knowledgeMap, type KnownFact, fieldKnowledge, requireFloor, trailProgress } from './knowledge.ts';
-import { membershipOf, runningBattleOf } from './party.ts';
+import { addObservations, learnBossTraces, type KnownFact, fieldKnowledge, requireFloor } from './knowledge.ts';
+import { runningBattleOf } from './party.ts';
 import { departureOf } from './raidRoster.ts';
 import { floorCleared } from './quests.ts';
 import { estimateAreaRisk } from './hunting.ts';
+import { matesOf, partyWord, recallTo, sharedFacts, whereabouts } from './towns.ts';
 
 const BOUT_MS = BALANCE.activity.boutSeconds * 1000;
 /** Hunting runs at an idle-game tempo; training keeps the 60 s bout. */
@@ -101,6 +101,9 @@ async function settleTraining(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts:
   return { bouts, levelsGained: r.levelsGained };
 }
 
+/** What a hunt in this area can make use of: its map, who lives there, and the towns of the floor. */
+const factsFor = (area: HuntingAreaDef) => [`map:${area.id}:`, `town:f${area.floor}-`, ...area.spawns.map((sp) => `monster:${sp.monsterId}:`)];
+
 /** Builds the engine's hunting state from persisted rows. */
 export async function loadHuntState(
   tx: Tx | Db, ch: CharacterRow, act: ActivityRow | null, withKnowledge = true,
@@ -121,9 +124,7 @@ export async function loadHuntState(
   // Only what this account knows about the area it is hunting in reaches the simulation.
   const areaId = act?.params.areaId;
   const area = areaId ? getHuntingArea(areaId) : undefined;
-  const known = area && withKnowledge
-    ? await fieldKnowledge(tx, ch.accountId, [`map:${area.id}:`, ...area.spawns.map((sp) => `monster:${sp.monsterId}:`)])
-    : new Map();
+  const known = area && withKnowledge ? await fieldKnowledge(tx, ch.accountId, factsFor(area)) : new Map();
   const state: HuntState = {
     features: characterFeatures(ch.rngSeed,ch.familiarity.featureHistory),
     formation: st.formation,
@@ -142,6 +143,7 @@ export async function loadHuntState(
     crystals: inv.find((i) => i.itemId === 'teleportCrystal')?.quantity ?? 0,
     ...(st.combatRules ? { combatRules: st.combatRules } : {}),
     allyRecovery: st.allyRecovery, phase: st.phase ?? 'hunting', returnLeft: st.returnLeft ?? 0, hotMs: st.hotMs ?? 0, hotRate: st.hotRate ?? 0,
+    ...(st.walk && { walk: st.walk }),
   };
   const skillRows = new Map<string, HuntSkill>();
   for (const s of [state.weaponSkill, state.searching, state.hiding]) if (s) skillRows.set(s.id, s);
@@ -157,17 +159,16 @@ const addCounts = (a: Record<string, number> = {}, b: Record<string, number>) =>
 /**
  * Who hunts alongside (A30): hired NPCs in the character's party, and party members whose characters are alive and
  * hunting the same area. Another player's character joins as a stand-in built from its own stats and doctrine; its
- * real HP and fate are settled only in that player's own simulation.
+ * real HP and fate are settled only in that player's own simulation. On the road everyone walks their own way: other
+ * players are at one's side only while both are on the ground (A44).
  */
 async function huntPartyFor(
-  tx: Tx, ch: CharacterRow, areaId: string, carried: Record<string, number> = {},
+  tx: Tx, ch: CharacterRow, mates: Awaited<ReturnType<typeof matesOf>>, areaId: string, onGround: boolean, carried: Record<string, number> = {},
   carry: { stress?: Record<string, number>; resting?: readonly string[]; tooStressed?: string[] } = {},
 ): Promise<HuntParty | undefined> {
-  const m = await membershipOf(tx, ch.id);
-  if (!m) return undefined;
-  const rows = await tx.select().from(partyMembers).where(eq(partyMembers.partyId, m.party.id)).orderBy(asc(partyMembers.joinedAt));
+  if (!mates) return undefined;
+  const { rows, careers, ...m } = mates;
   const allies: HuntAlly[] = [];
-  const careers = rows.some(r=>r.npcId) ? await readNpcCareers(tx) : new Map();
   const captain = getNpc(rows.find(r => r.fieldDuty === 'captain')?.npcId ?? '');
   for (const row of rows) {
     if (row.characterId === ch.id) continue;
@@ -182,10 +183,11 @@ async function huntPartyFor(
       allies.push(ally);
       continue;
     }
+    if (!onGround) continue;
     const [other] = await tx.select().from(characters).where(eq(characters.id, row.characterId!));
     const [act] = await tx.select().from(activities).where(eq(activities.characterId, row.characterId!));
     if (!other || other.status !== 'alive' || act?.type !== 'hunting' || act.params.areaId !== areaId || !act.params.policy) continue;
-    if (act.state.phase === 'returning') continue;
+    if ((act.state.phase ?? 'hunting') !== 'hunting') continue;
     const loaded = await loadHuntState(tx, other, act, false);
     const order = captain && row.fieldDuty === 'accepted' && fieldSuggestion(captain, row.role, careers.get(captain.id));
     if (loaded) allies.push(playerAlly(`pc:${other.id}`, other.name, row.role, loaded.state,
@@ -207,8 +209,10 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     await addEvent(tx, ch.id, 'activity_stopped', { reason: 'activity_unavailable' }, act.checkpointAt);
     return { ...NONE, stopped: 'activity_unavailable' };
   }
-  const party = await huntPartyFor(tx, ch, area.id, act.state.allyHp, { stress: act.state.allyStress, resting: act.state.restingAllies });
+  const mates = await matesOf(tx, ch.id);
+  const party = await huntPartyFor(tx, ch, mates, area.id, loaded.state.phase === 'hunting', act.state.allyHp, { stress: act.state.allyStress, resting: act.state.restingAllies });
   if (party) loaded.state.party = party;
+  if (mates) loaded.state.told = Object.fromEntries([...await partyWord(tx, ch.id, mates.rows, mates.careers, factsFor(area))].map(([id, t]) => [id, t.confidence]));
   const r = simulateHunting(loaded.state, area, policy, bouts, act.rngState, { traceBouts: watching ? BALANCE.hunting.traceBouts : 0, tailOnly: true });
   // A field bout is atomic in world time. Record lethal contact within it, capped at
   // the checkpoint for long chains whose local combat clock exceeds the field interval.
@@ -238,8 +242,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   };
   let newFragments = 0, upgraded = 0;
   for (const category of ['area', 'monster'] as const) {
-    const prefix = category === 'area' ? 'map:' : 'monster:';
-    const facts = Object.entries(r.observations).filter(([id]) => id.startsWith(prefix));
+    const facts = Object.entries(r.observations).filter(([id]) => id.startsWith('monster:') === (category === 'monster'));
     const result = await addObservations(tx, ch.accountId, Object.fromEntries(facts), 'hunting', settledTo);
     newFragments += result.added;
     upgraded += result.upgraded;
@@ -254,6 +257,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   upgraded += traces.upgraded;
   research.monster.added += traces.added;
   research.monster.upgraded += traces.upgraded;
+  const heard = (f: string) => r.state.knowledge?.[f] ?? r.state.told?.[f];
   const practice = { ...prev.practice };
   for (const k of ATTRIBUTE_KEYS) {
     const gain = (r.state.familiarity.practice?.[k] ?? 0) - (ch.familiarity.practice?.[k] ?? 0);
@@ -297,7 +301,10 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     })),
     minHpFraction: Math.min(prev.minHpFraction ?? 1, r.minHpFraction),
     stopReason: r.stopReason ?? prev.stopReason ?? null,
+    towns: area.roads.map((road) => road.town).filter((id) => townKnown(id, heard)),
+    risk: estimateAreaRisk(area, { has: (f) => heard(f) !== undefined }, r.state.level),
   };
+  for (const town of r.townsFound) await addEvent(tx, ch.id, 'town_found', { town: town.id, by: town.by, areaId: area.id, ...(town.turned && { turned: true }) }, settledTo);
   // A hired NPC pushed past its stress limit asks to rest and leaves the expedition; it is not taken out again.
   for (const a of party?.allies ?? []) {
     if (a.kind !== 'npc' || (r.allyStress[a.key] ?? 0) <= BALANCE.psyche.npcRestAbove || report.restingAllies?.includes(a.key)) continue;
@@ -326,15 +333,16 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   }
 
   const backInTown = r.outcome === 'withdrawn' || r.outcome === 'escaped';
-  // Arriving in a town safe zone: rest at the inn restores HP. Stress only eases with time spent there.
+  const reached = backInTown ? getTown(r.arrivedAt!)! : null;
+  // A night at the inn restores HP in any town. Stress only eases with time spent where the crime-prevention code holds.
   const hp = backInTown ? r.state.maxHp : r.state.hp;
-  const familiarity = backInTown && r.state.familiarity.psyche
+  const familiarity = reached?.safeZone && r.state.familiarity.psyche
     ? { ...r.state.familiarity, psyche: enterTown(r.state.familiarity.psyche, settledTo.getTime()) }
     : r.state.familiarity;
   await tx.update(characters).set({
     level: r.state.level, xp: r.state.xp, hp, maxHp: r.state.maxHp, col: ch.col + r.col,
     version: ch.version + 1,
-    attributes: r.state.attributes, familiarity,
+    attributes: r.state.attributes, familiarity, ...(reached && { town: reached.id }),
   }).where(eq(characters.id, ch.id));
 
   const totals = {
@@ -343,16 +351,18 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     bouts: act.totals.bouts + r.boutsUsed,
     col: (act.totals.col ?? 0) + r.col,
   };
-  if (backInTown) {
+  if (reached) {
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
     await addEvent(tx, ch.id, r.outcome === 'escaped' ? 'hunt_escaped' : 'hunt_withdrawn', {
-      areaId: area.id, startedAt: act.startedAt.getTime(), reason: report.stopReason, totals, report, finalLog: r.log.slice(-12),
+      areaId: area.id, town: reached.id, ...(act.params.travelTo && { travelTo: act.params.travelTo }),
+      startedAt: act.startedAt.getTime(), reason: report.stopReason, totals, report, finalLog: r.log.slice(-12),
     }, settledTo);
     return { bouts: r.boutsUsed, levelsGained: r.levelsGained, stopped: r.outcome };
   }
   await tx.update(activities).set({
     checkpointAt: settledTo, rngState: r.rngState, totals,
-    state: { ...report, ...(act.state.combatRules ? { combatRules: act.state.combatRules } : {}), formation: r.state.formation, phase: r.state.phase, returnLeft: r.state.returnLeft, hotMs: r.state.hotMs, hotRate: r.state.hotRate, trace },
+    state: { ...report, ...(act.state.combatRules ? { combatRules: act.state.combatRules } : {}), formation: r.state.formation, phase: r.state.phase, returnLeft: r.state.returnLeft,
+      ...(r.state.walk && { walk: r.state.walk }), hotMs: r.state.hotMs, hotRate: r.state.hotRate, trace },
   }).where(eq(activities.characterId, ch.id));
   return { bouts: r.boutsUsed, levelsGained: r.levelsGained };
 }
@@ -413,15 +423,22 @@ async function replaceActivity(tx: Tx, ch: CharacterRow, now: Date) {
   }
 }
 
-function checkHuntChoices(policy: HuntingPolicy, skill: HuntSkill | null, known: Map<string, KnownFact>) {
+/**
+ * Orders about a species need somebody who has met it: the character, or anyone in its party. Orders already kept stay
+ * good when that companion leaves; they were checked when they were given, and do nothing until the species is known again.
+ */
+function checkHuntChoices(policy: HuntingPolicy, skill: HuntSkill | null, known: Map<string, KnownFact>, kept: HuntingPolicy | null) {
   const unlocked = new Set(skill ? unlockedSwordSkills(skill.id, skill.proficiency).map((s) => s.id) : []);
-  if (policy.fruitResponse && policy.fruitResponse !== 'normal' && !known.has('monster:littleNepenthes:ability:fruit')) {
+  if (policy.fruitResponse && policy.fruitResponse !== 'normal' && policy.fruitResponse !== kept?.fruitResponse && !known.has('monster:littleNepenthes:ability:fruit')) {
     throw new GameError('invalid_policy');
   }
+  const cues = (rule: Parameters<typeof speciesTables>[0]) => Object.values(speciesTables(rule)).map(p => p?.when).filter(k => k?.startsWith('cue:'));
   for (const rule of policy.monsterRules ?? []) {
+    const before = kept?.monsterRules?.find((r) => r.monsterId === rule.monsterId);
     // Unknown and invented IDs get the same response. Rules persist between hunting areas.
-    if (!known.has(`monster:${rule.monsterId}:sighted`)) throw new GameError('monster_not_sighted');
-    const conditions = Object.values(speciesTables(rule)).map(p => p?.when).filter(k => k?.startsWith('cue:'));
+    if (!before && !known.has(`monster:${rule.monsterId}:sighted`)) throw new GameError('monster_not_sighted');
+    const checked = new Set(before && cues(before));
+    const conditions = cues(rule).filter((k) => !checked.has(k));
     if (conditions.length) {
       const mon = getMonster(rule.monsterId);
       const allowed = mon && moveConditions(mon, key => known.get(key)?.confidence);
@@ -463,9 +480,16 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
       return;
     }
 
-    const area = getHuntingArea(req.areaId);
+    // A hunt goes to a ground; a walk to another town crosses one. Either way one leaves town for the field.
+    const at = await whereabouts(tx, ch);
+    const route = req.type === 'travel' ? at.routes.get(req.town) : undefined;
+    if (req.type === 'travel' && !route) throw new GameError('town_unknown');
+    const area = getHuntingArea(req.type === 'travel' ? route!.via : req.areaId);
     if (!area) throw new GameError('area_unknown');
-    await requireFloor(tx, ch, area.floor, 'area_unknown');
+    if (req.type === 'hunting') {
+      await requireFloor(tx, ch, area.floor, 'area_unknown');
+      if (!at.open(area.id)) throw new GameError('area_unknown');
+    }
     if (validatePolicy(req.policy)) throw new GameError('invalid_policy');
     // too late to go out: the raid would only call this hunt back (raid.ts keepAppointments)
     const raid = await departureOf(tx, ch.id);
@@ -478,16 +502,18 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     }
     const loaded = await loadHuntState(tx, ch, null);
     if (!loaded) throw new GameError('no_weapon');
-    const known = await knowledgeMap(tx, accountId);
-    if (!trailProgress(area, new Set(known.keys())).open) throw new GameError('area_unknown');
-    checkHuntChoices(req.policy, loaded.state.weaponSkill, known);
-    const risk = estimateAreaRisk(area, new Set(known.keys()), ch.level);
+    checkHuntChoices(req.policy, loaded.state.weaponSkill, at.facts, ch.huntingPolicy);
+    const risk = estimateAreaRisk(area, at.facts, ch.level);
     if ((risk === 'high' || risk === 'uncertain' || risk === 'immediate') && !req.acknowledgeRisk) {
       throw new GameError('risk_not_acknowledged');
     }
     await replaceActivity(tx, ch, now);
+    // Near grounds are reached at once; a far one is walked to, and the hunt begins there by itself (A44).
+    const far = route ? 0 : boutsToGround(area, at.here, at.routes);
+    const road: ActivityState = route ? { phase: 'returning', returnLeft: route.bouts, walk: setOutFor(area, at.here, route.town, route.bouts) }
+      : far > 0 ? { phase: 'approach', walk: setOut(at.here, far) } : { phase: 'hunting' };
     const tooStressed: string[] = [];
-    const departure = await huntPartyFor(tx, ch, area.id, {}, { tooStressed });
+    const departure = await huntPartyFor(tx, ch, await matesOf(tx, ch.id), area.id, road.phase === 'hunting', {}, { tooStressed });
     for (const key of tooStressed) {
       await addEvent(tx, ch.id, 'npc_rest_requested', { name: getNpc(key.replace(/^npc:/, ''))?.nameKo ?? key, atDeparture: true }, now);
     }
@@ -496,19 +522,21 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     }));
     await tx.update(characters).set({ huntingPolicy: req.policy }).where(eq(characters.id, ch.id));
     await tx.insert(activities).values({
-      characterId: ch.id, type: 'hunting', params: { areaId: area.id, locationId: area.id, policy: req.policy },
+      characterId: ch.id, type: 'hunting', params: { areaId: area.id, locationId: area.id, policy: req.policy, ...(route && { travelTo: route.town }) },
       startedAt: now, checkpointAt: now, rngState: randomInt(0, 2 ** 31 - 1),
-      totals: { xp: 0, proficiency: 0, bouts: 0, col: 0 }, state: { phase: 'hunting', ...(BALANCE.combat.guardClash.enabled ? { combatRules: GUARD_RULES_VERSION } : {}), companions, ...(tooStressed.length && { restingAllies: tooStressed }) },
+      totals: { xp: 0, proficiency: 0, bouts: 0, col: 0 }, state: { ...road, risk, towns: area.roads.map((r) => r.town).filter(at.knows), ...(BALANCE.combat.guardClash.enabled ? { combatRules: GUARD_RULES_VERSION } : {}), companions, ...(tooStressed.length && { restingAllies: tooStressed }) },
     });
-    await addEvent(tx, ch.id, 'activity_started', { activity: 'hunting', areaId: area.id, policy: req.policy, risk }, now);
+    await addEvent(tx, ch.id, 'activity_started', route ? { activity: 'travel', town: route.town, areaId: area.id, risk }
+      : { activity: 'hunting', areaId: area.id, policy: req.policy, risk, ...(far > 0 && { walk: far }) }, now);
   });
 }
 
 /**
  * Stopping training ends immediately. Stopping a hunt does not teleport the character: it switches to the
- * "returning" phase and the walk back is still simulated (ambushes possible) until the character reaches town.
+ * "returning" phase and the walk back is still simulated (ambushes possible) until the character reaches town. It goes to
+ * the nearest town that is known, or to the one the player names, which can be changed on the way (A44).
  */
-export async function stopActivity(db: Db, accountId: string, now: Date, reason: 'player' | 'raid' = 'player') {
+export async function stopActivity(db: Db, accountId: string, now: Date, reason: 'player' | 'raid' = 'player', town?: string) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     const settled = await settleLocked(tx, ch, now);
@@ -516,12 +544,16 @@ export async function stopActivity(db: Db, accountId: string, now: Date, reason:
     const [existing] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
     if (!existing) return;
     if (existing.type === 'hunting') {
-      if (existing.state.phase === 'returning') return;
-      const area = getHuntingArea(existing.params.areaId ?? '');
-      await tx.update(activities).set({
-        state: { ...existing.state, phase: 'returning', returnLeft: area?.returnBouts ?? 1, stopReason: reason },
-      }).where(eq(activities.characterId, ch.id));
-      await addEvent(tx, ch.id, 'hunt_recall', { areaId: existing.params.areaId, reason }, now);
+      const { state } = existing, area = getHuntingArea(existing.params.areaId ?? '');
+      const trip = state.walk?.trip;
+      // already on the way home: without another town named there is nothing to change
+      if (!area || (state.phase === 'returning' && !trip && !town)) return;
+      const goal = recallTo(area, state, ch.attributes, town);
+      if (!goal) throw new GameError('town_unknown');
+      const mark = { ...(town && { named: true as const }), ...(trip && { trip }) };
+      const turned = state.walk?.to === goal ? { walk: { ...state.walk, ...mark } } : turnTo(area, goal, { walk: state.walk, attributes: ch.attributes }, mark);
+      await tx.update(activities).set({ state: { ...state, ...turned, stopReason: state.stopReason ?? reason } }).where(eq(activities.characterId, ch.id));
+      if (state.walk?.to !== goal) await addEvent(tx, ch.id, 'hunt_recall', { areaId: area.id, reason, town: goal }, now);
       return;
     }
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
@@ -544,7 +576,7 @@ export async function updateHuntPolicy(db: Db, accountId: string, policy: Huntin
     if (validatePolicy(policy)) throw new GameError('invalid_policy');
     if (policy.swordSkillId || policy.monsterRules?.length) {
       const loaded = await loadHuntState(tx, ch, saveOnly ? null : act!);
-      checkHuntChoices(policy, loaded?.state.weaponSkill ?? null, await knowledgeMap(tx, accountId, ['monster:']));
+      checkHuntChoices(policy, loaded?.state.weaponSkill ?? null, (await sharedFacts(tx, ch, ['monster:'])).facts, ch.huntingPolicy);
     }
     if (saveOnly || !act) {
       await tx.update(characters).set({ huntingPolicy: policy }).where(eq(characters.id, ch.id));

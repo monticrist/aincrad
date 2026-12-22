@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { and, eq, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse, ShopItemView } from '@aincrad/shared';
-import { BALANCE, getNpc } from '@aincrad/game-data';
+import { BALANCE, HUNTING_AREAS, getNpc } from '@aincrad/game-data';
 const NPC_NAME = (id: string) => getNpc(id)!.nameKo;
 import { createNpcCareer, Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
 import { area, makeState, singleClashSeed } from '../../../packages/game-engine/test/hunting-helpers.ts';
@@ -160,7 +160,8 @@ describe('offline hunting', () => {
     // A trained swordsman facing armed kobolds creates reciprocal impacts.
     // These are test-DB fixtures; production equipment and combat rules are untouched.
     const hero = makeState({ prof: 90, armorDef: 4, weapon: 'ironSword' });
-    await handle.db.update(characters).set({ attributes: hero.attributes, hp: hero.hp, maxHp: hero.maxHp, rngSeed: 5 }).where(eq(characters.id, ch.id));
+    // quartered in Tolbana, a short way from the labyrinth: the hunt starts at once instead of with a walk across the floor
+    await handle.db.update(characters).set({ attributes: hero.attributes, hp: hero.hp, maxHp: hero.maxHp, rngSeed: 5, town: 'f1-tolbana' }).where(eq(characters.id, ch.id));
     await handle.db.update(inventoryItems).set({ itemId: 'ironSword' }).where(eq(inventoryItems.id, weapon.id));
     await handle.db.update(inventoryItems).set({ itemId: 'leatherCoat' }).where(eq(inventoryItems.id, armor.id));
     await handle.db.update(characterSkills).set({ proficiency: 90 })
@@ -179,7 +180,7 @@ describe('offline hunting', () => {
     // R1.6b Phase D: a hunt started now runs on the shared combat foundations, and its saved state says so
     expect(activity!.state.combatRules).toBe('combat-1.4');
     expect(loaded!.state.combatRules).toBe('combat-1.4');
-    const seed = singleClashSeed(loaded!.state, area('f1-labyrinth-outskirts'), activity!.params.policy!);
+    const seed = singleClashSeed(loaded!.state, HUNTING_AREAS['f1-labyrinth-outskirts']!, activity!.params.policy!);
     await seedHunt(p, seed);
     t += 15000;
     const reads = await Promise.all([p.dash(), p.dash()]);
@@ -273,8 +274,12 @@ describe('offline hunting', () => {
     expect(report.newFragments).toBeGreaterThan(0);
     expect(report.newFragments).toBe(initial.knowledge.fragments);
     const west = (await p.areas()).find((a) => a.id === 'f1-west-field')!;
-    expect(west.knownMonsters.map((m) => m.id)).toEqual(['frenzyBoar']);
-    const facts = west.knownMonsters[0]!.facts;
+    // two species live here: listed are the ones this hunter has met, and no other
+    const [{ accountId }] = await handle.db.select().from(characters).where(eq(characters.name, 'observer1')) as [typeof characters.$inferSelect];
+    const met = [...await knowledgeMap(handle.db, accountId, ['monster:'])].flatMap(([id]) => /^monster:(.+):sighted$/.exec(id)?.[1] ?? []);
+    expect(met).toContain('frenzyBoar');
+    expect(west.knownMonsters.map((m) => m.id).sort()).toEqual(met.sort());
+    const facts = west.knownMonsters.flatMap((m) => m.facts);
     expect(facts.some((f) => f.category === 'interval')).toBe(true);
     expect(facts.every((f) => f.state !== 'unknown')).toBe(true);
     const update = (value: object) => p.post('/api/hunting/policy', { policy: { ...policy, monsterRules: [value] } });
@@ -434,6 +439,8 @@ describe('offline hunting', () => {
 describe('permanent death', () => {
   it('kills the character permanently, keeps account knowledge, and summarizes what was lost', async () => {
     const p = await player('doom1');
+    // it lives a short way from the labyrinth; from the city it might fall on the road, before it ever saw the place
+    await handle.db.update(characters).set({ town: 'f1-tolbana' }).where(eq(characters.name, 'doom1'));
     const start = await p.post('/api/activity/start', {
       type: 'hunting', areaId: 'f1-labyrinth-outskirts', policy: RECKLESS, acknowledgeRisk: true,
     });

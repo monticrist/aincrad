@@ -1,9 +1,9 @@
-import type { StageView, StageEventView, WeaponType } from '@aincrad/shared';
+import type { MonsterSprite, StageView, WeaponType } from '@aincrad/shared';
 import { drawSentinel, type axePose } from './sentinel.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Scene = StageView['scene'];
-type Species = Extract<StageEventView, { k: 'enc' }>['sprite'];
+type Species = MonsterSprite;
 type Point = { x: number; y: number };
 const tau = 2 * Math.PI;
 function poly(c: Ctx, fill: string, ...xy: number[]) {
@@ -37,16 +37,26 @@ export function fieldLayout(width: number, height: number) {
 }
 type Layout = ReturnType<typeof fieldLayout>;
 
+/** What the ground of a scene is made of: the open ground, the worn track across it and the slabs laid in the track. */
+const PALE_SLABS = ['#d4c597', '#dacead', '#c9bb91'];
+const GROUND: Record<Scene, { base: string; track: string; slabs: string[] }> = {
+  meadow: { base: '#9cc767', track: '#f0cd89', slabs: PALE_SLABS },
+  forest: { base: '#66976c', track: '#f0cd89', slabs: PALE_SLABS },
+  ruins: { base: '#758e89', track: '#9aa5a4', slabs: ['#a4b0b0', '#8a9a99', '#9cacaf'] },
+  crag: { base: '#a89a78', track: '#dcc9a2', slabs: ['#c3b69b', '#b3a58a', '#cdc2ab'] },
+  marsh: { base: '#6f9a74', track: '#a3946b', slabs: ['#a38a62', '#937b56', '#b0976d'] },
+};
+
 // Bake the floor once. Its horizontal axis becomes the rising diagonal in the projection.
 /** Baked 768² ground tile (cached by callers). Shared with the raid stage so both fields are the same ground. */
 export function groundTexture(scene: Scene) {
   const tile = document.createElement('canvas');
   tile.width = tile.height = 768;
   const c = tile.getContext('2d')!;
-  const ruins = scene === 'ruins', grove = scene === 'forest';
+  const { base, track, slabs } = GROUND[scene];
   let seed = 739;
   const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
-  c.fillStyle = ruins ? '#758e89' : grove ? '#66976c' : '#9cc767';
+  c.fillStyle = base;
   c.fillRect(0, 0, 768, 768);
   for (let i = 0; i < 3600; i++) {
     const x = rand() * 768, y = rand() * 768, size = 3 + rand() ** 3 * 68;
@@ -54,26 +64,33 @@ export function groundTexture(scene: Scene) {
     for (const xx of [x, x < 384 ? x + 768 : x - 768])
       poly(c, color, xx, y, xx + size, y + 5, xx + size * 0.35, y + size * 0.66);
   }
+  // Standing water on either side of the way through a marsh.
+  if (scene === 'marsh') for (let i = 0; i < 26; i++) {
+    const x = rand() * 768, y = (rand() < 0.5 ? 40 : 520) + rand() * 200, w = 26 + rand() * 46, h = 10 + rand() * 16;
+    for (const xx of [x, x < 384 ? x + 768 : x - 768]) {
+      oval(c, '#3f6b67', xx, y, w + 4, h + 4); oval(c, '#6fa7a8', xx, y, w, h); oval(c, '#c6e6dc66', xx - w * 0.25, y - h * 0.3, w * 0.45, h * 0.22);
+    }
+  }
   // A flagstone track, softened at both verges by moss, little flowers and grass.
   for (let i = 0; i < 1800; i++) {
     const x = rand() * 768, y = 384 + (rand() - 0.5) * 282;
     const a = (1 - Math.abs(y - 384) / 141) * 0.24;
     c.globalAlpha = a;
-    oval(c, ruins ? '#9aa5a4' : '#f0cd89', x, y, rand() * 30, rand() * 22);
+    oval(c, track, x, y, rand() * 30, rand() * 22);
   }
   c.globalAlpha = 1;
   for (let i = 0; i < 16; i++) for (let j = -3; j <= 3; j++) {
     if (rand() * 4 < Math.abs(j)) continue;
     const x = i * 48 + 3, y = 371 + j * 36 + rand() * 6;
     const w = 41 + rand() * 4, h = 26 + rand() * 7;
-    const color = ruins ? ['#a4b0b0','#8a9a99','#9cacaf'] : ['#d4c597','#dacead','#c9bb91'];
     poly(c, '#364d473d', x, y + 3, x + w, y + 3, x + w, y + h + 4, x, y + h + 4);
-    poly(c, color[Math.floor(rand() * 3)]!, x, y + 5, x + 5, y, x + w, y + 2, x + w - 2, y + h - 4, x + w - 8, y + h, x, y + h);
+    poly(c, slabs[Math.floor(rand() * 3)]!, x, y + 5, x + 5, y, x + w, y + 2, x + w - 2, y + h - 4, x + w - 8, y + h, x, y + h);
     line(c, '#fff9cf85', 2, x, y + 4, x + 6, y + 1, x + w - 6, y + 2);
   }
   for (let i = 0; i < 4900; i++) {
     const x = rand() * 768, y = rand() * 768;
     if (Math.abs(y - 384) < 110 && rand() < 0.94) continue;
+    if (scene === 'crag' && rand() < 0.72) continue; // little grows on the rock
     const h = 3 + rand() * 8;
     poly(c, rand() < 0.55 ? '#365e5060' : '#ebff968c', x, y, x - h, y - 3, x + 2, y - 2);
     if (rand() < 0.105) oval(c, rand() < 0.42 ? '#ffcc47' : '#fffcdc', x - 3, y - 3, 2.2, 2.4);
@@ -93,6 +110,16 @@ export function prop(c: Ctx, scene: Scene, x: number, y: number, size: number, k
     poly(c, '#93a7b0', -13, 0, -13, -38, 0, -35, 0, 7);
     poly(c, '#d7ddd9', -13, -38, 4, -51, 14, -44, 0, -35);
     line(c, '#84efff', 2, 6, -32, 6, -15);
+  } else if (scene === 'crag') {
+    poly(c, '#6f624d', -17, 2, -15, -30, -3, -56, 5, -48, 16, -20, 18, 3, 2, 8);
+    poly(c, '#a3947a', -17, 2, -15, -30, -3, -56, 0, -24, -4, 7);
+    poly(c, '#e2d6bc', -15, -30, -3, -56, 5, -48, 0, -24);
+  } else if (scene === 'marsh') {
+    for (let i = 0; i < 7; i++) {
+      const foot = -13 + i * 4.4, top = foot + (i % 3 - 1) * 5, h = 34 + (i * 7 % 5) * 5;
+      line(c, i % 2 ? '#5f8a4c' : '#86a95a', 2.4, foot, 1, top, -h);
+      if (i % 2) line(c, '#7a5130', 4.4, top, -h + 1, top - (i % 3 - 1) * 1.4, -h + 11);
+    }
   } else {
     line(c, '#594638', 7, 0, -29, 0, 0);
     for (let i = 0; i < 3; i++) {
@@ -216,6 +243,136 @@ export function drawWasp(c: Ctx) {
   line(c, '#463447', 2, -8, -27, -12, -19, -16, -17);
 }
 
+/* The shapes that came with the wider first floor. Like every foe they face left, stand at the origin and are ours. */
+function drawBird(c: Ctx, step: number, now: number) {
+  const beat = Math.sin(now / 130) * 5 + step * 8;
+  line(c, '#6b5735', 2.2, -3, -17, -7, -6, -12, -5); line(c, '#6b5735', 2.2, 5, -17, 4, -6, -1, -4);
+  poly(c, '#1d2435', 14, -29, 35, -21, 31, -31, 17, -37);
+  poly(c, '#2b3550', 2, -34, 24, -55 - beat, 34, -38 - beat * 0.5, 15, -27);
+  oval(c, '#28314a', 2, -28, 18, 10.5, -0.16);
+  oval(c, '#3d4a6b', -2, -31, 13, 6, -0.2);
+  poly(c, '#4e5d84', -4, -33, 9, -58 - beat, 25, -45 - beat * 0.6, 14, -26);
+  poly(c, '#7e8fb8', -2, -35, 8, -53 - beat, 12, -40 - beat * 0.4);
+  oval(c, '#28314a', -14, -37, 9, 8);
+  poly(c, '#e0a845', -20, -40, -34, -33, -20, -32);
+  oval(c, '#ffe08a', -16, -39, 2, 2);
+}
+
+function drawBeetle(c: Ctx, step: number) {
+  for (const [i, x] of [-13, 0, 13].entries()) for (const side of [-1, 1]) {
+    const swing = side * (i % 2 ? -1 : 1) * step * 3;
+    line(c, '#2a2432', 3.4, x, -11, x + side * 5 + swing, -7, x + side * 7 + swing, -1);
+  }
+  oval(c, '#24324a', 5, -19, 23, 16);
+  oval(c, '#3d5b86', 4, -22, 20, 12, -0.08);
+  oval(c, '#86a9d1', -3, -28, 9, 4, -0.35);
+  line(c, '#1b2639', 2, 0, -34, 9, -7);
+  oval(c, '#2a2f45', -18, -17, 10, 9);
+  poly(c, '#8c6b38', -25, -16, -32, -31, -44, -41, -39, -30, -44, -25, -32, -23, -11, -15);
+  poly(c, '#d9b878', -23, -20, -31, -32, -44, -41, -37, -29, -30, -26, -13, -21);
+  oval(c, '#ffce6b', -22, -18, 2, 2);
+}
+
+function drawWorm(c: Ctx, step: number, now: number) {
+  const hump = 2 + Math.sin(now / 260) * 2 + Math.abs(step) * 5;
+  const body = [[25, -6, 7], [16, -10 - hump * 0.6, 9], [5, -13 - hump, 10.5], [-6, -14 - hump * 0.5, 11.5]] as const;
+  for (const [x, , r] of body) oval(c, '#2f5a38', x, -1.5, r * 0.4, 2.6);
+  for (const [x, y, r] of body) {
+    oval(c, '#3b7a43', x, y, r, r);
+    oval(c, '#8fcb63', x - 1, y - r * 0.32, r * 0.72, r * 0.5);
+  }
+  oval(c, '#4c8f49', -17, -20, 12, 11);
+  oval(c, '#a5d973', -18, -24, 7, 4, -0.2);
+  poly(c, '#f0dfa3', -28, -18, -34, -12, -25, -13); poly(c, '#f0dfa3', -26, -14, -30, -7, -21, -11);
+  oval(c, '#2a2016', -22, -22, 2.6, 2.6); oval(c, '#ffd97a', -22.6, -22.6, 1.1, 1.1);
+}
+
+function drawSlime(c: Ctx, step: number, now: number) {
+  const sag = Math.sin(now / 320) * 2 + step * 3;
+  const dome = (color: string, k: number) => {
+    c.beginPath(); c.moveTo(-27 * k, 0);
+    c.bezierCurveTo(-31 * k, (-19 + sag) * k, -17 * k, (-38 + sag) * k, 0, (-38 + sag) * k);
+    c.bezierCurveTo(18 * k, (-38 + sag) * k, 31 * k, (-18 + sag) * k, 27 * k, 0);
+    c.quadraticCurveTo(24 * k, 7 * k, 0, 7 * k); c.quadraticCurveTo(-24 * k, 7 * k, -27 * k, 0);
+    c.closePath(); c.fillStyle = color; c.fill();
+  };
+  dome('#4a5a3f', 1); dome('#71875a', 0.9);
+  oval(c, '#a9bd7d', -9, -25 + sag, 10, 6, -0.5);
+  oval(c, '#e4efb8', -12, -28 + sag, 3.4, 2, -0.5);
+  oval(c, '#3b462f', 12, -9, 5, 3); oval(c, '#3b462f', 5, -19 + sag, 3, 2);
+  oval(c, '#232a1c', -14, -13, 2.6, 3.6); oval(c, '#232a1c', -4, -13, 2.6, 3.6);
+}
+
+function drawElemental(c: Ctx, now: number) {
+  const turn = now / 620;
+  c.save(); c.globalAlpha *= 0.55;
+  for (let i = 0; i < 3; i++) {
+    c.beginPath(); c.lineWidth = 3 - i * 0.6; c.strokeStyle = ['#c9b083', '#e3cf9f', '#a58e66'][i]!;
+    c.ellipse(0, -7 - i * 11, 24 - i * 3, 6, 0, turn + i, turn + i + 4.2); c.stroke();
+  }
+  c.restore();
+  oval(c, '#e9a13b', 0, -31, 10, 11); oval(c, '#fff0b8', -1, -33, 5, 5.5);
+  for (let i = 0; i < 5; i++) {
+    const a = turn * 0.6 + i * tau / 5, x = Math.cos(a) * 19, y = -30 + Math.sin(a) * 12, r = 7 + i % 2 * 3;
+    poly(c, '#6b5b45', x - r, y + r * 0.3, x - r * 0.4, y - r, x + r * 0.8, y - r * 0.5, x + r, y + r * 0.6, x, y + r);
+    poly(c, '#b7a27a', x - r, y + r * 0.3, x - r * 0.4, y - r, x + r * 0.8, y - r * 0.5, x, y);
+  }
+}
+
+/** The body colour of a kind of foe, for figures too small to draw (the combat stage's lowest level of detail). */
+export const BODY_COLOR: Record<Species, string> = {
+  beast: '#834837', goat: '#b3a58c', canine: '#536983', bird: '#28314a', plant: '#225b47', humanoid: '#663c36',
+  insect: '#dc9825', beetle: '#3d5b86', worm: '#3b7a43', slime: '#71875a', elemental: '#b7a27a',
+};
+
+/** Draws one of the newer shapes; false for those drawn by the caller. */
+export function drawCreature(c: Ctx, sprite: Species, step: number, now: number): boolean {
+  if (sprite === 'bird') drawBird(c, step, now);
+  else if (sprite === 'beetle') drawBeetle(c, step);
+  else if (sprite === 'worm') drawWorm(c, step, now);
+  else if (sprite === 'slime') drawSlime(c, step, now);
+  else if (sprite === 'elemental') drawElemental(c, now);
+  else return false;
+  return true;
+}
+
+/** Coat, shade and light of the four-legged foes. */
+const COATS = {
+  beast: { coat: '#834837', dark: '#492e30', lit: '#b46b46', muzzle: '#ab7363' },
+  canine: { coat: '#536983', dark: '#344358', lit: '#93a6b9', muzzle: '#d5d4cc' },
+  goat: { coat: '#b3a58c', dark: '#5f5546', lit: '#e8dfca', muzzle: '#d9ccb2' },
+};
+
+/** Boar, wolf and goat share a body; ears, tail, tusks and horns tell them apart. */
+export function drawQuadruped(c: Ctx, sprite: 'beast' | 'canine' | 'goat', step: number) {
+  const wolf = sprite === 'canine', goat = sprite === 'goat', lean = wolf || goat;
+  const { coat, dark, lit, muzzle } = COATS[sprite];
+  for (const i of [-1,1]) for (const side of [-1,1]) {
+    const x = i * 14+side*3;
+    line(c,dark,goat?4:5,x,-17,x+side*step*5,-5,x-2+side*step*6,-2);
+  }
+  line(c,dark,wolf?6:2,17,-19,27,-22,30,wolf?-30:-19);
+  oval(c,dark,2,-19,23,lean?10:15);
+  oval(c,coat,4,-23,22,lean?10:14);
+  poly(c,lit,-16,-27,-16,-38,-10,-34,-8,-41,3,-35,13,-35,21,-30,10,-30,-2,-24);
+  if (goat) {
+    // the far horn, behind the head
+    c.beginPath(); c.lineWidth = 5; c.lineCap = 'round'; c.strokeStyle = '#4c4337'; c.arc(-3,-37,11,Math.PI*1.05,Math.PI*0.25); c.stroke();
+  }
+  oval(c,coat,-15,-21,13,14,-0.5);
+  poly(c,dark,-24,-26,-29,wolf?-45:-35,-17,-30,-5,-29,-2,wolf?-46:-36,0,-22,-13,-15,-19,-12,-27,-18);
+  poly(c,lit,-22,-28,-14,-29,-7,-23,-19,-21);
+  oval(c,muzzle,-23,-15,8,6);
+  oval(c,dark,-27,-16,4.3,3);
+  line(c,'#ffca76',2.3,-19,-21,-15,-23);
+  if (sprite === 'beast') poly(c,'#fff6d1',-19,-10,-11,-15,-12,-21,-16,-16,-23,-14);
+  if (goat) {
+    c.beginPath(); c.lineWidth = 6.5; c.strokeStyle = '#6d6150'; c.arc(-9,-38,12,Math.PI*1.02,Math.PI*0.3); c.stroke();
+    c.beginPath(); c.lineWidth = 2; c.strokeStyle = '#cbbd9f'; c.arc(-9,-39,13,Math.PI*1.08,Math.PI*1.85); c.stroke();
+    poly(c,'#e8dfca',-24,-11,-20,-1,-17,-11);
+  }
+}
+
 export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: number, flash: boolean, moving: boolean, lift=0, recoil=0,
   footprint?: { w: number; h: number }, sentinel?:ReturnType<typeof axePose>, variant?: 'fruit' | 'flower') {
   c.save(); c.translate(at.x,at.y); c.scale(scale,scale);
@@ -261,26 +418,8 @@ export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: 
     oval(c,'#a46444',-4,-42,12,12);
     poly(c,'#894936',-9,-48,-19,-59,2,-50,11,-61,7,-43);
     oval(c,'#ffd07f',-10,-43,2,1.5);
-  } else {
-    const wolf = sprite==='canine';
-    const coat = wolf ? '#536983' : '#834837';
-    const dark = wolf ? '#344358' : '#492e30';
-    const lit = wolf ? '#93a6b9' : '#b46b46';
-    for (const i of [-1,1]) for (const side of [-1,1]) {
-      const x = i * 14+side*3;
-      line(c,dark,5,x,-17,x+side*step*5,-5,x-2+side*step*6,-2);
-    }
-    line(c,dark,wolf?6:2,17,-19,27,-22,30,wolf?-30:-19);
-    oval(c,dark,2,-19,23,wolf?10:15);
-    oval(c,coat,4,-23,22,wolf?10:14);
-    poly(c,lit,-16,-27,-16,-38,-10,-34,-8,-41,3,-35,13,-35,21,-30,10,-30,-2,-24);
-    oval(c,coat,-15,-21,13,14,-0.5);
-    poly(c,dark,-24,-26,-29,wolf?-45:-35,-17,-30,-5,-29,-2,wolf?-46:-36,0,-22,-13,-15,-19,-12,-27,-18);
-    poly(c,lit,-22,-28,-14,-29,-7,-23,-19,-21);
-    oval(c,wolf?'#d5d4cc':'#ab7363',-23,-15,8,6);
-    oval(c,dark,-27,-16,4.3,3);
-    line(c,'#ffca76',2.3,-19,-21,-15,-23);
-    if(!wolf) poly(c,'#fff6d1',-19,-10,-11,-15,-12,-21,-16,-16,-23,-14);
+  } else if (!drawCreature(c, sprite, step, now)) {
+    drawQuadruped(c, sprite === 'canine' || sprite === 'goat' ? sprite : 'beast', step);
   }
   if (flash) oval(c,'#ffefbf88',-1,-22,25,18);
   c.restore();

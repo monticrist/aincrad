@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { advancePinned, pinOrigin } from './fixtures.ts';
 
-/** Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. */
-const SCOUT_SEED = 3;
+/**
+ * Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. Under this
+ * one a minute of scouting shows the boar and its charge, and the way home is survived however long the steps in between take.
+ */
+const SCOUT_SEED = 51;
 
 test('scout first, then set, save and clear a discovered species exception', async ({ page }, info) => {
   const project = info.project.name;

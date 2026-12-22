@@ -60,6 +60,10 @@ members and the boss raid are that floor's. The gates in the towns link every op
 `POST /api/travel`, free and at once from town, refused while hunting or fighting. A raid is formed and joined on its
 floor; when it sets out, everyone in it is gathered there.
 
+**A town is where one stands (A44).** A floor may have several towns. The gate town is known to all; the others are found
+while hunting or surveying, and become places to walk to, set out from, shop in and come back to. Floor 1 has five towns
+and twelve hunting grounds ([1층 필드와 마을](FIRST_FLOOR_FIELD.md)); floors 2–5 have their gate town so far.
+
 **The boss room is booked (A41).** One raid per 30-minute slot, reserved by the raid leader 10 minutes to 7 days ahead.
 Hunters are called home 10 minutes before; at the hour the raid sets out by itself, parties that are not ready stay
 behind. A beaten boss can never be fought again: forming, joining and booking are refused and gathered raids called off.
@@ -253,11 +257,33 @@ Activity rules:
 - The policy is executed with a judgment-based reaction delay. Potions heal over time and the character is exposed
   while drinking. Retreat is a flee roll (agility, concealment, Hiding, monster pursuit) that can fail. Crystals have
   a cast time and are refused in anti-crystal areas. Composure reduces the penalty of fighting at low HP.
-- Disengage → the character walks back to town for the area's return time; ambushes remain possible. A player recall
-  does the same; from the field there is no instant way home except a crystal (the gates between floors stand in town).
+- Disengage → the character walks to the nearest town it knows of; ambushes remain possible. A player recall does the same
+  or names the town, and may still change it on the way; there is no instant way home except a crystal (the gates between
+  floors stand in town). See §5.1.0.
 - Arrival in town restores HP. While in the field the character cannot shop, change equipment, or start another activity.
 - Observations become knowledge fragments: area visited, monster sighted, ability witnessed, drop seen.
 - Numbers live in `BALANCE.hunting`; data in `game-data/src/{monsters,items,floors}.ts`.
+
+#### 5.1.0 Towns, roads and mixed groups (A44, A45)
+- **One button.** `사냥 시작` is all there is. A ground whose road to the present town is at most `travel.nearBouts` (12 bouts,
+  3 min) is hunted at once; for a farther one the character first walks the difference (`phase: 'approach'`), meeting what
+  lives there under the same policy, and starts hunting on arrival. Turning back early costs only what was walked.
+- **Roads** (`HuntingAreaDef.roads`, `roads.ts`): distance from the middle of a ground to each of its towns, plus how many
+  mapped cells show the way there. Server-only until the town is known. `POST /api/activity/start {type: 'travel', town}`
+  walks to a known town; the route crosses grounds that are open to the character, or the ones to and from the gate town.
+- **Finding a town**: enough cells of a ground's map (own or a companion's), or on a road that passes nearer than where one
+  is heading (`discoverChance` per bout), or by arriving. Stored as the account fragment `town:<id>:place`. A map bought at
+  the market shows its towns too. Once a floor is cleared everybody knows them.
+- **Where a retreat goes**: the nearest town known. If a nearer one is found on the way, there, unless the player named the
+  destination. A town without the crime-prevention code (`safeZone: false`) heals the body, not the nerves.
+- **A party's information**: what any member knows of towns, maps and monsters works for all of them, in the screens
+  (marked `toldBy`) and in the fight (`HuntState.told`). It is not recorded as one's own, and ends with the party. A
+  ground one was taken to stays open.
+- **Mixed groups**: `spawns[].with` names who may come along and how likely. The rules for a species (style, technique,
+  timetable) are applied whenever that species is the one in front, so nothing has to be done during the fight. The
+  species rule `avoid` slips past any group that species is seen in.
+- Measured with `scripts/ground-trials.mjs` (grounds), `species-trials.mjs` (one species at a time) and
+  `discovery-trials.mjs` (how long a town stays hidden).
 
 #### 5.1.1 Move timing, parties, Switch and learning (A29–A31)
 - **Move timing (A29).** Every monster move (basic attack and each ability) has a wind-up and a recovery

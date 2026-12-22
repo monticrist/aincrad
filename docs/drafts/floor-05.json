@@ -1,0 +1,536 @@
+{
+  "floor": 5,
+  "theme": "숲이 적은 유적 층에서, 벽과 바닥이 함께 움직이는 싸움에 설 자리를 고르는 법을 배운다.",
+  "lesson": "미궁의 적이 두 주먹을 맞대는 동작은 보스의 기둥 낙하와 같은 신호다. 바닥 무늬가 한꺼번에 빛나는 동작은 방 가장자리가 함께 치는 기술과 같다. 끊을 준비와 자리를 옮길 준비를 가른 뒤에 보스 방에 들어간다.",
+  "towns": [
+    {
+      "id": "f5-karluin",
+      "name": "칼루인",
+      "about": "남은 돌기둥 사이에 들어선 유적의 큰 마을. 전이문이 있다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/99.html", "took": "마을 이름, 주 마을, 유적의 마을" }
+    },
+    {
+      "id": "f5-mananarena",
+      "name": "마나레나",
+      "about": "층 한가운데, 땅을 둥글게 파 내려간 마을. 미궁으로 가는 사람들이 모인다.",
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/99.html", "took": "마을 이름, 층 한가운데, 땅을 파 내려간 마을" }
+    }
+  ],
+  "areas": [
+    {
+      "id": "f5-labyrinth",
+      "name": "거상 미궁 외곽",
+      "kind": "labyrinth",
+      "scene": "ruins",
+      "after": "f5-stone-hall",
+      "note": "석상 회랑 너머, 빈 받침대마다 먼지가 새로 쌓여 있고 발소리가 늦게 돌아온다.",
+      "map": ["RRRDPRRR", "RPRRPRCR", "EPPPPPPR", "RPRRDRPR", "RRPDPPPR"],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/1094.html", "took": "오층 미궁에 골렘이 나온다는 점" }
+    }
+  ],
+  "monsters": [
+    {
+      "id": "hallPillarGuard",
+      "name": "회랑 기둥지기",
+      "home": "f5-labyrinth",
+      "share": "common",
+      "look": "humanoid",
+      "role": "bruiser",
+      "traits": { "quickness": 1, "footwork": 1, "precision": 3, "deception": 2, "poise": 5, "pressure": 4 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["strike", "slam"],
+      "resists": ["slash"],
+      "skill": {
+        "name": "기둥 맞대기",
+        "pattern": "slam",
+        "windup": "long",
+        "breakable": false,
+        "effect": "none",
+        "fact": "두 주먹을 맞대면 머리 위로 돌이 떨어진다. 준비는 끊기지 않는다."
+      },
+      "hint": "주먹을 맞대면 자리를 옮기고, 돌이 떨어진 뒤를 치세요.",
+      "material": { "name": "금 간 주먹돌", "about": "금이 간 주먹 모양 돌." },
+      "answer": "두 주먹을 맞대면 때리기를 멈추고 자리를 옮긴다. 돌이 떨어진 뒤의 빈틈을 타격으로 친다.",
+      "unlike": "유적 골렘도 주먹을 맞대면 기둥이 떨어진다. 이쪽은 준비가 끊기지 않아 자리를 옮기는 수밖에 없다.",
+      "source": null
+    },
+    {
+      "id": "glyphBulwark",
+      "name": "문양 방패석",
+      "home": "f5-labyrinth",
+      "share": "some",
+      "look": "humanoid",
+      "role": "bulwark",
+      "traits": { "quickness": 1, "footwork": 2, "precision": 3, "deception": 1, "poise": 5, "pressure": 3 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["strike", "thrust"],
+      "resists": ["slash", "sweep"],
+      "skill": {
+        "name": "문양 밀치기",
+        "pattern": "strike",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "none",
+        "fact": "문양 난 가슴을 앞으로 세운 뒤 몸으로 민다. 준비 중 소드 스킬로 끊을 수 있다."
+      },
+      "hint": "문양이 빛나면 타격으로 열고, 밀치기는 먼저 끊으세요.",
+      "material": { "name": "문양 석편", "about": "글자가 파인 돌조각." },
+      "answer": "문양이 빛나면 타격으로 연다. 밀치기가 시작되면 큰 기술을 아끼고 소드 스킬로 끊는다.",
+      "unlike": "유적 골렘은 긴 준비 뒤에 돌을 떨어뜨린다. 이쪽은 몸으로 길을 막고, 밀치기는 끊을 수 있다.",
+      "source": null
+    },
+    {
+      "id": "dustSprayer",
+      "name": "회랑 모래숨",
+      "home": "f5-labyrinth",
+      "share": "some",
+      "look": "humanoid",
+      "role": "sprayer",
+      "traits": { "quickness": 2, "footwork": 1, "precision": 3, "deception": 4, "poise": 3, "pressure": 2 },
+      "attack": { "pattern": "sweep", "weapon": null },
+      "weakTo": ["slash", "sweep"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "바닥 모래뿜기",
+        "pattern": "spray",
+        "windup": "medium",
+        "breakable": true,
+        "effect": "foam",
+        "fact": "가슴의 틈이 열리면 모래를 부채꼴로 뿜는다. 막거나 쳐낼 수 없다."
+      },
+      "hint": "가슴 틈이 열리면 막지 말고 회피 위주로 싸우세요.",
+      "material": { "name": "고운 회랑 모래", "about": "고운 돌가루." },
+      "answer": "가슴 틈이 열리면 막기를 버리고 회피 위주로 바꾼다. 알고 나면 그 자세가 모래 피해를 줄인다.",
+      "unlike": "스커틀 크랩의 거품은 물가에서 나온다. 이쪽은 마른 회랑에서 모래를 뿜고, 준비는 끊을 수 있다.",
+      "source": null
+    },
+    {
+      "id": "stepCharger",
+      "name": "층계 돌진석",
+      "home": "f5-labyrinth",
+      "share": "some",
+      "look": "humanoid",
+      "role": "charger",
+      "traits": { "quickness": 3, "footwork": 2, "precision": 2, "deception": 1, "poise": 4, "pressure": 4 },
+      "attack": { "pattern": "strike", "weapon": null },
+      "weakTo": ["slash", "charge"],
+      "resists": ["thrust"],
+      "skill": {
+        "name": "층계 들이받기",
+        "pattern": "charge",
+        "windup": "medium",
+        "breakable": false,
+        "effect": "none",
+        "fact": "몸을 낮춘 뒤 층계를 따라 한 줄로 달린다. 준비는 끊기지 않는다."
+      },
+      "hint": "몸을 낮추면 옆으로 비키고, 지나친 직후를 베세요.",
+      "material": { "name": "닳은 층계 돌", "about": "발이 닳게 한 돌조각." },
+      "answer": "몸이 낮아지면 공격을 멈추고 옆으로 비킨다. 지나친 뒤에 옆구리를 벤다.",
+      "unlike": "프렌지 보어는 들판에서 몸을 낮춘다. 이쪽은 좁은 층계에서 한 줄로만 달린다.",
+      "source": null
+    },
+    {
+      "id": "nicheStinger",
+      "name": "벽감 잠복석",
+      "home": "f5-labyrinth",
+      "share": "rare",
+      "look": "humanoid",
+      "role": "stinger",
+      "traits": { "quickness": 4, "footwork": 3, "precision": 4, "deception": 4, "poise": 2, "pressure": 3 },
+      "attack": { "pattern": "thrust", "weapon": "blade" },
+      "weakTo": ["thrust", "sweep"],
+      "resists": ["slam"],
+      "skill": {
+        "name": "벽감 찌르기",
+        "pattern": "thrust",
+        "windup": "short",
+        "breakable": false,
+        "effect": "none",
+        "fact": "벽감 그늘에서 짧게 찌른다. 짧은 준비는 끊을 수 없다."
+      },
+      "hint": "벽감에서 칼끝이 보이면 먼저 찌르기로 견제하세요.",
+      "material": { "name": "벽감 칼집", "about": "벽에 걸어 둔 칼집." },
+      "answer": "벽감에서 칼끝이 보이면 먼저 찌르기로 견제한다. 짧은 급습은 끊을 수 없고, 나온 뒤를 벤다.",
+      "unlike": "윈드 와스프는 공중에서 내려온다. 이쪽은 돌벽 홈에 붙어 있다가 짧게 찌른다.",
+      "source": null
+    },
+    {
+      "id": "echoSkirmish",
+      "name": "메아리 배회석",
+      "home": "f5-labyrinth",
+      "share": "rare",
+      "look": "humanoid",
+      "role": "skirmisher",
+      "traits": { "quickness": 3, "footwork": 4, "precision": 2, "deception": 3, "poise": 2, "pressure": 2 },
+      "attack": { "pattern": "sweep", "weapon": null },
+      "weakTo": ["sweep", "slash"],
+      "resists": ["strike"],
+      "skill": {
+        "name": "메아리 울림",
+        "pattern": null,
+        "windup": "medium",
+        "breakable": true,
+        "effect": "howl",
+        "fact": "돌벽에 울림이 퍼지면 같은 무리가 다가온다. 울리기 시작하면 끊을 수 있다."
+      },
+      "hint": "옆 복도로 도니 휩쓸기로 길을 막으세요.",
+      "material": { "name": "울림 돌조각", "about": "두드리면 울리는 돌조각." },
+      "answer": "옆 복도로 도니 휩쓸기로 길을 막는다. 울림이 시작되면 소드 스킬로 끊는다.",
+      "unlike": "숲 늑대는 울어 무리를 부른다. 이쪽은 돌벽에 울림을 남겨 옆 복도에서 무리를 부른다.",
+      "source": null
+    }
+  ],
+  "fights": [
+    {
+      "id": "f5-e1",
+      "name": "유적의 빈 방",
+      "area": "f5-undercity",
+      "enemies": [{ "monster": "mournfulWraith", "count": 2 }, { "monster": "slyShrewman", "count": 2 }],
+      "idea": "자리를 지키며 유인을 버티는 사람과, 주머니를 지키는 사람으로 나뉜다."
+    },
+    {
+      "id": "f5-e2",
+      "name": "회랑의 무거운 소리",
+      "area": "f5-stone-hall",
+      "enemies": [{ "monster": "ruinGolem", "count": 2 }, { "monster": "moldyMummy", "count": 2 }],
+      "idea": "떨어지는 돌을 타격으로 끊는 사람과, 붕대를 베는 사람으로 나뉜다."
+    },
+    {
+      "id": "f5-e3",
+      "name": "받침대 사이의 길",
+      "area": "f5-labyrinth",
+      "enemies": [{ "monster": "hallPillarGuard", "count": 2 }, { "monster": "dustSprayer", "count": 1 }, { "monster": "glyphBulwark", "count": 1 }],
+      "idea": "돌이 떨어지기 전에 자리를 옮기는 사람과, 모래를 피해 서는 사람과, 문양 방패를 타격으로 여는 사람으로 나뉜다."
+    }
+  ],
+  "bosses": [
+    {
+      "id": "fuscus",
+      "name": "푸스쿠스",
+      "look": "humanoid",
+      "body": "사람보다 훨씬 큰 돌의 거인. 보스 방 벽에 기대 서 있고, 바닥의 무늬가 그 발밑에서 이어진다.",
+      "traits": { "quickness": 2, "footwork": 1, "precision": 4, "deception": 4, "poise": 5, "pressure": 5 },
+      "weakTo": ["strike", "slam"],
+      "resists": ["slash", "thrust"],
+      "idea": "정면 파티가 거인의 팔을 받아 내는 동안 다른 파티는 바닥 무늬가 빛나는 자리를 피한다. 체력이 줄면 벽과 바닥이 함께 움직이므로, 쉬는 자리도 예고를 보고 옮겨야 한다.",
+      "basic": {
+        "name": "돌손 후리기",
+        "pattern": "sweep",
+        "fact": "가까운 앞쪽을 돌손으로 짧게 후린다. 막거나 한 걸음 물러서면 덜 다친다."
+      },
+      "moves": [
+        {
+          "id": "fusFan",
+          "name": "전방 돌쓸기",
+          "kind": "frontal",
+          "pattern": "sweep",
+          "windup": "medium",
+          "danger": 4,
+          "often": "often",
+          "from": 100,
+          "fact": "두 팔로 앞쪽 부채꼴을 한꺼번에 쓴다. 앞에 몰릴수록 많이 맞는다.",
+          "answer": "정면에는 맡은 사람만 남긴다. 그 사람은 막거나 옆으로 빠진다."
+        },
+        {
+          "id": "fusPillar",
+          "name": "기둥 낙하",
+          "kind": "overhead",
+          "pattern": "slam",
+          "windup": "medium",
+          "danger": 3,
+          "often": "often",
+          "from": 100,
+          "fact": "한 줄 위로 돌기둥을 떨어뜨린다. 옆으로 비키면 피할 수 있다.",
+          "answer": "노려진 줄의 사람이 옆으로 비킨다. 같은 줄에 선 이도 함께 벗어난다."
+        },
+        {
+          "id": "fusFloor",
+          "name": "바닥 무늬치기",
+          "kind": "circle",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 50,
+          "fact": "바닥 무늬가 한꺼번에 빛나며 둘레를 친다. 붙어 있으면 옆과 뒤도 안전하지 않다.",
+          "answer": "붙어 있던 파티가 모두 물러났다가, 무늬가 꺼진 뒤에 다시 붙는다."
+        },
+        {
+          "id": "fusLeap",
+          "name": "벽돌 낙하",
+          "kind": "leap",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 25,
+          "fact": "벽에서 빠진 돌이 멀리 모인 무리 위로 떨어진다. 착지 자리에 예고가 보인다.",
+          "answer": "뒤에서 쉬던 파티가 흩어진다. 한곳에 모여 있으면 표적이 된다."
+        },
+        {
+          "id": "fusBreak",
+          "name": "거상 내려찍기",
+          "kind": "signature",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 5,
+          "often": "rare",
+          "from": 100,
+          "fact": "오래 힘을 모은 뒤 앞쪽 바닥을 두 주먹으로 가른다. 혼자서는 받아낼 수 없다.",
+          "answer": "두 사람 이상이 때를 맞춰 함께 쳐낸다. 성공하면 공략대가 몰아칠 틈이 생긴다."
+        }
+      ],
+      "changes": [
+        { "at": 75, "what": "guards", "text": "안쪽 통로에서 근위병이 들어온다." },
+        { "at": 50, "what": "guards", "text": "근위병이 다시 들어오고, 바닥 무늬가 더 넓게 빛난다." },
+        { "at": 25, "what": "weapon", "text": "한쪽 팔을 벽에 박고 다른 팔로 친다. 뒤쪽이 더 이상 쉬는 자리가 아니다." }
+      ],
+      "guard": {
+        "id": "fusShard",
+        "name": "거상 파편",
+        "look": "humanoid",
+        "role": "bulwark",
+        "traits": { "quickness": 2, "footwork": 2, "precision": 3, "deception": 2, "poise": 5, "pressure": 3 },
+        "attack": { "pattern": "strike", "weapon": null },
+        "weakTo": ["strike", "slam"],
+        "resists": ["slash"],
+        "skill": {
+          "name": "파편 밀치기",
+          "pattern": "strike",
+          "windup": "medium",
+          "breakable": true,
+          "effect": "none",
+          "fact": "깨진 몸으로 통로를 막으며 민다. 준비 중 소드 스킬로 끊을 수 있다."
+        },
+        "hint": "파편이 앞으로 나오면 타격으로 열고, 밀치기는 먼저 끊으세요.",
+        "answer": "통로를 맡은 파티가 파편을 타격으로 열고 밀치기를 끊는다.",
+        "unlike": "문양 방패석보다 작고 금이 많다. 통로를 막아 공략대의 이동을 늦춘다."
+      },
+      "raidWork": [
+        "보스 정면에서 돌팔을 받아 낸다",
+        "옆에서 보스의 빈 옆구리를 친다",
+        "두 통로에서 들어오는 근위병을 막는다",
+        "바닥 무늬가 빛나면 자리를 옮긴다",
+        "큰 내려찍기가 모이면 앞으로 나가 함께 쳐낸다"
+      ],
+      "clues": [
+        { "cells": 10, "reveals": ["boss", "guard"] },
+        { "cells": 20, "reveals": ["fusFloor"] },
+        { "cells": 30, "reveals": ["fusFan", "fusBreak"] }
+      ],
+      "lastAttackItem": {
+        "name": "거상의 핵석",
+        "slot": "armor",
+        "weapon": null,
+        "about": "보스에게 마지막 일격을 넣은 사람에게 주어진 핵석 흉갑. 이 세계에 하나뿐이다."
+      },
+      "needsNew": [],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/858.html", "took": "이름, 거인, 방 전체가 보스라는 점" }
+    },
+    {
+      "id": "fuscus",
+      "name": "푸스쿠스",
+      "look": "humanoid",
+      "body": "사람보다 훨씬 큰 돌의 거인. 벽과 바닥과 기둥이 한몸처럼 움직이고, 안전한 무늬만 잠시 남는다.",
+      "traits": { "quickness": 2, "footwork": 1, "precision": 4, "deception": 5, "poise": 5, "pressure": 5 },
+      "weakTo": ["strike", "charge"],
+      "resists": ["sweep"],
+      "idea": "거인의 몸보다 방 전체를 먼저 본다. 파티는 안전한 무늬를 나눠 지키고, 벽이 움직이면 자리도 함께 옮긴다. 한 파티만 가운데 남으면 벽과 바닥에 길이 끊긴다.",
+      "basic": {
+        "name": "벽가루 뿌리기",
+        "pattern": "spray",
+        "fact": "가까운 벽에 짧은 돌가루를 뿌린다. 한 걸음 물러서면 덜 다친다."
+      },
+      "moves": [
+        {
+          "id": "roomFan",
+          "name": "안전칸 돌쓸기",
+          "kind": "frontal",
+          "pattern": "sweep",
+          "windup": "medium",
+          "danger": 4,
+          "often": "often",
+          "from": 100,
+          "fact": "안전한 무늬 앞쪽을 벽째 쓸어 친다. 앞에 사람이 많을수록 자주 쓴다.",
+          "answer": "안전 칸 정면 인원을 줄이고, 맡은 사람은 막은 뒤 바로 교대한다."
+        },
+        {
+          "id": "roomPillar",
+          "name": "칸사이 기둥",
+          "kind": "overhead",
+          "pattern": "slam",
+          "windup": "medium",
+          "danger": 3,
+          "often": "often",
+          "from": 100,
+          "fact": "안전 칸과 칸 사이의 한 줄로 기둥이 떨어진다. 옆으로 비키면 피할 수 있다.",
+          "answer": "노려진 줄에서 모두 옆으로 빠진다. 안전 칸 밖으로 나가면 바닥이 친다."
+        },
+        {
+          "id": "roomFloor",
+          "name": "방바닥 뒤집기",
+          "kind": "circle",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 75,
+          "fact": "안전 칸 바깥 바닥이 한꺼번에 뒤집힌다. 예비 동작이 길다.",
+          "answer": "바깥에 있던 파티가 가까운 안전 칸으로 들어간다. 칸이 모자라면 나눠 선다."
+        },
+        {
+          "id": "roomLeap",
+          "name": "빈칸 벽낙하",
+          "kind": "leap",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 4,
+          "often": "sometimes",
+          "from": 50,
+          "fact": "사람이 적은 안전 칸 위로 벽돌이 떨어진다. 착지 자리에 예고가 보인다.",
+          "answer": "한 칸에 몰리지 않는다. 예고가 보이면 옆 칸으로 흩어진다."
+        },
+        {
+          "id": "roomBreak",
+          "name": "안전칸 가르기",
+          "kind": "signature",
+          "pattern": "slam",
+          "windup": "long",
+          "danger": 5,
+          "often": "rare",
+          "from": 25,
+          "fact": "오래 힘을 모은 뒤 앞쪽 안전 칸을 두 주먹으로 가른다. 혼자서는 받아낼 수 없다.",
+          "answer": "같은 칸에 선 두 사람 이상이 함께 쳐낸다. 흩어진 채로 받으면 실패한다."
+        }
+      ],
+      "changes": [
+        { "at": 75, "what": "new", "text": "안전 무늬가 자리를 옮긴다. 서 있던 칸이 벽의 일부가 된다." },
+        { "at": 50, "what": "guards", "text": "안쪽 통로에서 근위병이 들어온다." },
+        { "at": 25, "what": "new", "text": "안전 칸이 더 줄어든다. 여러 파티가 한 칸을 나눠 써야 한다." }
+      ],
+      "guard": "fusShard",
+      "raidWork": [
+        "안전 칸마다 파티를 나눠 자리를 지킨다",
+        "무늬가 옮겨 가면 싸우던 자리도 함께 옮긴다",
+        "통로 쪽 칸에서 근위병을 막는다",
+        "한 칸이 비면 가까운 파티가 그 칸을 메운다",
+        "큰 가르기가 모이면 같은 칸에서 함께 쳐낸다"
+      ],
+      "clues": [
+        { "cells": 10, "reveals": ["boss", "guard"] },
+        { "cells": 20, "reveals": ["roomFloor"] },
+        { "cells": 30, "reveals": ["roomFan", "roomBreak"] }
+      ],
+      "lastAttackItem": {
+        "name": "빈 거상의 외투",
+        "slot": "armor",
+        "weapon": null,
+        "about": "보스에게 마지막 일격을 넣은 사람에게 주어진 돌빛 외투. 이 세계에 한 벌뿐이다."
+      },
+      "needsNew": [
+        "보스 방의 벽과 바닥이 함께 공격한다. 안전한 무늬만 잠시 남고, 그 칸은 싸움 중에 자리를 옮긴다.",
+        "안전 칸이 모자라면 여러 파티가 한 칸을 나눠 서야 한다."
+      ],
+      "source": { "ref": "https://w.atwiki.jp/saop/pages/858.html", "took": "이름, 거인, 방 전체가 보스라는 점" }
+    }
+  ],
+  "quest": {
+    "name": "제5층 공략 준비",
+    "summary": "유적 마을에 탑 꼭대기 방을 열 회의가 잡혔다는 말이 돈다. 내려갈 준비를 하고, 공략에 보탤 일을 고른다.",
+    "steps": [
+      {
+        "name": "마나레나의 소문",
+        "text": "둥근 마을 사람들이 탑 아래에서 돌 울림이 커졌다고 전한다. 회의에 이름을 올리려면 먼저 혼자 사냥을 버틸 수 있어야 한다.",
+        "goal": { "kind": "level" },
+        "goalText": "레벨 {n} 이상",
+        "reward": ["xp"]
+      },
+      {
+        "name": "공략에 보탤 것",
+        "text": "회의 전에 각자 할 일을 고른다. 하나만 고를 수 있고, 고른 길에 따라 얻는 것이 다르다.",
+        "choices": [
+          {
+            "name": "정찰",
+            "text": "빈 받침대 사이를 돌며 적의 준비 동작을 적는다. 돌아온 정찰대는 꼭대기에서 들은 말을 나눠 준다.",
+            "goal": { "kind": "observe", "monster": "hallPillarGuard", "fact": "skill" },
+            "goalText": "미궁 외곽 적의 특기를 한 번 이상 관찰",
+            "reward": ["xp", "clue"]
+          },
+          {
+            "name": "보급",
+            "text": "회의에 모일 사람들이 쓸 회복 포션을 모아 마을 창고에 넣는다.",
+            "goal": { "kind": "deliver", "item": "healingPotion" },
+            "goalText": "회복 포션 {n}개 전달 (전달하면 사라집니다)",
+            "reward": ["xp", "col"]
+          },
+          {
+            "name": "선발대",
+            "text": "거상 길을 막는 적을 줄여 공략대가 입구까지 걷게 한다.",
+            "goal": { "kind": "kills", "area": "f5-labyrinth" },
+            "goalText": "「거상 미궁 외곽」의 적 {n}마리 처치",
+            "reward": ["xp", "clue"]
+          }
+        ]
+      },
+      {
+        "name": "공략 회의",
+        "text": "마나레나 광장에 사람들이 모였다. 누가 앞을 맡고 누가 자리를 옮길지 정한 뒤에야 보스 방에 들어갈 수 있다.",
+        "goal": { "kind": "level" },
+        "goalText": "회의에 참석",
+        "reward": ["xp", "clue"]
+      }
+    ]
+  },
+  "companions": [
+    {
+      "name": "무진",
+      "role": "defender",
+      "weapon": "mace",
+      "focus": ["guarding", "endurance", "strength"],
+      "note": "석상 회랑에서 떨어지는 돌 앞에 서서 뒤를 지켰다."
+    },
+    {
+      "name": "가온",
+      "role": "defender",
+      "weapon": "spear",
+      "focus": ["parrying", "composure", "anticipation"],
+      "note": "지하 유적에서 함정을 밟은 동료를 창으로 끌어냈다."
+    },
+    {
+      "name": "서하",
+      "role": "striker",
+      "weapon": "battleAxe",
+      "focus": ["strength", "skillExecution", "combination"],
+      "note": "골렘의 주먹이 맞닿을 때 도끼로 준비를 끊었다."
+    },
+    {
+      "name": "리온",
+      "role": "striker",
+      "weapon": "oneHandedSword",
+      "focus": ["agility", "accuracy", "evasion"],
+      "note": "머미의 붕대가 감기기 전에 베고 옆으로 빠졌다."
+    },
+    {
+      "name": "소이",
+      "role": "supporter",
+      "weapon": "dagger",
+      "focus": ["cooperation", "observation", "reaction"],
+      "note": "칼루인에서 길을 잃은 파티를 둥근 마을로 데려왔다."
+    },
+    {
+      "name": "태오",
+      "role": "supporter",
+      "weapon": "scythe",
+      "focus": ["detection", "adaptability", "spatialAwareness"],
+      "note": "울음이 난 복도의 발판을 표시해 두고 돌아왔다."
+    }
+  ],
+  "gear": null,
+  "questions": [
+    "소설 원문은 열지 못했고 팬 위키만 열었다. 칼루인, 마나레나, 푸스쿠스의 한국어 표기를 확정해 달라.",
+    "마나레나가 미궁에서 가장 가까운 마을인지는 연 글에 없었다. 미궁 앞 마을로 둘지 정해 달라.",
+    "푸스쿠스의 방 전체 전투를 지금 규칙의 예고 기술로 옮길지, 벽과 바닥이 함께 치는 새 규칙으로 둘지 정해 달라.",
+    "오층 미궁의 골렘은 목록에만 있고 개별 이름은 확인하지 못해 회랑 기둥지기로 창작했다.",
+    "마지막 일격 장비의 원작 이름은 확인하지 못해 창작했다."
+  ]
+}

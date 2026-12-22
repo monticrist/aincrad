@@ -93,7 +93,7 @@ function Session({scenario,latency}:{scenario:Scenario;latency:number}) {
   return <div className="lab-grid">
     <Plate title={L.scenarios[scenario]} meta={<span role="status">{disabled ?? L.ready}</span>}>
       {stage && plan ? <HuntingStage key={revision} preview={clock} areaName={L.field} stage={stage}
-        hp={plan.bout.h0} maxHp={plan.bout.maxHp} companions={plan.bout.party??[]} returning={false}/> : <p>{L.waiting}</p>}
+        hp={plan.bout.h0} maxHp={plan.bout.maxHp} companions={plan.bout.party??[]} phase="hunting"/> : <p>{L.waiting}</p>}
       <div className="lab-time num"><span>{L.time} {Math.round(time)} / {Math.round(end)} ms</span><span>{L.server} {Math.round(live)} ms</span></div>
       <input aria-label={L.time} type="range" min={0} max={end} step="any" value={time} disabled={!!disabled} onChange={e=>jump(Number(e.target.value))}/>
       <div className="lab-tools">

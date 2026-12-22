@@ -118,7 +118,7 @@ export interface HpKeyframe {
 
 export interface AdaptedEncounter {
   encounterId: string;
-  scene: 'meadow' | 'forest' | 'ruins';
+  scene: import('@aincrad/shared').FieldScene;
   boutMs: number;
   durationMs: number;
   serializedBytes: number;

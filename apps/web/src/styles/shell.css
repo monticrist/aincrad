@@ -119,7 +119,7 @@
 .boot { max-width: 420px; margin: 20vh auto; padding: var(--sp-5); }
 .facts { display: grid; gap: var(--sp-2); margin: 0; }
 .facts > div { display: flex; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); }
-.facts dt { color: var(--c-ivory-2); }
+.facts dt { color: var(--c-ivory-2); overflow-wrap: normal; }
 .facts dd { margin: 0; text-align: right; }
 .more-list { list-style: none; margin: 0; padding: 0; }
 .more-link { display: flex; gap: var(--sp-3); align-items: center; min-height: 48px; padding: 0 var(--sp-4); color: var(--c-ivory); text-decoration: none; border-bottom: 1px solid var(--c-rule); }
@@ -206,7 +206,7 @@
   .rail-link.active { clip-path: none; border-radius: 50%; }
 }
 @media (max-width: 767px) {
-  .shell { grid-template-columns: minmax(0, 1fr); padding-bottom: 64px; background: none; }
+  .shell { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(var(--tabbar-h) + var(--sp-2)); background: none; }
   .rail { display: none; }
   .content { padding: var(--sp-3); }
   .dash, .dash-main, .dash-side, .page-grid { gap: var(--sp-3); }

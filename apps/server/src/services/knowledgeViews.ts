@@ -19,7 +19,7 @@ const v = k.value;
 const TERRAIN: Record<MapTerrain, MapTerrainView> = {
   E: 'entrance', P: 'path', G: 'grass', T: 'thicket', R: 'rock', W: 'water', D: 'den', C: 'camp',
 };
-const SCENE_BASE: Record<HuntingAreaDef['scene'], MapTerrainView> = { meadow: 'grass', forest: 'thicket', ruins: 'rock' };
+const SCENE_BASE: Record<HuntingAreaDef['scene'], MapTerrainView> = { meadow: 'grass', forest: 'thicket', ruins: 'rock', crag: 'rock', marsh: 'grass' };
 const RANK: Record<Confidence, number> = { observed: 1, inferred: 2, verified: 3 };
 const best = (a: Confidence | undefined, b: Confidence) => (!a || RANK[b] > RANK[a] ? b : a);
 const bucket = (x: number, lo: number, hi: number) => (x < lo ? 'low' : x > hi ? 'high' : 'mid') as 'low' | 'mid' | 'high';

@@ -3,7 +3,7 @@ import { CalendarClock, Sparkles, Swords, WifiOff } from 'lucide-react';
 import { ko } from '@aincrad/shared';
 import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
-import { appointment, duration, fmt, relativeTime, timeLeft } from '../../lib/format.ts';
+import { appointment, duration, fieldLabel, fmt, relativeTime, timeLeft } from '../../lib/format.ts';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { FloorPicker } from './FloorPicker.tsx';
 import { HealthBar } from './HealthBar.tsx';
@@ -36,7 +36,7 @@ export function ActivityBar() {
             <span className="activity-pulse" data-tone={a.risk} aria-hidden="true" />
             <span className="abar-act-text">
               {a.type === 'hunting'
-                ? `${a.phase === 'returning' ? ko.hunting.returning : a.policy?.engage === 'scout' ? ko.hunting.scoutingIn : ko.hunting.huntingIn} · ${a.locationNameKo ?? ''}`
+                ? fieldLabel(a)
                 : [ko.activity.training, getSkill(a.skillId ?? '')?.nameKo, moveName].filter(Boolean).join(' · ')}
             </span>
             <span className="faint num abar-elapsed">{duration(now - new Date(a.startedAt).getTime())}</span>
@@ -44,7 +44,7 @@ export function ActivityBar() {
         ) : (
           <span className="faint">{ko.activity.none}</span>
         )}
-        <RiskBadge level={a?.risk ?? 'safeZone'} />
+        <RiskBadge level={a?.risk ?? (c.town.safeZone ? 'safeZone' : 'low')} />
       </div>
       {data.battleId ? (
         <Link to={`/battle/${data.battleId}`} className="abar-raid" data-soon=""><Swords aria-hidden="true" strokeWidth={1.75} /><span>{ko.party.viewBattle}</span></Link>

@@ -7,7 +7,7 @@ import {
 import {
   combatBonuses, bodyRadius, BOSS_RULES_VERSION, CALIBRATION_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyFloorXp, killXpMultiplier, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   raidContributions, swordSkillEffect, battleTechniques, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
-  type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder,
+  type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder, gateTown, townFragment, townsAround,
 } from '@aincrad/game-engine';
 import {
   OPERATION_ZONES, WAVE_ZONES, checkOrder, ko, type BattleEventView, type BattleFrame, type BattleUnitReport, type BattleView, type LiveOrder, type OperationPlan,
@@ -25,7 +25,7 @@ import { consumeStack, grantItem, saveWeaponWear } from './inventory.ts';
 import { engrave } from './climb.ts';
 import { floorCleared } from './quests.ts';
 import { dissolveRaid, tellRaid } from './raidRoster.ts';
-import { addObservations, fieldKnowledge } from './knowledge.ts';
+import { addObservations, fieldKnowledge, mergeObservations } from './knowledge.ts';
 import { commanderKnowledge, directiveUnlocked, directiveViews, disband, membershipOf } from './party.ts';
 import { EncounterCache } from './encounterCache.ts';
 import { settleAccount } from './activity.ts';
@@ -90,7 +90,11 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   // training stops: a character fights in one place at a time, and that place is the boss's floor, wherever they had been
   if (ids.length) {
     await tx.delete(activities).where(inArray(activities.characterId, ids));
-    await tx.update(characters).set({ floor: enc.floor }).where(inArray(characters.id, ids));
+    // a raid gathers in the last town before the boss's door and comes back to it, so everyone in it knows that town now (A44)
+    const area = raidId ? getHuntingArea(enc.areaId) : undefined;
+    const base = area && townsAround(area)[0]!.town;
+    await tx.update(characters).set({ floor: enc.floor, ...(base && { town: base }) }).where(inArray(characters.id, ids));
+    if (base && base !== gateTown(enc.floor)) for (const c of chars) await mergeObservations(tx, c.accountId, { [townFragment(base)]: 1 }, 'exploration', now);
   }
   // each party leader pays their own NPC fees
   let feeTotal = 0;

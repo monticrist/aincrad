@@ -37,7 +37,7 @@ test('a player chooses a floor, and hunting, shop and raid are those of that flo
   await page.screenshot({ path: `test-results/screens/${info.project.name}/floor-gate.png` });
   await gate.getByRole('button', { name: '제2층으로 이동' }).click();
   await expect(gate).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1, name: '제2층 마을' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '울바스' })).toBeVisible();
   await expect(page.locator('.abar')).toContainText('제2층');
   await shot('floor-town-2');
 

@@ -9,7 +9,7 @@ export function DeathSummary({ d }: { d: DeathView }) {
       <div className="death-head">
         <p className="death-name title-face">{ko.death.epitaph(d.characterName, d.level)}</p>
         <dl className="facts">
-          <div><dt>{ko.death.cause}</dt><dd>{ko.death.causeLine(d.cause.monsterName, d.cause.abilityName, d.cause.damage, d.cause.hpBefore)}</dd></div>
+          <div><dt>{ko.death.cause}</dt><dd>{ko.death.causeLine(d.cause.monsterName, d.cause.abilityName, d.cause.damage, Math.ceil(d.cause.hpBefore))}</dd></div>
           {d.areaName && <div><dt>{ko.death.where}</dt><dd>{d.areaName}</dd></div>}
           <div><dt>{ko.death.lived}</dt><dd className="num">{duration(d.livedMs)}</dd></div>
         </dl>

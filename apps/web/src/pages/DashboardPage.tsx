@@ -50,7 +50,7 @@ export function DashboardPage() {
   const c = data?.character;
   if (!c || !data) return null;
   const frontierFloor = data.world.floors.find((f) => f.floor === data.world.frontier);
-  const location = c.activity?.locationNameKo ?? (c.activity?.type === 'training' ? ko.activity.trainingAt(c.floor) : ko.floors.town(c.floor));
+  const location = c.activity?.locationNameKo ?? (c.activity?.type === 'training' ? ko.activity.trainingAt(c.town.nameKo) : c.town.nameKo);
   return (
     <div className="dash">
       <div className="dash-location">

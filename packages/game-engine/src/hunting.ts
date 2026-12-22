@@ -10,7 +10,7 @@ import {
 } from '@aincrad/game-data';
 import { deriveSeed, Rng } from './rng.ts';
 import { executionDelay, planRelay, selectSpeciesTable, swingMs } from './timing.ts';
-import { speciesTables, TABLE_SLOTS, type MoveCondition, type TableSlot, type SpeciesTimetable } from '@aincrad/shared';
+import { speciesTables, subject, TABLE_SLOTS, withParticle, type MoveCondition, type TableSlot, type SpeciesTimetable } from '@aincrad/shared';
 import { moveConditions, readingChance } from './moveConditions.ts';
 import { applyImpact, bodyImpactFactor, freshPoise, phaseFactor, poiseProfile, skillImpactOf, weaponImpactOf } from './impact.ts';
 import { GUARD_RULES_VERSION, guardContribution, guardWeight } from './guardClash.ts';
@@ -24,7 +24,8 @@ import { chooseSituationalTechnique, observationHoldMs, preferPartyCandidate, wa
 import { evolveFeatures } from './featureEvolution.ts';
 import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
 import type { NpcPlan } from '@aincrad/shared';
-import { atLeast, cellFragment, confidenceFor, type Confidence } from './knowledge.ts';
+import { atLeast, cellFragment, confidenceFor, surer, townFragment, type Confidence } from './knowledge.ts';
+import { boutsTo, gateTown, headFor, homeBouts, nearestTown, townKnown, townsAround, walkOn, type Walk } from './roads.ts';
 import { proficiencyStat, statsAtFloor } from './opponent.ts';
 import { applyFloorXp, killXpMultiplier } from './xp.ts';
 import { challengeFor, fieldGrowthScale, fieldLimits, fieldXpScale, FieldPractice } from './practice.ts';
@@ -146,8 +147,12 @@ export interface HuntState {
   hiding: HuntSkill | null;
   potions: number;
   crystals: number;
-  phase: 'hunting' | 'returning';
+  /** walking out to the ground, hunting there, or walking to a town */
+  phase: 'approach' | 'hunting' | 'returning';
+  /** bouts left on the way to a town */
   returnLeft: number;
+  /** where on the roads the character is while walking (A44); absent on the ground, and in walks home begun before it existed */
+  walk?: Walk;
   /** potion heal-over-time remaining (ms) and rate (HP per ms) */
   hotMs: number;
   hotRate: number;
@@ -155,6 +160,11 @@ export interface HuntState {
   knowledge?: Record<string, Confidence>;
   /** Exact counts when settling persisted hunts. Discoveries affect the next bout. */
   knowledgeCounts?: Record<string, number>;
+  /**
+   * What anybody else in the party knows and has told (A44): one of them knowing is enough, whether or not they came along.
+   * It works like the character's own knowledge, but stays theirs: only what the character sees for itself is recorded.
+   */
+  told?: Record<string, Confidence>;
   formation?: { roster: string[]; slots: number[] };
   /** XP multiplier on a floor whose boss has fallen (A26: late-comers catch up) */
   xpMult?: number;
@@ -250,7 +260,8 @@ export type HuntOutcome = 'continue' | 'withdrawn' | 'escaped' | 'dead';
  */
 export type TraceEvent =
   | { t: number; k: 'clash'; i: number; durability: number }
-  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; mon: string; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number }
+  /** `others`: who waits behind the front enemy, in order, when a group is of more than one species (A45) */
+  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; mon: string; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; others?: string[] }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
   /**
    * `aff`: +1 / −1 when the hit landed on a pattern this account already knows the monster to be weak / strong against;
@@ -297,7 +308,7 @@ export interface TraceBout {
   slots?: number[];
   /** bout index within this pass */
   i: number;
-  phase: 'hunting' | 'returning';
+  phase: 'approach' | 'hunting' | 'returning';
   /** simulated fight duration (ms); 0 when nothing happened */
   dur: number;
   /** HP at the start of the bout */
@@ -368,6 +379,10 @@ export interface HuntResult {
   outcome: HuntOutcome;
   /** why the character left the field (disengage threshold, potions exhausted, fled, crystal) */
   stopReason: 'disengage' | 'exhausted' | 'fled' | 'crystal' | 'death' | null;
+  /** the town reached, when the outcome is 'withdrawn' or 'escaped' */
+  arrivedAt?: string;
+  /** towns whose place this pass brought to light: by the map, on the road, or by walking in on a companion's word */
+  townsFound: { id: string; by: 'map' | 'road' | 'arrival'; /** the walk now leads there */ turned?: true }[];
   boutsUsed: number;
   xpGained: number;
   levelsGained: number[];
@@ -472,7 +487,7 @@ class Pass {
   r: Omit<HuntResult, 'state' | 'rngState' | 'outcome' | 'boutsUsed'> = {
     stopReason: null, xpGained: 0, levelsGained: [], col: 0, drops: {}, kills: {}, potionsUsed: 0, crystalsUsed: 0,
     damageTaken: 0, allyDamageTaken: 0, regeneration: 0, allyRegeneration: 0, predictedEvades: 0, attackStats: {}, breaks: 0, readMisses: 0, switches: 0, linkedHits: 0, windowHits: 0, packs: 0, largestPack: 0, allyDmg: 0, aids: 0, aimed: [0, 0], allyHp: {},
-    minHpFraction: 1, fragments: [], observations: {}, unlocks: [], log: [], deathCause: null, trace: [],
+    minHpFraction: 1, fragments: [], observations: {}, unlocks: [], log: [], deathCause: null, trace: [], townsFound: [],
     decisions: emptyDecisionSummary(), psyche: emptyPsycheReport(), partyPsyche: emptyPartyPsycheReport(), allyStress: {}, interrupts: emptyInterruptReport(),
   };
   /** how many recent decisions to keep in `r.decisionLog` (0 = counters only) */
@@ -601,11 +616,27 @@ class Pass {
     if (!counts) return;
     const known = this.s.knowledge ??= {};
     for (const id of this.discovered) known[id] = confidenceFor(id, counts[id]!);
+    const mapped = [...this.discovered].some((id) => id.startsWith('map:'));
     this.discovered.clear();
+    if (mapped) this.readRoads();
   }
+  /** Enough of the map put together shows where its roads lead (A44). */
+  readRoads() {
+    const hidden = this.area.roads.filter((r) => r.cells > 0 && !this.own(townFragment(r.town)));
+    if (!hidden.length) return;
+    const cells = this.area.map.reduce((n, row, y) => n + [...row].filter((_, x) => this.known(cellFragment(this.area.id, x, y))).length, 0);
+    for (const r of hidden) if (cells >= r.cells) this.findTown(r.town, 'map');
+  }
+  findTown(id: string, by: 'map' | 'road' | 'arrival', turned = false) {
+    this.addFragment(townFragment(id));
+    this.r.townsFound.push({ id, by, ...(turned && { turned }) });
+    // Known from here on, not only from the next pass: a retreat may need it in the very next bout.
+    (this.s.knowledge ??= {})[townFragment(id)] = 'verified';
+  }
+  knowsTown = (id: string) => townKnown(id, (f) => this.known(f));
   addFragment(id: string) {
     // Only a witnessed, previously observed but not verified combat fact counts.
-    const confidence = this.known(id);
+    const confidence = this.own(id);
     if (this.practice && (confidence === 'observed' || confidence === 'inferred') &&
         /^monster:[^:]+:(?:attack|interval|ability:[^:]+)$/.test(id)) {
       this.practice.addAbility('analysis', 0.5);
@@ -621,7 +652,13 @@ class Pass {
     }
     this.r.observations[id] = (this.r.observations[id] ?? 0) + 1;
   }
+  /** what works as information here: the character's own, or what anyone in the party has told */
   known(id: string): Confidence | undefined {
+    const own = this.own(id), told = this.s.told?.[id];
+    return told ? surer(own, told) : own;
+  }
+  /** the character's own knowledge: what practising and recording go by */
+  own(id: string): Confidence | undefined {
     return this.s.knowledge?.[id];
   }
 
@@ -784,6 +821,24 @@ class Pass {
     return this.area.map.some((row, y) => [...row].some((c, x) => c === 'C' && atLeast(this.known(cellFragment(this.area.id, x, y)), 'inferred')));
   }
 
+  /**
+   * Who comes along with `front` (A45). Drawn from a stream of its own, and only where the area's table says a group can be
+   * mixed, so grounds whose groups are all of one kind keep the rolls they had. One build per species and group.
+   */
+  company(front: MonsterDef, count: number, prepared: (m: MonsterDef) => MonsterDef): MonsterDef[] {
+    const table = count > 0 ? this.area.spawns.find((s) => s.monsterId === front.id)?.with : undefined;
+    if (!table) return Array<MonsterDef>(count).fill(front);
+    const rng = new Rng(deriveSeed(this.rng.state, 0xc0a97));
+    const kinds = new Map<string, MonsterDef>();
+    return Array.from({ length: count }, () => {
+      let roll = rng.next();
+      const line = table.find((w) => (roll -= w.chance) < 0);
+      if (!line) return front;
+      if (!kinds.has(line.monsterId)) kinds.set(line.monsterId, prepared(fieldMonster(this.area, getMonster(line.monsterId)!, rng.next())));
+      return kinds.get(line.monsterId)!;
+    });
+  }
+
   /** Only a sighted species can override the general doctrine. A pinned technique replaces the weighted cycle. */
   encounterPolicy(mon: MonsterDef): HuntingPolicy {
     const p = this.policy;
@@ -793,7 +848,7 @@ class Pass {
       ...p,
       scoutFocus: rule.mode === 'scout' ? 'monster' : p.scoutFocus,
       engage: rule.mode ? (rule.mode === 'scout' ? 'scout' : 'all') : p.engage,
-      defenseStyle: rule.mode && rule.mode !== 'scout' ? rule.mode : p.defenseStyle,
+      defenseStyle: rule.mode && rule.mode !== 'scout' && rule.mode !== 'avoid' ? rule.mode : p.defenseStyle,
       swordSkills: rule.swordSkills ?? p.swordSkills,
       // The global timeline would otherwise bypass the species' technique or usage preference.
       chain: rule.swordSkillId || rule.swordSkills ? undefined : p.chain,
@@ -801,8 +856,9 @@ class Pass {
     };
   }
 
-  /** The engage rule, judged on the level the character can see. */
+  /** The engage rule, judged on the level the character can see. A species marked to be left alone always is. */
   shouldAvoid(mon: MonsterDef, policy: HuntingPolicy): boolean {
+    if (policy.monsterRules?.some((r) => r.monsterId === mon.id && r.mode === 'avoid') && this.known(`monster:${mon.id}:sighted`)) return true;
     switch (policy.engage ?? 'all') {
       case 'scout': return true;
       case 'all': return false;
@@ -959,7 +1015,7 @@ class Pass {
   observe(mon: MonsterDef, ability?: MonsterAbility, scouting = false, tracking = false) {
     const chance = H.observeBase + H.perPointObservation * d8(this.a.observation) + this.skillBonus(this.s.searching) * 0.02
       + (scouting ? H.scouting.observationBonus : 0) + (tracking ? H.scouting.trackingBonus + abilityBonus(this.s.familiarity.abilityPractice, 'tracking') : 0);
-    const observationChance = (id: string) => chance + analysisBonus(this.s.familiarity.abilityPractice, this.known(id));
+    const observationChance = (id: string) => chance + analysisBonus(this.s.familiarity.abilityPractice, this.own(id));
     if (!ability) {
       this.addFragment(`monster:${mon.id}:sighted`);
       this.addFragment(`monster:${mon.id}:habitat:${this.area.id}`);
@@ -1062,8 +1118,10 @@ class Pass {
    */
   fight(first: MonsterDef, returning: boolean): 'won' | 'fled' | 'crystal' | 'dead' | 'reset' | 'avoided' {
     const a = this.a;
-    const mon = this.shared ? { ...first, intervalMs: fieldInterval(first) } : first;
-    const defense = monsterDefense(getMonster(mon.id)!, this.area.floor);
+    const prepared = (m: MonsterDef) => this.shared ? { ...m, intervalMs: fieldInterval(m) } : m;
+    /** the enemy in front; what depends on its species is read again when another one takes its place (`face`) */
+    let mon = prepared(first);
+    let defense = monsterDefense(getMonster(mon.id)!, this.area.floor);
     this.featureEvidence.clear();
     this.lastFeatureHit=undefined;
     this.psy = { cond: 'composed', until: 0, lowHp: false, nearDeath: false, largest: 0, gained: 0, alliesDown: 0, largestSeen: 0 };
@@ -1073,10 +1131,12 @@ class Pass {
     const morph = mon.id === 'littleNepenthes' ? new Rng(deriveSeed(this.rng.state, 0xf107)).next() : 1;
     let variant: 'flower' | 'fruit' | undefined = morph < (grove ? 0.10 : 0.04) ? 'flower'
       : morph < (grove ? 0.26 : 0.09) ? 'fruit' : undefined;
-    let extraWolves = 0;
+    /** called in by a howl: they step up once the group is beaten */
+    const called: MonsterDef[] = [];
     let policy = this.encounterPolicy(mon);
-    const speciesRule = policy.engage !== 'scout' && this.known(`monster:${mon.id}:sighted`)
+    let speciesRule = policy.engage !== 'scout' && this.known(`monster:${mon.id}:sighted`)
       ? policy.monsterRules?.find(r => r.monsterId === mon.id) : undefined;
+    const entered = { engage: policy.engage, scoutFocus: policy.scoutFocus };
     const scouting = !returning && policy.engage === 'scout';
     const survey = scouting && policy.scoutFocus === 'area';
     const tracking = scouting && policy.scoutFocus === 'monster';
@@ -1089,7 +1149,8 @@ class Pass {
     }
     const evadeBias = featurePreference(this.s.features, 'evade');
     const guardBias = featurePreference(this.s.features, 'guard');
-    const styleId = scouting ? 'evade' : policy.defenseStyle ?? (evadeBias > guardBias && evadeBias > 0 ? 'evade' : guardBias > 0 ? 'guard' : 'balanced');
+    const defenseStyleOf = (p: HuntingPolicy) => scouting ? 'evade' : p.defenseStyle ?? (evadeBias > guardBias && evadeBias > 0 ? 'evade' : guardBias > 0 ? 'guard' : 'balanced');
+    let styleId = defenseStyleOf(policy);
     this.practice = new FieldPractice(mon, styleId);
     if (!survey) this.observe(mon, undefined, scouting, tracking);
     const hunters = 1 + (this.s.party?.allies.length ?? 0);
@@ -1106,19 +1167,25 @@ class Pass {
     // Stagger first attacks over the same span as the original three-enemy ambush.
     // A wing keeps its opponent and attack clock as the front enemy falls.
     const firstFlank = pack > 1 && hunters > 1 ? this.rng.int(0, hunters - 1) : 0;
-    const flankTimers = Array.from({ length: pack - 1 }, (_, j) => ({
-      due: mon.intervalMs * (0.55 + 0.4 * j / Math.max(1, pack - 2)),
-      target: (firstFlank + j) % hunters,
-    }));
+    const flankTimers: { due: number; target: number; mon: MonsterDef; seen?: boolean }[] =
+      this.company(mon, pack - 1, prepared).map((other, j) => ({
+        due: other.intervalMs * (0.55 + 0.4 * j / Math.max(1, pack - 2)),
+        target: (firstFlank + j) % hunters,
+        mon: other, seen: other !== mon,
+      }));
+    // Everyone in the group is in plain sight from the start, whoever stands in front.
+    for (const wing of flankTimers) if (wing.seen) this.observe(wing.mon);
+    /** who waits behind the front enemy, for the playback; nothing to say when they are all alike */
+    const behind = () => flankTimers.some((f) => f.mon.id !== mon.id) ? { others: flankTimers.map((f) => f.mon.id) } : {};
     const growth = fieldGrowthScale(this.area.floor, this.s.level);
-    this.log(scouting ? `${mon.nameKo} 정보수집` : `${mon.nameKo}와 교전${returning ? ' (귀환 중 습격)' : ''}`);
+    this.log(scouting ? `${mon.nameKo} 정보수집` : `${withParticle(mon.nameKo, '과', '와')} 교전${returning ? ' (귀환 중 습격)' : ''}`);
 
     // A lookout recognises the rustle above the trail after seeing this species.
     const canopy = mon.id === 'forestWasp' ? (this.known('monster:forestWasp:sighted')
       && (policy.groupSearch === 'cautious' || scouting) ? -0.12 : 0.12) : 0;
     const ambush = clamp(0.25 + canopy - 0.02 * (d8(a.detection) + this.skillBonus(this.s.searching))
       - abilityBonus(this.s.familiarity.abilityPractice, 'intuition'), 0.02, 0.5);
-    const stance = H.defenseStyle[styleId];
+    let stance = H.defenseStyle[styleId];
     const familiarityLimit = fieldLimits(this.area.floor).familiarity;
     if (scouting) {
       this.practice.add(survey ? 'spatialAwareness' : 'observation', tracking ? 2 : 1.5);
@@ -1144,9 +1211,10 @@ class Pass {
     const allies = scouting ? [] : this.allyRuns();
     const party = allies.length > 0;
     const captain = party && !returning && !scouting ? this.s.party?.command : undefined;
-    if (captain) policy = { ...policy, position: captain.position, tempo: captain.tempo, switch: 'mutual' };
+    const underCaptain = (p: HuntingPolicy): HuntingPolicy => captain ? { ...p, position: captain.position, tempo: captain.tempo, switch: 'mutual' } : p;
+    policy = underCaptain(policy);
     if (this.cur?.me) this.cur.me.position = this.myPosition(policy).id;
-    const tables = speciesTables(speciesRule);
+    let tables = speciesTables(speciesRule);
     let selectedTable = speciesRule && selectSpeciesTable(tables, {
       ambushed, party, pack, hpFraction: this.hpFrac,
     });
@@ -1161,11 +1229,12 @@ class Pass {
       ? leaderCoordination(abilityRating(this.s.familiarity.abilityPractice?.leadership), 'composed') : 0;
     if (captain && PP.enabled && PSY.enabled) this.coordination = leaderCoordination(captain.leadership, 'composed');
     const n = allies.length + 1;
-    this.ev({ t: 0, k: 'enc', ...(variant && { variant }), mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...(scouting && { scout: true }) });
+    this.ev({ t: 0, k: 'enc', ...(variant && { variant }), mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...behind(), ...(scouting && { scout: true }) });
     // Keep the same maximum throughout a pack. Rewards and post-kill exertion use the species' base HP.
     const packBonus = this.shared && pack > 1 && n > 2 && !returning && !scouting
       ? Math.min(H.field.packHpBonusCap, (n - 2) * H.field.packHpPerHunterOverTwo) : 0;
-    const maxMonHp = packBonus ? Math.round(mon.hp * (1 + packBonus)) : mon.hp;
+    const sturdy = (m: MonsterDef) => packBonus ? Math.round(m.hp * (1 + packBonus)) : m.hp;
+    let maxMonHp = sturdy(mon);
     let monHp = maxMonHp;
     let firstAlly = 0;
     const frac = () => monHp <= 0 ? 0 : Math.max(0.01, Math.round((monHp / maxMonHp) * 100) / 100);
@@ -1185,7 +1254,7 @@ class Pass {
         variant = undefined;
         if (!flankTimers.length) this.r.packs++;
         swarm = 2;
-        for (let j = 0; j < swarm; j++) flankTimers.push({ due: t + 1600 + 400 * j, target: j % n });
+        for (let j = 0; j < swarm; j++) flankTimers.push({ due: t + 1600 + 400 * j, target: j % n, mon });
         this.r.largestPack = Math.max(this.r.largestPack, flankTimers.length + 1);
         this.log('붉은 열매 파열 · 냄새를 맡은 네펜데스 두 마리가 합류');
       }
@@ -1220,7 +1289,7 @@ class Pass {
     const alone = (i: number) => !Array.from({ length: n }, (_, j) => j).some((j) => j !== i && alive(j));
     const hpOf = (i: number) => (i === 0 ? this.hpFrac : allies[i - 1]!.hp / allies[i - 1]!.a.maxHp);
     const ivMult = (i: number) => (1 + (styles[i]!.base.interval ?? 0)) * (alone(i) ? 1 + (styles[i]!.alone?.interval ?? 0) : 1);
-    const interval0 = attackIntervalMs(this.s.weapon, a) * stance.interval;
+    let interval0 = attackIntervalMs(this.s.weapon, a) * stance.interval;
     const iv = () => interval0 * ivMult(0);
     // Each hunter's first move comes when its position opens (a hired companion may hold a little longer).
     let charNext = positions[0]!.openMs;
@@ -1233,14 +1302,15 @@ class Pass {
     let castEnd: number | null = null;
     // ---- R1.6b Phase D adapter: the shared primitives on this bout timeline (hunts started under combat-1.4)
     const shared = this.shared;
-    const prof = poiseProfile(mon.id, false);
+    let prof = poiseProfile(mon.id, false);
     let poise = freshPoise();
     let monStunUntil = 0;
     /** hunters whose technique waits in the bind for the coming blow (held ms), and those who met it together */
     const bind = new Map<number, number>();
     const groupMet = new Set<number>();
     /** how many hunters can engage this monster at once: its body, a sword's reach and swing room (abstract space) */
-    const room = shared ? ringPlaces(bodyRadius({ monsterId: mon.id, side: 'enemy' }), 1.6, BALANCE.combat.occupancy.swing.oneHandedSword ?? 1.1) : Infinity;
+    const roomAround = () => shared ? ringPlaces(bodyRadius({ monsterId: mon.id, side: 'enemy' }), 1.6, BALANCE.combat.occupancy.swing.oneHandedSword ?? 1.1) : Infinity;
+    let room = roomAround();
     let attacks = 0;
     let ssTurn = 0;
     let lastStartedSkill: string | undefined;
@@ -1280,7 +1350,8 @@ class Pass {
       : t < foeRecovery ? H.counterHitMult : 1;
     const punish = () => cast && exposedFoe() > 1 ? { punish: exposedFoe() } : {};
     // A studied guard reveals openings only against the identified species in field combat.
-    const opening = 1 + BALANCE.knowledge.defenseRead[this.known(`monster:${mon.id}:defense`) ?? 'unknown'];
+    const readDefense = () => 1 + BALANCE.knowledge.defenseRead[this.known(`monster:${mon.id}:defense`) ?? 'unknown'];
+    let opening = readDefense();
     // Evaluated only after contact. A handover to someone who has not started a
     // technique yet still changes hate, but earns no prepared relay bonus.
     const opportunity = (i: number, switched: boolean, clash: boolean) => {
@@ -1367,7 +1438,7 @@ class Pass {
       if (!cast.timing.breakable && !crush) return false;
       this.r.breaks += 1;
       this.ev({ t, k: 'break', ab: cast.ability?.id ?? null, ...(by ? { by } : {}) });
-      this.log(`${mon.nameKo}의 ${cast.ability?.nameKo ?? '공격'}을(를) 소드 스킬로 끊음`);
+      this.log(`${mon.nameKo}의 ${withParticle(cast.ability?.nameKo ?? '공격', '을', '를')} 소드 스킬로 끊음`);
       recoveryUntil = monNext = monSeen = t + cast.timing.recoverMs;
       cast = null;
       addHate(by, H.hate.breakBonus);
@@ -1474,16 +1545,28 @@ class Pass {
     const unlockedNow = () => (this.s.weaponSkill ? unlockedSwordSkills(this.s.weaponSkill.id, this.s.weaponSkill.proficiency) : []);
     // Return ambushes grant no scouting bonus, but still respect a no-engagement order.
     const allowSkills = policy.engage !== 'scout';
-    // Phase 11: autonomous ignores a saved timetable; hybrid follows it with authorized deviations.
-    const doctrine = effectiveDoctrine(policy);
-    let chainMode = allowSkills && !!policy.chain?.length && doctrine !== 'autonomous';
-    const readRules = !returning && Object.values(tables).some(p => p?.when?.startsWith('cue:'))
-      ? moveConditions(mon, key => this.known(key)).flatMap(condition => {
-        const slot = TABLE_SLOTS.find(id => tables[id]?.when === condition.key);
-        return slot ? [{ condition, slot, plan: tables[slot]! }] : [];
-      }) : [];
+    /** How the policy in force for the front species works out: timetable, cues to read, room to improvise. */
+    const orders = () => {
+      // Phase 11: autonomous ignores a saved timetable; hybrid follows it with authorized deviations.
+      const doctrine = effectiveDoctrine(policy);
+      const chainMode = allowSkills && !!policy.chain?.length && doctrine !== 'autonomous';
+      const automaticFeatures = allowSkills && !chainMode && !policy.swordSkillId && !policy.swordSkillWeights && !!this.s.features?.length;
+      // Disciplined relay timing is an explicit timetable, not an autonomous decision.
+      const contextualFeatures = automaticFeatures && !(party && policy.tempo==='disciplined');
+      return {
+        chainMode, contextualFeatures,
+        readRules: !returning && Object.values(tables).some(p => p?.when?.startsWith('cue:'))
+          ? moveConditions(mon, key => this.known(key)).flatMap(condition => {
+            const slot = TABLE_SLOTS.find(id => tables[id]?.when === condition.key);
+            return slot ? [{ condition, slot, plan: tables[slot]! }] : [];
+          }) : [],
+        basePlan: { policy, selectedTable, chainMode },
+        deviations: new Set(chainMode && doctrine === 'hybrid' ? policy.deviations ?? [] : []),
+        reactiveEnabled: policy.interrupt ?? (contextualFeatures && wantsReactiveCounter(this.s.features,undefined)),
+      };
+    };
+    let { chainMode, contextualFeatures, readRules, basePlan, deviations, reactiveEnabled } = orders();
     const readRng = new Rng(deriveSeed(this.rng.state, 0x637565));
-    const basePlan = { policy, selectedTable, chainMode };
     let resume: { index: number; used: boolean; lag: number } | undefined;
     // A separate deterministic stream keeps the execution roll independent of hit and loot rolls.
     const precisionRoll = new Rng(deriveSeed(this.rng.state, 0x74494d));
@@ -1513,7 +1596,6 @@ class Pass {
       return scheduledLag + gap;
     };
     if (timetable) charNext = Math.max(H.tickMs, charNext) + timetable.offsetMs + stepLag();
-    const deviations = new Set(chainMode && doctrine === 'hybrid' ? policy.deviations ?? [] : []);
     /** delays of the current timetable step, and whether the plan was left since the last step ran */
     let stepDelays = 0;
     let deviated = false;
@@ -1543,10 +1625,6 @@ class Pass {
       return false;
     };
     const command = captain?.order ?? effectivePartyOrder(policy.partyOrder,this.s.familiarity.abilityPractice,!!this.s.party?.leader && party && !returning && !scouting);
-    const automaticFeatures = allowSkills && !chainMode && !policy.swordSkillId && !policy.swordSkillWeights && !!this.s.features?.length;
-    // Disciplined relay timing is an explicit timetable, not an autonomous decision.
-    const contextualFeatures = automaticFeatures && !(party && policy.tempo==='disciplined');
-    const reactiveEnabled = policy.interrupt ?? (contextualFeatures && wantsReactiveCounter(this.s.features,undefined));
     const nextIsTechnique = (i: number) => {
       if (i === 0) {
         const unlocked = unlockedNow();
@@ -1928,16 +2006,48 @@ class Pass {
     const counterOf = (i: number) => H.counterHitMult * (t < hs[i]!.counterUntil ? hs[i]!.counterMult : 1);
 
     // Engage rule: try to slip past monsters the policy says to leave alone. Failing just means it noticed: the fight starts normally.
-    if (!returning && !ambushed && (response === 'avoid' || this.shouldAvoid(mon, policy))) {
+    const unwelcome = (m: MonsterDef) => { const p = this.encounterPolicy(m); return p.engage !== 'scout' && this.shouldAvoid(m, p); };
+    if (!returning && !ambushed && (response === 'avoid' || this.shouldAvoid(mon, policy) || flankTimers.some((f) => f.seen && unwelcome(f.mon)))) {
       if (!survey) this.addFragment(`monster:${mon.id}:pursuit`);
       if (this.rng.next() < Math.min(H.avoidMax, this.fleeChance(mon) * H.avoidFactor + (scouting ? H.scouting.slipBonus : 0))) {
-        this.log(`${mon.nameKo}를 피해 지나감`);
+        this.log(`${withParticle(mon.nameKo, '을', '를')} 피해 지나감`);
         this.ev({ t: 0, k: 'avoid', ok: true });
         return end('avoided');
       }
-      this.log(`${mon.nameKo}를 피하려다 들킴`);
+      this.log(`${withParticle(mon.nameKo, '을', '를')} 피하려다 들킴`);
       this.ev({ t: 0, k: 'avoid', ok: false });
     }
+
+    /**
+     * Someone of another species steps up from the group (A45). The doctrine for that species, its timetable, its body and
+     * what is known about it replace the last one's. The fight goes on, so whether to engage at all is not asked again.
+     */
+    const face = (next: MonsterDef) => {
+      const timed = !!timetable;
+      mon = next;
+      defense = monsterDefense(getMonster(mon.id)!, this.area.floor);
+      policy = underCaptain({ ...this.encounterPolicy(mon), ...entered });
+      speciesRule = !scouting && this.known(`monster:${mon.id}:sighted`) ? policy.monsterRules?.find(r => r.monsterId === mon.id) : undefined;
+      styleId = defenseStyleOf(policy);
+      stance = H.defenseStyle[styleId];
+      interval0 = attackIntervalMs(this.s.weapon, a) * stance.interval;
+      maxMonHp = sturdy(mon);
+      prof = poiseProfile(mon.id, false);
+      room = roomAround();
+      opening = readDefense();
+      monSwings = 0;
+      tables = speciesTables(speciesRule);
+      selectedTable = speciesRule && selectSpeciesTable(tables, { ambushed: false, party, pack: flankTimers.length + 1, hpFraction: this.hpFrac });
+      timetable = selectedTable?.plan;
+      if (timetable) policy = { ...policy, chain: timetable.chain, doctrine: 'timetable' };
+      ({ chainMode, contextualFeatures, readRules, basePlan, deviations, reactiveEnabled } = orders());
+      if (!timed && !timetable) return;
+      // A plan of its own begins at its first step.
+      resume = undefined;
+      chainIdx = scheduledLag = stepDelays = 0;
+      tableUsed = deviated = false;
+      if (timetable) charNext = Math.max(t + H.tickMs, charNext) + timetable.offsetMs + stepLag();
+    };
 
     if (survey) this.observe(mon);
     if (pack > 1) {
@@ -1973,7 +2083,7 @@ class Pass {
         hate[j + 1] = 0;
         this.r.partyPsyche.allyPanics++;
         this.decide({ actor: j + 1, action: 'retreat', source: 'psyche', reasons: ['panic'] });
-        this.log(`${al.a.nameKo}이(가) 겁에 질려 대열에서 물러남`);
+        this.log(`${subject(al.a.nameKo)} 겁에 질려 대열에서 물러남`);
       }
       // A flank keeps its own clock, even after a switch or the loss of its target.
       for (const wing of flankTimers) if (!alive(wing.target)) wing.target = top();
@@ -2018,7 +2128,8 @@ class Pass {
       for (let side = 0; side < flankTimers.length; side++) {
         const wing = flankTimers[side]!;
         if (t < wing.due) continue;
-        wing.due = t + mon.intervalMs * H.field.flankInterval;
+        const foe = wing.mon;
+        wing.due = t + foe.intervalMs * H.field.flankInterval;
         const tgt = alive(wing.target) ? wing.target : (wing.target = top());
         const ally = tgt ? allies[tgt - 1]! : undefined;
         const def = ally ? ally.a.def : this.s.armorDef;
@@ -2029,24 +2140,24 @@ class Pass {
         const block = locked ? 0 : ally ? ally.a.guard : free ? H.guardBase + stance.guard + H.perPointGuard * d8(guardActionRating(a)) : 0;
         const avoided = this.rng.next() < clamp(evade, 0, 0.6);
         const guarded = !avoided && this.rng.next() < clamp(block, 0, 0.7);
-        const raw = mon.atk * (ally ? 1 : H.field.flankPower) * (0.85 + this.rng.next() * 0.3) - def - H.baseDef;
+        const raw = foe.atk * (ally ? 1 : H.field.flankPower) * (0.85 + this.rng.next() * 0.3) - def - H.baseDef;
         const dmg = avoided ? 0 : Math.max(1, Math.round(raw * (guarded ? 1 - H.guardReduction : 1) * coverCut(tgt) * vulnerable));
         if (dmg && !guarded) flinch(tgt, false);
         if (dmg && !ally && locked) recordExposure(dmg);
         if (party) this.r.aimed[tgt ? 1 : 0] += 1;
         if (ally) {
           this.r.allyDamageTaken += dmg;
-          this.trainRecovery(tgt, mon, dmg, ally.hp / ally.a.maxHp);
+          this.trainRecovery(tgt, foe, dmg, ally.hp / ally.a.maxHp);
           ally.hp = Math.max(0, ally.hp - dmg);
           this.allyDanger(tgt - 1, dmg, false);
           if (!ally.hp) { ally.down = true; hate[tgt] = 0; this.ev({ t, k: 'down', i: tgt }); this.allyFell(tgt); }
         } else {
-          if (dmg) this.damage(dmg, mon, null, false);
-          this.practice!.defend(mon.attack.pattern, avoided ? 'evade' : guarded ? 'guard' : 'hit', dmg);
-          this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack: mon.attack }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
+          if (dmg) this.damage(dmg, foe, null, false);
+          this.practice!.defend(foe.attack.pattern, avoided ? 'evade' : guarded ? 'guard' : 'hit', dmg);
+          this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack: foe.attack }, a.observation, growth, familiarityLimit, foe.sprite, foe.stats);
           if (scouting && dmg) scoutRetryAt = t;
         }
-        this.addFragment(`monster:${mon.id}:attack`);
+        this.addFragment(`monster:${foe.id}:attack`);
         this.ev({ t, k: 'flank', side: side + 1, dmg, h: Math.round(this.s.hp), ...(ally && { tgt, ah: Math.round(ally.hp) }) });
         if (!this.s.hp) { this.ev({ t, k: 'dead' }); return end('dead'); }
       }
@@ -2581,12 +2692,14 @@ class Pass {
         }
         this.r.minHpFraction = Math.min(this.r.minHpFraction, this.hpFrac);
         this.ev({ t, k: 'kill', col, drops: got, xp: this.gainXp(xp), effort, h: Math.round(this.s.hp) });
-        if (flankTimers.length || extraWolves > 0) {
-          if (flankTimers.length) flankTimers.shift();
-          else extraWolves -= 1;
+        const next = flankTimers.shift() ?? (called.length ? { mon: called.shift()!, seen: false } : undefined);
+        if (next) {
           settlePractice();
+          const beaten = mon;
+          if (next.mon !== mon) face(next.mon);
           this.practice = new FieldPractice(mon, styleId);
-          this.observe(mon, undefined, scouting && !survey, tracking);
+          // one of another species was already seen when the group came
+          if (!next.seen) this.observe(mon, undefined, scouting && !survey, tracking);
           variant = undefined;
           webDisabled = pocketPicked = false;
           monHp = maxMonHp;
@@ -2601,8 +2714,8 @@ class Pass {
           armor = { until: 0, pct: 0 };
           bleeds = [];
           monNext = monSeen = t + mon.intervalMs * 0.5;
-          this.log(`${mon.nameKo} 무리가 합류`);
-          this.ev({ t, k: 'enc', mon: mon.id, level: mon.level, pack: flankTimers.length + 1, continuing: true, amb: false, ...(scouting && { scout: true }) });
+          this.log(mon.id === beaten.id ? `${mon.nameKo} 무리가 합류` : `뒤에 있던 ${withParticle(mon.nameKo, '과', '와')} 맞섬`);
+          this.ev({ t, k: 'enc', mon: mon.id, level: mon.level, pack: flankTimers.length + 1, continuing: true, amb: false, ...behind(), ...(scouting && { scout: true }) });
           continue;
         }
         // The last enemy may fall to a companion or bleed during the two-second channel.
@@ -2665,8 +2778,8 @@ class Pass {
           continue;
         }
         if (ability?.kind === 'packHowl') {
-          extraWolves += 1;
-          this.log(`${mon.nameKo}가 울부짖어 무리를 부름`);
+          called.push(mon);
+          this.log(`${withParticle(mon.nameKo, '이', '가')} 울부짖어 무리를 부름`);
           this.ev({ t, k: 'howl' });
           continue;
         }
@@ -2856,7 +2969,7 @@ class Pass {
       al.down = true;
       this.ev({ t, k: 'down', i });
       this.allyFell(i);
-      this.log(`${al.a.nameKo}이(가) 쓰러져 물러남`);
+      this.log(`${subject(al.a.nameKo)} 쓰러져 물러남`);
     }
     return dealt > 0 && res !== 'guard';
   }
@@ -2872,16 +2985,48 @@ class Pass {
       al.down = true;
       this.ev({ t, k: 'down', i });
       this.allyFell(i);
-      this.log(`${al.a.nameKo}이(가) 쓰러져 물러남`);
+      this.log(`${subject(al.a.nameKo)} 쓰러져 물러남`);
     }
   }
 
+  /** Make for a town from wherever the character stands. */
+  makeFor(town: string) {
+    Object.assign(this.s, turnTo(this.area, town, this.s));
+  }
+
+  /** An automatic retreat goes to the nearest town anybody in the party knows (A44). */
   startReturn(reason: 'disengage' | 'exhausted') {
     if (this.s.phase === 'returning') return;
-    this.s.phase = 'returning';
-    this.s.returnLeft = Math.max(1, this.area.returnBouts - (d8(awarenessRating(this.a)) >= 6 ? 1 : 0));
+    this.makeFor(nearestTown(this.area, this.knowsTown, this.s.walk).town);
     this.r.stopReason = reason;
     this.log(reason === 'disengage' ? '교전 중지 기준 도달 — 마을로 귀환 시작' : '회복 수단 소진 — 마을로 귀환 시작');
+  }
+
+  /** Walking past a town nobody knew: it can come into sight when it lies nearer than where the walk is going. */
+  lookAround() {
+    const s = this.s, walk = s.walk;
+    if (!walk) return;
+    for (const { town, bouts } of townsAround(this.area, walk)) {
+      if (bouts >= s.returnLeft || this.knowsTown(town) || town === walk.from?.town) continue;
+      if (this.rng.next() >= H.travel.discoverChance) continue;
+      // A town the player named stays the destination; the new one is remembered for next time.
+      this.findTown(town, 'road', !walk.named);
+      if (!walk.named) this.makeFor(town);
+      return;
+    }
+  }
+
+  /** The gates of a town: whoever walks in knows the way from now on. */
+  arrive(town: string): void {
+    if (!townKnown(town, (f) => this.own(f))) this.findTown(town, 'arrival');
+    this.r.arrivedAt = town;
+    delete this.s.walk;
+  }
+
+  /** where a teleport crystal takes the character: the town it was walking to by name, else the nearest known one */
+  crystalTown(): string {
+    const walk = this.s.walk;
+    return walk?.named && walk.to ? walk.to : nearestTown(this.area, this.knowsTown, walk).town;
   }
 
   runBout(): HuntOutcome {
@@ -2891,29 +3036,35 @@ class Pass {
     // Prolonged exposure, and being out of supplies while hurt.
     this.stress(PSY.gain.perFieldBout * (1 - this.lifeBonus('cooking')), false);
     if (s.potions === 0 && this.hpFrac < 0.5) this.stress(PSY.gain.lowSupplies, false);
+    const roadAmbush = () => this.area.encounterChance * H.returnAmbushFactor * clamp(1 - 0.04 * (d8(this.a.detection) + this.skillBonus(this.s.hiding)), 0.2, 1.2);
     if (s.phase === 'returning') {
-      const ambush = this.area.encounterChance * H.returnAmbushFactor * clamp(1 - 0.04 * (d8(this.a.detection) + this.skillBonus(this.s.hiding)), 0.2, 1.2);
-      if (this.rng.next() < ambush) {
+      if (this.rng.next() < roadAmbush()) {
         const res = this.fight(pickSpawn(this.area, this.rng), true);
         if (res === 'dead') return 'dead';
-        if (res === 'crystal') {
-          this.r.stopReason = 'crystal';
-          return 'escaped';
+        if (res === 'crystal') return this.teleport();
+        // On a walk between towns the safety line still holds: hurt, one turns to whatever town is nearest.
+        if (s.walk?.trip && this.policy.disengageAt > 0 && this.hpFrac * 100 <= this.policy.disengageAt) {
+          const near = nearestTown(this.area, this.knowsTown, s.walk);
+          if (near.bouts < s.returnLeft) this.makeFor(near.town);
         }
       }
       s.returnLeft -= 1;
+      if (s.walk) s.walk = walkOn(s.walk);
       if (s.returnLeft <= 0) {
         this.log('마을에 도착');
+        this.arrive(s.walk?.to ?? gateTown(this.area.floor));
         return 'withdrawn';
       }
+      this.lookAround();
       return 'continue';
     }
 
     // Rest rule: below the rest line, sit out this bout — faster recovery, fewer (but possible) encounters.
     const restBelow = this.policy.rest === 'mid' ? H.rest.mid : this.policy.rest === 'full' ? H.rest.full : 0;
     const exhausted = this.hpFrac <= H.field.forcedRest;
+    const walkingOut = s.phase === 'approach';
     // Even a long expedition can rest and resume when the safety policy permits it.
-    const resting = exhausted || this.hpFrac * 100 < restBelow;
+    const resting = !walkingOut && (exhausted || this.hpFrac * 100 < restBelow);
     if (resting) this.ev({ t: 0, k: 'rest' });
     if (resting && PSY.enabled && this.knowsCamp()) this.stress(-PSY.relief.campRestBout * (1 + this.lifeBonus('fishing')), false);
     const restRate = resting ? H.rest.regenMult * selfCareMultiplier(this.a) : 1;
@@ -2932,6 +3083,7 @@ class Pass {
     (s.party?.allies ?? []).forEach((al, j) => {
       this.allyHp[j] = recover(j + 1, this.allyHp[j]!, al.maxHp, P.regenPerBout);
     });
+    if (walkingOut) return this.walkOut(roadAmbush());
     if (exhausted) return 'continue';
     // Exploration: a hunting bout sometimes maps one cell of the area (fog of war); a full map takes hours.
     const map = this.area.map;
@@ -2944,7 +3096,7 @@ class Pass {
     const cell = cellFragment(this.area.id, cx, cy);
     const navigationBonus = survey ? abilityBonus(s.familiarity.abilityPractice, 'navigation') : 0;
     if (this.rng.next() < mapChance + navigationBonus) {
-      if (survey && this.known(cell) !== 'verified') {
+      if (survey && this.own(cell) !== 'verified') {
         const next = advanceAbility(s.familiarity.abilityPractice?.navigation, 1, 0.6,
           fieldLimits(this.area.floor).attributes * 3, fieldGrowthScale(this.area.floor, s.level));
         if (next) (s.familiarity.abilityPractice ??= {}).navigation = next;
@@ -2964,26 +3116,70 @@ class Pass {
       this.grow('searching', H.profPerEncounter, fieldGrowthScale(this.area.floor, s.level), `search:${this.area.id}`, monster);
       const res = this.fight(monster, false);
       if (res === 'dead') return 'dead';
-      if (res === 'crystal') {
-        this.r.stopReason = 'crystal';
-        return 'escaped';
-      }
-      if (res === 'fled') {
-        this.r.stopReason = 'fled';
-        this.startReturn('disengage');
-        this.r.stopReason = 'fled';
-        return 'continue';
-      }
+      if (res === 'crystal') return this.teleport();
+      if (res === 'fled') return this.breakOff();
       left -= this.lastFightMs;
       this.tBase += this.lastFightMs;
       // Below the policy lines, stop looking for more this bout.
       if (this.policy.disengageAt > 0 && this.hpFrac * 100 <= this.policy.disengageAt) break;
     }
+    this.heedLines();
+    return 'continue';
+  }
+
+  /** the policy's lines after a fight: below them the character makes for a town */
+  heedLines() {
     const pct = this.hpFrac * 100;
     if (this.policy.disengageAt > 0 && pct <= this.policy.disengageAt) this.startReturn('disengage');
     else if (this.policy.disengageAt > 0 && this.policy.potionAt > 0 && this.s.potions === 0 && pct <= this.policy.potionAt) this.startReturn('exhausted');
+  }
+  /** got away from a fight: that is enough for this outing */
+  breakOff(): HuntOutcome {
+    this.startReturn('disengage');
+    this.r.stopReason = 'fled';
     return 'continue';
   }
+  teleport(): HuntOutcome {
+    this.r.stopReason = 'crystal';
+    this.arrive(this.crystalTown());
+    return 'escaped';
+  }
+
+  /**
+   * One bout on the way out to a far hunting ground (A44). Whatever jumps out is met under the policy, like any encounter;
+   * there is just far less of it. The hunt begins by itself on arrival.
+   */
+  walkOut(ambush: number): HuntOutcome {
+    const s = this.s;
+    if (this.rng.next() < ambush) {
+      const res = this.fight(pickSpawn(this.area, this.rng), false);
+      if (res === 'dead') return 'dead';
+      if (res === 'crystal') return this.teleport();
+      if (res === 'fled') return this.breakOff();
+      this.heedLines();
+      if (s.phase !== 'approach') return 'continue';
+    }
+    if (s.walk) s.walk = walkOn(s.walk);
+    if (!s.walk?.off) {
+      s.phase = 'hunting';
+      delete s.walk;
+      this.reachGround();
+      this.log('사냥터에 도착');
+    }
+    return 'continue';
+  }
+  reachGround() {
+    const id = `map:${this.area.id}:visited`;
+    if (!this.own(id)) this.addFragment(id);
+  }
+}
+
+/** What becomes of a character that turns towards a town from wherever it stands (A44). */
+export function turnTo(
+  area: HuntingAreaDef, town: string, state: Pick<HuntState, 'walk' | 'attributes'>, mark: Pick<Walk, 'named' | 'trip'> = {},
+): Required<Pick<HuntState, 'phase' | 'returnLeft' | 'walk'>> {
+  const bouts = boutsTo(area, town, state.walk) ?? 1;
+  return { phase: 'returning', returnLeft: homeBouts(bouts, d8(awarenessRating(state.attributes))), walk: headFor(town, state.walk, mark) };
 }
 
 /**
@@ -2998,7 +3194,7 @@ export function simulateHunting(
   const p = new Pass(state, area, policy, rngState);
   p.keepDecisions = Math.max(0, Math.floor(opts.decisionLog ?? 0));
   if (p.keepDecisions > 0) p.r.decisionLog = [];
-  if (bouts > 0 && state.phase === 'hunting' && !state.knowledge?.[`map:${area.id}:visited`]) p.addFragment(`map:${area.id}:visited`);
+  if (bouts > 0 && state.phase === 'hunting') p.reachGround();
   let outcome: HuntOutcome = 'continue';
   let used = 0;
   const keep = opts.traceBouts ?? 0;

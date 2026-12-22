@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Pause, Play, FastForward, Swords, Undo2 } from 'lucide-react';
-import { ko, WEAPON_TYPES, type CharacterView, type WeaponType } from '@aincrad/shared';
+import { ko, WEAPON_TYPES, type ActivityView, type CharacterView, type TownDistance, type WeaponType } from '@aincrad/shared';
 import { activeSkill, RECIPES, BALANCE, getSkill, getSwordSkill, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
-import { duration, fmt } from '../../lib/format.ts';
+import { duration, fieldLabel, fmt, timeLeft, walkMinutes } from '../../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
@@ -14,6 +14,38 @@ import { HuntReport } from './HuntReport.tsx';
 import { equippedLook } from './hunterRig.ts';
 import { HuntingStage } from './HuntingStage.tsx';
 import { SwordSkillSelect } from './SwordSkillSelect.tsx';
+
+/**
+ * The way home. Without a choice it is the nearest known town, as when low HP turns the hunter round; any other town with a
+ * road from here can be named, and a walk that is under way can be sent elsewhere (A44).
+ */
+function Recall({ a, busy, onGo }: { a: ActivityView; busy: boolean; onGo: (town?: string) => void }) {
+  const K = ko.hunting.towns;
+  const [pick, setPick] = useState('');
+  const heading = a.walk && a.walk.kind !== 'out' ? a.walk.town : null;
+  const towns = a.recall.filter((t) => t.id !== heading);
+  const town = towns.find((t) => t.id === pick);
+  const line = (t: TownDistance) => ko.hunting.walk.town(t.nameKo, walkMinutes(t.bouts));
+  return (
+    <div className="recall">
+      {towns.length > (heading ? 0 : 1) && (
+        <label className="recall-to">{heading ? K.other : K.backTo}
+          <select className="select" value={town?.id ?? ''} disabled={busy} onChange={(e) => setPick(e.target.value)}>
+            <option value="">{heading ? K.keep : K.nearest(line(towns[0]!))}</option>
+            {towns.map((t) => <option key={t.id} value={t.id}>{line(t)}</option>)}
+          </select>
+        </label>
+      )}
+      <Button
+        icon={<Undo2 aria-hidden="true" strokeWidth={1.75} />} busy={busy}
+        disabledReason={!heading || town ? null : towns.length ? K.changeWhy : ko.hunting.walk.heading.home}
+        onClick={() => { onGo(town?.id); setPick(''); }}
+      >
+        {heading && towns.length ? K.change : ko.hunting.recall}
+      </Button>
+    </div>
+  );
+}
 
 export function ActivityPanel({ c }: { c: CharacterView }) {
   const { mutate, now, me } = useGame();
@@ -47,7 +79,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
       <div className="activity" data-state="idle">
         <div className="activity-head">
           <p className="activity-title">{ko.activity.none}</p>
-          <RiskBadge level="safeZone" />
+          <RiskBadge level={c.town.safeZone ? 'safeZone' : 'low'} />
         </div>
         <p className="muted">{ko.activity.idleHint}</p>
         <div className="activity-start">
@@ -92,7 +124,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
           <span>{ko.familiarity.trainingHint(BALANCE.familiarity.trainingCap)}</span>
           <Link to="/character#familiarity">{ko.familiarity.view}</Link>
         </div>
-        <p className="faint activity-loc">{ko.activity.trainingAt(c.floor)} · {ko.activity.safeNote}</p>
+        <p className="faint activity-loc">{ko.activity.trainingAt(c.town.nameKo)} · {ko.activity.safeNote(c.town.safeZone)}</p>
         <p className="activity-alt"><Swords aria-hidden="true" strokeWidth={1.75} /><Link to="/hunting">{ko.hunting.title} — 사냥터와 안전 정책 정하기</Link></p>
         {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
       </div>
@@ -106,7 +138,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
   );
 
   if (a.type === 'hunting') {
-    const returning = a.phase === 'returning';
+    const turned = a.phase === 'returning';
     const pct = c.maxHp > 0 ? (c.hp / c.maxHp) * 100 : 0;
     const p = a.policy;
     return (
@@ -114,22 +146,20 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
         <div className="activity-head">
           <p className="activity-title">
             <span className="activity-pulse" data-tone={a.risk} aria-hidden="true" />
-            {returning ? ko.hunting.returning : a.policy?.engage === 'scout' ? ko.hunting.scoutingIn : ko.hunting.huntingIn} · {a.locationNameKo}
+            {fieldLabel(a)}
           </p>
           <RiskBadge level={a.risk} />
         </div>
-        {a.stage && <HuntingStage outfit={equippedLook(c)} key={a.startedAt} companions={a.companions} hp={c.hp} maxHp={c.maxHp} stage={a.stage} areaName={a.locationNameKo ?? ''} returning={returning} />}
+        {a.walk && <p className="muted num">
+          {ko.hunting.walk.left(timeLeft(a.walk.bouts * BALANCE.hunting.boutSeconds * 1000 - (now - Date.parse(a.checkpointAt))))} · {ko.hunting.walk.then[a.walk.kind]}
+        </p>}
+        {a.stage && <HuntingStage outfit={equippedLook(c)} key={a.startedAt} companions={a.companions} hp={c.hp} maxHp={c.maxHp} stage={a.stage} areaName={a.locationNameKo ?? ''} phase={a.phase ?? 'hunting'} trip={a.walk?.kind === 'trip'} />}
         <HealthBar hp={c.hp} maxHp={c.maxHp} thresholds={p ? { potion: p.potionAt, disengage: p.disengageAt, retreat: p.retreatAt } : undefined} />
         {p && pct <= p.retreatAt && <StatusLine tone="danger" role="alert">{ko.hunting.belowRetreat}</StatusLine>}
-        {p && pct > p.retreatAt && pct <= p.disengageAt && !returning && <StatusLine tone="caution">{ko.hunting.belowDisengage}</StatusLine>}
+        {p && pct > p.retreatAt && pct <= p.disengageAt && !turned && <StatusLine tone="caution">{ko.hunting.belowDisengage}</StatusLine>}
         <HuntReport a={a} />
         <div className="activity-actions">
-          <Button
-            icon={<Undo2 aria-hidden="true" strokeWidth={1.75} />} onClick={() => run('stop', api.stopActivity)} busy={busy === 'stop'}
-            disabledReason={returning ? ko.hunting.returning : null}
-          >
-            {ko.hunting.recall}
-          </Button>
+          <Recall a={a} busy={busy === 'stop'} onGo={(town) => run('stop', () => api.stopActivity(town))} />
           {me?.devLoginAvailable && <Button kind="quiet" size="sm" onClick={() => run('dev', () => api.devAdvance(1))} busy={busy === 'dev'}>개발용: 1분 경과</Button>}
           {devButton}
         </div>
@@ -151,7 +181,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
       <p>{a.totals.bouts} / {work.count}회 · 숙련 +{a.totals.proficiency.toFixed(1)} · {remaining > 0 ? duration(Math.ceil(remaining / 60000) * 60000) + ' 남음' : '정산 중'}</p>
       <p className="muted">중지하면 완성한 만큼만 받습니다.</p>
       <div className="activity-actions">
-        <Button onClick={() => run('stop', api.stopActivity)} busy={busy === 'stop'}>작업 중지</Button>
+        <Button onClick={() => run('stop', () => api.stopActivity())} busy={busy === 'stop'}>작업 중지</Button>
         <Link className="btn" to="/skills">생활 공방</Link>
       </div>
       {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
@@ -168,7 +198,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
         </p>
         <RiskBadge level={a.risk} />
       </div>
-      <p className="muted">{ko.activity.trainingAt(c.floor)} — {ko.activity.safeNote}</p>
+      <p className="muted">{ko.activity.trainingAt(c.town.nameKo)} — {ko.activity.safeNote(c.town.safeZone)}</p>
       <div className="familiarity-summary">
         <span>{a.opponentWeapon
           ? ko.familiarity.sparring(`${ko.weapons[a.opponentWeapon]} · ${trainingPatterns[a.opponentWeapon]}`)
@@ -183,7 +213,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
       </dl>
       {a.xpCapped && <StatusLine tone="info">{ko.activity.xpCapped}</StatusLine>}
       <div className="activity-actions">
-        <Button icon={<Pause aria-hidden="true" strokeWidth={1.75} />} onClick={() => run('stop', api.stopActivity)} busy={busy === 'stop'}>
+        <Button icon={<Pause aria-hidden="true" strokeWidth={1.75} />} onClick={() => run('stop', () => api.stopActivity())} busy={busy === 'stop'}>
           {ko.activity.stop}
         </Button>
         {devButton}
