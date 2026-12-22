@@ -461,6 +461,8 @@ export interface ItemInfoView {
   sell: number;
   weapon?: { type: WeaponType; atk: number; intervalMs: number; strengthScale?: number; durability: number };
   armor?: { def: number };
+  /** weapons and armour: whose floor's line it is, and the level it takes to put it on */
+  gear?: { floor: number; level: number };
 }
 
 export interface InventoryItemView extends ItemInfoView {
@@ -721,6 +723,8 @@ export interface DashboardResponse {
   knowledge: KnowledgeSummaryView;
   /** the running battle this character fights in */
   battleId: string | null;
+  /** the raid this character will set out with, once its hour is booked */
+  departure: { raidName: string; startsAt: string } | null;
 }
 
 export interface ApiError {
@@ -867,6 +871,8 @@ export interface PartyMemberView {
   /** player members: their own safety line (retreat %) and potions */
   retreatAt: number | null;
   potions: number | null;
+  /** player members: the floor they stand on (null: a hired companion goes where the leader goes) */
+  floor: number | null;
   ready: boolean;
   notReadyReason: string | null;
 }
@@ -1107,8 +1113,8 @@ export interface BattleUnitReport {
   notesKo: string[];
   /** R1.6 boss combat records (combat-1.0 and later battles), kept for the contribution system (R6) */
   bossCombat?: BossCombatRecord;
-  /** floor boss raids: this member's part (1 = an even share) and place among everyone who fought */
-  contribution?: { score: number; rank: number };
+  /** floor boss raids: this member's part (1 = an even share) */
+  contribution?: number;
 }
 
 export interface BossCombatRecord {
@@ -1169,7 +1175,10 @@ export interface BattleView {
 export const advanceQuestSchema = z.object({ branch: z.string().max(32).optional() });
 export const createRaidSchema = z.object({ name: z.string().trim().min(1).max(24) });
 export const climbQuerySchema = z.object({ floor: z.coerce.number().int().min(1).max(100).optional() });
+export const travelSchema = z.object({ floor: z.number().int().min(1).max(100) });
 export const lastAttackSchema = z.object({ seek: z.boolean() });
+/** the raid sets out by itself at that hour, so booking is where the risk is accepted */
+export const bookRaidSchema = z.object({ startsAt: z.iso.datetime(), acknowledgeRisk: z.literal(true) });
 export const raidDirectiveSchema = z.object({ category: z.enum(DIRECTIVE_CATEGORY_IDS), directiveId: z.string().max(32) });
 export const createPresetSchema = z.object({ name: z.string().trim().min(1).max(20) });
 export const applyPresetSchema = z.object({ presetId: z.string().uuid(), encounterId: z.string().max(32).optional() });
@@ -1205,13 +1214,15 @@ export interface RaidPartyView {
   name: string;
   leaderName: string;
   members: number;
-  ready: boolean;
+  /** why this party would be left behind if the raid set out now, or null */
+  notReadyKo: string | null;
   isMine: boolean;
   isRaidLeaderParty: boolean;
 }
 export interface RaidView {
   id: string;
   name: string;
+  floor: number;
   status: 'forming' | 'in_battle' | 'disbanded';
   isRaidLeader: boolean;
   /** the viewer leads a party in this raid */
@@ -1222,13 +1233,30 @@ export interface RaidView {
   /** raid-wide categories, editable by the raid leader only */
   directives: DirectiveCategoryView[];
   battleId: string | null;
+  /** the hour this raid has booked: it sets out by itself then (null: none booked, or already out) */
+  startsAt: string | null;
   /** party missions for the boss fight (null when the encounter has no operation map or the feature is off) */
   operation: RaidOperationView | null;
   /** the viewer's own choice for their own character: go for the Last Attack (A38) */
   seeksLast: boolean;
 }
-export interface OpenRaidView { id: string; name: string; leaderName: string; parties: number; maxParties: number }
+export interface OpenRaidView { id: string; name: string; leaderName: string; parties: number; maxParties: number; startsAt: string | null }
+/** One slot of a boss that is spoken for */
+export interface RaidBookingView { raidId: string; raidName: string; leaderName: string; startsAt: string; parties: number; maxParties: number; fighting: boolean }
+/** The boss room's timetable: one raid a slot, so no two raids ever fight the same boss at the same time (A41) */
+export interface RaidTimetable {
+  slotMinutes: number;
+  /** the shortest notice; hunting members walk home in it */
+  noticeMinutes: number;
+  /** the first and the last slot that can be booked now */
+  from: string; to: string;
+  booked: RaidBookingView[];
+}
 export interface RaidResponse {
+  /** the floor all of this is about: the raid's own, else the one the viewer stands on */
+  floor: number;
+  /** false while this floor's boss raid is not in the game yet */
+  hasBoss: boolean;
   raid: RaidView | null;
   openRaids: OpenRaidView[];
   /** why the viewer cannot form a raid, or null */
@@ -1236,9 +1264,11 @@ export interface RaidResponse {
   /** why the viewer cannot join a raid, or null */
   joinBlockedKo: string | null;
   floorCleared: boolean;
+  /** null once the boss has fallen: it is never fought again */
+  timetable: RaidTimetable | null;
 }
 
-export type RaidPathStepId = 'hunt' | 'explore' | 'growth' | 'quest' | 'party' | 'raid';
+export type RaidPathStepId = 'hunt' | 'gear' | 'explore' | 'growth' | 'quest' | 'party' | 'raid';
 export interface RaidPathStepView { id: RaidPathStepId; /** needed to form a raid (the rest makes it safer) */ required: boolean; done: boolean; factKo: string }
 /** How the character's hunting, exploration and growth lead to this floor's boss raid */
 export interface RaidPathResponse {
@@ -1261,11 +1291,8 @@ export interface FloorLimitsView {
   attributes: number;
   /** combat understanding (0–20) reachable */
   understanding: number;
-}
-export interface ClimbStandingView {
-  rank: number; name: string; level: number; points: number; discoveries: number; raidPoints: number; raids: number; lastAttack: boolean;
-  /** dead characters keep their place */
-  fallen: boolean; isMe: boolean;
+  /** what this floor's shop has for the character's weapon type, and the level it takes to wear it (null: nothing yet) */
+  gear: { atk: number; def: number; level: number } | null;
 }
 export interface ClimbAttemptView {
   raidName: string; leaderName: string; status: 'running' | 'won' | 'lost' | 'withdrawn' | 'timeout'; startedAt: string; durationMs: number | null;
@@ -1274,24 +1301,42 @@ export interface ClimbAttemptView {
   /** players who died there */
   fallen: number;
 }
+/** A name on the monument: struck through once its bearer has died */
+export interface MonumentNameView { name: string; party: string; raidLeader: boolean; /** a hired adventurer */ npc: boolean; fallen: boolean; isMe: boolean }
 export interface MonumentView {
   floor: number; clearedAt: string;
   record: {
-    raidName: string; leaderName: string; attempts: number; openedAt: string | null; durationMs: number;
-    lastAttack: { name: string; kind: 'player' | 'npc' } | null;
-    names: { name: string; party: string; fallen: boolean; isMe: boolean }[];
+    raidName: string; attempts: number; openedAt: string | null; durationMs: number;
+    /** how many parties fought: of several only the leaders are named, a lone party is named whole */
+    parties: number;
+    names: MonumentNameView[];
+    lastAttack: { name: string; kind: 'player' | 'npc'; fallen: boolean; isMe: boolean } | null;
   } | null;
 }
-/** One floor is one race: growth limits here, standings and raids on the frontier, and the record of cleared floors (A39, A40) */
+/** A floor as a place to go: the gates in the towns link every open one (C08, A43) */
+export interface FloorPlaceView {
+  floor: number;
+  cleared: boolean;
+  /** whether its boss raid is in the game */
+  hasBoss: boolean;
+  /** the level from which hunting there gives no XP */
+  levelCap: number;
+  /** the level it takes to wear what its shop sells (null: nothing of its own yet) */
+  gearLevel: number | null;
+  /** living players standing there right now */
+  players: number;
+}
+/** Open floors only, highest first */
+export interface FloorsResponse { here: number; floors: FloorPlaceView[] }
+/** One floor of the climb: what growing here comes to, the raids that tried its boss, and who broke through the floors behind (A39, A40) */
 export interface ClimbResponse {
-  /** open floors, highest first: the race of each can be looked at, a finished one as it ended */
+  /** open floors, highest first */
   floors: { floor: number; cleared: boolean }[];
   frontier: { floor: number; openedAt: string | null; cleared: boolean; hasBoss: boolean };
-  growth: { level: number; /** % of hunting XP this character still gets here */ xpRate: number; here: FloorLimitsView; next: FloorLimitsView | null };
-  standings: ClimbStandingView[];
-  me: ClimbStandingView | null;
-  racers: number;
+  growth: { level: number; /** % of hunting XP this character still gets on this floor */ xpRate: number; here: FloorLimitsView; next: FloorLimitsView | null };
   attempts: ClimbAttemptView[];
+  /** slots spoken for from now on, soonest first */
+  booked: RaidBookingView[];
   monument: MonumentView[];
 }
 

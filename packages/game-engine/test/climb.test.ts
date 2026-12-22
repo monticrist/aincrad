@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '@aincrad/game-data';
 import {
-  CALIBRATION_RULES_VERSION, PARTY6, bandRadii, bossRaid, climbPoints, goesForLast, holdsForLast, initCombat, noteOwnBlow, raidContributions,
-  raidMerit, stepCombat, strikesForLast, type CombatInit, type FrontSim, type Unit,
+  CALIBRATION_RULES_VERSION, PARTY6, bandRadii, bossRaid, goesForLast, holdsForLast, initCombat, noteOwnBlow, raidContributions,
+  stepCombat, strikesForLast, type CombatInit, type FrontSim, type Unit,
 } from '../src/index.ts';
 
-const L = BALANCE.combat.calibration.lastAttack, P = BALANCE.climb.points;
+const L = BALANCE.combat.calibration.lastAttack;
 
-describe('raid contribution (A39)', () => {
+describe('what each member did in a raid, for the battle report (A39)', () => {
   const unit = (id: string, stats: Record<string, number>, side = 'ally') =>
     ({ id, side, stats: { dmgDealt: 0, healed: 0, switches: 0, dmgTaken: 0, ...stats } }) as unknown as Unit;
 
@@ -20,7 +20,7 @@ describe('raid contribution (A39)', () => {
     const scores = Object.values(c).map((x) => x.score);
     expect(scores.reduce((a, b) => a + b, 0) / scores.length).toBeCloseTo(1, 9);
     for (const id of ['hits', 'blocks', 'heals', 'switches']) expect(c[id]!.score).toBeGreaterThan(0);
-    expect(c.hurt).toMatchObject({ score: 0, rank: 5 });
+    expect(c.hurt!.score).toBe(0);
   });
 
   it('work nobody did leaves its weight to the rest; an idle raid divides by nothing', () => {
@@ -28,15 +28,6 @@ describe('raid contribution (A39)', () => {
     expect(c.a!.score).toBeCloseTo(1.5, 9);
     expect(c.b!.score).toBeCloseTo(0.5, 9);
     expect(raidContributions({ units: [unit('a', {})] }).a!.score).toBe(0);
-  });
-
-  it('raid points follow the part played and how far the boss fell, up to a cap', () => {
-    expect(raidMerit(1, 0)).toBe(P.raid);
-    expect(raidMerit(1, 0.5)).toBe(P.raid / 2);
-    expect(raidMerit(1, 1)).toBe(0);
-    expect(raidMerit(99, 0)).toBe(P.raidMax);
-    expect(climbPoints({ discoveries: 3, raidPoints: 10, cleared: false, lastAttack: false })).toBe(3 * P.discovery + 10);
-    expect(climbPoints({ discoveries: 0, raidPoints: 10, cleared: true, lastAttack: true })).toBe(10 + P.clear + P.lastAttack);
   });
 });
 

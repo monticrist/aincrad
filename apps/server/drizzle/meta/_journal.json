@@ -127,6 +127,13 @@
       "when": 1797803222912,
       "tag": "0017_climb",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797803222913,
+      "tag": "0018_boss_booking",
+      "breakpoints": true
     }
   ]
 }

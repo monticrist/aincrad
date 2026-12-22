@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { MapPin } from 'lucide-react';
 import { Link } from 'react-router';
 import { ko, type CharacterView } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
@@ -8,6 +7,7 @@ import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { ActivityPanel } from '../components/game/ActivityPanel.tsx';
+import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import { CharacterSummary } from '../components/game/CharacterSummary.tsx';
 import { LevelUpChoice } from '../components/game/LevelUpChoice.tsx';
 import { RaidPath } from '../components/game/RaidPath.tsx';
@@ -50,13 +50,12 @@ export function DashboardPage() {
   const c = data?.character;
   if (!c || !data) return null;
   const frontierFloor = data.world.floors.find((f) => f.floor === data.world.frontier);
-  const location = c.activity?.locationNameKo ?? (c.activity?.type === 'training' ? ko.activity.trainingAt : ko.dashboard.town);
+  const location = c.activity?.locationNameKo ?? (c.activity?.type === 'training' ? ko.activity.trainingAt(c.floor) : ko.floors.town(c.floor));
   return (
     <div className="dash">
       <div className="dash-location">
-        <MapPin aria-hidden="true" />
-        <span className="num">{ko.character.floorN(c.floor)}</span>
         <h1 className="title-face">{location}</h1>
+        <FloorPicker />
       </div>
       <div className="dash-main">
         <GrowthPanel c={c} />

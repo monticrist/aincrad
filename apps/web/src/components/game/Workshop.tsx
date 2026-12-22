@@ -17,7 +17,8 @@ const hints = {
 };
 
 export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number | null }) {
-  const { mutate } = useGame();
+  const { data, mutate } = useGame();
+  const openFloor = data?.world.frontier ?? 1;
   const job = c.activity?.work;
   const [chosen, choose] = useState<LifeId>(() => RECIPES.find(r => r.id === job?.recipe)?.skill ?? 'fishing');
   const [weapon, setWeapon] = useState<string>(FORGE[0][0]);
@@ -40,7 +41,9 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
     setBusy(false);
   };
   const act = (action: LifeAction) => run(() => api.life(action));
-  const recipes = RECIPES.filter(r => r.skill === chosen && (chosen !== 'smithing' || r.id.endsWith(weapon)));
+  // equipment comes a line a floor; those of floors nobody has reached yet are not listed
+  const recipes = RECIPES.filter(r => r.skill === chosen && (chosen !== 'smithing' || r.id.endsWith(weapon)) && (r.gear?.floor ?? 1) <= openFloor);
+  const makesGear = chosen === 'smithing' || chosen === 'tailoring';
   const current = RECIPES.find(r => r.id === job?.recipe);
   const meals = MEALS.filter(m => stock(m.id) > 0);
   return <Plate id="workshop" title="생활 공방" meta={<span className="num">{c.col.toLocaleString()} Col</span>}>
@@ -76,8 +79,7 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
         {skill && <span className="num">숙련 {prof.toFixed(1)} / 1,000</span>}
       </div>
       <p>{hints[chosen]}</p>
-      {chosen === 'smithing' && <p className="muted">같은 종류의 철제 무기 대비 담금질 +1, 흑림 +2, 각인 +3 공격력</p>}
-      {chosen === 'tailoring' && <p className="muted">길잡이 조끼부터 황혼의 수의까지 방어력 3 · 5 · 6 · 7</p>}
+      {makesGear && <p className="muted">{ko.workshop.lines(openFloor + 1)}</p>}
       <p className="work-perk">공용 슬롯 {slotCost}칸 · {def.passive} {lifePercent(chosen, prof).toFixed(1)}% → 최대 {def.max}%</p>
       {!skill ? <div className="work-line">
         <span>입문 비용 {def.cost} Col {def.proof && ' · ' + MATERIAL_LABELS[def.proof] + ' ' + stock(def.proof) + '/' + def.count + '개 소모'}</span>
@@ -107,7 +109,8 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
         return <div className="work-line work-recipe" key={r.id}>
           <div>
             <strong>{r.name} · {r.quantity * batch}개</strong>
-            <p className="muted">숙련 {r.need} · {r.minutes * batch}분 · 숙련 +{(lifeGrowth(prof, r, batch) - prof).toFixed(1)}</p>
+            <p className="muted">숙련 {r.need} · {r.minutes * batch}분 · 숙련 +{(lifeGrowth(prof, r, batch) - prof).toFixed(1)}
+              {r.gear && <> · {ko.inventory.shopFloor(r.gear.floor)}{r.gear.level > 1 && <> · {ko.equipment.needLevel(r.gear.level)}</>}</>}</p>
             <p>{need || MATERIAL_LABELS[r.output] + ' · 자연 회복 외 스트레스 −' + r.relief * batch}</p>
             {meal && <p>한 끼당 스트레스 −{meal.relief}</p>}
           </div>

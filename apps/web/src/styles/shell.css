@@ -96,7 +96,13 @@
   color: var(--c-caution); background: var(--c-caution-wash); border: 1px solid color-mix(in srgb, var(--c-caution) 45%, transparent);
   font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-decoration: none; white-space: nowrap;
 }
-.abar-pending svg { width: var(--icon-sm); height: var(--icon-sm); }
+.abar-pending svg, .abar-raid svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+/* the raid's booked hour: plain until members are called home, then a caution */
+.abar-raid {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px var(--sp-2); border-radius: var(--r-sm);
+  color: var(--hud-text); border: 1px solid var(--hud-line); font-size: var(--fs-xs); font-weight: var(--fw-semibold); text-decoration: none;
+}
+.abar-raid[data-soon] { color: var(--c-caution); background: var(--c-caution-wash); border-color: color-mix(in srgb, var(--c-caution) 45%, transparent); }
 .abar-meta { margin-left: auto; display: flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-sm); color: var(--c-ivory-2); white-space: nowrap; }
 .abar-conn { display: inline-flex; gap: 6px; align-items: center; color: var(--c-steel-bright); animation: pulse 1.6s ease-in-out infinite; }
 .abar-conn svg { width: var(--icon-sm); height: var(--icon-sm); }
@@ -210,7 +216,7 @@
   .abar-meta { gap: var(--sp-2); font-size: var(--fs-xs); }
   .abar-age { display: none; }
   .abar-act { order: 6; flex: 1 1 auto; justify-content: space-between; }
-  .abar-pending { order: 7; }
+  .abar-pending, .abar-raid { order: 7; }
   .abar .hp[data-compact] { grid-template-columns: minmax(0,1fr) auto; gap: var(--sp-2); }
   .abar .hp-compact-num { padding: 0; background: none; border: 0; }
   .abar .hp[data-compact] .hp-track { margin-left: var(--sp-1); }
@@ -230,15 +236,36 @@
   .create { margin: var(--sp-3) auto; padding: 0 var(--sp-3); }
 }
 
+/* ---------- The floor one stands on, and the way to another (FloorPicker) ---------- */
+.gate-at { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap; }
+.gate-here { position: relative; padding: 2px var(--sp-1); font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid currentColor; cursor: pointer; }
+.gate-here::after { content: ''; position: absolute; inset: calc((100% - var(--hit-min)) / 2) 0; }
+.gate-here:focus-visible { outline: 2px solid var(--c-focus, currentColor); outline-offset: 2px; }
+.gate-at svg, .gate-state svg, .gate-shut svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+/* the frame of a confirmation without its alarm: nothing here is dangerous */
+.confirm.gate-box { max-width: 560px; border-color: var(--c-rule-strong); }
+.confirm.gate-box .confirm-head { background: var(--c-navy); }
+.confirm.gate-box .confirm-head svg { color: var(--c-bronze); }
+.gate-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; border-block: 1px solid var(--c-rule); }
+.gate-list > li { padding: var(--sp-3) var(--sp-1); }
+.gate-list > li + li { border-top: 1px solid var(--c-rule); }
+.gate-shut { display: flex; align-items: center; gap: var(--sp-2); }
+.gate-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-2) var(--sp-3); }
+.gate-main { display: grid; gap: var(--sp-1); flex: 1 1 14rem; min-width: 0; }
+.gate-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.gate-state { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-xs); color: var(--c-ivory-2); }
+.gate-note { margin: 0; font-size: var(--fs-xs); }
+
 /* Current position is part of the world view, outside the system windows. */
 .dash-location {
   grid-column: 1 / -1; display: flex; align-items: center; justify-self: end;
   padding: var(--sp-2) var(--sp-5); gap: var(--sp-3); margin: var(--sp-4) 0;
   background: var(--hud-fill); color: var(--hud-text); border-left: 3px solid var(--sun);
 }
-.dash-location svg { width: var(--icon-md); color: var(--sun); }
 .dash-location h1 { font-size: var(--fs-xl); }
-.dash-location span { color: var(--hud-secondary); }
+.dash-location .chip-btn { background: none; color: var(--hud-text); border-color: var(--hud-line); }
+.dash-location .gate-at { color: var(--hud-secondary); }
+.dash-location .gate-at svg { color: var(--sun); }
 .dash-side .attr-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--sp-3); }
 @media (max-width: 767px) {
   .dash-location { margin: 0; padding: var(--sp-2) var(--sp-3); }

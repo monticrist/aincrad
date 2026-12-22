@@ -1,6 +1,6 @@
 // Writes the battle a real server creates for a full floor-1 raid (8 players, 40 companions, through the API on an
 // in-memory database), so balance is measured on what players will actually fight.
-// Usage: [WEAPON=ironSword] [CRYSTAL=1] node --import tsx scripts/raid-live-init.mts <level> <proficiency> <out.json> [roster=1]
+// Usage: [WEAPON=ironSword] [ARMOR=leatherCoat] [CRYSTAL=1] node --import tsx scripts/raid-live-init.mts <level> <proficiency> <out.json> [roster=1]
 // The same roster at two levels is the same eight people, later in their careers (level-up packages chosen in turn).
 import { writeFileSync } from 'node:fs';
 import { and, eq } from 'drizzle-orm';
@@ -35,7 +35,9 @@ for (let i = 0; i < 8; i++) {
   await handle.db.update(characterSkills).set({ proficiency: +proficiency! }).where(eq(characterSkills.characterId, id));
   await handle.db.transaction((tx) => grantItem(tx, id, 'healingPotion', 10));
   if (process.env.CRYSTAL) await handle.db.transaction((tx) => grantItem(tx, id, 'teleportCrystal', +process.env.CRYSTAL!));
-  if (process.env.WEAPON) await handle.db.update(inventoryItems).set({ itemId: process.env.WEAPON }).where(and(eq(inventoryItems.characterId, id), eq(inventoryItems.equippedSlot, 'weapon')));
+  for (const [slot, itemId] of [['weapon', process.env.WEAPON], ['armor', process.env.ARMOR]] as const) {
+    if (itemId) await handle.db.update(inventoryItems).set({ itemId }).where(and(eq(inventoryItems.characterId, id), eq(inventoryItems.equippedSlot, slot)));
+  }
   await post('/api/party', { name: `P${i}`, role: 'striker' });
   for (const npcId of PARTY6) await post('/api/party/hire', { npcId });
   players.push({ get, post });
@@ -47,7 +49,7 @@ await lead.post('/api/quests/f1-strategy/advance', { branch: 'supply' });
 await lead.post('/api/quests/f1-strategy/advance');
 const raid = (await lead.post('/api/raid', { name: 'live' })).raid;
 for (const p of players.slice(1)) await p.post(`/api/raid/${raid.id}/join`);
-const { battleId } = await lead.post('/api/raid/start', { acknowledgeRisk: true });
+const { battleId } = await lead.post('/api/dev/raid-depart');
 const [b] = await handle.db.select().from(battles).where(eq(battles.id, battleId));
 // the boss health factor it was made with goes along: raid-tune scales from it, whatever the balance says later
 writeFileSync(out!, JSON.stringify({ bossHp: BALANCE.combat.calibration.pacing.bossHp, init: b!.init }));

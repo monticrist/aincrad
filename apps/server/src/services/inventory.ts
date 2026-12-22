@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { ItemInfoView, ShopItemView, WeaponType } from '@aincrad/shared';
-import { BALANCE, SHOP_STOCK, STARTER_KIT, STARTER_WEAPON, getItem, weaponSkillFor } from '@aincrad/game-data';
+import { BALANCE, STARTER_KIT, STARTER_WEAPON, getItem, shopStock, weaponSkillFor } from '@aincrad/game-data';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterSkills, characters, inventoryItems } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
@@ -18,14 +18,14 @@ export function itemInfo(itemId: string, durability: number = BALANCE.weapon.max
     itemId, nameKo: d.nameKo, kind: d.kind, descKo: d.descKo, sell: d.sell,
     ...(d.weapon ? { weapon: { type: d.weapon.type, atk: d.weapon.atk, intervalMs: d.weapon.intervalMs, strengthScale: d.weapon.strengthScale, durability } } : {}),
     ...(d.armor ? { armor: { def: d.armor.def } } : {}),
+    ...(d.gear ? { gear: { ...d.gear } } : {}),
   };
 }
 
 export const itemName = (itemId: string) => getItem(itemId)?.nameKo ?? itemId;
 
-export function shopView(): ShopItemView[] {
-  return SHOP_STOCK.map((id) => ({ ...itemInfo(id), price: getItem(id)!.buy! }));
-}
+/** Every floor's shop has its own line of equipment (A42): one buys it there (A43). */
+export const shopView = (floor: number): ShopItemView[] => shopStock(floor).map((id) => ({ ...itemInfo(id), price: getItem(id)!.buy! }));
 
 export async function inventoryOf(db: Db | Tx, characterId: string): Promise<InventoryRow[]> {
   return db.select().from(inventoryItems).where(eq(inventoryItems.characterId, characterId));
@@ -65,7 +65,7 @@ export async function grantStarterKit(tx: Tx, characterId: string, weapon: Weapo
   await grantItem(tx, characterId, 'healingPotion', STARTER_KIT.potions);
 }
 
-async function assertInTown(tx: Tx, characterId: string) {
+export async function assertInTown(tx: Tx, characterId: string) {
   const [act] = await tx.select({ type: activities.type }).from(activities).where(eq(activities.characterId, characterId));
   if (act?.type === 'hunting') throw new GameError('not_in_town');
   if (await runningBattleOf(tx, characterId)) throw new GameError('in_battle');
@@ -95,7 +95,7 @@ export async function buyItem(db: Db, accountId: string, itemId: string, quantit
     const ch = await lockLivingCharacter(tx, accountId);
     await assertInTown(tx, ch.id);
     const def = getItem(itemId);
-    if (!def || !def.buy || !(SHOP_STOCK as readonly string[]).includes(itemId)) throw new GameError('not_for_sale');
+    if (!def?.buy || !shopStock(ch.floor).includes(itemId)) throw new GameError('not_for_sale');
     if (quantity > BALANCE.shop.maxQuantity || (!def.stackable && quantity > 5)) throw new GameError('invalid_request');
     const cost = def.buy * quantity;
     if (ch.col < cost) throw new GameError('insufficient_col');
@@ -138,6 +138,8 @@ export async function equipItem(db: Db, accountId: string, inventoryId: string) 
     const def = getItem(row.itemId);
     const slot = def?.kind === 'weapon' ? 'weapon' : def?.kind === 'armor' ? 'armor' : null;
     if (!slot) throw new GameError('not_equippable');
+    // what is already worn stays on; anything can be bought or made ahead of time
+    if (ch.level < (def?.gear?.level ?? 1)) throw new GameError('level_too_low');
     await tx.update(inventoryItems).set({ equippedSlot: null })
       .where(and(eq(inventoryItems.characterId, ch.id), eq(inventoryItems.equippedSlot, slot)));
     await tx.update(inventoryItems).set({ equippedSlot: slot }).where(eq(inventoryItems.id, row.id));

@@ -1,3 +1,5 @@
+import { gearLevel } from './gear.ts';
+
 /** Public workshop catalogue. All unlocks, costs and effects are project rules. */
 export const LIFE = [
   { id: 'fishing', name: '낚시', mentor: '저수지의 낚시꾼', cost: 30, proof: '', count: 0,
@@ -27,6 +29,8 @@ export const MEALS = [
 export interface Recipe {
   id: string; skill: LifeId; name: string; need: number; minutes: number;
   inputs: Record<string, number>; output: string; quantity: number; relief: number;
+  /** equipment only: whose floor's line it is, and the level it takes to put it on */
+  gear?: { floor: number; level: number };
 }
 function recipe(skill: LifeId, id: string, name: string, need: number, minutes: number,
   inputs: Record<string, number>, output = id, quantity = 1, relief = 0): Recipe {
@@ -35,6 +39,24 @@ function recipe(skill: LifeId, id: string, name: string, need: number, minutes: 
 export const FORGE = [
   ['ironSword','한손검'], ['ironRapier','세검'], ['ironDagger','단검'], ['ironMace','둔기'], ['ironSpear','양손창'],
   ['ironGreatsword','양손검'], ['ironScythe','대낫'], ['ironBattleAxe','양손도끼'], ['ironCurvedSword','곡도'], ['ironKatana','카타나'],
+] as const;
+
+/** What the forge and the needle make, a line a floor: ahead of that floor's shop, out of that floor's materials (A42). */
+const NEED = [0, 0, 100, 350, 550, 750];
+export const FORGE_LINES = [
+  { key: '', name: '철제', floor: 1, minutes: 10, inputs: { koboldScrap: 3 } },
+  { key: 'honed', name: '담금질한', floor: 2, minutes: 14, inputs: { koboldScrap: 3, redSpottedBeetleMaterial: 1 } },
+  { key: 'tempered', name: '흑림의', floor: 3, minutes: 18, inputs: { koboldScrap: 3, elderTreantMaterial: 2 } },
+  { key: 'silverleaf', name: '은엽의', floor: 4, minutes: 21, inputs: { koboldScrap: 3, fallenElvenGuardMaterial: 2 } },
+  { key: 'runic', name: '각인의', floor: 5, minutes: 25, inputs: { koboldScrap: 4, ruinGolemMaterial: 2 } },
+] as const;
+const needleLevel = (floor: number) => (floor === 1 ? 1 : gearLevel('armor', floor)); // the vest fits before the leather coat does
+export const NEEDLE_LINES = [
+  { id: 'trailVest', name: '길잡이 조끼', floor: 1, minutes: 8, inputs: { boarHide: 2 } },
+  { id: 'shellCuirass', name: '붉은 갑각 흉갑', floor: 2, minutes: 10, inputs: { boarHide: 2, redSpottedBeetleMaterial: 2 } },
+  { id: 'silkCoat', name: '안개 비단 외투', floor: 3, minutes: 12, inputs: { boarHide: 2, thicketSpiderMaterial: 2 } },
+  { id: 'bearMantle', name: '겨울잠 망토', floor: 4, minutes: 16, inputs: { forestBearMaterial: 2, thicketSpiderMaterial: 1 } },
+  { id: 'duskMantle', name: '황혼의 수의', floor: 5, minutes: 24, inputs: { mournfulWraithMaterial: 3, forestBearMaterial: 2 } },
 ] as const;
 
 export const RECIPES: Recipe[] = [
@@ -47,16 +69,9 @@ export const RECIPES: Recipe[] = [
   recipe('cooking','mistChowder','안개 호수 차우더',100,7,{ riverTrout: 2, tremblingCowMaterial: 1 }),
   recipe('cooking','dawnPot','새벽 귀환 전골',350,12,{ silverChar: 1, tremblingOxMaterial: 1 },'dawnPot',2),
   recipe('cooking','banquet','공략대의 만찬',750,18,{ silverChar: 2, tremblingOxMaterial: 2, tremblingCowMaterial: 1 },'dawnPot',5),
-  recipe('tailoring','trailVest','길잡이 조끼',0,8,{ boarHide: 2 }),
-  recipe('tailoring','silkCoat','안개 비단 외투',100,12,{ boarHide: 2, thicketSpiderMaterial: 1 }),
-  recipe('tailoring','bearMantle','겨울잠 망토',350,16,{ forestBearMaterial: 2, thicketSpiderMaterial: 1 }),
-  recipe('tailoring','duskMantle','황혼의 수의',750,24,{ mournfulWraithMaterial: 3, forestBearMaterial: 2 }),
-  ...FORGE.flatMap(([id, name]) => [
-    recipe('smithing',id,'철제 '+name,0,10,{ koboldScrap: 3 }),
-    recipe('smithing','honed'+id,'담금질한 '+name,100,14,{ koboldScrap: 3, redSpottedBeetleMaterial: 1 }),
-    recipe('smithing','tempered'+id,'흑림의 '+name,350,18,{ koboldScrap: 3, elderTreantMaterial: 2 }),
-    recipe('smithing','runic'+id,'각인의 '+name,750,25,{ koboldScrap: 4, ruinGolemMaterial: 2 }),
-  ]),
+  ...NEEDLE_LINES.map(l => ({ ...recipe('tailoring',l.id,l.name,NEED[l.floor]!,l.minutes,l.inputs), gear: { floor: l.floor, level: needleLevel(l.floor) } })),
+  ...FORGE.flatMap(([id, name]) => FORGE_LINES.map(l => (
+    { ...recipe('smithing',l.key+id,l.name+' '+name,NEED[l.floor]!,l.minutes,l.inputs), gear: { floor: l.floor, level: gearLevel('weapon', l.floor) } }))),
 ];
 
 export function affordable(inputs: Record<string, number>, stock: (id: string) => number) {
@@ -78,5 +93,5 @@ export const MATERIAL_LABELS: Record<string, string> = {
   riverTrout: '강송어', silverChar: '은빛 곤들매기', tremblingCowMaterial: '사바나 우유',
   tremblingOxMaterial: '질긴 황소 고기', thicketSpiderMaterial: '끈끈한 거미실',
   forestBearMaterial: '두꺼운 곰가죽', mournfulWraithMaterial: '잿빛 수의',
-  redSpottedBeetleMaterial: '붉은 반점 갑각', elderTreantMaterial: '고목의 심재', ruinGolemMaterial: '각인 석편',
+  redSpottedBeetleMaterial: '붉은 반점 갑각', elderTreantMaterial: '고목의 심재', fallenElvenGuardMaterial: '녹슨 방패 장식', ruinGolemMaterial: '각인 석편',
 };

@@ -8,8 +8,6 @@ export interface Contribution {
   defense: number;
   support: number;
   teamwork: number;
-  /** place among everyone who fought, companions included (1 = most) */
-  rank: number;
 }
 
 const parts = {
@@ -21,7 +19,7 @@ const parts = {
 } as const;
 type Part = keyof typeof parts;
 
-/** What each ally did in a finished battle (A39). Roles weigh in through what they do, not through damage alone. */
+/** What each ally did in a finished battle, for its report. Roles weigh in through what they do, not through damage alone. */
 export function raidContributions(s: Pick<CombatState, 'units'>): Record<string, Contribution> {
   const allies = s.units.filter((u) => u.side === 'ally');
   const W = BALANCE.climb.contribution;
@@ -29,22 +27,8 @@ export function raidContributions(s: Pick<CombatState, 'units'>): Record<string,
   const totals = Object.fromEntries(keys.map((k) => [k, allies.reduce((n, u) => n + parts[k](u), 0)])) as Record<Part, number>;
   // a part nobody played (no support in the raid) leaves its weight to the others
   const weight = keys.reduce((n, k) => n + (totals[k] > 0 ? W[k] : 0), 0) || 1;
-  const rows = allies.map((u) => {
+  return Object.fromEntries(allies.map((u) => {
     const share = Object.fromEntries(keys.map((k) => [k, totals[k] > 0 ? (parts[k](u) / totals[k]) * allies.length : 0])) as Record<Part, number>;
-    return { id: u.id, ...share, score: keys.reduce((n, k) => n + (totals[k] > 0 ? W[k] * share[k] : 0), 0) / weight };
-  });
-  rows.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
-  return Object.fromEntries(rows.map(({ id, ...c }, i) => [id, { ...c, rank: i + 1 }]));
-}
-
-/** Points a raid gives towards the floor's race: the part played × how far the boss was brought down. */
-export function raidMerit(score: number, bossHpLeft: number): number {
-  const P = BALANCE.climb.points;
-  return Math.round(Math.min(P.raidMax, P.raid * score) * (1 - Math.max(0, Math.min(1, bossHpLeft))));
-}
-
-/** What a character has earned on one floor, in points. */
-export function climbPoints(m: { discoveries: number; raidPoints: number; cleared: boolean; lastAttack: boolean }): number {
-  const P = BALANCE.climb.points;
-  return m.discoveries * P.discovery + m.raidPoints + (m.cleared ? P.clear : 0) + (m.lastAttack ? P.lastAttack : 0);
+    return [u.id, { ...share, score: keys.reduce((n, k) => n + (totals[k] > 0 ? W[k] * share[k] : 0), 0) / weight }];
+  }));
 }

@@ -92,16 +92,18 @@ function roleHint(m: MonsterDef, facts: Map<string, KnownFact>) {
     ? { roleHint: `${role.nameKo} · ${m.hintKo ?? role.cueKo}` } : {};
 }
 
+/** The hunting grounds of one floor (the one the character stands on) that this account has found the way to. */
 export function areaViews(facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null): HuntingAreaView[] {
   const known = new Set(facts.keys());
+  const areas = Object.values(HUNTING_AREAS).filter((a) => a.floor === floor);
   const trails = new Map<string, string>();
-  for (const next of Object.values(HUNTING_AREAS)) {
-    if (!next.trail || next.floor > floor) continue;
+  for (const next of areas) {
+    if (!next.trail) continue;
     const { open, count } = trailProgress(next, known);
     trails.set(next.trail.from, open ? `새 길 개방 · ${next.nameKo}`
       : `갈림길 조사 · 직접 방문 후 지도 ${Math.min(count, next.trail.cells)}/${next.trail.cells}칸 확보 · 정보수집에서 지형을 조사하세요.`);
   }
-  return Object.values(HUNTING_AREAS).filter((a) => a.floor <= floor && trailProgress(a, known).open).map((a) => ({
+  return areas.filter((a) => trailProgress(a, known).open).map((a) => ({
     ...(trails.has(a.id) && { trailHint: trails.get(a.id) }),
     ...(a.spawns.some(s => s.monsterId === 'littleNepenthes') && {
       ...(known.has('monster:littleNepenthes:ability:fruit') && { fruitKnown: true }),

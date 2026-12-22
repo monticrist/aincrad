@@ -92,7 +92,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
           <span>{ko.familiarity.trainingHint(BALANCE.familiarity.trainingCap)}</span>
           <Link to="/character#familiarity">{ko.familiarity.view}</Link>
         </div>
-        <p className="faint activity-loc">{ko.activity.trainingAt} · {ko.activity.safeNote}</p>
+        <p className="faint activity-loc">{ko.activity.trainingAt(c.floor)} · {ko.activity.safeNote}</p>
         <p className="activity-alt"><Swords aria-hidden="true" strokeWidth={1.75} /><Link to="/hunting">{ko.hunting.title} — 사냥터와 안전 정책 정하기</Link></p>
         {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
       </div>
@@ -168,7 +168,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
         </p>
         <RiskBadge level={a.risk} />
       </div>
-      <p className="muted">{ko.activity.trainingAt} — {ko.activity.safeNote}</p>
+      <p className="muted">{ko.activity.trainingAt(c.floor)} — {ko.activity.safeNote}</p>
       <div className="familiarity-summary">
         <span>{a.opponentWeapon
           ? ko.familiarity.sparring(`${ko.weapons[a.opponentWeapon]} · ${trainingPatterns[a.opponentWeapon]}`)

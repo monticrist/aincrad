@@ -244,6 +244,7 @@ export function OperationPlanEditor({ op, parties, isRaidLeader, busy, onSave, o
       {op.issues.length > 0 && (
         <StatusLine tone="caution" role="alert">
           <ul className="op-issues">{[...new Set(op.issues.map(issueText))].map((t) => <li key={t}>{t}</li>)}</ul>
+          {O.issuesFallback}
         </StatusLine>
       )}
       {parties.map((p) => (

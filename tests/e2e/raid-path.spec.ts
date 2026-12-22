@@ -14,7 +14,7 @@ test('the raid path leads from a new character to the quest and stays on the rai
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
 
   const path = page.getByRole('region', { name: '제1층 보스까지' });
-  await expect(path.getByRole('listitem')).toHaveCount(6);
+  await expect(path.getByRole('listitem')).toHaveCount(7);
   const next = path.locator('[aria-current="step"]');
   await expect(next).toHaveCount(1);
   await expect(next).toContainText('공략 퀘스트');

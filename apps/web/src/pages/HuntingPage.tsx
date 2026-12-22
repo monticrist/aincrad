@@ -10,8 +10,9 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { RiskBadge } from '../components/ui/RiskBadge.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
-import { Skeleton } from '../components/ui/EmptyState.tsx';
+import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { ActivityPanel } from '../components/game/ActivityPanel.tsx';
+import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import { HuntingLocation } from '../components/game/HuntingLocation.tsx';
 import { MonsterRules } from '../components/game/MonsterRules.tsx';
 import { HuntingSafetyPolicy } from '../components/game/HuntingSafetyPolicy.tsx';
@@ -50,6 +51,7 @@ export function HuntingPage() {
   const knowledge = data?.knowledge.fragments ?? 0;
   const huntingNow = c?.activity?.type === 'hunting';
   const currentArea = huntingNow ? c.activity?.areaId : null;
+  const floor = c?.floor;
   const loadId = useRef(0);
 
   const load = useCallback(async () => {
@@ -59,14 +61,16 @@ export function HuntingPage() {
       const r = await api.huntingAreas();
       if (id !== loadId.current) return;
       setAreas(r.areas);
-      setAreaId((cur) => currentArea ?? cur ?? r.areas[0]?.id ?? null);
+      setAreaId((cur) => currentArea ?? (r.areas.some((a) => a.id === cur) ? cur : r.areas[0]?.id ?? null));
     } catch (e) {
       if (id !== loadId.current) return;
       setLoadError(errText(e instanceof ApiFailure ? e.code : 'generic'));
     }
   }, [currentArea]);
+  // another floor has other hunting grounds: the old ones do not linger while its own are fetched
+  useEffect(() => setAreas(null), [floor]);
   // Area knowledge changes as fragments are recorded.
-  useEffect(() => { void load(); }, [load, knowledge, c?.activity?.report?.upgradedFragments]);
+  useEffect(() => { void load(); }, [load, floor, knowledge, c?.activity?.report?.upgradedFragments]);
   // Party members' field timelines, to line my own up against theirs (A32).
   const [partyRes, setPartyRes] = useState<PartyResponse | null>(null);
   useEffect(() => { api.party().then(setPartyRes, () => setPartyRes(null)); }, [c?.activity?.type]);
@@ -147,7 +151,7 @@ export function HuntingPage() {
         )}
         {/* While in the field the area cannot change: the battle doctrine takes this place instead. */}
         {!huntingNow && (
-          <Plate title={ko.hunting.areas} headingLevel="h1" flush>
+          <Plate title={ko.hunting.areas(c.floor)} headingLevel="h1" meta={<FloorPicker titled />} flush>
             <p className="muted hunt-lead">{ko.hunting.lead}</p>
             {loadError ? (
               <div className="hunt-pad">
@@ -156,8 +160,8 @@ export function HuntingPage() {
               </div>
             ) : !areas ? (
               <div className="hunt-pad"><Skeleton rows={4} /></div>
-            ) : (
-              <ul className="hloc-list" aria-label={ko.hunting.areas}>
+            ) : areas.length === 0 ? <EmptyState>{ko.hunting.noAreas}</EmptyState> : (
+              <ul className="hloc-list" aria-label={ko.hunting.areas(c.floor)}>
                 {areas.map((a) => (
                   <HuntingLocation key={a.id} area={a} name="hunting-area" selected={a.id === areaId} onSelect={() => setAreaId(a.id)} />
                 ))}
@@ -260,7 +264,7 @@ export function HuntingPage() {
           </dl>
           {weapon?.weapon?.durability === 0 && <StatusLine tone="caution">{ko.equipment.worn} · <Link to="/equipment">{ko.equipment.title}</Link></StatusLine>}
           {weapon && !weaponSlotted && <StatusLine tone="caution">{ko.hunting.weaponUnslotted} <Link to="/skills">스킬</Link></StatusLine>}
-          {!huntingNow && <p className="faint"><Link to="/inventory">{ko.inventory.shop}</Link> · <Link to="/equipment">{ko.equipment.title}</Link></p>}
+          {!huntingNow && <p className="faint"><Link to="/inventory">{ko.inventory.shop(c.floor)}</Link> · <Link to="/equipment">{ko.equipment.title}</Link></p>}
         </Plate>
         {huntingNow ? (
           (editing || dirty) && (

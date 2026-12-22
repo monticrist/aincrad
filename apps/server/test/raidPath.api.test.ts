@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import type { DashboardResponse, KnowledgeResponse, QuestAdvanceResult, QuestsResponse, RaidPathResponse } from '@aincrad/shared';
 import { BALANCE, HUNTING_AREAS, QUESTS } from '@aincrad/game-data';
+import { Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
@@ -41,7 +42,13 @@ async function player(name: string, level = 1) {
     await addObservations(tx, row!.accountId, Object.fromEntries(Array.from({ length: n }, (_, i) => [`map:${LAB}:${i % w}.${Math.floor(i / w)}`, 1])), 'hunting', new Date(t));
     return learnBossTraces(tx, row!.accountId, HUNTING_AREAS[LAB]!, new Date(t));
   });
-  return { get, post, id, accountId: row!.accountId, path, survey };
+  /** buys it at the shop and puts it on */
+  const wear = async (itemId: string) => {
+    expect((await post('/api/shop/buy', { itemId, quantity: 1 })).statusCode).toBe(200);
+    const inventoryId = ((await get('/api/dashboard')).json() as DashboardResponse).character!.inventory.find((i) => i.itemId === itemId)!.id;
+    expect((await post('/api/inventory/equip', { inventoryId })).statusCode).toBe(200);
+  };
+  return { get, post, id, accountId: row!.accountId, path, survey, wear };
 }
 const step = (p: RaidPathResponse, id: string) => p.steps.find((s) => s.id === id)!;
 
@@ -49,29 +56,43 @@ describe('raid path: hunting → exploration → growth → raid', () => {
   it('points at the one thing to do next, from the quest to the raid, without naming the boss', async () => {
     const p = await player('path1');
     let v = await p.path();
-    expect(v.steps.map((s) => s.id)).toEqual(['hunt', 'explore', 'growth', 'quest', 'party', 'raid']);
+    expect(v.steps.map((s) => s.id)).toEqual(['hunt', 'gear', 'explore', 'growth', 'quest', 'party', 'raid']);
     expect(v.steps.filter((s) => s.required).map((s) => s.id)).toEqual(['quest', 'party', 'raid']);
     expect(v.next).toBe('quest');
     await p.post('/api/quests/f1-strategy/accept');
     expect((await p.path()).next).toBe('hunt'); // the first step wants a level
     await handle.db.update(characters).set({ level: 3 }).where(eq(characters.id, p.id));
-    expect((await p.path()).next).toBe('quest');
+    // the floor's coat fits now and the starting Col pays for it: that comes before the quest
+    expect((await p.path()).next).toBe('gear');
+    await p.wear('leatherCoat');
+    v = await p.path();
+    expect([v.next, step(v, 'gear').done]).toEqual(['quest', false]); // the weapon is still a beginner's
     await p.post('/api/quests/f1-strategy/advance');
     await handle.db.transaction((tx) => grantItem(tx, p.id, 'healingPotion', 5));
     await p.post('/api/quests/f1-strategy/advance', { branch: 'supply' });
     expect(((await p.post('/api/quests/f1-strategy/advance')).json() as QuestAdvanceResult).completed).toBe(true);
-    await handle.db.update(characters).set({ level: 8 }).where(eq(characters.id, p.id));
+    await handle.db.update(characters).set({ level: 8, col: 0 }).where(eq(characters.id, p.id));
     await handle.db.transaction((tx) => grantItem(tx, p.id, 'healingPotion', BALANCE.raid.pathPotions));
     v = await p.path();
     expect([step(v, 'quest').done, step(v, 'hunt').done, step(v, 'growth').done]).toEqual([true, true, true]);
     expect(v.next).toBe('explore');
     await p.survey(30);
-    expect((await p.path()).next).toBe('party');
+    v = await p.path();
+    expect(v.next).toBe('hunt'); // everything else is ready, and the iron sword is not paid for
+    expect(step(v, 'gear').factKo).toContain('900');
+    await handle.db.update(characters).set({ col: 900 }).where(eq(characters.id, p.id));
+    expect((await p.path()).next).toBe('gear');
+    await p.wear('ironSword');
+    v = await p.path();
+    expect([v.next, step(v, 'gear').done]).toEqual(['party', true]);
     await p.post('/api/party', { name: '선봉', role: 'striker' });
     expect(step(await p.path(), 'party').done).toBe(false); // a party of one is not a party yet
     await p.post('/api/party/hire', { npcId: 'npc-tank-1' });
     expect((await p.path()).next).toBe('raid');
     expect((await p.post('/api/raid', { name: '공략대' })).statusCode).toBe(200);
+    // a raid without an hour is not set yet
+    expect((await p.path()).next).toBe('raid');
+    expect((await p.post('/api/raid/book', { startsAt: new Date(t + 60 * 60_000).toISOString(), acknowledgeRisk: true })).statusCode).toBe(200);
     v = await p.path();
     expect(v.next).toBeNull();
     for (const secret of ['코볼트', '일루팡', 'kobold', 'lordSweep']) expect(JSON.stringify(v)).not.toContain(secret);
@@ -115,10 +136,12 @@ describe('boss traces (A37): exploration feeds the raid', () => {
 
   it('a real survey hunt finds them and counts them in its report', async () => {
     const p = await player('trace2', 10);
+    // who the scout is and how the hunt goes are both rolled: pin the two, so that one scout lasts the same every time
+    const attributes = startingAttributes('oneHandedSword', new Rng(11)), maxHp = maxHpFor(10, attributes);
+    await handle.db.update(characters).set({ attributes, hp: maxHp, maxHp, rngSeed: 11 }).where(eq(characters.id, p.id));
     await handle.db.transaction((tx) => grantItem(tx, p.id, 'healingPotion', 30));
     const policy = { potionAt: 60, disengageAt: 50, retreatAt: 0, crystalAt: null, swordSkills: 'balanced', engage: 'scout', scoutFocus: 'area' };
     expect((await p.post('/api/activity/start', { type: 'hunting', areaId: LAB, policy, acknowledgeRisk: true })).statusCode).toBe(200);
-    // the hunt's random state is pinned: how long a lone scout lasts out there is chance
     await handle.db.update(activities).set({ rngState: 2 }).where(eq(activities.characterId, p.id));
     for (let i = 0; i < 12; i++) { t += 60_000; await p.get('/api/dashboard'); }
     const cells = [...(await knowledgeMap(handle.db, p.accountId, [`map:${LAB}:`])).keys()].filter((k) => !k.endsWith('visited')).length;

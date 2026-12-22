@@ -54,7 +54,7 @@ export async function createParty(db: Db, accountId: string, name: string, role:
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     if (await membershipOf(tx, ch.id)) throw new GameError('already_in_party');
-    const [p] = await tx.insert(parties).values({ leaderCharacterId: ch.id, name, floor: ch.floor, tactics: { ...DEFAULT_DIRECTIVES } }).returning();
+    const [p] = await tx.insert(parties).values({ leaderCharacterId: ch.id, name, tactics: { ...DEFAULT_DIRECTIVES } }).returning();
     await tx.insert(partyMembers).values({ partyId: p!.id, characterId: ch.id, role });
     await audit(tx, accountId, 'party.create', { partyId: p!.id });
   });
@@ -274,7 +274,7 @@ export async function partyResponse(db: Db, accountId: string, encounterId?: str
   const [careers,occupied]=await Promise.all([readNpcCareers(db),hiredNpcIds(db)]);
   const open = await db.select({ id: parties.id, name: parties.name, leader: characters.name, n: sql<number>`(select count(*)::int from party_members pm where pm.party_id = ${parties.id})` })
     .from(parties).innerJoin(characters, eq(characters.id, parties.leaderCharacterId))
-    .where(and(eq(parties.status, 'forming'), eq(parties.floor, floor))).orderBy(desc(parties.createdAt)).limit(20);
+    .where(and(eq(parties.status, 'forming'), eq(characters.floor, floor))).orderBy(desc(parties.createdAt)).limit(20);
   const recent = ch
     ? await db.select({ id: battles.id, encounterId: battles.encounterId, status: battles.status, startedAt: battles.startedAt }).from(battleParticipants)
       .innerJoin(battles, eq(battles.id, battleParticipants.battleId)).where(eq(battleParticipants.characterId, ch.id))
@@ -344,7 +344,7 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
       return {
         id: m.id, npcId: n.id, npcPlan: m.npcPlan ?? undefined, kind: 'npc', name: n.nameKo, role: build.role, level: build.level,
         hp: build.hp, maxHp: build.hp, isLeader: false, isMe: false, timeline: timelines.get(m.id) ?? null,
-        fee: n.fee, retreatAt: null, potions: null, ready: true, notReadyReason: null,
+        fee: n.fee, retreatAt: null, potions: null, floor: null, ready: true, notReadyReason: null,
       };
     }
     const c = chars.find((x) => x.id === m.characterId)!;
@@ -354,7 +354,7 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
     return {
       id: m.id, kind: 'player', name: c.name, role: m.role, level: c.level, hp: c.hp, maxHp: c.maxHp, isLeader: c.id === p.leaderCharacterId, isMe: c.id === meId,
       timeline: timelines.get(m.id) ?? null,
-      fee: null, retreatAt: c.huntingPolicy?.retreatAt ?? 25, potions: potions.find((x) => x.characterId === c.id)?.quantity ?? 0,
+      fee: null, retreatAt: c.huntingPolicy?.retreatAt ?? 25, potions: potions.find((x) => x.characterId === c.id)?.quantity ?? 0, floor: c.floor,
       ready: reason === null, notReadyReason: reason,
     };
   });

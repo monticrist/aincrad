@@ -10,11 +10,25 @@ import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { EquippedAvatar } from '../components/game/AvatarPreview.tsx';
 import { WeaponGlyph } from '../components/game/WeaponGlyph.tsx';
 
-export function ItemStats({ it }: { it: InventoryItemView | Omit<InventoryItemView, 'id' | 'quantity' | 'equippedSlot'> }) {
+type Item = Omit<InventoryItemView, 'id' | 'quantity' | 'equippedSlot'>;
+
+/** Why this cannot be put on yet, or null. The server decides; this says it beforehand. */
+export const levelShort = (it: Item, level: number) => (it.gear && level < it.gear.level ? ko.equipment.needLevel(it.gear.level) : null);
+
+/** `bag`: what the character owns, to compare with what is worn (weapons only with their own kind: others swing at another pace). */
+export function ItemStats({ it, bag }: { it: InventoryItemView | Item; bag?: InventoryItemView[] }) {
+  const worn = bag?.find((i) => i.equippedSlot === it.kind);
+  const than = !worn || ('equippedSlot' in it && it.equippedSlot) ? null
+    : it.weapon ? (it.weapon.type === worn.weapon?.type ? it.weapon.atk - worn.weapon.atk : null)
+      : it.armor && worn.armor ? it.armor.def - worn.armor.def : null;
+  const note = <>
+    {than !== null && <> ({ko.equipment.than(than)})</>}
+    {it.gear && it.gear.level > 1 && <> · {ko.equipment.needLevel(it.gear.level)}</>}
+  </>;
   if (it.weapon) {
     return (
       <span className="item-stats num">
-        {ko.weapons[it.weapon.type]} · {ko.equipment.atk} {it.weapon.atk} · {ko.equipment.speed} {(it.weapon.intervalMs / 1000).toFixed(2)}초
+        {ko.weapons[it.weapon.type]} · {ko.equipment.atk} {it.weapon.atk}{note} · {ko.equipment.speed} {(it.weapon.intervalMs / 1000).toFixed(2)}초
         <span className="weapon-condition" data-worn={!it.weapon.durability}>
           <meter min={0} max={BALANCE.weapon.maxDurability} value={it.weapon.durability} aria-label={ko.equipment.durability} />
           {ko.equipment.remaining(it.weapon.durability)}
@@ -23,7 +37,7 @@ export function ItemStats({ it }: { it: InventoryItemView | Omit<InventoryItemVi
       </span>
     );
   }
-  if (it.armor) return <span className="item-stats num">{ko.equipment.def} {it.armor.def}</span>;
+  if (it.armor) return <span className="item-stats num">{ko.equipment.def} {it.armor.def}{note}</span>;
   return null;
 }
 
@@ -99,12 +113,12 @@ export function EquipmentPage() {
                 <span className="item-main">
                   <strong>{it.nameKo}</strong>
                   <span className="faint">{ko.inventory.kinds[it.kind]}</span>
-                  <ItemStats it={it} />
+                  <ItemStats it={it} bag={c.inventory} />
                   {skillInfo(it)}
                 </span>
                 <div className="equip-actions">
                   {repair(it)}
-                  <Button size="sm" onClick={() => act(it.id, () => api.equip(it.id))} busy={busy === it.id} disabledReason={locked}>
+                  <Button size="sm" onClick={() => act(it.id, () => api.equip(it.id))} busy={busy === it.id} disabledReason={locked ?? levelShort(it, c.level)}>
                     {ko.equipment.equip}
                   </Button>
                 </div>

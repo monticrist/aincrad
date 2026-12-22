@@ -22,7 +22,7 @@ describe('client data boundary', () => {
 
   it('the public entry exposes no monster, area or item tables', () => {
     const keys = Object.keys(publicData);
-    for (const hidden of ['MONSTERS', 'getMonster', 'HUNTING_AREAS', 'getHuntingArea', 'ITEMS', 'getItem', 'SHOP_STOCK']) {
+    for (const hidden of ['MONSTERS', 'getMonster', 'HUNTING_AREAS', 'getHuntingArea', 'ITEMS', 'getItem', 'shopStock', 'shopWeapon']) {
       expect(keys).not.toContain(hidden);
     }
   });

@@ -105,15 +105,33 @@ test('floor quest, presets, raid hierarchy and boss battle', async ({ page, brow
   await expect(od.getByRole('radiogroup', { name: '대형' }).getByRole('radio', { name: '산개' })).toBeChecked();
   await shot(other, 'm5-party-in-raid', p);
 
-  // Start the boss raid
+  // The hour is the raid leader's to book; the other party sees the same form read-only
   await page.reload();
   await expect(page.getByRole('region', { name: `공략-${p}`.slice(0, 24) }).getByText(otherParty)).toBeVisible();
+  const booking = page.getByRole('region', { name: '공략 시각', exact: true });
+  await expect(booking.getByText('아직 예약한 시각이 없습니다.')).toBeVisible();
   await noHorizontalOverflow(page);
   await shot(page, 'm5-raid', p);
-  await page.getByRole('button', { name: '보스 공략 시작' }).click();
-  const dialog = page.getByRole('dialog', { name: '보스 공략을 시작할까요?' });
+  await booking.getByRole('button', { name: '이 시각으로 예약' }).click();
+  const dialog = page.getByRole('dialog', { name: /출발할까요\?$/ });
   await expect(dialog.getByText(/생존을 보장하지/)).toBeVisible();
-  await dialog.getByRole('button', { name: '위험을 이해하고 시작' }).click();
+  await page.screenshot({ path: `test-results/screens/${p}/m5-raid-confirm.png` });
+  await dialog.getByRole('button', { name: '위험을 이해하고 예약' }).click();
+  await expect(booking.getByText('공략 시각을 예약했습니다.')).toBeVisible();
+  await expect(booking.getByText(/출발/).first()).toBeVisible();
+  await expect(page.getByRole('region', { name: '현재 상태' }).getByRole('link', { name: /레이드 .* 출발/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: '예약된 공략' }).getByText('우리 레이드')).toBeVisible();
+  await noHorizontalOverflow(page);
+  await shot(page, 'm5-raid-booked', p);
+  await other.goto('/raid');
+  const seen = other.getByRole('region', { name: '공략 시각', exact: true });
+  await expect(seen.getByText('레이드 리더만 시각을 예약할 수 있습니다')).toBeVisible();
+  await expect(seen.getByLabel('시각', { exact: true })).toBeDisabled();
+  await expect(seen.getByRole('button', { name: '예약 취소' })).toHaveCount(0);
+  await expect(seen.getByRole('button', { name: '개발용: 지금 출발' })).toHaveCount(0);
+
+  // QA control: the raid sets out now instead of at its hour
+  await booking.getByRole('button', { name: '개발용: 지금 출발' }).click();
   await expect(page).toHaveURL(/\/battle\//);
   await expect(page.getByText(/레이드 「/)).toBeVisible();
   await expect(page.getByRole('region', { name: '전장' }).locator('canvas')).toBeVisible();
@@ -129,7 +147,8 @@ test('floor quest, presets, raid hierarchy and boss battle', async ({ page, brow
   await ctx.close();
 
   // Finish: the raid without NPCs falls back or is wiped; the report attributes causes by role
-  await page.request.post('/api/dev/battle-advance', { data: { battleId: page.url().split('/').pop(), seconds: 400 } });
+  // (and leave the boss room free: only one raid at a time may be in there)
+  for (let i = 0; i < 2; i++) await page.request.post('/api/dev/battle-advance', { data: { battleId: page.url().split('/').pop(), seconds: 600 } });
   await page.reload();
   // permadeath: a leader who fell sees the death screen instead of the report
   await expect(page.getByRole('region', { name: '전투 보고' }).or(page.getByRole('heading', { name: '사망', level: 1 }))).toBeVisible({ timeout: 15_000 });

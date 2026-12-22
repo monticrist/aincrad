@@ -12,7 +12,8 @@ export const capeNames: Record<Cape,string> = { none:'없음', teal:'청록', re
 export const armorNames: Record<Armor,string> = { none:'기본 셔츠', clothTunic:'천 튜닉', leatherCoat:'레더 코트' };
 
 export function armorLook(id: string | null | undefined): Armor {
-  return id === 'leatherCoat' || id === 'clothTunic' ? id : 'none';
+  // only two garments are drawn: whatever is worn over the shirt that is not the starter tunic is a coat
+  return !id ? 'none' : id === 'clothTunic' ? id : 'leatherCoat';
 }
 export function capeKey(id: string) { return 'aincrad.cape.' + id; }
 export const stanceKey = (id:string,w:RigWeapon) => 'aincrad.stance.'+id+'.'+w;

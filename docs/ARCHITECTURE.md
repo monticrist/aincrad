@@ -68,10 +68,10 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | `auctions` | `id`, `seller_character_id`, `item_id`, `quantity`, `start_price`, `buyout_price`, `current_bid`, `bidder_character_id`, `bids`, `status open/sold/expired/cancelled`, `ends_at`, `settled_at` | Item and bid Col held in escrow on the row (M3) |
 | `info_listings` | `id`, `seller_account_id`, `subject_kind monster/area`, `subject_id`, `fragments jsonb [{id, observations}]`, `price`, `sales`, `status` | Snapshot at listing time; sold as copies (M3) |
 | `info_purchases` | `(listing_id, buyer_account_id) pk`, `price`, `new_fragments` | One purchase per account (M3) |
-| `parties` | `id`, `leader_character_id`, `name`, `floor`, `status forming/in_battle/disbanded`, `tactics jsonb` | One directive per category (M4) |
+| `parties` | `id`, `leader_character_id`, `name`, `status forming/in_battle/disbanded`, `tactics jsonb` | One directive per category (M4). A party is on its leader's floor (`characters.floor`) |
 | `party_members` | `id`, `party_id`, `character_id` (unique) xor `npc_id`, `role`, optional `npc_plan` | One party per character. The party leader sets each hired NPC's opening delay and cycle with `POST /api/party/npc-plan` while forming. Combat stores a snapshot of this plan. |
 | `battles` | `id`, `party_id`, `encounter_id`, `rules_version`, `init jsonb`, `commands jsonb`, `status`, `started_at`, `ended_at`, `result jsonb` | State is recomputed from init + commands; the clock is `started_at` (M4) |
-| `raids` | `id`, `leader_character_id`, `name`, `floor`, `encounter_id`, `status forming/in_battle/disbanded` | Parties join via `parties.raid_id`; `battles.raid_id` links a raid battle (M5) |
+| `raids` | `id`, `leader_character_id`, `name`, `floor`, `encounter_id`, `status forming/in_battle/disbanded`, `starts_at` | Parties join via `parties.raid_id`; `battles.raid_id` links a raid battle (M5). `starts_at` = the booked slot, unique per encounter among raids not disbanded (A41); the worker sends raids out (`keepAppointments`) |
 | `character_quests` | `(character_id, quest_id) pk`, `step`, `branch`, `status active/done`, `started_at`, `updated_at` | Personal; lost with the character (M5) |
 | `tactic_presets` | `id`, `account_id`, `name` (unique per account), `tactics jsonb` | Account-level (M5) |
 | `battle_participants` | `id`, `battle_id`, `character_id`, `account_id`, `unit_id` | Who may watch; whose results apply (M4) |

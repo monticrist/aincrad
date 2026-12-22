@@ -10,8 +10,9 @@ Non-commercial, free fan game. No monetization of any kind.
 3. **Difficult tactical progression.** The frontier is gated by knowledge and preparation, not inflated numbers.
 4. **Persistent collective knowledge.** Map and monster knowledge survives death at account level and can be traded.
 
-5. **Climbing is a race.** Every floor is one season, run on what a character does there. Growth limits keep the field
-   close; growing decides how much of the raid you carry. Hired companions never grow with the player.
+5. **Everyone climbs one tower.** Each player chooses the floor they stand on and hunts or raids there. What they wear,
+   which the floor sells and their level allows, decides most of their strength. A floor boss falls once in this world;
+   the only contest is which raid breaks through. No personal scores. Hired companions never grow with the player.
    Reasons, limits and rules: [CLIMB.md](CLIMB.md).
 
 Anything that does not serve one of these pillars is out of scope until it does.
@@ -51,12 +52,22 @@ What the routine side earns is what the boss raid is prepared with:
 | 파티 → 레이드 | members, plan | yes |
 
 `GET /api/raid-path` reports these with one next step; the dashboard and the raid page show it (`RaidPath`). It sends
-counts only, never the boss's name or how much is left to learn. On a cleared floor it points to the next hunting
-ground. Floors 2 and up have no boss encounter yet, so the flow ends at floor 2's hunting grounds.
+counts only, never the boss's name or how much is left to learn. On a cleared floor it points to the front. Floors 2
+and up have no boss encounter yet, so the flow ends at floor 2's hunting grounds.
 
-What the raid gives back: contribution (rank among all who fought, share of the boss's bonus Col), the floor's
-standings, the Last Attack item and a name on the monument (`GET /api/climb?floor=`, 등반 경쟁 page). Players fight with
-every Sword Skill they have learnt, in the order set for hunting.
+**The floor is the place (A43).** A character stands on one floor; hunting areas, shop, quests, parties looking for
+members and the boss raid are that floor's. The gates in the towns link every open floor: `GET /api/floors`,
+`POST /api/travel`, free and at once from town, refused while hunting or fighting. A raid is formed and joined on its
+floor; when it sets out, everyone in it is gathered there.
+
+**The boss room is booked (A41).** One raid per 30-minute slot, reserved by the raid leader 10 minutes to 7 days ahead.
+Hunters are called home 10 minutes before; at the hour the raid sets out by itself, parties that are not ready stay
+behind. A beaten boss can never be fought again: forming, joining and booking are refused and gathered raids called off.
+
+What the raid gives back: Col, the same for every player who survives; experience, scaled by level; drops, each to one
+survivor at random; the Last Attack item; and the monument (`GET /api/climb?floor=`, 등반 page), which names the leaders
+of the parties that broke through (all members if one party did it alone) and the Last Attack. The report shows each
+member's part without ranking them. Players fight with every Sword Skill they have learnt, in the order set for hunting.
 
 ## 4. Character
 
@@ -243,7 +254,7 @@ Activity rules:
   while drinking. Retreat is a flee roll (agility, concealment, Hiding, monster pursuit) that can fail. Crystals have
   a cast time and are refused in anti-crystal areas. Composure reduces the penalty of fighting at low HP.
 - Disengage → the character walks back to town for the area's return time; ambushes remain possible. A player recall
-  does the same; there is no instant teleport except a crystal.
+  does the same; from the field there is no instant way home except a crystal (the gates between floors stand in town).
 - Arrival in town restores HP. While in the field the character cannot shop, change equipment, or start another activity.
 - Observations become knowledge fragments: area visited, monster sighted, ability witnessed, drop seen.
 - Numbers live in `BALANCE.hunting`; data in `game-data/src/{monsters,items,floors}.ts`.

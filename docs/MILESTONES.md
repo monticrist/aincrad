@@ -31,6 +31,9 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
 | Tactical selection, live party commands, unauthorized (member) commands | Covered (`tests/e2e/milestone4.spec.ts`) |
 | Branching quest, presets with diff preview, raid hierarchy (read-only with reasons), live boss raid | Covered (`tests/e2e/milestone5.spec.ts`) |
 | Raid disconnect/reconnect | Covered by the shared battle page (reconnect banner + data age); not forced in the M5 spec |
+| Booking the boss room, setting out, the beaten floor | Covered (`milestone5.spec.ts`, `raid-operation.spec.ts`, `climb.spec.ts`); the clock itself is tested on the server (`raid-booking.api.test.ts`) |
+| Choosing a floor; hunting, shop, quests, party and raid there | Covered (`tests/e2e/floors.spec.ts`); a raid seen from another floor uses a changed response, since only floor 1 has a boss raid |
+| Gear by level and floor | Covered (`tests/e2e/gear.spec.ts`) |
 
 ## Milestone 5 acceptance
 - [x] Floor quest `f1-strategy` (A24, C03): rumor (level) → branch choice 정찰 / 보급 / 선발대 (knowledge, delivery
@@ -70,11 +73,20 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
   does not share one fight with their own simulation.
 - Follow-up encounters raise kills per hour by about 15 % in fast areas for every style.
 
+## Climbing rework (2026-12-22)
+Rules, reasons and measurements: [CLIMB.md](CLIMB.md).
+- [x] A player chooses one open floor to stand on; hunting, shop, quests, open parties and the raid are that floor's (A43).
+- [x] Equipment by floor with a level to wear it; monsters answer their own floor's line (A42).
+- [x] One raid at a time in the boss room, by booked half-hour slots; raids set out by themselves (A41).
+- [x] A beaten boss is never fought again. The monument names the party leaders (a lone party: everyone) and the Last
+      Attack (A40). Personal scores, standings and first discoveries are gone.
+- [x] Migration `0018_boss_booking` adds `raids.starts_at`, drops the two score tables of 0017 and `parties.floor`.
+
 ## Milestone 5 known issues
 - Boss balance was tuned against NPC-filled parties in a probe; real player raids need live tuning.
 - The quest has one floor and one set of branches; daily quests are not implemented.
 - Presets apply per category in battle as separate commands (each with its own transition).
-- Floor 2 opens in state only: its content (towns, fields, monsters) is M6. Character travel between floors is not built yet.
+- Floors 2–5 have hunting grounds, gear and travel (see the climbing rework above) but no boss raid, so floor 3 cannot open yet.
 - Finished battles are cached in memory (32 entries); running battles are re-simulated per poll (fine at current sizes,
   revisit with snapshots if raids grow).
 

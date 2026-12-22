@@ -81,7 +81,7 @@ Tuning (`BALANCE.raid.operation`, hypotheses): `enabled` (feature gate), `orderT
 
 ## 5. Server and view
 
-- `raids.plan jsonb` (migration `0011_raid_operation_plan`). `startRaid` freezes the effective plan, the encounter's
+- `raids.plan jsonb` (migration `0011_raid_operation_plan`). The raid's departure (`depart` in `raid.ts`, at the booked hour) freezes the effective plan, the encounter's
   zones and the boss/add classification into `battles.init.operation`, rules `combat-0.9`.
 - `RaidView.operation`: plan, `isDefault`, zones, per-party `editLockKo`, `issues`.
 - `BattleView.operation`: per party the current mission (state, destination point + text, arrivals, remaining

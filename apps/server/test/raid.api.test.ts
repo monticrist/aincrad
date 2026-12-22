@@ -50,6 +50,14 @@ async function finishQuest(p: Awaited<ReturnType<typeof player>>) {
   expect(r.completed).toBe(true);
 }
 
+/** Books the next free hour, waits for it, and returns the battle the raid set out into (A41). */
+async function setOut(lead: Pick<Awaited<ReturnType<typeof player>>, 'get' | 'post'>) {
+  const { timetable } = (await lead.get('/api/raid')).json() as RaidResponse;
+  expect((await lead.post('/api/raid/book', { startsAt: timetable!.from, acknowledgeRisk: true })).statusCode).toBe(200);
+  t = Date.parse(timetable!.from);
+  return ((await lead.get('/api/raid')).json() as RaidResponse).raid!.battleId!;
+}
+
 describe('floor quest', () => {
   it('branches, checks requirements, consumes deliveries and hides the road ahead', async () => {
     const p = await player('q1');
@@ -169,9 +177,7 @@ describe('raid operation (R1): party missions and positioning orders', () => {
     expect(raid.operation!.issues).toEqual([]);
 
     // start: the plan is frozen into the battle under the operation rules
-    const started = await lead.post('/api/raid/start', { acknowledgeRisk: true });
-    expect(started.statusCode).toBe(200);
-    const battleId = started.json().battleId as string;
+    const battleId = await setOut(lead);
     expect((await other.post('/api/raid/plan', { partyId: otherParty, steps: mine })).json().error).toBe('battle_running');
     let [row] = await handle.db.select().from(battles).where(eq(battles.id, battleId));
     // a floor boss raid runs the paced combat-1.9 fight, led by each party's own leader where that leader fights
@@ -359,10 +365,7 @@ describe('raids', () => {
     // ordinary party skirmishes are hunting now (A32); only the raid stages a battle
     expect((await other.post('/api/party/battle', { encounterId: 'f1-e1', acknowledgeRisk: true })).json().error).toBe('hunt_together');
     expect((await lead.post('/api/party/battle', { encounterId: 'f1-boss', acknowledgeRisk: true })).json().error).toBe('raid_required');
-    expect((await other.post('/api/raid/start', { acknowledgeRisk: true })).json().error).toBe('not_raid_leader');
-    const started = await lead.post('/api/raid/start', { acknowledgeRisk: true });
-    expect(started.statusCode).toBe(200);
-    const battleId = started.json().battleId as string;
+    const battleId = await setOut(lead);
 
     advanceSec(3);
     const lv = (await lead.get(`/api/battles/${battleId}`)).json() as BattleView;
@@ -408,9 +411,8 @@ describe('raids', () => {
     // a party persisted with 7 members before the limit changed
     await handle.db.insert(partyMembers).values({ partyId: pr.party!.id, npcId: 'npc-support-2', role: 'support' });
     await finishQuest(lead);
-    expect((await lead.post('/api/raid', { name: '정원 초과' })).json().raid).toBeTruthy();
-    const start = await lead.post('/api/raid/start', { acknowledgeRisk: true });
-    expect(start.json().error).toBe('party_over_capacity');
+    expect((await lead.post('/api/raid', { name: '정원 초과' })).json().raid.parties[0].notReadyKo).toBe('6명을 넘는 파티');
+    expect(await setOut(lead)).toBeNull();
     // nobody was removed
     pr = (await lead.get('/api/party')).json() as PartyResponse;
     expect(pr.party!.members).toHaveLength(7);

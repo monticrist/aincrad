@@ -1,4 +1,5 @@
 export * from './balance.ts';
+export * from './gear.ts';
 export * from './attacks.ts';
 export * from './skills.ts';
 export * from './skillSpace.ts';

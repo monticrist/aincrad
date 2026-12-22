@@ -1,75 +1,99 @@
 import { expect, test } from '@playwright/test';
 
-/** The climbing race: limits of the floor, first discoveries counted from a real hunt, and the empty states of a young world. */
-test('the climb page shows the growth limits, and a hunt puts the character on the board', async ({ page }, info) => {
+/** A young world: what this floor can still give, no attempt yet, a blank stone. Nobody is ranked against anybody. */
+test('the climb page shows the limits of the floor, its gear, and a monument still blank', async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const id = Date.now().toString(36).slice(-6);
-  const shot = (name: string) => page.screenshot({ path: `test-results/screens/${info.project.name}/${name}.png`, fullPage: true });
   expect((await page.request.post('/api/auth/dev-login', { data: { name: `climb-${id}` } })).ok()).toBe(true);
   expect((await page.request.post('/api/characters', { data: { name: `C${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
 
   await page.goto('/climb');
-  await expect(page.getByRole('heading', { level: 1, name: '등반 경쟁' })).toBeVisible();
-  await expect(page.locator('#climb-growth')).toContainText('레벨 상한');
-  await expect(page.locator('#climb-growth')).toContainText('제2층(다음)');
-  await expect(page.locator('#climb')).toContainText('아직 내 기록이 없습니다');
+  await expect(page.getByRole('heading', { level: 1, name: '등반', exact: true })).toBeVisible();
+  await expect(page.locator('#climb')).toContainText('아직 어느 공략대도 돌파하지 못했습니다');
+  const growth = page.locator('#climb-growth');
+  await expect(growth).toContainText('레벨 상한');
+  await expect(growth).toContainText('제2층(다음)');
+  // the next floor's shop is ahead of this one's, and asks for a higher level
+  for (const row of ['상점 무기 공격력', '상점 방어구 방어력', '그 무기를 드는 레벨']) {
+    const [here, next] = (await growth.getByRole('row', { name: row }).getByRole('cell').allTextContents()).map(Number);
+    expect(next!, row).toBeGreaterThan(here!);
+  }
   await expect(page.locator('#climb-monument')).toContainText('아직 새겨진 이름이 없습니다');
-  await shot('climb-new');
-
-  const policy = { potionAt: 60, disengageAt: 50, retreatAt: 40, crystalAt: null, swordSkills: 'balanced', engage: 'scout', scoutFocus: 'area' };
-  expect((await page.request.post('/api/activity/start', { data: { type: 'hunting', areaId: 'f1-west-field', policy, acknowledgeRisk: true } })).ok()).toBe(true);
-  await expect.poll(async () => {
-    await page.request.get('/api/dashboard');
-    return ((await (await page.request.get('/api/climb')).json()) as { me: { discoveries: number } | null }).me?.discoveries ?? 0;
-  }, { timeout: 90_000, intervals: [3000] }).toBeGreaterThan(0);
-  await page.reload();
-  await expect(page.locator('#climb-standings tr[data-me]')).toContainText(`C${id}`);
-  await expect(page.locator('#climb')).toContainText('내 순위');
-  await shot('climb-ranked');
+  await page.screenshot({ path: `test-results/screens/${info.project.name}/climb-new.png`, fullPage: true });
+  await expect(page.getByText(/순위|점수/)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   // nothing undiscovered is named
   expect(await page.content()).not.toMatch(/일루팡|koboldLord|미드나이트/);
   expect(errors).toEqual([]);
 });
 
-/** A world some floors on: many names, long names, the fallen, and a switch back to a finished race (served by the test). */
-test('a finished race: standings, raids and the monument stay readable', async ({ page }, info) => {
+/** A world some floors on: raids of many parties and of one, long names, the fallen, booked raids (served by the test). */
+test('the monument keeps the party leaders and the Last Attack of the raid that broke through', async ({ page }, info) => {
   const id = Date.now().toString(36).slice(-6);
   expect((await page.request.post('/api/auth/dev-login', { data: { name: `stone-${id}` } })).ok()).toBe(true);
   expect((await page.request.post('/api/characters', { data: { name: `S${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
   const own = await (await page.request.get('/api/climb')).json();
-  const names = Array.from({ length: 20 }, (_, i) => (i === 3 ? '가나다라마바사아자차카타' : `검사${i + 1}`));
   const day = (n: number) => new Date(Date.UTC(2026, 10, n, 12)).toISOString();
+  const soon = (h: number) => new Date(Math.ceil(Date.now() / 1_800_000) * 1_800_000 + h * 3_600_000).toISOString();
+  const name = (i: number, more: object = {}) => ({ name: i === 3 ? '가나다라마바사아자차카타' : `검사${i + 1}`, party: `파티 ${i + 1}`, raidLeader: i === 0, npc: false, fallen: i === 1, isMe: i === 3, ...more });
   const view = (floor: number) => ({
-    ...own, floors: [{ floor: 2, cleared: false }, { floor: 1, cleared: true }],
-    frontier: { floor, openedAt: day(20), cleared: floor === 1, hasBoss: floor === 1 }, racers: 64,
+    ...own, floors: [{ floor: 3, cleared: false }, { floor: 2, cleared: true }, { floor: 1, cleared: true }],
+    frontier: { floor, openedAt: day(20), cleared: floor < 3, hasBoss: true },
     growth: { ...own.growth, level: 9, xpRate: 24 },
-    standings: names.map((name, i) => ({ rank: i + 1, name, level: 9 - (i % 4), points: 402 - i * 17, discoveries: 42 - i, raidPoints: 240 - i * 11, raids: 3, lastAttack: i === 0, fallen: i === 1, isMe: i === 3 })),
-    me: { rank: 4, name: names[3], level: 6, points: 351, discoveries: 39, raidPoints: 207, raids: 3, lastAttack: false, fallen: false, isMe: true },
-    attempts: [
-      { raidName: '제1층 공략대', leaderName: '검사1', status: 'won', startedAt: day(20), durationMs: 571_000, bossHpLeft: 0, fallen: 2 },
+    booked: floor < 3 ? [] : [
+      { raidId: 'r1', raidName: '세 번째 도전', leaderName: '검사1', startsAt: soon(3), parties: 8, maxParties: 8, fighting: false },
+      { raidId: 'r2', raidName: '아주 긴 이름을 가진 늦은 밤 공략대', leaderName: '검사2', startsAt: soon(30), parties: 5, maxParties: 8, fighting: false },
+    ],
+    attempts: floor < 3 ? [{ raidName: '제1층 공략대', leaderName: '검사1', status: 'won', startedAt: day(20), durationMs: 571_000, bossHpLeft: 0, fallen: 2 }] : [
       { raidName: '두 번째 시도', leaderName: '검사2', status: 'timeout', startedAt: day(18), durationMs: 720_000, bossHpLeft: 6, fallen: 0 },
       { raidName: '첫 시도', leaderName: '검사2', status: 'lost', startedAt: day(15), durationMs: 312_000, bossHpLeft: 61, fallen: 7 },
     ],
-    monument: [{ floor: 1, clearedAt: day(20), record: { raidName: '제1층 공략대', leaderName: '검사1', attempts: 3, openedAt: day(1), durationMs: 571_000,
-      lastAttack: { name: '검사1', kind: 'player' }, names: names.map((name, i) => ({ name, party: '첫째', fallen: i === 1 || i === 7, isMe: i === 3 })) } }],
+    monument: [
+      { floor: 2, clearedAt: day(24), record: { raidName: '여섯이서', attempts: 1, openedAt: day(20), durationMs: 402_000, parties: 1,
+        names: [name(0), name(1), name(3), name(4), name(5, { name: '하린', npc: true }), name(6, { name: '도윤', npc: true })],
+        lastAttack: { name: '하린', kind: 'npc', fallen: false, isMe: false } } },
+      { floor: 1, clearedAt: day(20), record: { raidName: '제1층 공략대', attempts: 3, openedAt: day(1), durationMs: 571_000, parties: 8,
+        names: Array.from({ length: 8 }, (_, i) => name(i)), lastAttack: { name: '검사2', kind: 'player', fallen: true, isMe: false } } },
+    ],
   });
-  await page.route('**/api/climb*', (r) => r.fulfill({ json: view(r.request().url().includes('floor=1') ? 1 : 2) }));
+  await page.route('**/api/climb*', (r) => r.fulfill({ json: view(Number(new URL(r.request().url()).searchParams.get('floor') ?? 3)) }));
   await page.goto('/climb');
+  const attempts = page.locator('#climb-attempts');
+  await expect(attempts).toContainText('세 번째 도전');
+  await expect(attempts).toContainText('보스 체력 6% 남김');
+  const stones = page.locator('#climb-monument .cl-monument > li');
+  // several parties: their leaders only, the raid's own marked; one party alone: all of it
+  await expect(stones.nth(1)).toContainText('3번째 도전 · 8개 파티');
+  await expect(stones.nth(1).locator('.cl-names > li')).toHaveCount(8);
+  await expect(stones.nth(1).getByLabel('레이드 리더')).toHaveCount(1);
+  await expect(stones.nth(0)).toContainText('파티원');
+  await expect(stones.nth(0).locator('.cl-last')).toContainText('하린');
+  // the dead are marked with a word, not by the line through the name alone
+  await expect(stones.nth(1).locator('.cl-last')).toContainText('사망');
+  await page.screenshot({ path: `test-results/screens/${info.project.name}/climb-stone.png`, fullPage: true });
   await page.getByRole('button', { name: '제1층', exact: true }).click();
-  await expect(page.locator('#climb')).toContainText('보스가 쓰러졌고 순위가 굳었습니다.');
-  await expect(page.locator('#climb-attempts')).toContainText('보스 체력 6% 남김');
-  await expect(page.locator('#climb-monument')).toContainText('3번째 도전');
-  await page.screenshot({ path: `test-results/screens/${info.project.name}/climb-past.png`, fullPage: true });
-  // the score is on screen without scrolling the table sideways
-  const score = page.locator('#climb-standings tbody tr').first().locator('td').nth(1);
-  expect(await score.evaluate((e) => e.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
+  await expect(page.locator('#climb')).toContainText('「제1층 공략대」 공략대가 돌파했습니다. 이 층의 보스에는 다시 도전할 수 없습니다.');
+  await expect(attempts).not.toContainText('세 번째 도전');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-/** The report of a raid puts the part each played first, and says who ended it (the fight is a real one, the report the test's). */
-test('a raid report ranks everyone by contribution', async ({ page }, info) => {
+/** A floor boss falls once: afterwards the raid page has nothing to form a raid for (served by the test). */
+test('a beaten floor offers no raid any more', async ({ page }, info) => {
+  const id = Date.now().toString(36).slice(-6);
+  expect((await page.request.post('/api/auth/dev-login', { data: { name: `done-${id}` } })).ok()).toBe(true);
+  expect((await page.request.post('/api/characters', { data: { name: `D${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
+  await page.route('**/api/raid', (r) => r.fulfill({ json: { floor: 1, hasBoss: true, raid: null, openRaids: [], createBlockedKo: '이 층의 보스는 이미 쓰러졌습니다. 다시 도전할 수 없습니다.', joinBlockedKo: null, floorCleared: true, timetable: null } }));
+  await page.route('**/api/raid-path', (r) => r.fulfill({ json: { floor: 1, cleared: true, openFloor: 2, steps: [], next: null } }));
+  await page.goto('/raid');
+  await expect(page.locator('#raid-intro')).toContainText('다시 도전할 수 없습니다');
+  await expect(page.getByRole('link', { name: '누가 돌파했는지 보기' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '레이드 결성' })).toHaveCount(0);
+  await page.screenshot({ path: `test-results/screens/${info.project.name}/raid-cleared.png`, fullPage: true });
+});
+
+/** The report of a raid says what part each played, without ranking them, and who ended it (the fight is a real one, the report the test's). */
+test('a raid report shows each part without a ranking', async ({ page }, info) => {
   test.setTimeout(90_000);
   const id = Date.now().toString(36).slice(-6);
   expect((await page.request.post('/api/auth/dev-login', { data: { name: `report-${id}` } })).ok()).toBe(true);
@@ -82,7 +106,7 @@ test('a raid report ranks everyone by contribution', async ({ page }, info) => {
   const units = allies.map((u: { id: string; nameKo: string; kind: string; role: string }, i: number) => ({
     id: u.id, nameKo: u.nameKo, kind: u.kind, role: u.role, state: i === 2 ? 'down' : 'active', dmgDealt: 300 + i * 40, dmgTaken: 300, healed: 0, kills: 0, skillsUsed: 9,
     switches: 1, dodges: 4, hitByTelegraph: 0, counterHitsTaken: 1, guarded: 2, potionsUsed: 0, skillsCut: 0, notesKo: ['스위치로 1번 이어 쳤습니다.'],
-    contribution: { score: Math.round((0.3 + i * 0.12) * 10) / 10, rank: allies.length - i },
+    contribution: Math.round((0.3 + i * 0.12) * 10) / 10,
   }));
   const fake = '00000000-0000-4000-8000-000000000001';
   await page.route(`**/api/battles/${fake}*`, (r) => r.fulfill({ json: { ...view, id: fake, report: {
@@ -92,7 +116,8 @@ test('a raid report ranks everyone by contribution', async ({ page }, info) => {
   await page.goto(`/battle/${fake}`);
   const report = page.locator('#battle-report');
   await expect(report).toContainText('마지막 일격을 넣었습니다.');
-  await expect(report.locator('tbody tr').first()).toContainText('1위');
+  await expect(report.locator('tbody tr').first()).toContainText('0.3배');
+  await expect(report.getByText(/\d위/)).toHaveCount(0);
   await expect(report).toContainText('1.0배가 레이드 한 사람의 평균입니다.');
   await report.screenshot({ path: `test-results/screens/${info.project.name}/climb-report.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

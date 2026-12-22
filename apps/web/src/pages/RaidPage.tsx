@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Crown, Swords } from 'lucide-react';
 import { ko, type DirectiveCategoryId, type RaidResponse } from '@aincrad/shared';
@@ -6,46 +6,71 @@ import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
 import { OperationPlanEditor } from '../components/game/RaidOperation.tsx';
+import { FloorPicker, TravelButton } from '../components/game/FloorPicker.tsx';
 import { RaidPath } from '../components/game/RaidPath.tsx';
+import { BookedRaids, DepartureLine, RaidBooking } from '../components/game/RaidBooking.tsx';
+import { describe } from '../components/game/ProgressFeed.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
+import { appointment, relativeTime } from '../lib/format.ts';
 
 const K = ko.raid;
 const C = ko.climb;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
-type Msg = { tone: 'success' | 'danger'; text: string } | null;
+type Msg = { tone: 'success' | 'danger'; text: string; key: string } | null;
+/** What the booking plate does: its answers are shown in that plate, not at the top of the page. */
+const BOOKING = ['book', 'unbook', 'depart'];
 
 /** Parties in field order (the raid leader's first), as the server lays out lanes and the template. */
 function orderedParties(raid: NonNullable<RaidResponse['raid']>) {
   return [...raid.parties.filter((p) => p.isRaidLeaderParty), ...raid.parties.filter((p) => !p.isRaidLeaderParty).sort((a, b) => (a.id < b.id ? -1 : 1))];
 }
 
+/** What last happened to one's raid, when that was a raid setting out without one, or not at all. */
+const RAID_EVENTS = ['raid_joined', 'raid_booked', 'raid_unbooked', 'raid_lapsed', 'raid_left_behind', 'raid_called_off', 'battle_start', 'battle_end'];
+const MISSED = ['raid_lapsed', 'raid_left_behind', 'raid_called_off'];
+
 export function RaidPage() {
-  const { refresh } = useGame();
+  const { refresh, now, lastUpdated, data, me } = useGame();
   const navigate = useNavigate();
   const [res, setRes] = useState<RaidResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [name, setName] = useState('');
-  const [confirm, setConfirm] = useState(false);
+  const [disbanding, setDisbanding] = useState(false);
+  const serial = useRef(0);
 
   const load = useCallback(() => {
-    api.raid().then((r) => { setRes(r); setError(null); }, (e) => setError(e instanceof ApiFailure ? e.code : 'generic'));
+    const n = ++serial.current;
+    // an answer overtaken by one's own change is dropped
+    api.raid().then((r) => { if (n === serial.current) { setRes(r); setError(null); } }, (e) => { if (n === serial.current) setError(e instanceof ApiFailure ? e.code : 'generic'); });
   }, []);
-  useEffect(load, [load]);
+  // Parties join and hours are taken while one looks on: follow the dashboard's own pace.
+  useEffect(load, [load, lastUpdated]);
+  // The raid sets out by itself. Ask again at its hour until the server says how that went.
+  const due = Boolean(res?.raid?.startsAt && !res.raid.battleId && now >= Date.parse(res.raid.startsAt));
+  useEffect(() => {
+    if (!due) return;
+    const ask = () => { load(); void refresh(); };
+    ask();
+    const id = setInterval(ask, 3000);
+    return () => clearInterval(id);
+  }, [due, load, refresh]);
 
   const run = async (key: string, fn: () => Promise<RaidResponse>, ok: string) => {
     setBusy(key);
     setMsg(null);
     try {
-      setRes(await fn());
-      setMsg({ tone: 'success', text: ok });
+      const r = await fn();
+      serial.current++;
+      setRes(r);
+      setMsg({ tone: 'success', text: ok, key });
     } catch (e) {
-      setMsg({ tone: 'danger', text: errText(e instanceof ApiFailure ? e.code : 'generic') });
+      setMsg({ tone: 'danger', text: errText(e instanceof ApiFailure ? e.code : 'generic'), key });
     } finally {
       setBusy(null);
     }
@@ -56,24 +81,46 @@ export function RaidPage() {
   }
   if (!res) return <Skeleton rows={6} />;
   const raid = res.raid;
-  const message = msg && <StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine>;
+  const last = data?.character?.recentEvents.find((e) => RAID_EVENTS.includes(e.type));
+  const missed = last && MISSED.includes(last.type) && !raid?.startsAt && !raid?.battleId ? last : null;
+  const line = msg && <StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine>;
+  const booking = msg && BOOKING.includes(msg.key) && raid && res.timetable && raid.status === 'forming' ? line : null;
+  const message = ((msg && !booking) || missed) && (
+    <>
+      {!booking && line}
+      {missed && <StatusLine tone="caution">{describe(missed, now)} <span className="faint">{relativeTime(missed.createdAt, now)}</span></StatusLine>}
+    </>
+  );
 
   if (!raid) {
+    const standing = res.hasBoss && !res.floorCleared;
     return (
       <div className="pt">
-        <Plate id="raid-intro" title={K.title} headingLevel="h1">
+        <Plate id="raid-intro" title={K.title} headingLevel="h1" meta={<FloorPicker />}>
           <p className="muted kn-lead">{K.lead}</p>
-          {res.floorCleared ? <StatusLine tone="success">{K.floorCleared}</StatusLine> : <StatusLine tone="info">{K.none}</StatusLine>}
+          {res.floorCleared ? <StatusLine tone="success">{K.floorCleared} <Link to="/climb">{K.whoCleared}</Link></StatusLine>
+            : <StatusLine tone="info">{res.hasBoss ? K.none : K.noBoss}</StatusLine>}
+          {!standing && (
+            <div className="activity-actions">
+              {data && data.world.frontier > res.floor && <TravelButton floor={data.world.frontier} />}
+              <Link to="/hunting">{ko.raidPath.goHunting}</Link>
+            </div>
+          )}
           {message}
         </Plate>
-        <RaidPath />
-        <div className="mk-grid">
+        {standing && <RaidPath />}
+        {/* a floor boss falls once: there is nothing left to form a raid for */}
+        {standing && <div className="mk-grid">
           <Plate id="raid-open" title={K.open} flush>
             {res.openRaids.length === 0 ? <EmptyState>{K.noOpen}</EmptyState> : (
               <ul className="mk-list">
                 {res.openRaids.map((o) => (
                   <li key={o.id} className="mk-row">
-                    <div className="mk-main"><strong>{o.name}</strong><span className="faint">{K.raidLeader} {o.leaderName} · {K.partiesCount(o.parties, o.maxParties)}</span></div>
+                    <div className="mk-main">
+                      <strong>{o.name}</strong>
+                      <span className="faint">{K.raidLeader} {o.leaderName} · {K.partiesCount(o.parties, o.maxParties)}</span>
+                      <span className="num">{o.startsAt ? K.booking.at(appointment(Date.parse(o.startsAt), now)) : K.booking.undecided}</span>
+                    </div>
                     <div className="mk-side">
                       <Button size="sm" busy={busy === `join-${o.id}`} disabledReason={res.joinBlockedKo ?? (o.parties >= o.maxParties ? ko.errors.raid_full : null)}
                         onClick={() => void run(`join-${o.id}`, () => api.joinRaid(o.id), K.joined)}>{K.join}</Button>
@@ -82,6 +129,7 @@ export function RaidPage() {
                 ))}
               </ul>
             )}
+            {res.openRaids.length > 0 && <p className="faint item-note">{K.booking.joinNote}</p>}
           </Plate>
           <Plate id="raid-create" title={K.create}>
             <form className="mk-form" onSubmit={(e) => { e.preventDefault(); void run('create', () => api.createRaid(name.trim()), K.created); }}>
@@ -91,26 +139,21 @@ export function RaidPage() {
               {(res.createBlockedKo === K.needParty) && <Link to="/party">{ko.party.title}</Link>}
             </form>
           </Plate>
-        </div>
+        </div>}
       </div>
     );
   }
 
-  const notReady = raid.parties.filter((p) => !p.ready);
-  const planBlocked = raid.operation && raid.operation.issues.length ? ko.errors.plan_invalid : null;
   const battling = raid.status === 'in_battle' ? ko.party.inBattle : null;
-  const startWhy = !raid.isRaidLeader ? K.leaderOnlyStart : battling ?? (notReady.length ? `${ko.errors.party_not_ready} (${notReady.map((p) => p.name).join(', ')})` : planBlocked);
   const enc = raid.encounter;
-  const start = async () => {
-    setBusy('start');
+  const depart = async () => {
+    setBusy('depart');
     try {
-      const r = await api.startRaid();
-      setConfirm(false);
+      const r = await api.devRaidDepart();
       void refresh();
       navigate(`/battle/${r.battleId}`);
     } catch (e) {
-      setConfirm(false);
-      setMsg({ tone: 'danger', text: errText(e instanceof ApiFailure ? e.code : 'generic') });
+      setMsg({ tone: 'danger', text: errText(e instanceof ApiFailure ? e.code : 'generic'), key: 'depart' });
     } finally {
       setBusy(null);
     }
@@ -122,6 +165,7 @@ export function RaidPage() {
         <div className="hunt-main">
           <Plate id="raid-parties" title={raid.name} headingLevel="h1" meta={<span className="num">{K.partiesCount(raid.parties.length, raid.maxParties)}</span>} flush>
             {message && <div className="hunt-lead">{message}</div>}
+            {data?.character && data.character.floor !== raid.floor && <div className="hunt-lead"><StatusLine tone="info">{K.elsewhere(raid.floor)}</StatusLine></div>}
             <ul className="mk-list">
               {raid.parties.map((p) => (
                 <li key={p.id} className="mk-row">
@@ -134,14 +178,27 @@ export function RaidPage() {
                     <span className="faint">{ko.party.leader} {p.leaderName} · {ko.party.membersCount(p.members, 6)}</span>
                   </div>
                   <div className="mk-side">
-                    {p.ready
-                      ? <StatusLine tone="info">{K.ready}</StatusLine>
-                      : <StatusLine tone="caution">{K.notReady}</StatusLine>}
+                    {p.notReadyKo ? <StatusLine tone="caution">{p.notReadyKo}</StatusLine> : <StatusLine tone="info">{K.ready}</StatusLine>}
                   </div>
                 </li>
               ))}
             </ul>
           </Plate>
+
+          {res.timetable && !battling && (
+            <Plate id="raid-booking" title={K.booking.title}>
+              {booking}
+              <RaidBooking raid={raid} table={res.timetable} now={now} busy={busy}
+                onBook={(at) => run('book', () => api.bookRaid(at), K.booking.done).then(refresh)}
+                onCancel={() => void run('unbook', () => api.unbookRaid(), K.booking.undone).then(refresh)}
+                onDevDepart={me?.devLoginAvailable ? () => void depart() : undefined} />
+            </Plate>
+          )}
+          {res.timetable && res.timetable.booked.length > 0 && (
+            <Plate id="raid-timetable" title={K.booking.list} flush>
+              <BookedRaids booked={res.timetable.booked} now={now} mineId={raid.id} />
+            </Plate>
+          )}
 
           <Plate id="raid-target" title={K.target}>
             <div className="hloc-head"><strong className="hloc-name">{enc.nameKo}</strong><span className="faint">{ko.party.suggested(enc.level)}</span></div>
@@ -189,22 +246,22 @@ export function RaidPage() {
             ) : (
               <>
                 <div className="hunt-target"><span>{enc.nameKo}</span><span className="faint">{ko.party.suggested(enc.level)}</span></div>
+                {raid.startsAt ? <DepartureLine at={Date.parse(raid.startsAt)} now={now} notice={res.timetable?.noticeMinutes ?? 0} />
+                  : <StatusLine tone="info">{raid.isRaidLeader ? K.booking.none : K.booking.noneOther}</StatusLine>}
                 <p className="faint">{ko.hunting.policyNote}</p>
-                <Button kind="primary" disabledReason={startWhy} onClick={() => setConfirm(true)}>{K.start}</Button>
               </>
             )}
             {raid.isPartyLeader && (
               <Button kind="quiet" busy={busy === 'leave'} disabledReason={battling}
-                onClick={() => void run('leave', () => api.leaveRaid(), K.left)}>{raid.isRaidLeader ? K.disband : K.leave}</Button>
+                onClick={() => (raid.isRaidLeader ? setDisbanding(true) : void run('leave', () => api.leaveRaid(), K.left).then(refresh))}>{raid.isRaidLeader ? K.disband : K.leave}</Button>
             )}
+            <ConfirmDialog open={disbanding} title={K.disbandTitle} confirmLabel={K.disband} cancelLabel={ko.common.cancel} busy={busy === 'leave'}
+              onConfirm={() => void run('leave', () => api.leaveRaid(), K.disbanded).then(() => { setDisbanding(false); void refresh(); })} onCancel={() => setDisbanding(false)}>
+              <p>{K.disbandBody}</p>
+            </ConfirmDialog>
           </div>
         </aside>
       </div>
-      <ConfirmDialog open={confirm} title={K.startTitle} confirmLabel={K.startConfirm} cancelLabel="취소" busy={busy === 'start'}
-        onConfirm={() => void start()} onCancel={() => setConfirm(false)}>
-        <p>{K.startBody}</p>
-        <ul className="kn-recent">{raid.parties.map((p) => <li key={p.id}><span>{p.name}</span><span className="faint">{ko.party.membersCount(p.members, 6)}</span></li>)}</ul>
-      </ConfirmDialog>
     </div>
   );
 }

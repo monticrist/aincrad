@@ -29,7 +29,7 @@ export function WorldMapPage() {
             <Plate
               key={a.id}
               id={`map-${a.id}`}
-              title={a.nameKo}
+              title={data.areas.at(-1)!.floor > 1 ? `${ko.character.floorN(a.floor)} · ${a.nameKo}` : a.nameKo}
               meta={<span className="num">{k.explored(a.explored, a.total)}</span>}
             >
               <div className="kn-map-body">

@@ -6,11 +6,12 @@ import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
 import { Button } from '../ui/Button.tsx';
 import { Skeleton } from '../ui/EmptyState.tsx';
+import { TravelButton } from './FloorPicker.tsx';
 import { Plate } from '../ui/Plate.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 
 const K = ko.raidPath;
-const TO: Record<RaidPathStepId, string> = { hunt: '/hunting', explore: '/hunting', growth: '/inventory', quest: '/quests', party: '/party', raid: '/raid' };
+const TO: Record<RaidPathStepId, string> = { hunt: '/hunting', gear: '/inventory', explore: '/hunting', growth: '/inventory', quest: '/quests', party: '/party', raid: '/raid' };
 
 /** Hunting → exploration → growth → raid as one checklist, with the one thing to do next. Everything comes from the server. */
 export function RaidPath() {
@@ -22,7 +23,8 @@ export function RaidPath() {
     api.raidPath().then((r) => { setPath(r); setFailed(false); }, () => setFailed(true));
   }, []);
   // re-read when something the path depends on has changed
-  useEffect(load, [load, c?.id, c?.level, c?.pendingChoices.length, c?.activity?.type, data?.knowledge.fragments, data?.battleId]);
+  const worn = c?.inventory.map((i) => (i.equippedSlot ? i.itemId : '')).join();
+  useEffect(load, [load, c?.id, c?.floor, c?.level, c?.col, worn, c?.pendingChoices.length, c?.activity?.type, data?.knowledge.fragments, data?.battleId, data?.departure?.startsAt]);
 
   if (!path) {
     return (
@@ -31,11 +33,14 @@ export function RaidPath() {
       </Plate>
     );
   }
-  if (path.cleared || path.steps.length === 0) {
-    if (!path.cleared) return null;
+  if (path.steps.length === 0) {
     return (
       <Plate id="raid-path" title={K.title(path.floor)}>
-        <StatusLine tone="success">{K.cleared(path.floor, path.openFloor)} <Link to="/hunting">{K.goHunting}</Link></StatusLine>
+        {path.cleared ? <StatusLine tone="success">{K.cleared(path.floor, path.openFloor)}</StatusLine> : <StatusLine tone="info">{ko.raid.noBoss}</StatusLine>}
+        <div className="activity-actions">
+          {path.openFloor > path.floor && <TravelButton floor={path.openFloor} />}
+          <Link to="/hunting">{K.goHunting}</Link>
+        </div>
       </Plate>
     );
   }

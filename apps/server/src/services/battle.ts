@@ -22,7 +22,9 @@ import { addEvent, audit } from './events.ts';
 import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { killCharacter } from './death.ts';
 import { consumeStack, grantItem, saveWeaponWear } from './inventory.ts';
-import { bonusFor, bossStands, engrave, recordRaid } from './climb.ts';
+import { engrave } from './climb.ts';
+import { floorCleared } from './quests.ts';
+import { dissolveRaid, tellRaid } from './raidRoster.ts';
 import { addObservations, fieldKnowledge } from './knowledge.ts';
 import { commanderKnowledge, directiveUnlocked, directiveViews, disband, membershipOf } from './party.ts';
 import { EncounterCache } from './encounterCache.ts';
@@ -85,8 +87,11 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       throw new GameError('party_not_ready');
     }
   }
-  // training stops: a character fights in one place at a time
-  if (ids.length) await tx.delete(activities).where(inArray(activities.characterId, ids));
+  // training stops: a character fights in one place at a time, and that place is the boss's floor, wherever they had been
+  if (ids.length) {
+    await tx.delete(activities).where(inArray(activities.characterId, ids));
+    await tx.update(characters).set({ floor: enc.floor }).where(inArray(characters.id, ids));
+  }
   // each party leader pays their own NPC fees
   let feeTotal = 0;
   for (const p of ps) {
@@ -222,14 +227,27 @@ async function catchUpRunning(db: Db, battleId: string, now: Date) {
 
 /** Applies a finished battle's results exactly once (row lock + status check). */
 async function settleBattle(db: Db, battleId: string, now: Date) {
-  await catchUpRunning(db, battleId, now);
+  const [running] = await db.select().from(battles).where(eq(battles.id, battleId));
+  if (running?.status !== 'running') return;
+  await catchUp(running, currentTick(running, now));
+  if (!simulate(running, currentTick(running, now)).state.outcome) return;
+  const enc = getEncounter(running.encounterId)!;
   await db.transaction(async (tx) => {
+    // a boss may fall here: its floor is locked before anyone in the raid, as everywhere (requireStandingBoss)
+    if (enc.boss) await tx.select({ floor: worldFloors.floor }).from(worldFloors).where(eq(worldFloors.floor, enc.floor)).for('update');
     const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('update');
     if (!b || b.status !== 'running') return;
     const r = simulate(b, currentTick(b, now));
     if (!r.state.outcome) return;
     await applyResult(tx, b, r.state, r.events, new Date(b.startedAt.getTime() + r.state.tick * C.tickMs));
   });
+}
+
+/** Settles whatever is still being fought against one boss; true if somebody is in its room even now. */
+export async function bossRoomTaken(db: Db, encounterId: string, now: Date): Promise<boolean> {
+  const here = and(eq(battles.encounterId, encounterId), eq(battles.status, 'running'));
+  for (const { id } of await db.select({ id: battles.id }).from(battles).where(here)) await settleBattle(db, id, now);
+  return (await db.select({ id: battles.id }).from(battles).where(here).limit(1)).length > 0;
 }
 
 async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatEvent[], at: Date) {
@@ -247,7 +265,8 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     lastAttack: finisher ? { unitId: finisher.id, nameKo: finisher.nameKo, kind: finisher.kind as 'player' | 'npc', characterId: finisher.characterId } : null,
     contributions: raidContributions(s),
   } : undefined;
-  const raceOpen = raidResult ? await bossStands(tx, enc.floor) : false;
+  // a boss falls once: this raid breaks through the floor, and its Last Attack is the only one there will ever be
+  const breaksThrough = Boolean(raidResult) && s.outcome === 'won' && !(await floorCleared(tx, enc.floor));
   let colEach = 0;
   const items = new Map<string, Record<string, number>>();
   for (const k of killed) {
@@ -312,7 +331,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
         }, at);
       }
     }
-    const col = colEach + (s.outcome !== 'won' ? 0 : raidResult ? bonusFor(enc.bonusCol, raidResult.contributions[u.id]) : enc.bonusCol);
+    const col = colEach + (s.outcome === 'won' ? enc.bonusCol : 0);
     const maxHp = maxHpFor(xp.level, attributes);
     // An older running battle can still contain the pre-migration health pool.
     const hpEnd = Math.min(maxHp, Math.max(1, Math.round(u.hp * c.maxHp / u.maxHp)));
@@ -322,7 +341,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     }).where(eq(characters.id, c.id));
     const bag = items.get(c.id) ?? {};
     // the Last Attack bonus: one per floor, to the player who landed it. A companion who lands it keeps it.
-    if (raceOpen && enc.lastAttackItem && raidResult?.lastAttack?.characterId === c.id) bag[enc.lastAttackItem] = 1;
+    if (breaksThrough && enc.lastAttackItem && raidResult?.lastAttack?.characterId === c.id) bag[enc.lastAttackItem] = 1;
     for (const [itemId, q] of Object.entries(bag)) await grantItem(tx, c.id, itemId, q);
     for (const lv of xp.levelsGained) await addEvent(tx, c.id, 'level_up', { level: lv }, at);
     await createPendingChoices(tx, c, xp.levelsGained, at);
@@ -331,7 +350,8 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
   }
   const result: BattleResult = { outcome: s.outcome!, endTick: s.tick, causes: analyzeCombat(b.init, s), rewards, ...(raidResult ? { raid: raidResult } : {}) };
   await tx.update(battles).set({ status: s.outcome!, endedAt: at, result }).where(eq(battles.id, b.id));
-  // every party goes back to forming (or disbands if its leader died); a raid ends after a victory or its leader's death
+  // every party goes back to forming (or disbands if its leader died); a raid ends after a victory or its leader's
+  // death, and otherwise has to book the boss room again
   const partyIds = Object.keys(b.init.tactics);
   const ps = partyIds.length ? await tx.select().from(parties).where(inArray(parties.id, partyIds)).orderBy(parties.id).for('update') : [];
   let raidOver = s.outcome === 'won';
@@ -343,24 +363,17 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     else await tx.update(parties).set({ status: 'forming', tactics: s.tactics[p.id] ?? p.tactics, ...(raid && raidOver ? { raidId: null } : {}) }).where(eq(parties.id, p.id));
   }
   if (raid) {
-    if (raidOver) {
-      await tx.update(raids).set({ status: 'disbanded' }).where(eq(raids.id, raid.id));
-      await tx.update(parties).set({ raidId: null }).where(eq(parties.raidId, raid.id));
-    } else await tx.update(raids).set({ status: 'forming' }).where(eq(raids.id, raid.id));
+    if (raidOver) await dissolveRaid(tx, raid.id);
+    else await tx.update(raids).set({ status: 'forming', startsAt: null }).where(eq(raids.id, raid.id));
   }
-  if (raidResult && raceOpen) await recordRaid(tx, enc.floor, raidResult, parts, s.outcome === 'won', at);
-  if (enc.boss && s.outcome === 'won' && await clearFloor(tx, enc.floor, b.id, parts.map((x) => x.characterId), at) && raidResult) {
-    const names = new Map((await tx.select({ id: parties.id, name: parties.name }).from(parties).where(inArray(parties.id, partyIds))).map((p) => [p.id, p.name]));
-    await engrave(tx, enc.floor, b, raidResult, parts.map((p) => {
-      const u = s.units.find((x) => x.id === p.unitId)!;
-      return { ...p, name: u.nameKo, level: u.level, partyName: names.get(u.partyId ?? '') ?? '', fallen: u.state === 'down' };
-    }), at);
+  if (breaksThrough && await clearFloor(tx, enc.floor, b.id, parts.map((x) => x.characterId), at)) {
+    await engrave(tx, enc.floor, b, raidResult!.lastAttack, at);
   }
 }
 
 /**
- * The first victory over a floor boss opens the next floor, exactly once: the conditional update is the lock
- * (a second raid winning moments later finds bossDefeatedAt already set and changes nothing).
+ * The first victory over a floor boss opens the next floor, exactly once: the conditional update is the lock. Nobody
+ * fights this boss again: the raids still gathering for it are called off, whatever hour they had booked.
  */
 export async function clearFloor(tx: Tx, floor: number, battleId: string, characterIds: string[], at: Date) {
   const cleared = await tx.update(worldFloors).set({ state: 'boss_defeated', bossDefeatedAt: at })
@@ -368,8 +381,18 @@ export async function clearFloor(tx: Tx, floor: number, battleId: string, charac
   if (cleared.length === 0) return false;
   await tx.update(worldFloors).set({ state: 'open_unexplored', openedAt: at }).where(and(eq(worldFloors.floor, floor + 1), eq(worldFloors.state, 'locked')));
   for (const id of characterIds) await addEvent(tx, id, 'floor_cleared', { floor, battleId }, at);
+  await callOffRaids(tx, floor, at);
   await audit(tx, null, 'floor.cleared', { floor, battleId });
   return true;
+}
+
+/** Raids still gathering for a boss that has just fallen: the parties stay together, there is nothing left to fight. */
+async function callOffRaids(tx: Tx, floor: number, at: Date) {
+  const off = await tx.select({ id: raids.id }).from(raids).where(and(eq(raids.floor, floor), eq(raids.status, 'forming')));
+  for (const r of off) {
+    await tellRaid(tx, r.id, 'raid_called_off', { floor }, at);
+    await dissolveRaid(tx, r.id);
+  }
 }
 
 /** Settles battles that have run their course (worker + lazy reads). */
@@ -726,7 +749,7 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
         counterWindowsOpened: u.stats.counterWindows ?? 0, counterAttempts: u.stats.counterAttempts ?? 0, staggerCounters: u.stats.staggerCounters ?? 0,
         staggerAssists: u.stats.staggerAssists ?? 0, evadeDecisions: u.stats.evadeDecisions ?? 0,
       } } : {}),
-      ...(raidPart?.contributions[u.id] ? { contribution: { score: Math.round(raidPart.contributions[u.id]!.score * 10) / 10, rank: raidPart.contributions[u.id]!.rank } } : {}),
+      ...(raidPart?.contributions[u.id] ? { contribution: Math.round(raidPart.contributions[u.id]!.score * 10) / 10 } : {}),
     };
   });
   const rw = myCharacterId ? b.result?.rewards[myCharacterId] : undefined;

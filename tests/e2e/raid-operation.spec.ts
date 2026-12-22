@@ -86,6 +86,16 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await expect(other.getByText('마지막 일격을 노립니다.')).toBeVisible();
   await expect(seek).toBeChecked();
   await shot(other, 'op-raid-plan-member-leader', p);
+  // the same raid seen from another floor (A43; only the floor is the test's: one floor has a boss raid so far)
+  await other.route('**/api/raid', async (r) => {
+    const json = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...json, raid: { ...json.raid, floor: 2 } } });
+  });
+  await other.reload();
+  await expect(other.locator('#raid-parties')).toContainText('제2층 보스에 도전하는 레이드입니다. 출발할 때 모두 그 층으로 모입니다.');
+  await noHorizontalOverflow(other);
+  await shot(other, 'op-raid-elsewhere', p);
+  await other.unroute('**/api/raid');
 
   // the raid leader redirects the second party's approach to the north flank
   await page.reload();
@@ -105,9 +115,8 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await noHorizontalOverflow(page);
   await shot(page, 'op-raid-plan', p);
 
-  // start
-  await page.getByRole('button', { name: '보스 공략 시작' }).click();
-  await page.getByRole('dialog', { name: '보스 공략을 시작할까요?' }).getByRole('button', { name: '위험을 이해하고 시작' }).click();
+  // set out (QA control; the booked hour is covered by milestone5.spec.ts and the server's own tests)
+  await page.getByRole('button', { name: '개발용: 지금 출발' }).click();
   await expect(page).toHaveURL(/\/battle\//);
   const op = page.getByRole('region', { name: '작전' });
   // the party's own mission card (its name is also an <option> of the order form's target list)
@@ -170,5 +179,7 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await expect(page.getByRole('region', { name: '작전' }).getByText('전달됨').first()).toBeVisible();
   await page.getByRole('region', { name: '전투 기록' }).getByRole('button', { name: '전술' }).click();
   await expect(page.getByRole('region', { name: '전투 기록' }).getByText(new RegExp(`${otherParty}에 명령 전달`))).toBeVisible();
-  await page.request.post('/api/dev/battle-advance', { data: { battleId: page.url().split('/').pop(), seconds: 800 } });
+  // leave the boss room free for the next raid on this shared server
+  for (let i = 0; i < 2; i++) await page.request.post('/api/dev/battle-advance', { data: { battleId: page.url().split('/').pop(), seconds: 600 } });
+  await page.reload();
 });

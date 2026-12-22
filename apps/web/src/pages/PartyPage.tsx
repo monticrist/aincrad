@@ -7,6 +7,7 @@ import { api, ApiFailure } from '../api/client.ts';
 import { Adventurers, CompanionPlans } from '../components/game/Adventurers.tsx';
 import { PartyTimeline, type PartyLane } from '../components/game/PartyTimeline.tsx';
 import { npcTimeline } from '../lib/kit.ts';
+import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import { HealthBar } from '../components/game/HealthBar.tsx';
 import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
 import { DirectivePresets } from '../components/game/DirectivePresets.tsx';
@@ -47,7 +48,9 @@ export function PartyPage() {
   const load = useCallback(() => {
     api.party().then((r) => { setRes(r); setError(null); }, (e) => setError(e instanceof ApiFailure ? e.code : 'generic'));
   }, []);
-  useEffect(() => load(), [load]);
+  // the parties looking for members are those of the floor one stands on
+  const floor = data?.character?.floor;
+  useEffect(() => load(), [load, floor]);
 
   const run = async (key: string, fn: () => Promise<PartyResponse>, ok: string) => {
     setBusy(key);
@@ -84,7 +87,7 @@ export function PartyPage() {
           {msg && <StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine>}
         </Plate>
         <div className="mk-grid">
-          <Plate id="party-open" title={P.open} flush>
+          <Plate id="party-open" title={P.open} meta={<FloorPicker />} flush>
             {res.openParties.length === 0 ? <EmptyState>{P.noOpen}</EmptyState> : (
               <ul className="mk-list">
                 {res.openParties.map((o) => (
@@ -140,6 +143,7 @@ export function PartyPage() {
                       <span className="chip" data-on="">{m.npcId ? ko.weapons[res.npcs.find((n) => n.id === m.npcId)!.weapon] : P.roles[m.role]}</span>
                       {m.isLeader && <span className="chip">{P.leader}</span>}
                       {m.isMe && <span className="chip">{P.me}</span>}
+                      {m.floor !== null && m.floor !== floor && <span className="chip">{P.onFloor(m.floor)}</span>}
                       {m.kind === 'npc' && <span className="chip">{P.npc} · {P.fee(fmt(m.fee ?? 0))}</span>}
                     </span>
                     <HealthBar hp={m.hp} maxHp={m.maxHp} compact />

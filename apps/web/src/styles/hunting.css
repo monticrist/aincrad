@@ -373,7 +373,8 @@
 .item-desc { flex-basis: 100%; font-size: var(--fs-xs); }
 .item-side { display: flex; align-items: center; gap: var(--sp-2); justify-content: flex-end; flex-wrap: wrap; font-size: var(--fs-sm); }
 .item-note { padding: var(--sp-3) var(--sp-4); font-size: var(--fs-xs); border-bottom: 1px solid var(--c-rule); }
-.item-list + .item-note { border-top: 1px solid var(--c-rule); border-bottom: 0; }
+.item-list + .item-note, .mk-list + .item-note { border-top: 1px solid var(--c-rule); border-bottom: 0; }
+.shop-shelf { margin: 0; padding: var(--sp-2) var(--sp-4); font-size: var(--fs-sm); font-weight: var(--fw-semibold); background: var(--c-plate-raised); border-block: 1px solid var(--c-rule); }
 .input-sm { min-height: 32px; width: 4.5em; padding: 0 var(--sp-2); }
 .equip-slots { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .equip-slot { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-3); background: var(--c-plate-raised); border-radius: var(--r-sm); }

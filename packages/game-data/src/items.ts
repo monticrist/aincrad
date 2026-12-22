@@ -1,4 +1,6 @@
-import { FORGE, MEALS } from './life.ts';
+import { BALANCE } from './balance.ts';
+import { armorTier, gearLevel, weaponTier } from './gear.ts';
+import { FORGE, FORGE_LINES, MEALS, NEEDLE_LINES, RECIPES } from './life.ts';
 import { UPPER_ITEMS } from './upperFloors.ts';
 import type { WeaponType } from '@aincrad/shared';
 
@@ -25,6 +27,8 @@ export interface ItemDef {
   sell: number;
   weapon?: WeaponStats;
   armor?: { def: number };
+  /** weapons and armour: the floor whose line it belongs to, and the level it takes to put it on (A42) */
+  gear?: { floor: number; level: number };
   consumable?: { effect: 'potion' | 'teleportCrystal' };
   descKo: string;
   canon: boolean;
@@ -33,10 +37,10 @@ export interface ItemDef {
 
 const w = (
   id: string, nameKo: string, type: WeaponType, atk: number, intervalMs: number, strengthScale: number,
-  buy: number | undefined, descKo: string,
+  buy: number | undefined, descKo: string, gear = buy === 120 ? { floor: 1, level: 1 } : { floor: 1, level: gearLevel('weapon', 1) },
 ): ItemDef => ({
   id, nameKo, kind: 'weapon', stackable: false, sell: Math.round((buy ?? 300) * 0.3),
-  ...(buy ? { buy } : {}), weapon: { type, atk, intervalMs, strengthScale }, descKo, canon: false,
+  ...(buy ? { buy } : {}), weapon: { type, atk, intervalMs, strengthScale }, gear, descKo, canon: false,
 });
 
 export const ITEMS: Record<string, ItemDef> = {
@@ -62,10 +66,11 @@ export const ITEMS: Record<string, ItemDef> = {
   ironCurvedSword: w('ironCurvedSword', '아이언 시미터', 'curvedSword', 15, 1550, 0.034, 900, '비껴 베고 빠지며 동료에게 공격을 넘긴다.'),
   ironKatana: w('ironKatana', '아이언 우치가타나', 'katana', 16, 1710, 0.041, 900, '발도와 받아치기, 짧은 연격에 강하다.'),
 
-  // Last Attack bonus of the floor-1 boss: one per world. The name is C23 (status R); the numbers are ours.
-  coatOfMidnight: { id: 'coatOfMidnight', nameKo: '코트 오브 미드나이트', kind: 'armor', stackable: false, sell: 400, armor: { def: 6 }, descKo: '제1층 보스에게 마지막 일격을 넣은 사람에게 주어진 검은 외투. 이 세계에 한 벌뿐이다.', canon: true, canonRef: ['C23'] },
-  clothTunic: { id: 'clothTunic', nameKo: '천 튜닉', kind: 'armor', stackable: false, sell: 10, armor: { def: 1 }, descKo: '방어력은 거의 없다.', canon: false },
-  leatherCoat: { id: 'leatherCoat', nameKo: '레더 코트', kind: 'armor', stackable: false, buy: 450, sell: 135, armor: { def: 4 }, descKo: '가죽을 덧댄 외투.', canon: false },
+  // Last Attack bonus of the floor-1 boss: one per world. The name is C23 (status R); the numbers are ours: it stays
+  // ahead of the shops until the third floor, and whoever won it can wear it at once.
+  coatOfMidnight: { id: 'coatOfMidnight', nameKo: '코트 오브 미드나이트', kind: 'armor', stackable: false, sell: 400, armor: { def: armorTier(3) }, gear: { floor: 1, level: gearLevel('armor', 1) }, descKo: '제1층 보스에게 마지막 일격을 넣은 사람에게 주어진 검은 외투. 이 세계에 한 벌뿐이다.', canon: true, canonRef: ['C23'] },
+  clothTunic: { id: 'clothTunic', nameKo: '천 튜닉', kind: 'armor', stackable: false, sell: 10, armor: { def: 1 }, gear: { floor: 1, level: 1 }, descKo: '방어력은 거의 없다.', canon: false },
+  leatherCoat: { id: 'leatherCoat', nameKo: '레더 코트', kind: 'armor', stackable: false, buy: 450, sell: 135, armor: { def: armorTier(1) }, gear: { floor: 1, level: gearLevel('armor', 1) }, descKo: '가죽을 덧댄 외투.', canon: false },
 
   healingPotion: {
     id: 'healingPotion', nameKo: '회복 포션', kind: 'consumable', stackable: true, buy: 50, sell: 15,
@@ -94,18 +99,38 @@ for (const { id, name, relief } of MEALS) {
   ITEMS[id] = { id, nameKo: name, kind: 'consumable', stackable: true, sell: Math.ceil(relief * 0.9),
     descKo: '마을의 스킬 → 생활 공방에서 먹으면 스트레스 −' + relief, canon: false };
 }
-for (const [id, nameKo, def] of [
-  ['trailVest', '길잡이 조끼', 3], ['silkCoat', '안개 비단 외투', 5],
-  ['bearMantle', '겨울잠 망토', 6], ['duskMantle', '황혼의 수의', 7],
-] as const) {
-  ITEMS[id] = { id, nameKo, kind: 'armor', stackable: false, armor: { def }, sell: 12 * def,
-    descKo: '재봉으로 만든 방어구.', canon: false };
+/** The shops of the floors above, one line each: original names, attack and defence by floor (A42). */
+const SHOP_LINES = [
+  { floor: 2, key: 'steel', title: '스틸', armor: ['studdedCoat', '스터디드 코트', '징을 촘촘히 박은 외투.'] },
+  { floor: 3, key: 'darkSteel', title: '다크 스틸', armor: ['chainCoat', '체인 코트', '사슬을 겹쳐 짠 외투.'] },
+  { floor: 4, key: 'blueSteel', title: '블루 스틸', armor: ['scaleCoat', '스케일 코트', '비늘처럼 겹친 철편을 꿰맨 외투.'] },
+  { floor: 5, key: 'damascus', title: '다마스쿠스', armor: ['plateCoat', '플레이트 코트', '판금을 덧댄 외투.'] },
+] as const;
+for (const { floor, key, title, armor: [id, nameKo, descKo] } of SHOP_LINES) {
+  const price = BALANCE.gear.price[floor]!;
+  for (const [ironId] of FORGE) {
+    const iron = ITEMS[ironId]!, base = iron.weapon!;
+    const weaponId = ironId.replace('iron', key);
+    ITEMS[weaponId] = w(weaponId, iron.nameKo.replace('아이언', title), base.type, Math.round(base.atk * weaponTier(floor)), base.intervalMs, base.strengthScale,
+      price.weapon, iron.descKo, { floor, level: gearLevel('weapon', floor) });
+  }
+  ITEMS[id] = { id, nameKo, kind: 'armor', stackable: false, buy: price.armor, sell: Math.round(price.armor * 0.3), armor: { def: armorTier(floor) },
+    gear: { floor, level: gearLevel('armor', floor) }, descKo, canon: false };
 }
-for (const [id, name] of FORGE) {
-  const base = ITEMS[id]!.weapon!;
-  for (const [prefix, title, bonus] of [['honed', '담금질한 ', 1], ['tempered', '흑림의 ', 2], ['runic', '각인의 ', 3]] as const) {
-    const key = prefix + id;
-    ITEMS[key] = w(key, title + name, base.type, base.atk + bonus, base.intervalMs, base.strengthScale, undefined, '공방에서 벼린 무기.');
+// Workshop lines. What they fetch at the shop is a craftsman's wage, not a share of their worth: they are made to be worn.
+for (const { id, name, floor } of NEEDLE_LINES) {
+  // the trail vest is what a beginner can sew before the leather coat fits
+  const def = floor === 1 ? 3 : armorTier(floor, true);
+  ITEMS[id] = { id, nameKo: name, kind: 'armor', stackable: false, armor: { def }, sell: 24 + 12 * floor,
+    gear: { ...RECIPES.find((r) => r.id === id)!.gear! }, descKo: '재봉으로 만든 방어구.', canon: false };
+}
+for (const [ironId, name] of FORGE) {
+  const base = ITEMS[ironId]!.weapon!;
+  for (const line of FORGE_LINES) {
+    if (!line.key) continue; // the first line is the iron weapon itself
+    const id = line.key + ironId;
+    ITEMS[id] = w(id, `${line.name} ${name}`, base.type, Math.round(base.atk * weaponTier(line.floor, true)), base.intervalMs, base.strengthScale, undefined,
+      '공방에서 벼린 무기.', { floor: line.floor, level: gearLevel('weapon', line.floor) });
   }
 }
 
@@ -123,11 +148,19 @@ export const STARTER_WEAPON: Record<WeaponType, string> = {
 };
 export const STARTER_KIT = { armor: 'clothTunic', potions: 3 } as const;
 
-/** Town of Beginnings NPC shop stock (original). */
-export const SHOP_STOCK = [
-  'healingPotion', 'teleportCrystal', 'leatherCoat',
+/** Every town sells what keeps one alive. */
+const SUPPLIES = ['healingPotion', 'teleportCrystal'];
+/** What the Town of Beginnings sells to wear (original). */
+const FIRST_LINE = [
+  'leatherCoat',
   'smallSword', 'thinRapier', 'shortDagger', 'woodenMace', 'shortSpear',
   'basicGreatsword', 'basicScythe', 'basicBattleAxe', 'basicCurvedSword', 'basicKatana',
-  'ironSword', 'ironRapier', 'ironDagger', 'ironMace', 'ironSpear',
-  'ironGreatsword', 'ironScythe', 'ironBattleAxe', 'ironCurvedSword', 'ironKatana',
-] as const;
+  ...FORGE.map(([id]) => id),
+];
+/** What the shops of one floor sell: supplies, and the gear of that floor and no other (A42, A43). */
+export const shopStock = (floor: number): string[] => [
+  ...SUPPLIES, ...(floor === 1 ? FIRST_LINE : Object.values(ITEMS).filter((i) => i.buy && i.gear?.floor === floor).map((i) => i.id)),
+];
+/** The weapon of this type that a floor's shop sells: the measure of what one needs there. */
+export const shopWeapon = (type: WeaponType, floor: number): ItemDef | undefined =>
+  Object.values(ITEMS).find((i) => i.buy && i.weapon?.type === type && i.gear!.floor === floor && i.gear!.level > 1);

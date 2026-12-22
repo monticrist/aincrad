@@ -6,7 +6,7 @@ import { ko, type CharacterView, type InventoryItemView, type SkillView } from '
 import { getSkill } from '@aincrad/game-data/public';
 import { AvatarPreview, CapePicker, useCape } from './AvatarPreview.tsx';
 import { armorLook, capeNames } from './hunterRig.ts';
-import { ItemStats } from '../../pages/EquipmentPage.tsx';
+import { ItemStats, levelShort } from '../../pages/EquipmentPage.tsx';
 import { fmt } from '../../lib/format.ts';
 import '../../styles/inventory-menu.css';
 
@@ -50,6 +50,7 @@ export function InventoryMenu({c,items,busy,away,locked,eat,sell,equip}:{
   const page=Math.floor(index/12)*12;
   const preview=it?.id===previewKey&&!it.equippedSlot&&(it.weapon||it.armor);
   const armorId=preview&&it?.armor?it.itemId:armor?.itemId;
+  const cannot=locked??(it&&!it.equippedSlot?levelShort(it,c.level):null);
   const show=(t:Tab)=>{setTab(t);select('');};
   useEffect(()=>{
     const active=list.current?.querySelector<HTMLElement>('[aria-pressed=true]');
@@ -72,9 +73,9 @@ export function InventoryMenu({c,items,busy,away,locked,eat,sell,equip}:{
       </div>
       <div className="saom-info" aria-live="polite">
         <strong><i><Icon/></i>{selected?.name??menu.title}</strong>
-        {it?<><p>{it.descKo}</p><ItemStats it={it}/>
+        {it?<><p>{it.descKo}</p><ItemStats it={it} bag={items}/>
           <div className="saom-actions">
-            {(it.weapon||it.armor)&&<button disabled={busy||!!locked} onClick={()=>{
+            {(it.weapon||it.armor)&&<button disabled={busy||!!cannot} onClick={()=>{
               setKey(it.id);
               setPreviewKey('');
               equip(it);
@@ -84,7 +85,7 @@ export function InventoryMenu({c,items,busy,away,locked,eat,sell,equip}:{
             {it.sell>0&&!it.equippedSlot&&<button disabled={busy||!!away} title={away??undefined}
               onClick={()=>sell(it)}>{it.quantity>1?ko.inventory.sellAll:ko.inventory.sell} · {fmt(it.sell*it.quantity)} 콜</button>}
           </div>
-          {locked&&(it.weapon||it.armor)&&<small>{locked}</small>}
+          {cannot&&(it.weapon||it.armor)&&<small>{cannot}</small>}
         </>:skill?<><p>숙련도 {skill.proficiency.toFixed(1)} · {skill.slot===null?'미장착':'장착 중'}</p>
           {skill.unlockedSwordSkills.length>0&&<p>습득한 소드스킬 {skill.unlockedSwordSkills.length}개</p>}
           <Link to="/skills">스킬 관리 <ChevronRight/></Link></>:selected?.key==='cape'?<CapePicker {...wardrobe}/>:<p>{ko.inventory.empty}</p>}

@@ -4,6 +4,7 @@ import { Check, CircleDashed, CircleDot, Lock } from 'lucide-react';
 import { ko, type QuestRequirementView, type QuestView, type QuestsResponse } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
+import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
@@ -24,7 +25,8 @@ function Requirement({ r }: { r: QuestRequirementView }) {
 }
 
 export function QuestsPage() {
-  const { refresh } = useGame();
+  const { refresh, data: game } = useGame();
+  const floor = game?.character?.floor;
   const [data, setData] = useState<QuestsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -33,7 +35,7 @@ export function QuestsPage() {
   const load = useCallback(() => {
     api.quests().then((r) => { setData(r); setError(null); }, (e) => setError(e instanceof ApiFailure ? e.code : 'generic'));
   }, []);
-  useEffect(load, [load]);
+  useEffect(load, [load, floor]);
 
   const run = async (key: string, fn: () => ReturnType<typeof api.advanceQuest>, ok: (r: Awaited<ReturnType<typeof api.advanceQuest>>) => string) => {
     setBusy(key);
@@ -57,19 +59,21 @@ export function QuestsPage() {
 
   return (
     <div className="pt">
-      <Plate id="quests-intro" title={Q.title} headingLevel="h1">
+      <Plate id="quests-intro" title={Q.title} headingLevel="h1" meta={<FloorPicker />}>
         <p className="muted kn-lead">{Q.lead}</p>
         {data.floorCleared && <StatusLine tone="success">{Q.floorCleared}</StatusLine>}
         {msg && <StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine>}
       </Plate>
       {data.quests.length === 0 && <Plate title={Q.title}><EmptyState>{Q.none}</EmptyState></Plate>}
-      {data.quests.map((q) => <QuestPlate key={q.id} q={q} busy={busy} run={run} />)}
+      {data.quests.map((q) => <QuestPlate key={q.id} q={q} busy={busy} run={run} elsewhere={floor !== undefined && q.floor !== floor ? Q.otherFloor(q.floor) : null} />)}
     </div>
   );
 }
 
-function QuestPlate({ q, busy, run }: {
+function QuestPlate({ q, busy, run, elsewhere }: {
   q: QuestView; busy: string | null;
+  /** why it cannot be taken further from here: it is another floor's */
+  elsewhere: string | null;
   run: (key: string, fn: () => ReturnType<typeof api.advanceQuest>, ok: (r: Awaited<ReturnType<typeof api.advanceQuest>>) => string) => Promise<void>;
 }) {
   const advanceOk = (r: Awaited<ReturnType<typeof api.advanceQuest>>) => (r.completed ? Q.completed : Q.stepDone(r.rewardKo ?? ''));
@@ -96,7 +100,7 @@ function QuestPlate({ q, busy, run }: {
                   <>
                     <Requirement r={s.requirement} />
                     {s.rewardKo && <p className="faint">{Q.reward}: {s.rewardKo}</p>}
-                    <Button kind="primary" busy={busy === `adv-${q.id}`} disabledReason={s.requirement.met ? null : Q.unmet}
+                    <Button kind="primary" busy={busy === `adv-${q.id}`} disabledReason={elsewhere ?? (s.requirement.met ? null : Q.unmet)}
                       onClick={() => void run(`adv-${q.id}`, () => api.advanceQuest(q.id), advanceOk)}>{Q.advance}</Button>
                   </>
                 )}
@@ -108,7 +112,7 @@ function QuestPlate({ q, busy, run }: {
                         <p className="qs-text">{b.textKo}</p>
                         <Requirement r={b.requirement} />
                         <p className="faint">{Q.reward}: {b.rewardKo}</p>
-                        <Button size="sm" busy={busy === `br-${b.id}`} disabledReason={b.requirement.met ? null : Q.unmet}
+                        <Button size="sm" busy={busy === `br-${b.id}`} disabledReason={elsewhere ?? (b.requirement.met ? null : Q.unmet)}
                           onClick={() => void run(`br-${b.id}`, () => api.advanceQuest(q.id, b.id), advanceOk)}>{Q.choose}</Button>
                       </li>
                     ))}

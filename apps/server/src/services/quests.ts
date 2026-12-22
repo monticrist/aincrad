@@ -8,7 +8,7 @@ import { GameError } from '../errors.ts';
 import { addEvent, audit } from './events.ts';
 import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { consumeStack } from './inventory.ts';
-import { addObservations, knowledgeMap } from './knowledge.ts';
+import { addObservations, knowledgeMap, requireFloor } from './knowledge.ts';
 
 type CharacterRow = typeof characters.$inferSelect;
 type QuestRow = typeof characterQuests.$inferSelect;
@@ -55,6 +55,12 @@ export async function floorCleared(db: Db | Tx, floor: number) {
   return Boolean(f?.at);
 }
 
+/** A floor boss falls once, for good: raids are formed, joined and booked only while it stands (and it cannot fall meanwhile). */
+export async function requireStandingBoss(tx: Tx, floor: number) {
+  const [f] = await tx.select({ at: worldFloors.bossDefeatedAt }).from(worldFloors).where(eq(worldFloors.floor, floor)).for('share');
+  if (f?.at) throw new GameError('boss_defeated');
+}
+
 export async function questView(db: Db, ch: CharacterRow, q: QuestDef, row: QuestRow | undefined): Promise<QuestView> {
   const status: QuestView['status'] = !row ? 'available' : row.status === 'done' ? 'done' : 'active';
   const cur = row && row.status === 'active' ? q.steps.findIndex((s) => s.id === row.step) : row ? q.steps.length : -1;
@@ -86,7 +92,9 @@ export async function questsResponse(db: Db, accountId: string): Promise<QuestsR
   const ch = await findLivingCharacter(db, accountId);
   if (!ch) throw new GameError('no_character');
   const rows = await db.select().from(characterQuests).where(eq(characterQuests.characterId, ch.id));
-  const quests = await Promise.all(QUESTS.filter((q) => q.floor <= ch.floor).map((q) => questView(db, ch, q, rows.find((r) => r.questId === q.id))));
+  // a floor's quests are taken and done on it; what one has begun elsewhere stays in the log (A43)
+  const listed = QUESTS.filter((q) => q.floor === ch.floor || rows.some((r) => r.questId === q.id && r.status === 'active'));
+  const quests = await Promise.all(listed.map((q) => questView(db, ch, q, rows.find((r) => r.questId === q.id))));
   return { quests, floorCleared: await floorCleared(db, ch.floor) };
 }
 
@@ -101,7 +109,7 @@ export async function acceptQuest(db: Db, accountId: string, questId: string, no
   if (!q) throw new GameError('not_found');
   await db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
-    if (q.floor > ch.floor) throw new GameError('not_found');
+    await requireFloor(tx, ch, q.floor, 'not_found');
     const inserted = await tx.insert(characterQuests).values({ characterId: ch.id, questId: q.id, step: q.steps[0]!.id, startedAt: now, updatedAt: now })
       .onConflictDoNothing().returning();
     if (inserted.length === 0) throw new GameError('quest_done');
@@ -115,6 +123,7 @@ export async function advanceQuest(db: Db, accountId: string, questId: string, b
   if (!q) throw new GameError('not_found');
   return db.transaction(async (tx) => {
     let ch = await lockLivingCharacter(tx, accountId);
+    await requireFloor(tx, ch, q.floor, 'not_found');
     const [row] = await tx.select().from(characterQuests)
       .where(and(eq(characterQuests.characterId, ch.id), eq(characterQuests.questId, q.id))).for('update');
     if (!row) throw new GameError('not_found');

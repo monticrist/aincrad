@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { Skull, Swords } from 'lucide-react';
-import { BALANCE } from '@aincrad/game-data/public';
+import { Crown, Swords } from 'lucide-react';
 import { ko, type ClimbResponse, type FloorLimitsView } from '@aincrad/shared';
 import { api, ApiFailure } from '../api/client.ts';
+import { useGame } from '../api/GameContext.tsx';
+import { TravelButton } from '../components/game/FloorPicker.tsx';
+import { BookedRaids } from '../components/game/RaidBooking.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
@@ -13,8 +15,12 @@ const K = ko.climb;
 const DAY = 86_400_000;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 
-/** One floor is one race: growth limits here, who has done what on the frontier, and the names of the floors behind. */
+/**
+ * How far the whole server has climbed: which raid broke through each floor, who is trying the one in front, and what
+ * this floor can still give. Nobody is ranked: a floor's boss falls once, to one raid (A39, A40).
+ */
 export function ClimbPage() {
+  const { data } = useGame();
   const [res, setRes] = useState<ClimbResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback((floor?: number) => {
@@ -46,26 +52,31 @@ export function ClimbPage() {
           )}
           {error && <StatusLine tone="danger" role="alert">{errText(error)}</StatusLine>}
           <strong className="hloc-name">{f.cleared ? K.past(f.floor) : K.frontier(f.floor)}</strong>
-          <StatusLine tone={f.cleared ? 'success' : 'info'}>{f.cleared ? K.bossDown : f.hasBoss ? K.bossStands : K.noBoss}</StatusLine>
-          {res.me ? <span className="num">{K.mine(res.me.rank, res.racers, res.me.points)}</span> : !f.cleared && <span className="muted">{K.mineNone}</span>}
+          <StatusLine tone={f.cleared ? 'success' : 'info'}>
+            {f.cleared ? K.bossDown(res.monument.find((m) => m.floor === f.floor)?.record?.raidName || null) : f.hasBoss ? K.bossStands : K.noBoss}
+          </StatusLine>
+          <div className="activity-actions">
+            {data?.character?.floor === f.floor ? <span className="muted">{K.youAreHere}</span> : <TravelButton floor={f.floor} />}
+          </div>
         </div>
       </Plate>
       <div className="mk-grid">
         <div className="pt">
-          <Standings res={res} />
           {f.hasBoss && <Attempts res={res} />}
-        </div>
-        <div className="pt">
-          <Growth growth={res.growth} />
           <Monument res={res} />
         </div>
+        <Growth growth={res.growth} />
       </div>
     </div>
   );
 }
 
 function Growth({ growth: g }: { growth: ClimbResponse['growth'] }) {
+  const gear = (l: FloorLimitsView, of: (x: NonNullable<FloorLimitsView['gear']>) => number) => (l.gear ? String(of(l.gear)) : K.gearNone);
   const rows: [string, (l: FloorLimitsView) => string][] = [
+    [K.gearAtk, (l) => gear(l, (x) => x.atk)],
+    [K.gearDef, (l) => gear(l, (x) => x.def)],
+    [K.gearLevel, (l) => gear(l, (x) => x.level)],
     [K.levelCap, (l) => String(l.levelCap)],
     [K.reference, (l) => String(l.reference)],
     [K.attributes, (l) => K.plus(l.attributes)],
@@ -90,41 +101,14 @@ function Growth({ growth: g }: { growth: ClimbResponse['growth'] }) {
   );
 }
 
-function Standings({ res }: { res: ClimbResponse }) {
-  const listed = res.me && !res.standings.some((s) => s.isMe) ? [...res.standings, res.me] : res.standings;
-  return (
-    <Plate id="climb-standings" title={K.standings} meta={<span className="num">{K.racers(res.racers)}</span>}>
-      {listed.length === 0 ? <EmptyState>{K.noStandings} <Link to="/hunting">{K.goHunting}</Link></EmptyState> : (
-        <div className="br-table-wrap">
-          <table className="br-table cl-standings">
-            <thead><tr>
-              <th scope="col">{K.name}</th><th scope="col">{K.rank}</th><th scope="col">{K.score}</th><th scope="col">{K.discoveries}</th><th scope="col">{K.raid}</th>
-            </tr></thead>
-            <tbody>
-              {listed.map((s) => (
-                <tr key={s.rank} data-me={s.isMe || undefined}>
-                  <th scope="row">
-                    <span className={s.fallen ? 'cl-fallen' : undefined}>{s.name}</span> <span className="faint num">{K.level(s.level)}</span>
-                    {s.isMe && <span className="chip">{K.me}</span>}
-                    {s.lastAttack && <span className="chip"><Swords className="dir-lock" aria-hidden="true" strokeWidth={1.75} />{K.lastAttack}</span>}
-                    {s.fallen && <span className="chip"><Skull className="dir-lock" aria-hidden="true" strokeWidth={1.75} />{K.fallen}</span>}
-                  </th>
-                  <td className="num">{s.rank}</td><td className="num"><strong>{s.points}</strong></td><td className="num">{s.discoveries}</td><td className="num">{s.raidPoints}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <p className="faint cl-note">{K.scoring(BALANCE.climb.points)}</p>
-    </Plate>
-  );
-}
-
 function Attempts({ res }: { res: ClimbResponse }) {
+  const { now, data } = useGame();
+  const f = res.frontier;
   return (
-    <Plate id="climb-attempts" title={K.attempts} flush={res.attempts.length > 0}>
-      {res.attempts.length === 0 ? <EmptyState>{K.noAttempts} <Link to="/raid">{K.goRaid}</Link></EmptyState> : (
+    <Plate id="climb-attempts" title={K.attempts} flush={res.attempts.length + res.booked.length > 0}>
+      {/* a raid in there now is already the latest attempt */}
+      {res.booked.some((b) => !b.fighting) && <BookedRaids booked={res.booked.filter((b) => !b.fighting)} now={now} label={K.booked} />}
+      {res.attempts.length === 0 ? <EmptyState>{f.cleared ? K.noRecord : K.noAttempts} {!f.cleared && data?.character?.floor === f.floor && <Link to="/raid">{K.goRaid}</Link>}</EmptyState> : (
         <ul className="mk-list">
           {res.attempts.map((a) => (
             <li key={a.startedAt + a.raidName} className="mk-row">
@@ -158,12 +142,19 @@ function Monument({ res }: { res: ClimbResponse }) {
               <div className="cl-stone-head"><strong className="hloc-name">{K.floor(m.floor)}</strong><time className="faint num" dateTime={m.clearedAt}>{new Date(m.clearedAt).toLocaleDateString('ko-KR')}</time></div>
               {!m.record ? <p className="muted cl-note">{K.noRecord}</p> : (
                 <>
-                  <span>{m.record.raidName} <span className="faint">{K.leader} {m.record.leaderName} · <span className="num">{K.record(m.record.attempts, K.minutes(m.record.durationMs))}</span></span></span>
-                  {m.record.lastAttack && <span>{K.lastAttackBy(m.record.lastAttack.name, m.record.lastAttack.kind === 'npc')}</span>}
-                  <ul className="cl-names" aria-label={K.names}>
+                  <span>{m.record.raidName} <span className="faint num">{K.record(m.record.attempts, m.record.parties, K.minutes(m.record.durationMs))}</span></span>
+                  {m.record.lastAttack && (
+                    <span className="cl-last">
+                      <Swords aria-hidden="true" strokeWidth={1.75} /><span className="faint">{K.lastAttack}</span>
+                      <Name of={m.record.lastAttack} /> {m.record.lastAttack.kind === 'npc' && <span className="faint">{K.hired}</span>}
+                    </span>
+                  )}
+                  <span className="faint">{m.record.parties > 1 ? K.leaders : K.wholeParty}</span>
+                  <ul className="cl-names">
                     {m.record.names.map((n, i) => (
-                      <li key={i} data-me={n.isMe || undefined}>
-                        <span className={n.fallen ? 'cl-fallen' : undefined}>{n.name}</span>{n.fallen && <span className="faint"> {K.fallen}</span>}
+                      <li key={i}>
+                        {n.raidLeader && <Crown role="img" aria-label={K.leader} strokeWidth={1.75} />}
+                        <Name of={n} /> <span className="cl-of faint">{n.npc ? K.hired : m.record!.parties > 1 ? n.party : ''}</span>
                       </li>
                     ))}
                   </ul>
@@ -174,5 +165,15 @@ function Monument({ res }: { res: ClimbResponse }) {
         </ol>
       )}
     </Plate>
+  );
+}
+
+/** A name on the stone. One whose bearer has died is struck through, and says so. */
+function Name({ of }: { of: { name: string; fallen: boolean; isMe: boolean } }) {
+  return (
+    <>
+      <span className={of.fallen ? 'cl-name cl-fallen' : 'cl-name'} data-me={of.isMe || undefined}>{of.name}</span>
+      {of.fallen && <span className="faint"> {K.fallen}</span>}{of.isMe && <span className="chip">{ko.party.me}</span>}
+    </>
   );
 }

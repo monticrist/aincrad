@@ -1,5 +1,5 @@
 import type {
-  ApiError, ClimbResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreaView, HuntingPolicy, InfoPurchaseResult,
+  ApiError, ClimbResponse, FloorsResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreaView, HuntingPolicy, InfoPurchaseResult,
   KnowledgeResponse, MarketResponse, MeResponse, ShopItemView, WeaponType, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
   QuestsResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
 } from '@aincrad/shared';
@@ -41,7 +41,9 @@ export const api = {
   joinRaid: (id: string) => call<RaidResponse>('POST', `/api/raid/${encodeURIComponent(id)}/join`, {}),
   leaveRaid: () => call<RaidResponse>('POST', '/api/raid/leave', {}),
   setRaidDirective: (category: DirectiveCategoryId, directiveId: string) => call<RaidResponse>('POST', '/api/raid/directive', { category, directiveId }),
-  startRaid: () => call<{ battleId: string }>('POST', '/api/raid/start', { acknowledgeRisk: true }),
+  bookRaid: (startsAt: string) => call<RaidResponse>('POST', '/api/raid/book', { startsAt, acknowledgeRisk: true }),
+  unbookRaid: () => call<RaidResponse>('POST', '/api/raid/unbook', {}),
+  devRaidDepart: () => call<{ battleId: string }>('POST', '/api/dev/raid-depart', {}),
   setRaidPlan: (partyId: string, steps: MissionStep[] | null) => call<RaidResponse>('POST', '/api/raid/plan', { partyId, steps }),
   presets: () => call<PresetsResponse>('GET', '/api/presets'),
   createPreset: (name: string) => call<PresetsResponse>('POST', '/api/presets', { name }),
@@ -95,7 +97,9 @@ export const api = {
   startHunting: (areaId: string, policy: HuntingPolicy, acknowledgeRisk: boolean) =>
     call<DashboardResponse>('POST', '/api/activity/start', { type: 'hunting', areaId, policy, acknowledgeRisk }),
   huntingAreas: () => call<{ areas: HuntingAreaView[] }>('GET', '/api/hunting/areas'),
-  shop: () => call<{ items: ShopItemView[] }>('GET', '/api/shop'),
+  floors: () => call<FloorsResponse>('GET', '/api/floors'),
+  travel: (floor: number) => call<DashboardResponse>('POST', '/api/travel', { floor }),
+  shop: () => call<{ floor: number; items: ShopItemView[] }>('GET', '/api/shop'),
   buy: (itemId: string, quantity: number) => call<DashboardResponse>('POST', '/api/shop/buy', { itemId, quantity }),
   sell: (inventoryId: string, quantity: number) => call<DashboardResponse>('POST', '/api/shop/sell', { inventoryId, quantity }),
   repair: (inventoryId: string) => call<DashboardResponse>('POST', '/api/inventory/repair', { inventoryId }),

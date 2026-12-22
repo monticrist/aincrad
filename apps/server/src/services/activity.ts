@@ -18,10 +18,10 @@ import { createPendingChoices, lockLivingCharacter, type CharacterRow } from './
 import { killCharacter } from './death.ts';
 import { addEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventory.ts';
-import { addObservations, learnBossTraces, knowledgeMap, type KnownFact, fieldKnowledge, openFieldFloor, trailProgress } from './knowledge.ts';
+import { addObservations, learnBossTraces, knowledgeMap, type KnownFact, fieldKnowledge, requireFloor, trailProgress } from './knowledge.ts';
 import { membershipOf, runningBattleOf } from './party.ts';
+import { departureOf } from './raidRoster.ts';
 import { floorCleared } from './quests.ts';
-import { recordDiscoveries } from './climb.ts';
 import { estimateAreaRisk } from './hunting.ts';
 
 const BOUT_MS = BALANCE.activity.boutSeconds * 1000;
@@ -243,8 +243,6 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     const result = await addObservations(tx, ch.accountId, Object.fromEntries(facts), 'hunting', settledTo);
     newFragments += result.added;
     upgraded += result.upgraded;
-    // first on the whole server: counted in the floor's race (A39)
-    await recordDiscoveries(tx, ch.id, area.floor, result.changed, settledTo);
     const bucket = research[category];
     bucket.observations += facts.reduce((sum, [, count]) => sum + count, 0);
     bucket.added += result.added;
@@ -466,8 +464,12 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     }
 
     const area = getHuntingArea(req.areaId);
-    if (!area || area.floor > await openFieldFloor(tx)) throw new GameError('area_unknown');
+    if (!area) throw new GameError('area_unknown');
+    await requireFloor(tx, ch, area.floor, 'area_unknown');
     if (validatePolicy(req.policy)) throw new GameError('invalid_policy');
+    // too late to go out: the raid would only call this hunt back (raid.ts keepAppointments)
+    const raid = await departureOf(tx, ch.id);
+    if (raid && raid.startsAt.getTime() - now.getTime() <= BALANCE.raid.booking.noticeMinutes * 60_000) throw new GameError('raid_departing');
     // Leaving town: the rest taken there is applied before the expedition starts.
     if (ch.familiarity.psyche?.safeSince !== undefined) {
       const familiarity = { ...ch.familiarity, psyche: leaveTown(ch.familiarity.psyche, now.getTime()) };
@@ -506,7 +508,7 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
  * Stopping training ends immediately. Stopping a hunt does not teleport the character: it switches to the
  * "returning" phase and the walk back is still simulated (ambushes possible) until the character reaches town.
  */
-export async function stopActivity(db: Db, accountId: string, now: Date) {
+export async function stopActivity(db: Db, accountId: string, now: Date, reason: 'player' | 'raid' = 'player') {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     const settled = await settleLocked(tx, ch, now);
@@ -517,9 +519,9 @@ export async function stopActivity(db: Db, accountId: string, now: Date) {
       if (existing.state.phase === 'returning') return;
       const area = getHuntingArea(existing.params.areaId ?? '');
       await tx.update(activities).set({
-        state: { ...existing.state, phase: 'returning', returnLeft: area?.returnBouts ?? 1, stopReason: 'player' },
+        state: { ...existing.state, phase: 'returning', returnLeft: area?.returnBouts ?? 1, stopReason: reason },
       }).where(eq(activities.characterId, ch.id));
-      await addEvent(tx, ch.id, 'hunt_recall', { areaId: existing.params.areaId }, now);
+      await addEvent(tx, ch.id, 'hunt_recall', { areaId: existing.params.areaId, reason }, now);
       return;
     }
     await tx.delete(activities).where(eq(activities.characterId, ch.id));

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { and, eq, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
-import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse } from '@aincrad/shared';
+import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse, ShopItemView } from '@aincrad/shared';
 import { BALANCE, getNpc } from '@aincrad/game-data';
 const NPC_NAME = (id: string) => getNpc(id)!.nameKo;
 import { createNpcCareer, Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
@@ -102,6 +102,36 @@ describe('starter kit, shop and equipment', () => {
     expect(d2.character!.skills.some((s) => s.skillId === 'rapier')).toBe(true);
     // equipped items cannot be sold
     expect((await p.post('/api/shop/sell', { inventoryId: rapier.id, quantity: 1 })).statusCode).toBe(409);
+  });
+
+  it('the shop of a new floor sells its own line, worn from its level on (A42)', async () => {
+    const p = await player('gear1');
+    const { id } = (await p.dash()).character!;
+    const shop = async () => ((await p.get('/api/shop')).json() as { items: ShopItemView[] }).items;
+    const buy = (itemId: string) => p.post('/api/shop/buy', { itemId, quantity: 1 });
+    await handle.db.update(characters).set({ col: 5000 }).where(eq(characters.id, id));
+    // what a floor nobody has reached makes is neither sold nor named
+    expect((await shop()).every((i) => (i.gear?.floor ?? 1) === 1)).toBe(true);
+    expect((await buy('steelSword')).json().error).toBe('not_for_sale');
+    const [f2] = await handle.db.select().from(worldFloors).where(eq(worldFloors.floor, 2));
+    await handle.db.update(worldFloors).set({ state: 'open_unexplored' }).where(eq(worldFloors.floor, 2));
+    try {
+      expect((await p.post('/api/travel', { floor: 2 })).statusCode).toBe(200);
+      const line = (await shop()).filter((i) => i.gear);
+      expect(line.map((i) => i.gear!.floor)).toEqual(Array(11).fill(2));
+      const inv = ((await buy('steelSword')).json() as DashboardResponse).character!.inventory;
+      const steel = inv.find((i) => i.itemId === 'steelSword')!, held = inv.find((i) => i.equippedSlot === 'weapon')!;
+      const equip = (inventoryId: string) => p.post('/api/inventory/equip', { inventoryId });
+      const worn = async () => (await p.dash()).character!.inventory.find((i) => i.equippedSlot === 'weapon')?.itemId;
+      await handle.db.update(characters).set({ level: steel.gear!.level - 1 }).where(eq(characters.id, id));
+      expect((await equip(steel.id)).json().error).toBe('level_too_low');
+      expect(await worn()).toBe(held.itemId);
+      await handle.db.update(characters).set({ level: steel.gear!.level }).where(eq(characters.id, id));
+      expect((await equip(steel.id)).statusCode).toBe(200);
+      expect(await worn()).toBe('steelSword');
+    } finally {
+      await handle.db.update(worldFloors).set(f2!).where(eq(worldFloors.floor, 2));
+    }
   });
 });
 
@@ -728,7 +758,11 @@ it('gates upper hunts and the atlas on world openings, then checks exploration s
   expect((await start('f2-savanna')).statusCode).toBe(404);
   try {
     await db.update(worldFloors).set({ state: 'open_unexplored' }).where(second);
-    expect((await p.areas()).map(a => a.id)).toContain('f2-savanna');
+    // the atlas covers every open floor, the hunting grounds are those of the floor one stands on
+    expect((await p.areas()).map(a => a.id)).not.toContain('f2-savanna');
+    expect((await start('f2-savanna')).json().error).toBe('other_floor');
+    expect((await p.post('/api/travel', { floor: 2 })).statusCode).toBe(200);
+    expect((await p.areas()).map(a => a.id)).toEqual(['f2-savanna']);
     expect(await map()).toContain('f2-savanna');
     expect(await map()).not.toContain('f2-east-crags');
     expect((await start('f2-east-crags')).statusCode).toBe(404);
@@ -850,6 +884,12 @@ describe('town workshop', () => {
     const finished = (await p.dash()).character!;
     const gear = finished.inventory.find(i => i.itemId === output)!;
     expect(gear.kind).toBe(kind);
+    // made ahead of its level, it waits in the bag
+    const level = gear.gear!.level;
+    if (level > 1) {
+      expect((await p.post('/api/inventory/equip', { inventoryId: gear.id })).json().error).toBe('level_too_low');
+      await handle.db.update(characters).set({ level }).where(eq(characters.id, ch.id));
+    }
     const result = await p.post('/api/inventory/equip', { inventoryId: gear.id });
     expect(result.statusCode).toBe(200);
     expect((await p.dash()).character!.inventory.find(i => i.id === gear.id)?.equippedSlot).toBe(kind);

@@ -3,6 +3,7 @@ import { and, isNotNull, eq, inArray, like, or, sql } from 'drizzle-orm';
 import { factKind, confidenceFor, type Confidence } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
 import { accountKnowledge, worldFloors } from '../db/schema.ts';
+import { GameError, type ErrorCode } from '../errors.ts';
 
 export interface KnownFact {
   observations: number;
@@ -177,4 +178,9 @@ export async function openFieldFloor(db: Db | Tx): Promise<number> {
   let floor = 1;
   while (open.has(floor + 1)) floor++;
   return floor;
+}
+
+/** What belongs to a floor is done standing on it (A43). A floor that is not open yet is not said to exist. */
+export async function requireFloor(tx: Tx, ch: { floor: number }, floor: number, unknown: ErrorCode) {
+  if (floor !== ch.floor) throw new GameError(floor > await openFieldFloor(tx) ? unknown : 'other_floor');
 }

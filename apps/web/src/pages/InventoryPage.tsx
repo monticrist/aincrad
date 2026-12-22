@@ -3,6 +3,7 @@ import { ko, type ShopItemView } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { Button } from '../components/ui/Button.tsx';
+import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import { InventoryMenu } from '../components/game/InventoryMenu.tsx';
 import { Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
@@ -21,10 +22,16 @@ export function InventoryPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   const c = data?.character;
+  const floor = c?.floor;
 
+  // the shop is the one of the floor one stands on
   useEffect(() => {
-    api.shop().then((r) => setShop(r.items), (e) => setShopError(errText(e instanceof ApiFailure ? e.code : 'generic')));
-  }, []);
+    let live = true;
+    setShop(null);
+    setShopError(null);
+    api.shop().then((r) => { if (live) setShop(r.items); }, (e) => { if (live) setShopError(errText(e instanceof ApiFailure ? e.code : 'generic')); });
+    return () => { live = false; };
+  }, [floor]);
 
   if (!c) return null;
   const away = c.activity?.type === 'hunting' ? ko.inventory.shopClosed : null;
@@ -35,6 +42,10 @@ export function InventoryPage() {
     setBusy(null);
     setMsg(err ? { tone: 'danger', text: errText(err) } : { tone: 'success', text: ok });
   };
+  const shelves = [
+    { id: 'supplies', title: ko.inventory.shopSupplies, items: (shop ?? []).filter((it) => !it.gear) },
+    { id: 'gear', title: ko.inventory.shopFloor(c.floor), items: (shop ?? []).filter((it) => it.gear) },
+  ].filter((x) => x.items.length > 0);
   const items = [...c.inventory].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.nameKo.localeCompare(b.nameKo, 'ko'));
 
   return (
@@ -49,7 +60,7 @@ export function InventoryPage() {
             it.nameKo+(it.equippedSlot?' 장착을 해제했습니다.':' 장착을 완료했습니다.'))}/>
       </div>
       {msg && <div className="inv-msg"><StatusLine tone={msg.tone} role="status">{msg.text}</StatusLine></div>}
-      <Plate title={ko.inventory.shop} flush>
+      <Plate id="shop" title={ko.inventory.shop(c.floor)} meta={<FloorPicker titled />} flush>
         <p className="muted item-note">{ko.inventory.shopNote}</p>
         {away && <div className="item-note"><StatusLine tone="caution">{away}</StatusLine></div>}
         {shopError ? (
@@ -57,42 +68,47 @@ export function InventoryPage() {
         ) : !shop ? (
           <div className="item-note"><Skeleton rows={4} /></div>
         ) : (
-          <ul className="item-list">
-            {shop.map((it) => {
-              const stack = it.kind === 'consumable';
-              const n = stack ? qty[it.itemId] ?? 1 : 1;
-              const cost = it.price * n;
-              return (
-                <li key={it.itemId} className="item-row">
-                  <span className="item-main">
-                    <strong>{it.nameKo}</strong>
-                    <span className="faint">{ko.inventory.kinds[it.kind]}</span>
-                    <ItemStats it={it} />
-                    <span className="item-desc muted">{it.descKo}</span>
-                  </span>
-                  <span className="item-side">
-                    <span className="num">{ko.inventory.price(it.price)}</span>
-                    {stack && (
-                      <label className="item-qty-field">
-                        <span className="sr-only">{it.nameKo} {ko.inventory.quantity}</span>
-                        <input
-                          type="number" className="input input-sm num" min={1} max={99} value={n}
-                          onChange={(e) => setQty({ ...qty, [it.itemId]: Math.max(1, Math.min(99, Number(e.target.value) || 1)) })}
-                        />
-                      </label>
-                    )}
-                    <Button
-                      size="sm" busy={busy === `b-${it.itemId}`}
-                      disabledReason={away ?? (c.col < cost ? ko.inventory.notEnoughCol : null)}
-                      onClick={() => act(`b-${it.itemId}`, () => api.buy(it.itemId, n), ko.inventory.bought(it.nameKo, n))}
-                    >
-                      {ko.inventory.buy}
-                    </Button>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          shelves.map((shelf) => (
+            <section key={shelf.id} aria-labelledby={`shop-${shelf.id}`}>
+              <h3 id={`shop-${shelf.id}`} className="shop-shelf">{shelf.title}</h3>
+              <ul className="item-list">
+                {shelf.items.map((it) => {
+                  const stack = it.kind === 'consumable';
+                  const n = stack ? qty[it.itemId] ?? 1 : 1;
+                  const cost = it.price * n;
+                  return (
+                    <li key={it.itemId} className="item-row">
+                      <span className="item-main">
+                        <strong>{it.nameKo}</strong>
+                        <span className="faint">{ko.inventory.kinds[it.kind]}</span>
+                        <ItemStats it={it} bag={c.inventory} />
+                        <span className="item-desc muted">{it.descKo}</span>
+                      </span>
+                      <span className="item-side">
+                        <span className="num">{ko.inventory.price(it.price)}</span>
+                        {stack && (
+                          <label className="item-qty-field">
+                            <span className="sr-only">{it.nameKo} {ko.inventory.quantity}</span>
+                            <input
+                              type="number" className="input input-sm num" min={1} max={99} value={n}
+                              onChange={(e) => setQty({ ...qty, [it.itemId]: Math.max(1, Math.min(99, Number(e.target.value) || 1)) })}
+                            />
+                          </label>
+                        )}
+                        <Button
+                          size="sm" busy={busy === `b-${it.itemId}`}
+                          disabledReason={away ?? (c.col < cost ? ko.inventory.notEnoughCol : null)}
+                          onClick={() => act(`b-${it.itemId}`, () => api.buy(it.itemId, n), ko.inventory.bought(it.nameKo, n))}
+                        >
+                          {ko.inventory.buy}
+                        </Button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))
         )}
       </Plate>
     </div>

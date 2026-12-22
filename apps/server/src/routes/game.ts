@@ -9,7 +9,7 @@ import { lifeActionSchema } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  type ClimbResponse, climbQuerySchema, lastAttackSchema, advanceQuestSchema, applyPresetSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
+  type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreaView, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
   type PresetsResponse, type PresetApplyResult,
@@ -25,14 +25,16 @@ import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOri
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
-import { fieldKnowledge, openFieldFloor } from '../services/knowledge.ts';
+import { fieldKnowledge } from '../services/knowledge.ts';
 import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
 import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
 import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
 import { acceptQuest, advanceQuest, questsResponse } from '../services/quests.ts';
 import { climbResponse } from '../services/climb.ts';
-import { createRaid, joinRaid, leaveRaid, raidResponse, setLastAttack, setRaidDirective, setRaidPlan, startRaid } from '../services/raid.ts';
+import { bookRaid, createRaid, devDepart, joinRaid, keepAppointments, leaveRaid, raidResponse, setLastAttack, setRaidDirective, setRaidPlan } from '../services/raid.ts';
+import { departureOf } from '../services/raidRoster.ts';
 import { raidPathResponse } from '../services/raidPath.ts';
+import { devOpenFloors, floorsResponse, travel } from '../services/travel.ts';
 import { applyPresetInBattle, applyPresetToParty, createPreset, deletePreset, presetsResponse } from '../services/presets.ts';
 import { buyInfo, cancelAuction, closeInfoListing, createAuction, createInfoListing, marketView, placeBid } from '../services/market.ts';
 
@@ -56,12 +58,14 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       db.select({ n: count() }).from(accountKnowledge).where(eq(accountKnowledge.accountId, accountId)),
     ]);
     const frontier = floors.filter((f) => f.state !== 'locked').reduce((m, f) => Math.max(m, f.floor), 1);
+    const raid = ch ? await departureOf(db, ch.id) : null;
     return {
       character: ch ? await buildCharacterView(db, ch, t, sub) : null,
       death: ch ? null : await pendingDeathView(db, accountId),
       world: { frontier, floors: floors.filter((f) => f.floor <= frontier + 1) },
       knowledge: { fragments: Number(knowledge[0]?.n ?? 0) },
       battleId: ch ? await runningBattleOf(db, ch.id) : null,
+      departure: raid ? { raidName: raid.name, startsAt: raid.startsAt.toISOString() } : null,
     };
   }
 
@@ -376,45 +380,51 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/api/raid/last-attack', mutateLimit, async (req) => {
     const account = requireAccount(req);
     await setLastAttack(db, account.id, parse(lastAttackSchema, req.body).seek);
-    return raidResponse(db, account.id);
+    return raidResponse(db, account.id, now());
   });
   app.get('/api/raid-path', async (req): Promise<RaidPathResponse> => raidPathResponse(db, requireAccount(req).id));
   app.get('/api/raid', async (req): Promise<RaidResponse> => {
     const account = requireAccount(req);
     await settleBattlesOf(db, account.id, now());
-    return raidResponse(db, account.id);
+    await keepAppointments(db, now());
+    return raidResponse(db, account.id, now());
   });
   app.post('/api/raid', mutateLimit, async (req) => {
     const account = requireAccount(req);
     await createRaid(db, account.id, parse(createRaidSchema, req.body).name);
-    return raidResponse(db, account.id);
+    return raidResponse(db, account.id, now());
   });
   app.post('/api/raid/:id/join', mutateLimit, async (req) => {
     const account = requireAccount(req);
     await joinRaid(db, account.id, parse(idParam, req.params).id);
-    return raidResponse(db, account.id);
+    return raidResponse(db, account.id, now());
   });
   app.post('/api/raid/leave', mutateLimit, async (req) => {
     const account = requireAccount(req);
     await leaveRaid(db, account.id);
-    return raidResponse(db, account.id);
+    return raidResponse(db, account.id, now());
   });
   app.post('/api/raid/directive', mutateLimit, async (req) => {
     const account = requireAccount(req);
     const body = parse(raidDirectiveSchema, req.body);
     await setRaidDirective(db, account.id, body.category, body.directiveId);
-    return raidResponse(db, account.id);
+    return raidResponse(db, account.id, now());
   });
   app.post('/api/raid/plan', mutateLimit, async (req) => {
     const account = requireAccount(req);
     const body = parse(z.object({ partyId: z.string().min(1).max(64), steps: raidPlanStepsSchema.shape.steps.nullable() }), req.body);
     await setRaidPlan(db, account.id, body.partyId, body.steps);
-    return raidResponse(db, account.id);
+    return raidResponse(db, account.id, now());
   });
-  app.post('/api/raid/start', mutateLimit, async (req) => {
+  app.post('/api/raid/book', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    parse(z.object({ acknowledgeRisk: z.literal(true) }), req.body);
-    return { battleId: await startRaid(db, account.id, now()) };
+    await bookRaid(db, account.id, new Date(parse(bookRaidSchema, req.body).startsAt), now());
+    return raidResponse(db, account.id, now());
+  });
+  app.post('/api/raid/unbook', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await bookRaid(db, account.id, null, now());
+    return raidResponse(db, account.id, now());
   });
 
   app.get('/api/presets', async (req): Promise<PresetsResponse> => presetsResponse(db, requireAccount(req).id));
@@ -444,12 +454,24 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const ch = await findLivingCharacter(db, account.id);
     if (!ch) throw new GameError('no_character');
     const [facts, seenAt] = await Promise.all([fieldKnowledge(db, account.id), knowledgeSeenAt(db, account.id)]);
-    return { areas: areaViews(facts, ch.level, await openFieldFloor(db), seenAt) };
+    return { areas: areaViews(facts, ch.level, ch.floor, seenAt) };
+  });
+
+  app.get('/api/floors', async (req): Promise<FloorsResponse> => floorsResponse(db, requireAccount(req).id));
+  app.post('/api/travel', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const { floor } = parse(travelSchema, req.body);
+    // a hunt that has just come home, or a fight that is over, no longer holds one back
+    await settleAccount(db, account.id, now());
+    await settleBattlesOf(db, account.id, now());
+    await travel(db, account.id, floor);
+    return dashboard(account.id);
   });
 
   app.get('/api/shop', async (req) => {
-    requireAccount(req);
-    return { items: shopView() };
+    const ch = await findLivingCharacter(db, requireAccount(req).id);
+    if (!ch) throw new GameError('no_character');
+    return { floor: ch.floor, items: shopView(ch.floor) };
   });
 
   app.post('/api/shop/buy', mutateLimit, async (req) => {
@@ -518,6 +540,14 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       const account = requireAccount(req);
       const body = parse(z.object({ battleId: z.string().uuid(), seconds: z.number().int().min(1).max(600) }), req.body);
       await devAdvanceBattle(db, account.id, body.battleId, body.seconds);
+      return { ok: true };
+    });
+    /** QA only: the caller's raid sets out now, whatever hour it has booked */
+    app.post('/api/dev/raid-depart', async (req) => ({ battleId: await devDepart(db, requireAccount(req).id, now()) }));
+    /** QA only: the world some floors on (see devOpenFloors) */
+    app.post('/api/dev/floor', async (req) => {
+      requireAccount(req);
+      await devOpenFloors(db, parse(z.object({ frontier: z.number().int().min(1).max(5) }), req.body).frontier, now());
       return { ok: true };
     });
     /** QA only: pin the origin (attributes, features, character seed) of the next character this account creates */

@@ -198,39 +198,27 @@ export const worldFloors = pgTable('world_floors', {
   bossDefeatedAt: ts('boss_defeated_at'),
 });
 
-/** Who recorded a floor's cell or fact first on this server (A39). The fragment id never leaves the server. */
-export const firstDiscoveries = pgTable('first_discoveries', {
-  fragmentId: text('fragment_id').primaryKey(),
-  floor: integer('floor').notNull(),
-  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
-  foundAt: ts('found_at').notNull(),
-});
-
-/** A character's part in one floor's race: counted while its boss stands, kept for good afterwards (A39). */
-export const climbMerits = pgTable('climb_merits', {
-  floor: integer('floor').notNull(),
-  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
-  discoveries: integer('discoveries').notNull().default(0),
-  /** the best single raid, not a sum: losing on purpose again and again earns nothing */
-  raidPoints: integer('raid_points').notNull().default(0),
-  raids: integer('raids').notNull().default(0),
-  cleared: boolean('cleared').notNull().default(false),
-  lastAttack: boolean('last_attack').notNull().default(false),
-  updatedAt: ts('updated_at').notNull(),
-}, (t) => [primaryKey({ columns: [t.floor, t.characterId] })]);
-
+/** One name on the monument, as it was that day */
+export interface MonumentName {
+  /** null: a hired adventurer */
+  characterId: string | null;
+  name: string;
+  party: string;
+  /** led the whole raid */
+  raidLeader?: boolean;
+}
 export interface FloorClearRecord {
   raidName: string;
-  leaderName: string;
   /** raids sent at this boss, this one included */
   attempts: number;
   openedAt: string | null;
   durationMs: number;
-  lastAttack: { name: string; kind: 'player' | 'npc' } | null;
-  /** the players who fought, most contribution first; names as they were that day */
-  roster: { characterId: string; name: string; level: number; party: string; fallen: boolean }[];
+  /** how many parties fought: of several only the leaders are named, a lone party is named whole */
+  parties: number;
+  names: MonumentName[];
+  lastAttack: { characterId: string | null; name: string; kind: 'player' | 'npc' } | null;
 }
-/** The Monument of Swordsmen: one record per floor, written once by the raid that opened the way (A40). */
+/** The Monument of Swordsmen: one record per floor, written once by the raid that broke through it (A40). */
 export const floorClears = pgTable('floor_clears', {
   floor: integer('floor').primaryKey(),
   battleId: uuid('battle_id').references(() => battles.id, { onDelete: 'set null' }),
@@ -354,12 +342,11 @@ export const infoPurchases = pgTable('info_purchases', {
 
 /* ---------------------------------------------------------------- tactical combat (M4) */
 
-/** A party: one leader (a character), up to 6 members, players or hired NPC adventurers. */
+/** A party: one leader (a character), up to 6 members, players or hired NPC adventurers. It is wherever its leader stands. */
 export const parties = pgTable('parties', {
   id: uuid('id').primaryKey().defaultRandom(),
   leaderCharacterId: uuid('leader_character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
-  floor: integer('floor').notNull().default(1),
   status: text('status', { enum: ['forming', 'in_battle', 'disbanded'] }).notNull().default('forming'),
   tactics: jsonb('tactics').$type<Tactics>().notNull(),
   /** the raid this party has joined (M5) */
@@ -380,8 +367,14 @@ export const raids = pgTable('raids', {
   status: text('status', { enum: ['forming', 'in_battle', 'disbanded'] }).notNull().default('forming'),
   /** party missions edited by the leaders (null = the encounter's authored template); frozen into the battle at start */
   plan: jsonb('plan').$type<OperationPlan>(),
+  /** the slot of the boss room this raid has booked: it sets out by itself then. Null until the raid leader books one */
+  startsAt: ts('starts_at'),
   createdAt: ts('created_at').notNull().defaultNow(),
-}, (t) => [index('raids_status_idx').on(t.status)]);
+}, (t) => [
+  index('raids_status_idx').on(t.status),
+  // one raid a slot: two raids can never fight the same boss at the same time
+  uniqueIndex('raids_slot_uq').on(t.encounterId, t.startsAt).where(sql`${t.startsAt} IS NOT NULL AND ${t.status} <> 'disbanded'`),
+]);
 
 /** Personal floor quests: lost with the character (GAME_DESIGN §death). */
 export const characterQuests = pgTable('character_quests', {
@@ -455,7 +448,7 @@ export interface BattleResult {
   endTick: number;
   causes: string[];
   rewards: Record<string, { xp: number; col: number; items: Record<string, number>; died: boolean; hpEnd: number; potionsUsed: number }>;
-  /** floor boss raids (A38, A39): how far it got, who ended it, and everyone's part (by unit id) */
+  /** floor boss raids (A38): how far it got, who ended it, and everyone's part (by unit id) */
   raid?: {
     bossHpLeft: number;
     lastAttack: { unitId: string; nameKo: string; kind: 'player' | 'npc'; characterId: string | null } | null;

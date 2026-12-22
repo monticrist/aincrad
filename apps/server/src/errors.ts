@@ -9,6 +9,7 @@ export type ErrorCode =
   | 'market_limit' | 'auction_closed' | 'own_listing' | 'bid_too_low' | 'auction_has_bids' | 'nothing_to_sell' | 'nothing_new' | 'already_purchased'
   | 'not_raid_leader' | 'raid_full' | 'party_over_capacity' | 'raid_over_capacity' | 'in_raid' | 'not_in_raid' | 'raid_required' | 'quest_required' | 'boss_defeated'
   | 'quest_unmet' | 'quest_done' | 'quest_branch' | 'preset_limit' | 'hunt_together'
+  | 'slot_taken' | 'slot_invalid' | 'raid_departing' | 'level_too_low' | 'floor_locked' | 'other_floor' | 'no_boss_yet'
   | 'plan_invalid' | 'order_invalid' | 'order_conflict' | 'no_operation' | 'party_unavailable';
 
 const STATUS: Record<ErrorCode, number> = {
@@ -18,6 +19,7 @@ const STATUS: Record<ErrorCode, number> = {
   no_free_slot: 409, activity_busy: 409, character_dead: 409, not_hunting: 409, not_leader: 403, party_full: 409, not_in_party: 409, already_in_party: 409, directive_locked: 409,
   not_raid_leader: 403, raid_full: 409, party_over_capacity: 409, raid_over_capacity: 409, in_raid: 409, not_in_raid: 409, raid_required: 409, quest_required: 409, boss_defeated: 409,
   quest_unmet: 409, quest_done: 409, quest_branch: 400, preset_limit: 409, hunt_together: 409,
+  slot_taken: 409, slot_invalid: 400, raid_departing: 409, level_too_low: 409, floor_locked: 409, other_floor: 409, no_boss_yet: 409,
   plan_invalid: 400, order_invalid: 400, order_conflict: 409, no_operation: 409, party_unavailable: 409,
   battle_running: 409, battle_over: 409, party_not_ready: 409, in_battle: 409, market_limit: 409, auction_closed: 409, own_listing: 409, bid_too_low: 409,
   auction_has_bids: 409, nothing_to_sell: 409, nothing_new: 409, already_purchased: 409,
@@ -42,5 +44,6 @@ export function mapDbError(err: unknown): GameError | null {
   if (code !== '23505' && !text.includes('duplicate key')) return null;
   if (constraint.includes('one_living') || text.includes('characters_one_living_per_account')) return new GameError('living_character_exists');
   if (constraint.includes('living_name') || text.includes('characters_living_name_ci')) return new GameError('name_taken');
+  if (constraint.includes('raids_slot') || text.includes('raids_slot_uq')) return new GameError('slot_taken');
   return null;
 }

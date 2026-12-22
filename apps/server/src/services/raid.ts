@@ -1,18 +1,21 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { BALANCE, ENCOUNTERS, getDirective, getEncounter, type DirectiveCategory } from '@aincrad/game-data';
+import { and, asc, desc, eq, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
+import { BALANCE, ENCOUNTERS, getDirective, getEncounter, getNpc, type DirectiveCategory } from '@aincrad/game-data';
 import type { Tactics } from '@aincrad/game-engine';
 import {
   OPERATION_ZONES, WAVE_ZONES, floor1Template, ko, validateOperation, type MissionStep, type OperationPlan, type RaidOperationView, type RaidResponse, type RaidView,
 } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, battles, characters, parties, partyMembers, raids } from '../db/schema.ts';
+import { activities, battles, characters, inventoryItems, parties, partyMembers, raids, worldFloors } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { addEvent, audit } from './events.ts';
 import { findLivingCharacter, lockLivingCharacter } from './characters.ts';
-import { knowledgeMap } from './knowledge.ts';
+import { knowledgeMap, requireFloor } from './knowledge.ts';
 import { directiveUnlocked, directiveViews, encounterView, membershipOf } from './party.ts';
-import { launch, settleMembers, sharedKnowledge } from './battle.ts';
-import { floorCleared, hasCompletedBossQuest } from './quests.ts';
+import { bossRoomTaken, launch, settleMembers, sharedKnowledge } from './battle.ts';
+import { stopActivity } from './activity.ts';
+import { readNpcCareers } from './npcCareer.ts';
+import { bookings, dissolveRaid, partyCount, tellRaid } from './raidRoster.ts';
+import { floorCleared, hasCompletedBossQuest, requireStandingBoss } from './quests.ts';
 
 const R = BALANCE.raid;
 const K = ko.raid;
@@ -102,13 +105,16 @@ async function leaderParty(tx: Tx, accountId: string) {
 }
 
 export async function createRaid(db: Db, accountId: string, name: string) {
+  const floor = (await findLivingCharacter(db, accountId))?.floor;
   return db.transaction(async (tx) => {
+    if (floor !== undefined) await requireStandingBoss(tx, floor);
     const { ch, p } = await leaderParty(tx, accountId);
     if (p.status !== 'forming') throw new GameError('battle_running');
     if (p.raidId) throw new GameError('in_raid');
+    // moved on between the two reads: the boss looked at above is not the one here
+    if (ch.floor !== floor) throw new GameError('other_floor');
     const enc = bossEncounter(ch.floor);
-    if (!enc) throw new GameError('not_found');
-    if (await floorCleared(tx, enc.floor)) throw new GameError('boss_defeated');
+    if (!enc) throw new GameError('no_boss_yet');
     if (!(await hasCompletedBossQuest(tx, ch.id, enc.floor))) throw new GameError('quest_required');
     const [r] = await tx.insert(raids).values({ leaderCharacterId: ch.id, name, floor: enc.floor, encounterId: enc.id }).returning();
     await tx.update(parties).set({ raidId: r!.id }).where(eq(parties.id, p.id));
@@ -117,8 +123,12 @@ export async function createRaid(db: Db, accountId: string, name: string) {
 }
 
 export async function joinRaid(db: Db, accountId: string, raidId: string) {
+  const [target] = await db.select({ floor: raids.floor }).from(raids).where(eq(raids.id, raidId));
+  if (!target) throw new GameError('not_found');
   return db.transaction(async (tx) => {
-    const { p } = await leaderParty(tx, accountId);
+    await requireStandingBoss(tx, target.floor);
+    const { ch, p } = await leaderParty(tx, accountId);
+    await requireFloor(tx, ch, target.floor, 'not_found');
     if (p.status !== 'forming') throw new GameError('battle_running');
     if (p.raidId) throw new GameError('in_raid');
     const [r] = await tx.select().from(raids).where(eq(raids.id, raidId)).for('update');
@@ -152,10 +162,8 @@ export async function leaveRaid(db: Db, accountId: string) {
     if (!p.raidId) throw new GameError('not_in_raid');
     const [r] = await tx.select().from(raids).where(eq(raids.id, p.raidId)).for('update');
     if (r && r.status === 'in_battle') throw new GameError('battle_running');
-    if (r && r.leaderCharacterId === ch.id) {
-      await tx.update(raids).set({ status: 'disbanded' }).where(eq(raids.id, r.id));
-      await tx.update(parties).set({ raidId: null }).where(eq(parties.raidId, r.id));
-    } else await tx.update(parties).set({ raidId: null }).where(eq(parties.id, p.id));
+    if (r && r.leaderCharacterId === ch.id) await dissolveRaid(tx, r.id);
+    else await tx.update(parties).set({ raidId: null }).where(eq(parties.id, p.id));
   });
 }
 
@@ -184,61 +192,159 @@ export async function setRaidDirective(db: Db, accountId: string, category: Dire
   });
 }
 
-export async function startRaid(db: Db, accountId: string, now: Date) {
+/* ------------------------------------------------------------ booking the boss room (A41) */
+
+const B = R.booking;
+const MIN = 60_000;
+const SLOT = B.slotMinutes * MIN, NOTICE = B.noticeMinutes * MIN, GRACE = B.graceMinutes * MIN;
+
+/** The slots that can be booked right now, first and last. */
+const bookable = (now: Date) => ({
+  from: Math.ceil((now.getTime() + NOTICE) / SLOT) * SLOT,
+  to: Math.floor((now.getTime() + B.horizonDays * 24 * 60 * MIN) / SLOT) * SLOT,
+});
+
+/** The raid leader books the hour their raid sets out, or gives it back (null). One raid a slot, first come first served. */
+export async function bookRaid(db: Db, accountId: string, startsAt: Date | null, now: Date) {
   const leader = await findLivingCharacter(db, accountId);
   if (!leader) throw new GameError('no_character');
   const r0 = await raidOfLeader(db, leader.id);
-  if (!r0) throw new GameError('not_raid_leader');
-  const ids = (await db.select({ id: parties.id }).from(parties).where(eq(parties.raidId, r0.id))).map((x) => x.id);
-  await settleMembers(db, ids, now);
+  // a raid called off because the boss fell: say that, not that there is no raid
+  if (!r0) throw new GameError(await floorCleared(db, leader.floor) ? 'boss_defeated' : 'not_raid_leader');
+  if (startsAt) {
+    const { from, to } = bookable(now), at = startsAt.getTime();
+    if (at % SLOT !== 0 || at < from || at > to) throw new GameError('slot_invalid');
+  }
   return db.transaction(async (tx) => {
+    await requireStandingBoss(tx, r0.floor);
     const ch = await lockLivingCharacter(tx, accountId);
     const [r] = await tx.select().from(raids).where(eq(raids.id, r0.id)).for('update');
     if (!r || r.leaderCharacterId !== ch.id || r.status === 'disbanded') throw new GameError('not_raid_leader');
     if (r.status !== 'forming') throw new GameError('battle_running');
+    if (startsAt?.getTime() === r.startsAt?.getTime()) return;
+    if (startsAt && (await bookings(tx, r.encounterId)).some((x) => x.raidId !== r.id && x.startsAt === startsAt.toISOString())) throw new GameError('slot_taken');
+    // two leaders reaching for the same slot at once: the unique index lets one of them have it (errors.ts)
+    await tx.update(raids).set({ startsAt }).where(eq(raids.id, r.id));
+    await tellRaid(tx, r.id, startsAt ? 'raid_booked' : 'raid_unbooked', { raid: r.name, ...(startsAt ? { startsAt: startsAt.toISOString() } : {}) }, now);
+    await audit(tx, accountId, 'raid.book', { raidId: r.id, startsAt: startsAt?.toISOString() ?? null });
+  });
+}
+
+/**
+ * The appointment holds whether or not anyone is watching (worker + lazy reads): members still out hunting are called
+ * home in time, and the raids whose hour has come set out by themselves.
+ */
+export async function keepAppointments(db: Db, now: Date) {
+  const out = await db.select({ accountId: characters.accountId, startsAt: raids.startsAt }).from(raids).innerJoin(parties, eq(parties.raidId, raids.id))
+    .innerJoin(partyMembers, eq(partyMembers.partyId, parties.id)).innerJoin(characters, eq(characters.id, partyMembers.characterId))
+    .innerJoin(activities, eq(activities.characterId, characters.id))
+    .where(and(eq(raids.status, 'forming'), lte(raids.startsAt, new Date(now.getTime() + NOTICE)), eq(activities.type, 'hunting'),
+      sql`${activities.state}->>'phase' is distinct from 'returning'`));
+  // the call goes out at its own hour even if the server was asleep then, so the walk home is not cut short
+  for (const { accountId, startsAt } of out) await stopActivity(db, accountId, new Date(startsAt!.getTime() - NOTICE), 'raid');
+  const due = await db.select({ id: raids.id }).from(raids).where(and(eq(raids.status, 'forming'), lte(raids.startsAt, now))).orderBy(asc(raids.startsAt));
+  for (const { id } of due) await depart(db, id, now);
+}
+
+type Lapse = 'late' | 'room' | 'leader';
+
+/**
+ * One raid sets out: every party that is ready goes in, the others stay behind. Without the raid leader's own party, or
+ * long after its hour (the server was down), the raid stays home and has to book again.
+ */
+async function depart(db: Db, raidId: string, now: Date): Promise<{ battleId: string } | { lapsed: Lapse } | null> {
+  const [r0] = await db.select().from(raids).where(eq(raids.id, raidId));
+  if (!r0) return null;
+  const partyIds = async (d: Db | Tx) => (await d.select({ id: parties.id }).from(parties).where(eq(parties.raidId, raidId))).map((x) => x.id);
+  await settleMembers(db, await partyIds(db), now);
+  const occupied = await bossRoomTaken(db, r0.encounterId, now);
+  return db.transaction(async (tx) => {
+    // floor, characters, parties, raid: the same order as a leader joining or leaving, so nobody waits in a circle
+    await tx.select({ floor: worldFloors.floor }).from(worldFloors).where(eq(worldFloors.floor, r0.floor)).for('share');
+    const ids = await partyIds(tx);
+    const ms = ids.length ? await tx.select({ id: partyMembers.characterId }).from(partyMembers).where(and(inArray(partyMembers.partyId, ids), isNotNull(partyMembers.characterId))) : [];
+    const them = inArray(characters.id, ms.map((x) => x.id!));
+    if (ms.length) await tx.select({ id: characters.id }).from(characters).where(them).orderBy(characters.id).for('update');
+    const ps = await tx.select().from(parties).where(eq(parties.raidId, raidId)).orderBy(asc(parties.id)).for('update');
+    const [r] = await tx.select().from(raids).where(eq(raids.id, raidId)).for('update');
+    // called off, moved, or sent out by another request in the meantime
+    if (r?.status !== 'forming' || !r.startsAt || r.startsAt > now) return null;
+    // town is where everyone recovers, as after a hunt or in training: they have been there since the notice at least
+    if (ms.length) await tx.update(characters).set({ hp: characters.maxHp }).where(and(them, eq(characters.status, 'alive')));
+    const ready = await partyReadiness(tx, ps);
+    const goes = (p: PartyRow | undefined) => Boolean(p && !ready.get(p.id)!.whyKo);
+    const own = ps.find((p) => p.leaderCharacterId === r.leaderCharacterId);
+    const lapsed: Lapse | null = now.getTime() - r.startsAt.getTime() > GRACE ? 'late' : occupied ? 'room' : goes(own) ? null : 'leader';
+    if (lapsed) {
+      await tx.update(raids).set({ startsAt: null }).where(eq(raids.id, r.id));
+      await tellRaid(tx, r.id, 'raid_lapsed', { raid: r.name, why: lapsed }, now);
+      return { lapsed };
+    }
+    for (const p of ps.filter((x) => !goes(x))) {
+      await tellRaid(tx, r.id, 'raid_left_behind', { raid: r.name, why: ready.get(p.id)!.whyKo }, now, p.id);
+      await tx.update(parties).set({ raidId: null }).where(eq(parties.id, p.id));
+    }
+    // the raid leader's party goes first (it fields the first lane); every party fights under the raid-wide directives
+    const ordered = [own!, ...ps.filter((p) => p !== own && goes(p))].map((p, _i, all) => ({ ...p, tactics: { ...p.tactics, ...raidPart(all[0]!.tactics) } }));
+    const going = ordered.map((p) => p.id);
+    // those who died before the raid set out are no longer anyone's party members
+    const dead = await tx.select({ id: characters.id }).from(characters).innerJoin(partyMembers, eq(partyMembers.characterId, characters.id))
+      .where(and(inArray(partyMembers.partyId, going), eq(characters.status, 'dead')));
+    if (dead.length) await tx.delete(partyMembers).where(inArray(partyMembers.characterId, dead.map((x) => x.id)));
     const enc = getEncounter(r.encounterId)!;
-    if (await floorCleared(tx, enc.floor)) throw new GameError('boss_defeated');
-    const ps = await tx.select().from(parties).where(eq(parties.raidId, r.id)).orderBy(asc(parties.id)).for('update');
-    if (ps.some((p) => p.status !== 'forming')) throw new GameError('battle_running');
-    // the raid leader's party goes first (it fields the first lane)
-    const ordered = [...ps.filter((p) => p.leaderCharacterId === ch.id), ...ps.filter((p) => p.leaderCharacterId !== ch.id)]
-      // every party fights under the raid leader's raid-wide directives
-      .map((p, _i, all) => ({ ...p, tactics: { ...p.tactics, ...raidPart(all[0]!.tactics) } }));
     let operation: OperationPlan | undefined;
     if (operationZones(enc.id)) {
-      const ids = ordered.map((p) => p.id);
-      const eff = effectivePlan(r.plan ?? null, ids).plan;
-      if (validateOperation(eff, planContext(enc.id, ids)).length) throw new GameError('plan_invalid');
-      operation = eff;
+      operation = effectivePlan(r.plan ?? null, going).plan;
+      // a plan that leans on a party left behind cannot run: the basic one does
+      if (validateOperation(operation, planContext(enc.id, going)).length) operation = effectivePlan(null, going).plan;
     }
-    const id = await launch(tx, accountId, ordered, enc, r.id, now, operation ? { operation } : {});
+    const [leader] = await tx.select({ accountId: characters.accountId }).from(characters).where(eq(characters.id, r.leaderCharacterId));
+    const battleId = await launch(tx, leader!.accountId, ordered, enc, r.id, now, operation ? { operation } : {});
     await tx.update(raids).set({ status: 'in_battle' }).where(eq(raids.id, r.id));
-    return id;
+    return { battleId };
   });
+}
+
+/** Dev only: the caller's raid sets out now, whatever the timetable says. */
+export async function devDepart(db: Db, accountId: string, now: Date) {
+  const leader = await findLivingCharacter(db, accountId);
+  const r = leader && await raidOfLeader(db, leader.id);
+  if (!r) throw new GameError('not_raid_leader');
+  if (r.status !== 'forming') throw new GameError('battle_running');
+  await db.update(raids).set({ startsAt: now }).where(eq(raids.id, r.id));
+  const out = await depart(db, r.id, now);
+  if (!out || 'lapsed' in out) throw new GameError(out?.lapsed === 'room' ? 'battle_running' : 'party_not_ready');
+  return out.battleId;
 }
 
 /* ------------------------------------------------------------ view */
 
-export async function raidResponse(db: Db, accountId: string): Promise<RaidResponse> {
+export async function raidResponse(db: Db, accountId: string, now: Date): Promise<RaidResponse> {
   const ch = await findLivingCharacter(db, accountId);
   if (!ch) throw new GameError('no_character');
   const m = await membershipOf(db, ch.id);
-  const cleared = await floorCleared(db, ch.floor);
-  const questDone = await hasCompletedBossQuest(db, ch.id, ch.floor);
   const isPartyLeader = m?.party.leaderCharacterId === ch.id;
-  let raid: RaidView | null = null;
-  if (m?.party.raidId) raid = await raidView(db, m.party.raidId, ch.id, m.party.id);
-  const open = await db.select({
-    id: raids.id, name: raids.name, leader: characters.name,
-    n: sql<number>`(select count(*)::int from parties p where p.raid_id = ${raids.id} and p.status <> 'disbanded')`,
-  }).from(raids).innerJoin(characters, eq(characters.id, raids.leaderCharacterId))
-    .where(and(eq(raids.status, 'forming'), eq(raids.floor, ch.floor))).orderBy(desc(raids.createdAt)).limit(20);
-  const createBlockedKo = cleared ? K.floorCleared : !m ? K.needParty : !isPartyLeader ? K.needPartyLeader : !questDone ? K.needQuest : null;
+  const raid = m?.party.raidId ? await raidView(db, m.party.raidId, ch.id, m.party.id) : null;
+  // the raid one has joined stays at hand wherever one goes meanwhile; else this is about the floor one stands on (A43)
+  const floor = raid?.floor ?? ch.floor;
+  const cleared = await floorCleared(db, floor);
+  const questDone = await hasCompletedBossQuest(db, ch.id, floor);
+  const enc = bossEncounter(floor);
+  const slots = bookable(now);
+  const open = await db.select({ id: raids.id, name: raids.name, leader: characters.name, startsAt: raids.startsAt, n: partyCount }).from(raids).innerJoin(characters, eq(characters.id, raids.leaderCharacterId))
+    .where(and(eq(raids.status, 'forming'), eq(raids.floor, floor))).orderBy(sql`${raids.startsAt} asc nulls last`, desc(raids.createdAt)).limit(20);
+  const createBlockedKo = cleared ? K.floorCleared : !enc ? K.noBoss : !m ? K.needParty : !isPartyLeader ? K.needPartyLeader : !questDone ? K.needQuest : null;
   const joinBlockedKo = !m ? K.needParty : !isPartyLeader ? K.needPartyLeader : null;
   return {
-    raid,
-    openRaids: open.filter((o) => o.id !== raid?.id).map((o) => ({ id: o.id, name: o.name, leaderName: o.leader, parties: o.n, maxParties: BALANCE.capacity.raidParties })),
+    floor, hasBoss: Boolean(enc), raid,
+    openRaids: open.filter((o) => o.id !== raid?.id).map((o) => ({
+      id: o.id, name: o.name, leaderName: o.leader, parties: o.n, maxParties: BALANCE.capacity.raidParties, startsAt: o.startsAt?.toISOString() ?? null,
+    })),
     createBlockedKo, joinBlockedKo, floorCleared: cleared,
+    timetable: cleared || !enc ? null : {
+      slotMinutes: B.slotMinutes, noticeMinutes: B.noticeMinutes, from: new Date(slots.from).toISOString(), to: new Date(slots.to).toISOString(),
+      booked: await bookings(db, enc.id),
+    },
   };
 }
 
@@ -270,33 +376,50 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string)
     };
   }
   return {
-    id: r.id, name: r.name, status: r.status, isRaidLeader: r.leaderCharacterId === meId,
+    id: r.id, name: r.name, floor: r.floor, status: r.status, isRaidLeader: r.leaderCharacterId === meId,
     isPartyLeader: ps.some((x) => x.p.leaderCharacterId === meId),
     parties: ps.map((x) => ({
-      id: x.p.id, name: x.p.name, leaderName: x.leaderName, members: ready.get(x.p.id)?.members ?? 0, ready: ready.get(x.p.id)?.ready ?? false,
+      id: x.p.id, name: x.p.name, leaderName: x.leaderName, members: ready.get(x.p.id)?.members ?? 0, notReadyKo: ready.get(x.p.id)?.whyKo ?? null,
       isMine: x.p.id === myPartyId, isRaidLeaderParty: x.p.leaderCharacterId === r.leaderCharacterId,
     })),
     maxParties: BALANCE.capacity.raidParties,
     encounter: encounterView(enc, known),
     directives: directiveViews(leaderParty?.tactics ?? ps[0]!.p.tactics, enc, shared).filter((d) => isRaidCategory(d.category)),
     battleId: running?.id ?? null,
+    startsAt: r.startsAt?.toISOString() ?? null,
     operation,
     seeksLast: mine?.seeks ?? false,
   };
 }
 
-async function partyReadiness(db: Db, ps: PartyRow[]) {
-  const out = new Map<string, { members: number; ready: boolean }>();
+/**
+ * Why a party would be left behind if the raid set out now (null: it goes). A member who is hunting is called back in
+ * time and rests in town, so that only counts at the hour itself; the dead no longer count at all, unless they lead.
+ */
+async function partyReadiness(db: Db | Tx, ps: PartyRow[]) {
+  const out = new Map<string, { members: number; whyKo: string | null }>();
   if (ps.length === 0) return out;
-  const ms = await db.select({ partyId: partyMembers.partyId, c: characters }).from(partyMembers)
+  const W = K.notReadyWhy;
+  const ms = await db.select({ m: partyMembers, c: characters }).from(partyMembers)
     .leftJoin(characters, eq(characters.id, partyMembers.characterId)).where(inArray(partyMembers.partyId, ps.map((p) => p.id)));
   const ids = ms.flatMap((x) => (x.c ? [x.c.id] : []));
-  const hunting = ids.length ? (await db.select({ id: activities.characterId }).from(activities).where(and(inArray(activities.characterId, ids), eq(activities.type, 'hunting')))).map((x) => x.id) : [];
+  const [hunting, armed, careers] = await Promise.all([
+    ids.length ? db.select({ id: activities.characterId }).from(activities).where(and(inArray(activities.characterId, ids), eq(activities.type, 'hunting'))) : [],
+    ids.length ? db.select({ id: inventoryItems.characterId }).from(inventoryItems).where(and(inArray(inventoryItems.characterId, ids), eq(inventoryItems.equippedSlot, 'weapon'))) : [],
+    readNpcCareers(db),
+  ]);
   for (const p of ps) {
-    const mine = ms.filter((x) => x.partyId === p.id);
-    const ok = mine.every((x) => !x.c || (x.c.status === 'alive' && !hunting.includes(x.c.id) && x.c.hp >= x.c.maxHp * BALANCE.combat.minHpToStart));
-    out.set(p.id, { members: mine.length, ready: ok });
+    const all = ms.filter((x) => x.m.partyId === p.id), alive = all.filter((x) => x.c?.status !== 'dead');
+    const leader = alive.find((x) => x.c?.id === p.leaderCharacterId)?.c;
+    const fee = alive.reduce((n, x) => n + (x.m.npcId ? getNpc(x.m.npcId)?.fee ?? 0 : 0), 0);
+    const players = alive.flatMap((x) => (x.c ? [x.c] : []));
+    const whyKo = !leader ? W.leader
+      : alive.length > BALANCE.capacity.partyMembers ? W.size
+        : alive.some((x) => x.m.npcId && careers.get(x.m.npcId)?.activity === 'dead') ? W.npc
+          : players.some((c) => hunting.some((h) => h.id === c.id)) ? W.hunting
+            : players.some((c) => !armed.some((x) => x.id === c.id)) ? W.weapon
+              : leader.col < fee ? W.fee : null;
+    out.set(p.id, { members: all.length, whyKo });
   }
   return out;
 }
-

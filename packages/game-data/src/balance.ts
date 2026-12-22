@@ -314,6 +314,33 @@ export const BALANCE = {
   },
   shop: { maxQuantity: 99 },
   /**
+   * Equipment by floor (A42): a character is as strong as what they wear, every floor sells its own line, and it takes
+   * a level to put it on. A floor's monsters are built against its own shop (upperFloors.ts), so last floor's gear
+   * falls behind. The first floor's numbers are the ones hunting and its boss were balanced on.
+   */
+  gear: {
+    /** attack per floor above the first, as a share of the first floor's iron weapon */
+    weaponPerFloor: 0.4,
+    /** defence of the first floor's leather coat, and what each floor above adds */
+    firstArmor: 4, armorPerFloor: 5,
+    /**
+     * How much of that a floor's monsters answer with health and attack. Measured (scripts/gear-trials.mjs) so that
+     * hunting in the floor's own gear goes as fast as it did when iron did for every floor.
+     */
+    monsterHp: 0.5, monsterAtk: 0.8,
+    /** what a workshop makes from a floor's materials is ahead of its shop by this share of the step to the next floor */
+    craftedLead: 0.5,
+    /** level to wear the first floor's shop line; from the second floor on, this far above the floor's reference level */
+    firstLevel: { weapon: 5, armor: 3 }, levelAboveReference: 6,
+    /**
+     * Col for a floor's shop weapon and armour. Measured alone, in last floor's gear: a weapon is about four to seven
+     * hours of hunting in the floor's best-paying field. The harder fields pay less.
+     */
+    price: {
+      1: { weapon: 900, armor: 450 }, 2: { weapon: 1500, armor: 700 }, 3: { weapon: 1800, armor: 850 }, 4: { weapon: 2100, armor: 1000 }, 5: { weapon: 2400, armor: 1150 },
+    } as Record<number, { weapon: number; armor: number }>,
+  },
+  /**
    * Phase 13: whether a party member steps in to protect an endangered partner. Initial values.
    * score = base + feature biases + situation − own wounds; protect when score ≥ 0.
    */
@@ -989,22 +1016,14 @@ export const BALANCE = {
     },
   },
   /**
-   * Climbing as a competition (A39, docs/CLIMB.md): one floor is one race, from its opening to its boss's fall. Growth
-   * limits keep the field close on any one floor, so what is counted is what a character did there, never its level.
+   * Climbing is what everyone in the castle does together (A39, docs/CLIMB.md): a floor opens, the players prepare, and
+   * one raid breaks through. Nothing here is scored: all a floor ever settles is who brought its boss down.
    */
   climb: {
-    /** what a member's part in a raid is made of; each is its share of the whole raid's, 1 = an even share */
+    /** what a member's part in a raid is made of (battle report); each is its share of the whole raid's, 1 = an even share */
     contribution: { offense: 0.5, defense: 0.25, support: 0.1, teamwork: 0.15 },
-    points: {
-      /** a map cell or a fact nobody on the server had recorded yet */
-      discovery: 1,
-      /** the best raid: × contribution × how far the boss was brought down */
-      raid: 80, raidMax: 240,
-      clear: 120, lastAttack: 120,
-    },
-    /** share of the boss's bonus Col that follows contribution (up to `contributionCap` even shares) */
-    colByContribution: 0.5, contributionCap: 2,
-    boardSize: 20, attemptsShown: 8,
+    /** raids listed on the climb page, latest first */
+    attemptsShown: 8,
   },
 
   /** M5: raids, floor bosses, frontier (A23–A26) */
@@ -1015,6 +1034,19 @@ export const BALANCE = {
     raidCategories: ['formation', 'mechanic', 'withdrawal'] as const,
     /** boss fights may run longer than field fights */
     bossMaxTicks: 3000,
+    /**
+     * The boss room is booked, one raid a slot (A41): nobody ever fights the same boss at the same time. A slot is
+     * longer than the longest boss fight plus the grace, so one raid is always out before the next one goes in.
+     */
+    booking: {
+      slotMinutes: 30,
+      /** the shortest notice a raid gets; hunting members walk home in it (the longest way back takes 5 minutes) */
+      noticeMinutes: 10,
+      /** how far ahead a slot can be booked */
+      horizonDays: 7,
+      /** a raid the server could not send out within this long after its hour stays home */
+      graceMinutes: 5,
+    },
     /** boss HP grows with the number of parties so one party cannot carry a raid alone */
     bossHpPerExtraParty: 0.6,
     presetsPerAccount: 10,

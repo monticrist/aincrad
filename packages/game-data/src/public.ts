@@ -8,6 +8,7 @@ export * from './skillSpace.ts';
 export * from './styles.ts';
 export * from './archetypes.ts';
 export { BALANCE, fieldPackRange } from './balance.ts';
+export { gearLevel } from './gear.ts';
 export * from './tactics.ts';
 export { PATTERN_NAMES, BASIC_PATTERNS, basicMixLabel, playerAttack, swordSkillPattern, affinityBand, type AttackPattern } from './attacks.ts';
 export * from './life.ts';

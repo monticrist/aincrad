@@ -27,7 +27,7 @@ Weapon condition uses a native meter with a numeric value on equipment and shop 
 ## Game components (`components/game/`)
 | Component | Purpose | Status |
 |---|---|---|
-| `ActivityBar` | Persistent top bar: name, level, HP, activity, risk, pending decisions, Col, floor, data age | Built |
+| `ActivityBar` | Persistent top bar: name, level, HP, activity, risk, pending decisions, the booked raid's departure, Col, floor (opens `FloorPicker`), data age | Built |
 | `AdventurerPortrait` | Shared decorative explorer illustration in character and equipment windows | Built |
 | `CharacterSummary` | Name, current weapon, level, XP progress, HP, Col and skill slots | Built |
 | `MissionStateChip` / `OperationStatus` / `OrderForm` / `OperationPlanEditor` (`RaidOperation.tsx`) | Raid Operation R1: mission state (icon + text), per-party mission/destination/progress/expected-vs-actual, relayed order list, live positioning order form with per-party locks and a map-picked point, and the raid-preparation mission editor with read-only parties and plan issues | Built |
@@ -66,8 +66,10 @@ Weapon condition uses a native meter with a numeric value on equipment and shop 
 | `RaidCommandPanel` (RaidPage `raid-directives`) | Raid-wide categories for the raid leader; read-only with reason for others | Built M5 |
 | `DirectivePresets` | Saved directive sets, diff preview (current → preset, blocked categories with reasons), apply | Built M5 |
 | `QuestSteps` (QuestsPage) | Steps done / current / upcoming (name only), branch choice with requirement state and reward | Built M5 |
-| `RaidPath` | Hunting, exploration, growth, quest, party and raid as one list: icon + state text, 필수/권장, one 다음 할 일 with its link. Dashboard and raid page. All facts come from `/api/raid-path` | Built |
-| `ClimbPage` (`/climb`) | One floor's race: floor picker, standings (rank and score first, so a phone shows them), boss attempts, this floor's growth limits beside the next one's, the monument (dead names struck through and labelled 사망). Counts only, from `/api/climb` | Built |
+| `RaidPath` | Hunting, gear, exploration, growth, quest, party and raid as one list: icon + state text, 필수/권장, one 다음 할 일 with its link. Dashboard, and the raid page while the boss stands. Beaten or bossless floor: one line and the way on. All facts come from `/api/raid-path` | Built |
+| `FloorPicker`, `TravelButton` | The floor one stands on and the way to another. Button (`bar`: the floor itself, in the status bar; `titled`: beside a title that names the floor) + dialog in the page's own colours: open floors highest first with 최전선 / 돌파됨 (icon + text), whether the raid exists, gear level, level cap, players; the next shut floor as one line. No row buttons while hunting or fighting, one reason instead. No confirmation: the trip is free and can be undone | Built |
+| `RaidBooking`, `BookedRaids` | Day and time of the boss room: taken slots named and disabled, the rule and what happens at the hour, a confirmation before booking (the fight can kill). Members see it read-only with the reason. `BookedRaids` lists everyone's bookings on the raid and climb pages | Built |
+| `ClimbPage` (`/climb`) | One floor of the climb: floor picker with the way there, whether the boss stands, booked raids and past attempts, this floor's limits and gear beside the next one's, the monument (party leaders, or the whole party if alone, and the Last Attack; dead names struck through and labelled 사망). No scores, no ranking. From `/api/climb` | Built |
 | Last Attack choice (RaidPage `raid-last`) | Checkbox for the viewer's own character with its risk and reward; locked during a battle with the reason | Built |
 | `CombatTimeline` | Observable preparation/execution/recovery tracks | Built M4 |
 | `CombatLab` | Development-only /combat-lab. Seven deterministic v1 recordings feed the normal HuntingStage, clock controls and a synchronized event inspector. | Phase 01 |

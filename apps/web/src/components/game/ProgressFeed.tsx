@@ -1,9 +1,11 @@
 import { ko, type CharacterEventView } from '@aincrad/shared';
 import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
-import { relativeTime, fmt } from '../../lib/format.ts';
+import { appointment, relativeTime, fmt } from '../../lib/format.ts';
 import { EmptyState } from '../ui/EmptyState.tsx';
 
-function describe(e: CharacterEventView): string {
+const E = ko.events;
+
+export function describe(e: CharacterEventView, now: number): string {
   const p = e.payload as Record<string, unknown>;
   const skillName = (id: unknown) => (typeof id === 'string' ? getSkill(id)?.nameKo ?? id : '');
   const technique = typeof p.swordSkillId === 'string' ? getSwordSkill(p.swordSkillId)?.nameKo : undefined;
@@ -29,7 +31,14 @@ function describe(e: CharacterEventView): string {
         + (Number(p.newFragments) || Number(p.upgradedFragments) ? ` · ${ko.hunting.rules.gains(Number(p.newFragments ?? 0), Number(p.upgradedFragments ?? 0))}` : '')
         + (Number(p.predictedEvades) > 0 ? ` · ${ko.familiarity.predicted(Number(p.predictedEvades))}` : '');
     case 'hunt_recall':
-      return '귀환 명령 — 마을로 걸어서 돌아가는 중';
+      return p.reason === 'raid' ? '레이드 출발 전 귀환 — 마을로 걸어서 돌아가는 중' : '귀환 명령 — 마을로 걸어서 돌아가는 중';
+    case 'raid_joined': return E.raid_joined(String(p.party));
+    case 'raid_booked': return E.raid_booked(String(p.raid), appointment(Date.parse(String(p.startsAt)), now));
+    case 'raid_unbooked': return E.raid_unbooked(String(p.raid));
+    case 'raid_lapsed': return E.raid_lapsed(String(p.raid), String(p.why));
+    case 'raid_left_behind': return E.raid_left_behind(String(p.raid), String(p.why));
+    case 'raid_called_off': return E.raid_called_off(Number(p.floor));
+    case 'floor_cleared': return E.floor_cleared(Number(p.floor));
     case 'hunt_policy_changed':
       return '사냥 중 운용 방식을 바꿨습니다 — 지금부터 적용';
     case 'hunt_withdrawn':
@@ -46,8 +55,10 @@ function describe(e: CharacterEventView): string {
       return p.reason === 'player' ? '활동을 중단했습니다' : p.reason === 'replaced' ? '이전 활동을 교체했습니다' : '활동이 종료되었습니다';
     case 'character_created':
       return `${String(p.name)}, 시작의 도시에 도착`;
-    default:
-      return ko.events[e.type as keyof typeof ko.events] ?? e.type;
+    default: {
+      const label = E[e.type as keyof typeof E];
+      return typeof label === 'string' ? label : e.type;
+    }
   }
 }
 
@@ -57,7 +68,7 @@ export function ProgressFeed({ events, now }: { events: CharacterEventView[]; no
     <ol className="feed">
       {events.map((e) => (
         <li key={e.id} className="feed-row" data-type={e.type}>
-          <span className="feed-text">{describe(e)}</span>
+          <span className="feed-text">{describe(e, now)}</span>
           <time className="faint num" dateTime={e.createdAt}>{relativeTime(e.createdAt, now)}</time>
         </li>
       ))}

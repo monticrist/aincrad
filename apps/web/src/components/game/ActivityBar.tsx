@@ -1,10 +1,11 @@
 import { Link } from 'react-router';
-import { Sparkles, WifiOff } from 'lucide-react';
+import { CalendarClock, Sparkles, Swords, WifiOff } from 'lucide-react';
 import { ko } from '@aincrad/shared';
-import { getSkill, getSwordSkill } from '@aincrad/game-data/public';
+import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
-import { duration, fmt, relativeTime } from '../../lib/format.ts';
+import { appointment, duration, fmt, relativeTime, timeLeft } from '../../lib/format.ts';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
+import { FloorPicker } from './FloorPicker.tsx';
 import { HealthBar } from './HealthBar.tsx';
 
 /** Persistent across pages: who, how alive, doing what, how risky, what awaits a decision. */
@@ -15,6 +16,8 @@ export function ActivityBar() {
   const a = c.activity;
   const moveName = a?.swordSkillId ? getSwordSkill(a.swordSkillId)?.nameKo : undefined;
   const pending = c.pendingChoices.length;
+  const out = data.departure && { at: Date.parse(data.departure.startsAt), name: data.departure.raidName };
+  const soon = out && out.at - now <= BALANCE.raid.booking.noticeMinutes * 60_000;
   return (
     <div className="abar" role="region" aria-label="현재 상태">
       <div className="abar-who">
@@ -43,6 +46,14 @@ export function ActivityBar() {
         )}
         <RiskBadge level={a?.risk ?? 'safeZone'} />
       </div>
+      {data.battleId ? (
+        <Link to={`/battle/${data.battleId}`} className="abar-raid" data-soon=""><Swords aria-hidden="true" strokeWidth={1.75} /><span>{ko.party.viewBattle}</span></Link>
+      ) : out && (
+        <Link to="/raid" className="abar-raid" data-soon={soon ? '' : undefined} title={out.name}>
+          <CalendarClock aria-hidden="true" strokeWidth={1.75} />
+          <span className="num">{out.at > now ? ko.raid.booking.bar(appointment(out.at, now), timeLeft(out.at - now)) : ko.raid.booking.barSoon}</span>
+        </Link>
+      )}
       {pending > 0 && (
         <Link to="/#growth" className="abar-pending">
           <Sparkles aria-hidden="true" strokeWidth={1.75} />
@@ -51,7 +62,7 @@ export function ActivityBar() {
       )}
       <div className="abar-meta">
         <span className="num">{fmt(c.col)} {ko.character.col}</span>
-        <span>{ko.character.floorN(c.floor)}</span>
+        <FloorPicker bar />
         {connection === 'reconnecting' ? (
           <span className="abar-conn" role="status"><WifiOff aria-hidden="true" strokeWidth={1.75} />{ko.status.reconnecting}</span>
         ) : (

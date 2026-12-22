@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import type { DashboardResponse } from '@aincrad/shared';
-import { BALANCE } from '@aincrad/game-data';
+import { BALANCE, gearLevel } from '@aincrad/game-data';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
@@ -218,7 +218,7 @@ describe('idle training, level-ups and proficiency', () => {
     expect(c.familiarity.use.find((s) => s.id === 'oneHandedSword')!.seen).toBe(180);
     expect((await p.post('/api/character/skills/slot', { skillId: 'slant', slot: 1 })).statusCode).toBe(404);
     expect((await train('vertical')).statusCode).toBe(200);
-    await ctx.handle.db.update(characters).set({ col: 1200 }).where(eq(characters.id, id));
+    await ctx.handle.db.update(characters).set({ col: 1200, level: gearLevel('weapon', 1) }).where(eq(characters.id, id));
     await p.post('/api/shop/buy', { itemId: 'ironSword', quantity: 1 });
     await p.post('/api/shop/buy', { itemId: 'smallSword', quantity: 1 });
     const inv = (await read()).inventory;
