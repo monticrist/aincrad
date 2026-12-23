@@ -1,13 +1,15 @@
 // node --import tsx scripts/floor-growth.mjs [seeds]
 // Compare identical starting characters and seed sets. Knowledge stays fixed in each run
 // to isolate a guide's effect from the experience of learning during an expedition.
+// Everybody fights by the server's rules (`liveState`), on the real west field with its mixed groups.
+import { HUNTING_AREAS } from '@aincrad/game-data';
 import { DEFAULT_POLICY, fieldLimits, maxHpFor, practiceBudget, simulateHunting } from '../packages/game-engine/src/index.ts';
-import { makeState, area } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const seeds = Number(process.argv[2] ?? 1000);
 if (!Number.isSafeInteger(seeds) || seeds < 1) throw new RangeError('Expected a positive seed count');
-const start = makeState({ level: fieldLimits(1).levelCap, weapon: 'ironSpear', prof: 80 });
-const field = area('f1-west-field');
+const start = liveState({ level: fieldLimits(1).levelCap, weapon: 'ironSpear', prof: 80 });
+const field = HUNTING_AREAS['f1-west-field'];
 const bouts = 120;
 const guide = {};
 for (let seed = 1; seed <= 16; seed++) {

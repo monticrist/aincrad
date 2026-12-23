@@ -1,9 +1,10 @@
 // Reproducible, paired-seed benchmark. Does not mutate BALANCE, player saves, or production DB.
+// Everybody fights by the server's rules (`liveState`; careers take them from the engine itself).
 import { writeFileSync } from 'node:fs';
 import { NPC_ADVENTURERS,HUNTING_AREAS } from '@aincrad/game-data';
 import { STATUS_DEFINITIONS,STATUS_IDS } from '@aincrad/shared';
 import { Rng,deriveSeed,startingAttributes,simulateHunting,DEFAULT_POLICY,createNpcCareer,advanceNpcCareer } from '@aincrad/game-engine';
-import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 const seeds=Number(process.argv[2]??64), careerMinutes=Number(process.argv[3]??240), output=process.argv[4]??'status-balance-report.json';
 if(!Number.isInteger(seeds)||seeds<1||seeds>2000||!Number.isInteger(careerMinutes)||careerMinutes<1||careerMinutes>10080)throw Error('Usage: npm run balance:status -- [seeds 1..2000] [career minutes 1..10080] [output path]');
 const rounded=x=>Number(x.toFixed(4));
@@ -32,10 +33,10 @@ for(const sc of scenarios)for(const [profile,features] of Object.entries(presets
   const status={},techniques={};
   for(let i=0;i<seeds;i++){
     const seed=deriveSeed(193, i);
-    const initial=makeState({...sc,potions:6,crystals:1});
+    const initial=liveState({...sc,potions:6,crystals:1});
     initial.attributes=startingAttributes(initial.weapon.type,new Rng(deriveSeed(seed,4)));
     // Recompute HP after changing the starting attribute sample.
-    const orig=makeState({...sc,attrs:initial.attributes});
+    const orig=liveState({...sc,attrs:initial.attributes});
     initial.hp=initial.maxHp=orig.maxHp;
     initial.features=[...features];
     const r=simulateHunting(initial,HUNTING_AREAS[sc.areaId],DEFAULT_POLICY,sc.bouts,seed);

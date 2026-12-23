@@ -1,13 +1,14 @@
 // Combat loop audit (hunting engine): solo and party hunting. Same questions as combat-loop-audit.mjs, answered from
 // the bout trace: how each hunter's time is split, basic vs Sword Skill, how impacts are spaced, how often Switch happens.
 // The hunting engine has no battlefield positions (formation slots only), so movement is not measurable here.
+// Everybody fights by the server's rules (`liveState`), on the real west field with its mixed groups.
 // Usage: node --import tsx scripts/hunting-loop-audit.mjs [trials]
-import { NPC_ADVENTURERS, BALANCE } from '@aincrad/game-data';
+import { NPC_ADVENTURERS, BALANCE, HUNTING_AREAS } from '@aincrad/game-data';
 import { DEFAULT_POLICY, Rng, npcAlly, simulateHunting, startingAttributes } from '@aincrad/game-engine';
-import { area, makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const N = Number(process.argv[2] ?? 300);
-const field = { ...area('f1-west-field'), encounterChance: 1 };
+const field = { ...HUNTING_AREAS['f1-west-field'], encounterChance: 1 };
 const team = ['npc-tank-1', 'npc-striker-1', 'npc-support-1', 'npc-striker-2', 'npc-tank-2', 'npc-support-2']
   .map((id) => npcAlly(NPC_ADVENTURERS.find((n) => n.id === id)));
 BALANCE.hunting.followUpMax = 0;
@@ -18,7 +19,7 @@ function run(size) {
   let switches = 0, fightMs = 0, hunters = 0, skillImpacts = 0, burst = 0;
   const gaps = [], skillGaps = [];
   for (let i = 1; i <= N; i++) {
-    const s = makeState({ attrs: startingAttributes('oneHandedSword', new Rng(i * 937)) });
+    const s = liveState({ attrs: startingAttributes('oneHandedSword', new Rng(i * 937)) });
     if (size > 1) s.party = { role: 'striker', allies: team.slice(0, size - 1) };
     const r = simulateHunting(s, field, DEFAULT_POLICY, 1, i * 15485863, { traceBouts: 1 });
     const b = r.trace[0];

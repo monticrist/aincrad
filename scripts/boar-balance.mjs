@@ -1,6 +1,7 @@
 // Run with node --experimental-transform-types scripts/boar-balance.mjs (Node 24).
+// By the server's rules (`liveState`), against Frenzy Boars alone: `area` is the west field with no other species.
 import { DEFAULT_POLICY, Rng, simulateHunting, startingAttributes } from '@aincrad/game-engine';
-import { makeState, area } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState, area } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const west = area('f1-west-field');
 const samples = 128;
@@ -16,10 +17,10 @@ const cases = vary ? [
   ...[0, 100, 300, 1000].map((p) => [5, p, 'smallSword', 1, 'balanced', 'slant']),
 ];
 for (const [level, prof, weapon = 'smallSword', armorDef = 1, style = 'balanced', swordSkillId, rest] of cases) {
-  const start = makeState({ level, prof, weapon, armorDef });
+  const start = liveState({ level, prof, weapon, armorDef });
   let damage = 0, kills = 0, minHP = 0, potions = 0, returned = 0, dead = 0, bouts = 0;
   for (let i = 1; i <= samples; i++) {
-    const state = vary ? makeState({ level, prof, weapon, armorDef, attrs: startingAttributes(start.weapon.type, new Rng(i * 937)) }) : start;
+    const state = vary ? liveState({ level, prof, weapon, armorDef, attrs: startingAttributes(start.weapon.type, new Rng(i * 937)) }) : start;
     const r = simulateHunting(state, west, { ...DEFAULT_POLICY, rest, defenseStyle: style, swordSkillId }, minutes * 4, 15485863 * i);
     damage += r.damageTaken;
     kills += r.kills.frenzyBoar ?? 0;

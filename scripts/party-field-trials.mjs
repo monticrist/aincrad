@@ -1,10 +1,11 @@
 // Fresh hunters on the west field. One guaranteed encounter per trial, no follow-up.
-import { BALANCE, NPC_ADVENTURERS } from '@aincrad/game-data';
+// Everybody fights by the server's rules (`liveState`), on the real ground with its mixed groups.
+import { BALANCE, HUNTING_AREAS, NPC_ADVENTURERS } from '@aincrad/game-data';
 import { DEFAULT_POLICY, Rng, npcAlly, simulateHunting, startingAttributes } from '@aincrad/game-engine';
-import { area, makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const count = Number(process.argv[2] ?? 1000);
-const field = { ...area('f1-west-field'), encounterChance: 1 };
+const field = { ...HUNTING_AREAS['f1-west-field'], encounterChance: 1 };
 const team = ['npc-tank-1', 'npc-striker-1', 'npc-support-1', 'npc-striker-2', 'npc-tank-2', 'npc-support-2']
   .map(id => npcAlly(NPC_ADVENTURERS.find(n => n.id === id)));
 BALANCE.hunting.followUpMax = 0;
@@ -14,7 +15,7 @@ function trials(size, oneEnemy = false) {
   const histogram = {};
   for (let i = 1; i <= count; i++) {
     const attrs = startingAttributes('oneHandedSword', new Rng(i * 937));
-    const s = makeState({ attrs });
+    const s = liveState({ attrs });
     if (size > 1) s.party = { role: 'striker', allies: team.slice(0, size - 1) };
     const r = simulateHunting(s, oneEnemy ? { ...field, surroundChance: 0 } : field,
       DEFAULT_POLICY, 1, i * 15485863, { traceBouts: 1 });
@@ -22,7 +23,7 @@ function trials(size, oneEnemy = false) {
     histogram[first.pack] = (histogram[first.pack] ?? 0) + 1;
     packs += r.packs;
     enemies += first.pack;
-    kills += r.kills.frenzyBoar ?? 0;
+    kills += Object.values(r.kills).reduce((a, b) => a + b, 0);
     xp += r.xpGained;
     col += r.col;
     dead += +(r.outcome === 'dead');

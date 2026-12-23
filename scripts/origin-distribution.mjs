@@ -1,13 +1,14 @@
 // Starting-status distribution benchmark for character origins.
 // For candidate (spread, min, max): attribute spread, bound hits, and early-hunt outcome spread per profile in the real
-// engine, compared with the legacy weapon-biased start. Also feature and weapon-recommendation frequencies (v1).
+// engine by the server's rules (`liveState`), compared with the legacy weapon-biased start. Also feature and
+// weapon-recommendation frequencies (v1).
 // Usage: node --import tsx scripts/origin-distribution.mjs [profiles=400] [output.json]
 // ORIGIN_CANDIDATES='[[0.3,4,14],[0.45,4,14]]' overrides the candidates.
 import { writeFileSync } from 'node:fs';
 import { WEAPON_TYPES } from '@aincrad/shared';
 import { BALANCE, HUNTING_AREAS, STARTER_WEAPON } from '@aincrad/game-data';
 import * as E from '@aincrad/game-engine';
-import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const { Rng, deriveSeed, simulateHunting, DEFAULT_POLICY, startingAttributes, originAttributes, ORIGIN_KEYS, originProfile } = E;
 const profiles = Number(process.argv[2] ?? 400);
@@ -23,7 +24,7 @@ const sc2 = { areaId: 'f1-horunka-forest', level: 3, prof: 60, armorDef: 3, bout
 function outcome(attrs, weapon, s, i) {
   let xp = 0, bouts = 0, death = 0, dmg = 0;
   for (let t = 0; t < trials; t++) {
-    const st = makeState({ ...s, weapon: STARTER_WEAPON[weapon], attrs, potions: 3 });
+    const st = liveState({ ...s, weapon: STARTER_WEAPON[weapon], attrs, potions: 3 });
     const r = simulateHunting(st, HUNTING_AREAS[s.areaId], DEFAULT_POLICY, s.bouts, deriveSeed(deriveSeed(9001, i), t));
     xp += r.xpGained; bouts += r.boutsUsed; death += +(r.outcome === 'dead'); dmg += r.damageTaken;
   }

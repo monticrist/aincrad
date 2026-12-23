@@ -1,12 +1,13 @@
 // Paired-seed field combat metrics for comparing two engine versions or doctrines.
 // Same starting stats, party and seed per trial; run once per code version and diff the JSON.
+// Each version fights by the rules its own server gives a new hunt (`liveState`), so a change to those rules shows in the diff.
 // Usage: node --import tsx scripts/combat-paired.mjs [seeds=256] [output.json]
 // DOCTRINES='{"name":{policy overrides}}' adds policy variants; PAIR_GROUPS=solo,partyStriker limits groups; LEARN=1 grows knowledge.
 // PSYCHE=off disables Phase 12 stress and shock; PARTY_PSYCHE=off disables Phase 13 party decisions; STATUS_PIPELINE=off disables Phase 14 perception; STRESS=n starts every trial at that stress.
 import { writeFileSync } from 'node:fs';
 import { BALANCE, HUNTING_AREAS, NPC_ADVENTURERS } from '@aincrad/game-data';
 import { Rng, deriveSeed, startingAttributes, simulateHunting, DEFAULT_POLICY, npcAlly, mergeInterruptReport } from '@aincrad/game-engine';
-import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 if (process.env.PSYCHE === 'off') BALANCE.psyche.enabled = false;
 if (process.env.PARTY_PSYCHE === 'off') BALANCE.partyPsyche.enabled = false;
@@ -38,9 +39,9 @@ for (const sc of scenarios) for (const [gid, group] of Object.entries(groups)) f
   const m = { ir: null, dev: 0, prot: 0, declRisk: 0, declPanic: 0, declUnw: 0, allyPanic: 0, rallied: 0, shaken: 0, panicked: 0, panicEsc: 0, rational: 0, lethalPotion: 0, stressEnd: 0, death: 0, ret: 0, kills: 0, xp: 0, dmg: 0, allyDmg: 0, potions: 0, bouts: 0, ss: 0, ssCountered: 0, ssCut: 0, switches: 0, breaks: 0, minHp: 0 };
   for (let i = 0; i < seeds; i++) {
     const seed = deriveSeed(311, i);
-    const s = makeState({ ...sc, potions: 6, crystals: 1 });
+    const s = liveState({ ...sc, potions: 6, crystals: 1 });
     s.attributes = startingAttributes(s.weapon.type, new Rng(deriveSeed(seed, 4)));
-    s.hp = s.maxHp = makeState({ ...sc, attrs: s.attributes }).maxHp;
+    s.hp = s.maxHp = liveState({ ...sc, attrs: s.attributes }).maxHp;
     // LEARN=1: knowledge accumulates during the trial, as it does for a real character.
     if (process.env.LEARN) { s.knowledge = {}; s.knowledgeCounts = {}; }
     if (process.env.STRESS) s.familiarity = { ...s.familiarity, psyche: { stress: Number(process.env.STRESS) } };

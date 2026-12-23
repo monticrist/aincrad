@@ -1,20 +1,22 @@
 // Run with node --experimental-transform-types scripts/rotation-trials.mjs 500
-import { NPC_ADVENTURERS } from '@aincrad/game-data';
+// Everybody fights by the server's rules (`liveState`). The lone hunter times its first technique by the Frenzy Boar's rhythm, so
+// it meets nothing else (`area` is the west field with no other species); the parties hunt the real grounds.
+import { HUNTING_AREAS, NPC_ADVENTURERS } from '@aincrad/game-data';
 import { DEFAULT_POLICY, Rng, npcAlly, simulateHunting, startingAttributes } from '@aincrad/game-engine';
-import { area, makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { area, liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const count = Number(process.argv[2] ?? 500);
 const recruits = ['npc-tank-1', 'npc-striker-1', 'npc-support-1', 'npc-striker-2', 'npc-tank-2', 'npc-support-2']
   .map(id => npcAlly(NPC_ADVENTURERS.find(n => n.id === id)));
 
 function sample(size, groupSearch, mode, chain) {
-  const field = area(size === 3 ? 'f1-horunka-forest' : 'f1-west-field');
+  const field = size === 1 ? area('f1-west-field') : HUNTING_AREAS[size === 3 ? 'f1-horunka-forest' : 'f1-west-field'];
   const policy = { ...DEFAULT_POLICY, groupSearch, switch: mode, chain };
   const stats = {};
   const add = (k, n) => { stats[k] = (stats[k] ?? 0) + n / count; };
   for (let i = 1; i <= count; i++) {
     const attrs = startingAttributes('oneHandedSword', new Rng(i * 937));
-    const s = makeState({ attrs });
+    const s = liveState({ attrs });
     if (size > 1) s.party = { role: 'striker', allies: recruits.slice(0, size - 1) };
     const firstOnly = size === 1;
     const r = simulateHunting(s, firstOnly ? { ...field, encounterChance: 1, surroundChance: 0 } : field,
@@ -40,7 +42,6 @@ function sample(size, groupSearch, mode, chain) {
 }
 
 console.log('West solo first contact, forest trio and west seven for 2 min, fresh one-handed sword, trials per case', count);
-sample(1, 'normal', 'off', ['slant', 'basic']);
-sample(1, 'normal', 'off', ['wait', 'wait', 'wait', 'slant', 'basic']);
+for (const waits of [0, 1, 2, 3]) sample(1, 'normal', 'off', [...Array(waits).fill('wait'), 'slant', 'basic']);
 for (const mode of ['off', 'mutual']) sample(3, 'normal', mode);
 for (const approach of ['cautious', 'normal', 'packs']) sample(7, approach, 'mutual');

@@ -1,11 +1,12 @@
-// Measures how each attribute changes early-game results with each starting weapon, in the real engine.
+// Measures how each attribute changes early-game results with each starting weapon, in the real engine by the server's rules
+// (`liveState`).
 // Central differences (base ± delta) on paired seeds; only cross-weapon contrasts justify a weapon recommendation.
 // Usage: node --import tsx scripts/weapon-aptitude.mjs [seeds=128] [output.json]
 import { writeFileSync } from 'node:fs';
 import { ATTRIBUTE_KEYS, WEAPON_TYPES } from '@aincrad/shared';
 import { BALANCE, HUNTING_AREAS, STARTER_WEAPON } from '@aincrad/game-data';
 import { deriveSeed, simulateHunting, DEFAULT_POLICY } from '@aincrad/game-engine';
-import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const seeds = Number(process.argv[2] ?? 128);
 const output = process.argv[3];
@@ -19,7 +20,7 @@ const scenarios = [
 function run(weapon, attrs, sc) {
   const m = { xp: 0, dmg: 0, death: 0, bouts: 0 };
   for (let i = 0; i < seeds; i++) {
-    const s = makeState({ ...sc, weapon: STARTER_WEAPON[weapon], attrs, potions: 3, crystals: 0 });
+    const s = liveState({ ...sc, weapon: STARTER_WEAPON[weapon], attrs, potions: 3, crystals: 0 });
     const r = simulateHunting(s, HUNTING_AREAS[sc.areaId], DEFAULT_POLICY, sc.bouts, deriveSeed(7341, i));
     m.xp += r.xpGained; m.dmg += r.damageTaken; m.death += +(r.outcome === 'dead'); m.bouts += r.boutsUsed;
   }
