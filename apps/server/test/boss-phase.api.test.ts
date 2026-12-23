@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import { ABILITY_SHAPES, BOSS_PATTERNS, MONSTERS, bossPhases } from '@aincrad/game-data';
-import { monsterCombatant, runCombat } from '@aincrad/game-engine';
+import { confidenceFor, monsterCombatant, runCombat } from '@aincrad/game-engine';
 import { ko, type BattleView, type InfoPurchaseResult, type KnowledgeResponse, type MarketResponse, type RaidResponse } from '@aincrad/shared';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -125,7 +125,6 @@ describe('how a boss changes, in the archive', () => {
 describe('how a boss changes, on the market', () => {
   it('is counted, sold and capped like the rest of what is known of the boss, and shown as changed after the purchase', async () => {
     const seller = await player('PhSeller'), buyer = await player('PhBuyer');
-    // (its ordinary swing has no slot of its own: it is sold, and marks none)
     await seller.learn({ [fact('sighted')]: 1, [fact('phase:guardsFirst')]: 12, [fact('phase:weapon')]: 1, [fact('ability:lordCrusher')]: 3, [fact('ability:lordSlash')]: 5 });
     await buyer.learn({ [fact('sighted')]: 1, [fact('phase:weapon')]: 2 });
     expect(((await seller.get('/api/market')).json() as MarketResponse).sellableSubjects).toContainEqual({ kind: 'monster', id: 'koboldLord', nameKo: LORD.nameKo, fragments: 5 });
@@ -143,7 +142,7 @@ describe('how a boss changes, on the market', () => {
     // the guards come before the weapon it already knew, and only what the purchase brought is marked
     expect(result.monster!.slots.filter((s) => s.category === 'phase').map((s) => [s.key, s.state, s.observations])).toEqual([['phase-0', 'inferred', 9], ['phase-1', 'observed', 2]]);
     const marked = result.monster!.slots.filter((s) => result.changed.includes(s.key));
-    expect(marked.map((s) => s.valueKo!.split(' — ')[0])).toEqual(['대지 가르기', '근위병 호출']);
+    expect(marked.map((s) => s.valueKo!.split(' — ')[0])).toEqual(['도끼 휘두르기', '대지 가르기', '근위병 호출']);
     expect(result.changed).toHaveLength(marked.length);
     // heard, not seen: a purchase stops short of certainty
     const [row] = await handle.db.select().from(accountKnowledge).where(and(eq(accountKnowledge.accountId, buyer.accountId), eq(accountKnowledge.fragmentId, fact('phase:guardsFirst'))));
@@ -191,11 +190,18 @@ describe('how a boss changes, after a raid', () => {
     const end = (await lead.get(`/api/battles/${battleId}`)).json() as BattleView;
     expect(end.status).not.toBe('running');
 
-    const seen = Object.entries(runCombat(init, [], init.maxTicks).state.observations).filter(([id]) => id.includes(':phase:'));
+    const { observations } = runCombat(init, [], init.maxTicks).state;
+    const seen = Object.entries(observations).filter(([id]) => id.includes(':phase:'));
     expect(seen).toEqual([[fact('phase:guardsFirst'), 1]]);
     const told = await lead.archive();
     expect(told.phases).toMatchObject([{ key: 'phase-0', state: 'observed', valueKo: '근위병 호출 · 전투 초반', observations: 1, isNew: true }]);
     expect(told.body).not.toContain('무기 교체');
+    // its ordinary swing, which a raid records under a name of its own, is what the slot for its ordinary attack tells of
+    const swings = observations[fact('ability:lordSlash')]!;
+    expect(observations[fact('attack')]).toBeUndefined();
+    expect(told.lord.slots.find((s) => s.key === 'attack')).toMatchObject({
+      labelKo: '기본 공격', state: confidenceFor(fact('ability:lordSlash'), swings), valueKo: expect.stringMatching(/^도끼 휘두르기/), observations: swings, isNew: true,
+    });
     // the one who stayed away: the very same answer as before the raid
     expect((await away.archive()).body).toBe(heard);
 
