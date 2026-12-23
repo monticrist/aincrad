@@ -30,6 +30,26 @@ export async function upsertAccount(
   });
 }
 
+/** Names that read alike are one: the same letters in another case or width, or the same Hangul in other code points. */
+export const loginKey = (name: string) => name.normalize('NFKC').trim().toLowerCase();
+
+/** A new account with a password. Whoever is first has the name, also when two ask in the same moment. */
+export async function createPasswordAccount(db: Db, name: string, secretHash: string): Promise<string> {
+  return db.transaction(async (tx) => {
+    const [acc] = await tx.insert(accounts).values({ displayName: name, email: null }).returning({ id: accounts.id });
+    const [identity] = await tx.insert(authIdentities).values({ provider: 'password', subject: loginKey(name), accountId: acc!.id, secretHash })
+      .onConflictDoNothing().returning({ accountId: authIdentities.accountId });
+    if (!identity) throw new GameError('login_taken'); // takes the account back out as well
+    return identity.accountId;
+  });
+}
+
+export async function findPasswordAccount(db: Db, name: string): Promise<{ accountId: string; secretHash: string | null } | null> {
+  const [row] = await db.select({ accountId: authIdentities.accountId, secretHash: authIdentities.secretHash }).from(authIdentities)
+    .where(and(eq(authIdentities.provider, 'password'), eq(authIdentities.subject, loginKey(name)))).limit(1);
+  return row ?? null;
+}
+
 export async function createSession(db: Db, config: Config, reply: FastifyReply, accountId: string, now = new Date()) {
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(now.getTime() + SESSION_DAYS * 86_400_000);

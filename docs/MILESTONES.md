@@ -22,6 +22,7 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
 ## Browser scenario coverage (UI directive §10)
 | Scenario | Status |
 |---|---|
+| Making an account with a name and a password, signing out and in again, a name taken, a weak or mistyped password | Covered (`tests/e2e/account.spec.ts`) |
 | Character creation | Covered (`tests/e2e/milestone1.spec.ts`) |
 | Pending level-up choices (persist across reload, consume one) | Covered |
 | Sparring, shared weapon proficiency, independent Sword Skills, pinned hunting technique, field observations and reload | Covered (`tests/e2e/familiarity.spec.ts`) |

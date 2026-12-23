@@ -2,16 +2,23 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { z } from 'zod';
 
+/** A field left empty in a hosting form means the same as one that is not there. */
+const optionalUrl = z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional());
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(8787),
   HOST: z.string().default('0.0.0.0'),
-  PUBLIC_ORIGIN: z.string().url().default('http://localhost:5180'),
+  /** Address the browser uses. On Render it may be left out: the platform names the service's own address. */
+  PUBLIC_ORIGIN: optionalUrl,
+  RENDER_EXTERNAL_URL: optionalUrl,
   DATABASE_URL: z.string().default('pglite://./data/pglite'),
   SESSION_SECRET: z.string().min(16).default('dev-only-insecure-session-secret'),
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
   GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
   DEV_LOGIN: z.string().optional().transform((v) => v === 'true'),
+  /** Accounts with a name and a password of their own. On unless switched off, so that a new server can be played at once. */
+  PASSWORD_LOGIN: z.string().optional().transform((v) => v !== 'false'),
   /** login attempts per IP per minute (raised only for the isolated E2E server) */
   AUTH_RATE_MAX: z.coerce.number().int().min(1).max(10000).default(20),
   /** requests per client per minute (a client = a signed-in session, else an IP; several QA testers may share one IP) */
@@ -24,7 +31,9 @@ const envSchema = z.object({
   DEV_ACCESS_CODE: z.string().optional().default(''),
 });
 
-export type Config = z.infer<typeof envSchema> & { devLoginEnabled: boolean; googleEnabled: boolean; secureCookies: boolean };
+export type Config = Omit<z.infer<typeof envSchema>, 'PUBLIC_ORIGIN'> & {
+  PUBLIC_ORIGIN: string; devLoginEnabled: boolean; googleEnabled: boolean; passwordLoginEnabled: boolean; secureCookies: boolean;
+};
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   for (const candidate of [resolve(process.cwd(), '.env'), resolve(process.cwd(), '../../.env')]) {
@@ -35,17 +44,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   const parsed = envSchema.parse(env);
   const isProd = parsed.NODE_ENV === 'production';
+  const publicOrigin = parsed.PUBLIC_ORIGIN ?? parsed.RENDER_EXTERNAL_URL;
   if (isProd) {
+    if (!publicOrigin) throw new Error('PUBLIC_ORIGIN must be set in production (the address players open)');
     if (parsed.DEV_LOGIN) throw new Error('DEV_LOGIN=true is refused in production');
     if (parsed.SESSION_SECRET.startsWith('dev-only') || parsed.SESSION_SECRET.length < 32) {
       throw new Error('SESSION_SECRET must be a strong secret (32+ chars) in production');
     }
     if (parsed.DATABASE_URL.startsWith('pglite:')) throw new Error('Production requires PostgreSQL (postgres://)');
   }
+  const PUBLIC_ORIGIN = publicOrigin ?? 'http://localhost:5180';
   return {
     ...parsed,
+    PUBLIC_ORIGIN,
     devLoginEnabled: !isProd && parsed.DEV_LOGIN === true,
+    passwordLoginEnabled: parsed.PASSWORD_LOGIN,
     googleEnabled: Boolean(parsed.GOOGLE_CLIENT_ID && parsed.GOOGLE_CLIENT_SECRET),
-    secureCookies: parsed.PUBLIC_ORIGIN.startsWith('https://'),
+    secureCookies: PUBLIC_ORIGIN.startsWith('https://'),
   };
 }

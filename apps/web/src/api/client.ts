@@ -88,6 +88,8 @@ export const api = {
   closeInfo: (id: string) => call<MarketResponse>('POST', `/api/market/info/${encodeURIComponent(id)}/close`, {}),
   me: () => call<MeResponse>('GET', '/api/me'),
   devLogin: (name: string, accessCode?: string) => call<{ ok: true }>('POST', '/api/auth/dev-login', { name, accessCode }),
+  signUp: (name: string, password: string) => call<{ ok: true }>('POST', '/api/auth/register', { name, password }),
+  signIn: (name: string, password: string) => call<{ ok: true }>('POST', '/api/auth/login', { name, password }),
   logout: () => call<{ ok: true }>('POST', '/api/auth/logout', {}),
   dashboard: (watch = false, after?: number) => call<DashboardResponse>('GET',
     '/api/dashboard?interest=' + (watch ? 'stage' : 'summary') + (watch && after ? '&after=' + after : '')),

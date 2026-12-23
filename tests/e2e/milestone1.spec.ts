@@ -30,7 +30,8 @@ test('login → character creation → idle training → level-up choice → ski
 
   // Login screen
   await page.goto('/');
-  await expect(page.getByText('Google 로그인이 아직 설정되지 않았습니다.')).toBeVisible();
+  await expect(page.getByLabel('아이디', { exact: true })).toBeVisible();
+  await expect(page.getByText('Google 계정으로 로그인')).toHaveCount(0); // not set up here, and one can do without
   await noHorizontalOverflow(page);
   await shot(page, '01-login', p);
 

@@ -17,6 +17,16 @@ export type SwordSkillEffectKind =
 
 /* ---------- requests (client intents; server computes all outcomes) ---------- */
 
+/** What an account is entered with where no outside provider is needed. Only the server and its owner ever see this name. */
+export const LOGIN_NAME_RE = /^[\p{Script=Hangul}A-Za-z0-9_-]{2,20}$/u;
+export const PASSWORD_LENGTH = { min: 8, max: 128 } as const;
+export const signUpSchema = z.object({
+  name: z.string().trim().regex(LOGIN_NAME_RE),
+  password: z.string().min(PASSWORD_LENGTH.min).max(PASSWORD_LENGTH.max),
+});
+/** Signing in says nothing about how a name or password has to look: whatever does not fit is simply wrong. */
+export const signInSchema = z.object({ name: z.string().trim().min(1).max(64), password: z.string().min(1).max(PASSWORD_LENGTH.max) });
+
 /** Hangul, Latin letters, digits; 2–16 chars. No spaces to keep names unambiguous. */
 export const CHARACTER_NAME_RE = /^[\p{Script=Hangul}A-Za-z0-9]{2,16}$/u;
 
@@ -221,6 +231,8 @@ export interface MeResponse {
   account: { id: string; displayName: string; role: 'player' | 'admin' } | null;
   devLoginAvailable: boolean;
   googleLoginAvailable: boolean;
+  /** accounts with a name and a password of their own (PASSWORD_LOGIN) */
+  passwordLoginAvailable: boolean;
   /** dev login needs the QA access code shown on the host's terminal */
   devAccessCodeRequired: boolean;
 }

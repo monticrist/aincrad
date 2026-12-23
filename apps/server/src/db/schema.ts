@@ -20,8 +20,10 @@ export const accounts = pgTable('accounts', {
 });
 
 export const authIdentities = pgTable('auth_identities', {
-  provider: text('provider', { enum: ['google', 'dev'] }).notNull(),
+  provider: text('provider', { enum: ['google', 'dev', 'password'] }).notNull(),
   subject: text('subject').notNull(),
+  /** provider 'password' only: the salted hash of the password (auth/password.ts) */
+  secretHash: text('secret_hash'),
   accountId: uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
   createdAt: ts('created_at').notNull().defaultNow(),
 }, (t) => [primaryKey({ columns: [t.provider, t.subject] }), index('auth_identities_account_idx').on(t.accountId)]);

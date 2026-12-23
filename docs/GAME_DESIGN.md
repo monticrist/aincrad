@@ -76,7 +76,7 @@ member's part without ranking them. Players fight with every Sword Skill they ha
 ## 4. Character
 
 ### 4.1 Identity
-- One **account** (Google identity) may own one **living** character at a time (enforced by a partial unique index).
+- One **account** (a name and a password, or a Google identity) may own one **living** character at a time (enforced by a partial unique index).
 - Characters have their own IDs; accounts may own many dead characters (history).
 - Dead characters are immutable. A new character may be created after death.
 

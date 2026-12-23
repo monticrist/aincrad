@@ -1,10 +1,11 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type { MeResponse } from '@aincrad/shared';
+import { signInSchema, signUpSchema, type MeResponse } from '@aincrad/shared';
 import type { AppContext } from '../app.ts';
 import { beginGoogleLogin, completeGoogleLogin, OAUTH_COOKIE, type OAuthPending } from '../auth/google.ts';
-import { createSession, destroySession, upsertAccount } from '../auth/sessions.ts';
+import { hashPassword, passwordMatches, weakPassword } from '../auth/password.ts';
+import { createPasswordAccount, createSession, destroySession, findPasswordAccount, loginKey, upsertAccount } from '../auth/sessions.ts';
 import { GameError } from '../errors.ts';
 import { audit } from '../services/events.ts';
 
@@ -24,6 +25,7 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
     account: req.account,
     devLoginAvailable: config.devLoginEnabled,
     googleLoginAvailable: config.googleEnabled,
+    passwordLoginAvailable: config.passwordLoginEnabled,
     devAccessCodeRequired: config.devLoginEnabled && config.DEV_ACCESS_CODE !== '',
   }));
 
@@ -61,6 +63,38 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
       return reply.redirect('/login?error=oauth');
     }
   });
+
+  if (config.passwordLoginEnabled) {
+    app.post('/api/auth/register', authLimit, async (req, reply) => {
+      const parsed = signUpSchema.safeParse(req.body);
+      if (!parsed.success) throw new GameError(parsed.error.issues.some((i) => i.path[0] === 'name') ? 'login_name_invalid' : 'password_length');
+      const { name, password } = parsed.data;
+      if (weakPassword(password, name)) throw new GameError('password_weak');
+      if (await findPasswordAccount(db, name)) throw new GameError('login_taken'); // before the costly part
+      const accountId = await createPasswordAccount(db, name, await hashPassword(password));
+      await createSession(db, config, reply, accountId);
+      await db.transaction((tx) => audit(tx, accountId, 'auth.register', { provider: 'password' }, req.ip));
+      return reply.code(201).send({ ok: true });
+    });
+
+    // Wrong passwords are counted by the name they are tried on: behind a proxy the address a request gives for itself can be
+    // made up, so the limit per address does not stop anybody who guesses. A slot is taken first and given back on success.
+    const guesses = app.createRateLimit({
+      max: 10, timeWindow: '10 minutes', keyGenerator: (req: FastifyRequest) => `login:${loginKey((req.body as { name: string }).name)}`,
+    });
+    app.post('/api/auth/login', authLimit, async (req, reply) => {
+      const parsed = signInSchema.safeParse(req.body);
+      if (!parsed.success) throw new GameError('login_failed');
+      const tries = await guesses(req);
+      if (!tries.isAllowed && tries.isExceeded) throw new GameError('login_paused');
+      const found = await findPasswordAccount(db, parsed.data.name);
+      if (!await passwordMatches(parsed.data.password, found?.secretHash ?? null) || !found) throw new GameError('login_failed');
+      await guesses(req, { refund: true });
+      await createSession(db, config, reply, found.accountId);
+      await db.transaction((tx) => audit(tx, found.accountId, 'auth.login', { provider: 'password' }, req.ip));
+      return { ok: true };
+    });
+  }
 
   if (config.devLoginEnabled) {
     app.post('/api/auth/dev-login', authLimit, async (req, reply) => {
