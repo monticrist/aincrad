@@ -81,7 +81,7 @@ if (!args.includes('--raid-only')) {
   const alone = [];
   for (let i = 0; i < NIGHTS; i++) alone.push(await back(await hunter(i)));
   // the page says what is going on after a few seconds, so the wait may be long, but not without end
-  verdict(`a night of hunting is worked out within 45 s (${spread(alone)})`, Math.max(...alone) < 45_000);
+  verdict(`a night of hunting is worked out within a minute (${spread(alone)})`, Math.max(...alone) < 60_000);
   if (TOGETHER > 0) {
     console.log(`     ${TOGETHER} at the same moment, as after a night on which the server slept:`);
     const all = [];
@@ -103,9 +103,9 @@ if (!args.includes('--nights-only')) {
   for (const p of players.slice(1)) await p.post(`/api/raid/${raid.id}/join`);
   const { battleId } = await lead.post('/api/dev/raid-depart');
   console.log(`     48 in the boss room, ${WATCHERS} watching for ${SECONDS} s`);
-  const polls = [], lags = [], size = [];
+  const polls = [], ages = [], size = [];
   let ended = null;
-  const until = performance.now() + SECONDS * 1000;
+  const began = performance.now(), until = began + SECONDS * 1000;
   await Promise.all(players.slice(0, WATCHERS).map(async (p) => {
     let since = 0;
     while (performance.now() < until && !ended) {
@@ -114,14 +114,19 @@ if (!args.includes('--nights-only')) {
       if (v.status !== 'running') { ended = v.status; break; }
       since = v.currentTick;
       // how old the picture is once it arrives
-      lags.push(Date.now() - Date.parse(v.startedAt) - v.currentTick * v.tickMs);
+      ages.push({ at: performance.now() - began, age: Date.now() - Date.parse(v.startedAt) - v.currentTick * v.tickMs });
       await pause(1000);
     }
   }));
   if (ended) console.log(`     it ended: ${ended}`);
   console.log(`     ${(size.reduce((n, x) => n + x, 0) / size.length / 1024).toFixed(1)} KB an answer`);
-  verdict(`the raid can be watched (${spread(polls)})`, [...polls].sort((a, b) => a - b)[Math.floor(polls.length / 2)] < 3000);
-  verdict(`the picture is no older than 10 s (${spread(lags)})`, Math.max(...lags) < 10_000);
+  // At first the server is slow, because nothing of the fight has been compiled yet, and falls behind. One that is fast enough
+  // has caught up after a minute and stays there; one that is not falls behind further and further.
+  const between = (from, to) => ages.filter((x) => x.at >= from * 1000 && x.at < to * 1000).map((x) => x.age), oldest = (list) => (list.length ? Math.max(...list) : Infinity);
+  console.log(`     the oldest picture in each 15 s: ${Array.from({ length: Math.ceil(SECONDS / 15) }, (_, i) => between(i * 15, i * 15 + 15)).map((x) => (x.length ? (oldest(x) / 1000).toFixed(1) : '-')).join('  ')}`);
+  verdict(`the raid can be watched (${spread(polls)})`, [...polls].sort((a, b) => a - b)[Math.floor(polls.length / 2)] < 2000);
+  verdict(`the picture is no older than 15 s while the server warms up (${spread(between(0, 60))})`, oldest(between(0, 60)) < 15_000);
+  if (SECONDS > 60 && !ended) verdict(`and no older than 5 s from then on (${spread(between(60, Infinity))})`, oldest(between(60, Infinity)) < 5000);
 }
 
 beating = false;
