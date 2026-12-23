@@ -2,6 +2,9 @@
 // its rests, and the way back to a known town, over and over. Everyone keeps the level, skill and gear they start with, so
 // what differs between two rows is the ground. They hunt as a new character does, and rest in the field (A48), so nothing
 // would ever send most of them home: after OUT=4 hours the player calls them back to stock up.
+// Companions tire as they do on the server: their stress stays with them for the whole outing, and they set out rested again.
+// Each bout is settled by itself, as while the player watches. The engine rounds companions' stress at every settlement, so a
+// party whose player is away, settled five minutes at a time, gets over it sooner and earns up to a quarter more.
 // node --import tsx scripts/ground-trials.mjs [floor] [hours per row] [ground id part…]      e.g. 1 60 marsh keep
 // CASES=lv5,lv5:3   which hunters (see HUNTERS; `:n` = with companions, n in all)      TOWNS=gate   only the gate town known
 // TRAITS=1   somebody else sets out each time, with two innate traits as every character has; without it nobody has any
@@ -33,6 +36,16 @@ const gate = gateTown(floor), towns = FLOORS[floor].towns.map((t) => t.id);
 const knows = (t) => t === gate || process.env.TOWNS !== 'gate';
 const told = Object.fromEntries(towns.filter(knows).map((t) => [townFragment(t), 'verified']));
 
+/**
+ * The companions after a bout, carried on as the server does it (activity.ts): their HP and stress stay with them, and one past
+ * its stress limit asks to rest and is not taken along again until the next outing.
+ */
+const after = (r, party) => {
+  const allies = party.allies.map((a) => ({ ...a, hp: r.allyHp[a.key] ?? a.hp, mind: { ...a.mind, stress: r.allyStress[a.key] ?? a.mind.stress } }))
+    .filter((a) => a.mind.stress <= BALANCE.psyche.npcRestAbove);
+  return allies.length ? { ...party, allies } : undefined;
+};
+
 function trial(area, { hunter, size }) {
   const fresh = { ...HUNTERS[hunter](), told, ...(size > 1 && { party: { role: 'striker', leader: true, allies: TEAM.slice(0, size - 1) } }) };
   let born = 0;
@@ -43,7 +56,7 @@ function trial(area, { hunter, size }) {
     return bouts > 0 ? { ...who, phase: 'approach', walk: setOut(here, bouts) } : who;
   };
   const best = area.roads.filter((r) => knows(r.town)).sort((a, b) => a.bouts - b.bouts)[0].town;
-  const sum = { kills: 0, xp: 0, col: 0, dead: 0, deadOnRoad: 0, trips: 0, road: 0, packs: 0 };
+  const sum = { kills: 0, xp: 0, col: 0, dead: 0, deadOnRoad: 0, trips: 0, road: 0, rest: 0, packs: 0 };
   const outings = [];
   let state = leave(best), rng = 1, out = 0;
   for (let bout = 0; bout < hours * HOUR; bout++) {
@@ -51,14 +64,14 @@ function trial(area, { hunter, size }) {
     const r = simulateHunting(state, area, STARTING_POLICY, 1, rng);
     rng = r.rngState;
     out++;
-    sum.road += +walking;
+    sum.road += +walking; sum.rest += r.camp.settled + r.camp.rested;
     sum.kills += Object.values(r.kills).reduce((a, b) => a + b, 0);
     sum.xp += r.xpGained; sum.col += r.col; sum.packs += r.packs;
     if (r.outcome === 'continue') {
       const recalled = out >= longest && r.state.phase === 'hunting' ? { ...turnTo(area, best, r.state), camp: undefined } : {};
       // the same hunter throughout: what is measured is the ground, not what a long hunt teaches
       state = { ...r.state, ...recalled, level: fresh.level, xp: 0, maxHp: fresh.maxHp, attributes: fresh.attributes, weaponSkill: fresh.weaponSkill,
-        weaponDurability: 100, familiarity: { patterns: {}, weapons: {}, psyche: r.state.familiarity.psyche }, ...(fresh.party && { party: { ...fresh.party, allies: fresh.party.allies.map((a) => ({ ...a, hp: r.allyHp[a.key] ?? a.hp })) } }) };
+        weaponDurability: 100, familiarity: { patterns: {}, weapons: {}, psyche: r.state.familiarity.psyche }, ...(state.party && { party: after(r, state.party) }) };
       continue;
     }
     if (r.outcome === 'dead') { sum.dead++; sum.deadOnRoad += +walking; } else sum.trips++;
@@ -67,7 +80,7 @@ function trial(area, { hunter, size }) {
   }
   const mid = outings.sort((a, b) => a - b)[Math.floor(outings.length / 2)];
   return { kills: sum.kills / hours, xp: sum.xp / hours, col: sum.col / hours, dead: 100 * sum.dead / hours, onRoad: 100 * sum.deadOnRoad / hours,
-    outing: mid === undefined ? hours * 60 : mid / HOUR * 60, road: 100 * sum.road / (hours * HOUR), packs: sum.packs / hours };
+    outing: mid === undefined ? hours * 60 : mid / HOUR * 60, road: 100 * sum.road / (hours * HOUR), rest: 100 * sum.rest / (hours * HOUR), packs: sum.packs / hours };
 }
 
 const n = (v, d = 0) => v.toFixed(d).padStart(6);
@@ -76,6 +89,6 @@ for (const area of Object.values(HUNTING_AREAS).filter((a) => a.floor === floor 
   console.log(`${area.id} ${area.nameKo}`);
   for (const c of cases) {
     const r = trial(area, c);
-    console.log(`  ${`${c.hunter}${c.size > 1 ? ` ×${c.size}` : ''}`.padEnd(8)} kills/h${n(r.kills)}  xp/h${n(r.xp)}  col/h${n(r.col)}  dead${n(r.dead, 1)} (${r.onRoad.toFixed(1)})  outing${n(r.outing)}  road%${n(r.road)}  groups/h${n(r.packs)}`);
+    console.log(`  ${`${c.hunter}${c.size > 1 ? ` ×${c.size}` : ''}`.padEnd(8)} kills/h${n(r.kills)}  xp/h${n(r.xp)}  col/h${n(r.col)}  dead${n(r.dead, 1)} (${r.onRoad.toFixed(1)})  outing${n(r.outing)}  road%${n(r.road)}  rest%${n(r.rest)}  groups/h${n(r.packs)}`);
   }
 }
