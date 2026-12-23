@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { ko } from '@aincrad/shared';
+import { ko, type RecentKnowledgeView } from '@aincrad/shared';
 import { useKnowledge } from '../api/useKnowledge.ts';
 import { FragmentBadge, NewMarker } from '../components/game/Knowledge.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -9,6 +9,15 @@ import { StatusLine } from '../components/ui/StatusLine.tsx';
 
 const k = ko.knowledge;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
+/** Where each kind of knowledge is looked up. */
+const PAGE: Record<RecentKnowledgeView['kind'], ((id: string) => string) | null> = {
+  area: (id) => `/world#map-${id}`,
+  town: () => '/world',
+  quest: (id) => `/quests#quest-${id}`,
+  errand: (id) => `/quests#errand-${id}`,
+  monster: () => '/bestiary',
+  other: null,
+};
 
 /** 지식 보관소: the account's knowledge as fragment sets, what changed, and what it does in play. */
 export function KnowledgePage() {
@@ -21,9 +30,7 @@ export function KnowledgePage() {
     );
   }
   if (!data) return <Skeleton rows={6} />;
-  const { summary } = data;
-  const newAreas = data.areas.filter((a) => a.newCount > 0);
-  const newMonsters = data.monsters.filter((m) => m.isNew);
+  const { summary, recent } = data;
   const effects = [
     ...data.areas.flatMap((a) => a.effects.map((e) => ({ where: a.nameKo, what: e }))),
     ...data.monsters.flatMap((m) => m.slots.filter((s) => s.effectKo).map((s) => ({ where: m.nameKo, what: s.effectKo! }))),
@@ -46,23 +53,21 @@ export function KnowledgePage() {
             ))}
           </ul>
         </Plate>
-        <Plate id="kn-recent" title={k.recent} meta={summary.newCount > 0 ? <NewMarker /> : undefined}>
-          {newAreas.length === 0 && newMonsters.length === 0 ? (
+        <Plate id="kn-recent" title={k.recent} meta={recent.length > 0 ? <NewMarker /> : undefined}>
+          {recent.length === 0 ? (
             <EmptyState>{k.noRecent}</EmptyState>
           ) : (
-            <ul className="kn-recent">
-              {newAreas.map((a) => (
-                <li key={a.id}>
-                  <Link to={`/world#map-${a.id}`}>{a.nameKo}</Link>
-                  <span className="faint num">{k.newCount(a.newCount)}</span>
-                </li>
-              ))}
-              {newMonsters.map((m) => (
-                <li key={m.id}>
-                  <Link to="/bestiary">{m.nameKo}</Link>
-                  <span className="faint num">{k.newCount(m.slots.filter((s) => s.isNew).length)}</span>
-                </li>
-              ))}
+            <ul className="kn-recent kn-news">
+              {recent.map((r) => {
+                const to = r.id && PAGE[r.kind]?.(r.id);
+                return (
+                  <li key={`${r.kind} ${r.id}`}>
+                    <span className="faint">{k.subject[r.kind]}</span>
+                    {to ? <Link to={to}>{r.nameKo}</Link> : <span>{r.nameKo}</span>}
+                    <span className="faint num">{k.newCount(r.count)}</span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Plate>

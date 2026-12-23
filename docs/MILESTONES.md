@@ -29,6 +29,7 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
 | Sparring, shared weapon proficiency, independent Sword Skills, pinned hunting technique, field observations and reload | Covered (`tests/e2e/familiarity.spec.ts`) |
 | Reconnection state | Covered (network abort → 재연결 중 → recovery) |
 | Offline hunting setup, low-HP warnings, permanent death | Covered (`tests/e2e/milestone2.spec.ts`); the below-retreat alert is covered by API/unit logic, not forced in the browser (randomized HP) |
+| What is new in the archive: a story, an errand, a town or a change of a boss alone, all together, things one has not come upon | Covered (`tests/e2e/recent-knowledge.spec.ts`); that the list adds up to what the marker counts is tested on the server for every kind of fragment (`recent-knowledge.api.test.ts`) |
 | Knowledge discovery, information purchases | Covered (`tests/e2e/milestone3.spec.ts`) |
 | How a floor boss changes: seen, not seen, bought | Covered (`tests/e2e/boss-phase.spec.ts`); the way from a real raid to the archive is tested on the server (`boss-phase.api.test.ts`) |
 | Tactical selection, live party commands, unauthorized (member) commands | Covered (`tests/e2e/milestone4.spec.ts`) |
@@ -164,6 +165,19 @@ Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
       whatever one does.
 - [ ] Attacks and drops are still keyed by their place in the full list (`pattern-3`, `drop-1`), so the answer hints at how
       many come before them. Phases are numbered among the known ones.
+
+## What is new in the archive, whatever it is about (2026-12-24)
+- [x] 최근 달라진 지식 lists every fragment that is new since one last looked, gathered by what it is about, each with a link to
+      where it is looked up. It listed map cells and monsters only, while its 새로 발견 marker counted everything: whoever had
+      come upon nothing but a story, an errand or a town read "확인하지 않은 새 지식이 없습니다." beside the marker.
+- [x] The server sends the list and takes the count from it. A kind of fragment that comes next does not pass the server test
+      until it has its place in the list; whatever has none is still listed, as 그 밖의 지식.
+- [x] What an account knows of a ground, a monster or a story it has not come upon itself (bought, or public once a floor is
+      broken through) is listed without a name and without a count of how many those are.
+- [ ] The link of a town leads to the world map, which shows no towns. The link of a ground opens the map page at its top, that
+      of a monster the bestiary at its first entry.
+- [ ] Leaving the archive counts as having looked at everything, so whoever follows a link finds no 새로 발견 on the map or in
+      the bestiary.
 
 ## Milestone 5 known issues
 - Boss balance was tuned against NPC-filled parties in a probe; real player raids need live tuning.

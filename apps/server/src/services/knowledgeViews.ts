@@ -12,6 +12,7 @@ import type { Db, Tx } from '../db/client.ts';
 import { accounts } from '../db/schema.ts';
 import { itemName } from './inventory.ts';
 import { trailProgress, openFieldFloor, fieldKnowledge, seenEnemyHp, type KnownFact } from './knowledge.ts';
+import { recentKnowledge } from './recentKnowledge.ts';
 
 const k = ko.knowledge;
 const v = k.value;
@@ -209,22 +210,21 @@ export async function knowledgeView(db: Db | Tx, accountId: string): Promise<Kno
   const floor = await openFieldFloor(db);
   const known = await fieldKnowledge(db, accountId);
   const byState: Record<FragmentState, number> = { observed: 0, inferred: 0, verified: 0 };
-  let newCount = 0;
-  for (const f of known.values()) {
-    byState[f.confidence] += 1;
-    if (!seenAt || f.changedAt > seenAt) newCount += 1;
-  }
+  for (const f of known.values()) byState[f.confidence] += 1;
   const keys = new Set(known.keys());
   const monsterIds = new Set<string>();
   for (const id of known.keys()) {
     const m = /^monster:([^:]+):sighted$/.exec(id);
     if (m) monsterIds.add(m[1]!);
   }
+  const areas = Object.values(HUNTING_AREAS).filter(a => a.floor <= floor && trailProgress(a, keys).open);
+  const recent = recentKnowledge(known, seenAt, areas);
   const told = (kind: 'lead' | 'step' | 'ending') => [...keys].filter((id) => /^quest:[^:]+:([a-z]+)/.exec(id)?.[1] === kind).length;
   return {
-    summary: { total: known.size, byState, newCount, seenAt: seenAt?.toISOString() ?? null },
+    summary: { total: known.size, byState, newCount: recent.reduce((n, r) => n + r.count, 0), seenAt: seenAt?.toISOString() ?? null },
+    recent,
     stories: { heard: told('lead'), steps: told('step'), endings: told('ending') },
-    areas: Object.values(HUNTING_AREAS).filter(a => a.floor <= floor && trailProgress(a, keys).open).map((a) => areaMapView(a, known, seenAt)),
+    areas: areas.map((a) => areaMapView(a, known, seenAt)),
     monsters: [...monsterIds].map((id) => getMonster(id)).filter((m): m is MonsterDef => Boolean(m)).map((m) => monsterView(m, known, seenAt)),
   };
 }

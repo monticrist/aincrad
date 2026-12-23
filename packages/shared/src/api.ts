@@ -840,13 +840,25 @@ export interface MonsterKnowledgeView {
   known: number;
 }
 
+/** What is new about one thing since the archive was last viewed. */
+export interface RecentKnowledgeView {
+  kind: 'area' | 'town' | 'quest' | 'errand' | 'monster' | 'other';
+  /** null for whatever of this kind the account has not come upon itself: one entry for all of it, and no page to look it up on */
+  id: string | null;
+  nameKo: string;
+  /** fragments */
+  count: number;
+}
+
 export interface KnowledgeResponse {
   summary: {
     total: number;
     byState: Record<FragmentState, number>;
+    /** all of `recent` together */
     newCount: number;
     seenAt: string | null;
   };
+  recent: RecentKnowledgeView[];
   areas: AreaMapView[];
   monsters: MonsterKnowledgeView[];
   /** what is known of the stories, in numbers: the quest page tells them */
