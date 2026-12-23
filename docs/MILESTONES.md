@@ -131,12 +131,16 @@ Rules: [GAME_DESIGN §5.1.0a](GAME_DESIGN.md). Measurements: [FIRST_FLOOR_FIELD.
 - [x] Deaths of lone level 5 hunters fell from 58–485 to 0–7 per 100 hours on the open grounds (0–4 with the innate traits
       every character has); the grove and the labyrinth stay places for parties. Two hunters are now as safe as three
       (before: 5–67 deaths per 100 h in the keep, the marsh and the forest).
+- [x] Hired companions tire before the player does and set the party's pace: at 50 stress they ask for a camp break. The ground
+      table used to measure them with a fresh head every 15 seconds, which showed parties earning up to 2.3 times what they do;
+      now their stress is carried on as on the server. Six level 8 hunters make 617 Col an hour on the barren terrace, not 1,415,
+      and no ground pays six more than the windy grassland (1,147).
 - [x] Policies stored before this recover in the field unless told otherwise; `recoverIn: 'town'` is the earlier behaviour.
 - [x] The browser tests measure sideways scrolling against the screen they asked for (`sidewaysScroll`). Compared with
       `innerWidth`, as before, a phone could not fail: it widens that to the page. One screen had slipped through, the fork of a story.
-- [x] Checked: leaving the techniques to the character is as safe as the best single one. Six level 8 hunters in the labyrinth
-      die 4.3 times in 100 hours with the automatic choice, 4.0 with Rage Spike alone and 10.7 with Sonic Leap alone, whose
-      post-motion is long.
+- [x] Checked: leaving the techniques to the character is about as safe as any single one. Six level 8 hunters in the lower
+      labyrinth, with innate traits and enough practice for Sonic Leap, die 5.0 times in 100 hours with the automatic choice, 3.6
+      with Rage Spike alone and 5.3 with Sonic Leap alone (1,000 hours each, ± 0.8).
 
 ## How a boss changes, kept for the next raid (2026-12-23)
 Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
