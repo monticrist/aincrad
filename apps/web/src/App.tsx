@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router';
 import { ko } from '@aincrad/shared';
 import { GameProvider, useGame } from './api/GameContext.tsx';
@@ -37,18 +37,31 @@ function ScrollReset({ stage }: { stage: string }) {
   return null;
 }
 
+/** After this long, whoever waits for the first answer is told what takes so long. */
+const LONG_WAIT_MS = 4000;
+
+function Boot({ rows, slow }: { rows: number; slow: string }) {
+  const { connection } = useGame();
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setLong(true), LONG_WAIT_MS);
+    return () => clearTimeout(id);
+  }, []);
+  return (
+    <div className="boot">
+      <Skeleton rows={rows} />
+      {connection === 'reconnecting' ? <StatusLine tone="caution" role="status">{ko.status.offline}</StatusLine>
+        : long && <StatusLine role="status">{slow}</StatusLine>}
+    </div>
+  );
+}
+
 function Gate() {
-  const { me, data, connection } = useGame();
+  const { me, data } = useGame();
   const stage = !me?.account ? 'login' : !data?.character ? 'create' : 'game';
-  if (!me) {
-    return (
-      <div className="boot">
-        {connection === 'reconnecting' ? <StatusLine tone="caution" role="status">{ko.status.offline}</StatusLine> : <Skeleton rows={3} />}
-      </div>
-    );
-  }
+  if (!me) return <Boot rows={3} slow={ko.status.waking} />;
   if (!me.account) return <LoginPage />;
-  if (!data) return <div className="boot"><Skeleton rows={4} /></div>;
+  if (!data) return <Boot rows={4} slow={ko.status.catchingUp} />;
   if (!data.character && data.death) return <><ScrollReset stage="death" /><DeathPage death={data.death} /></>;
   if (!data.character) return <CreateCharacterPage />;
   return (

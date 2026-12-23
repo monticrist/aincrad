@@ -116,7 +116,11 @@
 .dash { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: var(--sp-5); align-items: start; }
 .dash-main, .dash-side { display: grid; gap: var(--sp-5); min-width: 0; }
 .page-grid { display: grid; gap: var(--sp-5); max-width: 1080px; margin-inline: auto; grid-template-columns: minmax(0, 1fr); }
-.boot { max-width: 420px; margin: 20vh auto; padding: var(--sp-5); }
+/* a window of its own: words straight on the sky could not be read */
+.boot {
+  width: min(420px, 100% - 2 * var(--sp-4)); margin: 20vh auto; padding: var(--sp-5); display: grid; gap: var(--sp-5);
+  background: var(--c-plate); border: 2px solid var(--cloud); box-shadow: var(--window-shadow);
+}
 .facts { display: grid; gap: var(--sp-2); margin: 0; }
 .facts > div { display: flex; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); }
 .facts dt { color: var(--c-ivory-2); overflow-wrap: normal; }

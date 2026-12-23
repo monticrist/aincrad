@@ -109,7 +109,7 @@
 }
 
 /* Daylight system windows. Tactical views keep the low-glare slate palette. */
-:where(.login, .create, .rail, .tabbar, .content:not([data-tactical])) {
+:where(.boot, .login, .create, .rail, .tabbar, .content:not([data-tactical])) {
   --c-night: #e1e7ea;
   --c-plate: #f8fafb;
   --c-plate-raised: #fff;

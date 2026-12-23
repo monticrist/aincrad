@@ -1667,6 +1667,8 @@ export const ko = {
     updated: (s: string) => `${s} 갱신`,
     reconnecting: '재연결 중',
     offline: '서버와 연결할 수 없습니다. 자동으로 다시 시도합니다.',
+    waking: '서버의 답을 기다리고 있습니다. 쉬고 있던 서버라면 깨어나는 데 1분쯤 걸립니다.',
+    catchingUp: '자리를 비운 동안의 일을 정리하고 있습니다. 오래 비웠다면 조금 걸리니 이 화면을 그대로 두세요.',
     loading: '불러오는 중',
   },
   /** Raid Operation R1: party missions and positioning orders */
