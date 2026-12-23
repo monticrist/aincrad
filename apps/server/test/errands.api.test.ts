@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { DashboardResponse, HuntingAreasResponse, HuntingPolicy, PartyResponse, QuestAdvanceResult, QuestsResponse } from '@aincrad/shared';
 import { BALANCE, ERRANDS, getErrand } from '@aincrad/game-data';
 import { Rng, errandFragment, startingAttributes, townFragment } from '@aincrad/game-engine';
@@ -70,7 +70,7 @@ async function player(name: string, level = 12) {
     expect(r.statusCode, r.body).toBe(200);
     return r.json() as QuestAdvanceResult;
   };
-  const told = async (type: string) => (await handle.db.select().from(characterEvents).where(eq(characterEvents.characterId, id)))
+  const told = async (type: string) => (await handle.db.select().from(characterEvents).where(eq(characterEvents.characterId, id)).orderBy(asc(characterEvents.id)))
     .filter((e) => e.type === type).map((e) => ({ ...(e.payload as Record<string, unknown>), at: e.createdAt.getTime() }) as { errandId: string; at: number } & Record<string, unknown>);
   const has = async (itemId: string) => (await handle.db.select().from(inventoryItems).where(and(eq(inventoryItems.characterId, id), eq(inventoryItems.itemId, itemId)))).reduce((n, i) => n + i.quantity, 0);
   const give = (itemId: string, n: number) => handle.db.transaction((tx) => grantItem(tx, id, itemId, n));

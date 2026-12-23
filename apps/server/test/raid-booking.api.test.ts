@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { DashboardResponse, HuntingAreasResponse, PartyResponse, RaidPathResponse, RaidResponse } from '@aincrad/shared';
 import { BALANCE, HUNTING_AREAS } from '@aincrad/game-data';
 import { buildApp } from '../src/app.ts';
@@ -42,7 +42,7 @@ async function player(name: string) {
   const book = (startsAt: number | string) => post('/api/raid/book', { startsAt: new Date(startsAt).toISOString(), acknowledgeRisk: true });
   /** hands the weapon back, or takes it up again */
   const arm = (on: boolean) => handle.db.update(inventoryItems).set({ equippedSlot: on ? 'weapon' : null }).where(and(eq(inventoryItems.characterId, id), eq(inventoryItems.itemId, 'smallSword')));
-  const told = async (type: string) => (await handle.db.select().from(characterEvents).where(and(eq(characterEvents.characterId, id), eq(characterEvents.type, type)))).map((e) => e.payload);
+  const told = async (type: string) => (await handle.db.select().from(characterEvents).where(and(eq(characterEvents.characterId, id), eq(characterEvents.type, type))).orderBy(asc(characterEvents.id))).map((e) => e.payload);
   return { get, post, id, name, raid, book, arm, told };
 }
 /** A leader of a party of one, with a raid of their own unless they join somebody else's. */

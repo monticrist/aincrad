@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import type { DashboardResponse, HuntingAreasResponse, HuntingPolicy, KnowledgeResponse, MarketResponse, PartyResponse } from '@aincrad/shared';
 import { BALANCE, FLOORS, HUNTING_AREAS, getNpc } from '@aincrad/game-data';
 import { Rng, startingAttributes, townFragment } from '@aincrad/game-engine';
@@ -55,7 +55,7 @@ async function player(name: string) {
   /** the hunt in progress, with a pinned random state so that it goes the same way every time */
   const act = async () => (await dash()).character!.activity;
   const pin = (rngState = 4242) => handle.db.update(activities).set({ rngState }).where(eq(activities.characterId, id));
-  const told = async (type: string) => (await handle.db.select().from(characterEvents).where(eq(characterEvents.characterId, id)))
+  const told = async (type: string) => (await handle.db.select().from(characterEvents).where(eq(characterEvents.characterId, id)).orderBy(asc(characterEvents.id)))
     .filter((e) => e.type === type).map((e) => e.payload as Record<string, unknown>);
   return { id, name, accountId, get, post, says, dash, set, learn, field, go, recall, act, pin, told };
 }
