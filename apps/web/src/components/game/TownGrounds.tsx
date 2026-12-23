@@ -5,6 +5,7 @@ import { walkMinutes } from '../../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
+import { ErrandMarks } from './ErrandMarks.tsx';
 
 const K = ko.hunting.towns;
 
@@ -35,6 +36,7 @@ export function TownGrounds({ town, children, onTravel, busy, blocked, error }: 
             {town.toldBy && <ToldBy name={town.toldBy} />}
           </p>
           {town.stories && <p className="story-mark"><ScrollText aria-hidden="true" strokeWidth={1.75} /><span>{ko.quest.story.here} · {town.stories.map((s) => `「${s}」`).join(' ')}</span></p>}
+          <ErrandMarks marks={town.errands} on="town" />
           {town.traces && <ul className="story-traces">{town.traces.map((line) => <li key={line}>{line}</li>)}</ul>}
         </div>
         {town.via && (

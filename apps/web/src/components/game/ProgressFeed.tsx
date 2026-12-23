@@ -48,6 +48,10 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'floor_cleared': return E.floor_cleared(Number(p.floor));
     case 'quest_lead': return E.quest_lead(String(p.questKo));
     case 'quest_scene': return E.quest_scene(String(p.questKo), String(p.sceneKo));
+    case 'errand_heard': return E.errand_heard(String(p.errandKo), String(p.giverKo));
+    case 'errand_taken': return E.errand_taken(String(p.errandKo));
+    case 'errand_filled': return E.errand_filled(String(p.errandKo), String(p.townKo));
+    case 'errand_handed': return E.errand_handed(String(p.errandKo), String(p.payKo));
     case 'quest_published': return E.quest_published(String(p.questKo));
     case 'quest_copied': return E.quest_copied(String(p.questKo), Number(p.n));
     // the floor's main quest goes without a name: there is one

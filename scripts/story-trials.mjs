@@ -4,9 +4,11 @@
 // SIZES=1,3   alone, and with companions (n in all)    LEVEL=+1   above the level a story is meant for    SCOUT=1   search by looking
 // DUEL=400    instead: how that many single meetings with each named monster end, at first sight and with all of it known
 // PACK=5,0    potions and teleport crystals taken along    POLICY='{"restAt":60}'   added to the starting policy
-import { BALANCE, HUNTING_AREAS, NPC_ADVENTURERS, QUESTS, getItem, getMonster, shopWeapon } from '@aincrad/game-data';
+// ERRANDS=5:1,5:3,8:6 [hours per row] [ground id part…]   instead: what errands (A49) come to for hunters of those levels, so many
+// in all, who just hunt on: how long a lot takes on each ground, and what being repaid adds to everything the hour brings
+import { BALANCE, ERRANDS, HUNTING_AREAS, NPC_ADVENTURERS, QUESTS, getItem, getMonster, shopWeapon } from '@aincrad/game-data';
 import { STARTING_POLICY, beginQuest, boutsTo, boutsToGround, cellFragment, goalOf, leadsTo, npcAlly, openStep, passTime, questStep, setOut, simulateHunting,
-  stressOf, throughHunt, townFragment, townRoutes } from '@aincrad/game-engine';
+  stressOf, throughHunt, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
 import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const lives = Number(process.argv[2] ?? 60), wanted = process.argv.slice(3);
@@ -124,10 +126,43 @@ function meet(goal, level, size, seed, told) {
   return null;
 }
 
+/**
+ * What an hour on a ground brings the same hunter over and over, the roads from the town nearest to it included. Rested in the
+ * field as the starting policy has it, one comes home when hurt, and after four hours to empty the pack (as ground-trials has it).
+ */
+function haul(area, level, size, hours) {
+  const fresh = hunter(level, size, area.floor), home = area.roads.reduce((a, b) => (b.bouts < a.bouts ? b : a)).town, sum = { col: 0, dead: 0, drops: {} };
+  const leave = (town) => { const bouts = boutsToGround(area, town, routes(area.floor, town)); return bouts > 0 ? { ...fresh, phase: 'approach', walk: setOut(town, bouts) } : fresh; };
+  let state = leave(home), rng = 1, out = 0;
+  for (let used = 0; used < hours * PER_HOUR;) {
+    const r = simulateHunting(state, area, { ...STARTING_POLICY, ...extra }, 8, rng);
+    rng = r.rngState; used += r.boutsUsed; out += r.boutsUsed; sum.col += r.col;
+    for (const [id, k] of Object.entries(r.drops)) sum.drops[id] = (sum.drops[id] ?? 0) + k;
+    if (r.outcome !== 'continue') { sum.dead += +(r.outcome === 'dead'); out = 0; state = leave(r.arrivedAt ?? home); continue; }
+    // the ground is measured, not what a long hunt teaches
+    state = { ...after(r, state), level, xp: 0, maxHp: fresh.maxHp, attributes: fresh.attributes, weaponSkill: fresh.weaponSkill, weaponDurability: 100,
+      familiarity: { patterns: {}, weapons: {}, psyche: r.state.familiarity.psyche }, ...(out >= 4 * PER_HOUR && r.state.phase === 'hunting' && { ...turnTo(area, home, r.state), camp: undefined }) };
+  }
+  return { col: sum.col / hours, sold: sold(sum.drops) / hours, dead: 100 * sum.dead / hours, drops: Object.fromEntries(Object.entries(sum.drops).map(([id, k]) => [id, k / hours])) };
+}
+/** what a lot is worth to whoever makes use of it: what the shop sells at its price, meals at what the shop pays for them */
+const repaid = ({ col = 0, items = {} }) => Object.entries(items).reduce((v, [id, k]) => v + k * (getItem(id).buy ?? getItem(id).sell), col);
+
 const n = (v, d = 0) => v.toFixed(d).padStart(5), mean = (rows, f) => rows.reduce((a, r) => a + f(r), 0) / rows.length;
 const mid = (rows, f, p = 0.5) => rows.map(f).sort((a, b) => a - b)[Math.floor(rows.length * p)];
 const stories = QUESTS.filter((q) => q.endings && (!wanted.length || wanted.some((w) => q.id.includes(w))));
-if (duel) {
+if (process.env.ERRANDS) {
+  const cases = process.env.ERRANDS.split(',').map((c) => c.split(':').map(Number));
+  console.log(`${lives} hours a row, potions ${potions}. Hours a lot takes; Col an hour: from kills + everything sold = in all, and what errands add to it; deaths per 100 h`);
+  for (const area of Object.values(HUNTING_AREAS).filter((a) => a.floor === 1 && (!wanted.length || wanted.some((w) => a.id.includes(w))))) {
+    for (const [level, size = 1] of cases) {
+      const h = haul(area, level, size, lives), lots = ERRANDS.map((e) => ({ e, perHour: Math.min(...Object.entries(e.wants).map(([id, k]) => (h.drops[id] ?? 0) / k)) })).filter((l) => l.perHour > 0);
+      const more = lots.reduce((v, { e, perHour }) => v + perHour * (repaid(e.gives) - sold(e.wants)), 0), all = h.col + h.sold;
+      console.log(`${area.id.slice(3).padEnd(21)} lv${level}×${size} | col${n(h.col)} + ${n(h.sold)} = ${n(all)}  errands +${n(more, 1)} (${n(100 * more / all, 1)}%) | dead${n(h.dead, 1)} | ${lots.map(({ e, perHour }) => `${e.id.slice(3)} ${(1 / perHour).toFixed(1)}h`).join(' · ')}`);
+    }
+  }
+  if (!wanted.length) for (const e of ERRANDS) console.log(`${e.id.slice(3).padEnd(10)} ${Object.entries(e.wants).map(([id, k]) => `${k} ${id}`).join(' + ').padEnd(16)} sold${n(sold(e.wants))}  repaid${n(repaid(e.gives))}  ×${(repaid(e.gives) / sold(e.wants)).toFixed(2)}`);
+} else if (duel) {
   BALANCE.quest.quarryChance = 1;
   console.log(`${duel} meetings a row, potions ${potions}, crystals ${crystals}: % won, died, left by crystal, got away; HP lost at the worst, potions drunk`);
   for (const q of stories) for (const goal of new Map(q.steps.filter((s) => s.requirement?.kind === 'quarry').map((s) => [s.requirement.monsterId, s.requirement])).values()) {

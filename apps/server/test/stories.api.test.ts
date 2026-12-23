@@ -99,7 +99,7 @@ describe('stories are come upon, not listed (A46)', () => {
     for (const id of [STORIES[0]!.id, 'f1-nothing']) {
       for (const [what, payload] of [['accept'], ['advance'], ['read'], ['publish'], ['copy'], ['pursue', { seek: false }]] as const) expect(await p.act(id, what, payload), what).toBe('not_found');
     }
-    expect((await p.dash()).quests).toEqual({ going: [], leads: 0, newLeads: 0 });
+    expect((await p.dash()).quests).toEqual({ going: [], leads: 0, newLeads: 0, errands: [], newErrands: 0 });
   });
 
   it('tells one new story when one comes into a town, and marks it until it was looked at', async () => {

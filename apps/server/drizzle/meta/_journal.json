@@ -148,6 +148,13 @@
       "when": 1797803222915,
       "tag": "0020_quests",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797803222916,
+      "tag": "0021_errands",
+      "breakpoints": true
     }
   ]
 }

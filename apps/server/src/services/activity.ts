@@ -22,6 +22,7 @@ import { runningBattleOf } from './party.ts';
 import { departureOf } from './raidRoster.ts';
 import { floorCleared } from './quests.ts';
 import { followHunt, quarryIn, sparedIn, storiesOf } from './questLog.ts';
+import { errandsOf, followErrands, hearErrands } from './errands.ts';
 import { estimateAreaRisk } from './hunting.ts';
 import { matesOf, partyWord, recallTo, sharedFacts, whereabouts } from './towns.ts';
 
@@ -211,7 +212,7 @@ async function huntPartyFor(
 async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: number, watching: boolean): Promise<SettleResult> {
   const area = getHuntingArea(act.params.areaId ?? '');
   const policy = act.params.policy;
-  const stories = await storiesOf(tx, ch.id), quarry = quarryIn(stories, act.params.areaId ?? '');
+  const stories = await storiesOf(tx, ch.id), errands = await errandsOf(tx, ch.id), quarry = quarryIn(stories, act.params.areaId ?? '');
   const loaded = await loadHuntState(tx, ch, act, true, { quarry, spare: [...sparedIn(stories, act.params.areaId ?? '').keys()] });
   if (!area || !policy || !loaded) {
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
@@ -222,7 +223,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   const party = await huntPartyFor(tx, ch, mates, area.id, loaded.state.phase === 'hunting', act.state.allyHp, { stress: act.state.allyStress, resting: act.state.restingAllies });
   if (party) loaded.state.party = party;
   if (mates) loaded.state.told = Object.fromEntries([...await partyWord(tx, ch.id, mates.rows, mates.careers, factsFor(area, quarry))].map(([id, t]) => [id, t.confidence]));
-  const r = simulateHunting(loaded.state, area, policy, bouts, act.rngState, { traceBouts: watching ? BALANCE.hunting.traceBouts : 0, tailOnly: true, deeds: stories.length > 0 });
+  const r = simulateHunting(loaded.state, area, policy, bouts, act.rngState, { traceBouts: watching ? BALANCE.hunting.traceBouts : 0, tailOnly: true, deeds: stories.length + errands.length > 0 });
   // A field bout is atomic in world time. Record lethal contact within it, capped at
   // the checkpoint for long chains whose local combat clock exceeds the field interval.
   const endMs = r.deathMs === undefined ? HUNT_BOUT_MS : Math.min(HUNT_BOUT_MS, r.deathMs);
@@ -375,9 +376,10 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
       startedAt: act.startedAt.getTime(), reason: report.stopReason, totals, report, finalLog: r.log.slice(-12),
     }, settledTo);
   }
-  await followHunt(tx, after!, stories, {
-    areaId: area.id, deeds: r.deeds ?? [], from: base, boutMs: HUNT_BOUT_MS, until: settledTo.getTime(), scouting: policy.engage === 'scout',
-  }, reached?.id ?? null);
+  const hunt = { areaId: area.id, deeds: r.deeds ?? [], from: base, boutMs: HUNT_BOUT_MS, until: settledTo.getTime(), scouting: policy.engage === 'scout' };
+  await followHunt(tx, after!, stories, hunt, reached?.id ?? null);
+  await followErrands(tx, after!, errands, hunt);
+  if (reached) await hearErrands(tx, after!, reached.id, settledTo);
   if (reached) return { bouts: r.boutsUsed, levelsGained: r.levelsGained, stopped: r.outcome };
   await tx.update(activities).set({
     checkpointAt: settledTo, rngState: r.rngState, totals,

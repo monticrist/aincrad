@@ -12,7 +12,7 @@ import { ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api } from '../api/client.ts';
 import { ActivityBar } from './game/ActivityBar.tsx';
-import { storyNews } from './game/StoryMarks.tsx';
+import { questNews } from './game/StoryMarks.tsx';
 
 export interface NavItem {
   to: string;
@@ -85,7 +85,7 @@ export function AppShell() {
   const tactical = pathname === '/raid' || pathname.startsWith('/battle/');
   const { data, refreshMe } = useGame();
   const pending = data?.character?.pendingChoices.length ?? 0;
-  const news = storyNews(data?.quests);
+  const news = questNews(data?.quests);
   const logout = async () => {
     await api.logout().catch(() => undefined);
     await refreshMe();

@@ -4,6 +4,7 @@ import { Check, CircleDot, Lock } from 'lucide-react';
 import { ko, type QuestAdvanceResult, type QuestView, type QuestsResponse } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
+import { ErrandBoard, errandKey } from '../components/game/Errand.tsx';
 import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import {
   isStory, leadKey, Requirement, Said, sceneKey, StoryArchive, StoryBoard, StoryLeads, StoryPlate, type QuestActions,
@@ -19,8 +20,8 @@ const codeOf = (e: unknown) => (e instanceof ApiFailure ? e.code : 'generic');
 
 /**
  * The floor's main quest, which everybody knows, and the stories one has come upon (A46): those under way first, then what
- * one has heard, what is over, and the notice board. Hunts carry the stories on while nobody looks, so this page is read
- * again whenever they have moved.
+ * one has heard, the errands people keep asking for (A49), what is over, and the notice board. Hunts carry all of it on while
+ * nobody looks, so this page is read again whenever something has moved.
  */
 export function QuestsPage() {
   const { refresh, data: game } = useGame();
@@ -34,7 +35,7 @@ export function QuestsPage() {
   /** stories that ended on this visit stay where they were */
   const [ended, setEnded] = useState<string[]>([]);
   const [taken, setTaken] = useState<string | null>(null);
-  /** what waits comes first when the page opens; from then on a story keeps its place */
+  /** what waits comes first when the page opens; from then on a story or an errand keeps its place */
   const [order, setOrder] = useState<string[]>([]);
   const serial = useRef(0);
 
@@ -43,20 +44,21 @@ export function QuestsPage() {
     setError(null);
     const stories = r.quests.filter(isStory);
     const first = stories.filter((q) => q.status === 'active').sort((a, b) => Number(b.story.ready) - Number(a.story.ready)).map((q) => q.id);
-    setOrder((o) => [...o, ...first.filter((id) => !o.includes(id))]);
-    const news = stories.flatMap((q) => [...(q.story.isNew ? [leadKey(q.id)] : []), ...q.steps.filter((s) => s.isNew).map((s) => sceneKey(q.id, s.id))]);
+    setOrder((o) => [...o, ...[...first, ...r.errands.map((e) => errandKey(e.id))].filter((id) => !o.includes(id))]);
+    const newErrands = r.errands.filter((e) => e.isNew).map((e) => leadKey(errandKey(e.id)));
+    const news = [...newErrands, ...stories.flatMap((q) => [...(q.story.isNew ? [leadKey(q.id)] : []), ...q.steps.filter((s) => s.isNew).map((s) => sceneKey(q.id, s.id))])];
     if (!news.length) return;
     setFresh((f) => new Set([...f, ...news]));
     // seen is seen, though what is new stays marked as long as the page is open
     const read = stories.filter((q) => q.story.unread > 0).map((q) => api.readQuest(q.id));
-    void Promise.all([...read, ...(stories.some((q) => q.story.isNew) ? [api.seeQuests()] : [])]).then(refresh, () => undefined);
+    void Promise.all([...read, ...(newErrands.length || stories.some((q) => q.story.isNew) ? [api.seeQuests()] : [])]).then(refresh, () => undefined);
   }, [refresh]);
   const load = useCallback(() => {
     const id = ++serial.current;
     api.quests().then((r) => { if (id === serial.current) show(r); }, (e) => { if (id === serial.current) setError(codeOf(e)); });
   }, [show]);
   const glance = game?.quests;
-  const moved = glance && JSON.stringify([c?.floor, c?.town.id, c?.activity?.type, glance.leads, glance.going.map(({ unread: _, share: __, ...m }) => m)]);
+  const moved = glance && JSON.stringify([c?.floor, c?.town.id, c?.activity?.type, glance.leads, glance.going.map(({ unread: _, share: __, ...m }) => m), glance.newErrands, glance.errands]);
   useEffect(() => { if (moved) load(); }, [load, moved]);
   const loaded = data !== null;
   useEffect(() => { if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' }); }, [loaded, hash]);
@@ -72,7 +74,7 @@ export function QuestsPage() {
       if (done && r.completed) setEnded((e) => [...e, about]);
       setTaken(key.startsWith('take-') ? about : null);
       show(done ? r.quests : r);
-      if (ok) setSaid({ about, tone: 'success', text: ok });
+      if (ok) setSaid({ about, tone: 'success', text: typeof ok === 'string' ? ok : ok(done ? r.rewardKo ?? '' : '') });
       void refresh();
     }, (e) => setSaid({ about, tone: 'danger', text: errText(codeOf(e)) })).finally(() => setBusy(null));
   };
@@ -85,6 +87,7 @@ export function QuestsPage() {
   const x: QuestActions = { busy, said, act, fresh, taken };
   const stories = data.quests.filter(isStory), main = data.quests.filter((q) => !q.story);
   const going = stories.filter((q) => q.status === 'active' || ended.includes(q.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const errands = [...data.errands].sort((a, b) => order.indexOf(errandKey(a.id)) - order.indexOf(errandKey(b.id)));
   const inTown = data.townKo !== null;
   // one thing to do first, if anything waits
   const first = going.find((q) => q.story.ready && !q.story.awayKo && q.steps.some((s) => s.state === 'current' && s.actionKo))?.id;
@@ -100,6 +103,7 @@ export function QuestsPage() {
       {main.map((q) => <MainQuest key={q.id} q={q} primary={!first} elsewhere={c && q.floor !== c.floor ? Q.otherFloor(q.floor) : null} {...x} />)}
       {data.quests.length === 0 && <Plate title={Q.title}><EmptyState>{Q.none}</EmptyState></Plate>}
       {data.toldHere && <StoryLeads quests={stories.filter((q) => q.status === 'available')} inTown={inTown} started={going.length > 0 || stories.some((q) => q.status === 'done')} {...x} />}
+      {(data.askedHere || errands.length > 0) && <ErrandBoard errands={errands} {...x} />}
       <StoryArchive quests={stories.filter((q) => q.status === 'done' && !ended.includes(q.id))} inTown={inTown} {...x} />
       {data.toldHere && <StoryBoard notices={data.notices} inTown={inTown} {...x} />}
     </div>

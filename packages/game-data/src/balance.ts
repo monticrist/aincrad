@@ -543,6 +543,8 @@ export const BALANCE = {
       place: [1, 1],
       /** a quest one has heard of, what a step of it takes, how it can end */
       lead: [1, 1], step: [1, 1], ending: [1, 1],
+      /** a favour somebody keeps asking for */
+      heard: [1, 1],
     },
     /** opening judgment margin (ms) by how well the monster's recovery window is known */
     openingMarginMs: { unknown: 400, observed: 400, inferred: 250, verified: 120 },
@@ -565,6 +567,16 @@ export const BALANCE = {
     leadsPerArrival: 1,
     /** a story with a clock is marked as pressing when this many hours are left */
     hurryHours: 12,
+  },
+  /** errands: small favours asked for again and again (A49); what each takes and gives is in ERRAND_LOTS below */
+  errand: {
+    /** people who speak to one about something in the pack, when coming into their town */
+    heardPerArrival: 1,
+    /**
+     * What a lot is worth to whoever makes use of it, against what the shop pays for the same things: a little better than
+     * selling, never a living of its own. Goods the shop sells count at its price, meals at what it pays for them.
+     */
+    worth: { least: 1.1, most: 1.4 },
   },
   /** player market (Milestone 3) */
   market: {
@@ -1167,6 +1179,24 @@ export const BALANCE = {
 } as const;
 
 export type Balance = typeof BALANCE;
+
+/**
+ * What each errand takes and gives, a lot at a time (A49, docs/QUESTS.md). Not in BALANCE: that object goes to the browser,
+ * and nobody is to learn of an errand there. Measured with scripts/story-trials.mjs (ERRANDS=…): a lot takes a lone hunter
+ * of level 5 an hour or three in the ground nearest to the one who asks.
+ */
+export const ERRAND_LOTS = {
+  'f1-thread': { wants: { wormSilk: 10 }, gives: { col: 90 } },
+  'f1-clappers': { wants: { beetleShell: 8 }, gives: { col: 80, items: { emberSkewer: 3 } } },
+  'f1-plaster': { wants: { nepenthesSap: 8 }, gives: { col: 100, items: { healingPotion: 1 } } },
+  'f1-soles': { wants: { wolfFang: 8 }, gives: { col: 160 } },
+  'f1-blankets': { wants: { waspSting: 15 }, gives: { col: 170 } },
+  'f1-shears': { wants: { dustCrystal: 4 }, gives: { col: 80, items: { highlandStew: 2 } } },
+  'f1-nametags': { wants: { goatHorn: 6 }, gives: { col: 135 } },
+  'f1-dike': { wants: { trapCord: 4 }, gives: { col: 65, items: { mistChowder: 2 } } },
+  'f1-quills': { wants: { crowFeather: 8 }, gives: { col: 150 } },
+  'f1-chalk': { wants: { oreShard: 18 }, gives: { items: { teleportCrystal: 1 } } },
+} as const;
 
 /** A search order changes which groups hunters approach. Surprise attacks are rolled separately. */
 export function fieldPackRange(hunters: number, search: 'cautious' | 'normal' | 'packs' = 'normal') {

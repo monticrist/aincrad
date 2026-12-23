@@ -3,12 +3,12 @@ import { NavLink, useOutletContext } from 'react-router';
 import { ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { NAV_GROUPS } from '../components/AppShell.tsx';
-import { storyNews } from '../components/game/StoryMarks.tsx';
+import { questNews } from '../components/game/StoryMarks.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 
 export function MorePage() {
   const { logout } = useOutletContext<{ logout: () => Promise<void> }>();
-  const news = storyNews(useGame().data?.quests);
+  const news = questNews(useGame().data?.quests);
   return (
     <div className="page-grid">
       {NAV_GROUPS.map((g) => (

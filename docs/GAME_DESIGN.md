@@ -394,12 +394,17 @@ fragment IDs, preview shows *count* of new fragments, never content.
 One persistent world. Floor states: `locked`, `open_unexplored`, `frontier`, `boss_discovered`, `boss_defeated`.
 Floor unlock is atomic and idempotent (conditional update + unique first-clear record).
 
-## 9. Quests (A46, A47)
+## 9. Quests (A46, A47, A49)
 Stories are come upon, not listed: by mapping a ground, coming into a town, finding something, or ending another story. A new
 player sees the strategy quest alone, and nothing says that there is more. What they ask for fills by itself during ordinary
 hunts, scenes open while the player is away, and only choices, handing over and visits wait for a person. What one learns of
 a story can be told to the party, sold at the market or put up on the notice board. Floor 1 has fourteen, seven of them
 parts of one affair. Rules, stories and measured lengths: [QUESTS.md](QUESTS.md).
+
+Beside the stories there are errands: small favours the people of a town keep asking for, which give a use to materials only
+the shop would take. One is told of them on coming into the town with something they want in the pack, takes each on once, and
+hands over whatever hunts have brought home by then. There is no deadline, no daily count and no experience in them. A lot
+repays a little more than the shop does, which adds at most 9 % to an hour's income. Floor 1 has two in each of its five towns.
 
 ## 10. Out of scope (explicit)
 Monetization, guilds (extension points only), housing, PvP, combat magic, manual character control in raids.

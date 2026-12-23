@@ -115,8 +115,9 @@ describe('what a hunt tells its quests (A46, A47)', () => {
     const plain = simulateHunting(strong(), wind, POLICY, 240, 7), told = simulateHunting(strong(), wind, POLICY, 240, 7, { deeds: true });
     expect(stats(told)).toEqual(plain);
     expect(plain.deeds).toBeUndefined();
-    const sum = (key: 'kills') => told.deeds!.reduce<Record<string, number>>((all, d) => { for (const [id, n] of Object.entries(d[key] ?? {})) all[id] = (all[id] ?? 0) + n; return all; }, {});
+    const sum = (key: 'kills' | 'drops') => told.deeds!.reduce<Record<string, number>>((all, d) => { for (const [id, n] of Object.entries(d[key] ?? {})) all[id] = (all[id] ?? 0) + n; return all; }, {});
     expect(sum('kills')).toEqual(told.kills);
+    expect(sum('drops')).toEqual(told.drops);
     const cells = new Set(told.fragments.filter((f) => /:\d+\.\d+$/.test(f)));
     expect(told.deeds!.reduce((n, d) => n + (d.cells ?? 0), 0)).toBe(cells.size);
     expect(new Set(told.deeds!.map((d) => d.bout)).size).toBe(told.deeds!.length);

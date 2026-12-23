@@ -74,6 +74,7 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | `raids` | `id`, `leader_character_id`, `name`, `floor`, `encounter_id`, `status forming/in_battle/disbanded`, `starts_at` | Parties join via `parties.raid_id`; `battles.raid_id` links a raid battle (M5). `starts_at` = the booked slot, unique per encounter among raids not disbanded (A41); the worker sends raids out (`keepAppointments`) |
 | `character_quests` | `(character_id, quest_id) pk`, `step`, `step_at`, `have`, `seeking`, `branch`, `opened jsonb`, `read`, `ending`, `status active/done`, `started_at`, `updated_at` | Personal; lost with the character (M5). How far the open step's goal has come, the scenes that opened with the choices made there, how many of them have been read (A46) |
 | `quest_notices` | `fragment_id pk`, `quest_id`, `author`, `created_at` | What players put up about a story, once for good; anybody in a town may copy it (A46) |
+| `character_errands` | `(character_id, errand_id) pk`, `taken`, `visits` | Personal; lost with the character. Errands taken on or put down again, and how far each has told its story: `visits` stops counting once there is nothing new to say. What an errand wants is counted in the pack, not here (A49) |
 | `tactic_presets` | `id`, `account_id`, `name` (unique per account), `tactics jsonb` | Account-level (M5) |
 | `battle_participants` | `id`, `battle_id`, `character_id`, `account_id`, `unit_id` | Who may watch; whose results apply (M4) |
 | `world_floors` | `floor pk`, `state`, `opened_at`, `boss_defeated_at` | |
@@ -138,6 +139,11 @@ Properties
   open at the same moment however often one looks in. Waiting and deadlines are worked out on read (`passTime`). What a
   story changes in the hunt itself is handed to it: `quarry` (a named monster that may show itself), `spare` (creatures to walk
   around). A quest the character has not heard of answers `not_found` like one that does not exist.
+- **Errands (A49)** have no progress of their own: how many full lots lie in the pack (`lotsIn`, pure) is worked out on read, so a
+  hunt settled at once or in pieces cannot disagree. After a settlement `followErrands` (`services/errands.ts`) only tells when
+  the first lot came together, at the end of the bout that did it (`filledAt`, from the same deeds as the stories, which carry
+  what went into the pack). `hearErrands` runs wherever a character comes into a town, and has one person speak up. What each
+  takes and gives is `ERRAND_LOTS` in `balance.ts`, kept out of `BALANCE` because that object goes to the browser.
 - **Stops** on death / withdrawal / exhaustion / unavailability / the stress limit (engine returns `stopReason`, row deleted).
 - **One rule set (A32):** `POST /api/party/battle` no longer starts skirmishes (`hunt_together`; bosses →
   `raid_required`); raids still run `launch()` in `battle.ts`. `game-engine/timing.ts` (`swingMs`, `stepMs`,

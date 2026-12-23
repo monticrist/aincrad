@@ -7,8 +7,9 @@ import { NewMarker } from './Knowledge.tsx';
 
 const S = ko.quest.story;
 
-/** How much there is to look at: stories that wait or have something unread, and those newly heard of. */
-export const storyNews = (g: QuestGlanceView | null | undefined) => (g ? g.going.filter((m) => m.ready || m.unread > 0).length + g.newLeads : 0);
+/** How much there is to look at on the quest page: stories that wait or have something unread, errands to hand over here and now, and what is newly heard of. */
+export const questNews = (g: QuestGlanceView | null | undefined) =>
+  (g ? g.going.filter((m) => m.ready || m.unread > 0).length + g.newLeads + g.errands.filter((m) => m.ready).length + g.newErrands : 0);
 
 /** How far something has come that hunts or time fill. The figures stand beside it in words. */
 export function ShareMeter({ share, label }: { share: number; label: string }) {

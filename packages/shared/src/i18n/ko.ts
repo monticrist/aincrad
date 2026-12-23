@@ -549,6 +549,30 @@ export const ko = {
       counts: { heard: '들은 이야기', steps: '아는 과정', endings: '아는 결말' },
     },
   },
+  /** small favours asked for again and again (A49) */
+  errand: {
+    title: '되풀이 의뢰', open: '의뢰 보기', bar: (n: number) => `건네줄 의뢰 ${n}`,
+    lead: '마을 사람들이 거듭 부탁하는 일입니다. 한 번 맡아 두면 사냥에서 얻은 재료로 채워지고, 건네준 뒤에도 이어집니다. 기한은 없습니다.',
+    none: '아직 들은 의뢰가 없습니다. 사냥에서 얻은 재료를 지니고 마을에 들어서면, 그것이 필요한 사람이 말을 걸어옵니다.',
+    heardNew: (n: number) => `새로 들은 의뢰 ${n}개`, more: (n: number) => `맡은 의뢰가 ${n}개 더 있습니다.`,
+    words: '부탁한 말',
+    progress: (have: number, need: number) => `${have}/${need}`, lots: (n: number) => `${n}묶음`, next: (have: number, need: number) => `다음 묶음 ${have}/${need}`,
+    /** a full lot waits: here, or in the town named */
+    ready: '여기서 건네줄 수 있음', waitsIn: (town: string) => `${town}에서 건네줄 수 있음`,
+    paid: (pay: string) => `보답: 한 묶음에 ${pay}`, paidAll: (pay: string) => `모두 건네면 ${pay}`,
+    found: (grounds: string) => `얻을 수 있는 곳: ${grounds}`, unfound: '어디서 얻는지 아직 모릅니다.',
+    take: '맡기', taken: '의뢰를 맡았습니다. 배낭에 모이는 재료로 채워집니다.',
+    hand: '건네주기', handed: (pay: string) => `건네주었습니다. 받은 것: ${pay}`,
+    leave: '내려놓기', left: '의뢰를 내려놓았습니다. 모은 재료는 배낭에 그대로 있습니다.',
+    /** one line on a ground, on a town and in the pack */
+    collects: '의뢰 재료', waiting: '건네줄 의뢰', wanted: (errand: string, count: string) => `「${errand}」 의뢰 재료 · ${count}`,
+    pay: { col: (n: number) => `${n.toLocaleString('ko-KR')} 콜`, item: (name: string, n: number) => (n > 1 ? `${name} ${n}개` : name) },
+    away: {
+      take: (town: string) => `${town}에 서 있을 때 맡을 수 있습니다.`,
+      hand: (town: string) => `${town}에 서 있을 때 건네줄 수 있습니다.`,
+      floor: (floor: number) => `제${floor}층의 의뢰입니다. 그 층에서 건네줄 수 있습니다.`,
+    },
+  },
   climb: {
     title: '등반',
     lead: '모두의 목표는 위로 올라가는 것입니다. 층의 보스는 이 세계에서 단 한 번만 쓰러집니다. 먼저 쓰러뜨린 공략대가 다음 층을 열고, 그 이름이 검사의 비에 남습니다. 돌파된 보스에는 다시 도전할 수 없습니다.',
@@ -1592,6 +1616,10 @@ export const ko = {
     quest_ended: (quest: string, ending: string) => `「${quest}」의 결말 · 「${ending}」`,
     quest_published: (quest: string) => `게시판에 「${quest}」의 정보를 적음`,
     quest_copied: (quest: string, n: number) => `게시판에서 「${quest}」의 정보 ${n}개를 옮겨 적음`,
+    errand_heard: (errand: string, who: string) => `${subject(who)} 말을 걸어옴 · 「${errand}」`,
+    errand_taken: (errand: string) => `의뢰를 맡음 · 「${errand}」`,
+    errand_filled: (errand: string, town: string) => `「${errand}」에 건넬 것이 모임 · ${town}`,
+    errand_handed: (errand: string, pay: string) => `「${errand}」에 건네줌 · ${pay}`,
     battle_start: '전투 시작',
     battle_end: '토벌 종료',
     raid_joined: (party: string) => `파티 「${party}」 레이드 합류`,

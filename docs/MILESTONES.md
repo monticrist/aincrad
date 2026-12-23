@@ -113,7 +113,12 @@ Rules, the fourteen stories and measurements: [QUESTS.md](QUESTS.md).
 - [x] The news of a long absence stands in the order it happened in, scenes and the hunt's result alike.
 - [x] Migration `0020_quests` widens `character_quests`, adds `quest_notices` and `accounts.quests_seen_at`. Runs of the main
       quest go on where they stood.
-- [ ] There are no repeatable requests yet, and ten of the floor's materials have no use beyond the shop's price.
+- [x] Ten errands, two in each town, can be taken on once and filled again and again; they give a use to the ten materials only
+      the shop would take (A49). One hears of them by coming into a town with something its people want. Hunts fill them while the
+      player is away, handing over is all that waits, and nothing is lost by coming late.
+- [x] Measured on all twelve grounds: a lot takes a lone hunter of level 5 one to two hours where its material is common, and
+      errands add at most 9 % to an hour's income ([table](QUESTS.md)).
+- [x] Migration `0021_errands` adds `character_errands`.
 
 ## Survival in the field (2026-12-23)
 Rules: [GAME_DESIGN §5.1.0a](GAME_DESIGN.md). Measurements: [FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md).
@@ -134,7 +139,7 @@ Rules: [GAME_DESIGN §5.1.0a](GAME_DESIGN.md). Measurements: [FIRST_FLOOR_FIELD.
 
 ## Milestone 5 known issues
 - Boss balance was tuned against NPC-filled parties in a probe; real player raids need live tuning.
-- Quests and stories exist on floor 1 only (see above); daily quests are not implemented.
+- Quests, stories and errands exist on floor 1 only (see above); daily quests are not implemented, and errands have no clock.
 - Presets apply per category in battle as separate commands (each with its own transition).
 - Floors 2–5 have hunting grounds, gear and travel (see the climbing rework above) but no boss raid, so floor 3 cannot open yet.
 - Finished battles are cached in memory (32 entries); running battles are re-simulated per poll (fine at current sizes,

@@ -410,6 +410,16 @@ export const characterQuests = pgTable('character_quests', {
   ending: text('ending'),
 }, (t) => [primaryKey({ columns: [t.characterId, t.questId] })]);
 
+/** Errands a character has taken on (A49). What they want is counted in the pack, not here. Lost with the character. */
+export const characterErrands = pgTable('character_errands', {
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  errandId: text('errand_id').notNull(),
+  /** false: put down, and kept only for what has been said */
+  taken: boolean('taken').notNull().default(true),
+  /** visits made, as far as they have something new to say: no tally of favours */
+  visits: integer('visits').notNull().default(0),
+}, (t) => [primaryKey({ columns: [t.characterId, t.errandId] })]);
+
 /** What players have put up on the notice boards about a quest, for anybody to copy (A46). It cannot be taken down. */
 export const questNotices = pgTable('quest_notices', {
   fragmentId: text('fragment_id').primaryKey(),

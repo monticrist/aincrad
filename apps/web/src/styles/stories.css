@@ -44,4 +44,15 @@ details[open] > summary > .story-fold { transform: rotate(180deg); }
 .story-heard { font-size: var(--fs-sm); }
 .story-mark { align-items: baseline; font-size: var(--fs-sm); color: var(--c-bronze-bright); }
 .story-mark svg { align-self: center; }
+/* errands (A49): cards of one size side by side where there is room, one line each at a glance */
+.errands { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
+.errands > li { align-content: start; }
+/* two quiet buttons at the foot of a card, their words in line with its text */
+.errand-foot { display: flex; justify-content: space-between; gap: var(--sp-3); margin-inline: calc(-1 * var(--sp-3)); }
+.errand-foot svg { width: var(--icon-sm); height: var(--icon-sm); }
+.errand-words:not([hidden]) { display: grid; gap: var(--sp-3); }
+.errand-glance { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
+.errand-glance li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); }
+.errand-glance a { font-weight: var(--fw-semibold); }
+.errand-glance strong { color: var(--c-ivory); }
 .story-traces { gap: 2px; padding-left: var(--sp-3); border-left: 2px solid var(--c-rule-strong); font-size: var(--fs-xs); color: var(--c-ivory-2); }

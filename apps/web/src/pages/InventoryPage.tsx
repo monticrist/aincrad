@@ -52,7 +52,7 @@ export function InventoryPage() {
     <div className="inventory-window">
       <div className="saom-stage">
         <header><h1>{ko.inventory.title}</h1><span className="num">{fmt(c.col)} {ko.character.col}</span></header>
-        <InventoryMenu key={c.id} c={c} items={items} busy={!!busy} away={away}
+        <InventoryMenu key={c.id} c={c} items={items} errands={data?.quests?.errands??[]} busy={!!busy} away={away}
           locked={away ?? (data?.battleId ? ko.equipment.lockedWhileFighting : null)}
           eat={it=>act('eat-'+it.id,()=>api.life({kind:'eat',id:it.itemId}),it.nameKo+' \uC2DD\uC0AC \uC644\uB8CC')}
           sell={it=>act(`s-${it.id}`,()=>api.sell(it.id,it.quantity),ko.inventory.sold(it.nameKo,it.quantity))}

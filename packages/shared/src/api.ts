@@ -617,6 +617,8 @@ export interface TownPlaceView extends TownDistance {
   toldBy?: string;
   /** stories that have somebody waiting here */
   stories?: string[];
+  /** errands somebody here is waiting for, of which the pack holds a full lot */
+  errands?: ErrandMarkView[];
   /** what the character's own stories have left behind here */
   traces?: string[];
 }
@@ -630,6 +632,8 @@ export interface HuntingAreasResponse {
 export interface HuntingAreaView {
   /** the character's stories that go on here */
   stories?: QuestMarkView[];
+  /** the errands it has taken on that it knows to be filled here */
+  errands?: ErrandMarkView[];
   trailHint?: string;
   /** the companion whose map shows the way here */
   toldBy?: string;
@@ -1406,6 +1410,9 @@ export interface QuestsResponse {
   /** whether there are stories to come upon on this floor at all */
   toldHere: boolean;
   notices: QuestNoticeView[];
+  /** the errands one has been told of or has taken on, and whether anybody asks for one on this floor at all */
+  errands: ErrandView[];
+  askedHere: boolean;
 }
 export interface QuestAdvanceResult { quests: QuestsResponse; rewardKo: string | null; completed: boolean }
 
@@ -1417,6 +1424,39 @@ export interface QuestGlanceView {
   /** stories heard of and not taken up, and how many of them are new */
   leads: number;
   newLeads: number;
+  /** the errands taken on, those that can be handed over here and now first, then the full ones, and how many one has newly been told of */
+  errands: ErrandMarkView[];
+  newErrands: number;
+}
+
+/** What a lot of an errand takes, and how much of it lies in the pack (A49). */
+export interface ErrandItemView { itemId: string; nameKo: string; have: number; need: number }
+/** One errand, wherever it is only mentioned: the dashboard, a hunting ground, a town, the pack. */
+export interface ErrandMarkView {
+  id: string;
+  nameKo: string;
+  giver: { nameKo: string; townKo: string };
+  items: ErrandItemView[];
+  /** full lots in the pack: all of them are handed over at once */
+  lots: number;
+  /** there is one, and the errand is taken on and asked for in this very town */
+  ready: boolean;
+}
+export interface ErrandView extends ErrandMarkView {
+  taken: boolean;
+  /** what they said when one last brought something, and what they say now */
+  thanksKo: string | null;
+  asksKo: string;
+  /** what a lot is repaid with, and all the full ones together if there are several */
+  payKo: string;
+  payAllKo: string | null;
+  /** the grounds on which the player knows it to be found */
+  foundKo: string[];
+  /** where one has to go to take it on or hand it over; null: one is there */
+  awayKo: string | null;
+  /** the companion whose word this is; the player has not been asked */
+  toldBy: string | null;
+  isNew: boolean;
 }
 
 export interface RaidPartyView {

@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { CalendarClock, ScrollText, Sparkles, Swords, WifiOff } from 'lucide-react';
+import { CalendarClock, PackageCheck, ScrollText, Sparkles, Swords, WifiOff } from 'lucide-react';
 import { ko } from '@aincrad/shared';
 import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
@@ -19,6 +19,7 @@ export function ActivityBar() {
   const moveName = a?.swordSkillId ? getSwordSkill(a.swordSkillId)?.nameKo : undefined;
   const pending = c.pendingChoices.length;
   const stories = data.quests?.going.filter((m) => m.ready).length ?? 0;
+  const errands = data.quests?.errands.filter((m) => m.ready).length ?? 0;
   const out = data.departure && { at: Date.parse(data.departure.startsAt), name: data.departure.raidName };
   const soon = out && out.at - now <= BALANCE.raid.booking.noticeMinutes * 60_000;
   return (
@@ -69,6 +70,12 @@ export function ActivityBar() {
         <Link to="/quests" className="abar-pending">
           <ScrollText aria-hidden="true" strokeWidth={1.75} />
           <span>{ko.quest.story.bar(stories)}</span>
+        </Link>
+      )}
+      {errands > 0 && (
+        <Link to="/quests#quests-errands" className="abar-pending">
+          <PackageCheck aria-hidden="true" strokeWidth={1.75} />
+          <span>{ko.errand.bar(errands)}</span>
         </Link>
       )}
       <div className="abar-meta">

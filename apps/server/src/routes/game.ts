@@ -30,6 +30,7 @@ import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/k
 import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
 import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
 import { acceptQuest, advanceQuest, copyNotice, publishQuest, pursueQuest, questGlance, questMarks, questsResponse, readQuest, seeQuests, settleQuests } from '../services/questLog.ts';
+import { errandMarks, handErrand, leaveErrand, takeErrand } from '../services/errands.ts';
 import { climbResponse } from '../services/climb.ts';
 import { bookRaid, createRaid, devDepart, joinRaid, keepAppointments, leaveRaid, raidResponse, setLastAttack, setRaidDirective, setRaidPlan } from '../services/raid.ts';
 import { departureOf } from '../services/raidRoster.ts';
@@ -93,7 +94,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   app.addHook('preHandler', async req => {
     if (req.method !== 'POST' || !req.account) return;
     const path = req.url.split('?')[0]!;
-    if (!/^\/api\/(party|raid|quests|presets|activity|hunting|market|knowledge)(\/|$)/.test(path)) return;
+    if (!/^\/api\/(party|raid|quests|errands|presets|activity|hunting|market|knowledge)(\/|$)/.test(path)) return;
     const at = now();
     await settleAccount(db, req.account.id, at);
     await settleBattlesOf(db, req.account.id, at);
@@ -395,6 +396,22 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     await copyNotice(db, account.id, parse(questParam, req.params).id, now());
     return questsOut(account.id);
   });
+  /* errands (A49): each of them ends in the same list */
+  app.post('/api/errands/:id/take', mutateLimit, async (req): Promise<QuestsResponse> => {
+    const account = requireAccount(req);
+    await takeErrand(db, account.id, parse(questParam, req.params).id, now());
+    return questsOut(account.id);
+  });
+  app.post('/api/errands/:id/hand', mutateLimit, async (req): Promise<QuestAdvanceResult> => {
+    const account = requireAccount(req);
+    const { rewardKo } = await handErrand(db, account.id, parse(questParam, req.params).id, now());
+    return { quests: await questsOut(account.id), rewardKo, completed: false };
+  });
+  app.post('/api/errands/:id/leave', mutateLimit, async (req): Promise<QuestsResponse> => {
+    const account = requireAccount(req);
+    await leaveErrand(db, account.id, parse(questParam, req.params).id);
+    return questsOut(account.id);
+  });
   /** Clears what the page marks as new, after it was shown. */
   app.post('/api/quests/:id/read', mutateLimit, async (req) => {
     const account = requireAccount(req);
@@ -489,18 +506,23 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const ch = await findLivingCharacter(db, account.id);
     if (!ch) throw new GameError('no_character');
     const [at, seenAt, marks] = await Promise.all([whereabouts(db, ch), knowledgeSeenAt(db, account.id), questMarks(db, ch, now())]);
+    const errands = await errandMarks(db, ch, at.facts);
     return {
       areas: areaViews(at.facts, ch.level, ch.floor, seenAt, at.here, at.told).map((a) => {
         const spared = marks.spared(a.id);
         return {
-          ...a, ...(marks.areas.has(a.id) && { stories: marks.areas.get(a.id) }),
+          ...a, ...(marks.areas.has(a.id) && { stories: marks.areas.get(a.id) }), ...(errands.areas.has(a.id) && { errands: errands.areas.get(a.id) }),
           // said only of a creature the player already knows by name
           ...(spared.size > 0 && { knownMonsters: a.knownMonsters.map((m) => ({ ...m, ...(spared.has(m.id) && { sparedFor: spared.get(m.id) }) })) }),
         };
       }),
-      towns: townViews(at, ch.level).map((t) => ({
-        ...t, ...(marks.towns.has(t.id) && { stories: marks.towns.get(t.id) }), ...(marks.traces.has(t.id) && { traces: marks.traces.get(t.id) }),
-      })),
+      towns: townViews(at, ch.level).map((t) => {
+        const traces = [...(marks.traces.get(t.id) ?? []), ...(errands.traces.get(t.id) ?? [])];
+        return {
+          ...t, ...(marks.towns.has(t.id) && { stories: marks.towns.get(t.id) }), ...(errands.towns.has(t.id) && { errands: errands.towns.get(t.id) }),
+          ...(traces.length > 0 && { traces }),
+        };
+      }),
     };
   });
 

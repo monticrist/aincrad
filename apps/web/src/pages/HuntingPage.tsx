@@ -12,6 +12,7 @@ import { RiskBadge } from '../components/ui/RiskBadge.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { ActivityPanel } from '../components/game/ActivityPanel.tsx';
+import { ErrandGlance } from '../components/game/ErrandMarks.tsx';
 import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import { HuntingLocation } from '../components/game/HuntingLocation.tsx';
 import { StoryGlance } from '../components/game/StoryMarks.tsx';
@@ -172,7 +173,7 @@ export function HuntingPage() {
             <ActivityPanel c={c} />
           </Plate>
         )}
-        {huntingNow && <StoryGlance />}
+        {huntingNow && <><StoryGlance /><ErrandGlance /></>}
         {/* While in the field the area cannot change: the battle doctrine takes this place instead. */}
         {!huntingNow && (
           <Plate title={ko.hunting.areas(c.floor)} headingLevel="h1" meta={<FloorPicker titled />} flush>

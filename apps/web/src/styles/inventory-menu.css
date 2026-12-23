@@ -31,6 +31,8 @@
 .saom-info .item-stats {color:#494c55;display:block;}
 .saom-info .weapon-condition {color:#494c55;display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
 .saom-info .cape-picker {margin-top:12px;}
+.saom-info .saom-wanted {display:flex;align-items:center;gap:6px;color:#7a4700;font-weight:600;}
+.saom-wanted svg {width:var(--icon-sm);height:var(--icon-sm);flex:none;}
 .saom-info>a {display:inline-flex;align-items:center;font-weight:600;}
 .saom-actions {display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;}
 .saom-actions button {padding:6px 10px;background:#4a4d54;color:white;font-size:13px;min-height:34px;}

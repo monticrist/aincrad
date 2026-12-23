@@ -1,10 +1,11 @@
 import { MEALS } from '@aincrad/game-data/public';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { Backpack, Check, ChevronRight, FlaskConical, Gem, MapPin, ScrollText, Shirt, Sparkles, Sword, Swords, UserRound, UsersRound, Wind } from 'lucide-react';
-import { ko, type CharacterView, type InventoryItemView, type SkillView } from '@aincrad/shared';
+import { Backpack, Check, ChevronRight, FlaskConical, Gem, MapPin, Package, ScrollText, Shirt, Sparkles, Sword, Swords, UserRound, UsersRound, Wind } from 'lucide-react';
+import { ko, type CharacterView, type ErrandMarkView, type InventoryItemView, type SkillView } from '@aincrad/shared';
 import { getSkill } from '@aincrad/game-data/public';
 import { AvatarPreview, CapePicker, useCape } from './AvatarPreview.tsx';
+import { errandCount } from './ErrandMarks.tsx';
 import { armorLook, capeNames } from './hunterRig.ts';
 import { ItemStats, levelShort } from '../../pages/EquipmentPage.tsx';
 import { fmt } from '../../lib/format.ts';
@@ -22,8 +23,8 @@ const itemEntry=(item:InventoryItemView):Entry=>({
   icon:item.weapon?Sword:item.armor?Shirt:item.kind==='consumable'?FlaskConical:Gem,
 });
 
-export function InventoryMenu({c,items,busy,away,locked,eat,sell,equip}:{
-  c:CharacterView;items:InventoryItemView[];busy:boolean;away:string|null;locked:string|null;
+export function InventoryMenu({c,items,errands,busy,away,locked,eat,sell,equip}:{
+  c:CharacterView;items:InventoryItemView[];errands:ErrandMarkView[];busy:boolean;away:string|null;locked:string|null;
   eat:(item:InventoryItemView)=>void; sell:(item:InventoryItemView)=>void;equip:(item:InventoryItemView)=>void;
 }) {
   const [tab,setTab]=useState<Tab>('items');
@@ -74,6 +75,8 @@ export function InventoryMenu({c,items,busy,away,locked,eat,sell,equip}:{
       <div className="saom-info" aria-live="polite">
         <strong><i><Icon/></i>{selected?.name??menu.title}</strong>
         {it?<><p>{it.descKo}</p><ItemStats it={it} bag={items}/>
+          {errands.filter(e=>e.items.some(w=>w.itemId===it.itemId)).map(e=><p key={e.id} className="saom-wanted">
+            <Package aria-hidden="true"/><span>{ko.errand.wanted(e.nameKo,errandCount(e))}</span></p>)}
           <div className="saom-actions">
             {(it.weapon||it.armor)&&<button disabled={busy||!!cannot} onClick={()=>{
               setKey(it.id);

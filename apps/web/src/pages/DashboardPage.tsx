@@ -7,6 +7,7 @@ import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
 import { ActivityPanel } from '../components/game/ActivityPanel.tsx';
+import { ErrandGlance } from '../components/game/ErrandMarks.tsx';
 import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import { CharacterSummary } from '../components/game/CharacterSummary.tsx';
 import { LevelUpChoice } from '../components/game/LevelUpChoice.tsx';
@@ -64,6 +65,7 @@ export function DashboardPage() {
           <ActivityPanel c={c} />
         </Plate>
         <StoryGlance />
+        <ErrandGlance />
         <RaidPath />
         <Plate title={ko.dashboard.recent} flush>
           <ProgressFeed events={c.recentEvents} now={now} />

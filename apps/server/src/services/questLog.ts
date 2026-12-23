@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { BALANCE, QUESTS, getHuntingArea, getMonster, getQuest, type QuestDef, type QuestLead, type QuestReward, type QuestStepDef } from '@aincrad/game-data';
+import { BALANCE, ERRANDS, QUESTS, getHuntingArea, getMonster, getQuest, type QuestDef, type QuestLead, type QuestReward, type QuestStepDef } from '@aincrad/game-data';
 import {
   beginQuest, deadlineOf, getTown, goalOf, goalProgress, isGoal, leadsTo, openStep, passTime, pathsFrom, questFragment as F, questStep, throughHunt,
   type CellsOf, type HuntAccount, type QuestRun,
@@ -11,6 +11,7 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import { accounts, characterQuests, questNotices } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
+import { errandGlance, errandViews } from './errands.ts';
 import { findLivingCharacter, lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { addEvent, audit } from './events.ts';
 import { assertInTown, consumeStack, inventoryOf } from './inventory.ts';
@@ -413,6 +414,7 @@ export async function questsResponse(db: Db, accountId: string, now: Date): Prom
   return {
     quests, floorCleared: await floorCleared(db, ch.floor), townKo: here ? getTown(here)!.nameKo : null,
     toldHere: STORIES.some((q) => q.floor === ch.floor), notices: noticesView(notices, sight),
+    errands: await errandViews(db, ch, here, sight.seenAt), askedHere: ERRANDS.some((e) => e.floor === ch.floor),
   };
 }
 
@@ -425,7 +427,7 @@ function markOf({ quest, row }: Going, asked: QuestRequirementView | null): Ques
 export async function questGlance(db: Db, ch: CharacterRow, now: Date): Promise<QuestGlanceView> {
   const rows = await db.select({ id: characterQuests.questId }).from(characterQuests).where(eq(characterQuests.characterId, ch.id));
   const [going, heard, here, [account]] = await Promise.all([
-    storiesOf(db, ch.id), knowledgeMap(db, ch.accountId, ['quest:']), standingIn(db, ch),
+    storiesOf(db, ch.id), knowledgeMap(db, ch.accountId, ['quest:', 'errand:']), standingIn(db, ch),
     db.select({ at: accounts.questsSeenAt }).from(accounts).where(eq(accounts.id, ch.accountId)),
   ]);
   const cells = cellsIn(await mapsFor(db, ch.accountId, going.map((g) => g.quest)));
@@ -442,6 +444,7 @@ export async function questGlance(db: Db, ch: CharacterRow, now: Date): Promise<
   return {
     going: marks.sort((a, b) => Number(b.ready) - Number(a.ready) || b.unread - a.unread),
     leads: leads.length, newLeads: leads.filter((q) => heard.get(F.lead(q.id))!.acquiredAt > (account?.at ?? new Date(0))).length,
+    ...await errandGlance(db, ch, here, heard, account?.at ?? null),
   };
 }
 

@@ -26,6 +26,7 @@ export * from './camp.ts';
 export * from './restRules.ts';
 export * from './knowledge.ts';
 export * from './quests.ts';
+export * from './errands.ts';
 export * from './roads.ts';
 export * from './familiarity.ts';
 export * from './combat.ts';

@@ -9,6 +9,7 @@ import { findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { audit } from './events.ts';
 import { assertInTown } from './inventory.ts';
 import { openFieldFloor } from './knowledge.ts';
+import { hearErrands } from './errands.ts';
 import { hearOf } from './questLog.ts';
 import { townOf } from './towns.ts';
 
@@ -27,6 +28,7 @@ export async function travel(db: Db, accountId: string, floor: number, now: Date
     const familiarity = townOf(ch).safeZone ? ch.familiarity : { ...ch.familiarity, psyche: enterTown(ch.familiarity.psyche, now.getTime()) };
     const [there] = await tx.update(characters).set({ floor, town: null, familiarity, version: ch.version + 1 }).where(eq(characters.id, ch.id)).returning();
     await hearOf(tx, there!, townOf(there!).id, now);
+    await hearErrands(tx, there!, townOf(there!).id, now);
     await audit(tx, accountId, 'character.travel', { characterId: ch.id, from: ch.floor, to: floor });
   });
 }

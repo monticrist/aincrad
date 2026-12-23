@@ -22,11 +22,11 @@ const Q = ko.quest, S = Q.story;
 export type StoryQuest = QuestView & { story: QuestStoryView };
 export const isStory = (q: QuestView): q is StoryQuest => q.story !== undefined;
 
-/** What the page does with a press: `about` is the quest it answers beside, `key` the button that waits. */
+/** What the page does with a press: `about` is the quest it answers beside, `key` the button that waits, `ok` what it says (with what was received). */
 export interface QuestActions {
   busy: string | null;
   said: { about: string; tone: 'success' | 'danger'; text: string } | null;
-  act: (about: string, key: string, ask: () => Promise<QuestsResponse | QuestAdvanceResult>, ok?: string) => void;
+  act: (about: string, key: string, ask: () => Promise<QuestsResponse | QuestAdvanceResult>, ok?: string | ((rewardKo: string) => string)) => void;
   /** scenes and stories the player sees for the first time on this visit, as sceneKey and leadKey name them */
   fresh: ReadonlySet<string>;
   /** the story taken on last: the page goes to where it begins */

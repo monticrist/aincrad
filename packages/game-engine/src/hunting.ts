@@ -184,12 +184,14 @@ export interface HuntState {
   pantry?: Record<string, number>;
 }
 
-/** What one bout came to, for whoever keeps count of it beyond the hunt: quests (A46). Not an outcome. */
+/** What one bout came to, for whoever keeps count of it beyond the hunt: quests (A46), errands (A49). Not an outcome. */
 export interface HuntDeed {
   bout: number;
   /** spent on the ground itself, not on its roads */
   ground?: true;
   kills?: Record<string, number>;
+  /** what went into the pack, one's own share of it */
+  drops?: Record<string, number>;
   /** cells of the map this account had never seen drawn */
   cells?: number;
 }
@@ -3505,6 +3507,12 @@ export function turnTo(
   return { phase: 'returning', returnLeft: homeBouts(bouts, d8(awarenessRating(state.attributes))), walk: headFor(town, state.walk, mark) };
 }
 
+/** what a count has grown by since `before` was copied from it, if it has */
+const grown = (count: Record<string, number>, before: Record<string, number>): Record<string, number> | undefined => {
+  const more = Object.entries(count).flatMap(([id, n]) => (n > (before[id] ?? 0) ? [[id, n - (before[id] ?? 0)] as const] : []));
+  return more.length ? Object.fromEntries(more) : undefined;
+};
+
 /**
  * Simulates up to `bouts` hunting bouts (BALANCE.hunting.boutSeconds each) in `area` under `policy`.
  * Pure and deterministic: same (state, area, policy, bouts, rngState) ⇒ same result.
@@ -3525,7 +3533,7 @@ export function simulateHunting(
   if (opts.deeds) p.r.deeds = [];
   for (; used < bouts && outcome === 'continue'; used++) {
     p.bout = used;
-    const before = p.r.deeds && { ground: p.s.phase === 'hunting', kills: { ...p.r.kills }, cells: p.newCells };
+    const before = p.r.deeds && { ground: p.s.phase === 'hunting', kills: { ...p.r.kills }, drops: { ...p.r.drops }, cells: p.newCells };
     // Tracing only observes; it never consumes randomness, so results are identical with or without it.
     // Only build the requested tail. A terminal settlement uses its durable death/return report.
     p.cur = keep > 0 && (!opts.tailOnly || used >= bouts - keep) ? {
@@ -3543,9 +3551,10 @@ export function simulateHunting(
     p.finishBout(outcome);
     p.commitDiscoveries();
     if (before) {
-      const kills = Object.fromEntries(Object.entries(p.r.kills).flatMap(([id, n]) => (n > (before.kills[id] ?? 0) ? [[id, n - (before.kills[id] ?? 0)]] : [])));
-      const cells = p.newCells - before.cells, killed = Object.keys(kills).length > 0;
-      if (before.ground || killed || cells) p.r.deeds!.push({ bout: used, ...(before.ground && { ground: true as const }), ...(killed && { kills }), ...(cells && { cells }) });
+      const kills = grown(p.r.kills, before.kills), drops = grown(p.r.drops, before.drops), cells = p.newCells - before.cells;
+      if (before.ground || kills || drops || cells) {
+        p.r.deeds!.push({ bout: used, ...(before.ground && { ground: true as const }), ...(kills && { kills }), ...(drops && { drops }), ...(cells && { cells }) });
+      }
     }
     if (p.cur) {
       p.cur.ev.sort((a, b) => a.t - b.t);
