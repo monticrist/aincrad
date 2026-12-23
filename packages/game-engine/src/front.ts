@@ -119,11 +119,22 @@ function taste(id: string, salt: number): number {
   return ((h >>> 0) % 10007) / 10007;
 }
 
-const placeOf = (boss: Unit, theta: number, r: number): Vec => ({ x: boss.pos.x + Math.cos(theta) * r, y: boss.pos.y + Math.sin(theta) * r });
+const placeOf = (boss: { pos: Vec }, theta: number, r: number): Vec => ({ x: boss.pos.x + Math.cos(theta) * r, y: boss.pos.y + Math.sin(theta) * r });
 const inField = (sim: FrontSim, p: Vec, m: number) => p.x >= m && p.y >= m && p.x <= sim.init.field.w - m && p.y <= sim.init.field.h - m;
 
+/** The name of what is known about a monster's ability (every fighter asks for the same few, every tick). */
+const FACTS = new Map<string, Map<string, string>>();
+function abilityFact(monsterId: string | null | undefined, patternId: string): string {
+  const key = String(monsterId);
+  let of = FACTS.get(key);
+  if (!of) FACTS.set(key, of = new Map());
+  let id = of.get(patternId);
+  if (!id) of.set(patternId, id = `monster:${monsterId}:ability:${patternId}`);
+  return id;
+}
+
 function confidence(sim: FrontSim, boss: Unit, patternId: string): Confidence | undefined {
-  const id = `monster:${boss.monsterId}:ability:${patternId}`;
+  const id = abilityFact(boss.monsterId, patternId);
   return sim.known(id) ?? (sim.s.observations[id] ? 'observed' : undefined);
 }
 
@@ -196,6 +207,20 @@ function intendedSpots(sim: FrontSim, u: Unit, boss: Unit): Vec[] {
     if (it?.target === boss.id) out.push(placeOf(boss, it.theta, it.r));
   }
   return out;
+}
+
+/**
+ * Whether anybody else means to stand within `w` of the point p at (·, r) around the boss. Two points around one centre are
+ * at least as far apart as their distances from it differ, which spares most of the angles.
+ */
+function spotTaken(sim: FrontSim, u: Unit, boss: Unit, p: Vec, r: number, w: number): boolean {
+  for (const a of sim.allies()) {
+    const it = a.flow?.intent;
+    if (!it || it.target !== boss.id || Math.abs(it.r - r) > w + 1e-6 || a.id === u.id) continue;
+    const q = placeOf(boss, it.theta, it.r);
+    if (!apart(q, p, w) && dist(q, p) < w) return true;
+  }
+  return false;
 }
 
 /** Surely further apart than `w` on one axis (cheap; the small slack keeps every borderline case for the exact test). */
@@ -272,35 +297,56 @@ function context(sim: FrontSim, u: Unit, boss: Unit, clear?: { from: Vec; to: Ve
   };
 }
 
+/** A body only passing (walking to its own place elsewhere). */
+const passing = (b: Unit, boss: Unit) => b.side === 'ally' && b.state === 'active' && !b.act && Boolean(b.flow?.intent)
+  && dist(placeOf(boss, b.flow!.intent!.theta, b.flow!.intent!.r), b.pos) > 0.6;
+
+/** Whether an attack from (theta, r) would need room another attacker holds. */
+function reservedAt(u: Unit, theta: number, r: number, c: Ctx): boolean {
+  const ring = bodyRadius(u) * 2 + 0.2;
+  for (const h of c.holds) {
+    if (Math.abs(h.r - r) < ring && angDiff(h.theta, theta) * Math.min(r, h.r) < (c.room + h.room) / 2) return true;
+  }
+  return false;
+}
+
 /** Hard conditions for standing at (theta, r) in a mode; null when allowed, else why not. */
-function blockedAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: number, r: number, c: Ctx): string | null {
+function blockedAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: number, r: number, c: Ctx, near: Unit[] = c.solid): string | null {
   const p = placeOf(boss, theta, r);
   if (!inField(sim, p, 0.4)) return 'field';
   const ra = bodyRadius(u);
-  // a body on the place: not one only passing (walking to its own place elsewhere)
-  const passing = (b: Unit) => b.side === 'ally' && b.state === 'active' && !b.act && Boolean(b.flow?.intent)
-    && dist(placeOf(boss, b.flow!.intent!.theta, b.flow!.intent!.r), b.pos) > 0.6;
-  if (c.solid.some((b) => !apart(b.pos, p, ra + bodyRadius(b)) && dist(b.pos, p) < ra + bodyRadius(b) - 0.02 && !passing(b))) return 'body';
+  // a body on the place, unless it is only passing (`near`: the bodies that can be on it at all, if already known)
+  for (const b of near) {
+    const w = ra + bodyRadius(b);
+    if (!apart(b.pos, p, w) && dist(b.pos, p) < w - 0.02 && !passing(b, boss)) return 'body';
+  }
   if (perceivedDanger(u, boss, p)) return 'danger';
   if (c.clear && nearLane(p, c.clear, ra * 2 + 0.2)) return 'lane';
   if (mode === 'attack') {
-    for (const h of c.holds) {
-      const sameRing = Math.abs(h.r - r) < ra * 2 + 0.2;
-      if (sameRing && angDiff(h.theta, theta) * Math.min(r, h.r) < (c.room + h.room) / 2) return 'reserved';
-    }
+    if (reservedAt(u, theta, r, c)) return 'reserved';
     if (strikeBlocker({ id: u.id, side: u.side, monsterId: u.monsterId, reach: u.reach, ...(u.weaponType ? { weaponType: u.weaponType } : {}), pos: p }, boss, c.solid)) return 'line';
-  } else if (c.spots.some((q) => !apart(q, p, ra * 2.1) && dist(q, p) < ra * 2.1)) return 'spot';
+  } else if (spotTaken(sim, u, boss, p, r, ra * 2.1)) return 'spot';
   return null;
 }
 
-/** Cost of a place (lower is better). */
-function costAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: number, r: number, c: Ctx): number {
+/** The way to a place: around the boss at the larger of the two radii, then in or out. */
+const travelCost = (rU: number, bearing: number, theta: number, r: number) => FR.wTravel * (Math.abs(rU - r) + angDiff(bearing, theta) * Math.max(r, Math.min(rU, r + 2)));
+
+/**
+ * Less than any place at (theta, r) can cost, from the walk and the boss's facing alone. Everything else costAt adds counts
+ * against a place, so one whose least is above the best found is not worth the rest (the hair covers rounding).
+ */
+function leastCost(boss: Unit, mode: FrontMode, theta: number, r: number, c: Ctx, rU: number, bearing: number): number {
+  const front = Math.cos(angDiff(theta, boss.facing));
+  const turned = c.holder ? -FR.wHolderFront * front
+    : FR.wFront * c.aware * Math.max(0, front - 0.2) * (mode === 'observe' ? 0.5 : 1) - FR.wPersonal * (mode === 'attack' ? 0.35 : 1) * Math.cos(angDiff(theta, boss.facing + c.side * c.flank));
+  return travelCost(rU, bearing, theta, r) + turned - 1e-6;
+}
+
+/** Cost of a place (lower is better); Infinity as soon as it is clear that it reaches `limit`. */
+function costAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: number, r: number, c: Ctx, limit = Infinity): number {
   const p = placeOf(boss, theta, r);
-  const rU = dist(u.pos, boss.pos);
-  const bearing = angleTo(boss.pos, u.pos);
-  // the way there: around the boss at the larger of the two radii, then in or out
-  const walk = Math.abs(rU - r) + angDiff(bearing, theta) * Math.max(r, Math.min(rU, r + 2));
-  let cost = FR.wTravel * walk;
+  let cost = travelCost(dist(u.pos, boss.pos), angleTo(boss.pos, u.pos), theta, r);
   // bodies on the straight way there (each one is a detour or a stop on the way)
   const ra = bodyRadius(u);
   const way = { from: u.pos, to: p };
@@ -311,6 +357,7 @@ function costAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: numb
   // its own flank: some fighters favour the left, some the right, at their own angle from the boss's facing (a taste
   // that shapes where it waits; for an attack the nearest good place matters more)
   if (!c.holder) cost -= FR.wPersonal * (mode === 'attack' ? 0.35 : 1) * Math.cos(angDiff(theta, boss.facing + c.side * c.flank));
+  if (cost >= limit) return Infinity; // from here on it only grows
   for (const b of c.solid) {
     if (b.side !== 'ally' || apart(b.pos, p, FR.crowdRadius)) continue;
     const d = dist(b.pos, p);
@@ -337,14 +384,21 @@ function costAt(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, theta: numb
 function bestPlace(sim: FrontSim, u: Unit, boss: Unit, mode: FrontMode, c: Ctx): { theta: number; r: number; cost: number } | null {
   const radii = bandRadii(sim, u, boss);
   const rs = mode === 'attack' ? [radii.attack] : mode === 'ready' ? [radii.ready, radii.ready + 0.7, radii.ready + 1.4] : [radii.observe, radii.observe + 0.9, radii.observe + 1.8];
-  const bearing = angleTo(boss.pos, u.pos);
+  const bearing = angleTo(boss.pos, u.pos), rU = dist(u.pos, boss.pos);
   const ring = (rs: number[], samples: number) => {
     let best: { theta: number; r: number; cost: number } | null = null;
+    // the bodies about as far from the boss as a place on each ring: nobody else can stand on one
+    const near: Unit[][] = [];
+    const bodiesNear = (i: number) => near[i] ??= c.solid.filter((b) => Math.abs(dist(b.pos, boss.pos) - rs[i]!) <= bodyRadius(u) + bodyRadius(b) + 1e-6);
     for (let k = 0; k <= 2 * samples; k++) {
       const th = bearing + FR.sampleStep * Math.ceil(k / 2) * (k % 2 ? 1 : -1);
-      for (const r of rs) {
-        if (blockedAt(sim, u, boss, mode, th, r, c)) continue;
-        const cost = costAt(sim, u, boss, mode, th, r, c);
+      for (let i = 0; i < rs.length; i++) {
+        const r = rs[i]!;
+        // the cheap reasons against a place first: most attack places are simply taken
+        if (mode === 'attack' && reservedAt(u, th, r, c)) continue;
+        if (best && leastCost(boss, mode, th, r, c, rU, bearing) >= best.cost) continue;
+        if (blockedAt(sim, u, boss, mode, th, r, c, bodiesNear(i))) continue;
+        const cost = costAt(sim, u, boss, mode, th, r, c, best ? best.cost - 1e-9 : Infinity);
         if (!best || cost < best.cost - 1e-9) best = { theta: th, r, cost };
       }
     }
@@ -554,7 +608,7 @@ export function frontTick(sim: FrontSim, u: Unit, boss: Unit, want: FrontWant): 
   }
   // combat-1.9: a waiting place is where it believes the boss stands (its own picture, cohesion.ts). One attacking watches
   // the boss itself, as does the one the boss is fighting and one stepping out of a seen telegraph
-  const anchor = sim.v19 && !fought && it.mode !== 'attack' && it.why !== 'danger' ? { ...boss, pos: bossSeenBy(u, boss) } : boss;
+  const anchor = sim.v19 && !fought && it.mode !== 'attack' && it.why !== 'danger' ? { pos: bossSeenBy(u, boss) } : boss;
   const at = placeOf(anchor, it.theta, it.r);
   const dd = dist(u.pos, at);
   let arrived: boolean;

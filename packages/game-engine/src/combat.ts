@@ -732,8 +732,11 @@ class Sim {
   obs(id: string) { this.s.observations[id] = (this.s.observations[id] ?? 0) + 1; }
   unit(id: string | null) { return id ? this.s.units.find((u) => u.id === id) ?? null : null; }
   tac(u: Unit): Tactics { return (u.partyId && this.s.tactics[u.partyId]) || DEFAULT_DIRECTIVES; }
-  allies() { return this.s.units.filter((u) => u.side === 'ally' && u.state === 'active'); }
-  enemies() { return this.s.units.filter((u) => u.side === 'enemy' && u.state === 'active'); }
+  /** Who is standing, worked out once until somebody falls, leaves or arrives (`rollCall`). Never change these lists in place. */
+  private standing: { allies?: Unit[]; enemies?: Unit[]; solid?: Unit[] } = {};
+  private rollCall() { this.standing = {}; }
+  allies() { return this.standing.allies ??= this.s.units.filter((u) => u.side === 'ally' && u.state === 'active'); }
+  enemies() { return this.standing.enemies ??= this.s.units.filter((u) => u.side === 'enemy' && u.state === 'active'); }
   hpFrac(u: Unit) { return u.hp / u.maxHp; }
   known(id: string) { return this.init.knowledge[id]; }
 
@@ -744,6 +747,7 @@ class Sim {
       if (u.crystalUntil === undefined || t < u.crystalUntil || u.state !== 'active') continue;
       delete u.crystalUntil;
       u.state = 'withdrawn';
+      this.rollCall();
       this.ev({ t, k: 'teleport', u: u.id });
       this.ev({ t, k: 'withdrawn', u: u.id });
     }
@@ -858,6 +862,7 @@ class Sim {
         }
         if (u.pos.x <= 0.3) {
           u.state = 'withdrawn';
+          this.rollCall();
           this.ev({ t, k: 'withdrawn', u: u.id });
         }
         continue;
@@ -916,6 +921,7 @@ class Sim {
     } else if (t + 1 >= this.init.maxTicks) {
       for (const u of this.s.units) if (u.side === 'ally' && (u.state === 'active' || u.state === 'withdrawing')) {
         u.state = 'withdrawn';
+        this.rollCall();
         this.ev({ t, k: 'withdrawn', u: u.id });
       }
       this.end('timeout');
@@ -1124,6 +1130,7 @@ class Sim {
     if (!u.crystal || u.crystalUntil !== undefined || u.crystal.count <= (u.stats.crystalsUsed ?? 0)) return;
     u.stats.crystalsUsed = (u.stats.crystalsUsed ?? 0) + 1;
     u.state = 'active'; // vulnerable, including when teleport replaces a retreat on foot
+    this.rollCall();
     u.act = null;
     u.dodgeTo = null;
     u.sweepDefense = undefined;
@@ -1136,6 +1143,7 @@ class Sim {
   startWithdraw(u: Unit) {
     if (u.state !== 'active' || u.crystalUntil !== undefined) return;
     u.state = 'withdrawing';
+    this.rollCall();
     u.act = null;
     u.dodgeTo = null;
     this.ev({ t: this.t, k: 'withdraw', u: u.id });
@@ -1143,7 +1151,7 @@ class Sim {
 
   /** Every body still standing (combat-1.2 obstacles). */
   solid(): Unit[] {
-    return this.s.units.filter((x) => x.state === 'active' || x.state === 'withdrawing');
+    return this.standing.solid ??= this.s.units.filter((x) => x.state === 'active' || x.state === 'withdrawing');
   }
 
   moveToward(u: Unit, p: Vec, stopAt = 0, pace = 1) {
@@ -1435,24 +1443,28 @@ class Sim {
       this.separate(u);
       return;
     }
-    const spot = this.formationSpot(u, target);
     const d = dist(u.pos, target.pos);
     // supports struck from 6 m before combat-1.6 (a reach exception); from 1.6 every melee blow needs real reach
     const supportRange = u.role === 'support' && !this.v16;
+    // only they stand by the party's formation; everyone else finds a place at the enemy
+    const spot = supportRange ? this.formationSpot(u, target) : target.pos;
+    // whether it keeps its techniques back: asked up to three times below, and nothing in between changes the answer
+    let kept: boolean | undefined;
+    const reserving = () => (kept ??= reservingSkill(this, u));
     const reach = supportRange ? Math.max(u.reach, 6) : this.reachOf(u, target);
     // combat-1.1: a ready Sword Skill whose authored reach covers the distance starts from here and closes the gap itself
-    let lungeReady = this.v11 && u.role !== 'support' && d > reach && tac.swordSkill !== 'finisher' && !reservingSkill(this, u)
+    let lungeReady = this.v11 && u.role !== 'support' && d > reach && tac.swordSkill !== 'finisher' && !reserving()
       && u.skills.some((sk) => (u.skillReady[sk.id] ?? 0) <= t && d <= this.startRange(u, sk, target));
     let frontBasic = true;
     if (this.v16 && isBossUnit(target)) {
       // combat-1.6: the combat front (front.ts). Reading a noticed wind-up: hold still until it has decided about it
       if (u.cue?.noticed && !u.cue.decided && target.act?.instance === u.cue.inst && target.act.phase === 'prep') return;
-      const want = frontWant(this, u, target, { reserving: reservingSkill(this, u), hpFrac: frac });
+      const want = frontWant(this, u, target, { reserving: reserving(), hpFrac: frac });
       const ft = frontTick(this, u, target, want);
       frontBasic = want.basic;
       // combat-1.8: prepare a technique for an opening it sees, or one it expects from a defender's visible clash
       if (this.v19 && strikesForLast(u, target) && strikeLast(this as never, u, target)) return;
-      if (this.v18 && !want.rest && !holdsForLast(u, target) && considerAssault(this as never, u, target, { reserving: reservingSkill(this, u) })) return;
+      if (this.v18 && !want.rest && !holdsForLast(u, target) && considerAssault(this as never, u, target, { reserving: reserving() })) return;
       // combat-1.9: a repositioning walk at its own pace (out of a seen telegraph: at full speed)
       const pace = this.v19 && ft.intent.why !== 'danger' ? paceOf(u) : 1;
       if (ft.intent.mode !== 'attack') {
@@ -2225,6 +2237,7 @@ class Sim {
     if (this.v17 && by.side === 'ally' && isBossUnit(target)) addAttention(target, by, dmg * BALANCE.combat.sweep.attention.damage);
     if (target.hp <= 0 && target.state === 'active') {
       target.state = 'down';
+      this.rollCall();
       delete target.crystalUntil;
       target.act = null;
       target.dodgeTo = null;
@@ -2260,6 +2273,7 @@ class Sim {
         const pos = g ? { x: clamp(g.x * w - Math.floor(i / gates!.length) * 1.2, 0, w), y: clamp(g.y * h, 0, h) }
           : { x: w - 0.5, y: clamp(3 + i * 4 + (this.s.summonSeq % 3), 0, h) };
         this.s.units.push(toUnit({ ...base, id, pos }));
+        this.rollCall();
         this.ev({ t: this.t, k: 'summon', u: e.id, unit: id });
       }
     }
@@ -2362,6 +2376,7 @@ class Sim {
         const id = `${e.id}-${++this.s.summonSeq}`;
         const nu = toUnit({ ...base, id, pos: { x: this.init.field.w - 0.5, y: clamp(e.pos.y + 2, 0, this.init.field.h) } });
         this.s.units.push(nu);
+        this.rollCall();
         this.obs(`monster:${e.monsterId}:ability:${ability.id}`);
         this.ev({ t, k: 'summon', u: e.id, unit: id });
         return;

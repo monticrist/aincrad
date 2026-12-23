@@ -1618,7 +1618,10 @@ class Pass {
       acted: false, skilled: false, switchIn: false, riposte: false, evadeUntil: 0, evadePct: 0, counterUntil: 0, counterMult: 1,
     }));
     const alive = (i: number) => i === 0 || !allies[i - 1]!.down;
-    const alone = (i: number) => !Array.from({ length: n }, (_, j) => j).some((j) => j !== i && alive(j));
+    const alone = (i: number) => {
+      for (let j = 0; j < n; j++) if (j !== i && alive(j)) return false;
+      return true;
+    };
     const hpOf = (i: number) => (i === 0 ? this.hpFrac : allies[i - 1]!.hp / allies[i - 1]!.a.maxHp);
     const ivMult = (i: number) => (1 + (styles[i]!.base.interval ?? 0)) * (alone(i) ? 1 + (styles[i]!.alone?.interval ?? 0) : 1);
     let interval0 = attackIntervalMs(this.s.weapon, a) * stance.interval;
@@ -3566,11 +3569,23 @@ const grown = (count: Record<string, number>, before: Record<string, number>): R
  * Pure and deterministic: same (state, area, policy, bouts, rngState) ⇒ same result.
  * Stops early on death, arrival in town after withdrawal, or crystal escape.
  */
-export function simulateHunting(
+export function simulateHunting(...hunt: Parameters<typeof huntInTurns>): HuntResult {
+  const turns = huntInTurns(...hunt);
+  for (;;) {
+    const turn = turns.next();
+    if (turn.done) return turn.value;
+  }
+}
+
+/**
+ * The same hunt, bout by bout: whoever drives it may let others have a turn in between (a night away is a second or more
+ * of work, and a server has more than one player). Where it pauses changes nothing in the result.
+ */
+export function* huntInTurns(
   state: HuntState, area: HuntingAreaDef, policy: HuntingPolicy, bouts: number, rngState: number,
   opts: { traceBouts?: number; tailOnly?: boolean; /** keep the last N decisions in `decisionLog` */ decisionLog?: number;
     /** list what every bout came to */ deeds?: boolean } = {},
-): HuntResult {
+): Generator<void, HuntResult, void> {
   const p = new Pass(state, area, policy, rngState);
   p.keepDecisions = Math.max(0, Math.floor(opts.decisionLog ?? 0));
   if (p.keepDecisions > 0) p.r.decisionLog = [];
@@ -3610,6 +3625,7 @@ export function simulateHunting(
       p.r.trace.push(p.cur);
       if (p.r.trace.length > keep) p.r.trace.shift();
     }
+    yield;
   }
   // Reaching town alive after a withdrawal or an escape is itself a relief.
   if (outcome === 'withdrawn' || outcome === 'escaped') p.stress(-PSY.relief.safeReturn, false);

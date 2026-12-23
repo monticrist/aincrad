@@ -470,12 +470,13 @@ export function intentFor(h: OperationHost & { init: CombatInit & { operation: O
  * this member's reach may be struck back. Only adds, only in reach — nobody leaves the boss to chase them.
  */
 function withSelfDefense(h: OperationHost & { init: CombatInit & { operation: OperationInit } }, u: Unit, pool: Unit[]): Unit[] {
-  const party = new Set(members(h, u.partyId ?? '').map((x) => x.id));
+  let party: Set<string> | undefined; // rarely needed: nearly every enemy near a boss mission is the boss
+  const ours = (id: string) => (party ??= new Set(members(h, u.partyId ?? '').map((x) => x.id))).has(id);
   // combat-1.6: an add this member is already fighting stays a target a little beyond reach and between its swings
   // (before, it dropped out whenever its swing ended or the member stepped back: the member turned every tick)
   const keep = (e: Unit) => h.v16 && u.flow?.aim?.target === e.id && dist(e.pos, u.pos) <= u.reach + O.contactMargin + BALANCE.combat.front.keepMargin;
   const attackers = liveEnemies(h).filter((e) => !pool.includes(e) && enemyClassOf(h.init, e) === 'add'
-    && ((e.act?.target !== undefined && e.act.target !== null && party.has(e.act.target) && dist(e.pos, u.pos) <= u.reach + O.contactMargin) || keep(e)));
+    && ((e.act?.target !== undefined && e.act.target !== null && ours(e.act.target) && dist(e.pos, u.pos) <= u.reach + O.contactMargin) || keep(e)));
   return attackers.length ? [...pool, ...attackers] : pool;
 }
 

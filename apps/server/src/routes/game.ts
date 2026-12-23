@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { setNpcPlanSchema, type OriginView, type StageSubscription } from '@aincrad/shared';
@@ -74,19 +74,22 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   }
 
   const compress = promisify(gzip);
-  const subscription = z.object({
-    interest: z.enum(['stage','summary']).default('stage'),
-    after: z.coerce.number().int().nonnegative().optional(),
-  });
-  app.get('/api/dashboard', async (req, reply) => {
-    const sub = parse(subscription, req.query);
-    const data = await dashboard(requireAccount(req).id, sub);
+  /** The answers asked for again and again (the dashboard, a running battle) and the long ones go out packed. */
+  async function packed(req: FastifyRequest, reply: FastifyReply, data: unknown) {
     reply.header('cache-control','private, no-store').header('vary','Accept-Encoding');
     if (!req.headers['accept-encoding']?.split(',').some(x => x.trim() === 'gzip')) return data;
     const body = JSON.stringify(data);
     if (body.length < 1024) return reply.type('application/json').send(body);
     const packet = await compress(body,{level: 3});
     return reply.header('content-encoding','gzip').type('application/json').send(packet);
+  }
+  const subscription = z.object({
+    interest: z.enum(['stage','summary']).default('stage'),
+    after: z.coerce.number().int().nonnegative().optional(),
+  });
+  app.get('/api/dashboard', async (req, reply) => {
+    const sub = parse(subscription, req.query);
+    return packed(req, reply, await dashboard(requireAccount(req).id, sub));
   });
 
   // Progress is committed before validation or mutation can roll its transaction back.
@@ -337,9 +340,10 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     return { battleId };
   });
   const sinceQuery = z.object({ since: z.coerce.number().int().min(0).max(100_000).default(0) });
-  app.get('/api/battles/:id', async (req): Promise<BattleView> => {
+  app.get('/api/battles/:id', async (req, reply) => {
     const account = requireAccount(req);
-    return battleView(db, account.id, parse(idParam, req.params).id, parse(sinceQuery, req.query).since, now());
+    const view: BattleView = await battleView(db, account.id, parse(idParam, req.params).id, parse(sinceQuery, req.query).since, now());
+    return packed(req, reply, view);
   });
   app.post('/api/battles/:id/command', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req) => {
     const account = requireAccount(req);

@@ -201,6 +201,11 @@ export const bodyPath = (r: AttackSpaceReservation): Capsule => ({ a: r.origin, 
 /** Room behind the body for the pre-motion's draw-back. */
 const rearSpace = (r: AttackSpaceReservation): Capsule => ({ a: r.origin, b: along(r.origin, r.facing + Math.PI, r.rear), radius: 0.12 });
 
+/** Whether a body could touch the space at all (its box; the hair keeps every borderline case for the exact test). */
+const reaches = (s: Capsule, body: Capsule) => {
+  const m = s.radius + body.radius + 1e-6, p = body.a;
+  return p.x >= Math.min(s.a.x, s.b.x) - m && p.x <= Math.max(s.a.x, s.b.x) + m && p.y >= Math.min(s.a.y, s.b.y) - m && p.y <= Math.max(s.a.y, s.b.y) + m;
+};
 const overlaps = (a: Capsule, b: Capsule, slack = 0.02) => capsuleDistance(a, b) + slack < a.radius + b.radius;
 const meets = (a0: number, a1: number, b0: number, b1: number) => a0 < b1 && b0 < a1;
 const weaponSpan = (r: AttackSpaceReservation): [number, number] => [r.executionStart, r.multi ? Math.round((r.impactAt + r.releaseAt) / 2) : r.impactAt + 1];
@@ -220,12 +225,13 @@ export function conflict(a: AttackSpaceReservation, b: AttackSpaceReservation): 
 
 /** A body (an ally not acting on a reservation, another enemy) inside the action's space. */
 export function bodyConflict(r: AttackSpaceReservation, bodies: readonly Unit[]): { kind: ConflictKind; by: Unit } | null {
+  const sweep = corridor(r), way = dist(r.origin, r.destination) > 0.05 ? bodyPath(r) : null, back = r.rear > 0.5 ? rearSpace(r) : null;
   for (const b of bodies) {
     if (b.id === r.attackerId || b.id === r.targetId) continue;
     const c: Capsule = { a: b.pos, b: b.pos, radius: bodyRadius(b) };
-    if (overlaps(corridor(r), c)) return { kind: 'weaponBody', by: b };
-    if (dist(r.origin, r.destination) > 0.05 && overlaps(bodyPath(r), c, 0.05)) return { kind: 'path', by: b };
-    if (r.rear > 0.5 && overlaps(rearSpace(r), c)) return { kind: 'rear', by: b };
+    if (reaches(sweep, c) && overlaps(sweep, c)) return { kind: 'weaponBody', by: b };
+    if (way && reaches(way, c) && overlaps(way, c, 0.05)) return { kind: 'path', by: b };
+    if (back && reaches(back, c) && overlaps(back, c)) return { kind: 'rear', by: b };
   }
   return null;
 }

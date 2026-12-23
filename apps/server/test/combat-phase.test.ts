@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bossRaid, DEFAULT_POLICY, npcAlly, PARTY6, runCombat, simulateHunting, type Command } from '@aincrad/game-engine';
+import { bossRaid, DEFAULT_POLICY, huntInTurns, npcAlly, PARTY6, runCombat, simulateHunting, type Command } from '@aincrad/game-engine';
 import { NPC_ADVENTURERS } from '@aincrad/game-data';
 import { indexActions, readBouts, type StageView } from '@aincrad/shared';
 import { raid } from '../../../packages/game-engine/test/combat.helpers.ts';
@@ -8,6 +8,7 @@ import { PlaybackBuffer, restRise, scheduleBout } from '../../web/src/components
 import { formationAt } from '../../web/src/components/game/combatMotion.ts';
 import { mockPacket, scenarios, type Scenario } from '../../web/src/lab/mockServer.ts';
 import { EncounterCache } from '../src/services/encounterCache.ts';
+import { inTurns } from '../src/turns.ts';
 
 const packet = (id:Scenario):StageView=>JSON.parse(mockPacket(id,{foe:'F',partner:'P',skill:'S',move:'M'}));
 const west = area('f1-west-field');
@@ -94,6 +95,17 @@ describe('settlement boundaries',()=>{
       expect(full.trace[i+1]?.slots??s.formation?.slots).toEqual(slots);
     }
   });
+  it('settles a night in turns, with others served in between, exactly as in one go',async()=>{
+    const state=makeState({armorDef:80,weapon:'ironSword',prof:220});
+    state.party={role:'striker',allies:NPC_ADVENTURERS.slice(0,5).map(npc=>npcAlly(npc))};
+    const hunt=[state,west,{...DEFAULT_POLICY,rest:'full'},1920,77,{traceBouts:4,deeds:true}] as const;
+    let turns=0; const spin=setInterval(()=>{turns++;},0);
+    const night=await inTurns(huntInTurns(...hunt),5);
+    clearInterval(spin);
+    expect(night.boutsUsed).toBeGreaterThan(200);
+    expect(turns).toBeGreaterThan(5);
+    expect(night).toEqual(simulateHunting(...hunt));
+  });
   it('stops at lethal contact even for an eight-hour request without any subsequent practice or loot',()=>{
     const state=makeState({potions:0});
     const field={...west,surroundChance:1,encounterChance:1};
@@ -135,5 +147,37 @@ describe('settlement boundaries',()=>{
     clearInterval(spin);
     expect(turns).toBeGreaterThan(3);
     expect(cold.read('a',init,[order],420)).toEqual(whole);
+  });
+  it('answers late readers and late orders from the last seconds, never by fighting the battle again',async()=>{
+    const init=bossRaid({parties:3,npcs:PARTY6,seed:5,rules:'combat-1.9'});
+    const cache=new EncounterCache();
+    const orders:Command[]=[];
+    await cache.catchUp('a',init,orders,600);
+    expect(cache.worked).toBe(600);
+    // three viewers a second, one of them always answered after somebody who asked later; now and then an order that takes
+    // effect at a tick the others have already seen
+    for(let tick=600;tick<900;tick+=10){
+      cache.read('a',init,[...orders],tick+4);
+      cache.read('a',init,[...orders],tick+8);
+      if(tick%50===0) orders.push({atTick:tick+3,seq:orders.length+1,issuerAccountId:'x',scope:{kind:'party',partyId:'A'},category:'formation',directiveId:tick%100?'spread':'tight'} as Command);
+      const late=cache.read('a',init,[...orders],tick+2);
+      expect(late.state.tick).toBe(tick+2);
+    }
+    const now=cache.read('a',init,orders,900);
+    expect(now).toEqual(runCombat(init,orders,900,10));
+    expect(now.events.filter(e=>e.k==='tactic').length).toBe(orders.length);
+    expect(cache.worked).toBeLessThan(2000);
+    // somebody held up for a minute is shown the battle as it is known, not made to wait for all of it once more
+    const before=cache.worked;
+    expect(cache.read('a',init,[],5).state.tick).toBeGreaterThan(5);
+    expect(cache.worked).toBe(before);
+    // of battles that are over only the last few are kept
+    const small=new EncounterCache(16,1), short={...init,maxTicks:40};
+    for(const id of ['x','y']) expect(small.read(id,short,[],40).state.outcome).toBe('timeout');
+    const twice=small.worked;
+    small.read('y',short,[],40);
+    expect(small.worked).toBe(twice);
+    small.read('x',short,[],40);
+    expect(small.worked).toBe(twice+40);
   });
 });
