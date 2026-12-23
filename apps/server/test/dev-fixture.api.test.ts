@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import type { DashboardResponse } from '@aincrad/shared';
+import type { DashboardResponse, KnowledgeResponse } from '@aincrad/shared';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
@@ -33,8 +33,9 @@ async function account() {
   const res = await app.inject({ method: 'POST', url: '/api/auth/dev-login', payload: { name: `fixture${++n}` } });
   const cookie = `aincrad_session=${res.cookies.find((x) => x.name === 'aincrad_session')!.value}`;
   const post = (url: string, payload: unknown = {}) => app.inject({ method: 'POST', url, payload: payload as object, headers: { cookie } });
-  const dash = async () => (await app.inject({ method: 'GET', url: '/api/dashboard', headers: { cookie } })).json() as DashboardResponse;
-  return { post, dash };
+  const get = async (url: string) => (await app.inject({ method: 'GET', url, headers: { cookie } })).json();
+  const dash = async () => await get('/api/dashboard') as DashboardResponse;
+  return { get, post, dash };
 }
 
 /** The e2e scenario through the API: pinned character, every safety threshold at 0, crystal off, labyrinth outskirts. */
@@ -78,6 +79,20 @@ describe('dev fixtures', () => {
     expect(settled.character!.activity).not.toBeNull();
     expect(settled.character!.activity!.totals.bouts).toBeGreaterThan(0);
     expect((await p.post('/api/dev/advance', { minutes: 1, rngState: 7 })).json().error).toBe('invalid_request');
+  });
+
+  it('knowledge given to an account counts as if seen, takes only facts there can be, and exists only with dev login', async () => {
+    const p = await account();
+    const give = (counts: Record<string, number>) => p.post('/api/dev/knowledge', { counts });
+    expect((await give({ 'monster:frenzyBoar:sighted': 1, 'monster:frenzyBoar:interval': 1 })).statusCode).toBe(200);
+    expect((await give({ 'monster:frenzyBoar:interval': 2 })).statusCode).toBe(200);
+    const { monsters } = await p.get('/api/knowledge') as KnowledgeResponse;
+    expect(monsters.map((m) => m.id)).toEqual(['frenzyBoar']);
+    expect(monsters[0]!.slots.find((s) => s.key === 'interval')).toMatchObject({ state: 'inferred', observations: 3 });
+    expect((await give({ 'monster:frenzyBoar:nonsense': 1 })).json().error).toBe('invalid_request');
+    const live = await buildApp({ db: handle.db, config: { ...config, devLoginEnabled: false }, now: () => new Date(t) });
+    expect((await live.inject({ method: 'POST', url: '/api/dev/knowledge', payload: { counts: {} } })).statusCode).toBe(404);
+    await live.close();
   });
 });
 

@@ -799,7 +799,7 @@ export interface AreaMapView {
   effects: string[];
 }
 
-export type FactCategory = 'identity' | 'habitat' | 'attack' | 'interval' | 'defense' | 'pursuit' | 'affinity' | 'ability' | 'drop';
+export type FactCategory = 'identity' | 'habitat' | 'attack' | 'interval' | 'defense' | 'pursuit' | 'affinity' | 'ability' | 'phase' | 'drop';
 
 export interface FactSlotView {
   /** stable within this response; never derived from undiscovered ids */

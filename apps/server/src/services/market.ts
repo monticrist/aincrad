@@ -13,7 +13,7 @@ import { addEvent, audit } from './events.ts';
 import { findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { grantItem, itemInfo } from './inventory.ts';
 import { knowledgeMap, learnTowns, mergeObservations } from './knowledge.ts';
-import { areaMapView, monsterView } from './knowledgeViews.ts';
+import { areaMapView, monsterView, slotsShowing } from './knowledgeViews.ts';
 
 const M = BALANCE.market;
 type AuctionRow = typeof auctions.$inferSelect;
@@ -250,18 +250,9 @@ export async function buyInfo(db: Db, accountId: string, listingId: string, now:
     const seenAt = acc?.seenAt ?? null;
     const mon = l.subjectKind === 'monster' ? getMonster(l.subjectId) : undefined;
     const area = l.subjectKind === 'area' ? getHuntingArea(l.subjectId) : undefined;
-    const changed = l.subjectKind === 'quest' ? [] : result.changed.map((id) => {
-      if (area) return id.slice(`map:${area.id}:`.length);
-      const rest = id.slice(`monster:${l.subjectId}:`.length);
-      if (rest === 'sighted') return 'identity';
-      if (rest.startsWith('habitat:')) return 'habitat';
-      if (rest.startsWith('ability:')) return `ability-${mon!.abilities.findIndex((a) => a.id === rest.slice(8))}`;
-      if (rest.startsWith('drop:')) return `drop-${mon!.drops.findIndex((d) => d.itemId === rest.slice(5))}`;
-      if (rest.startsWith('affinity:')) return `affinity-${rest.slice(9)}`;
-      return rest;
-    });
+    const changed = mon ? slotsShowing(mon, known, result.changed) : area ? result.changed.map((id) => id.slice(`map:${area.id}:`.length)) : [];
     return {
-      newFragments: result.added, upgraded: result.upgraded, changed: [...new Set(changed)],
+      newFragments: result.added, upgraded: result.upgraded, changed,
       monster: mon ? monsterView(mon, known, seenAt) : null,
       area: area ? areaMapView(area, known, seenAt) : null,
       quest: l.subjectKind === 'quest' ? { nameKo: getQuest(l.subjectId)!.nameKo, lines: storyLines(l.subjectId, result.changed) } : null,

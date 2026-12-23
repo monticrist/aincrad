@@ -25,7 +25,7 @@ import { consumeStack, grantItem, saveWeaponWear } from './inventory.ts';
 import { engrave } from './climb.ts';
 import { floorCleared } from './quests.ts';
 import { dissolveRaid, tellRaid } from './raidRoster.ts';
-import { addObservations, fieldKnowledge, mergeObservations } from './knowledge.ts';
+import { addObservations, fieldKnowledge, mergeObservations, seenEnemyHp } from './knowledge.ts';
 import { commanderKnowledge, directiveUnlocked, directiveViews, disband, membershipOf } from './party.ts';
 import { EncounterCache } from './encounterCache.ts';
 import { settleAccount } from './activity.ts';
@@ -550,7 +550,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   const maxHp = new Map(s.units.map((u) => [u.id, u.maxHp]));
   const frames: BattleFrame[] = r.frames.filter((f) => f.t >= since && f.t <= s.tick).map((f: Frame) => ({
     t: f.t,
-    u: f.u.map(([id, x, y, hp, ph, fa]) => [id, x, y, enemyIds.has(id) ? Math.round((hp / (maxHp.get(id) ?? 1)) * 20) * 50 : hp, ph, fa]),
+    u: f.u.map(([id, x, y, hp, ph, fa]) => [id, x, y, enemyIds.has(id) ? seenEnemyHp(hp / (maxHp.get(id) ?? 1)) : hp, ph, fa]),
   }));
   const abilityName = (unitId: string, abilityId: string) => {
     const u = s.units.find((x) => x.id === unitId);

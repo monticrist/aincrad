@@ -28,6 +28,7 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
 | Reconnection state | Covered (network abort → 재연결 중 → recovery) |
 | Offline hunting setup, low-HP warnings, permanent death | Covered (`tests/e2e/milestone2.spec.ts`); the below-retreat alert is covered by API/unit logic, not forced in the browser (randomized HP) |
 | Knowledge discovery, information purchases | Covered (`tests/e2e/milestone3.spec.ts`) |
+| How a floor boss changes: seen, not seen, bought | Covered (`tests/e2e/boss-phase.spec.ts`); the way from a real raid to the archive is tested on the server (`boss-phase.api.test.ts`) |
 | Tactical selection, live party commands, unauthorized (member) commands | Covered (`tests/e2e/milestone4.spec.ts`) |
 | Branching quest, presets with diff preview, raid hierarchy (read-only with reasons), live boss raid | Covered (`tests/e2e/milestone5.spec.ts`) |
 | Raid disconnect/reconnect | Covered by the shared battle page (reconnect banner + data age); not forced in the M5 spec |
@@ -131,6 +132,17 @@ Rules: [GAME_DESIGN §5.1.0a](GAME_DESIGN.md). Measurements: [FIRST_FLOOR_FIELD.
 - [x] Checked: leaving the techniques to the character is as safe as the best single one. Six level 8 hunters in the labyrinth
       die 4.3 times in 100 hours with the automatic choice, 4.0 with Rage Spike alone and 10.7 with Sonic Leap alone, whose
       post-motion is long.
+
+## How a boss changes, kept for the next raid (2026-12-23)
+Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
+- [x] The bestiary shows each phase of a floor boss an account has seen, more exactly the better it is known. It was recorded
+      before but shown only during the battle. An account that has not seen a phase gets no trace of one.
+- [x] After buying what somebody knows of a boss, the slots of its phases and attack patterns are marked as changed. Neither
+      was before: the market kept its own list of slots, and now asks the bestiary's.
+- [ ] A raid records the boss's ordinary swing (`ability:lordSlash`) but no slot shows it, and its 기본 공격 slot stays 미확인
+      whatever one does.
+- [ ] Attacks and drops are still keyed by their place in the full list (`pattern-3`, `drop-1`), so the answer hints at how
+      many come before them. Phases are numbered among the known ones.
 
 ## Milestone 5 known issues
 - Boss balance was tuned against NPC-filled parties in a probe; real player raids need live tuning.

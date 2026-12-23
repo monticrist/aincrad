@@ -64,7 +64,7 @@ Weapon condition uses a native meter with a numeric value on equipment and shop 
 | `RestReport` (`Rest.tsx`) | Hunting / 준비 / 휴식 as shares of the time on the ground, rests, camp breaks and how often one was found, rings slipped out of, meals and fish. Says so when settling in eats up a quarter of the hunt at a high rest line | Built |
 | `DeathSummary` | Lost (danger rule) vs retained (steel rule), cause of death, final log | Built |
 | `FragmentBadge` / `NewMarker` | Fragment state icon + text (미확인 hatched, 관찰 steel, 추정 dashed bronze, 확인 bronze lozenge); caution 새로 발견 marker | Built |
-| `MonsterKnowledgeGrid` (`Knowledge.tsx`) | Fact slots (label, state, value, observation count, effect in play); unknown slots show only the server label; `changed` outline after a purchase | Built |
+| `MonsterKnowledgeGrid` (`Knowledge.tsx`) | Fact slots (label, state, value, observation count, effect in play); unknown slots show only the server label; `changed` outline after a purchase. A boss's attack or phase (단계 변화) has a slot only once this account has seen it | Built |
 | `MapKnowledgeGrid` + `MapLegend` | Fog-of-war grid; unknown cells rendered from coordinates only; neutral terrain textures (dens caution, camps bronze); 새로 발견 corner lozenge | Built |
 | `KnowledgeComparison` (`InfoRow` in MarketPage) | 제공 / 이미 앎 / 새 조각 counts, price per new fragment, disabled "이미 모두 알고 있는 정보입니다" | Built |
 | `InformationListing` / `AuctionRow` | Market rows: subject (unknown monsters unnamed), seller, sales; auction current/min bid, buyout, time left, 최고 입찰 중 | Built |

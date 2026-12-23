@@ -717,7 +717,7 @@ export const ko = {
     notVisited: '아직 가 본 적 없는 사냥터입니다. 사냥하며 돌아다니면 지도가 채워집니다.',
     slot: {
       identity: '정체', habitat: '서식지', attack: '기본 공격', interval: '공격 간격', defense: '방어', pursuit: '추격',
-      ability: '능력', drop: '전리품', unknownAbility: '아직 보지 못한 능력', unknownDrop: '아직 보지 못한 전리품',
+      ability: '능력', phase: '단계 변화', drop: '전리품', unknownAbility: '아직 보지 못한 능력', unknownDrop: '아직 보지 못한 전리품',
       affinity: (pattern: string) => `상성 · ${pattern}`,
     },
     value: {
@@ -743,6 +743,12 @@ export const ko = {
       affinityExact: (pct: number) => `받는 피해 ${pct}%`,
       telegraphed: '예고 동작이 있음',
       unblockable: '막을 수 없음',
+      /** when a boss changes: by how much of its HP is left, a part of the fight, then the nearest quarter, then the number */
+      phaseSeen: { high: '전투 초반', mid: '전투 중반', low: '전투 후반' },
+      phaseAbout: ['체력이 거의 바닥나면', '체력이 4분의 1쯤 남으면', '체력이 절반쯤 남으면', '체력이 4분의 3쯤 남으면', '체력이 조금 줄어들면'],
+      phaseExact: (pct: number) => `체력이 ${pct}% 남으면`,
+      phaseJoins: (n: number) => `한 번에 ${n}명`,
+      phaseAttacks: (names: string) => `새 공격: ${names}`,
       buckets: { low: '약함', mid: '보통', high: '강함' },
       pursuitBuckets: { low: '느슨함', mid: '보통', high: '집요함' },
       rarity: { low: '드묾', mid: '가끔', high: '자주' },

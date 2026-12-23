@@ -12,6 +12,7 @@ const K = BALANCE.knowledge;
  *  town:<id>:place
  *  quest:<id>:lead · :step:<step> · :ending:<ending>
  *  monster:<id>:sighted · :habitat:<area> · :attack · :interval · :defense · :pursuit · :ability:<id> · :drop:<item>
+ *    · :affinity:<pattern> · :break:<ability> · :phase:<phase>
  */
 export function factKind(id: string): FactKind | null {
   const p = id.split(':');
