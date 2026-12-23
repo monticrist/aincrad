@@ -8,9 +8,10 @@ import { writeFileSync } from 'node:fs';
 import { ENCOUNTERS } from '@aincrad/game-data';
 import { runCombat, initCombat, stepCombat, COMBAT_RULES_VERSION } from '@aincrad/game-engine';
 import { party, raid } from '../packages/game-engine/test/combat.helpers.ts';
+import { canonical } from './canonical.mjs';
 
 const out = process.argv[2];
-const hash = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+const hash = (v) => createHash('sha256').update(canonical(v)).digest('hex').slice(0, 16);
 
 const commands = [
   { atTick: 40, seq: 1, issuerAccountId: 'acc', scope: { kind: 'raid' }, category: 'offense', directiveId: 'focus' },

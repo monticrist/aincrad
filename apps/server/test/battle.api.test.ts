@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import type { BattleView, DashboardResponse, PartyResponse } from '@aincrad/shared';
@@ -216,6 +216,46 @@ describe('parties', () => {
   it('outsiders cannot view a battle that does not exist for them', async () => {
     const outsider = await player('bt5');
     expect((await outsider.get('/api/battles/00000000-0000-0000-0000-000000000000')).statusCode).toBe(404);
+  });
+});
+
+describe('a battle being watched', () => {
+  it('is read from the database once, not with every question of everybody who watches; each still gets their own view', async () => {
+    const lead = await player('watchLead'), mate = await player('watchMate'), outsider = await player('watchOut');
+    await lead.post('/api/party', { name: '관전', role: 'striker' });
+    const [team] = await handle.db.select().from(parties).where(eq(parties.leaderCharacterId, lead.characterId));
+    await mate.post(`/api/party/${team!.id}/join`, { role: 'support' });
+    const id = await handle.db.transaction((tx) => launch(tx, lead.accountId, [team!], getEncounter('f1-e1')!, null, new Date(t)));
+    const [battle] = await handle.db.select().from(battles).where(eq(battles.id, id));
+    const { init } = battle!;
+    for (const c of init.combatants) Object.assign(c, { hp: 50_000, maxHp: 50_000 }); // nobody falls in these few seconds
+    await handle.db.update(battles).set({ init }).where(eq(battles.id, id));
+    const url = `/api/battles/${id}`;
+    const view = async (p: typeof lead) => (await p.get(url)).json() as BattleView;
+    advanceSec(1);
+    expect((await view(lead)).status).toBe('running');
+
+    const select = vi.spyOn(handle.db, 'select');
+    try {
+      for (let second = 0; second < 3; second++) {
+        advanceSec(1);
+        for (const [p, isLeader] of [[lead, true], [mate, false]] as const) {
+          select.mockClear();
+          expect(await view(p)).toMatchObject({ status: 'running', isLeader, partyId: team!.id });
+          // who asks and the battle as it stands; when a technique was announced, what the viewer knew of it (two questions)
+          expect(select.mock.calls.length).toBeLessThanOrEqual(4);
+          expect(select.mock.calls.some(([fields]) => fields && 'init' in fields)).toBe(false);
+        }
+      }
+    } finally {
+      select.mockRestore();
+    }
+    // what is remembered of a battle is for those who were in it
+    expect((await outsider.get(url)).statusCode).toBe(404);
+
+    // and a battle that was written to is read again
+    await handle.db.update(battles).set({ init: { ...init, maxTicks: 777 } }).where(eq(battles.id, id));
+    expect((await view(mate)).maxTicks).toBe(777);
   });
 });
 

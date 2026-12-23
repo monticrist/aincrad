@@ -659,17 +659,97 @@ export function monsterCombatant(m: MonsterDef, id: string, pos: Vec, shapes: Re
 export function initCombat(init: CombatInit): CombatState {
   const units: Unit[] = init.combatants.map((c) => toUnit(c));
   return {
-    tick: 0, rng: init.seed >>> 0, units, tactics: structuredClone(init.tactics), pending: [], outcome: null, observations: {}, summonSeq: 0,
+    tick: 0, rng: init.seed >>> 0, units, tactics: taken(init.tactics), pending: [], outcome: null, observations: {}, summonSeq: 0,
     ...(hasOperation(init) ? { op: initOperation(init) } : {}),
   };
 }
 
+/** A copy all the way down; parts met before, `known`, are taken as they are there. Texts stay the very same ones. */
+function copied<T extends object>(value: T, known: Map<object, object>): T {
+  const before = known.get(value);
+  if (before) return before as T;
+  const copy = (Array.isArray(value) ? value.slice() : { ...value }) as Record<string, unknown>;
+  known.set(value, copy);
+  for (const key of Object.keys(copy)) {
+    const part = copy[key];
+    if (typeof part === 'object' && part !== null) copy[key] = copied(part, known);
+  }
+  return copy as T;
+}
+
+/**
+ * A copy all the way down whose texts are the engine's own. Ids and directives are looked up by name all the time, and a
+ * text that was read from a database is searched for anew at each look-up; the name of a field is not.
+ */
+function taken<T>(value: T): T {
+  if (typeof value === 'string') return Object.keys({ [value]: 0 })[0] as T;
+  if (typeof value !== 'object' || value === null) return value;
+  if (Array.isArray(value)) return value.map(taken) as T;
+  const copy = { ...value } as Record<string, unknown>;
+  for (const key of Object.keys(copy)) copy[key] = taken(copy[key]);
+  return copy as T;
+}
+
+/** The fields of a record that hold records themselves. */
+type PartsOf<T> = { [K in keyof Required<T>]: NonNullable<T[K]> extends object ? K : never }[keyof T];
+/** What a copy of a fighter shares with the original, because nothing in a battle ever changes it, and what it has of its own. */
+const UNIT_PARTS: Record<PartsOf<Unit>, 'shared' | 'own'> = {
+  skills: 'shared', abilities: 'shared', phases: 'shared', patterns: 'shared', bossBasic: 'shared', npcPlan: 'shared', attributes: 'shared',
+  affinity: 'shared', sidestepProfile: 'shared', crystal: 'shared',
+  pos: 'own', act: 'own', stats: 'own', flow: 'own', skillReady: 'own', threat: 'own', dodgeTo: 'own', cue: 'own', regeneration: 'own', boost: 'own',
+  focus: 'own', wounds: 'own', sunder: 'own', sidestep: 'own', parryPlan: 'own', sweepDefense: 'own', counterCue: 'own', boss: 'own', poise: 'own',
+  rhythm: 'own', attention: 'own',
+};
+const partsThat = (are: 'shared' | 'own') => (Object.keys(UNIT_PARTS) as PartsOf<Unit>[]).filter((part) => UNIT_PARTS[part] === are);
+const SHARED_PARTS = partsThat('shared'), OWN_PARTS = partsThat('own');
+
+/**
+ * A battle as it stands, as a state of its own to go on from: neither ever notices what becomes of the other.
+ * `structuredClone` would do too, but it takes several times as long, and its texts are all new ones, which slows down
+ * every look-up by name in the copy.
+ */
+export function copyCombat(state: CombatState): CombatState {
+  const known = new Map<object, object>();
+  for (const u of state.units) {
+    for (const name of SHARED_PARTS) { const part = u[name]; if (part) known.set(part, part); }
+    // what a fighter is doing points at one of its techniques, abilities or patterns
+    for (const part of [u.act?.skill, u.act?.ability, u.act?.boss]) if (part) known.set(part, part);
+  }
+  for (const u of state.units) {
+    const copy = { ...u };
+    known.set(u, copy);
+    for (const name of OWN_PARTS) { const part = u[name]; if (part) (copy as Record<string, unknown>)[name] = copied(part, known); }
+  }
+  return copied(state, known);
+}
+
+/** A record with every field written out, those not in use as undefined; the type check names one that is missing. */
+type Whole<T> = { [K in keyof Required<T>]: T[K] };
+
+/**
+ * A fighter as it enters. Every field is there from the start and in this order, so that all fighters are records of one
+ * and the same build: the engine reads their fields some hundred thousand times a tick in a full raid, and reading is
+ * several times slower as soon as fighters come in more than a few builds. So: no optional field that is only added
+ * later, and none deleted (undefined instead).
+ */
 function toUnit(c: CombatantInit): Unit {
-  return {
-    ...structuredClone(c), facing: c.side === 'ally' ? 0 : Math.PI, state: 'active', act: null, nextAttack: 0, skillReady: {}, healReady: 0,
-    tauntReady: 0, threat: {}, dodgeTo: null, holdUntil: 0, dodging: null, staggerUntil: 0, swings: 0, summoned: false, lastHitBy: null, phaseCount: 0,
+  const o = taken(c);
+  const unit: Whole<Unit> = {
+    id: o.id, side: o.side, kind: o.kind, role: o.role, nameKo: o.nameKo, partyId: o.partyId, accountId: o.accountId, characterId: o.characterId,
+    monsterId: o.monsterId, level: o.level, hp: o.hp, maxHp: o.maxHp, atk: o.atk, def: o.def, intervalMs: o.intervalMs, reach: o.reach, speed: o.speed,
+    evade: o.evade, parry: o.parry, guard: o.guard, read: o.read, skills: o.skills, potions: o.potions, supplies: o.supplies, crystal: o.crystal,
+    retreatAt: o.retreatAt, seeksLast: o.seeksLast, abilities: o.abilities, pos: o.pos, phases: o.phases, pattern: o.pattern, npcPlan: o.npcPlan,
+    weaponId: o.weaponId, weaponDurability: o.weaponDurability, weaponType: o.weaponType, weaponMastery: o.weaponMastery, attributes: o.attributes,
+    regeneration: o.regeneration, regenChallenge: o.regenChallenge, affinity: o.affinity, sidestepProfile: o.sidestepProfile, patterns: o.patterns,
+    requiresSkillFinish: o.requiresSkillFinish, bossBasic: o.bossBasic,
+    facing: o.side === 'ally' ? 0 : Math.PI, state: 'active', act: null, nextAttack: 0, skillReady: {}, healReady: 0, tauntReady: 0, threat: {},
+    dodgeTo: null, holdUntil: 0, dodging: null, staggerUntil: 0, swings: 0, summoned: false, lastHitBy: null, phaseCount: 0,
     stats: { dmgDealt: 0, dmgTaken: 0, healed: 0, kills: 0, potionsUsed: 0, suppliesUsed: 0, skillsUsed: 0, switches: 0, dodges: 0, hitByTelegraph: 0, counterHitsTaken: 0, guarded: 0 },
+    flow: undefined, cue: undefined, boost: undefined, focus: undefined, relievedUntil: undefined, naturalCarry: undefined, crystalUntil: undefined,
+    planStep: undefined, reserve: undefined, parryPlan: undefined, sweepDefense: undefined, counterCue: undefined, sunder: undefined, sidestep: undefined,
+    wounds: undefined, boss: undefined, poise: undefined, rhythm: undefined, attention: undefined, attnTarget: undefined,
   };
+  return unit;
 }
 
 class Sim {
@@ -745,7 +825,7 @@ class Sim {
     // Resolve before this tick's attacks and orders. A fighter killed during the channel cannot escape.
     for (const u of this.s.units) {
       if (u.crystalUntil === undefined || t < u.crystalUntil || u.state !== 'active') continue;
-      delete u.crystalUntil;
+      u.crystalUntil = undefined;
       u.state = 'withdrawn';
       this.rollCall();
       this.ev({ t, k: 'teleport', u: u.id });
@@ -1317,7 +1397,7 @@ class Sim {
         u.hp += healed;
         const source = this.unit(boost.source);
         if (source && source !== u) source.stats.healed += healed;
-        if (++boost.elapsed >= duration) delete u.boost;
+        if (++boost.elapsed >= duration) u.boost = undefined;
       }
       if ((targeted.has(u.id) && !this.init.growthVersion) || u.hp >= u.maxHp) { u.naturalCarry = 0; continue; }
       const rates = regenerationEffect(this.v7 ? u.regeneration : undefined);
@@ -2238,7 +2318,7 @@ class Sim {
     if (target.hp <= 0 && target.state === 'active') {
       target.state = 'down';
       this.rollCall();
-      delete target.crystalUntil;
+      target.crystalUntil = undefined;
       target.act = null;
       target.dodgeTo = null;
       if (target.side === 'enemy') {

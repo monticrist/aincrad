@@ -70,7 +70,7 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | `info_purchases` | `(listing_id, buyer_account_id) pk`, `price`, `new_fragments` | One purchase per account (M3) |
 | `parties` | `id`, `leader_character_id`, `name`, `status forming/in_battle/disbanded`, `tactics jsonb` | One directive per category (M4). A party is on its leader's floor (`characters.floor`) |
 | `party_members` | `id`, `party_id`, `character_id` (unique) xor `npc_id`, `role`, optional `npc_plan` | One party per character. The party leader sets each hired NPC's opening delay and cycle with `POST /api/party/npc-plan` while forming. Combat stores a snapshot of this plan. |
-| `battles` | `id`, `party_id`, `encounter_id`, `rules_version`, `init jsonb`, `commands jsonb`, `status`, `started_at`, `ended_at`, `result jsonb` | State is recomputed from init + commands; the clock is `started_at` (M4). One simulation is shared by everybody watching (`encounterCache.ts`): it keeps moments of the last seconds, so that a request answered late or an order taking effect just before the newest tick goes on from there instead of from the first tick, and catches up on a long battle in turns |
+| `battles` | `id`, `party_id`, `encounter_id`, `rules_version`, `init jsonb`, `commands jsonb`, `status`, `started_at`, `ended_at`, `result jsonb` | State is recomputed from init + commands; the clock is `started_at` (M4). One simulation is shared by everybody watching (`encounterCache.ts`): it keeps moments of the last seconds, so that a request answered late or an order taking effect just before the newest tick goes on from there instead of from the first tick, and catches up on a long battle in turns. What never changes in a battle (`init`, some 70 KB for a full raid, who fights in it and who leads) is read once and kept as long as the row stays the version it was (`readBattle`) |
 | `battle_replays` | `battle_id pk`, `replay bytea` | A battle that is over, as it went: final state, frames and events as gzipped lines of JSON (0.4 MB for a full raid). The worker writes it while the simulation is at hand; looking back then costs 0.2 s instead of fighting it all again (16 s, on a small server minutes). A battle without a row is worked out again from `init` and `commands` (`services/replays.ts`) |
 | `raids` | `id`, `leader_character_id`, `name`, `floor`, `encounter_id`, `status forming/in_battle/disbanded`, `starts_at` | Parties join via `parties.raid_id`; `battles.raid_id` links a raid battle (M5). `starts_at` = the booked slot, unique per encounter among raids not disbanded (A41); the worker sends raids out (`keepAppointments`) |
 | `character_quests` | `(character_id, quest_id) pk`, `step`, `step_at`, `have`, `seeking`, `branch`, `opened jsonb`, `read`, `ending`, `status active/done`, `started_at`, `updated_at` | Personal; lost with the character (M5). How far the open step's goal has come, the scenes that opened with the choices made there, how many of them have been read (A46) |
@@ -189,6 +189,18 @@ interface CombatEngine {
 ```
 Decision making: utility AI per combatant (scored actions with explainable factor breakdowns), parameterized by
 attributes, skills, directives and known fragments. No LLM in the combat loop.
+
+**What keeps a full raid cheap.** 48 fighters, ten ticks a second and three people watching have to fit into a tenth of a
+processor (the free plan). Three things that look like taste are not, and `battleCopy.test.ts` holds them:
+- Every fighter is a record of one build: `toUnit` writes out every field, unused ones as undefined, and none is ever deleted.
+  The engine reads fighters' fields some hundred thousand times a tick, and that costs several times as much once they come in
+  more than a few builds. A new optional field of `Unit` belongs into that list (the type check asks for it).
+- A state is copied with `copyCombat`, never `structuredClone`: that takes several times as long, and it makes every text anew, which
+  slows down each later look-up by name.
+- `init` is never written to, and a copy shares with the original what no battle writes to (techniques, patterns, traits).
+
+Whoever changes the engine for speed compares before and after with `scripts/flow-fingerprint.mjs --check` (every released rules
+version), `combat-fingerprint.mjs` and `decision-fingerprint.mjs`: not one value may differ.
 
 ## 7. Security
 - All mutating routes require a valid session; character routes verify ownership (`character.account_id = session.account_id`).

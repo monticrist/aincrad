@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { and, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, isNull, lte, sql } from 'drizzle-orm';
 import {
   activeSkill, ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc, phaseNameKo,
   weaponSkillFor, type DirectiveCategory,
@@ -217,6 +217,57 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
 
 /* ------------------------------------------------------------ live state */
 
+const { init: _, ...changing } = getTableColumns(battles);
+/**
+ * What stays as it was from the moment a battle begins: what it was set out with (some seventy kilobytes for a full
+ * raid), who fights in it, and who leads its parties, in the order they stand in the raid, and the raid.
+ */
+interface SetOut {
+  init: CombatInit;
+  fighters: (typeof battleParticipants.$inferSelect)[];
+  leaders: { id: string; name: string; accountId: string }[];
+  raid: { name: string; accountId: string } | null;
+}
+type Battle = BattleRow & SetOut;
+/** Read once and kept, not with every question of everybody who watches. Whoever gets it from here only reads it. */
+const setOut = new Map<string, SetOut & { version: string }>();
+const SET_OUT_KEPT = 16;
+
+async function readSetOut(db: Db | Tx, battleId: string, raidId: string | null): Promise<SetOut | undefined> {
+  const [whole] = await db.select({ init: battles.init }).from(battles).where(eq(battles.id, battleId));
+  if (!whole) return undefined;
+  const { init } = whole, partyIds = Object.keys(init.tactics);
+  const fighters = await db.select().from(battleParticipants).where(eq(battleParticipants.battleId, battleId));
+  const leaders = partyIds.length
+    ? await db.select({ id: parties.id, name: parties.name, accountId: characters.accountId }).from(parties)
+      .innerJoin(characters, eq(characters.id, parties.leaderCharacterId)).where(inArray(parties.id, partyIds))
+    : [];
+  leaders.sort((x, y) => partyIds.indexOf(x.id) - partyIds.indexOf(y.id));
+  const [raid] = raidId ? await db.select({ name: raids.name, accountId: characters.accountId }).from(raids)
+    .innerJoin(characters, eq(characters.id, raids.leaderCharacterId)).where(eq(raids.id, raidId)) : [];
+  return { init, fighters, leaders, raid: raid ?? null };
+}
+
+/** One battle, to read or (`lock`) to write to. */
+async function readBattle(db: Db | Tx, battleId: string, lock = false): Promise<Battle | undefined> {
+  // where the line lies and who wrote it last: the same as before means that nothing in it has changed since
+  const query = db.select({ ...changing, version: sql<string>`concat(${battles}.xmin, ${battles}.ctid)` }).from(battles).where(eq(battles.id, battleId));
+  const [row] = await (lock ? query.for('no key update') : query);
+  if (!row) return undefined;
+  const { version, ...b } = row;
+  let kept = setOut.get(battleId);
+  if (kept?.version !== version) {
+    const read = await readSetOut(db, battleId, b.raidId);
+    if (!read) return undefined;
+    kept = { ...read, version };
+  }
+  // the one asked for last is the last to go
+  setOut.delete(battleId);
+  setOut.set(battleId, kept);
+  for (const id of setOut.keys()) if (setOut.size > SET_OUT_KEPT) setOut.delete(id);
+  return { ...b, init: kept.init, fighters: kept.fighters, leaders: kept.leaders, raid: kept.raid };
+}
+
 export const currentTick = (b: Pick<BattleRow, 'startedAt' | 'init'>, now: Date) =>
   Math.max(0, Math.min(b.init.maxTicks, Math.floor((now.getTime() - b.startedAt.getTime()) / C.tickMs)));
 
@@ -239,26 +290,30 @@ export async function keepReplays(db: Db) {
   });
 }
 async function catchUpRunning(db: Db, battleId: string, now: Date) {
-  const [b] = await db.select().from(battles).where(eq(battles.id, battleId));
+  const b = await readBattle(db, battleId);
   if (b?.status === 'running') await catchUp(b, currentTick(b, now));
 }
 
-/** Applies a finished battle's results exactly once (row lock + status check). */
-async function settleBattle(db: Db, battleId: string, now: Date) {
-  const [running] = await db.select().from(battles).where(eq(battles.id, battleId));
-  if (running?.status !== 'running') return;
+/**
+ * Applies a finished battle's results exactly once (row lock + status check). One that is still going on comes back as it
+ * was read, just before by the caller (`read`) or here.
+ */
+async function settleBattle(db: Db, battleId: string, now: Date, read?: Battle): Promise<Battle | undefined> {
+  const running = read ?? await readBattle(db, battleId);
+  if (running?.status !== 'running') return undefined;
   await catchUp(running, currentTick(running, now));
-  if (!simulate(running, currentTick(running, now)).state.outcome) return;
+  if (!simulate(running, currentTick(running, now)).state.outcome) return running;
   const enc = getEncounter(running.encounterId)!;
   await db.transaction(async (tx) => {
     // a boss may fall here: its floor is locked before anyone in the raid, as everywhere (requireStandingBoss)
     if (enc.boss) await tx.select({ floor: worldFloors.floor }).from(worldFloors).where(eq(worldFloors.floor, enc.floor)).for('no key update');
-    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('no key update');
+    const b = await readBattle(tx, battleId, true);
     if (!b || b.status !== 'running') return;
     const r = simulate(b, currentTick(b, now));
     if (!r.state.outcome) return;
     await applyResult(tx, b, r.state, r.events, new Date(b.startedAt.getTime() + r.state.tick * C.tickMs));
   });
+  return undefined;
 }
 
 /** Settles whatever is still being fought against one boss; true if somebody is in its room even now. */
@@ -430,34 +485,19 @@ export async function settleBattlesOf(db: Db, accountId: string, now: Date) {
 /* ------------------------------------------------------------ commands */
 
 /** Who may command what in this battle: the raid leader owns raid categories, each party leader the rest of theirs. */
-async function commandRights(db: Db | Tx, b: BattleRow, accountId: string) {
-  const partyIds = Object.keys(b.init.tactics);
-  const leaders = partyIds.length
-    ? await db.select({ id: parties.id, name: parties.name, accountId: characters.accountId }).from(parties)
-      .innerJoin(characters, eq(characters.id, parties.leaderCharacterId)).where(inArray(parties.id, partyIds))
-    : [];
-  leaders.sort((a, b2) => partyIds.indexOf(a.id) - partyIds.indexOf(b2.id)); // as they stand in the raid
-  const ledParty = leaders.find((l) => l.accountId === accountId)?.id ?? null;
-  let raidLeader = false;
-  let raidName: string | null = null;
-  if (b.raidId) {
-    const [r] = await db.select({ name: raids.name, accountId: characters.accountId }).from(raids)
-      .innerJoin(characters, eq(characters.id, raids.leaderCharacterId)).where(eq(raids.id, b.raidId));
-    raidLeader = r?.accountId === accountId;
-    raidName = r?.name ?? null;
-  }
-  return { ledParty, raidLeader, raidName, leaders };
-}
+const commandRights = (b: Battle, accountId: string) => ({
+  ledParty: b.leaders.find((l) => l.accountId === accountId)?.id ?? null, raidLeader: b.raid?.accountId === accountId,
+});
 
 const isRaidCategory = (c: string) => (R.raidCategories as readonly string[]).includes(c);
 
 export async function issueCommand(db: Db, accountId: string, battleId: string, category: DirectiveCategory, directiveId: string, now: Date) {
   await catchUpRunning(db, battleId, now);
   await db.transaction(async (tx) => {
-    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('no key update');
+    const b = await readBattle(tx, battleId, true);
     if (!b) throw new GameError('not_found');
     if (b.status !== 'running') throw new GameError('battle_over');
-    const rights = await commandRights(tx, b, accountId);
+    const rights = commandRights(b, accountId);
     let scope: DirectiveCommand['scope'];
     if (b.raidId && isRaidCategory(category)) {
       if (!rights.raidLeader) throw new GameError('not_raid_leader');
@@ -489,9 +529,9 @@ export async function issueCommand(db: Db, accountId: string, battleId: string, 
 export async function issueOrder(db: Db, accountId: string, battleId: string, partyId: string, order: LiveOrder, requestId: string, now: Date) {
   await catchUpRunning(db, battleId, now);
   return db.transaction(async (tx) => {
-    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('no key update');
+    const b = await readBattle(tx, battleId, true);
     if (!b) throw new GameError('not_found');
-    const rights = await commandRights(tx, b, accountId);
+    const rights = commandRights(b, accountId);
     // only people who command something in this battle learn anything about it here
     if (!rights.ledParty && !rights.raidLeader) throw new GameError('not_leader');
     if (!b.init.operation) throw new GameError('no_operation');
@@ -531,27 +571,27 @@ const DIRECTIVE_NAME = (category: string, id: string) => DIRECTIVES.find((d) => 
 const SKILL_NAME = (id: string) => SWORD_SKILLS.find((s) => s.id === id)?.nameKo ?? id;
 
 export async function battleView(db: Db, accountId: string, battleId: string, since: number, now: Date): Promise<BattleView> {
-  let [b] = await db.select().from(battles).where(eq(battles.id, battleId));
-  if (!b) throw new GameError('not_found');
-  const [mine] = await db.select().from(battleParticipants).where(and(eq(battleParticipants.battleId, b.id), eq(battleParticipants.accountId, accountId)));
-  const rights = await commandRights(db, b, accountId);
+  const asked = await readBattle(db, battleId);
+  if (!asked) throw new GameError('not_found');
+  let b = asked;
+  const mine = b.fighters.find((f) => f.accountId === accountId);
+  const rights = commandRights(b, accountId);
   const partyIds = Object.keys(b.init.tactics);
+  const myUnitParty = mine ? b.init.combatants.find((c) => c.id === mine.unitId)?.partyId ?? null : null;
   // party members who are not fighting (e.g. the leader of an NPC-only party never is) may watch too
-  const [member] = partyIds.length ? await db.select({ partyId: partyMembers.partyId }).from(partyMembers).innerJoin(characters, eq(characters.id, partyMembers.characterId))
+  const [member] = partyIds.length && !myUnitParty && !rights.ledParty ? await db.select({ partyId: partyMembers.partyId }).from(partyMembers).innerJoin(characters, eq(characters.id, partyMembers.characterId))
     .where(and(inArray(partyMembers.partyId, partyIds), eq(characters.accountId, accountId))).limit(1) : [];
   if (!mine && !rights.ledParty && !rights.raidLeader && !member) throw new GameError('not_found');
-  const myUnitParty = mine ? b.init.combatants.find((c) => c.id === mine.unitId)?.partyId ?? null : null;
   const viewerParty = myUnitParty ?? rights.ledParty ?? member?.partyId ?? partyIds[0]!;
-  if (b.status === 'running') {
-    await settleBattle(db, b.id, now);
-    [b] = await db.select().from(battles).where(eq(battles.id, battleId)) as [BattleRow];
-  }
+  if (b.status === 'running') b = await settleBattle(db, b.id, now, b) ?? (await readBattle(db, battleId))!;
   const enc = getEncounter(b.encounterId)!;
   const tick = b.status === 'running' ? currentTick(b, now) : b.result!.endTick;
   if (b.status !== 'running') await recall(db, b);
   const r = simulate(b, b.status === 'running' ? tick : b.init.maxTicks);
   const s = r.state;
-  const known = await fieldKnowledge(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`));
+  // in most seconds nothing happens that this viewer might have known before
+  const news = r.events.some((e) => (e.k === 'telegraph' || e.k === 'phase') && e.t >= since && e.t <= s.tick);
+  const known = news ? await fieldKnowledge(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`)) : new Map<string, never>();
   // presentation identity only: what anyone in the room can see (weapon carried, creature appearance, boss size)
   const units = s.units.map((u) => {
     const mon = u.monsterId ? getMonster(u.monsterId) : undefined;
@@ -604,12 +644,12 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
     startedAt: b.startedAt.toISOString(), serverTime: now.toISOString(), tickMs: C.tickMs, maxTicks: b.init.maxTicks, currentTick: s.tick,
     field: b.init.field, scene: getHuntingArea(enc.areaId)?.scene ?? 'ruins', units, frames, events, isLeader, partyId: viewerParty, lockReasons,
     raid: b.raidId ? {
-      nameKo: rights.raidName ?? '', isRaidLeader: rights.raidLeader,
-      parties: rights.leaders.map((l) => ({ id: l.id, name: l.name, isMine: l.id === viewerParty })),
+      nameKo: b.raid?.name ?? '', isRaidLeader: rights.raidLeader,
+      parties: b.leaders.map((l) => ({ id: l.id, name: l.name, isMine: l.id === viewerParty })),
     } : null,
     directives: directiveViews(s.tactics[viewerParty] ?? b.init.tactics[viewerParty]!, enc, b.init.knowledge, pending),
     operation: b.init.operation && s.op ? operationView(b.init, s, b.commands, {
-      viewerParty, raidLeader: rights.raidLeader, ledParty: rights.ledParty, over: b.status !== 'running', leaders: rights.leaders,
+      viewerParty, raidLeader: rights.raidLeader, ledParty: rights.ledParty, over: b.status !== 'running', leaders: b.leaders,
     }) : null,
     report: b.status === 'running' ? null : report(b, s, mine?.characterId ?? null),
   };
@@ -786,9 +826,9 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
 
 /** Dev only: moves a running battle's clock forward. */
 export async function devAdvanceBattle(db: Db, accountId: string, battleId: string, seconds: number) {
-  const [b] = await db.select().from(battles).where(eq(battles.id, battleId));
+  const b = await readBattle(db, battleId);
   if (!b || b.status !== 'running') throw new GameError('battle_over');
-  const rights = await commandRights(db, b, accountId);
+  const rights = commandRights(b, accountId);
   if (!rights.ledParty && !rights.raidLeader) throw new GameError('not_leader');
   await db.update(battles).set({ startedAt: new Date(b.startedAt.getTime() - seconds * 1000) }).where(eq(battles.id, b.id));
 }

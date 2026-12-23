@@ -170,8 +170,8 @@ Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
 - Quests, stories and errands exist on floor 1 only (see above); daily quests are not implemented, and errands have no clock.
 - Presets apply per category in battle as separate commands (each with its own transition).
 - Floors 2–5 have hunting grounds, gear and travel (see the climbing rework above) but no boss raid, so floor 3 cannot open yet.
-- Finished battles are cached in memory (32 entries); running battles are re-simulated per poll (fine at current sizes,
-  revisit with snapshots if raids grow).
+- A running battle is one simulation shared by everybody watching and carried forward; a finished one is stored
+  ([ARCHITECTURE §4](ARCHITECTURE.md)). After a restart of the server a running battle is worked out from its start once.
 
 ## Milestone 4 acceptance
 - [x] Engine `game-engine/src/combat.ts` (rules `combat-0.1`): 100 ms ticks, ≤ 1800 ticks (3 min). Utility AI per role

@@ -1,4 +1,4 @@
-import { runCombat, stepCombat, type CombatInit, type Command } from '@aincrad/game-engine';
+import { copyCombat, runCombat, stepCombat, type CombatInit, type Command } from '@aincrad/game-engine';
 
 type Replay = ReturnType<typeof runCombat>;
 interface Order { at: number; text: string }
@@ -54,7 +54,7 @@ export class EncounterCache {
   }
 
   private extend(prior: Replay, init: CombatInit, commands: Command[], tick: number): Replay {
-    const state = structuredClone(prior.state);
+    const state = copyCombat(prior.state);
     const frames = prior.frames.slice();
     const events = prior.events.concat(stepCombat(init, state, commands, tick, frames, FRAME_EVERY));
     this.worked += state.tick - prior.state.tick;
@@ -117,7 +117,7 @@ export class EncounterCache {
         return;
       }
       // its own copy, carried forward in place: nobody sees it before it is kept
-      const r = start ? { state: structuredClone(start.state), frames: start.frames.slice(), events: start.events.slice() } : this.fromTheStart(init, commands, 0);
+      const r = start ? { state: copyCombat(start.state), frames: start.frames.slice(), events: start.events.slice() } : this.fromTheStart(init, commands, 0);
       const began0 = r.state.tick;
       let began = performance.now();
       while (!r.state.outcome && r.state.tick < tick) {

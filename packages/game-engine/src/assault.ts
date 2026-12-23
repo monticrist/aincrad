@@ -536,7 +536,7 @@ export function assaultTick(sim: AssaultSim, u: Unit) {
   const pick = pickSkill(sim, u, target, { opening, anticipating: as.why === 'anticipate', armedFrom: as.since, only: act.skill!.id })!;
   as.res = { ...pick.res, preparationStart: as.since };
   if (pick.blocked) as.blocked = pick.blocked;
-  else delete as.blocked;
+  else as.blocked = undefined;
   const held = (why: string) => { const h = (st.armedHeld ??= {}); h[why] = (h[why] ?? 0) + 1; as.waiting = why; };
   if (!opening) {
     held(`none:${as.why}`);
