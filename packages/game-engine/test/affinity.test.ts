@@ -3,20 +3,20 @@ import { describe, expect, it } from 'vitest';
 import { simulateHunting, type AttackStat, type HuntingPolicy } from '../src/index.ts';
 import { initCombat, runCombat } from '../src/combat.ts';
 import type { Confidence } from '../src/knowledge.ts';
-import { area, makeState } from './hunting-helpers.ts';
+import { area, liveState, makeState } from './hunting-helpers.ts';
 import { party } from './combat.helpers.ts';
 
 const pol = (p: Partial<HuntingPolicy>): HuntingPolicy => ({
   potionAt: 40, disengageAt: 0, retreatAt: 0, crystalAt: null, swordSkills: 'balanced', lowHpSwordSkills: 'same', ...p,
 });
 const SWORD = getSkill('oneHandedSword')!.swordSkills.map(s => s.id);
-const only = (id: string) => ({ swordSkillWeights: Object.fromEntries(SWORD.map((s) => [s, s === id ? 'often' : 'never'])) as HuntingPolicy['swordSkillWeights'] });
+const only = (id: string, all = SWORD) => ({ swordSkillWeights: Object.fromEntries(all.map((s) => [s, s === id ? 'often' : 'never'])) as HuntingPolicy['swordSkillWeights'] });
 
 /** attack stats summed over several seeds */
-function stats(weapon: string, areaId: string, policy: HuntingPolicy, opts: { prof?: number; knowledge?: Record<string, Confidence> } = {}) {
+function stats(weapon: string, areaId: string, policy: HuntingPolicy, opts: { prof?: number; knowledge?: Record<string, Confidence>; make?: typeof makeState } = {}) {
   const out: Record<string, AttackStat> = {};
   for (let s = 0; s < 80; s++) {
-    const st = makeState({ level: 8, potions: 20, prof: opts.prof ?? 0, weapon });
+    const st = (opts.make ?? makeState)({ level: 8, potions: 20, prof: opts.prof ?? 0, weapon });
     if (opts.knowledge) st.knowledge = opts.knowledge;
     const r = simulateHunting(st, area(areaId), policy, 150, s * 31 + 7);
     for (const [k, v] of Object.entries(r.attackStats)) {
@@ -73,7 +73,7 @@ describe('attack type affinity', () => {
 });
 
 describe('Sword Skill startup and post-motion', () => {
-  it('enemy techniques interrupt preparation and waiting for an opening lowers exposure', () => {
+  it('enemy techniques interrupt preparation and waiting for an opening lowers exposure (rules before combat-1.4)', () => {
     const forced = stats('ironSword', 'f1-labyrinth-outskirts', pol({ swordSkills: 'aggressive', ...only('slant') }), { prof: 700 }).slant!;
     const careful = stats('ironSword', 'f1-labyrinth-outskirts', pol({ swordSkills: 'opportunistic', ...only('slant') }), { prof: 700 }).slant!;
     expect(forced.cut).toBeGreaterThan(0);
@@ -84,7 +84,7 @@ describe('Sword Skill startup and post-motion', () => {
     expect(careful.countered / careful.uses).toBeLessThan(forced.countered / forced.uses);
   });
 
-  it('long techniques never fit an opening, and a long startup is cut off far more often', () => {
+  it('long techniques never fit an opening, and a long startup is cut off far more often (rules before combat-1.4)', () => {
     const careful = stats('ironSword', 'f1-labyrinth-outskirts', pol({ swordSkills: 'opportunistic', ...only('vorpalStrike') }), { prof: 700 });
     expect(careful.vorpalStrike).toBeUndefined();
     const slant = stats('ironSword', 'f1-labyrinth-outskirts', pol({ swordSkills: 'balanced', ...only('slant') }), { prof: 700 }).slant!;
@@ -110,6 +110,61 @@ describe('Sword Skill startup and post-motion', () => {
       return damage / hits;
     };
     // listed power 4.2 vs 4.6, yet against armour the single thrust lands for about twice as much
+    expect(avg('vorpalStrike')).toBeGreaterThan(avg('horizontalSquare') * 1.8);
+  });
+});
+
+/**
+ * The same questions with the same numbers, on the rules of a hunt that starts now. Field monsters strike far more often there: the next
+ * blow of a kobold comes 1.3 s after the last one, not 2.2 to 2.6 s. `it.fails` ("broken today") is a promise the game does not keep at
+ * present. It turns red on the day it does: then drop the `.fails`.
+ */
+describe("Sword Skill startup and post-motion, today's rules", () => {
+  const DAGGER = getSkill('dagger')!.swordSkills.map((s) => s.id);
+  const today = (weapon: 'ironSword' | 'ironDagger', id: string, swordSkills: HuntingPolicy['swordSkills']) =>
+    stats(weapon, 'f1-labyrinth-outskirts', pol({ swordSkills, ...only(id, weapon === 'ironSword' ? SWORD : DAGGER) }), { prof: 700, make: liveState })[id];
+
+  it('enemy techniques interrupt preparation and waiting for an opening lowers exposure', () => {
+    const forced = today('ironDagger', 'daggerVitalThrust', 'aggressive')!;
+    for (const bold of [forced, today('ironSword', 'slant', 'aggressive')!]) {
+      expect(bold.cut).toBeGreaterThan(0);
+      expect(bold.countered).toBeGreaterThan(0);
+    }
+    const careful = today('ironDagger', 'daggerVitalThrust', 'opportunistic')!;
+    expect(careful.uses).toBeGreaterThan(0);
+    expect(careful.cut).toBe(0);
+    expect(careful.countered / careful.uses).toBeLessThan(forced.countered / forced.uses);
+  });
+
+  // Slant takes 1.5 s, and 0.4 s of margin where the enemy's rhythm is not known yet: it never fits.
+  it.fails('broken today: a swordsman finds openings for the quickest cut as well', () => {
+    expect(today('ironSword', 'slant', 'opportunistic')?.uses ?? 0).toBeGreaterThan(0);
+  });
+
+  it('long techniques never fit an opening', () => {
+    expect(today('ironSword', 'vorpalStrike', 'opportunistic')).toBeUndefined();
+    expect(today('ironDagger', 'daggerEclipse', 'opportunistic')).toBeUndefined();
+  });
+
+  // Over 400 hunts 11.9 % of the Slants and 14.2 % of the Vorpal Strikes are cut off; it was 4.5 % and 13.3 %. A short startup is hardly safer.
+  it.fails('broken today: a long startup is cut off far more often', () => {
+    const slant = today('ironSword', 'slant', 'balanced')!, vorpal = today('ironSword', 'vorpalStrike', 'balanced')!;
+    expect(vorpal.cut / vorpal.uses).toBeGreaterThan((slant.cut / slant.uses) * 2);
+  });
+
+  it('many light hits are worn down by armour; one heavy hit is not', () => {
+    // A hit in a wind-up does 2.35 times the damage before the armour takes its share. Leave those out as well as the clashes.
+    const avg = (id: string) => {
+      const damage: number[] = [];
+      for (let s = 0; s < 80; s++) {
+        const r = simulateHunting(liveState({ level: 8, potions: 20, prof: 700, weapon: 'ironSword' }), area('f1-labyrinth-outskirts'),
+          pol({ swordSkills: 'aggressive', ...only(id) }), 150, s * 31 + 7, { traceBouts: 150 });
+        for (const { ev } of r.trace) for (const [i, hit] of ev.entries())
+          if (hit.k === 'hit' && hit.ss === id && !hit.punish && ev[i + 1]?.k !== 'clash') damage.push(hit.dmg);
+      }
+      expect(damage.length).toBeGreaterThan(50);
+      return damage.reduce((a, b) => a + b, 0) / damage.length;
+    };
     expect(avg('vorpalStrike')).toBeGreaterThan(avg('horizontalSquare') * 1.8);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NPC_ADVENTURERS } from '@aincrad/game-data';
-import { DEFAULT_POLICY, GUARD_RULES_VERSION, Rng, npcAlly, simulateHunting, startingAttributes, type HuntState } from '../src/index.ts';
+import { DEFAULT_POLICY, GUARD_RULES_VERSION, Rng, huntRules, npcAlly, simulateHunting, startingAttributes, type HuntState } from '../src/index.ts';
 import { area, makeState } from './hunting-helpers.ts';
 
 const team = ['npc-tank-1', 'npc-striker-1', 'npc-support-1', 'npc-striker-2', 'npc-tank-2'].map((id) => npcAlly(NPC_ADVENTURERS.find((n) => n.id === id)!));
@@ -12,11 +12,18 @@ const hunt = (seed: number, size: number, rules?: string, areaId = 'f1-labyrinth
 };
 
 describe('R1.6b Phase D: the hunting bout timeline on the shared combat foundations', () => {
-  it('hunts started before keep their own rules (no shared counters, no change)', () => {
+  it('hunts started before combat-1.4 keep their own rules (no shared counters, no change)', () => {
     const a = hunt(3, 4), b = hunt(3, 4);
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
     expect(a.poiseBreaks).toBeUndefined();
     expect(a.guardClashes).toBeUndefined();
+  });
+
+  it('a hunt that starts now gets the rules the tests below are about, and reports what they did', () => {
+    expect(huntRules()).toEqual({ combatRules: GUARD_RULES_VERSION });
+    const a = hunt(3, 4, huntRules().combatRules);
+    expect(a.poiseBreaks).toBeGreaterThan(0);
+    expect(a.state.combatRules).toBe(GUARD_RULES_VERSION);
   });
 
   it('wind-ups break only through a broken poise; Sword Skills no longer break every breakable wind-up', () => {

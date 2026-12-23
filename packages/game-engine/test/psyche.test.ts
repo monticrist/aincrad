@@ -5,7 +5,7 @@ import {
   mergePsycheReport, emptyPsycheReport, createNpcCareer, shockSeverity, simulateHunting, startingAttributes, townRelief,
   type HuntState, type HuntingPolicy,
 } from '../src/index.ts';
-import { area, makeState, NO_POLICY, GOING_HOME } from './hunting-helpers.ts';
+import { area, liveState, makeState, NO_POLICY, GOING_HOME } from './hunting-helpers.ts';
 
 const base = { damage: 30, maxHp: 100, hp: 50, knowledge: undefined, anticipated: true, stress: 0, alliesDown: 0, escapeOption: false } as const;
 const HOUR = 3_600_000;
@@ -100,9 +100,9 @@ describe('panic and rational withdrawal are different decisions', () => {
   });
 });
 
-function trial(i: number, attrs: Partial<HuntState['attributes']> = {}, stress = 0, policy: HuntingPolicy = GOING_HOME) {
+function trial(i: number, attrs: Partial<HuntState['attributes']> = {}, stress = 0, policy: HuntingPolicy = GOING_HOME, make = makeState) {
   const seed = deriveSeed(4242, i);
-  const s = makeState({ level: 5, prof: 180, weapon: 'ironSword', armorDef: 4, potions: 6, crystals: 1 });
+  const s = make({ level: 5, prof: 180, weapon: 'ironSword', armorDef: 4, potions: 6, crystals: 1 });
   s.attributes = { ...startingAttributes(s.weapon.type, new Rng(deriveSeed(seed, 4))), ...attrs };
   s.hp = s.maxHp = makeState({ level: 5, attrs: s.attributes }).maxHp;
   if (stress) s.familiarity = { ...s.familiarity, psyche: { stress } };
@@ -168,6 +168,31 @@ describe('psyche in field combat', () => {
     try {
       const obedient = Array.from({ length: 48 }, (_, i) => trial(i, { composure: 16, judgment: 16 }, 0, NO_POLICY));
       expect(deaths(sane)).toBeLessThan(deaths(obedient));
+    } finally {
+      BALANCE.psyche.enabled = true;
+    }
+  });
+
+  it("under suicidal orders, the composed and the panicked both leave, and the report tells them apart (today's rules)", () => {
+    const group = (attrs: Partial<HuntState['attributes']>) => Array.from({ length: 48 }, (_, i) => trial(i, attrs, 0, NO_POLICY, liveState));
+    const sane = group({ composure: 16, judgment: 16 }), shaky = group({ composure: 2, judgment: 8 });
+    const sum = (rs: typeof sane, k: 'rationalWithdrawals' | 'panicFlights') => rs.reduce((n, r) => n + r.psyche[k], 0);
+    expect(sum(sane, 'rationalWithdrawals')).toBeGreaterThan(0);
+    expect(sum(sane, 'rationalWithdrawals')).toBeGreaterThan(sum(sane, 'panicFlights'));
+    // Left out because it is a toss-up today: the shaky leave in panic more often than by reason. They did (0.68 to 0.55 times a hunt),
+    // but now that field monsters strike sooner the two are even (0.53 to 0.57 over 2400 hunts, a difference of 0.04 +- 0.03).
+    expect(sum(shaky, 'panicFlights')).toBeGreaterThan(sum(sane, 'panicFlights'));
+    const log = [...sane, ...shaky].flatMap((r) => r.decisionLog ?? []);
+    const rational = log.filter((d) => d.reasons.includes('rationalWithdrawal'));
+    const panic = log.filter((d) => d.reasons.includes('panic'));
+    expect(rational.length).toBeGreaterThan(0);
+    expect(panic.length).toBeGreaterThan(0);
+    expect(rational.every((d) => d.source === 'emergency' && d.action === 'retreat')).toBe(true);
+    expect(panic.every((d) => d.source === 'psyche' && d.action === 'retreat')).toBe(true);
+    const deaths = (rs: typeof sane) => rs.filter((r) => r.outcome === 'dead').length;
+    BALANCE.psyche.enabled = false;
+    try {
+      expect(deaths(sane)).toBeLessThan(deaths(group({ composure: 16, judgment: 16 })));
     } finally {
       BALANCE.psyche.enabled = true;
     }
