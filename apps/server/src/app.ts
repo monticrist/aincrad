@@ -35,6 +35,8 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
     logger: opts.logger ? { level: 'info', redact: ['req.headers.cookie'] } : false,
     trustProxy: ctx.config.NODE_ENV === 'production',
     bodyLimit: 64 * 1024,
+    // longer than the proxy in front keeps a connection at rest: one that is closed while the proxy is about to use it ends in a 502
+    keepAliveTimeout: 120_000,
   });
 
   await app.register(cookie, { secret: ctx.config.SESSION_SECRET });

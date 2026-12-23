@@ -125,7 +125,7 @@ Properties
   (`huntInTurns`) and the server pauses between bouts (`inTurns`, `turns.ts`), so other players and the host's health check
   are answered meanwhile; the settling transaction stays open and nothing in the result depends on where it paused.
 - **In line:** a settling transaction holds a database connection for as long as it works. So that a dozen players coming
-  back at once do not take them all, hunts with more than an hour due are worked out two at a time (`longPassBouts`,
+  back at once do not take them all, hunts with more than an hour due are worked out one after the other (`longPassBouts`,
   `longPassesAtOnce`); the others, and whoever asks for the same account again, wait without a connection (`settleAccount`).
 - **Called home (A41):** a raid's call reaches a hunt at its own hour, `noticeMinutes` before the start, whoever settles it
   and however late: the hunt is settled up to the call, turned for home, and settled on from there. A server that slept

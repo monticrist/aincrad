@@ -101,7 +101,12 @@ export async function openDb(url: string, opts: { migrate?: boolean; waitMs?: nu
   if (url.startsWith('postgres://') || url.startsWith('postgresql://')) {
     const pg = await import('pg');
     const { drizzle } = await import('drizzle-orm/node-postgres');
-    const pool = new pg.default.Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 10_000 });
+    const pool = new pg.default.Pool({
+      connectionString: url, max: 10, connectionTimeoutMillis: 10_000,
+      // the database only sees a transaction at rest while a night's hunting is worked out in it, half a minute on a small
+      // server: whatever the host's default is, it must not be ended for that
+      onConnect: async (client) => { await client.query('set idle_in_transaction_session_timeout = 0'); },
+    });
     // A connection the database closed (a restart, maintenance) is replaced by the next query; one lost in the middle of a
     // transaction fails that request only. Unheard, either event would end the process.
     const lost = (err: Error) => console.error(`database connection lost: ${err.message}`);

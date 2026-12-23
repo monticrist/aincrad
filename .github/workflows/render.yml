@@ -45,6 +45,8 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
       - run: npm ci
+      - name: A host that ends transactions at rest must not end a long hunt being worked out
+        run: PGPASSWORD=check psql -h localhost -U aincrad -d aincrad -c 'alter role aincrad set idle_in_transaction_session_timeout = 100'
       - run: npx vitest run apps/server/test
         env: { TEST_DATABASE_URL: 'postgres://aincrad:check@localhost:5432/aincrad' }
 

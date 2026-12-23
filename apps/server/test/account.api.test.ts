@@ -136,6 +136,7 @@ describe('a server in production', () => {
 
   it('can be played without Google and has none of the test shortcuts', async () => {
     const { app } = await make();
+    expect(app.server.keepAliveTimeout).toBe(120_000); // the proxy in front lets go of a connection first
     expect(await me(app, '')).toMatchObject({ account: null, passwordLoginAvailable: true, googleLoginAvailable: false, devLoginAvailable: false });
     const made = await send(app, '/api/auth/register', { name: 'ember', password: SECRET }, { origin: 'https://aincrad-game.onrender.com' });
     const session = made.cookies.find((c) => c.name === 'aincrad_session')!;
