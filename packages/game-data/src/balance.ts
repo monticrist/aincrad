@@ -539,6 +539,8 @@ export const BALANCE = {
       sighted: [3, 10], habitat: [2, 6], attack: [5, 25], interval: [3, 12], defense: [3, 10], pursuit: [2, 6],
       ability: [2, 6], drop: [2, 8], cell: [2, 5], visited: [1, 1], affinity: [3, 10],
       break: [2, 5],
+      /** how a boss changes: counted once a fight at most, so these are fights */
+      phase: [3, 10],
       /** where a town lies: seen once is known for good */
       place: [1, 1],
       /** a quest one has heard of, what a step of it takes, how it can end */

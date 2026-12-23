@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import {
-  BOSS_PATTERNS, fieldInterval,
+  BOSS_PATTERNS, bossPhases, fieldInterval,
   BALANCE, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterDef,
 } from '@aincrad/game-data';
 import { cellFragment, type Confidence } from '@aincrad/game-engine';
@@ -11,7 +11,7 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import { accounts } from '../db/schema.ts';
 import { itemName } from './inventory.ts';
-import { trailProgress, openFieldFloor, fieldKnowledge, type KnownFact } from './knowledge.ts';
+import { trailProgress, openFieldFloor, fieldKnowledge, seenEnemyHp, type KnownFact } from './knowledge.ts';
 
 const k = ko.knowledge;
 const v = k.value;
@@ -151,6 +151,16 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
     }));
   });
   slots.push({ key: 'ability-more', category: 'ability', labelKo: k.slot.unknownAbility, state: 'unknown', valueKo: null, observations: 0, isNew: false, effectKo: null });
+  // Boss phases, like the patterns: a slot exists only once this account has seen the change. Numbered among those it
+  // has seen, in the order they come: their place in the whole list would tell how many it has not.
+  bossPhases(mon).filter((ph) => f(`phase:${ph.id}`)).forEach((ph, i) => {
+    const attacks = (BOSS_PATTERNS[mon.id] ?? []).filter((p) => p.phases?.includes(ph.id) && f(`ability:${p.id}`)).map((p) => p.nameKo);
+    const notes = [ph.joins ? v.phaseJoins(ph.joins) : null, attacks.length ? v.phaseAttacks(attacks.join(', ')) : null].filter(Boolean).join(' · ');
+    slots.push(slot(`phase-${i}`, 'phase', k.slot.phase, f(`phase:${ph.id}`), (c) =>
+      c === 'observed' ? `${ph.nameKo} · ${v.phaseSeen[bucket(ph.atHp, 1 / 3, 2 / 3)]}`
+        : c === 'inferred' ? `${ph.nameKo} — ${v.phaseAbout[Math.round(ph.atHp * 4)]} ${ph.factKo}`
+          : `${ph.nameKo} — ${v.phaseExact(seenEnemyHp(ph.atHp) / 10)} ${ph.factKo}${notes ? ` (${notes})` : ''}`, seenAt));
+  });
 
   if (mon.id === 'littleNepenthes') {
     for (const [key, label, text] of [
@@ -176,6 +186,17 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
     id: mon.id, nameKo: mon.nameKo, sprite: mon.sprite, isNew: slots.some((s) => s.isNew),
     slots, known: slots.filter((s) => s.state !== 'unknown').length,
   };
+}
+
+/**
+ * The slots of `monsterView` that show any of these facts, by key: what a purchase changed. Asked of the view itself, by
+ * making those facts the only new ones, so that the two agree whatever slots there are. A fact without a slot is left out.
+ */
+export function slotsShowing(mon: MonsterDef, known: Map<string, KnownFact>, facts: string[]): string[] {
+  const before = new Date(0), after = new Date(1);
+  const asked = new Set(facts);
+  const marked = new Map([...known].map(([id, f]) => [id, { ...f, changedAt: asked.has(id) ? after : before }]));
+  return monsterView(mon, marked, before).slots.filter((s) => s.isNew).map((s) => s.key);
 }
 
 export async function knowledgeSeenAt(db: Db | Tx, accountId: string) {

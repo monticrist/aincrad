@@ -7,6 +7,7 @@ describe('knowledge fragments', () => {
     expect(factKind('map:f1-west-field:visited')).toBe('visited');
     expect(factKind('map:f1-west-field:3.2')).toBe('cell');
     expect(factKind('monster:frenzyBoar:ability:charge')).toBe('ability');
+    expect(factKind('monster:koboldLord:phase:weapon')).toBe('phase');
     expect(factKind('monster:frenzyBoar:nonsense')).toBeNull();
     expect(confidenceFor('monster:frenzyBoar:interval', 1)).toBe('observed');
     expect(confidenceFor('monster:frenzyBoar:interval', 3)).toBe('inferred');

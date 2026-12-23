@@ -13,6 +13,9 @@ export interface KnownFact {
   source: string;
 }
 
+/** How much of an enemy's health a fight lets anyone see: its share per mille in steps of 5 %, never the number itself. */
+export const seenEnemyHp = (share: number) => Math.round(share * 20) * 50;
+
 /**
  * Records observations. Set semantics by the (account, fragment) primary key; repeated observations raise the count,
  * and confidence (observed → inferred → verified) is derived from it. Survives character death.

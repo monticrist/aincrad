@@ -18,14 +18,14 @@ import type { AppContext } from '../app.ts';
 import { requireAccount } from '../auth/sessions.ts';
 import { accountKnowledge, activities, characters, inventoryItems, partyMembers, worldFloors } from '../db/schema.ts';
 import { BALANCE, getHuntingArea, getItem } from '@aincrad/game-data';
-import { maxHpFor } from '@aincrad/game-engine';
+import { factKind, maxHpFor } from '@aincrad/game-engine';
 import { GameError } from '../errors.ts';
 import { devAdvance, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
 import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOrigin, findLivingCharacter, readOrigin, setSkillSlot } from '../services/characters.ts';
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
-import { fieldKnowledge } from '../services/knowledge.ts';
+import { addObservations, fieldKnowledge } from '../services/knowledge.ts';
 import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
 import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
 import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
@@ -603,6 +603,13 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
         }
         for (const [itemId, q] of Object.entries(body.items ?? {})) if (getItem(itemId)) await grantItem(tx, ch.id, itemId, q);
       });
+      return { ok: true };
+    });
+    /** QA only: what the account has seen, by fragment id, without the fights it takes (a raid ends differently every time) */
+    app.post('/api/dev/knowledge', async (req) => {
+      const account = requireAccount(req);
+      const { counts } = parse(z.object({ counts: z.record(z.string().max(80).refine((id) => factKind(id) !== null), z.number().int().min(1).max(99)) }), req.body);
+      await db.transaction((tx) => addObservations(tx, account.id, counts, 'battle', now()));
       return { ok: true };
     });
     app.post('/api/dev/battle-advance', async (req) => {

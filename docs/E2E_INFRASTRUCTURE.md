@@ -13,6 +13,9 @@ outside production) pin randomness without changing any rule:
 | `POST /api/dev/origin {seed}` | the pending origin of the account's next character (attributes, features, character seed) | refused while a living character exists |
 | `POST /api/dev/advance {minutes, rngState?}` | the current activity's random state, together with the time skip | `rngState` refused once any bout has been settled |
 
+`POST /api/dev/knowledge {counts}`, under the same condition, gives the account facts by fragment id as if a fight had shown
+them. It is for screens whose content depends on how a raid went (`boss-phase.spec.ts`), and refuses ids no fact can have.
+
 Helpers: `tests/e2e/fixtures.ts` (`pinOrigin`, `advancePinned`). Seeds in use:
 
 | Spec | Seed | Outcome under the current rules |

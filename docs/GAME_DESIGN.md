@@ -389,6 +389,8 @@ Rebuild target: ~1 day of play to contribute near the frontier (balance target, 
 Knowledge = set of fragment IDs (`map:<floor>:<cell>:<detail>`, `monster:<id>:<fact>`), each with a confidence state
 (observed → inferred → verified). Completion % is always derived from the set. Merging is set union. Trades transfer
 fragment IDs, preview shows *count* of new fragments, never content.
+A floor boss cannot be fought again once it has fallen, so what a failed raid saw is what the next one prepares with: the
+bestiary keeps the boss's attacks and phases for every account that was there ([R1.6 §9](raid/R1_6_BOSS_COMBAT.md)).
 
 ## 8. World
 One persistent world. Floor states: `locked`, `open_unexplored`, `frontier`, `boss_discovered`, `boss_defeated`.

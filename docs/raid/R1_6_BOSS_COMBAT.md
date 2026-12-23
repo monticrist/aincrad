@@ -126,6 +126,20 @@ text at inferred, notes at verified; keyed by index, not id). The battle view na
 telegraph and hits — events everyone present saw. Tested: archive and battle payloads after a real raid (API test),
 and the rendered page of the review spec.
 
+The boss's phases (`monster:koboldLord:phase:<id>`) reach the archive the same way. A phase gets a slot (단계 변화) only for
+an account that has seen it. The slots are numbered among the phases that account knows, because a place in the whole
+list would tell how many are missing; there is no placeholder for one not yet seen.
+
+| Known as | Fights | What the slot tells |
+|---|---|---|
+| observed | 1 | the name, and whether it comes early, midway or late in the fight |
+| inferred | 3 | what changes, and the boss's remaining health to the nearest quarter |
+| verified | 10 | the health in the 5 % steps the battle shows, how many guards join, and the attacks that begin with it, if the account has seen them |
+
+A phase's own text (`factKo`) says what changes and nothing about when, other phases or other attacks. Multipliers and
+stored thresholds are never sent. On the market phases are counted, sold and capped like every other fact of the boss.
+Tested: `apps/server/test/boss-phase.api.test.ts` (with a real raid) and `tests/e2e/boss-phase.spec.ts`.
+
 ## 10. Walls: evasion and keeping the fight in the room
 
 Found in the 24-seed run: at competency +3 the raid lost 113 members across 24 battles (baseline: 8) because the boss

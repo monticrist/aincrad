@@ -50,6 +50,10 @@ export interface BossPhaseDef {
   id: string;
   atHp: number;
   nameKo: string;
+  /**
+   * What changes, shown to whoever saw it. Nothing else: when it comes is added by how well it is known
+   * (knowledgeViews.ts), and an attack it brings or another phase is a fact of its own that the reader may not have.
+   */
   factKo: string;
   /** replaces the ability list */
   abilities?: MonsterAbility[];
@@ -66,6 +70,7 @@ export interface RaidWavesDef {
   monsterId: string;
   /** passages as fractions of the room (x from the entrance, y from the north wall) */
   gates: { x: number; y: number }[];
+  /** `factKo` as in BossPhaseDef: a wave never tells of the other waves */
   waves: { id: string; atHp: number; count: number; nameKo: string; factKo: string }[];
 }
 
@@ -401,9 +406,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     abilities: [{ id: 'lordSweep', kind: 'lordSweep', swordSkill: true, attack: { pattern: 'sweep', weapon: 'axe' }, nameKo: '회전 베기', factKo: '도끼를 크게 돌려 주변을 한꺼번에 벤다. 예비 동작이 길다.', chance: 0.22, power: 2.2, telegraphed: true, timing: { windupMs: 1300, recoverMs: 1200, breakable: true } }],
     boss: true,
     phases: [
-      { id: 'guards', atHp: 0.5, nameKo: '근위병 호출', factKo: '체력이 절반 아래로 떨어지면 근위병을 부른다.', summon: { monsterId: 'ruinKoboldSentinel', count: 2 } },
+      { id: 'guards', atHp: 0.5, nameKo: '근위병 호출', factKo: '근위병을 불러들인다.', summon: { monsterId: 'ruinKoboldSentinel', count: 2 } },
       {
-        id: 'weapon', atHp: 0.25, nameKo: '무기 교체', factKo: '체력이 얼마 남지 않으면 도끼와 방패를 버리고 한 손에 창을 든다. 공격이 빨라지고 뛰어올라 내려찍는다.',
+        id: 'weapon', atHp: 0.25, nameKo: '무기 교체', factKo: '도끼와 방패를 버리고 한 손에 창을 든다. 공격 간격이 짧아진다.',
         intervalMult: 0.75, atkMult: 1.15,
         abilities: [{ id: 'lordLeap', kind: 'lordLeap', swordSkill: true, attack: { pattern: 'slam', weapon: 'spear' }, nameKo: '도약 내려찍기', factKo: '뛰어올라 목표 지점을 창으로 내려찍는다. 착지 지점에 예고가 보인다.', chance: 0.3, power: 2.6, telegraphed: true, timing: { windupMs: 1000, recoverMs: 1000, breakable: true } }],
       },
@@ -412,15 +417,28 @@ export const MONSTERS: Record<string, MonsterDef> = {
       monsterId: 'ruinKoboldSentinel',
       gates: [{ x: 0.975, y: 0.12 }, { x: 0.975, y: 0.88 }],
       waves: [
-        { id: 'guardsFirst', atHp: 0.75, count: 3, nameKo: '근위병 호출', factKo: '체력이 4분의 1 줄어들 때마다 안쪽 통로에서 근위병이 들어온다.' },
-        { id: 'guards', atHp: 0.5, count: 3, nameKo: '근위병 호출', factKo: '체력이 절반 아래로 떨어지면 근위병을 부른다.' },
-        { id: 'guardsLast', atHp: 0.25, count: 3, nameKo: '근위병 호출', factKo: '마지막 4분의 1에서도 안쪽 통로에서 근위병이 들어온다.' },
+        { id: 'guardsFirst', atHp: 0.75, count: 3, nameKo: '근위병 호출', factKo: '북쪽과 남쪽 안쪽 통로로 근위병이 들어온다.' },
+        { id: 'guards', atHp: 0.5, count: 3, nameKo: '근위병 호출', factKo: '북쪽과 남쪽 안쪽 통로로 근위병이 들어온다.' },
+        { id: 'guardsLast', atHp: 0.25, count: 3, nameKo: '근위병 호출', factKo: '북쪽과 남쪽 안쪽 통로로 근위병이 들어온다.' },
       ],
     },
     canon: true, canonRef: ['C05'],
   },
   ...UPPER_MONSTERS,
 };
+
+/**
+ * The phases of a boss as today's raids meet them, in the order they come: a raid wave takes the place of the older phase
+ * with the same id. `joins`: how many guards come in with it.
+ */
+export function bossPhases(m: MonsterDef): { id: string; atHp: number; nameKo: string; factKo: string; joins: number }[] {
+  const waves = m.raidWaves?.waves ?? [];
+  const own = (m.phases ?? []).filter((p) => !waves.some((w) => w.id === p.id));
+  return [
+    ...waves.map(({ id, atHp, nameKo, factKo, count }) => ({ id, atHp, nameKo, factKo, joins: count })),
+    ...own.map(({ id, atHp, nameKo, factKo, summon }) => ({ id, atHp, nameKo, factKo, joins: summon?.count ?? 0 })),
+  ].sort((a, b) => b.atHp - a.atHp);
+}
 
 /** A boss phase by id, including its raid waves (their names and facts). */
 export function phaseNameKo(m: MonsterDef | undefined, phaseId: string): string {
