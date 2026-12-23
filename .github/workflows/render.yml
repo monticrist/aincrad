@@ -5,9 +5,14 @@ name: render
 on:
   push:
     branches: [render]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency: # a newer commit makes the checks of the one before it pointless
+  group: render
+  cancel-in-progress: true
 
 env:
   NODE_VERSION: 24.24.0 # as in render.yaml
