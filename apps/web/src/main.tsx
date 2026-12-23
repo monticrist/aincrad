@@ -10,6 +10,7 @@ import './styles/shell.css';
 import './styles/hunting.css';
 import './styles/knowledge.css';
 import './styles/battle.css';
+import './styles/stories.css';
 import { App } from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(

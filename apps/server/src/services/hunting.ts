@@ -1,6 +1,6 @@
 import { ko, type LearnedRange, type HuntingAreaView, type MonsterMoveView, type RiskLevel } from '@aincrad/shared';
 import { fieldInterval, BALANCE, HUNTING_AREAS, PATTERN_NAMES, getMonster, monsterRole, type HuntingAreaDef, type MonsterDef, type MoveTiming } from '@aincrad/game-data';
-import { boutsToGround, moveConditions, fieldGrowthScale, fieldReference, fieldXpScale, fieldMonster, gateTown, getTown, townsAround } from '@aincrad/game-engine';
+import { atLeast, boutsToGround, cellFragment, moveConditions, fieldGrowthScale, fieldReference, fieldXpScale, fieldMonster, gateTown, getTown, townsAround } from '@aincrad/game-engine';
 import { trailProgress, type Facts, type KnownFact } from './knowledge.ts';
 import { monsterView } from './knowledgeViews.ts';
 import { reachFrom } from './towns.ts';
@@ -103,6 +103,13 @@ function trailHint(from: HuntingAreaDef, areas: HuntingAreaDef[], known: Facts):
   ].join(' · ') || undefined;
 }
 
+/** The more dangerous the ground, the sooner something finds whoever rests there (balance.ts, `hunting.rest.found`). */
+const restRaids = (risk: RiskLevel): HuntingAreaView['rest']['raids'] =>
+  ({ safeZone: 'rare', low: 'rare', uncertain: 'some', high: 'often', immediate: 'often' } as const)[risk];
+/** A camp spot or water on this ground that the map shows well enough to use, as the hunt itself judges it. */
+const hasPlace = (a: HuntingAreaDef, kind: 'C' | 'W', facts: Map<string, KnownFact>) =>
+  a.map.some((row, y) => [...row].some((cell, x) => cell === kind && atLeast(facts.get(cellFragment(a.id, x, y))?.confidence, 'inferred')));
+
 /**
  * The hunting grounds of one floor that the character knows the way to, seen from the town it stands in. `facts` is what it
  * can act on; `told` names the companion for what it has only been told (A44).
@@ -155,6 +162,7 @@ export function areaViews(
         drops: m.drops.filter((d) => known.has(`monster:${m.id}:drop:${d.itemId}`)).map((d) => d.itemId),
       })),
     crystalAllowed: a.crystalAllowed,
+    rest: { raids: restRaids(a.risk), camp: hasPlace(a, 'C', facts), water: hasPlace(a, 'W', facts) },
     approachBouts: boutsToGround(a, here, routes),
     towns: townsAround(a).filter((t) => knows(t.town)).map((t) => ({ id: t.town, nameKo: getTown(t.town)!.nameKo, bouts: t.bouts })),
   }));

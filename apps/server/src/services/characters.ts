@@ -1,12 +1,12 @@
 import { randomInt } from 'node:crypto';
 import { and, asc, desc, eq, lte } from 'drizzle-orm';
-import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView } from '@aincrad/shared';
+import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CampReportView, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView } from '@aincrad/shared';
 import { skillSlotRule, BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
 import {
-  DEFAULT_POLICY, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, practiceBudget, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
+  STARTING_POLICY, getRecipe, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, practiceBudget, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
   ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponRecommendations,
   regenerationEffect, swordSkillEffect, unlockedSwordSkills, xpForNext, type TraceBout,
-  currentStress, gateTown, getTown,
+  currentStress, gateTown, getTown, type CampReport,
 } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterEvents, characterOrigins, characterSkills, characters, inventoryItems, levelUpChoices, type ActivityState } from '../db/schema.ts';
@@ -76,7 +76,7 @@ export async function readOrigin(db: Db, accountId: string): Promise<OriginView>
   });
 }
 
-export async function createCharacter(db: Db, accountId: string, input: CreateCharacterRequest, ip?: string): Promise<string> {
+export async function createCharacter(db: Db, accountId: string, input: CreateCharacterRequest, now: Date, ip?: string): Promise<string> {
   // Only a name and a weapon are accepted: attributes, features and seeds come from the server's origin.
   if (Object.keys(input ?? {}).some((k) => k !== 'name' && k !== 'startingWeapon')) throw new GameError('invalid_request');
   const parsed = createCharacterSchema.safeParse(input);
@@ -100,7 +100,7 @@ export async function createCharacter(db: Db, accountId: string, input: CreateCh
       ]);
       await grantStarterKit(tx, id, startingWeapon);
       await tx.delete(characterOrigins).where(eq(characterOrigins.accountId, accountId));
-      await addEvent(tx, id, 'character_created', { name, startingWeapon });
+      await addEvent(tx, id, 'character_created', { name, startingWeapon }, now);
       await audit(tx, accountId, 'character.create', { characterId: id, name }, ip);
       return id;
     });
@@ -145,7 +145,7 @@ export async function chooseGrowth(db: Db, accountId: string, choiceId: string, 
   });
 }
 
-export async function setSkillSlot(db: Db, accountId: string, skillId: string, slot: number | null) {
+export async function setSkillSlot(db: Db, accountId: string, skillId: string, slot: number | null, now: Date) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     const skills = await tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id));
@@ -163,7 +163,7 @@ export async function setSkillSlot(db: Db, accountId: string, skillId: string, s
       const [act] = await tx.select().from(activities).where(eq(activities.characterId, ch.id));
       if (act && act.params.skillId === skillId) {
         await tx.delete(activities).where(eq(activities.characterId, ch.id));
-        await addEvent(tx, ch.id, 'activity_stopped', { reason: 'skill_unslotted', skillId });
+        await addEvent(tx, ch.id, 'activity_stopped', { reason: 'skill_unslotted', skillId }, now);
       }
       return;
     }
@@ -231,8 +231,9 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     pendingChoices: pending.map((p) => ({ id: p.id, level: p.level, options: p.options })),
     activity: a ? activityView(a, ch, a.type === 'hunting' && sub.interest === 'stage' ? await fragmentSet(db, ch.accountId) : new Set(), inv, sub) : null,
     inventory: inv.map((i) => ({ ...itemInfo(i.itemId, i.durability), id: i.id, quantity: i.quantity, equippedSlot: i.equippedSlot })),
-    huntingPolicy: normalizePolicy(ch.huntingPolicy ?? DEFAULT_POLICY),
-    recentEvents: events.map((e) => ({ id: e.id, type: e.type, payload: withTownName(e.payload), createdAt: e.createdAt.toISOString() })),
+    huntingPolicy: normalizePolicy(ch.huntingPolicy ?? STARTING_POLICY),
+    // by when it happened: a long absence is settled at once, and its scenes are written down after its result
+    recentEvents: events.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id).map((e) => ({ id: e.id, type: e.type, payload: withTownName(e.payload), createdAt: e.createdAt.toISOString() })),
     createdAt: ch.createdAt.toISOString(),
     serverTime: now.toISOString(),
   };
@@ -246,6 +247,17 @@ export function assertKnownSkill(skillId: string) {
   if (!getSkill(skillId)) throw new GameError('skill_unknown');
 }
 export { TRAINING_LOCATION_ID };
+
+const counted = (r: Record<string, number>) => Object.entries(r).map(([id, count]) => ({ id, nameKo: itemName(id), count }));
+/** The rests and camp breaks of a hunt (A48), by name: the client does not know every item. */
+export function campReportView(c: CampReport): CampReportView {
+  const minutes = (bouts: number) => Math.round(bouts * BALANCE.hunting.boutSeconds / 60);
+  return {
+    rests: c.rests, breaks: c.breaks, found: c.found, ringsSlipped: c.ringsSlipped,
+    minutes: { hunting: minutes(c.hunted), settling: minutes(c.settled), resting: minutes(c.rested) },
+    eaten: counted(c.eaten), cooked: counted(c.cooked), caught: counted(c.caught),
+  };
+}
 
 function activityView(
   a: typeof activities.$inferSelect, ch: CharacterRow, known: Set<string>, inv: (typeof inventoryItems.$inferSelect)[], sub: StageSubscription,
@@ -276,6 +288,11 @@ function activityView(
     phase: hunting ? st.phase ?? 'hunting' : null,
     walk: walkView(st, area),
     recall: area ? retreats(area, st, ch.attributes) : [],
+    camp: hunting && st.camp && (st.phase ?? 'hunting') === 'hunting' ? {
+      reason: st.camp.reason, settling: st.camp.setup > 0, minutes: Math.floor(st.camp.bouts * BALANCE.hunting.boutSeconds / 60),
+      cookingKo: st.camp.cooking ? itemName(getRecipe(st.camp.cooking.recipe)?.output ?? '') : null,
+      fishing: st.camp.reason === 'stress' && st.camp.fishing !== undefined, fed: !!st.camp.fed,
+    } : null,
     companions: hunting ? (st.companions ?? []).map(({ name, role, kind, hp, maxHp, timeline }) => ({ name, role, kind, hp, maxHp, ...(timeline && { timeline }) })) : [],
     report: hunting ? {
       regen: regenerationEffect(ch.familiarity.regeneration),
@@ -304,6 +321,7 @@ function activityView(
       aids: st.aids ?? 0,
       ...(st.psyche && { psyche: st.psyche }),
       ...(st.partyPsyche && { partyPsyche: st.partyPsyche }),
+      ...(st.campReport && { camp: campReportView(st.campReport) }),
       allyShare: (() => {
         const own = Object.values(st.attackStats ?? {}).reduce((n, s) => n + s.dmg, 0);
         const ally = st.allyDmg ?? 0;
@@ -384,6 +402,11 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
       case 'break': return { t: e.t, k: 'break', ability: abilityName(e.ab), ...(e.by ? { by: e.by } : {}) };
       case 'ally': return { t: e.t, k: 'ally', ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, i: e.i, skill: swordSkillName(e.ss), dmg: e.dmg, m: e.m, ...(e.fx ? { fx: e.fx } : {}) };
       case 'read': return { t: e.t, k: 'read', who: e.who, skill: swordSkillName(e.ss) ?? '', n: e.n };
+      case 'camp': return {
+        t: e.t, k: 'camp', why: e.why, known: e.known, ...(e.setup && { setup: e.setup }), ...(e.fish && { fish: e.fish }),
+        ...(e.cook && { cookKo: itemName(getRecipe(e.cook)?.output ?? '') }), ...(e.ate && { ateKo: itemName(e.ate) }),
+        ...(e.caught && { caughtKo: itemName(e.caught) }), ...(e.over && { over: e.over }),
+      };
       case 'kill': return { t: e.t, k: 'kill', h: e.h, effort: e.effort, col: e.col, drops: e.drops.map(itemName), xp: e.xp };
       default: return e;
     }

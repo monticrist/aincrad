@@ -3,9 +3,11 @@ import { Link, useLocation } from 'react-router';
 import { Pause, Play, FastForward, Swords, Undo2 } from 'lucide-react';
 import { ko, WEAPON_TYPES, type ActivityView, type CharacterView, type TownDistance, type WeaponType } from '@aincrad/shared';
 import { activeSkill, RECIPES, BALANCE, getSkill, getSwordSkill, weaponSkillFor } from '@aincrad/game-data/public';
+import { breaksAt } from '@aincrad/game-engine/public';
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
 import { duration, fieldLabel, fmt, timeLeft, walkMinutes } from '../../lib/format.ts';
+import { hpMarks, potionsLeft } from '../../lib/policy.ts';
 import { Button } from '../ui/Button.tsx';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
@@ -13,6 +15,8 @@ import { HealthBar } from './HealthBar.tsx';
 import { HuntReport } from './HuntReport.tsx';
 import { equippedLook } from './hunterRig.ts';
 import { HuntingStage } from './HuntingStage.tsx';
+import { CampStatus } from './Rest.tsx';
+import { StressMeter } from './StressMeter.tsx';
 import { SwordSkillSelect } from './SwordSkillSelect.tsx';
 
 /**
@@ -140,7 +144,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
   if (a.type === 'hunting') {
     const turned = a.phase === 'returning';
     const pct = c.maxHp > 0 ? (c.hp / c.maxHp) * 100 : 0;
-    const p = a.policy;
+    const p = a.policy, potions = potionsLeft(c);
     return (
       <div className="activity" data-state="hunting">
         <div className="activity-head">
@@ -154,10 +158,13 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
           {ko.hunting.walk.left(timeLeft(a.walk.bouts * BALANCE.hunting.boutSeconds * 1000 - (now - Date.parse(a.checkpointAt))))} · {ko.hunting.walk.then[a.walk.kind]}
         </p>}
         {a.stage && <HuntingStage outfit={equippedLook(c)} key={a.startedAt} companions={a.companions} hp={c.hp} maxHp={c.maxHp} stage={a.stage} areaName={a.locationNameKo ?? ''} phase={a.phase ?? 'hunting'} trip={a.walk?.kind === 'trip'} />}
-        <HealthBar hp={c.hp} maxHp={c.maxHp} thresholds={p ? { potion: p.potionAt, disengage: p.disengageAt, retreat: p.retreatAt } : undefined} />
+        {a.camp && <CampStatus camp={a.camp} policy={p} hp={pct / 100} companions={a.companions} />}
+        <HealthBar hp={c.hp} maxHp={c.maxHp} thresholds={p ? hpMarks(p, potions) : undefined} />
+        {c.stress !== undefined && <StressMeter value={c.stress} breakAt={p && breaksAt(p)} />}
         {p && pct <= p.retreatAt && <StatusLine tone="danger" role="alert">{ko.hunting.belowRetreat}</StatusLine>}
-        {p && pct > p.retreatAt && pct <= p.disengageAt && !turned && <StatusLine tone="caution">{ko.hunting.belowDisengage}</StatusLine>}
-        <HuntReport a={a} />
+        {p && pct > p.retreatAt && pct <= p.disengageAt && !turned && !a.camp
+          && <StatusLine tone="caution">{ko.hunting.belowDisengage[a.walk ? 'town' : p.recoverIn ?? 'field']}</StatusLine>}
+        <HuntReport a={a} potions={potions} />
         <div className="activity-actions">
           <Recall a={a} busy={busy === 'stop'} onGo={(town) => run('stop', () => api.stopActivity(town))} />
           {me?.devLoginAvailable && <Button kind="quiet" size="sm" onClick={() => run('dev', () => api.devAdvance(1))} busy={busy === 'dev'}>개발용: 1분 경과</Button>}

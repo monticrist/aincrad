@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, lte, ne, or, sql } from 'drizzle-orm';
-import { BALANCE, HUNTING_AREAS, getHuntingArea, getItem, getMonster } from '@aincrad/game-data';
-import { tradedObservations } from '@aincrad/game-engine';
+import { BALANCE, HUNTING_AREAS, QUESTS, getHuntingArea, getItem, getMonster, getQuest } from '@aincrad/game-data';
+import { questFragment, tradedObservations } from '@aincrad/game-engine';
 import {
   ko, type AuctionView, type CreateAuctionRequest, type CreateInfoListingRequest, type InfoListingView,
   type InfoPurchaseResult, type MarketResponse, type SellableSubjectView,
@@ -173,20 +173,32 @@ export async function cancelAuctionsOnDeath(tx: Tx, characterId: string, at: Dat
 
 /* ---------------------------------------------------------------- information */
 
-function subjectFragmentsPrefix(kind: 'monster' | 'area', id: string) {
-  return kind === 'monster' ? `monster:${id}:` : `map:${id}:`;
+type SubjectKind = InfoListingView['subjectKind'];
+const PREFIX: Record<SubjectKind, string> = { monster: 'monster', area: 'map', quest: 'quest' };
+const subjectFragmentsPrefix = (kind: SubjectKind, id: string) => `${PREFIX[kind]}:${id}:`;
+/** what one must have seen or heard oneself before there is anything to tell about a subject */
+const FIRST_FACT = { monster: (id: string) => `monster:${id}:sighted`, quest: questFragment.lead };
+
+/** What a buyer has got to know of a story, by name (A46). */
+function storyLines(questId: string, changed: string[]): string[] {
+  const q = getQuest(questId)!, L = ko.market.storyLine;
+  return changed.map((id) => {
+    const [, , kind, name] = id.split(':');
+    return kind === 'step' ? L.step(q.steps.find((s) => s.id === name)?.nameKo ?? '') : kind === 'ending' ? L.ending(q.endings?.find((e) => e.id === name)?.nameKo ?? '') : L.lead;
+  });
 }
 
 export async function createInfoListing(db: Db, accountId: string, req: CreateInfoListingRequest, now: Date) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     await assertInTown(tx, ch.id);
-    if (req.subjectKind === 'monster' ? !getMonster(req.subjectId) : !getHuntingArea(req.subjectId)) throw new GameError('not_found');
+    const real = { monster: getMonster, area: getHuntingArea, quest: getQuest }[req.subjectKind](req.subjectId);
+    if (!real) throw new GameError('not_found');
     const known = await knowledgeMap(tx, accountId, [subjectFragmentsPrefix(req.subjectKind, req.subjectId)]);
     // Only map cells are sold for an area (not the "visited" marker).
-    const fragments = [...known].filter(([id]) => req.subjectKind === 'monster' || id !== `map:${req.subjectId}:visited`)
+    const fragments = [...known].filter(([id]) => id !== `map:${req.subjectId}:visited`)
       .map(([id, f]) => ({ id, observations: f.observations }));
-    if (req.subjectKind === 'monster' && !known.has(`monster:${req.subjectId}:sighted`)) throw new GameError('not_found');
+    if (req.subjectKind !== 'area' && !known.has(FIRST_FACT[req.subjectKind](req.subjectId))) throw new GameError('not_found');
     if (fragments.length === 0) throw new GameError('nothing_to_sell');
     const [open] = await tx.select({ n: sql<number>`count(*)::int` }).from(infoListings)
       .where(and(eq(infoListings.sellerAccountId, accountId), eq(infoListings.status, 'open')));
@@ -238,7 +250,7 @@ export async function buyInfo(db: Db, accountId: string, listingId: string, now:
     const seenAt = acc?.seenAt ?? null;
     const mon = l.subjectKind === 'monster' ? getMonster(l.subjectId) : undefined;
     const area = l.subjectKind === 'area' ? getHuntingArea(l.subjectId) : undefined;
-    const changed = result.changed.map((id) => {
+    const changed = l.subjectKind === 'quest' ? [] : result.changed.map((id) => {
       if (area) return id.slice(`map:${area.id}:`.length);
       const rest = id.slice(`monster:${l.subjectId}:`.length);
       if (rest === 'sighted') return 'identity';
@@ -252,6 +264,7 @@ export async function buyInfo(db: Db, accountId: string, listingId: string, now:
       newFragments: result.added, upgraded: result.upgraded, changed: [...new Set(changed)],
       monster: mon ? monsterView(mon, known, seenAt) : null,
       area: area ? areaMapView(area, known, seenAt) : null,
+      quest: l.subjectKind === 'quest' ? { nameKo: getQuest(l.subjectId)!.nameKo, lines: storyLines(l.subjectId, result.changed) } : null,
     };
   });
 }
@@ -311,13 +324,14 @@ export async function marketView(db: Db, accountId: string, now: Date): Promise<
 
   const infoView = async (l: typeof infoListings.$inferSelect): Promise<InfoListingView> => {
     const cmp = await compare(db, accountId, l);
-    // Never name a monster this account has not sighted (the listing would leak its existence).
-    const sighted = l.subjectKind === 'monster' && known.has(`monster:${l.subjectId}:sighted`);
-    const area = l.subjectKind === 'area' ? getHuntingArea(l.subjectId) : undefined;
+    // Never name a monster this account has not sighted, or a story it has not heard of (the listing would leak its existence).
+    const met = l.subjectKind !== 'area' && known.has(FIRST_FACT[l.subjectKind](l.subjectId));
+    const area = l.subjectKind === 'area' ? getHuntingArea(l.subjectId) : undefined, story = l.subjectKind === 'quest' ? getQuest(l.subjectId) : undefined;
     const subjectKo = l.subjectKind === 'area' ? `${area?.nameKo ?? '?'} ${ko.market.mapInfo}`
-      : sighted ? `${getMonster(l.subjectId)!.nameKo} ${ko.market.monsterInfo}` : ko.market.unknownMonster;
+      : story ? (met ? `「${story.nameKo}」 ${ko.market.storyInfo}` : ko.market.unknownStory)
+        : met ? `${getMonster(l.subjectId)!.nameKo} ${ko.market.monsterInfo}` : ko.market.unknownMonster;
     return {
-      id: l.id, subjectKo, subjectKind: l.subjectKind, floor: area?.floor ?? getMonster(l.subjectId)?.nativeFloor ?? 1, sellerName: byAccount.get(l.sellerAccountId) ?? ko.market.sellerGone,
+      id: l.id, subjectKo, subjectKind: l.subjectKind, floor: area?.floor ?? story?.floor ?? getMonster(l.subjectId)?.nativeFloor ?? 1, sellerName: byAccount.get(l.sellerAccountId) ?? ko.market.sellerGone,
       price: l.price, sales: l.sales, createdAt: l.createdAt.toISOString(), mine: l.sellerAccountId === accountId,
       offered: cmp.offered, alreadyKnown: cmp.alreadyKnown, newCount: cmp.newCount, upgrades: cmp.upgrades,
       pricePerNew: cmp.newCount > 0 ? Math.ceil(l.price / cmp.newCount) : null, purchased: bought.has(l.id),
@@ -333,6 +347,9 @@ export async function marketView(db: Db, accountId: string, now: Date): Promise<
     const m = /^monster:([^:]+):sighted$/.exec(id);
     const mon = m ? getMonster(m[1]!) : undefined;
     if (mon) sellableSubjects.push({ kind: 'monster', id: mon.id, nameKo: mon.nameKo, fragments: [...known.keys()].filter((k) => k.startsWith(`monster:${mon.id}:`)).length });
+  }
+  for (const q of QUESTS) {
+    if (known.has(questFragment.lead(q.id))) sellableSubjects.push({ kind: 'quest', id: q.id, nameKo: q.nameKo, fragments: [...known.keys()].filter((k) => k.startsWith(`quest:${q.id}:`)).length });
   }
   const inv = me ? await db.select().from(inventoryItems).where(eq(inventoryItems.characterId, me)) : [];
   return {

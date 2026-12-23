@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { sidewaysScroll } from './fixtures.ts';
 
 test('v0.4 equipment follows the chosen animation and supports absolute seek', async ({page}, info) => {
   test.setTimeout(90000);
@@ -46,7 +47,7 @@ test('v0.4 equipment follows the chosen animation and supports absolute seek', a
         await page.screenshot({path:'test-results/screens/'+info.project.name+'/rig-'+weapon+'.png',fullPage:true});
       }
     }
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);
+    expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   }
   for(const speed of ['0.25','0.5','1']){
     await page.getByLabel('재생 속도').selectOption(speed);

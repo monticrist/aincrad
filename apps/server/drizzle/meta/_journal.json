@@ -141,6 +141,13 @@
       "when": 1797803222914,
       "tag": "0019_towns",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797803222915,
+      "tag": "0020_quests",
+      "breakpoints": true
     }
   ]
 }

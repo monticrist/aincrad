@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advancePinned, pinOrigin } from './fixtures.ts';
+import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /** Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. */
 const PACK_SEED = 3;
@@ -57,9 +57,16 @@ test('a full party of six meets a full pack on the west field (A34 capacity)', a
   await expect(page.getByText(/동료 합계 · 받은 피해 [1-9].*회복/)).toBeVisible();
   const scene = page.locator('.stage-canvas');
   await scene.evaluate(el => el.scrollIntoView({ block: 'center' }));
-  await expect(scene).toHaveAttribute('aria-label', /프렌지 보어/);
+  // six who go looking for groups also have to catch their breath (A48): go on until the stage shows them fighting
+  const boars = /프렌지 보어/;
+  for (let i = 0; i < 8 && !boars.test(await scene.getAttribute('aria-label') ?? ''); i++) {
+    await Promise.all([page.waitForResponse(r => r.url().includes('/api/dev/advance')), advance.click()]);
+    await expect(advance).toBeEnabled();
+    await expect(scene).toHaveAttribute('aria-label', boars, { timeout: 8_000 }).catch(() => undefined);
+  }
+  await expect(scene).toHaveAttribute('aria-label', boars);
   await expect(page.locator('.hate-row')).toHaveCount(6);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await scene.screenshot({ path: `test-results/screens/${project}/pack.png` });
   // two species share this field, and a group may hold both: each kind is named with its number (A45)
   const mixed = page.locator('.stage').getByText(/[가-힣 ]+ \d마리, [가-힣 ]+ \d마리와 교전/).first();
@@ -73,6 +80,6 @@ test('a full party of six meets a full pack on the west field (A34 capacity)', a
   // the end of a fight leaves everything below the stage where it was, the recall button too
   const depth = () => page.locator('.stage').evaluate((el) => Math.round(el.getBoundingClientRect().bottom - el.querySelector('canvas')!.getBoundingClientRect().bottom));
   const during = await depth();
-  await expect(page.locator('.stage-now')).toHaveText('사냥감을 찾는 중', { timeout: 20_000 });
+  await expect(page.locator('.stage-now')).toHaveText(/^(사냥감|쉴 자리)를 찾는 중$/, { timeout: 20_000 });
   expect(await depth()).toBe(during);
 });

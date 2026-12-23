@@ -231,6 +231,9 @@ describe('offline hunting', () => {
 
   it('commits offline death before a rejected change of activity', async () => {
     const p = await player('offlineFatal');
+    // Pin the creation roll too, features included: now that a hunter recovers outside, a lucky build outlives this seed.
+    const {attributes,hp,maxHp} = makeState();
+    await handle.db.update(characters).set({attributes,hp,maxHp,rngSeed:11}).where(eq(characters.name,'offlineFatal'));
     const start = await p.post('/api/activity/start', {type:'hunting',areaId:'f1-labyrinth-outskirts',policy:RECKLESS,acknowledgeRisk:true});
     const id = start.json().character.id;
     await seedHunt(p,8);
@@ -250,7 +253,7 @@ describe('offline hunting', () => {
     const p = await player('observer1', 'oneHandedSword', 3);
     // Pin the creation roll too. The same encounter seed with a random defence roll can kill the observer.
     const {attributes,hp,maxHp} = makeState();
-    await handle.db.update(characters).set({attributes,hp,maxHp}).where(eq(characters.name,'observer1'));
+    await handle.db.update(characters).set({attributes,hp,maxHp,rngSeed:11}).where(eq(characters.name,'observer1'));
     const policy = { ...SAFE, engage: 'scout' };
     const start = (value: object) => p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: value });
     const rule = { monsterId: 'frenzyBoar', mode: 'guard', swordSkillId: 'slant',

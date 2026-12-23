@@ -9,7 +9,7 @@ import { lifeActionSchema } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
+  type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, stopActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
   type PresetsResponse, type PresetApplyResult,
@@ -29,7 +29,7 @@ import { fieldKnowledge } from '../services/knowledge.ts';
 import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
 import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
 import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
-import { acceptQuest, advanceQuest, questsResponse } from '../services/quests.ts';
+import { acceptQuest, advanceQuest, copyNotice, publishQuest, pursueQuest, questGlance, questMarks, questsResponse, readQuest, seeQuests, settleQuests } from '../services/questLog.ts';
 import { climbResponse } from '../services/climb.ts';
 import { bookRaid, createRaid, devDepart, joinRaid, keepAppointments, leaveRaid, raidResponse, setLastAttack, setRaidDirective, setRaidPlan } from '../services/raid.ts';
 import { departureOf } from '../services/raidRoster.ts';
@@ -53,6 +53,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const t = now();
     await settleAccount(db, accountId, t, sub.interest === 'stage');
     await settleBattlesOf(db, accountId, t);
+    await settleQuests(db, accountId, t);
     const ch = await findLivingCharacter(db, accountId);
     const [floors, knowledge] = await Promise.all([
       db.select({ floor: worldFloors.floor, state: worldFloors.state }).from(worldFloors).orderBy(asc(worldFloors.floor)),
@@ -67,6 +68,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       knowledge: { fragments: Number(knowledge[0]?.n ?? 0) },
       battleId: ch ? await runningBattleOf(db, ch.id) : null,
       departure: raid ? { raidName: raid.name, startsAt: raid.startsAt.toISOString() } : null,
+      quests: ch ? await questGlance(db, ch, t) : null,
     };
   }
 
@@ -114,7 +116,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const account = requireAccount(req);
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (typeof body.name !== 'string' || typeof body.startingWeapon !== 'string') throw new GameError('invalid_request');
-    await createCharacter(db, account.id, body as never, req.ip);
+    await createCharacter(db, account.id, body as never, now(), req.ip);
     reply.code(201);
     return dashboard(account.id);
   });
@@ -140,7 +142,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const account = requireAccount(req);
     const { skillId, slot } = parse(slotSkillSchema, req.body);
     await settleAccount(db, account.id, now());
-    await setSkillSlot(db, account.id, skillId, slot);
+    await setSkillSlot(db, account.id, skillId, slot, now());
     return dashboard(account.id);
   });
 
@@ -287,7 +289,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   });
   app.post('/api/party/:id/join', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    await joinParty(db, account.id, parse(idParam, req.params).id, parse(joinPartySchema, req.body).role);
+    await joinParty(db, account.id, parse(idParam, req.params).id, parse(joinPartySchema, req.body).role, now());
     return partyOut(account.id);
   });
   app.post('/api/party/leave', mutateLimit, async (req) => {
@@ -355,22 +357,54 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
 
   /* ---------------------------------------------------------------- quests, raids, presets (M5) */
   const questParam = z.object({ id: z.string().max(40) });
+  /** Every answer about quests is given after what time alone has brought about. */
+  const questsOut = async (accountId: string) => {
+    await settleQuests(db, accountId, now());
+    return questsResponse(db, accountId, now());
+  };
   app.get('/api/quests', async (req): Promise<QuestsResponse> => {
     const account = requireAccount(req);
     await settleAccount(db, account.id, now());
     await settleBattlesOf(db, account.id, now());
-    return questsResponse(db, account.id);
+    return questsOut(account.id);
   });
   app.post('/api/quests/:id/accept', mutateLimit, async (req): Promise<QuestAdvanceResult> => {
     const account = requireAccount(req);
     await acceptQuest(db, account.id, parse(questParam, req.params).id, now());
-    return { quests: await questsResponse(db, account.id), rewardKo: null, completed: false };
+    return { quests: await questsOut(account.id), rewardKo: null, completed: false };
   });
   app.post('/api/quests/:id/advance', mutateLimit, async (req): Promise<QuestAdvanceResult> => {
     const account = requireAccount(req);
     await settleAccount(db, account.id, now());
+    await settleQuests(db, account.id, now());
     const r = await advanceQuest(db, account.id, parse(questParam, req.params).id, parse(advanceQuestSchema, req.body).branch, now());
-    return { quests: await questsResponse(db, account.id), ...r };
+    return { quests: await questsOut(account.id), ...r };
+  });
+  app.post('/api/quests/:id/pursue', mutateLimit, async (req): Promise<QuestsResponse> => {
+    const account = requireAccount(req);
+    await pursueQuest(db, account.id, parse(questParam, req.params).id, parse(pursueQuestSchema, req.body).seek);
+    return questsOut(account.id);
+  });
+  app.post('/api/quests/:id/publish', mutateLimit, async (req): Promise<QuestsResponse> => {
+    const account = requireAccount(req);
+    await publishQuest(db, account.id, parse(questParam, req.params).id, now());
+    return questsOut(account.id);
+  });
+  app.post('/api/quests/:id/copy', mutateLimit, async (req): Promise<QuestsResponse> => {
+    const account = requireAccount(req);
+    await copyNotice(db, account.id, parse(questParam, req.params).id, now());
+    return questsOut(account.id);
+  });
+  /** Clears what the page marks as new, after it was shown. */
+  app.post('/api/quests/:id/read', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await readQuest(db, account.id, parse(questParam, req.params).id);
+    return { ok: true };
+  });
+  app.post('/api/quests/seen', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await seeQuests(db, account.id, now());
+    return { ok: true };
   });
 
   app.get('/api/climb', async (req): Promise<ClimbResponse> => {
@@ -397,7 +431,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   });
   app.post('/api/raid/:id/join', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    await joinRaid(db, account.id, parse(idParam, req.params).id);
+    await joinRaid(db, account.id, parse(idParam, req.params).id, now());
     return raidResponse(db, account.id, now());
   });
   app.post('/api/raid/leave', mutateLimit, async (req) => {
@@ -454,8 +488,20 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     await settleAccount(db, account.id, now());
     const ch = await findLivingCharacter(db, account.id);
     if (!ch) throw new GameError('no_character');
-    const [at, seenAt] = await Promise.all([whereabouts(db, ch), knowledgeSeenAt(db, account.id)]);
-    return { areas: areaViews(at.facts, ch.level, ch.floor, seenAt, at.here, at.told), towns: townViews(at, ch.level) };
+    const [at, seenAt, marks] = await Promise.all([whereabouts(db, ch), knowledgeSeenAt(db, account.id), questMarks(db, ch, now())]);
+    return {
+      areas: areaViews(at.facts, ch.level, ch.floor, seenAt, at.here, at.told).map((a) => {
+        const spared = marks.spared(a.id);
+        return {
+          ...a, ...(marks.areas.has(a.id) && { stories: marks.areas.get(a.id) }),
+          // said only of a creature the player already knows by name
+          ...(spared.size > 0 && { knownMonsters: a.knownMonsters.map((m) => ({ ...m, ...(spared.has(m.id) && { sparedFor: spared.get(m.id) }) })) }),
+        };
+      }),
+      towns: townViews(at, ch.level).map((t) => ({
+        ...t, ...(marks.towns.has(t.id) && { stories: marks.towns.get(t.id) }), ...(marks.traces.has(t.id) && { traces: marks.traces.get(t.id) }),
+      })),
+    };
   });
 
   app.get('/api/floors', async (req): Promise<FloorsResponse> => floorsResponse(db, requireAccount(req).id));
@@ -479,7 +525,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const account = requireAccount(req);
     const { itemId, quantity } = parse(buySchema, req.body);
     await settleAccount(db, account.id, now());
-    await buyItem(db, account.id, itemId, quantity);
+    await buyItem(db, account.id, itemId, quantity, now());
     return dashboard(account.id);
   });
 
@@ -487,7 +533,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const account = requireAccount(req);
     const { inventoryId, quantity } = parse(sellSchema, req.body);
     await settleAccount(db, account.id, now());
-    await sellItem(db, account.id, inventoryId, quantity);
+    await sellItem(db, account.id, inventoryId, quantity, now());
     return dashboard(account.id);
   });
 
@@ -503,7 +549,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const account = requireAccount(req);
     const { inventoryId } = parse(equipSchema, req.body);
     await settleAccount(db, account.id, now());
-    await equipItem(db, account.id, inventoryId);
+    await equipItem(db, account.id, inventoryId, now());
     return dashboard(account.id);
   });
 

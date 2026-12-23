@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
+import { sidewaysScroll } from './fixtures.ts';
 
-test('isolated lab replays all eight packets, steps, drops and resyncs', async ({ page }, info) => {
+test('isolated lab replays every packet, steps, drops and resyncs', async ({ page }, info) => {
   const api: string[] = [];
   const errors: string[] = [];
   page.on('request', r => { if (new URL(r.url()).pathname.startsWith('/api/')) api.push(r.url()); });
@@ -25,7 +26,7 @@ test('isolated lab replays all eight packets, steps, drops and resyncs', async (
   await scene.scrollIntoViewIfNeeded();
   await expect.poll(()=>scene.evaluate(el=>(el as HTMLCanvasElement).getContext('2d')!.getImageData(20,20,1,1).data[3])).toBe(255);
   await page.screenshot({path:'test-results/screens/'+info.project.name+'/combat-lab.png',fullPage:true});
-  for (const [id, count] of [['solo',5],['multi',6],['clash',6],['cover',4],['cut',5],['death',6],['rejoin',9]] as const) {
+  for (const [id, count] of [['solo',5],['multi',6],['clash',6],['cover',4],['cut',5],['death',6],['settle',2],['hide',2],['camp',2],['found',8],['rejoin',9]] as const) {
     await choose.selectOption(id);
     await expect(page.locator('.lab-events button')).toHaveCount(count);
     if (id === 'clash') {
@@ -47,7 +48,7 @@ test('isolated lab replays all eight packets, steps, drops and resyncs', async (
   await expect(page.locator('summary')).toContainText('다시 동기화 2');
   await page.locator('summary').click();
   await expect(page.locator('details pre')).toContainText('encounterId');
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   expect(api).toEqual([]);
   expect(errors).toEqual([]);
 });

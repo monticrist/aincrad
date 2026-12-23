@@ -1,13 +1,13 @@
 import { FIELD_VERSION, indexActions, type StageView, type StageEventView } from '@aincrad/shared';
 
-export const scenarios = ['solo','multi','clash','relay','cover','cut','death','rejoin'] as const;
+export const scenarios = ['solo','multi','clash','relay','cover','cut','death','rejoin','settle','hide','camp','found'] as const;
 export type Scenario = typeof scenarios[number];
 
 /** Deterministic, already committed fixture. No simulation code or server secrets in the browser. */
-export function mockPacket(scenario: Scenario, names: { foe: string; partner: string; skill: string; move: string }) {
-  const { foe, partner, skill, move } = names;
+export function mockPacket(scenario: Scenario, names: { foe: string; partner: string; skill: string; move: string; dish?: string }) {
+  const { foe, partner, skill, move, dish = '' } = names;
   const ev: StageEventView[] = [{t:0,k:'enc',name:foe,sprite:'beast',amb:false}];
-  const paired = scenario === 'relay' || scenario === 'cover' || scenario === 'rejoin';
+  const paired = scenario === 'relay' || scenario === 'cover' || scenario === 'rejoin' || scenario === 'camp';
   const act = { k:'act', a:'skill', skill, skillId:'slant', s:1100, d:2100 } as const;
   const wind = { k:'wind', ability:move, w:950 } as const;
   const hit = { k:'hit', skill, dmg:30, m:0.7 } as const;
@@ -42,9 +42,23 @@ export function mockPacket(scenario: Scenario, names: { foe: string; partner: st
     case 'death':
       ev.push({t:600,...wind},{t:1550,...mon},{t:2350,...wind},{t:3300,...mon,dmg:60,h:0},{t:3300,k:'dead'});
       break;
+    case 'settle':
+      ev.splice(0,1,{t:0,k:'camp',why:'rest',known:true,setup:2},{t:0,k:'regen',i:0,h:58,gain:6,relieved:false,potion:false});
+      break;
+    case 'hide':
+      ev.splice(0,1,{t:0,k:'camp',why:'rest',known:false},{t:0,k:'regen',i:0,h:67,gain:15,relieved:false,potion:false});
+      break;
+    case 'camp':
+      ev.splice(0,1,{t:0,k:'camp',why:'stress',known:true,fish:1,cookKo:dish},{t:0,k:'regen',i:0,h:67,gain:15,relieved:false,potion:false});
+      break;
+    case 'found':
+      ev.unshift({t:0,k:'camp',why:'rest',known:false},{t:0,k:'regen',i:0,h:67,gain:15,relieved:false,potion:false});
+      ev.push({t:550,...wind},{t:1500,...mon,dmg:20,h:47},{t:2200,...act},{t:3300,...hit,dmg:100,m:0},{t:3300,k:'kill',h:47,effort:0,xp:0,col:0,drops:[]});
+      break;
   }
+  const resting = ev[0]?.k === 'camp';
   const packet: StageView = { version:FIELD_VERSION, scene:'meadow', weapon:'oneHandedSword', boutMs:15000, cursor:15000,
-    bouts:[{ encounterId:'lab/'+scenario, at:new Date(0).toISOString(), phase:'hunting', h0:100, maxHp:100,
+    bouts:[{ encounterId:'lab/'+scenario, at:new Date(0).toISOString(), phase:'hunting', h0:resting?52:100, maxHp:100,
       dur:ev.at(-1)!.t, slots:paired?[0,3]:[0], ev:indexActions(ev),
       party:paired?[{name:partner,role:'striker',weapon:'oneHandedSword',kind:'npc',hp:100,maxHp:100}]:[] }] };
   return JSON.stringify(packet);

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advancePinned, pinOrigin } from './fixtures.ts';
+import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. Under this
@@ -49,7 +49,7 @@ test('scout first, then set, save and clear a discovered species exception', asy
   await usage.selectOption('aggressive');
   await move.selectOption('slant');
   await expect(boar.getByRole('option', { name: /버티컬/ })).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   await page.screenshot({ path: `test-results/screens/${project}/monster-rules.png`, fullPage: true });
   const apply = page.getByRole('button', { name: '운용 변경 적용' });
@@ -124,7 +124,7 @@ test('scout first, then set, save and clear a discovered species exception', asy
   await planner.getByRole('button', { name: '+ 평타' }).click();
   await planner.getByRole('slider').press('ArrowRight');
   await expect(planner.locator('li').nth(1)).toContainText('정시 시작');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await planner.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
   await planner.screenshot({ path: `test-results/screens/${project}/species-timetable.png` });
   await expect(planner.locator('.mtt-result')).toContainText('늦음');
@@ -139,7 +139,7 @@ test('scout first, then set, save and clear a discovered species exception', asy
   expect(Number(gap)).toBeGreaterThan(0);
   await dragTo(planner.getByRole('button', { name: '+ 평타' }), .95);
   await expect(rail.locator('button')).toHaveCount(4);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await planner.screenshot({ style: '.abar, .tabbar { visibility:hidden !important; }', path: `test-results/screens/${project}/drag-timetable.png` });
   await apply.click();
   await expect(page.getByText('지금부터 새 운용 방식이 적용됩니다.')).toBeVisible();
@@ -200,7 +200,7 @@ test('NPC field command is offered, accepted and revoked without transferring pa
   await expect(field.getByText('수락함')).toBeVisible();
   await page.reload();
   await expect(field.getByText('수락함')).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await field.screenshot({style:'.abar,.tabbar{visibility:hidden!important}',path:`test-results/screens/${project}/field-command.png`});
   await field.getByRole('button',{name:'거절하고 내 전술 유지'}).click();
   await expect(field.getByText('거절함')).toBeVisible();

@@ -1,0 +1,47 @@
+/* ---------- Stories (A46): scenes, what they ask for, and what is known of them ---------- */
+.story-text { max-width: 44em; font-size: var(--fs-md); line-height: var(--lh-body); color: var(--c-ivory); text-wrap: pretty; }
+/* read on from here after a press: clear of the bar that stays on top */
+.qs-step h3, .story-ending h3, .story-leads > li, .plate[id^='quest'] { scroll-margin-top: 10rem; }
+.qs-step h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.qs-step details { display: grid; gap: var(--sp-2); }
+.qs-step summary.qs-step-head { min-height: var(--hit-min); cursor: pointer; }
+.story-fold { margin-left: auto; transition: transform var(--dur-fast) var(--ease-out); }
+details[open] > summary > .story-fold { transform: rotate(180deg); }
+
+.story-facts, .story-do, .story-share { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); }
+.story-facts { font-size: var(--fs-xs); }
+.story-do, .story-share { font-size: var(--fs-sm); }
+.story-do a, .story-share a { display: inline-flex; align-items: center; min-height: var(--hit-min); }
+.story-facts > span, .story-turn, .story-mark, .story-heard { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.story-facts svg, .story-turn svg, .story-mark svg, .story-heard svg, .story-known > summary svg, .story-ending h3 svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.story-turn { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--c-ivory-2); white-space: nowrap; }
+.story-turn[data-here] { color: var(--c-caution); }
+
+.story-goal { display: grid; gap: var(--sp-2); max-width: 44em; font-size: var(--fs-sm); }
+.story-ways { max-width: 60em; }
+.story-ways .qs-branch { grid-template-rows: 1fr; }
+.story-ways .btn { min-height: var(--hit-min); padding-block: var(--sp-2); white-space: normal; }
+
+.story-known { display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
+.story-known > summary { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: var(--hit-min); cursor: pointer; color: var(--c-steel-bright); }
+.story-known .tac-label { margin-top: var(--sp-2); }
+.story-ahead { display: grid; gap: var(--sp-1); margin: 0; padding-left: var(--sp-5); }
+.story-share { margin-top: var(--sp-2); }
+
+.story-leads, .story-reread, .story-glance, .story-traces { list-style: none; margin: 0; padding: 0; display: grid; }
+.story-leads { gap: var(--sp-3); }
+.story-reread { gap: var(--sp-4); }
+.story-reread li { display: grid; gap: var(--sp-1); }
+.story-ending { display: grid; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--c-bronze); background: var(--c-bronze-wash); }
+.story-ending h3 { display: flex; align-items: center; gap: var(--sp-2); font-family: var(--font-title); font-size: var(--fs-lg); }
+.story-ending h3 svg { color: var(--c-bronze-bright); }
+
+/* where a hunt is watched, and where one is chosen */
+.story-glance { gap: var(--sp-4); }
+.story-glance li { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.story-glance-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.story-glance-head a { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.story-heard { font-size: var(--fs-sm); }
+.story-mark { align-items: baseline; font-size: var(--fs-sm); color: var(--c-bronze-bright); }
+.story-mark svg { align-self: center; }
+.story-traces { gap: 2px; padding-left: var(--sp-3); border-left: 2px solid var(--c-rule-strong); font-size: var(--fs-xs); color: var(--c-ivory-2); }

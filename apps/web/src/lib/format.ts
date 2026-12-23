@@ -21,8 +21,9 @@ export const fmt = (n: number) => n.toLocaleString('ko-KR');
 
 /** Walking time in lists: whole minutes, never zero. */
 export const walkMinutes = (bouts: number) => Math.max(1, Math.round((bouts * BALANCE.hunting.boutSeconds) / 60));
-/** What a character out in the field is doing, and where: 사냥 중 · 호른카 숲, 마을로 귀환 중 · 톨바나 */
+/** What a character out in the field is doing, and where: 사냥 중 · 호른카 숲, 휴식 중 · 호른카 숲, 마을로 귀환 중 · 톨바나 */
 export const fieldLabel = (a: ActivityView) => `${a.walk ? ko.hunting.walk.heading[a.walk.kind]
+  : a.camp ? ko.hunting.rest.heading[a.camp.settling ? 'settling' : a.camp.reason]
   : a.policy?.engage === 'scout' ? ko.hunting.scoutingIn : ko.hunting.huntingIn} · ${a.walk?.toKo ?? a.locationNameKo ?? ''}`;
 
 /* ---- appointments, always on the viewer's own clock */

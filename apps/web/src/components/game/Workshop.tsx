@@ -1,17 +1,18 @@
 import { useState } from 'react';
 import { Fish, CookingPot, Scissors, Hammer } from 'lucide-react';
-import { activeSkill, skillSlotRule, affordable, FORGE, LIFE, lifeGrowth, lifePercent, MATERIAL_LABELS, MEALS, RECIPES, type LifeId } from '@aincrad/game-data/public';
+import { activeSkill, BALANCE, skillSlotRule, affordable, FORGE, LIFE, lifeGrowth, lifePercent, MATERIAL_LABELS, MEALS, RECIPES, type LifeId } from '@aincrad/game-data/public';
 import { ko, type CharacterView, type LifeAction } from '@aincrad/shared';
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
 import { Plate } from '../ui/Plate.tsx';
+import { StressMeter } from './StressMeter.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import './workshop.css';
 
 const icons = { fishing: Fish, cooking: CookingPot, tailoring: Scissors, smithing: Hammer };
 const hints = {
-  fishing: '저수지에서 물고기를 낚고 긴장을 풉니다. 첫 입문에는 재료가 들지 않습니다.',
-  cooking: '멧돼지 고기와 생선으로 식사를 만듭니다. 요리를 배우지 않은 동료도 거래한 음식을 먹을 수 있습니다.',
+  fishing: '저수지에서 물고기를 낚고 긴장을 풉니다. 사냥 중 야영할 때는 아는 물가에서 낚시를 합니다. 첫 입문에는 재료가 들지 않습니다.',
+  cooking: '멧돼지 고기와 생선으로 식사를 만듭니다. 사냥 중 야영할 때는 가진 재료로 바로 만들어 먹습니다. 요리를 배우지 않은 동료도 거래한 음식을 먹을 수 있습니다.',
   tailoring: '가죽과 실로 외투를 만듭니다. 제작한 방어구는 재봉을 해제해도 입을 수 있습니다.',
   smithing: '쇳조각으로 무기를 벼립니다. 완성품은 장비 화면에서 착용하거나 경매장에 내놓을 수 있습니다.',
 };
@@ -48,11 +49,9 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
   const meals = MEALS.filter(m => stock(m.id) > 0);
   return <Plate id="workshop" title="생활 공방" meta={<span className="num">{c.col.toLocaleString()} Col</span>}>
     <div className="workshop">
-      <div className="work-line">
-        <strong>스트레스 {stress.toFixed(1)} / 100</strong>
-        <span className="muted">마을에서 시간당 24 회복</span>
-      </div>
-      <meter aria-label="스트레스" value={stress} min={0} max={100} low={40} high={75} optimum={0} />
+      <StressMeter value={stress} />
+      <p className="muted">{ko.stress.source} {ko.stress.town(BALANCE.psyche.relief.townPerHour)}</p>
+      <p className="muted">{ko.stress.relief}</p>
       {meals.map(m => <div className="work-line" key={m.id}>
         <span>{m.name} × {stock(m.id)}</span>
         <button className="btn" disabled={busy || field || stress <= 0}

@@ -95,6 +95,8 @@ const monsterRuleSchema = z.object({
   swordSkillId: z.string().min(1).max(64).optional(),
 }).strict().refine(r => !r.timetable || !r.timetables, 'duplicate_tables');
 export type MonsterRule = z.infer<typeof monsterRuleSchema>;
+/** the rest line of a policy, from before it was a number as well */
+export const restLine = (p: Pick<HuntingPolicy, 'restAt' | 'rest'>): number => p.restAt ?? { none: 0, mid: 60, full: 90 }[p.rest ?? 'none'];
 export function speciesTables(rule?: MonsterRule): SpeciesTables {
   return rule?.timetables ?? (rule?.timetable ? { '1': rule.timetable } : {});
 }
@@ -116,11 +118,20 @@ export const huntingPolicySchema = z.object({
   defenseStyle: z.enum(DEFENSE_STYLES).optional(),
   /** Which encounters to accept; avoided monsters are slipped past (can fail). Omitted = 'all'. */
   engage: z.enum(ENGAGE_RULES).optional(),
+  /** Nepenthes with fruit, once one knows what it does. Omitted = 'precise'. */
   fruitResponse: z.enum(['normal', 'avoid', 'precise']).optional(),
   groupSearch: z.enum(['cautious', 'normal', 'packs']).optional(),
   scoutFocus: z.enum(['mixed', 'area', 'monster']).optional(),
-  /** Rest between fights until HP recovers (slower, safer). Omitted = 'none'. */
+  /**
+   * HP % at or under which the character rests before it looks for the next fight (A48); 0 = never. Every rest takes time to
+   * prepare, so a high line costs hunting time. Policies saved before it existed name one of three rules in `rest`.
+   */
+  restAt: z.number().int().min(0).max(90).optional(),
   rest: z.enum(REST_RULES).optional(),
+  /** Stress at which the character stops hunting and rests at a camp (A48); null: hunt on until the limit. Omitted = 60. */
+  breakAt: z.number().int().min(30).max(85).nullable().optional(),
+  /** Hurt after a fight: recover out here, or go home to a town. Omitted = 'field'. */
+  recoverIn: z.enum(['field', 'town']).optional(),
   /** Legacy single-technique choice. Omit to automatically use the most recently unlocked technique. */
   swordSkillId: z.string().min(1).max(64).optional(),
   /**
@@ -268,7 +279,35 @@ export interface AttackStatView {
   dps: number;
 }
 
+/** A camp break in progress (A48): why the character rests, for how long, and what it does there. */
+export interface CampView {
+  reason: 'rest' | 'stress';
+  /** still looking for a place and settling in: nothing recovers faster yet */
+  settling: boolean;
+  minutes: number;
+  cookingKo: string | null;
+  fishing: boolean;
+  /** the meal of this break has been eaten */
+  fed: boolean;
+}
+/** What the camp breaks of a hunt came to (A48). */
+export interface CampReportView {
+  /** rests for HP, and breaks at the stress line */
+  rests: number;
+  breaks: number;
+  /** how the time on the ground was spent */
+  minutes: { hunting: number; settling: number; resting: number };
+  /** times enemies found the camp */
+  found: number;
+  /** groups that closed in around the character and were slipped out of in time */
+  ringsSlipped: number;
+  eaten: CountView[];
+  cooked: CountView[];
+  caught: CountView[];
+}
 export interface HuntReportView {
+  /** camp breaks since the start; absent on hunts begun before they existed */
+  camp?: CampReportView;
   research: Record<'area' | 'monster', { observations: number; added: number; upgraded: number }>;
   regen: RegenerationView;
   practice: { key: AttributeKey; gain: number }[];
@@ -411,8 +450,11 @@ type StagePayload =
   | { t: number; k: 'kill'; h: number; effort: number; col: number; drops: string[]; xp: number }
   | { t: number; k: 'dead' }
   | { t: number; k: 'reset' }
-  | { t: number; k: 'avoid'; ok: boolean }
-  | { t: number; k: 'rest' };
+  /** `ring`: slipped out of a ring of enemies before it closed */
+  | { t: number; k: 'avoid'; ok: boolean; ring?: 1 }
+  | { t: number; k: 'rest' }
+  /** a round of a camp break (A48): why, at a known camp spot or in hiding, what is cooking, eaten or caught */
+  | { t: number; k: 'camp'; why: CampView['reason']; known: boolean; /** bouts of settling in left, this one included */ setup?: number; fish?: 1; cookKo?: string; ateKo?: string; caughtKo?: string; over?: 1 };
 
 /** walking out to the ground, hunting there, or walking to a town */
 export type HuntPhase = 'approach' | 'hunting' | 'returning';
@@ -469,6 +511,8 @@ export interface ActivityView {
   areaId: string | null;
   policy: HuntingPolicy | null;
   phase: HuntPhase | null;
+  /** resting at a camp instead of hunting (A48); null or absent while hunting */
+  camp?: CampView | null;
   /** on the road: out to the ground, home from it, or between two towns (null while hunting) */
   walk: {
     kind: 'out' | 'home' | 'trip';
@@ -548,6 +592,8 @@ export interface KnownMonsterView {
   nameKo: string;
   /** the companion who has met it; the character has not */
   toldBy?: string;
+  /** the story for which the character does not fight it here, whatever its rule says (A46) */
+  sparedFor?: string;
   abilities: { id: string; nameKo: string; factKo: string }[];
   drops: string[];
 }
@@ -569,6 +615,10 @@ export interface TownPlaceView extends TownDistance {
   via: { nameKo: string | null; risk: RiskLevel } | null;
   /** the companion whose word this is; the character has neither been there nor mapped the way */
   toldBy?: string;
+  /** stories that have somebody waiting here */
+  stories?: string[];
+  /** what the character's own stories have left behind here */
+  traces?: string[];
 }
 
 export interface HuntingAreasResponse {
@@ -578,6 +628,8 @@ export interface HuntingAreasResponse {
 }
 
 export interface HuntingAreaView {
+  /** the character's stories that go on here */
+  stories?: QuestMarkView[];
   trailHint?: string;
   /** the companion whose map shows the way here */
   toldBy?: string;
@@ -594,6 +646,8 @@ export interface HuntingAreaView {
   visited: boolean;
   knownMonsters: KnownMonsterView[];
   crystalAllowed: boolean;
+  /** Resting there (A48): how often something finds the resting hunter, as word of mouth has it, and the places one's own map (or a companion's) shows. */
+  rest: { raids: 'rare' | 'some' | 'often'; camp: boolean; water: boolean };
   /** the walk before the hunt starts, from the town the character stands in (0: it starts at once) */
   approachBouts: number;
   /** the known towns one can walk to from here, nearest first: an automatic retreat makes for the first */
@@ -779,6 +833,8 @@ export interface KnowledgeResponse {
   };
   areas: AreaMapView[];
   monsters: MonsterKnowledgeView[];
+  /** what is known of the stories, in numbers: the quest page tells them */
+  stories: { heard: number; steps: number; endings: number };
 }
 
 export interface DashboardResponse {
@@ -791,6 +847,8 @@ export interface DashboardResponse {
   battleId: string | null;
   /** the raid this character will set out with, once its hour is booked */
   departure: { raidName: string; startsAt: string } | null;
+  /** the character's stories at a glance */
+  quests: QuestGlanceView | null;
 }
 
 export interface ApiError {
@@ -809,7 +867,7 @@ export const createAuctionSchema = z.object({
 export type CreateAuctionRequest = z.infer<typeof createAuctionSchema>;
 export const bidSchema = z.object({ amount: z.number().int().min(1).max(1_000_000) });
 export const createInfoListingSchema = z.object({
-  subjectKind: z.enum(['monster', 'area']),
+  subjectKind: z.enum(['monster', 'area', 'quest']),
   subjectId: z.string().min(1).max(64),
   price: z.number().int().min(1).max(1_000_000),
 });
@@ -835,9 +893,9 @@ export interface AuctionView {
 
 export interface InfoListingView {
   id: string;
-  /** subject label; an unknown monster is never named */
+  /** subject label; a monster or a story the buyer has not heard of is never named */
   subjectKo: string;
-  subjectKind: 'monster' | 'area';
+  subjectKind: 'monster' | 'area' | 'quest';
   floor: number;
   sellerName: string;
   price: number;
@@ -855,7 +913,7 @@ export interface InfoListingView {
 }
 
 export interface SellableSubjectView {
-  kind: 'monster' | 'area';
+  kind: 'monster' | 'area' | 'quest';
   id: string;
   nameKo: string;
   fragments: number;
@@ -880,6 +938,8 @@ export interface InfoPurchaseResult {
   changed: string[];
   monster: MonsterKnowledgeView | null;
   area: AreaMapView | null;
+  /** a story: what is now known of it, by name */
+  quest: { nameKo: string; lines: string[] } | null;
 }
 
 
@@ -1239,6 +1299,8 @@ export interface BattleView {
 /* ------------------------------------------------------------ M5: quests, raids, presets */
 
 export const advanceQuestSchema = z.object({ branch: z.string().max(32).optional() });
+/** Going after a named monster can kill: the risk is accepted here. Giving it up takes nothing. */
+export const pursueQuestSchema = z.union([z.object({ seek: z.literal(true), acknowledgeRisk: z.literal(true) }), z.object({ seek: z.literal(false) })]);
 export const createRaidSchema = z.object({ name: z.string().trim().min(1).max(24) });
 export const climbQuerySchema = z.object({ floor: z.coerce.number().int().min(1).max(100).optional() });
 export const travelSchema = z.object({ floor: z.number().int().min(1).max(100) });
@@ -1249,8 +1311,24 @@ export const raidDirectiveSchema = z.object({ category: z.enum(DIRECTIVE_CATEGOR
 export const createPresetSchema = z.object({ name: z.string().trim().min(1).max(20) });
 export const applyPresetSchema = z.object({ presetId: z.string().uuid(), encounterId: z.string().max(32).optional() });
 
-export interface QuestRequirementView { labelKo: string; met: boolean; progressKo: string | null }
-export interface QuestBranchView { id: string; nameKo: string; textKo: string; requirement: QuestRequirementView; rewardKo: string }
+export interface QuestRequirementView {
+  labelKo: string;
+  met: boolean;
+  progressKo: string | null;
+  /** what fills it, also while the player is away: ordinary hunts, time spent on a ground (with a creature there to spare), or time */
+  fills?: 'hunt' | 'look' | 'spare' | 'time';
+  /** how far that has come, 0 to 1 */
+  share?: number;
+}
+export interface QuestBranchView {
+  id: string;
+  nameKo: string;
+  textKo: string;
+  requirement: QuestRequirementView | null;
+  rewardKo: string | null;
+  /** where it is known to end, for whoever has the information */
+  endsKo?: string;
+}
 export interface QuestStepView {
   id: string;
   nameKo: string;
@@ -1261,7 +1339,12 @@ export interface QuestStepView {
   requirement: QuestRequirementView | null;
   rewardKo: string | null;
   branches: QuestBranchView[] | null;
+  /** opened since the player last read this story */
+  isNew?: boolean;
+  /** what the button says, for a step that waits for the player */
+  actionKo?: string;
 }
+export interface QuestEndingView { nameKo: string; textKo: string; rewardKo: string }
 export interface QuestView {
   id: string;
   floor: number;
@@ -1269,11 +1352,72 @@ export interface QuestView {
   summaryKo: string;
   status: 'available' | 'active' | 'done';
   unlocksBossRaid: boolean;
-  /** upcoming steps are listed by name only */
+  /** Upcoming steps of the floor's main quest are listed by name; those of a story only as far as one has been told. */
   steps: QuestStepView[];
+  /** absent for the floor's main quest, which everybody knows and which has no giver */
+  story?: QuestStoryView;
 }
-export interface QuestsResponse { quests: QuestView[]; floorCleared: boolean }
+/** What a story has beyond its steps (A46). */
+export interface QuestStoryView {
+  /** how one came to hear of it */
+  leadKo: string;
+  arcKo: string | null;
+  /** the level it is meant for, and how many it takes at that level (null: one will do) */
+  level: number | null;
+  party: number | null;
+  giver: { nameKo: string; townKo: string } | null;
+  /** why it cannot be taken up, or taken further, from here */
+  awayKo: string | null;
+  /** the companion whose word this is; without them it is out of sight again */
+  toldBy: string | null;
+  /** heard of since the player last looked, or this many scenes unread */
+  isNew: boolean;
+  unread: number;
+  /** a choice to make, something to hand over or tell, or a named monster nobody is after yet */
+  ready: boolean;
+  /** hours it allows, and when they run out */
+  limitHours: number | null;
+  deadline: string | null;
+  /** the open step is a named monster: whether one is out after it, and what is known of it */
+  quarry: { seeking: boolean; areaKo: string; monsterKo: string } | null;
+  ending: QuestEndingView | null;
+  /** ways it can end that are known without having been lived in this telling */
+  otherEndings: { nameKo: string; rewardKo: string }[];
+  /** pieces of information about it in the player's own record, and how many of them are on the notice board */
+  record: number;
+  posted: number;
+}
+/** What players have put up about one story, for anybody to copy. */
+export interface QuestNoticeView {
+  questId: string;
+  nameKo: string;
+  giver: { nameKo: string; townKo: string } | null;
+  steps: number;
+  endings: number;
+  authors: string[];
+  /** pieces the player does not have */
+  fresh: number;
+}
+export interface QuestsResponse {
+  quests: QuestView[];
+  floorCleared: boolean;
+  /** the town the character stands in; null out in the field */
+  townKo: string | null;
+  /** whether there are stories to come upon on this floor at all */
+  toldHere: boolean;
+  notices: QuestNoticeView[];
+}
 export interface QuestAdvanceResult { quests: QuestsResponse; rewardKo: string | null; completed: boolean }
+
+/** One story under way, wherever it is only mentioned: the dashboard, a hunting ground, a town. */
+export interface QuestMarkView { questId: string; nameKo: string; stepKo: string; progressKo: string | null; share: number | null }
+export interface QuestGlanceView {
+  /** Those that stand still until the player does something come first; `waitsIn`: the town that has to be done in, elsewhere. */
+  going: (QuestMarkView & { ready: boolean; waitsIn: string | null; unread: number })[];
+  /** stories heard of and not taken up, and how many of them are new */
+  leads: number;
+  newLeads: number;
+}
 
 export interface RaidPartyView {
   id: string;

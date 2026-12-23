@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advancePinned, pinOrigin } from './fixtures.ts';
+import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /** Pinned character and hunt (dev fixtures): the party survives the field hunts below (checked by running this spec). */
 const PARTY_SEED = 3;
@@ -73,6 +73,7 @@ test('party hunting: technique chain, Switch, companions, hate and monster moves
   const partyTl = tactics.getByRole('list', { name: /파티 타임라인/ });
   await expect(partyTl.getByRole('listitem')).toHaveCount(2);
   await expect(tactics.getByText(/처음 8초 동안 스위치 \d+번/)).toBeVisible();
+  await page.getByLabel('휴식 시작').fill('0'); // this test watches fights; rests have a spec of their own
   await page.getByRole('button', { name: '사냥 시작' }).click();
   await page.locator('.stage-canvas').evaluate(el => el.scrollIntoView({ block: 'center' }));
   await page.locator('.stage-canvas').screenshot({ path: `test-results/screens/${project}/field.png` });
@@ -111,6 +112,6 @@ test('party hunting: technique chain, Switch, companions, hate and monster moves
   await boar.getByText('동작별 대응과 경직 판정', { exact: true }).click();
   await expect(boar.getByRole('heading', { name: '공격 패턴' })).toBeVisible();
   await expect(boar.locator('.move').first().getByText('찌르기')).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `test-results/screens/${project}/party-hunting.png`, fullPage: true });
 });

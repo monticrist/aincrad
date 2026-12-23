@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { drawDashTrail, drawFloater, drawFoe, drawSlashArc, fieldLayout, makeLandscape, outlinedText } from './fieldScene.ts';
+import { campFocus, campJobs, campLight, campSeat, type CampScene } from './campArt.ts';
 import {
-  activeStrike, attackCycle, clearanceFor, CONTACT_CLEARANCE, DODGE_STEP, KNOCK, contactPoint, DEATH_FADE_MS, dodgeArc, FLOAT_MS, formationAt, HURT_RECOIL, playbackDelta, recoil, SLASH_MS, strikePose,
+  activeStrike, attackCycle, clearanceFor, CONTACT_CLEARANCE, DODGE_STEP, KNOCK, contactPoint, DEATH_FADE_MS, dodgeArc, FLOAT_MS, formationAt, HURT_RECOIL, playbackDelta, recoil, SLASH_MS, smooth, strikePose,
 } from './combatMotion.ts';
-import { PlaybackBuffer, SPEED, scheduleBout, type Playing } from './playback.ts';
+import { PlaybackBuffer, restRise, SPEED, scheduleBout, type Playing } from './playback.ts';
 import { sampleHunterPrepVisual } from './swordSkillPrep.ts';
 import { drawRig } from './hunterArt.ts';
 import { axePose, isSentinel } from './sentinel.ts';
@@ -57,6 +58,14 @@ interface Ally { weapon?: WeaponType; name: string; role: string; hp: number; ma
 /** the monster's current wind-up, in playback time */
 interface Wind { start: number; ms: number; tgt: number; long: boolean }
 interface Banner { text: string; at: number; color: string }
+/** a rest being shown (A48): what the server said of the round, and when it is over */
+interface Camp extends CampScene { why: 'rest' | 'stress'; until: number }
+/** hunters around the fire: `in` how far they have come there from their ranks, `sit` how far they are down */
+interface Seat { at: number; from: { in: number; sit: number }; to: { in: number; sit: number } }
+const AFOOT = { in: 0, sit: 0 };
+const SIT_MS = 460;
+/** HP rising while resting: per hunter, in playback time */
+interface Rise { from: number; to: number; at: number; ms: number }
 type Phase = 'ready' | 'charge' | 'stiff' | 'hold';
 
 /** the scene; the battle timeline lanes sit below it */
@@ -106,7 +115,8 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
     hp, maxHp, chip: hp/maxHp, chipAt: 0,
     scroll: 0,
     charLungeAt: -1e9, charHurtAt: -1e9, slashAt: -1e9, slashSkill: false, dodgeAt: -1e9, knockAt: -1e9,
-    dead: false, gone: false, crystalAt: -1e9, resting: false,
+    dead: false, gone: false, crystalAt: -1e9,
+    camp: null as Camp | null, seat: { at: -1e9, from: AFOOT, to: AFOOT } as Seat, rises: [] as (Rise | undefined)[],
     flankAt: [] as number[], flankTargets: [] as number[],
     allies: companions.map((a) => ({ ...a, weapon: a.timeline?.weapon, down: a.hp<=0, lungeAt: -1e9, hurtAt: -1e9 })) as Ally[],
     /** battle-lane labels: me (with position), foe, then one per companion (position) */
@@ -180,10 +190,11 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
 
     const S = ko.hunting.stage;
     const pushLog = (line: string) => setLog((l) => [line, ...l].slice(0, 4));
-    const float = (text: string, color: string, x: number, y: number, size = 13) => {
+    /** `y` up to 110 is a height over the fighters; `placed` says it is a point of the scene as it stands. */
+    const float = (text: string, color: string, x: number, y: number, size = 13, placed = false) => {
       // stack labels that appear at nearly the same spot and time
       const near = s.floaters.filter((f) => Math.abs(f.x - x) < 36 && Math.abs(f.y - y) < 22 && s.clk - f.born < 500).length;
-      s.floaters.push({ text, color, x: x + near * 10, y: (y<=110 ? (Math.abs(x-layout.enemy(0).x)<18 ? layout.enemy(0).y : layout.hunter(0).y) - 64*layout.scale + (y-65)*0.45 : y) - near * 20, born: s.clk, size });
+      s.floaters.push({ text, color, x: x + near * 10, y: (!placed && y<=110 ? (Math.abs(x-layout.enemy(0).x)<18 ? layout.enemy(0).y : layout.hunter(0).y) - 64*layout.scale + (y-65)*0.45 : y) - near * 20, born: s.clk, size });
       if (s.floaters.length > 16) s.floaters.shift();
     };
     const burst = (kind: Particle['kind'], x: number, y: number, n: number, color: string, power = 1) => {
@@ -212,13 +223,56 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
     };
     const pop = (text: string, color: string) => { s.pop = { text, at: s.clk, color }; };
 
+    /** how far everybody is into sitting around the fire at `now` */
+    const seatAt = (now: number) => {
+      const { at, from, to } = s.seat, k = reduced ? 1 : smooth((now - at) / SIT_MS);
+      return { in: from.in + (to.in - from.in) * k, sit: from.sit + (to.sit - from.sit) * k };
+    };
     const formation = (now: number) => s.playing ? formationAt(s.playing.motion,now-s.playing.start,layout.hunter,reduced) : [];
-    const hunterAt = (i:number, now=s.clk) => formation(now)[i]?.at ?? layout.hunter(i);
+    /** a place in the ranks, or on the way from there to one's place in the camp */
+    const seated = (at: { x: number; y: number }, i: number, into: number) => {
+      if (!into) return at;
+      const by = campSeat(layout, i, s.allies.length + 1);
+      return { x: at.x + (by.x - at.x) * into, y: at.y + (by.y - at.y) * into };
+    };
+    const hunterAt = (i:number, now=s.clk) => seated(formation(now)[i]?.at ?? layout.hunter(i), i, seatAt(now).in);
     const charX = () => hunterAt(0).x;
     const monX = (_now: number) => layout.enemy(0).x;
     const allyX = (i: number) => hunterAt(i).x;
     const who = (i: number) => (i === 0 ? S.me : s.allies[i - 1]?.name ?? '');
+    /** `settled`: opened in the middle of it, so nobody is seen sitting down */
+    const setCamp = (camp: Camp | null, now: number, settled = false) => {
+      const to = camp ? { in: 1, sit: camp.settling ? 0.42 : 1 } : AFOOT;
+      if (to.in !== s.seat.to.in || to.sit !== s.seat.to.sit) s.seat = { at: now, from: settled ? to : seatAt(now), to };
+      s.camp = camp;
+    };
+    const campLine = (c: Camp, cook?: string) => [
+      c.settling ? (c.known ? S.camp.settling : S.camp.looking) : S.camp[c.why],
+      ...(c.fishing ? [S.camp.fishing] : []), ...(cook ? [S.camp.cooking(cook)] : []),
+    ].join(' · ');
+    /** The round that begins is one of a rest: the scene is a camp from its first moment, not a hunter running about. */
+    const openCamp = (bout: StageView['bouts'][number], now: number, first: boolean) => {
+      const e = bout.ev.find((x) => x.k === 'camp' || x.k === 'rest');
+      if (!e) {
+        if (s.camp && !first) pushLog(S.camp.over);
+        setCamp(null, now, first);
+        return;
+      }
+      const before = s.camp, round = e.k === 'camp' ? e : null;
+      const camp: Camp = {
+        why: round?.why ?? 'rest', stress: round?.why === 'stress', known: !!round?.known, settling: !!round?.setup,
+        fishing: !!round?.fish, cooking: !!round?.cookKo,
+        until: round?.over && !bout.ev.some((x) => x.k === 'enc') ? now + restRise(bout, stage.boutMs) : Infinity,
+      };
+      setCamp(camp, now, first);
+      setCaption(campLine(camp, round?.cookKo));
+      if (first) return;
+      if (!before) pushLog(S.camp.begins[camp.why]);
+      if (round?.caughtKo) pushLog(S.camp.caught(round.caughtKo));
+      if (round?.ateKo) pushLog(S.camp.ate(round.ateKo));
+    };
     const setHp = (h: number) => {
+      s.rises[0] = undefined;
       if (h < s.hp) s.chipAt = s.clk;
       else s.chip = h / Math.max(1, s.maxHp);
       s.hp = h;
@@ -268,8 +322,9 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
           if(e.dmg) pushLog(ko.hunting.flank+' −'+e.dmg);
           break;
         }
-        case 'enc':
-          s.resting = false;
+        case 'enc': {
+          const found = !!s.camp && !e.continuing;
+          if (found) { setCamp(null, now); pushLog(S.camp.found); }
           if (!e.continuing) s.combo = 0;
           s.flankAt = e.continuing ? s.flankAt.slice(1) : [];
           s.flankTargets = e.continuing ? s.flankTargets.slice(1) : [];
@@ -278,11 +333,12 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
             setCaption(ko.hunting.packLeft(e.name, e.pack ?? 1));
             break;
           }
-          pop(S.encounterPop, e.amb ? pal.hpMid : pal.ivory);
+          pop(found ? S.camp.foundPop : S.encounterPop, found || e.amb ? pal.hpMid : pal.ivory);
           burst('dust', cx - 8, layout.hunter(0).y, 6, pal.ivory3);
           setCaption((e.pack ?? 1) > 1 ? ko.hunting.packStart(groupNames(e.name, e.others, e.pack!)) : S.encounter(e.name, e.amb, e.scout));
           pushLog(S.encounter(e.name, e.amb, e.scout));
           break;
+        }
         case 'act': {
           const k = s.playing?.k ?? 1 / SPEED;
           if (e.i) {
@@ -354,11 +410,16 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
         case 'strain':
         case 'regen': {
           const ally = s.allies[e.i - 1];
-          if (ally) { ally.hp = e.h; ally.down = e.h <= 0; }
+          if (ally) ally.down = e.h <= 0;
+          const now0 = ally ? ally.hp : s.hp;
+          // whoever rests recovers over the whole round, not in one leap at its start
+          if (s.camp && e.k === 'regen' && !reduced && s.playing) s.rises[e.i] = { from: now0, to: e.h, at: now, ms: restRise(s.playing.bout, stage.boutMs) };
+          else if (ally) { s.rises[e.i] = undefined; ally.hp = e.h; }
           else if (!e.i) setHp(e.h);
           if (e.k === 'regen' && (e.t % 1000 === 0 || e.gain >= 6)) {
             const at = hunterAt(e.i,now);
-            float((e.relieved ? '교대 ' : e.potion ? '포션 ' : '') + '+' + e.gain, pal.hpHigh, at.x, at.y - 68, 12);
+            // clear of the name over the head, which is lower while its owner sits
+            float((e.relieved ? '교대 ' : e.potion ? '포션 ' : '') + '+' + e.gain, pal.hpHigh, at.x, at.y - (s.camp ? 42 : 63) * layout.scale - 22, 12, true);
           }
           break;
         }
@@ -530,17 +591,13 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
           if (s.monster) s.monster.leaveAt = now;
           pushLog(S.reset);
           break;
-        case 'rest':
-          if (!s.resting) pushLog(S.resting);
-          s.resting = true;
-          setCaption(S.resting);
-          break;
         case 'avoid':
           if (e.ok) {
+            const line = (e.ring ? S.ringLog : S.avoidedLog)(s.monster?.name ?? '');
             if (s.monster) s.monster.leaveAt = now + 400;
-            float(S.avoided, pal.steelBright, cx, 46);
-            setCaption(S.avoidedLog(s.monster?.name ?? ''));
-            pushLog(S.avoidedLog(s.monster?.name ?? ''));
+            float(e.ring ? S.ring : S.avoided, pal.steelBright, cx, 46);
+            setCaption(line);
+            pushLog(line);
           } else {
             float(S.spotted, pal.caution, cx, 46);
             pushLog(S.spottedLog(s.monster?.name ?? ''));
@@ -559,10 +616,15 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
       const crowded = s.allies.length >= 3 || (s.monster?.pack ?? 0) > 3;
       const scale = layout.scale * (crowded ? 0.72 : 1);
       const clock = reduced ? 0 : now;
-      terrain(ctx, layout, s.scroll, dir);
+      const seat = seatAt(now);
+      terrain(ctx, layout, s.scroll, s.camp ? 0 : dir);
       const jobs: { y: number; draw: () => void }[] = [];
+      if (s.camp) {
+        campLight(ctx, layout, s.camp, seat.in, W, SCENE_H);
+        jobs.push(...campJobs(ctx, layout, stage.scene, s.camp, campSeat(layout, 0, s.allies.length + 1), scale, clock));
+      }
       const label = (at: {x:number; y:number}, name: string, fraction: number, enemy: boolean, charged: boolean) => {
-        const y = Math.max(18, at.y - (enemy ? 53 : 63)*scale);
+        const y = Math.max(18, at.y - (enemy ? 53 : 63 - 21*seat.sit)*scale);
         const margin = crowded ? 18 : 39;
         const x = Math.min(W-margin,Math.max(margin,at.x));
         const width = Math.round(43*scale);
@@ -577,7 +639,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
       const arc = (age:number) => dodgeArc(age, reduced);
       const relative=now-(s.playing?.start??now);
       const ranks=formation(now);
-      const ground=(i:number)=>ranks[i]?.at??layout.hunter(i);
+      const ground=(i:number)=>seated(ranks[i]?.at??layout.hunter(i),i,seat.in);
       const contact=(a:{x:number;y:number}, b:{x:number;y:number}, reach:number, clearance:number)=>contactPoint(a,b,reach,clearance,scale);
       const ring = (p:{ x:number; y:number }, color:string, radius:number) => {
         ctx.beginPath(); ctx.ellipse(p.x,p.y, radius*scale,radius*scale*0.43,0,0,Math.PI*2);
@@ -678,11 +740,11 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
           }
           const look = a ? lookFor(a.name) : 0;
           const technique = stroke?.skillId ?? prep?.skillId;
-          const target = m ? layout.enemy(0) : null;
+          const target = m ? layout.enemy(0) : s.camp ? campFocus(layout,i,s.allies.length+1,s.camp) : null;
           const yaw = target ? Math.atan2(target.x-from.x,(target.y-from.y)/.6) : (dir===1?2.1:2.1-Math.PI);
-          drawRig(ctx,at,scale,{ ...(a ? defaultOutfit(look) : outfit ?? defaultOutfit(0)), look, yaw, weapon,
+          drawRig(ctx,at,scale,{ ...(a ? defaultOutfit(look) : outfit ?? defaultOutfit(0)), look, yaw, weapon: s.camp ? null : weapon,
             time:clock, running, hurt:now-(a?.hurtAt ?? s.charHurtAt)<130, charge, down:a?.down ?? s.dead,
-            resting:s.resting, motion, prep, reduced, combat:!!m, phaseOffset:i*2.4,
+            sit:a?.down ?? s.dead ? 0 : seat.sit, motion, prep, reduced, combat:!!m, phaseOffset:i*2.4,
             action:stroke && !reduced && !(a?.down ?? s.dead) ? attackCycle(stroke,relative) : undefined,
             style:(stroke?.skill || prep) && technique ? skillSpace(technique).motion : null });
           label({x:at.x,y:at.y-lift*scale},a?.name ?? S.me,hp,false,charge);
@@ -691,9 +753,14 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
       jobs.sort((a,b) => a.y-b.y).forEach((j)=>j.draw());
       if (m) drawSlashArc(ctx, layout.enemy(0), now-s.slashAt, s.slashSkill, scale, SLASH_MS);
       ctx.save(); ctx.font=`600 12px ${pal.font}`;ctx.textAlign='left';
-      ctx.fillStyle='#183546cc'; ctx.fillRect(10,SCENE_H-33,101,23);
-      ctx.fillStyle='#ffcb54'; ctx.fillText(dir===1?'↗':'↙',18,SCENE_H-17);
-      ctx.fillStyle='#fff';ctx.fillText(dir===1?ko.hunting.forward:ko.hunting.back,39,SCENE_H-17);
+      // the sign in the corner: where they are going, or that they are not going anywhere
+      const sign = s.camp ? S.camp.sign[s.camp.settling ? 'settling' : s.camp.why] : dir===1 ? ko.hunting.forward : ko.hunting.back;
+      ctx.fillStyle='#183546cc'; ctx.fillRect(10,SCENE_H-33,s.camp?Math.ceil(ctx.measureText(sign).width)+41:101,23);
+      ctx.fillStyle='#ffcb54';
+      if (s.camp) {
+        ctx.beginPath(); ctx.moveTo(18,SCENE_H-16); ctx.lineTo(25,SCENE_H-28); ctx.lineTo(32,SCENE_H-16); ctx.closePath(); ctx.fill();
+      } else ctx.fillText(dir===1?'↗':'↙',18,SCENE_H-17);
+      ctx.fillStyle='#fff';ctx.fillText(sign,39,SCENE_H-17);
       if (m) {
         ctx.textAlign='right'; ctx.fillStyle='#183546df';ctx.fillRect(W-136,SCENE_H-33,126,23);
         ctx.fillStyle='#fff'; ctx.fillText((m.pack>1 ? (s.allies.length ? ko.hunting.pack : ko.hunting.surrounded)+' ×'+m.pack+'  ' : '')+'Lv. '+m.level.toFixed(2), W-18, SCENE_H-17);
@@ -921,7 +988,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
         s.monster = null;
         s.particles = [];
         s.floaters = [];
-        s.resting = false;
+        s.rises = [];
         s.wind = null;
         s.banner = null;
         s.pop = null;
@@ -940,14 +1007,16 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
         s.chip = bout.h0 / Math.max(1, bout.maxHp);
         const party = bout.party ?? [];
         s.allies = party.map((c) => ({ weapon: c.weapon ?? c.timeline?.weapon, name: c.name, role: c.role, hp: c.hp, maxHp: c.maxHp, down: c.hp <= 0, lungeAt: -1e9, hurtAt: -1e9 }));
+        openCamp(bout, 0, true);
       }
 
       // advance playback
       if (!s.playing || (now >= s.playing.end && s.queue.length > 0) || (s.playing.bout.ev.length === 0 && s.queue.length > 0)) {
         const next = s.queue.shift();
         if (next) {
+          const first = !s.playing, mending = s.rises, wasHp = s.hp, wasAllies = s.allies;
           s.playing = scheduleBout(next, stage.boutMs, preview ? 0 : now);
-          s.resting = false;
+          s.rises = [];
           s.wind = null;
           s.act=null; s.allyCharge=[]; s.allyChargeStart=[]; s.allySkillId=[]; s.allySkillName=[]; s.slowUntil=0; s.freezeUntil=0;
           s.charHurtAt=s.knockAt=s.dodgeAt=s.slashAt=-1e9;
@@ -961,6 +1030,12 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
             S.lanes.foe,
             ...party.map((c) => (c.position ? `${c.name}·${positionFor(c.position).nameKo}` : c.name)),
           ];
+          openCamp(next, s.playing.start, first);
+          // From one round of a rest into the next, HP goes on rising from where the bar stands.
+          if (s.camp && !first && !reduced) {
+            if (mending[0]) { s.hp = Math.min(wasHp, next.h0); s.chip = s.hp / Math.max(1, s.maxHp); }
+            s.allies.forEach((al, i) => { if (mending[i + 1]) al.hp = Math.min(wasAllies[i]?.hp ?? al.hp, al.hp); });
+          }
           if (lanes() !== lanesBefore) resize();
           setHate(party.length ? { names: [S.me, ...party.map((c) => c.name)], v: [0, ...party.map(() => 0)] } : null);
           if (next.ev.length === 0) setCaption(next.phase === 'returning' ? s.idle : CAPTION[next.phase]);
@@ -980,16 +1055,23 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
           if(!preview && (s.freezeUntil>oldFreeze||s.slowUntil>oldSlow)) { now=s.clk=Math.max(before,at); break; }
           s.clk=now;
         }
-        if (p.next >= p.bout.ev.length && now >= p.end && !s.monster && !s.dead && !s.gone) {
+        if (s.camp && now >= s.camp.until) { pushLog(S.camp.over); setCamp(null, now); }
+        if (p.next >= p.bout.ev.length && now >= p.end && !s.monster && !s.dead && !s.gone && !s.camp) {
           setCaption(s.idle);
         }
+        s.rises.forEach((r, i) => {
+          if (!r) return;
+          const hp = r.from + (r.to - r.from) * Math.min(1, (now - r.at) / r.ms), al = s.allies[i - 1];
+          if (al) al.hp = hp;
+          else if (!i) { s.hp = hp; s.chip = hp / Math.max(1, s.maxHp); }
+        });
       }
 
       // the character's current action phase: a technique's startup (charging) and post-motion (stiff), or a hold
       const act = s.act && now < s.act.start + s.act.dur ? s.act : null;
       const phase: Phase = !act ? 'ready' : act.a === 'wait' ? 'hold'
         : act.a === 'skill' ? (now < act.start + act.startup ? 'charge' : 'stiff') : 'ready';
-      const running = !s.monster && !s.dead && !s.gone && !s.resting;
+      const running = !s.monster && !s.dead && !s.gone && !s.camp;
       if (running && !reduced && !preview) {
         s.scroll += dt * 0.14 * (s.returning ? -1 : 1);
         if (Math.random() < dt / 140) burst('dust', charX() - 8 * (s.returning ? -1 : 1), layout.hunter(0).y - 2, 1, pal.ruleStrong);

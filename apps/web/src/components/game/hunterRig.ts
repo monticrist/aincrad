@@ -53,7 +53,9 @@ export type Joint = { x: number; y: number; z: number };
 export interface RigInput {
   yaw: number; time: number; look: number; weapon: RigWeapon | null;
   stance?: number; parry?: boolean;
-  running?: boolean; hurt?: boolean; resting?: boolean; motion?: Pose; prep?: HunterPrepVisual | null;
+  running?: boolean; hurt?: boolean; resting?: boolean;
+  /** 0 on its feet … 1 sitting on the ground, knees drawn up and hands on them */
+  sit?: number; motion?: Pose; prep?: HunterPrepVisual | null;
   combat?: boolean; travel?: number; phaseOffset?: number;
   action?: ReturnType<typeof attackCycle>; style?: SkillMotionKind | null;
   finish?: { age: number; target: {x:number;y:number}; mask:boolean };
@@ -93,13 +95,14 @@ export function sampleRig(r: RigInput) {
     + wind*(skill?.bend ?? (leap ? 12 : thrust || horizontal ? 9 : 6)) + drive*(skill?.press ?? (thrust ? 9 : 7)) + (r.hurt ? 2 : 0);
   const lean = (run ? 9.6+stride : ready ? ready.lean+breathe*.8 : 0)*(1-weight)
     + (motion?.lean ?? 0)*4*(1-(skill ? wind : 0)) + wind*(skill?.lean ?? (vertical ? -1 : leap ? 9 : thrust ? 5 : 2))
-    + drive*(leap ? 9 : 6) - (r.hurt ? 9 : 0);
+    + drive*(leap ? 9 : 6) - (r.hurt ? 9 : 0) + 3.4*smooth(r.sit ?? 0);
   const squash = motion?.squash ?? 0;
+  const sit = smooth(r.sit ?? 0), up = 1-sit;
   function point(x: number, height: number, f: number): Joint {
     const z = f*c - x*s;
     return { x: x*c + f*s, y: -height - lift + .32*z, z };
   }
-  const waistY = 28 + bob - bend - squash * 10;
+  const waistY = (28 + bob - bend - squash * 10)*up + (7+breathe*.2)*sit;
   const chestY = waistY + Math.sqrt(Math.max(100,289-(lean*.82)**2)) - squash*8;
   const shift = run ? 1.2*stride : guard ? 1.2*beat - wind*2.6 + drive*2.7 : 0;
   const waist = point(shift*.6, waistY, lean*.18);
@@ -114,10 +117,10 @@ export function sampleRig(r: RigInput) {
     const stance = t < .5;
     const flight = stance ? 0 : Math.sin((t-.5)*2*Math.PI);
     const liftFoot = run ? 1.9*stride*stride + flight*(10-4*Math.cos(2*Math.PI*t)) : lift*(side>0?.37:.13);
-    const spread = run ? 3.6 : (ready?.width ?? 3.6)*(1-weight)+weight*(skill ? 5.4*skill.width : (ready?.width ?? 3.6)+1.4);
+    const spread = (run ? 3.6 : (ready?.width ?? 3.6)*(1-weight)+weight*(skill ? 5.4*skill.width : (ready?.width ?? 3.6)+1.4))*up + 4.6*sit;
     const lead = weapon==='oneHandedSword' || weapon==='greatsword' ? side : -side;
-    const forward = run ? 14.8*(stance ? 1-4*t : 2*smooth(2*t-1)-1)
-      : lead*((ready?.step ?? 2)+wind*1.3+drive*4) + drive*2.1;
+    const forward = (run ? 14.8*(stance ? 1-4*t : 2*smooth(2*t-1)-1)
+      : lead*((ready?.step ?? 2)+wind*1.3+drive*4) + drive*2.1)*up + (15.5+side*1.2)*sit;
     const hipF = lean*.18+stride*side*1.8;
     const hipY = waistY+side*stride;
     const ankleY = 2+liftFoot;
@@ -161,6 +164,7 @@ export function sampleRig(r: RigInput) {
       f+=wind*5-drive*20;
       y+=wind*2-drive*3;
     }
+    if (sit) { f=f*up+9*sit; y=y*up-8.5*sit; out=out*up+side*5.4*sit; }
     const hand = point(shift+out,chestY+y,lean+f);
     const high = smooth((y+2)/10);
     const elbow = point(shift+side*(8+wind*2.8-drive*2+high*2.4),chestY+y*.45-5.2+drive*4.8+high*2,
@@ -206,7 +210,7 @@ export function sampleRig(r: RigInput) {
     support.elbow.z += second*((q.z+h.z)/2-3*s-support.elbow.z);
   }
   const flutter = (run ? 11 : 0) + (r.reduced ? 0 : Math.sin(clock/117+offset)*(run ? 2 : .55)) + lift*.38 + Math.max(0,lean)*.65;
-  const cape = { neck: point(0,chestY+1,lean-3.1), hem: point(0,9+flutter*.48,-7-flutter) };
-  return { waist, chest, head, legs, arms, grip, blade, cape, flutter, s, c, lean, second, gap };
+  const cape = { neck: point(0,chestY+1,lean-3.1), hem: point(0,(9+flutter*.48)*up+1.2*sit,-7-flutter) };
+  return { sit, waist, chest, head, legs, arms, grip, blade, cape, flutter, s, c, lean, second, gap };
 }
 export type HunterPose = ReturnType<typeof sampleRig>;

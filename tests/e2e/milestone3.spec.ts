@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pinOrigin } from './fixtures.ts';
+import { pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /** Pinned characters and scouting trip (dev fixtures): the scout reaches town safely (checked by running this spec). */
 const SCOUT_SEED = 3;
@@ -14,7 +14,7 @@ const shot = async (page: Page, name: string, project: string) => {
 };
 
 async function noHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await sidewaysScroll(page);
   expect(overflow, 'page must not scroll horizontally').toBeLessThanOrEqual(0);
 }
 

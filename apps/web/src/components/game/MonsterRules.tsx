@@ -56,6 +56,7 @@ export function MonsterRules({ area, policy, moves, weapon, attributes, practice
           <fieldset key={mon.id} id={'timetable-' + mon.id} className="monster-rule" disabled={busy} data-custom={rule ? '' : undefined}>
             <legend>{mon.nameKo}</legend>
             {mon.toldBy && <p className="faint">{r.toldBy(mon.toldBy)}</p>}
+            {mon.sparedFor && <p className="monster-note">{r.sparedFor(mon.sparedFor)}</p>}
             <div className="monster-fields">
               <label>{r.mode}
                 <select className="select" value={rule?.mode ?? ''}

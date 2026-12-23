@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { sidewaysScroll } from './fixtures.ts';
 
 const SCENARIOS = [
   'basic_melee',
@@ -143,7 +144,7 @@ test('isolated choreography lab validates all 12 scenarios, controls, VFX toggle
   }
 
   // Verify zero horizontal overflow across all 4 viewports
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await sidewaysScroll(page);
   expect(overflow).toBeLessThanOrEqual(0);
   expect(api).toEqual([]);
   expect(errors).toEqual([]);

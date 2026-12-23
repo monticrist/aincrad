@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronUp, SlidersHorizontal, Swords } from 'lucide-react';
-import { CHAIN_BASIC, CHAIN_WAIT, ko, PARTY_ORDERS, PARTY_ORDER_INFO, canUsePartyOrder, type PartyOrder, type HuntingAreasResponse, type HuntingPolicy, type PartyResponse, type RiskLevel, type TownPlaceView } from '@aincrad/shared';
-import { activeSkill, fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
+import { CHAIN_BASIC, CHAIN_WAIT, ko, PARTY_ORDERS, PARTY_ORDER_INFO, canUsePartyOrder, restLine, type PartyOrder, type HuntingAreasResponse, type HuntingPolicy, type PartyResponse, type RiskLevel, type TownPlaceView } from '@aincrad/shared';
+import { activeSkill, BALANCE, fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { Button } from '../components/ui/Button.tsx';
@@ -14,15 +14,19 @@ import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { ActivityPanel } from '../components/game/ActivityPanel.tsx';
 import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import { HuntingLocation } from '../components/game/HuntingLocation.tsx';
+import { StoryGlance } from '../components/game/StoryMarks.tsx';
 import { TownGrounds } from '../components/game/TownGrounds.tsx';
 import { MonsterRules } from '../components/game/MonsterRules.tsx';
 import { HuntingSafetyPolicy } from '../components/game/HuntingSafetyPolicy.tsx';
 import { CombatDoctrine, DoctrineSummary } from '../components/game/CombatDoctrine.tsx';
 import { Companions } from '../components/game/Companions.tsx';
 import { PartyTimeline, type PartyLane } from '../components/game/PartyTimeline.tsx';
+import { RestPolicy } from '../components/game/Rest.tsx';
+import { StressMeter } from '../components/game/StressMeter.tsx';
 import { myTimeline } from '../lib/kit.ts';
 import { walkMinutes } from '../lib/format.ts';
-import { handlingMultiplier } from '@aincrad/game-engine/public';
+import { potionsLeft } from '../lib/policy.ts';
+import { breaksAt, handlingMultiplier, restsBelow } from '@aincrad/game-engine/public';
 import { TABLE_SLOTS, type SpeciesTimetable, type SpeciesTables } from '@aincrad/shared';
 
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
@@ -33,7 +37,8 @@ const isRisky = (risk: RiskLevel) => ['high', 'uncertain', 'immediate'].includes
 /** Policy with defaults filled and keys sorted, to tell whether local edits differ from the running hunt. */
 function canon(p: HuntingPolicy): string {
   const full: Record<string, unknown> = {
-    groupSearch: 'normal', tempo: 'efficient', scoutFocus: 'mixed', engage: 'all', rest: 'none', lowHpSwordSkills: 'opportunistic', partyOrder:'formation', ...p,
+    groupSearch: 'normal', tempo: 'efficient', scoutFocus: 'mixed', engage: 'all', lowHpSwordSkills: 'opportunistic', partyOrder:'formation', recoverIn: 'field', ...p,
+    breakAt: breaksAt(p), restAt: restLine(p), rest: undefined,
   };
   if (p.monsterRules) full.monsterRules = [...p.monsterRules].sort((a, b) => a.monsterId.localeCompare(b.monsterId));
   return JSON.stringify(full, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
@@ -90,7 +95,8 @@ export function HuntingPage() {
   // until one is picked: the first ground around the town one is in
   const area = areas?.find((a) => a.id === (currentArea ?? areaId))
     ?? (huntingNow ? null : areas?.find((a) => a.towns[0]?.id === here) ?? areas?.[0] ?? null);
-  const potions = c.inventory.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0;
+  const potions = potionsLeft(c);
+  const restsAt = restsBelow(policy, potions);
   const crystals = c.inventory.find((i) => i.itemId === 'teleportCrystal')?.quantity ?? 0;
   const weapon = c.inventory.find((i) => i.equippedSlot === 'weapon');
   const weaponSkillId = weapon?.weapon && weaponSkillFor(weapon.weapon.type);
@@ -166,6 +172,7 @@ export function HuntingPage() {
             <ActivityPanel c={c} />
           </Plate>
         )}
+        {huntingNow && <StoryGlance />}
         {/* While in the field the area cannot change: the battle doctrine takes this place instead. */}
         {!huntingNow && (
           <Plate title={ko.hunting.areas(c.floor)} headingLevel="h1" meta={<FloorPicker titled />} flush>
@@ -228,16 +235,14 @@ export function HuntingPage() {
           <StatusLine tone="danger" role="alert">{loadError}</StatusLine>
           <Button size="sm" onClick={() => void load()}>다시 불러오기</Button>
         </div>}
-        {(area?.fruitKnown || area?.flowerKnown) && <Plate title="네펜데스 관찰 기록">
-          {area.flowerKnown && <p>꽃이 핀 개체에서만 밑씨를 얻을 수 있습니다.</p>}
+        {(area?.fruitKnown || area?.flowerKnown) && <Plate title={ko.hunting.nepenthes.title}>
+          {area.flowerKnown && <p>{ko.hunting.nepenthes.flower}</p>}
           {area.fruitKnown && <>
-            <p>붉은 열매에 휩쓸기나 내려찍기가 적중하면 두 마리가 더 몰려옵니다. 동료의 공격도 포함됩니다.</p>
-            <label className="fruit-order">열매 개체 대응
-              <select className="select" value={draft.fruitResponse ?? 'normal'} disabled={busy || applyState.busy || (huntingNow && !editing)}
+            <p>{ko.hunting.nepenthes.fruit}</p>
+            <label className="fruit-order">{ko.hunting.nepenthes.response}
+              <select className="select" value={draft.fruitResponse ?? 'precise'} disabled={busy || applyState.busy || (huntingNow && !editing)}
                 onChange={e => edit({ ...draft, fruitResponse: e.target.value as HuntingPolicy['fruitResponse'] })}>
-                <option value="normal">기존 전술 유지</option>
-                <option value="avoid">우회 시도 · 들키거나 귀환 중이면 교전</option>
-                <option value="precise">정밀 공격 · 열매 보호, 일행의 직접 공격력 15% 감소</option>
+                {(['precise', 'avoid', 'normal'] as const).map((id) => <option key={id} value={id}>{ko.hunting.nepenthes.opts[id]}</option>)}
               </select>
             </label>
           </>}
@@ -254,7 +259,7 @@ export function HuntingPage() {
       <aside className="hunt-side" aria-label={showEditor ? ko.hunting.policy : ko.doctrine.summary.title}>
         {huntingNow && !editing && (
           <Plate title={ko.doctrine.summary.title} id="doctrine-summary">
-            <DoctrineSummary policy={active ?? policy} moves={moves} weapon={weapon?.weapon?.type ?? null} role={role} />
+            <DoctrineSummary policy={active ?? policy} moves={moves} potions={potions} weapon={weapon?.weapon?.type ?? null} role={role} />
             {countRules(active) > 0 && <a href="#monster-rules">{ko.hunting.rules.count(countRules(active))}</a>}
             {applyState.done && <StatusLine tone="success">{ko.doctrine.applied}</StatusLine>}
             <Button icon={<SlidersHorizontal aria-hidden="true" strokeWidth={1.75} />} onClick={() => setEditing(true)}>
@@ -270,7 +275,7 @@ export function HuntingPage() {
           {policy.engage !== 'scout' && (
             <p className="num">{ko.hunting.packForecast(mates.length + 1, group.min, group.max)}</p>
           )}
-          <p className="faint">{ko.hunting.recoveryNote}</p>
+          <p className="faint">{ko.hunting.recoveryNote(BALANCE.hunting.field.forcedRest * 100)}</p>
         </Plate>}
         {showEditor && (
           <Plate title={ko.hunting.policy}>
@@ -278,6 +283,14 @@ export function HuntingPage() {
               policy={policy} onChange={edit} hp={c.hp} maxHp={c.maxHp} potions={potions} crystals={crystals}
               showBar={!huntingNow}
             />
+          </Plate>
+        )}
+        {showEditor && (
+          <Plate title={ko.hunting.rest.title} id="rest-policy">
+            <div className="policy">
+              {!huntingNow && c.stress !== undefined && <StressMeter value={c.stress} breakAt={breaksAt(policy)} />}
+              <RestPolicy c={c} policy={policy} onChange={edit} potions={potions} />
+            </div>
           </Plate>
         )}
         {huntingNow && (
@@ -342,7 +355,8 @@ export function HuntingPage() {
         <ul className="confirm-list">
           {!trip && policy.engage !== 'scout' && <li>{ko.doctrine.searchModes[policy.groupSearch ?? 'normal']} · {ko.hunting.packForecast(mates.length + 1, group.min, group.max)}</li>}
           <li>{ko.hunting.potionAt} HP {policy.potionAt}% · {ko.hunting.potions(potions)}</li>
-          <li>{ko.hunting.disengageAt} HP {policy.disengageAt}%</li>
+          <li>{ko.hunting.rest.start} {restsAt > 0 ? ko.hunting.rest.at(restsAt) : ko.hunting.rest.never} · {ko.hunting.rest.whereHint[policy.recoverIn ?? 'field']}</li>
+          <li>{ko.hunting.disengageAt[policy.recoverIn ?? 'field']} HP {policy.disengageAt}%</li>
           <li>{ko.hunting.retreatAt} HP {policy.retreatAt}%</li>
           <li>{policy.engage === 'scout' ? ko.doctrine.focus[policy.scoutFocus ?? 'mixed'] : ko.tactics.confirm(ko.tactics.usageOpts[policy.swordSkills])}</li>
           {countRules(draft) > 0 && <li>{ko.hunting.rules.count(countRules(draft))}</li>}

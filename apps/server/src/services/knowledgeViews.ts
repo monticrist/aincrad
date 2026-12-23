@@ -154,7 +154,7 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
 
   if (mon.id === 'littleNepenthes') {
     for (const [key, label, text] of [
-      ['fruit', '붉은 열매', '휩쓸기나 내려찍기가 열매를 터뜨리면 두 개체가 합류한다. 사냥터에서 우회 또는 정밀 공격을 선택할 수 있다.'],
+      ['fruit', '붉은 열매', '휩쓸기나 내려찍기가 열매를 터뜨리면 두 개체가 합류한다. 알고 난 뒤로는 열매를 피해 공격한다. 사냥 화면에서 우회하거나 가리지 않도록 바꿀 수 있다.'],
       ['flower', '꽃 핀 개체', '밑씨는 꽃이 핀 개체에서만 얻을 수 있다.'],
     ] as const) {
       const fact = f('ability:' + key);
@@ -199,8 +199,10 @@ export async function knowledgeView(db: Db | Tx, accountId: string): Promise<Kno
     const m = /^monster:([^:]+):sighted$/.exec(id);
     if (m) monsterIds.add(m[1]!);
   }
+  const told = (kind: 'lead' | 'step' | 'ending') => [...keys].filter((id) => /^quest:[^:]+:([a-z]+)/.exec(id)?.[1] === kind).length;
   return {
     summary: { total: known.size, byState, newCount, seenAt: seenAt?.toISOString() ?? null },
+    stories: { heard: told('lead'), steps: told('step'), endings: told('ending') },
     areas: Object.values(HUNTING_AREAS).filter(a => a.floor <= floor && trailProgress(a, keys).open).map((a) => areaMapView(a, known, seenAt)),
     monsters: [...monsterIds].map((id) => getMonster(id)).filter((m): m is MonsterDef => Boolean(m)).map((m) => monsterView(m, known, seenAt)),
   };

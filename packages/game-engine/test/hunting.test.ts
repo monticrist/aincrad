@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { huntingPolicySchema } from '@aincrad/shared';
 import { BALANCE } from '@aincrad/game-data';
 import { DEFAULT_POLICY, normalizePolicy, simulateHunting, swordSkillRotation, validatePolicy, type HuntingPolicy } from '../src/index.ts';
-import { area, makeState, NO_POLICY } from './hunting-helpers.ts';
+import { area, GOING_HOME, makeState, NO_POLICY } from './hunting-helpers.ts';
 import { getMonster } from '@aincrad/game-data';
 import { moveConditions, readingChance } from '../src/moveConditions.ts';
 import { getNpc } from '@aincrad/game-data';
@@ -169,7 +169,7 @@ describe('scouting and species rules', () => {
   it('scouting still returns at the HP safety threshold', () => {
     const state = makeState({ level: 6 });
     state.hp = Math.floor(state.maxHp * 0.4);
-    const result = simulateHunting(state, west, { ...scout, disengageAt: 80 }, 1, 256);
+    const result = simulateHunting(state, west, { ...scout, disengageAt: 80, recoverIn: 'town' }, 1, 256);
     expect(result.state.phase).toBe('returning');
   });
 
@@ -216,7 +216,7 @@ describe('hunting simulation', () => {
     const exhausted = { ...makeState(), hp: 12, recoveryLeft: 0, potions: 0 };
     const field = { ...area('f1-west-field'), encounterChance: 1 };
     const pause = simulateHunting(exhausted, field, NO_POLICY, 1, 7, { traceBouts: 1 });
-    expect(pause.trace[0]!.ev).toMatchObject([{ t: 0, k: 'rest' }, { k: 'regen', i: 0 }]);
+    expect(pause.trace[0]!.ev).toMatchObject([{ t: 0, k: 'camp', why: 'rest' }, { k: 'regen', i: 0 }]);
     expect(pause.state.hp).toBeGreaterThan(12);
     const next = simulateHunting(pause.state, { ...field, encounterChance: 0 }, { ...NO_POLICY, potionAt: 50 }, 100, pause.rngState);
     expect(next.state.phase).toBe('hunting');
@@ -226,7 +226,7 @@ describe('hunting simulation', () => {
 
   it('two flanks attack independently during a triple encounter, while scouts avoid packs', () => {
     const field = { ...area('f1-west-field'), encounterChance: 1, surroundChance: 1 };
-    const events = (policy: HuntingPolicy) => simulateHunting(makeState(), field, policy, 1, 13, { traceBouts: 1 }).trace[0]!.ev;
+    const events = (policy: HuntingPolicy) => simulateHunting(makeState(), field, { ...policy, groupSearch: 'packs' }, 1, 13, { traceBouts: 1 }).trace[0]!.ev;
     const ev = events(DEFAULT_POLICY);
     expect(ev.find(e => e.k === 'enc')).toMatchObject({ pack: 3 });
     expect(new Set(ev.flatMap(e => e.k === 'flank' ? [e.side] : []))).toEqual(new Set([1, 2]));
@@ -234,7 +234,7 @@ describe('hunting simulation', () => {
   });
 
   it('safety policy meaningfully reduces deaths (but never to zero in dangerous areas)', () => {
-    const withPolicy = deathRate(() => makeState({ level: 3, potions: 5 }), 'f1-horunka-forest', DEFAULT_POLICY);
+    const withPolicy = deathRate(() => makeState({ level: 3, potions: 5 }), 'f1-horunka-forest', GOING_HOME);
     const without = deathRate(() => makeState({ level: 3, potions: 5 }), 'f1-horunka-forest', NO_POLICY);
     // The orders alone are deadly: obeyed to the letter (Phase 12 psyche off), nearly everyone dies.
     BALANCE.psyche.enabled = false;
@@ -249,13 +249,13 @@ describe('hunting simulation', () => {
     expect(without).toBeLessThan(obeyed);
     expect(without).toBeGreaterThan(0.75);
     expect(withPolicy).toBeLessThan(without * 0.25);
-    expect(deathRate(() => makeState({ level: 1, potions: 5 }), 'f1-labyrinth-outskirts', DEFAULT_POLICY)).toBeGreaterThan(0.05);
+    expect(deathRate(() => makeState({ level: 1, potions: 5 }), 'f1-labyrinth-outskirts', GOING_HOME)).toBeGreaterThan(0.05);
   });
 
   it('character build changes outcomes in the same area', () => {
     const frail = () => makeState({ level: 1, potions: 3, attrs: { evasion: 6, guarding: 6, parrying: 6, agility: 6, concealment: 6, reaction: 6 } });
     const sturdy = () => makeState({ level: 1, potions: 3, attrs: { evasion: 16, guarding: 16, parrying: 16, agility: 16, concealment: 16, reaction: 16 } });
-    expect(deathRate(sturdy, 'f1-labyrinth-outskirts', DEFAULT_POLICY)).toBeLessThan(deathRate(frail, 'f1-labyrinth-outskirts', DEFAULT_POLICY) * 0.7);
+    expect(deathRate(sturdy, 'f1-labyrinth-outskirts', GOING_HOME)).toBeLessThan(deathRate(frail, 'f1-labyrinth-outskirts', GOING_HOME) * 0.7);
   });
 
   it('a teleport crystal is an emergency escape when the policy allows it', () => {
@@ -275,7 +275,7 @@ describe('hunting simulation', () => {
   });
 
   it('withdraws to town at the disengage threshold and consumes potions', () => {
-    const r = simulateHunting(makeState({ level: 1, potions: 2 }), area('f1-horunka-forest'), DEFAULT_POLICY, 300, 7);
+    const r = simulateHunting(makeState({ level: 1, potions: 2 }), area('f1-horunka-forest'), GOING_HOME, 300, 7);
     expect(['withdrawn', 'dead', 'escaped']).toContain(r.outcome);
     expect(r.potionsUsed).toBeLessThanOrEqual(2);
     expect(r.state.potions).toBe(2 - r.potionsUsed);
@@ -323,7 +323,8 @@ describe('hunting simulation', () => {
     const col = r.trace.flatMap((b) => b.ev).reduce((s, e) => s + (e.k === 'kill' ? e.col : 0), 0);
     expect(col).toBe(r.col);
     for (const b of r.trace) {
-      const first = b.ev.find((e) => e.k !== 'rest' && e.k !== 'regen');
+      // whoever rests recovers (and may be found), everything else starts with a meeting
+      const first = b.ev.find((e) => e.k !== 'camp' && e.k !== 'regen');
       if (first) expect(first.k).toBe('enc');
       // events are in time order within a bout
       expect(b.ev.map((e) => e.t)).toEqual([...b.ev.map((e) => e.t)].sort((x, y) => x - y));
@@ -410,18 +411,26 @@ describe('hunting simulation', () => {
     });
 
     it('engage rules slip past stronger monsters only', () => {
-      expect(evs({ engage: 'weakOnly' }, 'f1-west-field', 2).some((e) => e.k === 'avoid')).toBe(false);
+      // slipping out of a closing ring is not a choice of enemies (A48)
+      expect(evs({ engage: 'weakOnly' }, 'f1-west-field', 2).some((e) => e.k === 'avoid' && !e.ring)).toBe(false);
       const forest = evs({ engage: 'avoidStrong' }, 'f1-horunka-forest', 1, 40, 4);
       expect(forest.some((e) => e.k === 'avoid' && e.ok)).toBe(true);
-      expect(evs({}, 'f1-horunka-forest', 1).some((e) => e.k === 'avoid')).toBe(false);
+      expect(evs({}, 'f1-horunka-forest', 1).some((e) => e.k === 'avoid' && !e.ring)).toBe(false);
     });
 
     it('resting sits out bouts below the rest line and recovers faster', () => {
       const r = simulateHunting({ ...makeState({ level: 3, potions: 5 }), hp: 130 }, area('f1-horunka-forest'), { ...DEFAULT_POLICY, rest: 'full' }, 240, 3, { traceBouts: 240 });
-      const rests = r.trace.filter((b) => b.ev.some((e) => e.k === 'rest'));
+      const rests = r.trace.filter((b) => b.ev.some((e) => e.k === 'camp'));
       expect(rests.length).toBeGreaterThan(0);
-      for (const b of rests) expect(b.h0 / b.maxHp).toBeLessThan(0.9);
-      expect(evs({ rest: 'none' }, 'f1-horunka-forest', 3, 10).some((e) => e.k === 'rest')).toBe(false);
+      // a rest begins at or below the line, and is over once the character is back on its feet
+      const begins = (trace: typeof r.trace) => trace.filter((b) => b.ev.some((e) => e.k === 'camp' && e.setup === BALANCE.hunting.rest.setup && e.why === 'rest'));
+      expect(begins(r.trace).length).toBeGreaterThan(0);
+      for (const b of begins(r.trace)) expect(b.h0 / b.maxHp).toBeLessThan(0.9);
+      // told never to: only somebody on its last legs sits down all the same
+      const never = Array.from({ length: 10 }, (_, s) => simulateHunting(makeState({ level: 9, potions: 5 }), area('f1-west-field'),
+        { ...DEFAULT_POLICY, rest: 'none', disengageAt: 0, breakAt: null }, 120, s, { traceBouts: 120 }).trace).flat();
+      expect(never.some((b) => b.ev.some((e) => e.k === 'kill'))).toBe(true);
+      for (const b of begins(never)) expect(b.h0 / b.maxHp).toBeLessThanOrEqual(BALANCE.hunting.field.forcedRest);
     });
   });
 });

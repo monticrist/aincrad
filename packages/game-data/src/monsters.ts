@@ -80,6 +80,11 @@ export interface MonsterStats {
 }
 
 export interface MonsterDef {
+  /**
+   * There is only one of it, and only whoever has decided to go after it ever meets it (A47). It belongs to no ground's
+   * table; in a group the others are of the species `company`, or there are none.
+   */
+  named?: { company?: string };
   nativeFloor?: number;
   hintKo?: string;
   role: MonsterRoleId;
@@ -128,7 +133,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     drops: [{ itemId: 'boarMeat', chance: 0.4 }, { itemId: 'boarHide', chance: 0.25 }],
     attack: { pattern: 'thrust', weapon: 'fangs' }, timing: { windupMs: 650, recoverMs: 550, breakable: true },
     affinity: { strike: 0.85, slam: 0.85, thrust: 1.2, charge: 1.2 },
-    abilities: [{ id: 'charge', kind: 'charge', attack: { pattern: 'charge', weapon: 'fangs' }, nameKo: '돌진', factKo: '몸을 낮춘 뒤 돌진한다. 예비 동작을 보고 피할 수 있다.', chance: 0.2, power: 2.2, telegraphed: true, timing: { windupMs: 1000, recoverMs: 1300, breakable: false } }],
+    abilities: [{ id: 'charge', kind: 'charge', attack: { pattern: 'charge', weapon: 'fangs' }, nameKo: '돌진', factKo: '몸을 낮춘 뒤 돌진한다. 예비 동작을 보고 피할 수 있다.', chance: 0.2, power: 1.8, telegraphed: true, timing: { windupMs: 1000, recoverMs: 1300, breakable: false } }],
     canon: true, canonRef: ['C06'],
   },
   littleNepenthes: {
@@ -173,7 +178,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
   forestWolf: {
     role: 'skirmisher',
     stats: { quickness: 14, footwork: 16, precision: 7, deception: 10, poise: 3, pressure: 6 },
-    field: { hp: 68, atk: 37, intervalMs: 1250 },
+    // The quickest bite of the floor, so a light one: at 68/37 a kill cost a lone level 5 hunter 40 % of its HP, twice what
+    // others of its level take, and it lives on three grounds (scripts/species-trials.mjs). Now 26 %.
+    field: { hp: 62, atk: 30, intervalMs: 1250 },
     id: 'forestWolf', sprite: 'canine', nameKo: '숲 늑대', level: 4, hp: 90, atk: 12, def: 2, intervalMs: 1800, evasion: 0.08, pursuit: 0.2,
     xp: 30, col: [6, 14],
     drops: [{ itemId: 'wolfFang', chance: 0.3 }],
@@ -291,7 +298,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'skirmisher', id: 'swampKoboldTrapper', nameKo: '스왐프 코볼트 트래퍼', sprite: 'humanoid', canon: false,
     stats: { quickness: 9, footwork: 10, precision: 9, deception: 15, poise: 7, pressure: 9 },
     level: 5, hp: 112, atk: 15, def: 3, intervalMs: 2200, evasion: 0.05, pursuit: 0.14,
-    field: { hp: 98, atk: 38, intervalMs: 1700 }, xp: 45, col: [14, 26], drops: [{ itemId: 'trapCord', chance: 0.3 }],
+    field: { hp: 98, atk: 38, intervalMs: 1700 }, xp: 45, col: [14, 26],
+    // the only scraps to be had without going to the labyrinth: for the smith's trade, and for the sword in f1-forge
+    drops: [{ itemId: 'trapCord', chance: 0.3 }, { itemId: 'koboldScrap', chance: 0.3 }],
     attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 500, recoverMs: 600, breakable: true },
     affinity: { sweep: 1.3, slash: 1.1, thrust: 0.85 },
     hintKo: '물러서며 덫으로 끌어들입니다. 쫓지 말고 제자리를 지키세요.',
@@ -319,6 +328,53 @@ export const MONSTERS: Record<string, MonsterDef> = {
     hintKo: '날붙이가 미끄러집니다. 타격과 내려찍기로 금을 내세요.',
     abilities: [{ id: 'heavyCleave', kind: 'heavyCleave', attack: { pattern: 'slam', weapon: null }, nameKo: '바위 주먹', factKo: '두 팔을 하나로 뭉쳐 내려찍는다. 준비는 길지만 끊기지 않는다. 내려찍은 뒤 팔을 푸는 동안 빈틈이 크다.',
       chance: 0.2, power: 2.2, telegraphed: true, timing: { windupMs: 1300, recoverMs: 1700, breakable: false } }],
+  },
+  /* ---- the named ones of floor 1's stories (A47). They stand on no ground's table: only whoever is after them meets them. */
+  greyMuzzle: {
+    named: {}, role: 'charger', id: 'greyMuzzle', nameKo: '잿빛주둥이', sprite: 'canine', canon: false,
+    stats: { quickness: 11, footwork: 14, precision: 12, deception: 9, poise: 11, pressure: 11 },
+    level: 5, hp: 180, atk: 14, def: 3, intervalMs: 2100, evasion: 0.06, pursuit: 0.2,
+    field: { hp: 170, atk: 30, intervalMs: 1700 }, xp: 110, col: [20, 34], drops: [{ itemId: 'wolfFang', chance: 1 }],
+    attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 450, recoverMs: 550, breakable: true },
+    affinity: { thrust: 1.2, sweep: 1.15, slam: 0.85 },
+    hintKo: '늙어서 숨이 짧습니다. 덮친 뒤 숨을 고르는 순간을 노리세요.',
+    abilities: [{ id: 'charge', kind: 'charge', attack: { pattern: 'charge', weapon: 'fangs' }, nameKo: '늙은 도약',
+      factKo: '귀를 눕히고 한 번에 거리를 지운다. 착지하면 숨을 고르느라 오래 멈춘다.', chance: 0.26, power: 1.6,
+      telegraphed: true, timing: { windupMs: 900, recoverMs: 1500, breakable: true } }],
+  },
+  oldTrapper: {
+    named: { company: 'swampKoboldTrapper' }, role: 'skirmisher', id: 'oldTrapper', nameKo: '늙은 덫꾼', sprite: 'humanoid', canon: false,
+    stats: { quickness: 10, footwork: 10, precision: 12, deception: 17, poise: 10, pressure: 12 },
+    level: 6, hp: 230, atk: 18, def: 4, intervalMs: 2200, evasion: 0.05, pursuit: 0.16,
+    field: { hp: 220, atk: 40, intervalMs: 1700 }, xp: 190, col: [40, 64], drops: [{ itemId: 'trapCord', chance: 1 }],
+    attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 550, recoverMs: 650, breakable: true },
+    affinity: { sweep: 1.3, slash: 1.1, thrust: 0.85 },
+    hintKo: '방울 소리가 나는 쪽으로 몸을 돌리지 마세요. 줄이 팽팽해지면 한 걸음 물러서세요.',
+    abilities: [
+      { id: 'bellSnare', kind: 'fieldMove', fieldEffect: 'lure', attack: { pattern: 'thrust', weapon: null }, nameKo: '방울 올가미',
+        factKo: '방울을 울려 눈길을 끌고 올가미를 당긴다. 걸리면 다음 행동이 늦어진다. 기술을 추론한 뒤 방어 위주로 자리를 지키면 걸리지 않는다.',
+        chance: 0.22, power: 1.35, telegraphed: true, timing: { windupMs: 950, recoverMs: 950, breakable: true } },
+      { id: 'wetRope', kind: 'heavyCleave', attack: { pattern: 'sweep', weapon: null }, nameKo: '젖은 밧줄 후리기',
+        factKo: '젖은 밧줄을 크게 돌려 후려친다. 준비가 길고, 휘두른 뒤 줄을 거두느라 멈춘다.',
+        chance: 0.16, power: 1.8, telegraphed: true, timing: { windupMs: 1300, recoverMs: 1400, breakable: true } },
+    ],
+  },
+  nameThief: {
+    named: { company: 'goblinLooter' }, role: 'skirmisher', id: 'nameThief', nameKo: '이름 꿴 도굴꾼', sprite: 'humanoid', canon: false,
+    stats: { quickness: 14, footwork: 14, precision: 11, deception: 15, poise: 8, pressure: 10 },
+    level: 6, hp: 220, atk: 17, def: 3, intervalMs: 1900, evasion: 0.07, pursuit: 0.2,
+    field: { hp: 210, atk: 38, intervalMs: 1450 }, xp: 190, col: [50, 80], drops: [{ itemId: 'lootedTrinket', chance: 1 }],
+    attack: { pattern: 'slash', weapon: 'blade' }, timing: { windupMs: 450, recoverMs: 550, breakable: true },
+    affinity: { sweep: 1.3, strike: 1.1, thrust: 0.85 },
+    hintKo: '목걸이가 흔들리면 파고듭니다. 휩쓸기로 길을 막으세요.',
+    abilities: [
+      { id: 'cutTag', kind: 'fieldMove', fieldEffect: 'snatch', attack: { pattern: 'slash', weapon: 'blade' }, nameKo: '이름표 끊기',
+        factKo: '목과 허리의 끈을 노리고 파고든다. 막지 못하고 맞으면 이 개체의 콜 보상이 절반이 된다. 기술을 추론한 뒤 방어 위주로 싸우면 지킬 수 있다.',
+        chance: 0.22, power: 1.3, telegraphed: true, timing: { windupMs: 750, recoverMs: 850, breakable: true } },
+      { id: 'ruinLeap', kind: 'charge', attack: { pattern: 'charge', weapon: 'blade' }, nameKo: '담장 뛰어내리기',
+        factKo: '무너진 담 위로 올라섰다가 몸을 던진다. 착지한 뒤에는 한동안 무릎을 펴지 못한다.',
+        chance: 0.16, power: 1.7, telegraphed: true, timing: { windupMs: 1100, recoverMs: 1300, breakable: true } },
+    ],
   },
   /* ---- floor-1 boss room (C05). Names per C05 (status R); all numbers and move details are original (A23). */
   ruinKoboldSentinel: {

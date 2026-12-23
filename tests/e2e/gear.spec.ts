@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
+import { sidewaysScroll } from './fixtures.ts';
 
 /** Gear by floor (A42): what a level may put on, what a floor's shop and forge offer, and nothing about the floors ahead. */
 
 const AHEAD = /담금질|흑림|은엽|각인의|붉은 갑각|안개 비단|겨울잠|황혼의 수의/;
-const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+const noOverflow = async (page: Page) => expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
 
 test('gear is bought ahead but worn from its level on', async ({ page }, info) => {
   const shot = (name: string) => page.screenshot({ path: `test-results/screens/${info.project.name}/${name}.png`, fullPage: true });

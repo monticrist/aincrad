@@ -1,12 +1,14 @@
 import { Link } from 'react-router';
-import { CalendarClock, Sparkles, Swords, WifiOff } from 'lucide-react';
+import { CalendarClock, ScrollText, Sparkles, Swords, WifiOff } from 'lucide-react';
 import { ko } from '@aincrad/shared';
 import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
 import { appointment, duration, fieldLabel, fmt, relativeTime, timeLeft } from '../../lib/format.ts';
+import { hpMarks, potionsLeft } from '../../lib/policy.ts';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { FloorPicker } from './FloorPicker.tsx';
 import { HealthBar } from './HealthBar.tsx';
+import { StressMeter, stressBand } from './StressMeter.tsx';
 
 /** Persistent across pages: who, how alive, doing what, how risky, what awaits a decision. */
 export function ActivityBar() {
@@ -16,6 +18,7 @@ export function ActivityBar() {
   const a = c.activity;
   const moveName = a?.swordSkillId ? getSwordSkill(a.swordSkillId)?.nameKo : undefined;
   const pending = c.pendingChoices.length;
+  const stories = data.quests?.going.filter((m) => m.ready).length ?? 0;
   const out = data.departure && { at: Date.parse(data.departure.startsAt), name: data.departure.raidName };
   const soon = out && out.at - now <= BALANCE.raid.booking.noticeMinutes * 60_000;
   return (
@@ -27,8 +30,10 @@ export function ActivityBar() {
       <div className="abar-hp">
         <HealthBar
           hp={c.hp} maxHp={c.maxHp} compact
-          thresholds={a?.policy ? { potion: a.policy.potionAt, disengage: a.policy.disengageAt, retreat: a.policy.retreatAt } : undefined}
+          thresholds={a?.policy ? hpMarks(a.policy, potionsLeft(c)) : undefined}
         />
+        {/* a calm mind is no news: the number itself is on the hunting page and the dashboard */}
+        {c.stress !== undefined && stressBand(c.stress) !== 'calm' && <StressMeter value={c.stress} compact />}
       </div>
       <div className="abar-act">
         {a ? (
@@ -58,6 +63,12 @@ export function ActivityBar() {
         <Link to="/#growth" className="abar-pending">
           <Sparkles aria-hidden="true" strokeWidth={1.75} />
           <span>{ko.levelUp.pending(pending)}</span>
+        </Link>
+      )}
+      {stories > 0 && (
+        <Link to="/quests" className="abar-pending">
+          <ScrollText aria-hidden="true" strokeWidth={1.75} />
+          <span>{ko.quest.story.bar(stories)}</span>
         </Link>
       )}
       <div className="abar-meta">

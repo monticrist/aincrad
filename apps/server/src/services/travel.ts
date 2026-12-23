@@ -9,6 +9,7 @@ import { findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { audit } from './events.ts';
 import { assertInTown } from './inventory.ts';
 import { openFieldFloor } from './knowledge.ts';
+import { hearOf } from './questLog.ts';
 import { townOf } from './towns.ts';
 
 /**
@@ -24,7 +25,8 @@ export async function travel(db: Db, accountId: string, floor: number, now: Date
     if (floor === ch.floor) return;
     // one steps out of the gate, in the town it stands in; that one is always a safe zone
     const familiarity = townOf(ch).safeZone ? ch.familiarity : { ...ch.familiarity, psyche: enterTown(ch.familiarity.psyche, now.getTime()) };
-    await tx.update(characters).set({ floor, town: null, familiarity, version: ch.version + 1 }).where(eq(characters.id, ch.id));
+    const [there] = await tx.update(characters).set({ floor, town: null, familiarity, version: ch.version + 1 }).where(eq(characters.id, ch.id)).returning();
+    await hearOf(tx, there!, townOf(there!).id, now);
     await audit(tx, accountId, 'character.travel', { characterId: ch.id, from: ch.floor, to: floor });
   });
 }

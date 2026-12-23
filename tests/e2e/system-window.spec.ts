@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { sidewaysScroll } from './fixtures.ts';
 
 test('skill selection opens the matching training setup without starting it', async ({ page }, info) => {
   test.setTimeout(90_000);
@@ -6,7 +7,7 @@ test('skill selection opens the matching training setup without starting it', as
   const mobile = (page.viewportSize()?.width ?? 0) < 768;
   const capture = async (name: string) => {
     await page.evaluate(() => document.fonts.ready);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
     await page.screenshot({ path: `test-results/screens/${project}/system-${name}.png` });
   };
 

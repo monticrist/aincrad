@@ -3,7 +3,7 @@ import {
   BALANCE, DEFAULT_DIRECTIVES, DIRECTIVE_CATEGORIES, DIRECTIVES, ENCOUNTERS, NPC_ADVENTURERS, getDirective, getEncounter, getHuntingArea,
   getMonster, getNpc, stylesFor, type DirectiveCategory, type DirectiveDef, type EncounterDef,
 } from '@aincrad/game-data';
-import { DEFAULT_POLICY, adventurer, attackIntervalMs, atLeast, npcAlly, playerAlly, type Confidence, type Tactics } from '@aincrad/game-engine';
+import { STARTING_POLICY, adventurer, attackIntervalMs, atLeast, npcAlly, playerAlly, type Confidence, type Tactics } from '@aincrad/game-engine';
 import { CHAIN_BASIC, CHAIN_WAIT, type MemberTimelineView, type NpcPlan } from '@aincrad/shared';
 import { loadHuntState, settleLocked } from './activity.ts';
 import { DIRECT_ORDER_MIN, NPC_COMMAND_MIN, type FieldCommandRequest } from '@aincrad/shared';
@@ -60,7 +60,7 @@ export async function createParty(db: Db, accountId: string, name: string, role:
   });
 }
 
-export async function joinParty(db: Db, accountId: string, partyId: string, role: RoleId) {
+export async function joinParty(db: Db, accountId: string, partyId: string, role: RoleId, now: Date) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     const p = await lockParty(tx, partyId);
@@ -68,7 +68,7 @@ export async function joinParty(db: Db, accountId: string, partyId: string, role
     if (await membershipOf(tx, ch.id)) throw new GameError('already_in_party');
     if ((await members(tx, p.id)).length >= BALANCE.capacity.partyMembers) throw new GameError('party_full');
     await tx.insert(partyMembers).values({ partyId: p.id, characterId: ch.id, role });
-    await addEvent(tx, p.leaderCharacterId, 'party_joined', { name: ch.name });
+    await addEvent(tx, p.leaderCharacterId, 'party_joined', { name: ch.name }, now);
   });
 }
 
@@ -333,7 +333,7 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
     const c = chars.find((x) => x.id === m.characterId);
     const loaded = c ? await loadHuntState(db, c, null, false) : null;
     const suggestion = commander && m.fieldDuty === 'accepted' && fieldSuggestion(commander, m.role, careers.get(commander.id));
-    const policy = c?.huntingPolicy ?? DEFAULT_POLICY;
+    const policy = c?.huntingPolicy ?? STARTING_POLICY;
     timelines.set(m.id, c && loaded ? timelineOf(playerAlly(`pc:${c.id}`, c.name, m.role, loaded.state,
       suggestion ? { ...policy, position: suggestion.position, switch: 'mutual' } : policy)) : null);
   }

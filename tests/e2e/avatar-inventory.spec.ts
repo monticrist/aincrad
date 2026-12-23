@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { sidewaysScroll } from './fixtures.ts';
 
 test('inventory selection, equipment, rotation and local cape', async ({ page }, info) => {
   const id = Math.floor(Math.random() * 1e7);
@@ -15,7 +16,7 @@ test('inventory selection, equipment, rotation and local cape', async ({ page },
   const menu = page.locator('.saom');
   const tab = (name: string) => menu.getByRole('button', { name, exact: true });
   const entry = (name: string) => menu.locator('.saom-list button', { hasText: name });
-  const checkWidth = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const checkWidth = async () => expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await expect(entry('회복 포션')).toBeVisible();
   await checkWidth();
   await page.locator('.saom-stage').screenshot({ path: `test-results/inventory-${info.project.name}.png` });

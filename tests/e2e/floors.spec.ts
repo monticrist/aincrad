@@ -1,11 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { sidewaysScroll } from './fixtures.ts';
 
 /**
  * Each player chooses the floor they stand on, and hunts, shops and raids there (A43). The second floor is opened for
  * these tests and shut again: the server is shared with the specs that expect a first day.
  */
 const frontier = (page: Page, floor: number) => page.request.post('/api/dev/floor', { data: { frontier: floor } });
-const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+const noOverflow = async (page: Page) => expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
 
 async function enter(page: Page, prefix: string) {
   const id = Date.now().toString(36).slice(-6);

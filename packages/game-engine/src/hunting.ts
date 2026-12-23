@@ -4,7 +4,7 @@ import {
   CHAIN_BASIC, CHAIN_MAX, CHAIN_WAIT, FEATURES, effectivePartyOrder, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
 } from '@aincrad/shared';
 import {
-  lifePercent, type LifeId, BALANCE, SWORD_SKILLS, fieldPackRange, basicAttack, affinityBand, getMonster, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
+  getItem, lifeGrowth, lifePercent, type LifeId, type Recipe, BALANCE, SWORD_SKILLS, fieldPackRange, basicAttack, affinityBand, getMonster, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
   type MonsterAbility, type MonsterDef, type MoveTiming, type NpcAdventurerDef, type PositionDef, type StyleDef, type SwordSkillDef,
   fieldInterval, type SwordSkillEffect, type WeaponStats,
 } from '@aincrad/game-data';
@@ -24,7 +24,7 @@ import { chooseSituationalTechnique, observationHoldMs, preferPartyCandidate, wa
 import { evolveFeatures } from './featureEvolution.ts';
 import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
 import type { NpcPlan } from '@aincrad/shared';
-import { atLeast, cellFragment, confidenceFor, surer, townFragment, type Confidence } from './knowledge.ts';
+import { atLeast, cellFragment, confidenceFor, factKind, surer, townFragment, type Confidence } from './knowledge.ts';
 import { boutsTo, gateTown, headFor, homeBouts, nearestTown, townKnown, townsAround, walkOn, type Walk } from './roads.ts';
 import { proficiencyStat, statsAtFloor } from './opponent.ts';
 import { applyFloorXp, killXpMultiplier } from './xp.ts';
@@ -35,6 +35,8 @@ import { planTelegraphResponse, responseLatency } from './telegraphResponse.ts';
 import { emptyInterruptReport, perceiveCue, tallyCue, type CueStage, type InterruptReport } from './perception.ts';
 import { decideIntervention, emptyPartyPsycheReport, leaderCoordination, rallyShakenMs, type PartyPsycheReport } from './partyPsyche.ts';
 import { abilityRating } from './abilityPractice.ts';
+import { CAMP_FOOD, campDish, campFishing, canMake, carriedMeal, emptyCampReport, getRecipe, mealRelief, recipeBouts, type CampReason, type CampReport, type CampState } from './camp.ts';
+import { breaksAt, calmLine, restHp, restsBelow } from './restRules.ts';
 import { addStress, RECENT_SHOCKS, emptyPsycheReport, judgeShock, lethalRiskSeen, shockSeverity, shockStress, stressOf, worse, type PsycheReport, type PsychCondition } from './psyche.ts';
 import { decideDeviation, effectiveDoctrine, MAX_STEP_DELAYS, decideEmergency, emptyDecisionSummary, recordDecision, selectAutomaticAction, takeTimetableStep, type Decision, type DecisionSummary, type ReactiveAssessment, type TechniqueJudgment } from './decision.ts';
 import { attackBonus, learnAttack, learnRegeneration, regenerationEffect, swordSkillEffect, type AttackFamiliarity, type FamiliarityStat } from './familiarity.ts';
@@ -54,6 +56,8 @@ function leastOf(a: SwordSkillUsage, b: SwordSkillUsage): SwordSkillUsage {
 export const DEFAULT_POLICY: HuntingPolicy = {
   potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'balanced', lowHpSwordSkills: 'opportunistic',
 };
+/** What a character that has never set its own policy hunts by: rested before every fight, without idling over a scratch (A48). */
+export const STARTING_POLICY: HuntingPolicy = { ...DEFAULT_POLICY, restAt: 80 };
 
 /** Older stored policies used 'conservative' for "finishers only". */
 export function normalizePolicy(p: HuntingPolicy): HuntingPolicy {
@@ -170,6 +174,24 @@ export interface HuntState {
   xpMult?: number;
   /** hunting together (A30): this character's party role and the companions in the same area */
   party?: HuntParty;
+  /** the named monsters of this ground the character has set out after (A47), as long as they stand */
+  quarry?: string[];
+  /** creatures of this ground the character has decided not to harm, for a story (A46): it only ever watches them */
+  spare?: string[];
+  /** recovering at a camp spot or in hiding (A48); absent while hunting */
+  camp?: CampState;
+  /** food carried along: ingredients a camp can cook and meals (A48). Drops join it as the hunt goes on. */
+  pantry?: Record<string, number>;
+}
+
+/** What one bout came to, for whoever keeps count of it beyond the hunt: quests (A46). Not an outcome. */
+export interface HuntDeed {
+  bout: number;
+  /** spent on the ground itself, not on its roads */
+  ground?: true;
+  kills?: Record<string, number>;
+  /** cells of the map this account had never seen drawn */
+  cells?: number;
 }
 
 /** A companion's technique, timing already adjusted for its practice. */
@@ -301,8 +323,11 @@ export type TraceEvent =
   | { t: number; k: 'kill'; h: number; effort: number; col: number; drops: string[]; xp: number }
   | { t: number; k: 'dead' }
   | { t: number; k: 'reset' }
-  | { t: number; k: 'avoid'; ok: boolean }
-  | { t: number; k: 'rest' };
+  /** `ring`: slipped out of a ring of enemies before it closed (A48) */
+  | { t: number; k: 'avoid'; ok: boolean; ring?: 1 }
+  /** one bout of a rest (A48): why, at a known camp spot or in hiding, how many bouts of settling in are left (this one
+   * included), and what was done there */
+  | { t: number; k: 'camp'; why: CampReason; known: boolean; setup?: number; fish?: 1; cook?: string; ate?: string; caught?: string; over?: 1 };
 
 export interface TraceBout {
   slots?: number[];
@@ -377,8 +402,8 @@ export interface HuntResult {
   timetableLate?: number;
   state: HuntState;
   outcome: HuntOutcome;
-  /** why the character left the field (disengage threshold, potions exhausted, fled, crystal) */
-  stopReason: 'disengage' | 'exhausted' | 'fled' | 'crystal' | 'death' | null;
+  /** why the character left the field (disengage threshold, potions exhausted, fled, at its stress limit, crystal) */
+  stopReason: 'disengage' | 'exhausted' | 'fled' | 'limit' | 'crystal' | 'death' | null;
   /** the town reached, when the outcome is 'withdrawn' or 'escaped' */
   arrivedAt?: string;
   /** towns whose place this pass brought to light: by the map, on the road, or by walking in on a companion's word */
@@ -430,10 +455,14 @@ export interface HuntResult {
   partyPsyche: PartyPsycheReport;
   /** Phase 13: each companion's stress after the pass, by ally key */
   allyStress: Record<string, number>;
+  /** camp breaks: how often, how long, and what was cooked, eaten, caught and used up (A48) */
+  camp: CampReport;
   /** Phase 14: enemy Sword Skill wind-ups the character could answer, by the furthest stage reached. Not an outcome. */
   interrupts: InterruptReport;
   /** the last `decisionLog` decisions, oldest first (only when requested; never sent to clients as-is) */
   decisionLog?: Decision[];
+  /** every bout that came to something, in order (only when requested) */
+  deeds?: HuntDeed[];
   /** the last `traceBouts` bouts actually played, oldest first (empty when tracing is off) */
   trace: TraceBout[];
   /** Local combat clock within the lethal bout, including earlier fights. */
@@ -446,6 +475,7 @@ export interface HuntResult {
 const H = BALANCE.hunting;
 const P = H.party;
 const PSY = BALANCE.psyche;
+const CAMP = PSY.camp;
 const PP = BALANCE.partyPsyche;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const d8 = (v: number) => v - BALANCE.creation.baseAttribute;
@@ -489,6 +519,7 @@ class Pass {
     damageTaken: 0, allyDamageTaken: 0, regeneration: 0, allyRegeneration: 0, predictedEvades: 0, attackStats: {}, breaks: 0, readMisses: 0, switches: 0, linkedHits: 0, windowHits: 0, packs: 0, largestPack: 0, allyDmg: 0, aids: 0, aimed: [0, 0], allyHp: {},
     minHpFraction: 1, fragments: [], observations: {}, unlocks: [], log: [], deathCause: null, trace: [], townsFound: [],
     decisions: emptyDecisionSummary(), psyche: emptyPsycheReport(), partyPsyche: emptyPartyPsycheReport(), allyStress: {}, interrupts: emptyInterruptReport(),
+    camp: emptyCampReport(),
   };
   /** how many recent decisions to keep in `r.decisionLog` (0 = counters only) */
   keepDecisions = 0;
@@ -564,6 +595,8 @@ class Pass {
   /** start of the current fight within the bout (a bout can hold more than one fight) */
   tBase = 0;
   private frag = new Set<string>();
+  /** cells mapped so far in this pass that the account did not have */
+  newCells = 0;
   bout = 0;
 
   readonly policy: HuntingPolicy;
@@ -649,6 +682,7 @@ class Pass {
     if (!this.frag.has(id)) {
       this.frag.add(id);
       this.r.fragments.push(id);
+      if (!confidence && factKind(id) === 'cell') this.newCells++;
     }
     this.r.observations[id] = (this.r.observations[id] ?? 0) + 1;
   }
@@ -816,9 +850,214 @@ class Pass {
     return this.rng.next() < clamp(H.reactBase + H.perPointJudgment * d8(this.judgmentNow())
       + (emergency ? abilityBonus(this.s.familiarity.abilityPractice, 'emergencyResponse') : 0), 0.15, 0.95);
   }
+  /** HP % at or under which the character rests before the next fight (A48). */
+  restBelow(): number {
+    return restsBelow(this.policy, this.s.potions);
+  }
   /** A camp spot on this area's map known well enough to rest at. */
   knowsCamp(): boolean {
-    return this.area.map.some((row, y) => [...row].some((c, x) => c === 'C' && atLeast(this.known(cellFragment(this.area.id, x, y)), 'inferred')));
+    return this.knowsPlace('C');
+  }
+  knowsPlace(kind: 'C' | 'W'): boolean {
+    return this.area.map.some((row, y) => [...row].some((c, x) => c === kind && atLeast(this.known(cellFragment(this.area.id, x, y)), 'inferred')));
+  }
+
+  /* ---- A48: concentration, the camp and the limit */
+  /** What a fight cost in concentration: how long, how the opponent compares, how many at once, shared among the fighters. */
+  strain(mon: MonsterDef, ms: number, enemies: number, hunters: number, level: number): number {
+    const C = PSY.concentration;
+    const load = clamp(2 ** ((mon.level - level) / C.levelsToDouble), C.min, C.max);
+    return C.perSecond * ms / 1000 * load * (1 + C.perExtraEnemy * Math.max(0, enemies - hunters)) / hunters;
+  }
+  /** A hunter with a clear head sees a ring closing before it is closed. Rolled apart, so other fights keep their rolls. */
+  noticesRing(): boolean {
+    const N = H.notice;
+    const chance = clamp(N.base + N.perDetection * (d8(this.a.detection) + this.skillBonus(this.s.searching))
+      - N.perStress * Math.max(0, stressOf(this.s.familiarity.psyche) - N.clearBelow), N.min, N.max);
+    return new Rng(deriveSeed(this.rng.state, 0x51e9)).next() < chance;
+  }
+  /** The policy's stress line for a camp break; null: the player wants none. */
+  breakLine(): number | null {
+    return breaksAt(this.policy);
+  }
+  /** A break is due: the character has reached its line, or a hired companion is close to asking to go home. */
+  overLine(): boolean {
+    const line = this.breakLine();
+    if (!PSY.enabled || line === null) return false;
+    if (stressOf(this.s.familiarity.psyche) >= line) return true;
+    const limit = PSY.npcRestAbove - CAMP.companionMargin;
+    return (this.s.party?.allies ?? []).some((al, j) => al.kind === 'npc' && !!al.mind && this.allyHp[j]! > 0 && this.allyStress[j]! >= limit);
+  }
+  /** Rested enough to hunt on: the character below its calm line, and every companion well clear of its limit. */
+  calm(): boolean {
+    if (stressOf(this.s.familiarity.psyche) > calmLine(this.breakLine() ?? PSY.limit)) return false;
+    const goal = PSY.npcRestAbove - CAMP.companionMargin - CAMP.companionRelief;
+    return (this.s.party?.allies ?? []).every((al, j) => al.kind !== 'npc' || !al.mind || this.allyHp[j]! <= 0 || this.allyStress[j]! <= goal);
+  }
+  atLimit(): boolean {
+    return PSY.enabled && stressOf(this.s.familiarity.psyche) >= PSY.limit;
+  }
+  /** What a rest is decided by: whoever fights beside the character has to be fit for the next fight too (`restHp`). */
+  partyHp(): number {
+    return restHp(this.hpFrac, (this.s.party?.allies ?? []).map((al, j) => this.allyHp[j]! / al.maxHp));
+  }
+  /** Hurt as far as the player's rest line, or so badly that nobody would look for a fight. */
+  hurt(): boolean {
+    return this.hpFrac <= H.field.forcedRest || this.partyHp() <= this.restBelow();
+  }
+  /** Between fights: is it time to rest? At the limit there is no staying. */
+  takeStock() {
+    if (this.s.camp) return;
+    if (this.atLimit()) this.startReturn('limit');
+    else if (this.overLine()) this.pitch('stress');
+    else if (this.hurt()) this.pitch('rest');
+  }
+  /** Stop hunting and look for a place to rest. */
+  pitch(reason: CampReason) {
+    const s = this.s;
+    const tired = stressOf(s.familiarity.psyche) >= (this.breakLine() ?? Infinity) ? undefined
+      : (s.party?.allies ?? []).find((al, j) => al.kind === 'npc' && this.allyStress[j]! >= PSY.npcRestAbove - CAMP.companionMargin);
+    s.camp = { reason, setup: H.rest.setup, bouts: 0 };
+    if (reason === 'stress') this.r.camp.breaks++;
+    else this.r.camp.rests++;
+    this.log(reason === 'stress' && tired ? `${subject(tired.nameKo)} 지쳐 함께 쉴 자리를 찾음`
+      : reason === 'stress' ? '긴장이 쌓여 야영할 자리를 찾음'
+      : this.partyHp() < this.hpFrac * 100 ? `다친 동료와 쉴 자리를 찾음 (파티 평균 HP ${Math.round(this.partyHp())}%)`
+      : `쉴 자리를 찾음 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
+  }
+  /** Food comes from the hunt's own pack: drops join it, what is used leaves it. Totals go to the report for the server. */
+  store(itemId: string, n: number) {
+    if (!CAMP_FOOD.has(itemId)) return;
+    const pantry = this.s.pantry ??= {};
+    pantry[itemId] = (pantry[itemId] ?? 0) + n;
+  }
+  private use(itemId: string, n: number) {
+    this.store(itemId, -n);
+    const used = this.r.camp.used;
+    used[itemId] = (used[itemId] ?? 0) + n;
+  }
+  /** One unit of a life skill done at camp: practised like a unit in the workshop. */
+  private practiseLife(r: Recipe) {
+    const prof = this.s.life?.[r.skill];
+    if (prof !== undefined) this.s.life = { ...this.s.life, [r.skill]: lifeGrowth(prof, r, 1) };
+  }
+  private relieveAll(amount: number, share: number) {
+    this.stress(-amount, false);
+    (this.s.party?.allies ?? []).forEach((al, j) => {
+      if (this.allyHp[j]! > 0) this.allyStress[j] = Math.max(0, this.allyStress[j]! - amount * share);
+    });
+  }
+  private eat(itemId: string) {
+    const relief = mealRelief(itemId);
+    this.relieveAll(relief, CAMP.companionShare);
+    this.r.camp.eaten[itemId] = (this.r.camp.eaten[itemId] ?? 0) + 1;
+    this.log(`${withParticle(getItem(itemId)?.nameKo ?? itemId, '을', '를')} 먹고 긴장을 풂 (스트레스 −${relief})`);
+  }
+
+  /** One bout of a rest or a camp break (A48). HP has already recovered, faster once the character has settled in. */
+  campBout(): HuntOutcome {
+    const s = this.s, camp = s.camp!;
+    const settling = camp.setup > 0;
+    camp.bouts++;
+    this.r.camp[settling ? 'settled' : 'rested']++;
+    // Whoever rests looks around for a better place to rest; a fisher looks for water too.
+    const spots = [...(this.knowsCamp() ? [] : ['C']), ...(s.life?.fishing !== undefined && !this.knowsPlace('W') ? ['W'] : [])];
+    for (const kind of spots) {
+      const cells = this.area.map.flatMap((row, y) => [...row].flatMap((c, x) => (c === kind ? [cellFragment(this.area.id, x, y)] : [])));
+      if (cells.length && this.rng.next() < CAMP.scout) this.addFragment(cells[this.rng.int(0, cells.length - 1)]!);
+    }
+    const known = this.knowsCamp();
+    const ev: Extract<TraceEvent, { k: 'camp' }> = { t: 0, k: 'camp', why: camp.reason, known, ...(settling && { setup: camp.setup }) };
+    const rod = this.knowsPlace('W') ? campFishing(s.life) : undefined;
+    if (settling) camp.setup--;
+    else {
+      const pace = camp.reason !== 'stress' ? PSY.relief.woundRestBout : known ? PSY.relief.campRestBout : PSY.relief.hiddenRestBout;
+      this.stress(-pace * (known || rod ? 1 + this.lifeBonus('fishing') : 1), false);
+      (s.party?.allies ?? []).forEach((al, j) => {
+        if (this.allyHp[j]! > 0) this.allyStress[j] = Math.max(0, this.allyStress[j]! - pace);
+      });
+    }
+    if (camp.reason === 'stress' && !settling) {
+      if (rod) {
+        ev.fish = 1;
+        camp.fishing = (camp.fishing ?? 0) + 1;
+        if (camp.fishing >= recipeBouts(rod)) {
+          camp.fishing = 0;
+          this.practiseLife(rod);
+          this.r.drops[rod.output] = (this.r.drops[rod.output] ?? 0) + rod.quantity;
+          this.r.camp.caught[rod.output] = (this.r.camp.caught[rod.output] ?? 0) + rod.quantity;
+          this.store(rod.output, rod.quantity);
+          ev.caught = rod.output;
+        }
+      }
+      this.tendFire(camp, ev);
+    }
+    // What the bout is about comes first, ahead of the recovery it brings.
+    this.cur?.ev.unshift(ev);
+    // Nobody rests unseen for certain: the more dangerous the ground, the sooner something comes along.
+    const risk = this.area.encounterChance * H.rest.found[this.area.risk] * (settling ? H.rest.settling : 1) * (known ? BALANCE.knowledge.campRestFactor : 1);
+    if (this.rng.next() < risk) {
+      this.r.camp.found++;
+      const res = this.fight(pickSpawn(this.area, this.rng), false);
+      if (res === 'dead') return 'dead';
+      if (res === 'crystal') return this.teleport();
+      // The place is known to them now. Whoever still needs rest looks for another one.
+      if (camp.reason === 'stress' && res !== 'fled') camp.setup = H.rest.setup;
+      else delete s.camp;
+      if (res === 'fled') return this.breakOff();
+      this.heedLines();
+      return 'continue';
+    }
+    if (settling || this.partyHp() < H.rest.until) return 'continue';
+    if (camp.reason === 'stress' && !this.calm() && camp.bouts < CAMP.maxBouts) return 'continue';
+    delete s.camp;
+    if (camp.reason === 'stress' && !this.calm() && this.overLine()) {
+      // Two hours were not enough to get back under the line: this place does not let the character rest.
+      this.startReturn('limit');
+      return 'continue';
+    }
+    ev.over = 1;
+    this.log(camp.reason === 'stress' ? '야영을 마치고 사냥을 이어 감' : '숨을 고르고 사냥을 이어 감');
+    return 'continue';
+  }
+  /** The meal of a break: cooked over the fire if the character can, else what it carries. One a break. */
+  private tendFire(camp: CampState, ev: Extract<TraceEvent, { k: 'camp' }>) {
+    if (camp.fed) return;
+    const need = stressOf(this.s.familiarity.psyche) - calmLine(this.breakLine() ?? PSY.limit);
+    const pantry = this.s.pantry ??= {};
+    if (camp.cooking) {
+      ev.cook = camp.cooking.recipe;
+      if (--camp.cooking.left > 0) return;
+      const dish = getRecipe(camp.cooking.recipe)!;
+      delete camp.cooking;
+      if (canMake(dish, pantry)) {
+        for (const [id, n] of Object.entries(dish.inputs)) this.use(id, n);
+        this.practiseLife(dish);
+        this.r.camp.cooked[dish.output] = (this.r.camp.cooked[dish.output] ?? 0) + dish.quantity;
+        if (dish.quantity > 1) {
+          this.r.drops[dish.output] = (this.r.drops[dish.output] ?? 0) + dish.quantity - 1;
+          this.store(dish.output, dish.quantity - 1);
+        }
+        this.eat(dish.output);
+        ev.ate = dish.output;
+        camp.fed = true;
+        return;
+      }
+    }
+    if (need <= 0) return;
+    const dish = campDish(this.s.life, pantry, need);
+    if (dish) {
+      camp.cooking = { recipe: dish.id, left: recipeBouts(dish) };
+      ev.cook = dish.id;
+      return;
+    }
+    const meal = carriedMeal(pantry, need);
+    if (meal) {
+      this.use(meal, 1);
+      this.eat(meal);
+      ev.ate = meal;
+      camp.fed = true;
+    }
   }
 
   /**
@@ -826,7 +1065,12 @@ class Pass {
    * mixed, so grounds whose groups are all of one kind keep the rolls they had. One build per species and group.
    */
   company(front: MonsterDef, count: number, prepared: (m: MonsterDef) => MonsterDef): MonsterDef[] {
-    const table = count > 0 ? this.area.spawns.find((s) => s.monsterId === front.id)?.with : undefined;
+    if (front.named) {
+      const kind = front.named.company;
+      return kind && count > 0 ? Array<MonsterDef>(count).fill(prepared(fieldMonster(this.area, getMonster(kind)!, 0.5))) : [];
+    }
+    // A group with somebody in it who is to be spared is let go by; the one taken on instead has none (A46).
+    const table = count > 0 ? this.area.spawns.find((s) => s.monsterId === front.id)?.with?.filter((w) => !this.s.spare?.includes(w.monsterId)) : undefined;
     if (!table) return Array<MonsterDef>(count).fill(front);
     const rng = new Rng(deriveSeed(this.rng.state, 0xc0a97));
     const kinds = new Map<string, MonsterDef>();
@@ -842,6 +1086,7 @@ class Pass {
   /** Only a sighted species can override the general doctrine. A pinned technique replaces the weighted cycle. */
   encounterPolicy(mon: MonsterDef): HuntingPolicy {
     const p = this.policy;
+    if (this.s.spare?.includes(mon.id)) return { ...p, engage: 'scout', scoutFocus: 'monster' };
     const rule = p.monsterRules?.find((r) => r.monsterId === mon.id);
     if (!rule || !this.known(`monster:${mon.id}:sighted`)) return p;
     return {
@@ -859,12 +1104,29 @@ class Pass {
   /** The engage rule, judged on the level the character can see. A species marked to be left alone always is. */
   shouldAvoid(mon: MonsterDef, policy: HuntingPolicy): boolean {
     if (policy.monsterRules?.some((r) => r.monsterId === mon.id && r.mode === 'avoid') && this.known(`monster:${mon.id}:sighted`)) return true;
+    // Whoever went after it does not turn away because it is strong; out to look, one still only looks.
+    if (mon.named && policy.engage !== 'scout') return false;
     switch (policy.engage ?? 'all') {
       case 'scout': return true;
       case 'all': return false;
       case 'avoidStrong': return mon.level >= this.s.level + H.strongLevelGap;
       case 'weakOnly': return mon.level > this.s.level;
     }
+  }
+
+  /** A creature to be left alone rather than looked at: slipped past where it is met. */
+  unwelcome(mon: MonsterDef): boolean {
+    const p = this.encounterPolicy(mon);
+    return p.engage !== 'scout' && this.shouldAvoid(mon, p);
+  }
+  /**
+   * Whether this group is seen from afar and walked around (A48). Being told to leave a species alone means as much: for
+   * one the character knows by sight it does not come down to slipping past at the last moment. Rolled apart, so hunts
+   * without such an order keep their rolls.
+   */
+  givesWideBerth(group: readonly MonsterDef[]): boolean {
+    const clear = (m: MonsterDef) => !!this.s.spare?.includes(m.id) || (this.unwelcome(m) && !!this.known(`monster:${m.id}:sighted`));
+    return group.some(clear) && new Rng(deriveSeed(this.rng.state, 0x71de)).next() < H.wideBerth;
   }
 
   /**
@@ -1097,9 +1359,10 @@ class Pass {
     this.log(`회복 포션 사용 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
   }
 
-  fleeChance(mon: MonsterDef) {
+  /** `failed`: flights already failed in this encounter. Every step away counts, so the next one starts further off (A48). */
+  fleeChance(mon: MonsterDef, failed = 0) {
     return clamp(
-      H.fleeBase + 0.04 * d8(escapeRating(this.a)) + 0.02 * this.skillBonus(this.s.hiding) - mon.pursuit
+      H.fleeBase + H.fleeGain * failed + 0.04 * d8(escapeRating(this.a)) + 0.02 * this.skillBonus(this.s.hiding) - mon.pursuit
         + abilityBonus(this.s.familiarity.abilityPractice, 'disengagement'),
       0.05, 0.9,
     );
@@ -1140,8 +1403,9 @@ class Pass {
     const scouting = !returning && policy.engage === 'scout';
     const survey = scouting && policy.scoutFocus === 'area';
     const tracking = scouting && policy.scoutFocus === 'monster';
+    // Whoever knows what a burst fruit brings aims past it, unless told otherwise (A48): that is what kills a lone hunter there.
     const response = variant === 'fruit' && this.known('monster:littleNepenthes:ability:fruit')
-      ? policy.fruitResponse : undefined;
+      ? policy.fruitResponse ?? 'precise' : undefined;
     if (variant) {
       this.addFragment('monster:littleNepenthes:ability:' + variant);
       this.log(variant === 'flower' ? '꽃 핀 개체 발견 · 밑씨 채집 가능'
@@ -1155,19 +1419,26 @@ class Pass {
     if (!survey) this.observe(mon, undefined, scouting, tracking);
     const hunters = 1 + (this.s.party?.allies.length ?? 0);
     let pack = 1;
+    /** a ring of enemies seen in time (A48): the encounter ends before it starts */
+    let slipped = false;
     if (!returning && !scouting && this.area.surroundChance) {
       const ambushRoll = this.rng.next();
       const { min, max } = fieldPackRange(hunters, policy.groupSearch);
       pack = min === max ? min : this.rng.int(min, max);
       const cautious = policy.groupSearch === 'cautious';
       if (cautious) this.practice.addAbility('riskAssessment');
-      const surroundChance = this.area.surroundChance * (cautious ? 0.4 * (1 - abilityBonus(this.s.familiarity.abilityPractice, 'riskAssessment')) : 1);
-      if (ambushRoll < surroundChance) pack = Math.max(3, pack);
+      // A lone hunter looks for stragglers, not for groups, unless it is told to seek them out (A48).
+      const surroundChance = this.area.surroundChance * (cautious || (hunters === 1 && policy.groupSearch !== 'packs') ? 0.4 * (1 - abilityBonus(this.s.familiarity.abilityPractice, 'riskAssessment')) : 1);
+      if (ambushRoll < surroundChance) {
+        pack = Math.max(3, pack);
+        // More of them than there are hunters is a ring to stay out of. Whoever was told to look for groups has found one.
+        slipped = pack > hunters && policy.groupSearch !== 'packs' && this.noticesRing();
+      }
     }
     // Stagger first attacks over the same span as the original three-enemy ambush.
     // A wing keeps its opponent and attack clock as the front enemy falls.
     const firstFlank = pack > 1 && hunters > 1 ? this.rng.int(0, hunters - 1) : 0;
-    const flankTimers: { due: number; target: number; mon: MonsterDef; seen?: boolean }[] =
+    const flankTimers: { due: number; target: number; mon: MonsterDef; seen?: boolean; /** still on its way until then */ from?: number }[] =
       this.company(mon, pack - 1, prepared).map((other, j) => ({
         due: other.intervalMs * (0.55 + 0.4 * j / Math.max(1, pack - 2)),
         target: (firstFlank + j) % hunters,
@@ -1175,6 +1446,7 @@ class Pass {
       }));
     // Everyone in the group is in plain sight from the start, whoever stands in front.
     for (const wing of flankTimers) if (wing.seen) this.observe(wing.mon);
+    const around = !returning && !slipped && this.givesWideBerth([mon, ...flankTimers.map((f) => f.mon)]);
     /** who waits behind the front enemy, for the playback; nothing to say when they are all alike */
     const behind = () => flankTimers.some((f) => f.mon.id !== mon.id) ? { others: flankTimers.map((f) => f.mon.id) } : {};
     const growth = fieldGrowthScale(this.area.floor, this.s.level);
@@ -1200,7 +1472,7 @@ class Pass {
       this.practice = undefined;
     };
     let t = 0;
-    const ambushed = this.rng.next() < ambush;
+    const ambushed = this.rng.next() < ambush && !around;
     if (ambushed) this.stress(PSY.gain.ambushed);
     let monNext = ambushed ? 0 : mon.intervalMs * H.field.openingRatio;
     /** When the character expects the next attack to start: what it saw plus the monster's average recovery.
@@ -1241,6 +1513,8 @@ class Pass {
     // Only connected direct hits can rupture fruit, including an ally's hit or the killing blow.
     let webDisabled = false;
     let pocketPicked = false;
+    /** a burst fruit has called in more than there are hunters: they make off before the others are there (A48) */
+    let swarmed = false;
     const knowsMove = (id: string) => atLeast(this.known(`monster:${mon.id}:ability:${id}`), 'inferred');
     const directHit = (power: number, pattern: AttackPattern) => {
       let swarm = 0;
@@ -1254,13 +1528,21 @@ class Pass {
         variant = undefined;
         if (!flankTimers.length) this.r.packs++;
         swarm = 2;
-        for (let j = 0; j < swarm; j++) flankTimers.push({ due: t + 1600 + 400 * j, target: j % n, mon });
+        for (let j = 0; j < swarm; j++) flankTimers.push({ due: t + 1600 + 400 * j, from: t + 1600 + 400 * j, target: j % n, mon });
         this.r.largestPack = Math.max(this.r.largestPack, flankTimers.length + 1);
-        this.log('붉은 열매 파열 · 냄새를 맡은 네펜데스 두 마리가 합류');
+        // Told to strike regardless, or to look for groups, it stands its ground.
+        swarmed = flankTimers.length + 1 > n && policy.fruitResponse !== 'normal' && policy.groupSearch !== 'packs' && this.noticesRing();
+        this.log(`붉은 열매 파열 · 냄새를 맡은 네펜데스 두 마리가 합류${swarmed ? ' · 에워싸이기 전에 물러난다' : ''}`);
       }
       return { damage, swarm };
     };
     const end = (res: 'won' | 'fled' | 'crystal' | 'dead' | 'reset' | 'avoided') => {
+      if (res !== 'dead' && t > 0) {
+        this.stress(this.strain(mon, t, pack, hunters, this.s.level) * (1 - this.lifeBonus('cooking')));
+        allies.forEach((al, j) => {
+          if (al.a.kind === 'npc' && !al.down) this.allyStress[j] = Math.min(PSY.max, this.allyStress[j]! + this.strain(mon, t, pack, hunters, al.a.level));
+        });
+      }
       settlePractice();
       for (const c of cues) tallyCue(this.r.interrupts, c.stage!);
       if(res!=='dead'&&res!=='reset'&&this.s.hp>0&&this.s.features?.length&&this.featureEvidence.size){
@@ -1400,6 +1682,7 @@ class Pass {
     // ---- the monster's current attack: wind-up until landAt, aimed at tgt (`cover`: a partner stepped in front)
     type Cast = { ability: MonsterAbility | null; timing: MoveTiming; startedAt: number; landAt: number; tgt: number; cover?: number; responseChecked?: boolean; featureHeld?: boolean; planHeld?: boolean; stage?: CueStage; errMs?: number };
     let cast = null as Cast | null;
+    let failedFlights = 0;
     let recoveryUntil = 0;
     // Freeze the attacker's roll. The target's commitment is evaluated at impact.
     const aim = (base: number, pattern: AttackPattern, agility: number | undefined, roll: number, read: number): Aim =>
@@ -2006,10 +2289,16 @@ class Pass {
     const counterOf = (i: number) => H.counterHitMult * (t < hs[i]!.counterUntil ? hs[i]!.counterMult : 1);
 
     // Engage rule: try to slip past monsters the policy says to leave alone. Failing just means it noticed: the fight starts normally.
-    const unwelcome = (m: MonsterDef) => { const p = this.encounterPolicy(m); return p.engage !== 'scout' && this.shouldAvoid(m, p); };
-    if (!returning && !ambushed && (response === 'avoid' || this.shouldAvoid(mon, policy) || flankTimers.some((f) => f.seen && unwelcome(f.mon)))) {
+    if (slipped) {
+      this.r.camp.ringsSlipped++;
+      this.log(`${withParticle(mon.nameKo, '이', '가')} 에워싸기 전에 빠져나감`);
+      this.ev({ t: 0, k: 'avoid', ok: true, ring: 1 });
+      this.practice.addAbility('riskAssessment');
+      return end('avoided');
+    }
+    if (!returning && !ambushed && (around || response === 'avoid' || this.shouldAvoid(mon, policy) || flankTimers.some((f) => f.seen && this.unwelcome(f.mon)))) {
       if (!survey) this.addFragment(`monster:${mon.id}:pursuit`);
-      if (this.rng.next() < Math.min(H.avoidMax, this.fleeChance(mon) * H.avoidFactor + (scouting ? H.scouting.slipBonus : 0))) {
+      if (around || this.rng.next() < Math.min(H.avoidMax, this.fleeChance(mon) * H.avoidFactor + (scouting ? H.scouting.slipBonus : 0))) {
         this.log(`${withParticle(mon.nameKo, '을', '를')} 피해 지나감`);
         this.ev({ t: 0, k: 'avoid', ok: true });
         return end('avoided');
@@ -2188,10 +2477,12 @@ class Pass {
       if ((free || urgentCrystal) && castEnd === null) {
         const pct = this.hpFrac * 100;
         const p = policy;
-        const retreat = returning || (p.retreatAt > 0 && pct <= p.retreatAt);
+        // Out of potions, the line at which it would have drunk one is where a hunter breaks away (A48).
+        const retreatAt = this.s.potions === 0 && p.retreatAt > 0 ? Math.max(p.retreatAt, p.potionAt) : p.retreatAt;
+        const retreat = returning || swarmed || (retreatAt > 0 && pct <= retreatAt);
         const emergency = decideEmergency({
           hpPct: pct, returning, scouting, scoutRetryDue: t >= scoutRetryAt,
-          crystalAt: p.crystalAt, retreatAt: p.retreatAt, potionAt: p.potionAt,
+          crystalAt: p.crystalAt, retreatAt, potionAt: p.potionAt, caught: failedFlights > 0, swarmed,
           crystals: this.s.crystals, crystalAllowed: !!this.area.crystalAllowed, potions: this.s.potions, potionActive: this.s.hotMs > 0,
           panicked: this.condition() === 'panicked',
           lethalRisk,
@@ -2223,7 +2514,9 @@ class Pass {
         } else if (emergency?.action === 'retreat') {
           this.grow('hiding', H.profPerFlee, growth, `flee:${mon.id}`, mon);
           this.addFragment(`monster:${mon.id}:pursuit`);
-          if (this.rng.next() < this.fleeChance(mon) * H.field.escapeFactor ** flankTimers.filter(f => !f.target || !alive(f.target)).length) {
+          const ring = flankTimers.filter(f => (!f.target || !alive(f.target)) && !(f.from && t < f.from)).length;
+          const chance = this.fleeChance(mon, failedFlights) * H.field.escapeFactor ** ring;
+          if (this.rng.next() < chance) {
             this.log(`${mon.nameKo}에게서 이탈 성공`);
             this.ev({ t, k: 'flee', ok: true });
             if (panicFlight) this.r.psyche.panicEscapes++;
@@ -2231,6 +2524,7 @@ class Pass {
             return end(scouting && !retreat ? 'avoided' : 'fled');
           }
           this.ev({ t, k: 'flee', ok: false });
+          failedFlights++;
           this.stress(PSY.gain.failedEscape);
           this.log(`이탈 실패 (HP ${Math.round(this.s.hp)}/${this.s.maxHp})`);
           scoutRetryAt = t + H.scouting.retryMs;
@@ -2662,6 +2956,7 @@ class Pass {
       // ---- monster defeated
       if (monHp <= 0) {
         this.r.kills[mon.id] = (this.r.kills[mon.id] ?? 0) + 1;
+        if (mon.named) this.s.quarry = this.s.quarry?.filter((id) => id !== mon.id);
         this.addFragment(`monster:${mon.id}:defense`);
         // Hunting together: the kill is shared, with a party bonus (A30).
         const share = (1 + P.bonusPerMember * (n - 1)) / n;
@@ -2673,6 +2968,7 @@ class Pass {
           if (d.flowerOnly && variant !== 'flower') continue;
           if (dropRoll < d.chance * H.lootScale * share) {
             this.r.drops[d.itemId] = (this.r.drops[d.itemId] ?? 0) + 1;
+            this.store(d.itemId, 1);
             this.addFragment(`monster:${mon.id}:drop:${d.itemId}`);
             got.push(d.itemId);
           }
@@ -2901,21 +3197,23 @@ class Pass {
     return positionFor(policy.position, this.s.party?.role);
   }
 
-  /** companions for this fight; one knocked out earlier rejoins at reduced HP */
-  allyRuns(): AllyRun[] {
-    const list = this.s.party?.allies ?? [];
-    return list.map((ally, j) => {
-      if (this.allyHp[j]! <= 0) {
-        this.allyHp[j] = Math.round(ally.maxHp * P.reviveFraction);
-        this.allyRecovery[j]!.hotMs = 0;
-        this.allyRecovery[j]!.hotRate = 0;
-        this.ev({ t: 0, k: 'regen', i: j + 1, h: this.allyHp[j]!, gain: this.allyHp[j]!, relieved: false, potion: false });
-      }
-      return {
-        a: ally, hp: this.allyHp[j]!, down: false, next: ally.delayMs ?? 0, stiff: 0, pending: null,
-        step: 0, aidAt: 0, supplies: this.allyRecovery[j]!.supplies, waitUntil: 0,
-      };
+  /** Companions knocked out earlier are back on their feet, at reduced HP. */
+  raiseFallen() {
+    (this.s.party?.allies ?? []).forEach((ally, j) => {
+      if (this.allyHp[j]! > 0) return;
+      this.allyHp[j] = Math.round(ally.maxHp * P.reviveFraction);
+      this.allyRecovery[j]!.hotMs = 0;
+      this.allyRecovery[j]!.hotRate = 0;
+      this.ev({ t: 0, k: 'regen', i: j + 1, h: this.allyHp[j]!, gain: this.allyHp[j]!, relieved: false, potion: false });
     });
+  }
+  /** companions for this fight */
+  allyRuns(): AllyRun[] {
+    this.raiseFallen();
+    return (this.s.party?.allies ?? []).map((ally, j) => ({
+      a: ally, hp: this.allyHp[j]!, down: false, next: ally.delayMs ?? 0, stiff: 0, pending: null,
+      step: 0, aidAt: 0, supplies: this.allyRecovery[j]!.supplies, waitUntil: 0,
+    }));
   }
   saveAllies(allies: AllyRun[]) {
     allies.forEach((al, j) => {
@@ -2995,11 +3293,13 @@ class Pass {
   }
 
   /** An automatic retreat goes to the nearest town anybody in the party knows (A44). */
-  startReturn(reason: 'disengage' | 'exhausted') {
+  startReturn(reason: 'disengage' | 'exhausted' | 'limit') {
     if (this.s.phase === 'returning') return;
+    delete this.s.camp;
     this.makeFor(nearestTown(this.area, this.knowsTown, this.s.walk).town);
     this.r.stopReason = reason;
-    this.log(reason === 'disengage' ? '교전 중지 기준 도달 — 마을로 귀환 시작' : '회복 수단 소진 — 마을로 귀환 시작');
+    this.log(reason === 'disengage' ? '교전 중지 기준 도달 — 마을로 귀환 시작'
+      : reason === 'limit' ? '긴장이 한계에 이름 — 마을로 귀환 시작' : '회복 수단 소진 — 마을로 귀환 시작');
   }
 
   /** Walking past a town nobody knew: it can come into sight when it lies nearer than where the walk is going. */
@@ -3033,6 +3333,8 @@ class Pass {
     const s = this.s;
     this.tBase = 0;
     this.elapsed = 0;
+    // Called back, or on the road: the camp is broken up.
+    if (s.phase !== 'hunting') delete s.camp;
     // Prolonged exposure, and being out of supplies while hurt.
     this.stress(PSY.gain.perFieldBout * (1 - this.lifeBonus('cooking')), false);
     if (s.potions === 0 && this.hpFrac < 0.5) this.stress(PSY.gain.lowSupplies, false);
@@ -3059,15 +3361,9 @@ class Pass {
       return 'continue';
     }
 
-    // Rest rule: below the rest line, sit out this bout — faster recovery, fewer (but possible) encounters.
-    const restBelow = this.policy.rest === 'mid' ? H.rest.mid : this.policy.rest === 'full' ? H.rest.full : 0;
-    const exhausted = this.hpFrac <= H.field.forcedRest;
+    // Whoever has settled in to rest recovers faster (A48); while still preparing, no faster than on its feet.
     const walkingOut = s.phase === 'approach';
-    // Even a long expedition can rest and resume when the safety policy permits it.
-    const resting = !walkingOut && (exhausted || this.hpFrac * 100 < restBelow);
-    if (resting) this.ev({ t: 0, k: 'rest' });
-    if (resting && PSY.enabled && this.knowsCamp()) this.stress(-PSY.relief.campRestBout * (1 + this.lifeBonus('fishing')), false);
-    const restRate = resting ? H.rest.regenMult * selfCareMultiplier(this.a) : 1;
+    const restRate = s.camp?.setup === 0 ? H.rest.regenMult * selfCareMultiplier(this.a) : 1;
     const recover = (i: number, hp: number, max: number, rate: number) => {
       if (hp <= 0) return hp;
       const { factor } = regenerationEffect(i ? this.allyRecovery[i - 1]!.regeneration : s.familiarity.regeneration);
@@ -3079,12 +3375,17 @@ class Pass {
       }
       return hp + gain;
     };
+    // A rest is time enough to help the fallen up.
+    if (s.camp?.setup === 0) this.raiseFallen();
     s.hp = recover(0, s.hp, s.maxHp, H.regenPerBout);
     (s.party?.allies ?? []).forEach((al, j) => {
       this.allyHp[j] = recover(j + 1, this.allyHp[j]!, al.maxHp, P.regenPerBout);
     });
     if (walkingOut) return this.walkOut(roadAmbush());
-    if (exhausted) return 'continue';
+    this.takeStock();
+    if (s.phase !== 'hunting') return 'continue';
+    if (s.camp) return this.campBout();
+    this.r.camp.hunted++;
     // Exploration: a hunting bout sometimes maps one cell of the area (fog of war); a full map takes hours.
     const map = this.area.map;
     const cx = this.rng.int(0, map[0]!.length - 1);
@@ -3092,7 +3393,7 @@ class Pass {
     const focus = this.policy.engage === 'scout' ? this.policy.scoutFocus ?? 'mixed' : null;
     const mapChance = focus === 'area' ? H.scouting.surveyCellChance : focus === 'monster' ? 0
       : focus === 'mixed' ? H.scouting.cellChance : BALANCE.knowledge.cellChance;
-    const survey = focus === 'area' && !resting;
+    const survey = focus === 'area';
     const cell = cellFragment(this.area.id, cx, cy);
     const navigationBonus = survey ? abilityBonus(s.familiarity.abilityPractice, 'navigation') : 0;
     if (this.rng.next() < mapChance + navigationBonus) {
@@ -3103,16 +3404,18 @@ class Pass {
       }
       this.addFragment(cell);
     }
-    const restFactor = resting ? H.rest.encounterFactor * (this.knowsCamp() ? BALANCE.knowledge.campRestFactor : 1) : 1;
-    // A quick fight leaves time in the bout for another one (not while resting).
+    // A quick fight leaves time in the bout for another one.
     let left = H.boutSeconds * 1000;
     this.tBase = 0;
-    for (let fights = 0; fights <= (resting ? 0 : H.followUpMax); fights++) {
-      // a hurt character catches their breath instead of looking for the next fight
-      if (fights > 0 && (left < H.followUpMinMs || this.s.hp < this.s.maxHp * H.followUpMinHp)) break;
-      const chance = this.area.encounterChance * (focus === 'area' ? H.scouting.surveyEncounterFactor : 1) * restFactor * (fights === 0 ? 1 : Math.min(1, left / (H.boutSeconds * 1000 * H.followUpHalf)));
-      if (this.rng.next() >= chance) break;
-      const monster = pickSpawn(this.area, this.rng);
+    const named = this.quarryInSight();
+    for (let fights = 0; fights <= H.followUpMax; fights++) {
+      // A hurt character catches their breath instead of looking for the next fight, and the player's rest line counts for
+      // every fight of the bout: nobody told to rest under 90 % walks into another one at 75 % with seconds to spare (A48).
+      if (fights > 0 && (left < H.followUpMinMs || this.hpFrac < H.followUpMinHp || this.partyHp() <= this.restBelow())) break;
+      const found = fights === 0 ? named : undefined;
+      const chance = this.area.encounterChance * (focus === 'area' ? H.scouting.surveyEncounterFactor : 1) * (fights === 0 ? 1 : Math.min(1, left / (H.boutSeconds * 1000 * H.followUpHalf)));
+      if (!found && this.rng.next() >= chance) break;
+      const monster = found ?? pickSpawn(this.area, this.rng);
       this.grow('searching', H.profPerEncounter, fieldGrowthScale(this.area.floor, s.level), `search:${this.area.id}`, monster);
       const res = this.fight(monster, false);
       if (res === 'dead') return 'dead';
@@ -3127,16 +3430,36 @@ class Pass {
     return 'continue';
   }
 
-  /** the policy's lines after a fight: below them the character makes for a town */
+  /** The named monster the character is after, if it shows itself in this bout. Rolled apart, so other hunts keep their rolls. */
+  quarryInSight(): MonsterDef | undefined {
+    if (!this.s.quarry?.length) return undefined;
+    const rng = new Rng(deriveSeed(this.rng.state, 0x9a55));
+    const id = this.s.quarry.find(() => rng.next() < BALANCE.quest.quarryChance);
+    const mon = id && getMonster(id);
+    return mon ? fieldMonster(this.area, mon, 0.5) : undefined;
+  }
+
+  /**
+   * The policy's lines after a fight: told to go home when hurt, or still on the way out, the character makes for a town
+   * below them. Otherwise it recovers out here (A48, see `restBelow`).
+   */
   heedLines() {
     const pct = this.hpFrac * 100;
-    if (this.policy.disengageAt > 0 && pct <= this.policy.disengageAt) this.startReturn('disengage');
-    else if (this.policy.disengageAt > 0 && this.policy.potionAt > 0 && this.s.potions === 0 && pct <= this.policy.potionAt) this.startReturn('exhausted');
+    if (this.policy.disengageAt <= 0 || (this.policy.recoverIn !== 'town' && this.s.phase === 'hunting')) return;
+    if (pct <= this.policy.disengageAt) this.startReturn('disengage');
+    else if (this.policy.potionAt > 0 && this.s.potions === 0 && pct <= this.policy.potionAt) this.startReturn('exhausted');
   }
-  /** got away from a fight: that is enough for this outing */
+  /**
+   * Got away from a fight. That is enough of an outing for whoever recovers in a town. Out here the next bout takes stock, as
+   * after any other fight: a potion still at work may bring the character back over its rest line on the run (A48).
+   */
   breakOff(): HuntOutcome {
-    this.startReturn('disengage');
-    this.r.stopReason = 'fled';
+    if (this.policy.recoverIn !== 'town' && this.s.phase === 'hunting' && !this.atLimit()) {
+      delete this.s.camp;
+      return 'continue';
+    }
+    this.startReturn(this.atLimit() ? 'limit' : 'disengage');
+    if (!this.atLimit()) this.r.stopReason = 'fled';
     return 'continue';
   }
   teleport(): HuntOutcome {
@@ -3189,7 +3512,8 @@ export function turnTo(
  */
 export function simulateHunting(
   state: HuntState, area: HuntingAreaDef, policy: HuntingPolicy, bouts: number, rngState: number,
-  opts: { traceBouts?: number; tailOnly?: boolean; /** keep the last N decisions in `decisionLog` */ decisionLog?: number } = {},
+  opts: { traceBouts?: number; tailOnly?: boolean; /** keep the last N decisions in `decisionLog` */ decisionLog?: number;
+    /** list what every bout came to */ deeds?: boolean } = {},
 ): HuntResult {
   const p = new Pass(state, area, policy, rngState);
   p.keepDecisions = Math.max(0, Math.floor(opts.decisionLog ?? 0));
@@ -3198,8 +3522,10 @@ export function simulateHunting(
   let outcome: HuntOutcome = 'continue';
   let used = 0;
   const keep = opts.traceBouts ?? 0;
+  if (opts.deeds) p.r.deeds = [];
   for (; used < bouts && outcome === 'continue'; used++) {
     p.bout = used;
+    const before = p.r.deeds && { ground: p.s.phase === 'hunting', kills: { ...p.r.kills }, cells: p.newCells };
     // Tracing only observes; it never consumes randomness, so results are identical with or without it.
     // Only build the requested tail. A terminal settlement uses its durable death/return report.
     p.cur = keep > 0 && (!opts.tailOnly || used >= bouts - keep) ? {
@@ -3216,6 +3542,11 @@ export function simulateHunting(
     outcome = p.runBout();
     p.finishBout(outcome);
     p.commitDiscoveries();
+    if (before) {
+      const kills = Object.fromEntries(Object.entries(p.r.kills).flatMap(([id, n]) => (n > (before.kills[id] ?? 0) ? [[id, n - (before.kills[id] ?? 0)]] : [])));
+      const cells = p.newCells - before.cells, killed = Object.keys(kills).length > 0;
+      if (before.ground || killed || cells) p.r.deeds!.push({ bout: used, ...(before.ground && { ground: true as const }), ...(killed && { kills }), ...(cells && { cells }) });
+    }
     if (p.cur) {
       p.cur.ev.sort((a, b) => a.t - b.t);
       p.r.trace.push(p.cur);

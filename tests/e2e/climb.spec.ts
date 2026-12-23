@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { sidewaysScroll } from './fixtures.ts';
 
 /** A young world: what this floor can still give, no attempt yet, a blank stone. Nobody is ranked against anybody. */
 test('the climb page shows the limits of the floor, its gear, and a monument still blank', async ({ page }, info) => {
@@ -22,7 +23,7 @@ test('the climb page shows the limits of the floor, its gear, and a monument sti
   await expect(page.locator('#climb-monument')).toContainText('아직 새겨진 이름이 없습니다');
   await page.screenshot({ path: `test-results/screens/${info.project.name}/climb-new.png`, fullPage: true });
   await expect(page.getByText(/순위|점수/)).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   // nothing undiscovered is named
   expect(await page.content()).not.toMatch(/일루팡|koboldLord|미드나이트/);
   expect(errors).toEqual([]);
@@ -75,7 +76,7 @@ test('the monument keeps the party leaders and the Last Attack of the raid that 
   await page.getByRole('button', { name: '제1층', exact: true }).click();
   await expect(page.locator('#climb')).toContainText('「제1층 공략대」 공략대가 돌파했습니다. 이 층의 보스에는 다시 도전할 수 없습니다.');
   await expect(attempts).not.toContainText('세 번째 도전');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
 });
 
 /** A floor boss falls once: afterwards the raid page has nothing to form a raid for (served by the test). */
@@ -120,5 +121,5 @@ test('a raid report shows each part without a ranking', async ({ page }, info) =
   await expect(report.getByText(/\d위/)).toHaveCount(0);
   await expect(report).toContainText('1.0배가 레이드 한 사람의 평균입니다.');
   await report.screenshot({ path: `test-results/screens/${info.project.name}/climb-report.png` });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
 });

@@ -357,8 +357,11 @@ describe('doctrine in field combat', () => {
   it('never consumes, skips or advances a timetable step by deviating, and bounds delays', () => {
     let deviationsSeen = 0;
     for (let seed = 1; seed <= 32; seed++) {
-      const r = simulateHunting(learner(seed), ruins, hybrid, 48, seed, { decisionLog: 100000 });
+      const r = simulateHunting(learner(seed), ruins, hybrid, 48, seed, { decisionLog: 100000, traceBouts: 48 });
       const mine = r.decisionLog!.filter((d) => d.actor === 0 && (d.source === 'timetable' || d.source === 'deviation'));
+      type Entry = (typeof mine)[number];
+      /** the deviation ended the fight, and the next enemy was met in the same bout: its first step resumes nothing */
+      const newFight = (a: Entry, b: Entry) => r.trace[a.bout!]!.ev.some((e) => e.k === 'enc' && e.t > a.t && e.t <= b.t);
       let delays = 0;
       for (let i = 0; i < mine.length; i++) {
         const d = mine[i]!;
@@ -369,7 +372,7 @@ describe('doctrine in field combat', () => {
           expect(delays).toBeLessThanOrEqual(MAX_STEP_DELAYS);
           // The same step comes next, unless the fight ended (a new fight starts at step 0).
           if (next && next.bout === d.bout) expect([d.step, 0]).toContain(next.step);
-          if (next?.source === 'timetable' && next.step === d.step && next.bout === d.bout) expect(next.reasons).toContain('resumed');
+          if (next?.source === 'timetable' && next.step === d.step && next.bout === d.bout && !newFight(d, next)) expect(next.reasons).toContain('resumed');
         } else {
           delays = 0;
           // Steps run in order: the next step, or a new fight from the top.

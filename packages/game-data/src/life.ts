@@ -5,7 +5,7 @@ export const LIFE = [
   { id: 'fishing', name: '낚시', mentor: '저수지의 낚시꾼', cost: 30, proof: '', count: 0,
     passive: '발견한 야영지에서 휴식할 때 스트레스 회복량 증가', min: 40, max: 100 },
   { id: 'cooking', name: '요리', mentor: '여관의 주방장', cost: 40, proof: 'boarMeat', count: 1,
-    passive: '원정 시간에 따른 스트레스 증가량 감소', min: 15, max: 35 },
+    passive: '사냥하며 쌓이는 스트레스 감소', min: 15, max: 35 },
   { id: 'tailoring', name: '재봉', mentor: '시장 골목의 재단사', cost: 60, proof: 'boarHide', count: 2,
     passive: '본인과 사냥 동료의 피격 충격으로 쌓이는 스트레스 감소', min: 10, max: 25 },
   { id: 'smithing', name: '대장장이', mentor: '서문 대장간의 도제장', cost: 80, proof: 'koboldScrap', count: 1,

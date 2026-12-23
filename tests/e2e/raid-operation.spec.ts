@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { sidewaysScroll } from './fixtures.ts';
 
 /**
  * Raid Operation R1 in the browser: leaders assign party missions in raid preparation (within their authority), the
@@ -11,7 +12,7 @@ const shot = async (page: Page, name: string, project: string) => {
 };
 
 async function noHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await sidewaysScroll(page);
   expect(overflow, 'page must not scroll horizontally').toBeLessThanOrEqual(0);
 }
 

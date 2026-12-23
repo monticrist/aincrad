@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { BALANCE, FLOORS, HUNTING_AREAS, NPC_ADVENTURERS, type HuntingAreaDef } from '@aincrad/game-data';
 import type { HuntingPolicy } from '@aincrad/shared';
 import {
-  DEFAULT_POLICY, boutsTo, boutsToGround, gateTown, headFor, nearestTown, npcAlly, setOut, setOutFor, simulateHunting,
+  DEFAULT_POLICY, STARTING_POLICY, boutsTo, boutsToGround, gateTown, headFor, nearestTown, npcAlly, setOut, setOutFor, simulateHunting,
   townFragment, townKnown, townRoutes, walkOn, type HuntState, type Walk,
 } from '../src/index.ts';
-import { NO_POLICY, makeState } from './hunting-helpers.ts';
+import { GOING_HOME, NO_POLICY, makeState } from './hunting-helpers.ts';
 
 const T = BALANCE.hunting.travel;
 const HOME = 'f1-town-of-beginnings', TOLBANA = 'f1-tolbana', HORUNKA = 'f1-horunka';
@@ -25,9 +25,11 @@ describe('mixed groups (A45)', () => {
   const mixed: HuntingAreaDef = { ...ground('f1-west-field'), encounterChance: 1, surroundChance: 1,
     spawns: [{ monsterId: 'frenzyBoar', weight: 1, with: [{ monsterId: 'greenWorm', chance: 1 }] }] };
   const alike: HuntingAreaDef = { ...mixed, spawns: [{ monsterId: 'frenzyBoar', weight: 1 }] };
+  /** alone, a hunter fights a whole group only when told to look for one: otherwise it sees the ring coming (A48) */
+  const LOOKING: HuntingPolicy = { ...NO_POLICY, groupSearch: 'packs' };
 
   it('puts more than one species into a single fight, each with its own body, attacks and reward', () => {
-    const r = simulateHunting(veteran({ knowledgeCounts: {} }), mixed, NO_POLICY, 6, 11, { traceBouts: 6 });
+    const r = simulateHunting(veteran({ knowledgeCounts: {} }), mixed, LOOKING, 6, 11, { traceBouts: 6 });
     const met = r.trace.flatMap((b) => b.ev).filter((e) => e.k === 'enc');
     expect(met.filter((e) => !e.continuing).every((e) => e.mon === 'frenzyBoar' && e.others?.join() === 'greenWorm,greenWorm')).toBe(true);
     // one falls, the next one steps up, and the list of those behind shrinks with it
@@ -51,7 +53,7 @@ describe('mixed groups (A45)', () => {
 
   it('changes to the plan for each species as it steps up', () => {
     const sighted = { 'monster:frenzyBoar:sighted': 'verified' as const, 'monster:greenWorm:sighted': 'verified' as const };
-    const policy: HuntingPolicy = { ...NO_POLICY, monsterRules: [
+    const policy: HuntingPolicy = { ...LOOKING, monsterRules: [
       { monsterId: 'greenWorm', timetables: { 2: { when: 'default', offsetMs: 0, chain: ['slant', 'basic'] } } },
     ] };
     const run = (a: HuntingAreaDef) => simulateHunting(veteran({ knowledge: sighted }), a, policy, 10, 5);
@@ -61,13 +63,34 @@ describe('mixed groups (A45)', () => {
   });
 
   it('slips past the whole group when a species in it is to be left alone, and only once it is known', () => {
-    const policy: HuntingPolicy = { ...NO_POLICY, monsterRules: [{ monsterId: 'greenWorm', mode: 'avoid' }] };
+    const policy: HuntingPolicy = { ...LOOKING, monsterRules: [{ monsterId: 'greenWorm', mode: 'avoid' }] };
     const tries = (knowledge: HuntState['knowledge'], a: HuntingAreaDef) => seeds(20).flatMap((seed) =>
       simulateHunting(veteran({ knowledge }), a, policy, 1, seed, { traceBouts: 1 }).trace.flatMap((b) => b.ev)).filter((e) => e.k === 'avoid').length;
     const seen = { 'monster:greenWorm:sighted': 'observed' as const };
     expect(tries(seen, mixed)).toBeGreaterThan(5);
     expect(tries({}, mixed)).toBe(0);
     expect(tries(seen, alike)).toBe(0);
+  });
+
+  it('walks around what it is to leave alone and knows by sight, and all but never harms what a story spares', () => {
+    const wind = ground('f1-wind-grassland');
+    const hunted = (extra: Partial<HuntState>, policy: Partial<HuntingPolicy> = {}) => seeds(24).reduce((sum, i) => {
+      const { kills } = simulateHunting(veteran({ knowledge: { 'monster:direWolf:sighted': 'verified' }, knowledgeCounts: {}, ...extra }), wind, { ...STARTING_POLICY, ...policy }, 240, i * 7919);
+      const wolves = kills.direWolf ?? 0;
+      return { wolves: sum.wolves + wolves, others: sum.others + Object.values(kills).reduce((a, b) => a + b, 0) - wolves };
+    }, { wolves: 0, others: 0 });
+    const usual = hunted({}), told = hunted({}, { monsterRules: [{ monsterId: 'direWolf', mode: 'avoid' }] }), spared = hunted({ spare: ['direWolf'] });
+    expect(usual.wolves).toBeGreaterThan(300);
+    expect(told.wolves).toBeLessThan(usual.wolves * 0.4);
+    expect(spared.wolves).toBeLessThan(usual.wolves * 0.02);
+    // everything else is hunted as before
+    for (const some of [told, spared]) expect(some.others).toBeGreaterThan(usual.others * 0.85);
+  }, 20_000);
+
+  it('rolls no differently where there is nothing to walk around', () => {
+    const west = ground('f1-west-field'), run = (extra: Partial<HuntState>) => simulateHunting(veteran(extra), west, STARTING_POLICY, 120, 77);
+    const plain = run({}), sparing = run({ spare: ['direWolf'] });
+    expect({ kills: sparing.kills, rng: sparing.rngState, hp: sparing.state.hp }).toEqual({ kills: plain.kills, rng: plain.rngState, hp: plain.state.hp });
   });
 
   it('happens to parties on the real grounds of the first floor', () => {
@@ -117,7 +140,7 @@ describe('walking between town and ground (A44)', () => {
   });
 
   it('retreats to the nearest town that is known, and to the gate town when none is', () => {
-    const hurt = (state: Partial<HuntState>) => simulateHunting({ ...veteran(state), hp: hurtHp }, quiet(outskirts), DEFAULT_POLICY, 1, 1).state;
+    const hurt = (state: Partial<HuntState>) => simulateHunting({ ...veteran(state), hp: hurtHp }, quiet(outskirts), GOING_HOME, 1, 1).state;
     expect(hurt({})).toMatchObject({ phase: 'returning', walk: { to: HOME }, returnLeft: 30 });
     expect(hurt({ knowledge: knows(TOLBANA) })).toMatchObject({ phase: 'returning', walk: { to: TOLBANA }, returnLeft: 8 });
   });
@@ -125,10 +148,10 @@ describe('walking between town and ground (A44)', () => {
   it('takes the word of any one companion for where a town is, and remembers it only after walking in', () => {
     const allies = [npcAlly(NPC_ADVENTURERS[0]!)];
     const state = { ...veteran({ knowledge: {}, knowledgeCounts: {}, party: { role: 'striker', allies }, told: knows(TOLBANA) }), hp: hurtHp };
-    const first = simulateHunting(state, quiet(outskirts), DEFAULT_POLICY, 1, 1);
+    const first = simulateHunting(state, quiet(outskirts), GOING_HOME, 1, 1);
     expect(first.state.walk?.to).toBe(TOLBANA);
     expect(first.state.knowledge?.[townFragment(TOLBANA)]).toBeUndefined();
-    const home = simulateHunting(first.state, quiet(outskirts), DEFAULT_POLICY, 20, 1);
+    const home = simulateHunting(first.state, quiet(outskirts), GOING_HOME, 20, 1);
     expect(home).toMatchObject({ outcome: 'withdrawn', arrivedAt: TOLBANA, boutsUsed: 8, townsFound: [{ id: TOLBANA, by: 'arrival' }] });
     expect(home.observations[townFragment(TOLBANA)]).toBe(1);
   });

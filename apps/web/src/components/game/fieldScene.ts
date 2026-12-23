@@ -183,6 +183,7 @@ export function makeLandscape(scene: Scene) {
       const size = Math.min(1,(1-Math.abs(u))*9) * l.scale * (i%2 ? 0.67 : 0.96);
       if (size > 0.01) prop(c, scene,p.x,p.y,size, i%3 === 0 || sign>0 && i%2 || scene==='meadow' && i%4 !== 2 ? 0 : 1);
     }
+    if (!direction) return; // camping: nobody is on the way anywhere
     const arrow = point(0.77 * direction,0);
     c.save(); c.translate(arrow.x,arrow.y); c.rotate(-Math.atan2(ry,rx) + (direction<0 ? Math.PI : 0));
     for(let j=0;j<2;j++) {

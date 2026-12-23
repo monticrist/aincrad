@@ -143,6 +143,8 @@
 .qs-status[data-status='active'] { color: var(--c-caution); font-weight: var(--fw-semibold); }
 .qs-status[data-status='done'] { color: var(--c-ivory-2); }
 .qs-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-3); }
+/* no wider than the page, whatever stands inside: two ways side by side would otherwise push a phone's page sideways */
+.qs, .qs-steps, .qs-step { grid-template-columns: minmax(0, 1fr); }
 .qs-step { display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--c-plate-raised); border: 1px solid var(--c-rule); border-left: 2px solid var(--c-rule-strong); }
 .qs-step[data-state='current'] { border-left-color: var(--c-bronze); }
 .qs-step[data-state='upcoming'] { background: transparent; border-style: dashed; color: var(--c-ivory-3); }

@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import {
   ENCOUNTERS, FLOORS, FLOOR_BOSS_NOTES, HUNTING_AREAS, ITEMS, MAP_TERRAIN, MONSTERS, MONSTER_ROLES, MONSTER_WEAPON_NAMES,
-  NPC_ADVENTURERS, PATTERN_NAMES, SWORD_SKILLS,
+  NPC_ADVENTURERS, PATTERN_NAMES, QUESTS, SOURCE_PEOPLE, SWORD_SKILLS,
 } from '@aincrad/game-data';
 import { ATTRIBUTE_KEYS, FIELD_SCENES, MONSTER_SPRITES, WEAPON_TYPES } from '@aincrad/shared';
 
@@ -32,6 +32,9 @@ const ROLES = Object.keys(MONSTER_ROLES).filter((r) => r !== 'commander');
 const WINDUPS = ['short', 'medium', 'long'];
 const EFFECTS = ['none', 'web', 'foam', 'lure', 'snatch', 'howl', 'cut', 'new'];
 const MOVES = ['frontal', 'overhead', 'circle', 'leap', 'signature'];
+/** What a story's scene can ask for, and what has to be said about it ("x?" may be left out). The first five fill by themselves. */
+const GOALS = { search: 'area spare?', map: 'area', slay: 'area monster?', wait: '', quarry: 'area', deliver: 'item town', meet: 'town' };
+const BY_ITSELF = ['search', 'map', 'slay', 'wait', 'quarry'];
 /** What a role promises must be there for the player to find (MONSTER_ROLES[role].evidence). */
 const PROMISE = {
   charger: [(m) => m.skill.pattern === 'charge', 'a skill whose pattern is "charge"'],
@@ -41,9 +44,6 @@ const PROMISE = {
   stinger: [(m) => m.weakTo.includes('thrust'), '"thrust" in weakTo'],
   bulwark: [(m) => m.weakTo.includes('strike'), '"strike" in weakTo'],
 };
-/** People of the source works never appear here by name. */
-const SOURCE_PEOPLE = ['키리토', '아스나', '클라인', '에길', '시리카', '리즈벳', '아르고', '디아벨', '키바오', '히스클리프', '카야바',
-  '유우키', '키즈멜', '사치', '유이', '리파', '시논', '앨리스', '유지오', '린드', '모르테', '네즈하'];
 
 const floor = draft?.floor;
 const example = floor === 1;
@@ -54,13 +54,15 @@ const gate = FLOORS[floor]?.towns[0];
  * first written when a floor had two towns and few areas. As they are they stay good as material; one that is being widened
  * says which towns its areas are near, and from then on it is held to the present amounts.
  */
-const WIDE = floor <= 5 ? { towns: 3, areas: 4, monsters: 12 } : { towns: 4, areas: 6, monsters: 18 };
+const WIDE = floor <= 5 ? { towns: 3, areas: 4, monsters: 12, stories: 6 } : { towns: 4, areas: 6, monsters: 18, stories: 8 };
 const FIRST = floor <= 5 ? { towns: 2, areas: 1, monsters: 6 } : { towns: 2, areas: 3, monsters: 12 };
 const early = floor >= 2 && floor <= 10 && Array.isArray(draft.areas) && !draft.areas.some((a) => a?.near);
 const LEAST = early ? FIRST : WIDE;
-const AMOUNT = example ? { towns: [1, 5], areas: [1, 12], monsters: [1, 18], bosses: [1, 2], companions: [0, 6], gear: true }
+/** Stories came later still: a draft from before them goes without. */
+const untold = early && !('stories' in draft);
+const AMOUNT = example ? { towns: [1, 5], areas: [1, 12], monsters: [1, 18], bosses: [1, 2], stories: [1, 14], companions: [0, 6], gear: true }
   : { towns: [LEAST.towns, WIDE.towns + 1], areas: [LEAST.areas, WIDE.areas + 3], monsters: [LEAST.monsters, WIDE.monsters + 6],
-    bosses: [2, 2], companions: floor === 2 ? [0, 0] : [6, 6], gear: floor > 5 };
+    bosses: [2, 2], stories: [WIDE.stories, WIDE.stories + 4], companions: floor === 2 ? [0, 0] : [6, 6], gear: floor > 5 };
 
 /* ------------------------------------------------------------ pieces */
 
@@ -103,6 +105,12 @@ function plain(at, v, min, max) {
 function sentence(at, v, min, max, ending = '.') {
   if (plain(at, v, min, max) && !v.endsWith(ending)) bad(at, `must end with "${ending}"`);
 }
+/** Like a sentence, but it may close with what somebody says or has written. */
+function prose(at, v, min, max) {
+  if (!plain(at, v, min, max)) return;
+  if (!/[.?][”’]?$/.test(v)) bad(at, 'must end with a full stop, or with somebody\'s words');
+  if (v.includes('"') || v.includes("'")) bad(at, 'write speech in “ ” and written words in ‘ ’');
+}
 
 const bare = (s) => s.replace(/[\s·]/g, '');
 const used = { names: new Map(), ids: new Map() };
@@ -121,8 +129,8 @@ if (!example) {
   const abilities = Object.values(MONSTERS).flatMap((m) => m.abilities.map((a) => a.nameKo));
   const named = [...Object.values(MONSTERS), ...Object.values(ITEMS), ...Object.values(HUNTING_AREAS), ...ENCOUNTERS, ...NPC_ADVENTURERS,
     ...Object.values(FLOORS).flatMap((f) => f.towns), ...Object.values(SWORD_SKILLS)];
-  for (const n of [...abilities, ...named.map((x) => x.nameKo)]) if (n) used.names.set(bare(n), 'the game');
-  for (const k of [...Object.keys(MONSTERS), ...Object.keys(ITEMS), ...Object.keys(HUNTING_AREAS), ...ENCOUNTERS.map((e) => e.id)]) used.ids.set(k, 'the game');
+  for (const n of [...abilities, ...named.map((x) => x.nameKo), ...QUESTS.map((q) => q.nameKo)]) if (n) used.names.set(bare(n), 'the game');
+  for (const k of [...QUESTS.map((q) => q.id), ...Object.keys(MONSTERS), ...Object.keys(ITEMS), ...Object.keys(HUNTING_AREAS), ...ENCOUNTERS.map((e) => e.id)]) used.ids.set(k, 'the game');
 }
 
 /** Names nobody may read before meeting the thing, and what everyone can read from the start. */
@@ -339,6 +347,98 @@ function checkQuest() {
   if (q.steps?.filter?.((s) => s?.choices).length !== 1) bad('quest.steps', 'needs exactly one step with choices');
 }
 
+function checkStories() {
+  const told = new Map((Array.isArray(draft.stories) ? draft.stories : []).filter((s) => s?.id).map((s) => [s.id, s]));
+  const inTown = (at, v) => oneOf(at, v, [...towns.keys()]);
+  const material = (at, v) => onFloor(MONSTERS, species, v) || bad(at, 'must be a monster of this floor (its material)');
+  const ground = (at, v) => onFloor(HUNTING_AREAS, areas, v) || bad(at, 'is not an area of this floor');
+  let foes = 0;
+  each('stories', draft.stories, AMOUNT.stories, (at, s) => {
+    if (!shape(at, s, 'id name about lead giver arc? secret scenes endings named? limit? source')) return;
+    const read = (k, v, min, max, look = plain) => { look(`${at}.${k}`, v, min, max); open.push([`${at}.${k}`, v]); };
+    id(`${at}.id`, s.id, new RegExp(`^f${floor}-[a-z]+(-[a-z]+)*$`)); name(`${at}.name`, s.name, 12); open.push([`${at}.name`, s.name]);
+    read('about', s.about, 25, 80, sentence); sized(`${at}.secret`, s.secret, 20, 160); source(`${at}.source`, s.source);
+    if ('arc' in s) plain(`${at}.arc`, s.arc, 2, 12);
+    if (shape(`${at}.lead`, s.lead, 'text town? area? item? after?')) {
+      const l = s.lead, on = `${at}.lead`;
+      read('lead.text', l.text, 20, 90, prose);
+      if (!['town', 'area', 'item', 'after'].some((k) => k in l)) bad(on, 'must say how one hears of it: town, area, item or after');
+      if ('town' in l) inTown(`${on}.town`, l.town);
+      if ('area' in l) ground(`${on}.area`, l.area);
+      if ('item' in l) material(`${on}.item`, l.item);
+      if ('after' in l) someOf(`${on}.after`, l.after, [1, 4], [...told.keys()].filter((k) => k !== s.id));
+    }
+    if (s.giver !== null && shape(`${at}.giver`, s.giver, 'name town')) {
+      read('giver.name', s.giver.name, 2, 10); inTown(`${at}.giver.town`, s.giver.town);
+      if (SOURCE_PEOPLE.includes(s.giver.name)) bad(`${at}.giver.name`, 'is a character of the source works');
+    }
+    if (s.named !== undefined && shape(`${at}.named`, s.named, 'id name kin differs')) {
+      foes++;
+      id(`${at}.named.id`, s.named.id); name(`${at}.named.name`, s.named.name, 12); sized(`${at}.named.differs`, s.named.differs, 15, 120);
+      if (!onFloor(MONSTERS, species, s.named.kin)) bad(`${at}.named.kin`, 'is not a monster of this floor');
+    }
+
+    // The scenes, and where each leads. What is written is checked here, the way through them below.
+    const scenes = Array.isArray(s.scenes) ? s.scenes : [], ends = Array.isArray(s.endings) ? s.endings : [], leads = new Map();
+    each(`${at}.scenes`, s.scenes, [3, 7], (where, c, i) => {
+      const forks = Array.isArray(c?.choices), waits = ['meet', 'deliver'].includes(c?.goal?.kind), k = `scenes[${i}]`;
+      const next = forks ? undefined : c?.next ?? scenes[i + 1]?.id;
+      if (leads.has(c?.id) || !/^[a-z][a-zA-Z0-9-]*$/.test(c?.id ?? '')) return bad(`${where}.id`, 'must be a word of its own within the story');
+      leads.set(c.id, forks ? c.choices.map((o) => o?.next) : [next]); // known even if something is missing below
+      if (!shape(where, c, forks ? 'id name text choices' : `id name text goal goalText ${waits ? 'action' : ''} next?`.replace('  ', ' '))) return;
+      read(`${k}.name`, c.name, 2, 12); read(`${k}.text`, c.text, 45, 220, prose);
+      if (forks) {
+        each(`${where}.choices`, c.choices, [2, 2], (there, o, n) => {
+          if (!shape(there, o, 'name text next')) return;
+          read(`${k}.choices[${n}].name`, o.name, 3, 18); read(`${k}.choices[${n}].text`, o.text, 10, 50, sentence);
+        });
+        return new Set(leads.get(c.id)).size < 2 ? bad(`${where}.choices`, 'must lead to different places') : undefined;
+      }
+      const g = c.goal, on = `${where}.goal`;
+      if (next === undefined) bad(`${where}.next`, 'is missing: the last scene must say which ending it leads to');
+      read(`${k}.goalText`, c.goalText, 4, 36);
+      if (waits) read(`${k}.action`, c.action, 2, 14);
+      if (!(g?.kind in GOALS)) return bad(`${on}.kind`, `must be one of: ${Object.keys(GOALS).join(', ')}`);
+      if (!shape(on, g, `kind ${GOALS[g.kind]}`.trim())) return;
+      if ('area' in g) ground(`${on}.area`, g.area);
+      if ('town' in g) inTown(`${on}.town`, g.town);
+      if ('item' in g && g.item !== 'healingPotion') material(`${on}.item`, g.item);
+      for (const m of ['monster', 'spare']) if (m in g && !onFloor(MONSTERS, species, g[m])) bad(`${on}.${m}`, 'is not a monster of this floor');
+      if (g.kind === 'quarry' && !s.named) bad(on, 'needs a named monster (named)');
+      if (BY_ITSELF.includes(g.kind) && String(next).startsWith('end:')) bad(`${where}.next`, `${g.kind} fills by itself, so a scene must follow it, not an ending`);
+    });
+    each(`${at}.endings`, s.endings, [1, 3], (where, e, i) => {
+      if (!shape(where, e, 'id name text trace')) return;
+      read(`endings[${i}].name`, e.name, 2, 14); read(`endings[${i}].text`, e.text, 60, 180, prose);
+      if (!shape(`${where}.trace`, e.trace, 'town text')) return;
+      inTown(`${where}.trace.town`, e.trace.town); read(`endings[${i}].trace.text`, e.trace.text, 12, 50, sentence);
+    });
+    if (s.named && !scenes.some((c) => c?.goal?.kind === 'quarry')) bad(`${at}.named`, 'nobody goes after it: no scene has the goal quarry');
+    if ('limit' in s && !leads.has(s.limit)) bad(`${at}.limit`, 'must be the id of the scene that opens when time is up');
+
+    const seen = new Set(), end = (e) => `end:${e?.id}`, known = new Set([...leads.keys(), ...ends.map(end)]);
+    const walk = (to, path) => {
+      if (to === undefined) return;
+      if (!known.has(to)) return bad(at, `next: leads to "${to}", which is neither a scene nor an ending (end:…) of this story`);
+      if (path.includes(to)) return bad(at, `next: comes back to ${to}`);
+      if (!seen.has(to) || path.length === 0) { seen.add(to); for (const n of leads.get(to) ?? []) walk(n, [...path, to]); }
+    };
+    walk(scenes[0]?.id, []); if (leads.has(s.limit)) walk(s.limit, []);
+    for (const k of known) if (!seen.has(k)) bad(at, `nothing leads to ${k}`);
+  });
+  if (example) return;
+  const all = [...told.values()], goals = (s) => (Array.isArray(s.scenes) ? s.scenes : []).map((c) => c?.goal).filter(Boolean);
+  if (all.filter((s) => !s.scenes?.some?.((c) => c?.choices)).length > 2) bad('stories', 'at most two may go without a choice');
+  if (!all.some((s) => !goals(s).some((g) => g.kind === 'slay' || g.kind === 'quarry'))) bad('stories', 'one must come to its end without slay or quarry');
+  if (new Set(all.flatMap(goals).map((g) => g.area).filter(Boolean)).size < 3) bad('stories', 'must use at least three different areas');
+  for (const t of towns.keys()) if (!all.some((s) => s.giver?.town === t || s.lead?.town === t)) bad('stories', `nobody has a story in ${t}`);
+  if (foes > 3) bad('stories', `named: ${foes}, at most three on a floor`);
+  if (all.filter((s) => 'limit' in s).length > 1) bad('stories', 'limit: at most one story against time');
+  const arcs = [...new Set(all.map((s) => s.arc).filter(Boolean))], whole = arcs.length === 1 ? all.filter((s) => s.arc === arcs[0]) : [];
+  if (whole.length < 3) bad('stories', 'arc: exactly one affair must gather three stories or more');
+  else if (!whole.some((s) => s.lead?.after?.filter?.((k) => whole.some((x) => x.id === k)).length >= 2)) bad('stories', `arc: one story of "${arcs[0]}" must come after two others of it and close it`);
+}
+
 function checkPeopleAndGear() {
   each('towns', draft.towns, AMOUNT.towns, (at, t, i) => {
     if (!shape(at, t, 'id name about safeZone? source')) return;
@@ -376,15 +476,16 @@ function checkPeopleAndGear() {
 
 if (!Number.isInteger(floor) || floor < 1 || floor > 100) stop('floor must be a whole number from 1 to 100');
 if (/^\d+$/.test(arg) && floor !== Number(arg)) bad('floor', `is ${floor}, but the file is for floor ${arg}`);
-if (shape('draft', draft, 'floor theme lesson towns areas monsters fights bosses quest companions gear questions')) {
+if (shape('draft', draft, `floor theme lesson towns areas monsters fights bosses quest ${untold ? 'stories?' : 'stories'} companions gear questions`)) {
   sized('theme', draft.theme, 15, 120); sized('lesson', draft.lesson, 30, 200);
   for (const t of Array.isArray(draft.towns) ? draft.towns : []) if (t?.id) towns.set(t.id, t);
-  checkAreas(); checkMonsters(); checkFights(); checkBosses(); checkQuest(); checkPeopleAndGear();
+  checkAreas(); checkMonsters(); checkFights(); checkBosses(); checkQuest(); if (!untold) checkStories(); checkPeopleAndGear();
   each('questions', draft.questions, [0, 10], (at, q) => sized(at, q, 5, 300));
   for (const n of new Set(hidden)) {
     // the whole name, its last word (the species) and any word long enough to give it away
     const words = n.split(' '), clues = new Set([n, words.at(-1), ...words.filter((w) => w.length > 2)].filter((w) => w.length > 1));
-    for (const [at, v] of open) for (const w of clues) if (String(v).includes(w)) bad(at, `gives away "${w}", a name players must find out for themselves`);
+    // in a story people say "늑대" as anyone would; only the creature's whole name is not theirs to know
+    for (const [at, v] of open) for (const w of at.startsWith('stories') ? [n] : clues) if (String(v).includes(w)) bad(at, `gives away "${w}", a name players must find out for themselves`);
   }
   // Every town but the gate's has to be found. Only the quest may spread the rumour of one.
   for (const t of [...towns.values()].slice(1)) for (const [at, v] of open) {
@@ -393,13 +494,13 @@ if (shape('draft', draft, 'floor theme lesson towns areas monsters fights bosses
   for (const who of SOURCE_PEOPLE) if (who.length > 2 && text.includes(who)) bad('draft', `mentions ${who}, a character of the source works`);
 }
 const count = (k) => (Array.isArray(draft[k]) ? draft[k].length : 0);
-console.log(`${file}: floor ${floor}, ${['towns', 'areas', 'monsters', 'fights', 'bosses', 'companions'].map((k) => `${count(k)} ${k}`).join(', ')}`);
+console.log(`${file}: floor ${floor}, ${['towns', 'areas', 'monsters', 'fights', 'bosses', 'stories', 'companions'].map((k) => `${count(k)} ${k}`).join(', ')}`);
 if (problems.length) {
   console.log(`${problems.length} to fix:\n  ${problems.join('\n  ')}`);
   process.exit(1);
 }
 if (early) {
-  console.log(`note: an earlier, smaller draft, good as material. The brief now asks for ${WIDE.towns} towns, ${WIDE.areas} areas that say which towns they are near, ${WIDE.monsters} monsters and mixed groups;`);
+  console.log(`note: an earlier, smaller draft, good as material. The brief now asks for ${WIDE.towns} towns, ${WIDE.areas} areas that say which towns they are near, ${WIDE.monsters} monsters, mixed groups and ${WIDE.stories} stories;`);
   console.log('      whoever widens it (section 0 of the brief) is held to that from the first "near" on.');
 }
 console.log('OK: the format holds. What it is worth is up to you: go through section 9 of the brief.');

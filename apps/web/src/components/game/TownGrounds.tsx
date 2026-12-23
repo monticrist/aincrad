@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Footprints, MapPin, ShieldOff, Users } from 'lucide-react';
+import { Footprints, MapPin, ScrollText, ShieldOff, Users } from 'lucide-react';
 import { ko, type TownPlaceView } from '@aincrad/shared';
 import { walkMinutes } from '../../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
@@ -34,6 +34,8 @@ export function TownGrounds({ town, children, onTravel, busy, blocked, error }: 
             {!town.safeZone && <span><ShieldOff aria-hidden="true" strokeWidth={1.75} />{K.unsafe}</span>}
             {town.toldBy && <ToldBy name={town.toldBy} />}
           </p>
+          {town.stories && <p className="story-mark"><ScrollText aria-hidden="true" strokeWidth={1.75} /><span>{ko.quest.story.here} · {town.stories.map((s) => `「${s}」`).join(' ')}</span></p>}
+          {town.traces && <ul className="story-traces">{town.traces.map((line) => <li key={line}>{line}</li>)}</ul>}
         </div>
         {town.via && (
           <div className="htown-go">

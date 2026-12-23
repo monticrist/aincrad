@@ -143,6 +143,17 @@ for (const [ironId, name] of FORGE) {
       '공방에서 벼린 무기.', { floor: line.floor, level: gearLevel('weapon', line.floor) });
   }
 }
+// What the medicine of Horunka is repaid with (C04): the canon blade, and its like for whoever fights with something else.
+// As good as anything of the first floor gets: ahead of its shop, behind the second floor's (docs/QUESTS.md).
+for (const [ironId, name] of FORGE) {
+  const base = ITEMS[ironId]!.weapon!, id = ironId.replace('iron', 'anneal');
+  ITEMS[id] = { ...w(id, `어닐 ${base.type === 'oneHandedSword' ? '블레이드' : name}`, base.type, Math.round(base.atk * weaponTier(1, true)), base.intervalMs, base.strengthScale, undefined,
+    '되풀이해 달구고 천천히 식힌 날. 같은 무게인데도 쉽게 지치지 않는다.', { floor: 1, level: gearLevel('weapon', 1) }),
+    ...(base.type === 'oneHandedSword' && { canon: true, canonRef: ['C04'] }) };
+}
+/** The weapon of a quest's line that suits a weapon type. */
+export const questWeapon = (line: string, type: WeaponType): string =>
+  Object.values(ITEMS).find((i) => i.id.startsWith(line) && i.weapon?.type === type)!.id;
 
 export function getItem(id: string): ItemDef | undefined {
   return Object.prototype.hasOwnProperty.call(ITEMS, id) ? ITEMS[id] : undefined;

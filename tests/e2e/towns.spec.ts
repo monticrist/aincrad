@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advancePinned, pinOrigin } from './fixtures.ts';
+import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Towns are found, walked between and fallen back to (A44), all from the hunting page: the list is grouped by known town,
@@ -7,7 +7,7 @@ import { advancePinned, pinOrigin } from './fixtures.ts';
  */
 const FOREST = 'f1-horunka-forest';
 const CAREFUL = { potionAt: 60, disengageAt: 0, retreatAt: 0, crystalAt: null, swordSkills: 'balanced' };
-const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+const noOverflow = async (page: Page) => expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
 
 async function enter(page: Page, prefix: string) {
   const id = Date.now().toString(36).slice(-6);
@@ -119,7 +119,8 @@ test('one press on a far ground: the walk first, the hunt by itself', async ({ p
   await page.evaluate(() => scrollTo(0, 0));
   await page.screenshot({ path: `test-results/screens/${info.project.name}/towns-approach.png`, fullPage: true });
   await advancePinned(page, 5, 9);
-  await expect(main.getByText('사냥 중 · 미궁 구역 외곽')).toBeVisible();
+  // there and about it: a first fight may already have sent the hunter to rest
+  await expect(main.getByText(/(사냥 중|휴식 중|쉴 자리를 찾는 중) · 미궁 구역 외곽/)).toBeVisible();
 });
 
 test('what one companion knows, the party can use', async ({ page, browser }, info) => {

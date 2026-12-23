@@ -12,6 +12,7 @@ import { ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api } from '../api/client.ts';
 import { ActivityBar } from './game/ActivityBar.tsx';
+import { storyNews } from './game/StoryMarks.tsx';
 
 export interface NavItem {
   to: string;
@@ -84,6 +85,7 @@ export function AppShell() {
   const tactical = pathname === '/raid' || pathname.startsWith('/battle/');
   const { data, refreshMe } = useGame();
   const pending = data?.character?.pendingChoices.length ?? 0;
+  const news = storyNews(data?.quests);
   const logout = async () => {
     await api.logout().catch(() => undefined);
     await refreshMe();
@@ -106,6 +108,7 @@ export function AppShell() {
                     <it.icon aria-hidden="true" strokeWidth={1.75} />
                     <span>{it.label}</span>
                     {it.to === '/' && pending > 0 && <span className="rail-badge num" aria-label={ko.levelUp.pending(pending)}>{pending}</span>}
+                    {it.to === '/quests' && news > 0 && <span className="rail-badge num" aria-label={ko.quest.story.news(news)}>{news}</span>}
                     {it.milestone && <span className="rail-lock">M{it.milestone}</span>}
                   </NavLink>
                 </li>
@@ -134,6 +137,7 @@ export function AppShell() {
             <it.icon aria-hidden="true" strokeWidth={1.75} />
             <span>{it.label}</span>
             {it.to === '/' && pending > 0 && <span className="tab-badge num">{pending}</span>}
+            {it.to === '/more' && news > 0 && <span className="tab-badge num" aria-label={ko.quest.story.news(news)}>{news}</span>}
           </NavLink>
         ))}
       </nav>

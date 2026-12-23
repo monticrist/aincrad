@@ -16,3 +16,10 @@ export async function advancePinned(page: Page, minutes: number, rngState: numbe
   expect(res.ok(), await res.text()).toBe(true);
   await page.reload();
 }
+
+/**
+ * By how much the page is wider than the screen it was opened on: over 0, it scrolls sideways. Measured against the size asked
+ * for, because a phone widens its own `innerWidth` to a page that is too wide, and a comparison with that finds nothing.
+ */
+export const sidewaysScroll = (page: Page) =>
+  page.evaluate((width) => document.documentElement.scrollWidth - width, page.viewportSize()!.width);

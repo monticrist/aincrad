@@ -563,3 +563,42 @@
 .field-notes a + a { border-left-color: var(--c-bronze-bright); }
 .field-notes span { font-size: var(--fs-xs); color: var(--c-ivory-2); }
 
+
+/* ---------- Rest and stress (A48) ---------- */
+/* One whole in parts. Getting ready is hatched: it is time spent, not HP won. */
+.shares { display: grid; gap: var(--sp-1); min-width: 0; }
+.shares-bar { display: flex; gap: 2px; height: 10px; }
+.shares-bar > span { min-width: 3px; flex-basis: 0; transition: flex-grow var(--dur-base) var(--ease-out); }
+.shares-key { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); font-size: var(--fs-xs); color: var(--c-ivory-2); }
+.shares-key li { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap; }
+.shares-key i { width: 10px; height: 10px; flex: none; }
+.shares [data-k='hunting'] { background: var(--c-bronze); }
+.shares [data-k='resting'] { background: var(--c-steel); }
+.shares [data-k='settling'] { background: repeating-linear-gradient(135deg, var(--c-steel) 0 2px, var(--c-plate) 2px 4px); outline: 1px solid var(--c-steel); outline-offset: -1px; }
+.rest-cost { display: grid; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); background: var(--c-plate-raised); border: 1px solid var(--c-rule); font-size: var(--fs-xs); color: var(--c-ivory-2); }
+/* the side column is narrow: a label above its choices, as on a phone */
+.policy .tac-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+.policy .tac-label { color: var(--c-ivory); }
+.rest-report { display: grid; gap: var(--sp-1); padding-block: var(--sp-2); border-block: 1px solid var(--c-rule); }
+
+.stress { display: grid; gap: var(--sp-1); --stress-fill: var(--c-steel); }
+.stress[data-band='worn'], .stress[data-band='limit'] { --stress-fill: var(--c-caution); }
+.stress svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.stress-now { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.stress-now .num { margin-left: var(--sp-1); }
+.stress[data-band='worn'] .stress-now svg, .stress[data-band='limit'] .stress-now svg { color: var(--c-caution); }
+.stress-track { position: relative; height: 8px; background: var(--c-plate-raised); border: 1px solid var(--c-rule-strong); }
+.stress-fill { position: absolute; inset: 0 auto 0 0; background: var(--stress-fill); transition: width var(--dur-base) var(--ease-out); }
+/* in the status bar: one line, no bar of its own */
+.stress[data-compact] { display: inline-flex; align-items: center; font-size: var(--fs-sm); color: var(--c-ivory-2); white-space: nowrap; }
+.stress[data-compact] .num { color: var(--hud-text); font-weight: var(--fw-semibold); }
+.stress[data-compact][data-band='worn'], .stress[data-compact][data-band='limit'] { color: var(--c-caution); }
+.stress[data-compact][data-band='worn'] .num, .stress[data-compact][data-band='limit'] .num { color: var(--c-caution); }
+
+.camp { display: grid; gap: var(--sp-1); padding: var(--sp-3); background: var(--c-low-wash); border: 1px solid var(--c-rule-strong); font-size: var(--fs-sm); }
+.camp-head { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); }
+.camp svg { width: var(--icon-md); height: var(--icon-md); flex: none; color: var(--c-steel-bright); }
+.camp-head .faint { margin-left: auto; font-size: var(--fs-xs); }
+.camp-doing { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-xs); color: var(--c-ivory-2); }
+.camp-doing li { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.camp-doing svg { width: var(--icon-sm); height: var(--icon-sm); }

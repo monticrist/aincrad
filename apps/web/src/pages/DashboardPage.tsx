@@ -11,6 +11,7 @@ import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import { CharacterSummary } from '../components/game/CharacterSummary.tsx';
 import { LevelUpChoice } from '../components/game/LevelUpChoice.tsx';
 import { RaidPath } from '../components/game/RaidPath.tsx';
+import { StoryGlance } from '../components/game/StoryMarks.tsx';
 import { ProgressFeed } from '../components/game/ProgressFeed.tsx';
 import { AttributeTable } from '../components/game/AttributeTable.tsx';
 
@@ -62,6 +63,7 @@ export function DashboardPage() {
         <Plate title={ko.dashboard.currentActivity}>
           <ActivityPanel c={c} />
         </Plate>
+        <StoryGlance />
         <RaidPath />
         <Plate title={ko.dashboard.recent} flush>
           <ProgressFeed events={c.recentEvents} now={now} />

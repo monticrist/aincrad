@@ -34,6 +34,8 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
 | Booking the boss room, setting out, the beaten floor | Covered (`milestone5.spec.ts`, `raid-operation.spec.ts`, `climb.spec.ts`); the clock itself is tested on the server (`raid-booking.api.test.ts`) |
 | Finding a town, walking there and hunting from it; a far ground in one press; a companion's information; the way home chosen or changed | Covered (`tests/e2e/towns.spec.ts`). A retreat forced by low HP is covered on the server and in the engine (`towns.api.test.ts`, `ground.test.ts`) |
 | Mixed groups on the hunting stage | Covered (`tests/e2e/party-pack.spec.ts`) |
+| Hearing of a story, taking it on, progress and new scenes from a hunt, a fork, an ending, passing it on | Covered (`tests/e2e/stories.spec.ts`) |
+| Resting in the field: its price in the settings, a rest and a camp under way, being found, stress, the report | Covered (`tests/e2e/rest.spec.ts`) |
 | Choosing a floor; hunting, shop, quests, party and raid there | Covered (`tests/e2e/floors.spec.ts`); a raid seen from another floor uses a changed response, since only floor 1 has a boss raid |
 | Gear by level and floor | Covered (`tests/e2e/gear.spec.ts`) |
 
@@ -96,13 +98,43 @@ Content, rules and measurements: [FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md).
 - [x] What one member of a party knows works for all of them, in the screens and in the fight.
 - [x] Migration `0019_towns` adds `characters.town` (empty: the gate town) and gives an account the towns its maps already
       show the way to. Hunts already under way end at the gate town.
-- [ ] Floors 2–5 have only their gate town. The brief for floor drafts asks for more towns, grounds and mixed groups now
+- [ ] Floors 2–5 have only their gate town. The brief for floor drafts asks for more towns, grounds, mixed groups and stories now
       ([CURSOR_BRIEF.md](drafts/CURSOR_BRIEF.md)). First drafts for floors 2–10 have arrived, all from before that change
       (two towns, one to three new grounds, one species to a group); none of them is in the game yet.
 
+## Stories one comes upon (2026-12-23)
+Rules, the fourteen stories and measurements: [QUESTS.md](QUESTS.md).
+- [x] Beside the floor's main quest there are fourteen stories with 27 endings; seven of them are one affair. Nothing says how
+      many there are: one hears of them in a town, on a map, from a find or after another story (A46).
+- [x] Goals fill during ordinary hunts, also while the player is away; scenes wait to be read; forks and meetings wait
+      without a deadline. One story has a limit of 72 hours, told beforehand.
+- [x] Three named monsters show themselves only to whoever goes after them (A47). A creature to be spared is walked around.
+- [x] What one knows of a story survives death and can be told to the party, sold, or put up on the notice board.
+- [x] The news of a long absence stands in the order it happened in, scenes and the hunt's result alike.
+- [x] Migration `0020_quests` widens `character_quests`, adds `quest_notices` and `accounts.quests_seen_at`. Runs of the main
+      quest go on where they stood.
+- [ ] There are no repeatable requests yet, and ten of the floor's materials have no use beyond the shop's price.
+
+## Survival in the field (2026-12-23)
+Rules: [GAME_DESIGN §5.1.0a](GAME_DESIGN.md). Measurements: [FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md).
+- [x] A hunter below the rest line takes no further fight. It was broken before: further fights in the same 15 seconds
+      asked only for 70 % HP, resting hunters were found as often as walking ones, and a flight forced a rest of its own.
+      With a line of 90 % a third of the fights began under it; now only those where a rest is found (about 1 %).
+- [x] Resting takes half a minute of preparation, then heals 2.5 times as fast; enemies find it at 1–5 % of the usual chance.
+- [x] Stress from concentration ends a hunt at 90; camp breaks, cooking and fishing hold it off.
+- [x] Deaths of lone level 5 hunters fell from 58–485 to 0–7 per 100 hours on the open grounds (0–4 with the innate traits
+      every character has); the grove and the labyrinth stay places for parties. Two hunters are now as safe as three
+      (before: 5–67 deaths per 100 h in the keep, the marsh and the forest).
+- [x] Policies stored before this recover in the field unless told otherwise; `recoverIn: 'town'` is the earlier behaviour.
+- [x] The browser tests measure sideways scrolling against the screen they asked for (`sidewaysScroll`). Compared with
+      `innerWidth`, as before, a phone could not fail: it widens that to the page. One screen had slipped through, the fork of a story.
+- [x] Checked: leaving the techniques to the character is as safe as the best single one. Six level 8 hunters in the labyrinth
+      die 4.3 times in 100 hours with the automatic choice, 4.0 with Rage Spike alone and 10.7 with Sonic Leap alone, whose
+      post-motion is long.
+
 ## Milestone 5 known issues
 - Boss balance was tuned against NPC-filled parties in a probe; real player raids need live tuning.
-- The quest has one floor and one set of branches; daily quests are not implemented.
+- Quests and stories exist on floor 1 only (see above); daily quests are not implemented.
 - Presets apply per category in battle as separate commands (each with its own transition).
 - Floors 2–5 have hunting grounds, gear and travel (see the climbing rework above) but no boss raid, so floor 3 cannot open yet.
 - Finished battles are cached in memory (32 entries); running battles are re-simulated per poll (fine at current sizes,
@@ -177,8 +209,7 @@ Content, rules and measurements: [FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md).
 - [x] Playwright at 4 viewports: setup, running hunt, shop, equipment, risk confirmation, death, recreation.
 
 ## Milestone 2 known issues
-- Balance is first-pass (retuned for idle tempo): beginner field Lv1 ≈ 3 kills/min but only ~210 XP/h; forest Lv1
-  with default policy ≈ 12% death per run, labyrinth outskirts Lv1 ≈ 29%. Needs playtesting.
+- Balance figures of that time are superseded; the present ones are in [FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md).
 - Battle playback runs ~15–30 s behind the live HP bar (it replays settled bouts). The dev 60-min skip jumps the
   playback to the newest fight.
 - Death time "생존 기간" is distorted by the dev-only time-skip button (it shifts checkpoints backwards).

@@ -201,6 +201,8 @@ export const BALANCE = {
     perPointReaction: 0.025,
     composurePenaltyMax: 0.15,
     fleeBase: 0.5,
+    /** a failed flight still gains ground: added to the chance of the next one in the same encounter (A48) */
+    fleeGain: 0.12,
     /** chance per tick to act on a crossed threshold, raised by judgment */
     reactBase: 0.45,
     perPointJudgment: 0.035,
@@ -239,7 +241,7 @@ export const BALANCE = {
     /** timeline hold step: how long, and the evasion bonus while holding (A30) */
     wait: { ms: 500, evadeBonus: 0.08 },
     followUpMinMs: 4000,
-    /** no follow-up fight below this HP fraction */
+    /** no follow-up fight below this HP fraction, or below the rest rule's line where that is higher */
     followUpMinHp: 0.7,
     followUpMax: 2,
     followUpHalf: 0.5,
@@ -290,6 +292,8 @@ export const BALANCE = {
     /** slipping past a monster before it engages is easier than fleeing mid-fight: flee chance × this, capped */
     avoidFactor: 1.4,
     avoidMax: 0.9,
+    /** how often a group the character means to leave alone, and knows by sight, is seen from afar and walked around (A48) */
+    wideBerth: 0.8,
     scouting: {
       surveyCellChance: 0.75, trackingBonus: 0.25, surveyEncounterFactor: 0.36,
       cellChance: 0.3, observationBonus: 0.45, slipBonus: 0.14,
@@ -304,12 +308,32 @@ export const BALANCE = {
       // Multi-enemy engagements give larger parties time to bring the rear line into play.
       packHpPerHunterOverTwo: 0.05, packHpBonusCap: 0.25,
       // Additional enemies attack from the flanks until each becomes the main target.
-      flankPower: 1, flankInterval: 1, escapeFactor: 0.21,
+      flankPower: 1, flankInterval: 1,
+      /** breaking out of a ring: each enemy on the hunter besides the one in front cuts the chance by this (A48: it watches for
+       * the gap). At the former 0.21 no party ever got away, and two hunters died ten times as often as one. */
+      escapeFactor: 0.6,
       // Resting spends time. Natural recovery remains available for the whole expedition.
       effortPerHp: 0.002, forcedRest: 0.15,
     },
-    /** rest between fights below these HP %; resting regenerates faster but can still be found */
-    rest: { mid: 60, full: 90, regenMult: 2.5, encounterFactor: 0.3 },
+    /**
+     * Resting between fights (A48). A rest has to be prepared first: `setup` bouts to find a place and settle in, with no
+     * faster recovery yet. From then on HP comes back `regenMult` times as fast, until `until` % HP. So whoever rests at every
+     * scratch spends the hunt on preparing; whoever waits long goes into fights hurt.
+     *
+     * A resting hunter is hard to find, not impossible: `found` is its share of the ground's encounter chance, by how
+     * dangerous the ground is, `settling` times that while it is still preparing. Whoever is found has to settle in again.
+     */
+    rest: {
+      setup: 2, until: 95, regenMult: 2.5,
+      found: { safeZone: 0, low: 0.01, uncertain: 0.025, high: 0.05, immediate: 0.05 },
+      settling: 2,
+    },
+    /**
+     * Hunters with a clear head notice more enemies than they are closing in, and slip out before the ring closes (A48).
+     * Stress above `clearBelow`, the usual line for a camp break, clouds that: pushing on past it is what gets a hunter
+     * surrounded. Measured (scripts/endurance-trials.mjs): with potions in the pack, most deaths of one or two came from a ring.
+     */
+    notice: { base: 0.99, perDetection: 0.002, clearBelow: 60, perStress: 0.015, min: 0.2, max: 0.998 },
     /** scale on every technique's own `power` (A28) */
     swordSkillPower: 1,
     /** damage multiplier when hit during a Sword Skill's post-motion delay (startup uses startupHitMult) */
@@ -406,34 +430,55 @@ export const BALANCE = {
   psyche: {
     enabled: true,
     max: 100,
-    /** Stress gained by events in the field. */
+    /**
+     * Stress gained by events in the field. Since A48 the main cost is concentration (below); events only add to it, or
+     * a long hunt would fill up on scares alone (measured: they were nine tenths of the stress of an hour).
+     */
     gain: {
       /** per shock event, scaled by severity / 100 */
-      shock: 6,
+      shock: 1,
       /** HP first falls below `nearDeathHp` in an encounter */
-      nearDeath: 6,
+      nearDeath: 2,
       nearDeathHp: 0.2,
       /** one's own Sword Skill cut off by a hit */
-      cut: 0.5,
+      cut: 0.1,
       /** a party member knocked out */
       allyDown: 3,
-      failedEscape: 2,
-      ambushed: 1,
+      failedEscape: 0.5,
+      ambushed: 0.05,
       /** a field bout with no potions left and HP under half */
-      lowSupplies: 0.5,
-      /** every field bout of an expedition (prolonged exposure) */
-      perFieldBout: 0.1,
+      lowSupplies: 0.1,
+      /** every field bout of an expedition: walking, watching, waiting. The strain is in the fighting (A48). */
+      perFieldBout: 0.01,
       /** at most this much stress from one encounter */
       encounterCap: 15,
     },
+    /**
+     * Concentration (A48): fighting is what wears a hunter down. A fight costs its length × how the opponent compares with
+     * the character (its level, which the character can see) × the enemies beyond one a hunter, shared by everyone fighting.
+     */
+    concentration: {
+      perSecond: 0.05,
+      /** an opponent this many levels stronger doubles the strain, this many weaker halves it */
+      levelsToDouble: 2,
+      min: 0.2, max: 2.5,
+      /** each enemy beyond one a hunter */
+      perExtraEnemy: 0.35,
+    },
+    /** At this stress the character cannot go on and makes for a town by itself (A48). */
+    limit: 90,
     /** Stress relieved. Full HP alone never relieves stress. */
     relief: {
       /** per hour safe in town (inn, training ground, idle) */
       townPerHour: 24,
-      /** arriving in town after a withdrawal or escape */
-      safeReturn: 6,
-      /** a rest bout at a known camp spot */
-      campRestBout: 0.3,
+      /** arriving in town after a withdrawal or escape: in step with the smaller scares above, or every short hunt would end calm */
+      safeReturn: 1,
+      /** a rest bout at a known camp spot (A48: a camp break brings 60 down to 25 in 35 minutes, with food and fishing in 10–25) */
+      campRestBout: 0.25,
+      /** the same, hidden somewhere, no camp spot known */
+      hiddenRestBout: 0.15,
+      /** a bout of resting for HP only: wounds are looked after, the mind hardly comes to rest */
+      woundRestBout: 0.03,
       /** a party member's aid (potion, cover) while in the field */
       aid: 1,
     },
@@ -468,6 +513,24 @@ export const BALANCE = {
     rationalWithdrawHits: 1,
     /** autonomous NPCs stay in town while stress is above this */
     npcRestAbove: 55,
+    /**
+     * Camp breaks (A48): at its stress line, or hurt after a fight, a character withdraws to a camp spot (or hides somewhere)
+     * and recovers there instead of going home. Meals and fish belong to the camp.
+     */
+    camp: {
+      /** the stress line when the policy names none, and the lines a player can choose */
+      defaultAt: 60, lines: [45, 60, 75],
+      /** a break ends this far below the line, but never aims below the floor */
+      relief: 35, floor: 10,
+      /** companions ask for a break this far below their own limit, and are ready again this much calmer */
+      companionMargin: 5, companionRelief: 20,
+      /** at most this many bouts of one break (2 h); still over the line then, the character goes home */
+      maxBouts: 480,
+      /** chance per bout of a break to come across the ground's camp spot (and, for a fisher, its water) */
+      scout: 0.05,
+      /** a camp meal, shared: companions get this share of its relief */
+      companionShare: 0.5,
+    },
   },
   /** knowledge fragments: confidence from observation counts (Milestone 3) */
   knowledge: {
@@ -478,6 +541,8 @@ export const BALANCE = {
       break: [2, 5],
       /** where a town lies: seen once is known for good */
       place: [1, 1],
+      /** a quest one has heard of, what a step of it takes, how it can end */
+      lead: [1, 1], step: [1, 1], ending: [1, 1],
     },
     /** opening judgment margin (ms) by how well the monster's recovery window is known */
     openingMarginMs: { unknown: 400, observed: 400, inferred: 250, verified: 120 },
@@ -489,6 +554,17 @@ export const BALANCE = {
     campRestFactor: 0.5,
     /** chance per hunting bout (15 s) to map one random cell: ~24 cells sampled per hour */
     cellChance: 0.1,
+  },
+  /** quests (docs/QUESTS.md) */
+  quest: {
+    /** whoever is out to look rather than to fight finds what they are after this many times as fast */
+    scoutSearch: 2,
+    /** chance per bout on the ground that the named monster one is after shows itself: once in about twelve minutes */
+    quarryChance: 0.02,
+    /** new stories one hears of when coming into a town */
+    leadsPerArrival: 1,
+    /** a story with a clock is marked as pressing when this many hours are left */
+    hurryHours: 12,
   },
   /** player market (Milestone 3) */
   market: {

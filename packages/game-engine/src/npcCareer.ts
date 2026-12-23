@@ -57,6 +57,8 @@ export function npcCareerPolicy(features:readonly FeatureId[]):HuntingPolicy {
   return {potionAt:cautious?65:55,disengageAt:cautious?55:45,retreatAt:cautious?45:35,crystalAt:null,
     swordSkills:has(features,'firstStrike','heavyHitter','pressure')&&!cautious?'aggressive':'balanced',
     lowHpSwordSkills:'opportunistic',groupSearch:'cautious',engage:'avoidStrong',rest:'mid',
+    // A career expedition is a dozen minutes long and ends in town, where stress eases; it needs no camp.
+    recoverIn:'town',breakAt:null,
     ...(has(features,'counterattacker')?{interrupt:true}:{})};
 }
 function grow(c:NpcCareer,n:NpcAdventurerDef,levels:readonly number[]){

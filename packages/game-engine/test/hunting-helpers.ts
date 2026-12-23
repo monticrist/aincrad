@@ -1,6 +1,6 @@
 import type { Attributes } from '@aincrad/shared';
 import { HUNTING_AREAS, ITEMS, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
-import { Rng, gateTown, maxHpFor, startingAttributes, simulateHunting, type HuntState, type HuntingPolicy } from '../src/index.ts';
+import { DEFAULT_POLICY, Rng, gateTown, maxHpFor, startingAttributes, simulateHunting, type HuntState, type HuntingPolicy } from '../src/index.ts';
 
 /**
  * Combat tests name a ground for the enemy they need: one kind of it, in groups of its own kind, with a single road home.
@@ -34,7 +34,9 @@ export function makeState(opts: { level?: number; attrs?: Partial<Attributes>; p
   };
 }
 
-export const NO_POLICY: HuntingPolicy = { potionAt: 0, disengageAt: 0, retreatAt: 0, crystalAt: null, swordSkills: 'balanced' };
+/** Whoever breaks off goes home (A48: the other choice is to recover outside and hunt on, see rest.test.ts). */
+export const NO_POLICY: HuntingPolicy = { potionAt: 0, disengageAt: 0, retreatAt: 0, crystalAt: null, swordSkills: 'balanced', recoverIn: 'town' };
+export const GOING_HOME: HuntingPolicy = { ...DEFAULT_POLICY, recoverIn: 'town' };
 
 /** A fixed, bounded search for a scenario with exactly one player clash.
  * Select using the emitted combat event, never the resulting durability or

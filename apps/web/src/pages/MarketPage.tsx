@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router';
 import {
-  ko, type AuctionView, type InfoListingView, type InfoPurchaseResult, type MarketResponse,
+  ko, type AuctionView, type CreateInfoListingRequest, type InfoListingView, type InfoPurchaseResult, type MarketResponse,
 } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
@@ -20,7 +21,8 @@ export function MarketPage() {
   const { refresh } = useGame();
   const [data, setData] = useState<MarketResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('items');
+  const { hash } = useLocation();
+  const [tab, setTab] = useState<Tab>(hash === '#info' ? 'info' : 'items');
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [purchase, setPurchase] = useState<InfoPurchaseResult | null>(null);
@@ -123,10 +125,14 @@ export function MarketPage() {
                 )}
                 <p className="faint mk-note">{m.noPreview} {m.tradedCap}</p>
               </Plate>
-              {purchase && (purchase.monster || purchase.area) && (
+              {purchase && (purchase.monster || purchase.area || purchase.quest) && (
                 <Plate id="purchase-result" title={m.changedSlots}>
                   {purchase.monster && <MonsterKnowledgeGrid monster={purchase.monster} changed={new Set(purchase.changed)} />}
                   {purchase.area && <MapKnowledgeGrid area={purchase.area} changed={new Set(purchase.changed)} />}
+                  {purchase.quest && <>
+                    <p><strong>{purchase.quest.nameKo}</strong> · <Link to="/quests">{ko.quest.story.open}</Link></p>
+                    <ul className="kn-effects">{purchase.quest.lines.map((line) => <li key={line}>{line}</li>)}</ul>
+                  </>}
                 </Plate>
               )}
             </div>
@@ -299,7 +305,7 @@ function ListItemForm({ data, away, busy, onSubmit }: {
 
 function SellInfoForm({ data, away, busy, onSubmit }: {
   data: MarketResponse; away: string | null; busy: boolean;
-  onSubmit: (req: { subjectKind: 'monster' | 'area'; subjectId: string; price: number }) => void;
+  onSubmit: (req: CreateInfoListingRequest) => void;
 }) {
   const [key, setKey] = useState('');
   const [price, setPrice] = useState(20);
@@ -312,7 +318,7 @@ function SellInfoForm({ data, away, busy, onSubmit }: {
             <select className="select" value={subject ? `${subject.kind}:${subject.id}` : ''} onChange={(e) => setKey(e.target.value)}>
               {data.sellableSubjects.map((s) => (
                 <option key={`${s.kind}:${s.id}`} value={`${s.kind}:${s.id}`}>
-                  {s.nameKo} {s.kind === 'area' ? m.mapInfo : m.monsterInfo} · {m.fragmentsN(s.fragments)}
+                  {s.nameKo} {s.kind === 'area' ? m.mapInfo : s.kind === 'quest' ? m.storyInfo : m.monsterInfo} · {m.fragmentsN(s.fragments)}
                 </option>
               ))}
             </select>

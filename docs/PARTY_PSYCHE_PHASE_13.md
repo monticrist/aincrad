@@ -1,6 +1,7 @@
 # Phase 13 — Ally protection, self-preservation and party psychology
 
-Status: **engine, persistence and API implemented; no UI; initial values, not production-balanced.**
+Status: **engine, persistence and API implemented.** Companions show up in the screens through the camp (A48); initial
+values, not production-balanced.
 Code: `packages/game-engine/src/partyPsyche.ts` (pure rules), `hunting.ts` (arbiter at both protective sites,
 companion shocks and panic, leader coordination), `apps/server/src/services/activity.ts` (companion stress, NPC rest
 requests), config `BALANCE.partyPsyche`. Builds on Phase 12 (`docs/PSYCHE_PHASE_12.md`).
@@ -54,6 +55,8 @@ When the character leads the party and stays composed, its practised leadership 
 
 - A hired NPC whose stress is above `npcRestAbove` (55) at departure asks to rest and does not go out
   (`npc_rest_requested` event).
+- Before it comes to that, a hired NPC five below its limit asks for a camp break in the field (A48), and the break lasts
+  until it is well clear of it. Companions rest and eat along: half of what the hunter gets out of a meal.
 - Companion stress is carried between settlements (`allyStress` in the activity state). A hired NPC pushed past the limit
   during the expedition asks to rest and leaves it, and it is not taken out again on that expedition
   (`restingAllies`), even if its career rests meanwhile.

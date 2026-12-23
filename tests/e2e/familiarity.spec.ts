@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advancePinned, pinOrigin } from './fixtures.ts';
+import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /** Pinned character and hunt (dev fixtures): survives the one-minute hunt and is attacked by a fang (checked by running this spec). */
 const STUDY_SEED = 2;
@@ -7,7 +7,7 @@ const STUDY_SEED = 2;
 test('sparring, character ratings and field learning', async ({ page }, info) => {
   const dir = `test-results/screens/${info.project.name}`;
   const shot = async (name: string) => {
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
     await page.screenshot({ path: `${dir}/familiarity-${name}.png` });
   };
   await page.goto('/');
@@ -157,6 +157,6 @@ test('한손검 unlocks Vertical without inheriting Slant practice', async ({ pa
   await expect(moves.getByRole('row', { name: /슬랜트/ })).toContainText('180회');
   await expect(moves.getByRole('row', { name: /^버티컬/ })).toContainText('60회');
   await moves.evaluate((el) => el.scrollIntoView({ block: 'end' }));
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `${dir}/familiarity-sword.png` });
 });

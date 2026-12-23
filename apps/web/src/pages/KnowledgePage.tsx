@@ -82,6 +82,17 @@ export function KnowledgePage() {
             ))}
           </ul>
         </Plate>
+        <Plate id="kn-stories" title={ko.quest.story.title} meta={<Link to="/quests">{ko.quest.story.open}</Link>}>
+          {data.stories.heard === 0 ? (
+            <EmptyState>{ko.quest.story.none}</EmptyState>
+          ) : (
+            <ul className="kn-recent">
+              {(['heard', 'steps', 'endings'] as const).map((key) => (
+                <li key={key}><span>{ko.quest.story.counts[key]}</span><span className="faint num">{data.stories[key]}</span></li>
+              ))}
+            </ul>
+          )}
+        </Plate>
         <Plate id="kn-monsters" title={k.monstersTitle} meta={<Link to="/bestiary">{k.openBestiary}</Link>}>
           {data.monsters.length === 0 ? (
             <EmptyState>{k.noMonsters}</EmptyState>

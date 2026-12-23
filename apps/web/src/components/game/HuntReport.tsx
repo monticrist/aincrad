@@ -1,11 +1,24 @@
 import { ko, type ActivityView, type AttackStatView } from '@aincrad/shared';
 import { Link } from 'react-router';
-import { fmt } from '../../lib/format.ts';
+import { BALANCE } from '@aincrad/game-data/public';
+import { duration, fmt } from '../../lib/format.ts';
+import { RestReport } from './Rest.tsx';
 
 const A = ko.hunting.attackStats;
 
-/** Running totals of the current hunt (server-reported): four numbers, one loot line, the rest on demand. */
-export function HuntReport({ a }: { a: ActivityView }) {
+const P = ko.hunting.rest.report;
+/** a hunt shorter than this says little about how fast it uses up potions */
+const TELLING_HOURS = 0.5;
+
+/** How long the potions in the pack last at the rate this hunt has used them: how long one can stay away. */
+function Potions({ used, left, hours }: { used: number; left: number; hours: number }) {
+  if (!used || hours < TELLING_HOURS) return null;
+  const rate = used / hours;
+  return <p className="hreport-loot num">{P.potions(used, rate.toFixed(1))} · {left > 0 ? P.lasts(left, duration(left / rate * 3_600_000)) : P.noneLeft}</p>;
+}
+
+/** Running totals of the current hunt (server-reported): four numbers, how the time was spent, one loot line, the rest on demand. */
+export function HuntReport({ a, potions }: { a: ActivityView; potions: number }) {
   const r = a.report;
   if (!r) return null;
   const kills = r.kills.reduce((s, k) => s + k.count, 0);
@@ -17,6 +30,8 @@ export function HuntReport({ a }: { a: ActivityView }) {
         <div><dt>{ko.hunting.stats.col}</dt><dd className="num">+{fmt(a.totals.col ?? 0)}</dd></div>
         <div><dt>{ko.hunting.lowestHp}</dt><dd className="num" data-low={r.minHpFraction < 0.3 ? '' : undefined}>{Math.round(r.minHpFraction * 100)}%</dd></div>
       </dl>
+      {r.camp && <RestReport r={r.camp} policy={a.policy} />}
+      <Potions used={r.potionsUsed} left={potions} hours={a.totals.bouts * BALANCE.hunting.boutSeconds / 3600} />
       <p className="hreport-loot num">나 · 받은 피해 {fmt(r.damageTaken)} · 회복 +{fmt(r.regeneration)}</p>
       {(r.allyDamageTaken > 0 || r.allyRegeneration > 0) && <p className="hreport-loot num">동료 합계 · 받은 피해 {fmt(r.allyDamageTaken)} · 회복 +{fmt(r.allyRegeneration)}</p>}
       {r.packs > 0 && <p className="hreport-loot num">{ko.hunting.packReport(r.packs, r.largestPack)}</p>}

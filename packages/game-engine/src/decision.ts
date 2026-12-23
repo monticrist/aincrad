@@ -63,6 +63,8 @@ export type DecisionSource =
 /** Evidence actually used by the rule that produced the decision. Never added after the fact. */
 export type DecisionReason =
   | 'crystalLine' | 'retreatLine' | 'returning' | 'scoutWithdraw' | 'potionLine'
+  /** alone, with more on their way than it could face (A48) */
+  | 'swarmed'
   | 'timetableStep' | 'timetableWait' | 'timetableBasic' | 'skillNotUnlocked' | 'skillsDisallowed'
   | 'switchedIn'
   | 'enemySkillRecognized' | 'recognitionPending' | 'noFittingCounter'
@@ -144,6 +146,10 @@ export interface EmergencyInput {
   potions: number;
   /** a potion's regeneration is still running */
   potionActive: boolean;
+  /** a flight in this encounter has already failed: caught, it drinks before it runs again (A48) */
+  caught?: boolean;
+  /** alone, and others have been called in: it leaves whatever its HP (A48) */
+  swarmed?: boolean;
   /** Panicked: use an enabled crystal or flee at once. */
   panicked?: boolean;
   /** Phase 12: composed, and a blow already taken this encounter could kill now. Acted on even against orders:
@@ -166,10 +172,13 @@ export interface EmergencyDecision {
 /**
  * Safety lines in priority order: crystal, retreat (or a reconnaissance withdrawal), potion.
  * The caller has already checked that the character is free (not committed, not casting).
+ *
+ * A48: whoever crosses the retreat line runs first, as ordered. Caught, with a potion at hand, it drinks and then runs on:
+ * lone hunters used to die between failed flights with potions still in the pack.
  */
 export function decideEmergency(x: EmergencyInput): EmergencyDecision | null {
   const retreatLine = x.retreatAt > 0 && x.hpPct <= x.retreatAt;
-  const retreat = x.returning || retreatLine;
+  const retreat = x.returning || retreatLine || !!x.swarmed;
   if (x.crystalAt !== null && x.crystals > 0 && x.crystalAllowed &&
       (x.hpPct <= x.crystalAt || x.panicked || x.lethalRisk) && x.react(true)) {
     if (x.hpPct <= x.crystalAt) return { action: 'crystal', source: 'emergency', reasons: ['crystalLine'] };
@@ -179,8 +188,11 @@ export function decideEmergency(x: EmergencyInput): EmergencyDecision | null {
   // Panic is impulsive: no decision latency, no potion, no plan.
   if (x.panicked) return { action: 'retreat', source: 'psyche', reasons: ['panic'] };
   if (x.scouting && x.scoutRetryDue) return { action: 'retreat', source: 'emergency', reasons: ['scoutWithdraw'] };
-  if (retreat && x.react(true)) return { action: 'retreat', source: 'emergency', reasons: [x.returning ? 'returning' : 'retreatLine'] };
   const canDrink = x.potions > 0 && !x.potionActive;
+  if (retreat && x.react(true)) {
+    return x.caught && canDrink && x.potionAt > 0 && x.hpPct <= x.potionAt ? { action: 'potion', source: 'emergency', reasons: ['potionLine'] }
+      : { action: 'retreat', source: 'emergency', reasons: [x.returning ? 'returning' : retreatLine ? 'retreatLine' : 'swarmed'] };
+  }
   if (x.potionAt > 0 && x.hpPct <= x.potionAt && canDrink && x.react(false)) {
     return { action: 'potion', source: 'emergency', reasons: ['potionLine'] };
   }

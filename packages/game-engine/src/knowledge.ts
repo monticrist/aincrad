@@ -10,12 +10,14 @@ const K = BALANCE.knowledge;
  * Fragment ids:
  *  map:<area>:visited · map:<area>:<x>.<y>
  *  town:<id>:place
+ *  quest:<id>:lead · :step:<step> · :ending:<ending>
  *  monster:<id>:sighted · :habitat:<area> · :attack · :interval · :defense · :pursuit · :ability:<id> · :drop:<item>
  */
 export function factKind(id: string): FactKind | null {
   const p = id.split(':');
   if (p[0] === 'map' && p.length === 3) return p[2] === 'visited' ? 'visited' : /^\d+\.\d+$/.test(p[2]!) ? 'cell' : null;
   if (p[0] === 'town' && p.length === 3) return p[2] === 'place' ? 'place' : null;
+  if (p[0] === 'quest') return p[2] === 'lead' && p.length === 3 ? 'lead' : (p[2] === 'step' || p[2] === 'ending') && p.length === 4 ? p[2] : null;
   if (p[0] === 'monster' && p[2] && Object.prototype.hasOwnProperty.call(K.thresholds, p[2])) return p[2] as FactKind;
   return null;
 }
@@ -36,6 +38,12 @@ export function tradedObservations(id: string, sellerObservations: number): numb
 export const cellFragment = (areaId: string, x: number, y: number) => `map:${areaId}:${x}.${y}`;
 /** Knowing where a town lies: enough to walk there, or to make for it in a retreat (A44). */
 export const townFragment = (townId: string) => `town:${townId}:place`;
+/** What there is to know of a quest without having lived it: that it exists, what a step takes, how it can end (A46). */
+export const questFragment = {
+  lead: (questId: string) => `quest:${questId}:lead`,
+  step: (questId: string, stepId: string) => `quest:${questId}:step:${stepId}`,
+  ending: (questId: string, endingId: string) => `quest:${questId}:ending:${endingId}`,
+};
 
 const RANK: Record<Confidence | 'unknown', number> = { unknown: 0, observed: 1, inferred: 2, verified: 3 };
 export const atLeast = (c: Confidence | undefined, min: Confidence) => RANK[c ?? 'unknown'] >= RANK[min];

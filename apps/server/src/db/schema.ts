@@ -3,7 +3,7 @@ import {
   bigint, bigserial, boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, OperationPlan, RiskLevel, WeaponType } from '@aincrad/shared';
-import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, HuntState, Tactics, TraceBout, NpcCareer } from '@aincrad/game-engine';
+import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, HuntState, Tactics, TraceBout, NpcCareer, QuestRun } from '@aincrad/game-engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
@@ -15,6 +15,8 @@ export const accounts = pgTable('accounts', {
   createdAt: ts('created_at').notNull().defaultNow(),
   /** fragments changed after this are shown as "새로 발견" (M3) */
   knowledgeSeenAt: ts('knowledge_seen_at'),
+  /** quests heard of after this are shown as new (A46) */
+  questsSeenAt: ts('quests_seen_at'),
 });
 
 export const authIdentities = pgTable('auth_identities', {
@@ -129,6 +131,9 @@ export interface ActivityState {
   risk?: RiskLevel;
   /** Phase 13: hired NPCs that asked to rest and left this expedition, by ally key */
   restingAllies?: string[];
+  /** a camp break in progress, and what the breaks of this hunt came to (A48) */
+  camp?: HuntState['camp'];
+  campReport?: import('@aincrad/game-engine').CampReport;
   drops?: Record<string, number>;
   potionsUsed?: number;
   damageTaken?: number;
@@ -332,7 +337,7 @@ export const auctions = pgTable('auctions', {
 export const infoListings = pgTable('info_listings', {
   id: uuid('id').primaryKey().defaultRandom(),
   sellerAccountId: uuid('seller_account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
-  subjectKind: text('subject_kind', { enum: ['monster', 'area'] }).notNull(),
+  subjectKind: text('subject_kind', { enum: ['monster', 'area', 'quest'] }).notNull(),
   subjectId: text('subject_id').notNull(),
   fragments: jsonb('fragments').$type<{ id: string; observations: number }[]>().notNull(),
   price: integer('price').notNull(),
@@ -394,7 +399,25 @@ export const characterQuests = pgTable('character_quests', {
   status: text('status', { enum: ['active', 'done'] }).notNull().default('active'),
   startedAt: ts('started_at').notNull(),
   updatedAt: ts('updated_at').notNull(),
+  /** when the open step opened, and how far its goal has come (A46) */
+  stepAt: ts('step_at').notNull().defaultNow(),
+  have: integer('have').notNull().default(0),
+  /** out after the named monster of this step */
+  seeking: boolean('seeking').notNull().default(false),
+  /** the steps that have opened, in order, with what was chosen there, and how many of them have been read */
+  opened: jsonb('opened').$type<QuestRun['opened']>().notNull().default([]),
+  read: integer('read').notNull().default(0),
+  ending: text('ending'),
 }, (t) => [primaryKey({ columns: [t.characterId, t.questId] })]);
+
+/** What players have put up on the notice boards about a quest, for anybody to copy (A46). It cannot be taken down. */
+export const questNotices = pgTable('quest_notices', {
+  fragmentId: text('fragment_id').primaryKey(),
+  questId: text('quest_id').notNull(),
+  /** who put it up, as named that day */
+  author: text('author').notNull(),
+  createdAt: ts('created_at').notNull().defaultNow(),
+}, (t) => [index('quest_notices_quest_idx').on(t.questId)]);
 
 /** Named directive sets (account-level, like knowledge they outlive characters). */
 export const tacticPresets = pgTable('tactic_presets', {

@@ -90,7 +90,7 @@ export async function saveWeaponWear(tx: Tx, characterId: string, id: string, du
   ));
 }
 
-export async function buyItem(db: Db, accountId: string, itemId: string, quantity: number) {
+export async function buyItem(db: Db, accountId: string, itemId: string, quantity: number, now: Date) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     await assertInTown(tx, ch.id);
@@ -104,12 +104,12 @@ export async function buyItem(db: Db, accountId: string, itemId: string, quantit
       .where(and(eq(characters.id, ch.id), sql`${characters.col} >= ${cost}`)).returning({ col: characters.col });
     if (updated.length === 0) throw new GameError('insufficient_col');
     await grantItem(tx, ch.id, itemId, quantity);
-    await addEvent(tx, ch.id, 'shop_buy', { itemId, quantity, cost });
+    await addEvent(tx, ch.id, 'shop_buy', { itemId, quantity, cost }, now);
     await audit(tx, accountId, 'shop.buy', { characterId: ch.id, itemId, quantity, cost });
   });
 }
 
-export async function sellItem(db: Db, accountId: string, inventoryId: string, quantity: number) {
+export async function sellItem(db: Db, accountId: string, inventoryId: string, quantity: number, now: Date) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     await assertInTown(tx, ch.id);
@@ -123,12 +123,12 @@ export async function sellItem(db: Db, accountId: string, inventoryId: string, q
     if (row.quantity === quantity) await tx.delete(inventoryItems).where(eq(inventoryItems.id, row.id));
     else await tx.update(inventoryItems).set({ quantity: row.quantity - quantity }).where(eq(inventoryItems.id, row.id));
     await tx.update(characters).set({ col: sql`${characters.col} + ${gain}`, version: ch.version + 1 }).where(eq(characters.id, ch.id));
-    await addEvent(tx, ch.id, 'shop_sell', { itemId: row.itemId, quantity, gain });
+    await addEvent(tx, ch.id, 'shop_sell', { itemId: row.itemId, quantity, gain }, now);
     await audit(tx, accountId, 'shop.sell', { characterId: ch.id, itemId: row.itemId, quantity, gain });
   });
 }
 
-export async function equipItem(db: Db, accountId: string, inventoryId: string) {
+export async function equipItem(db: Db, accountId: string, inventoryId: string, now: Date) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     await assertInTown(tx, ch.id);
@@ -147,7 +147,7 @@ export async function equipItem(db: Db, accountId: string, inventoryId: string) 
     if (slot === 'weapon' && def?.weapon) {
       await tx.insert(characterSkills).values({ characterId: ch.id, skillId: weaponSkillFor(def.weapon.type), slot: null }).onConflictDoNothing();
     }
-    await addEvent(tx, ch.id, 'equipped', { itemId: row.itemId, slot });
+    await addEvent(tx, ch.id, 'equipped', { itemId: row.itemId, slot }, now);
   });
 }
 

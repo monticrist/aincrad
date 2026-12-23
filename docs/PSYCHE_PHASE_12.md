@@ -1,9 +1,11 @@
 # Phase 12 — Stress, psychological shock and composure
 
-Status: **engine, persistence and API implemented; no UI; initial values, not production-balanced.**
-Code: `packages/game-engine/src/psyche.ts` (pure rules), `hunting.ts` (danger events and effects),
-`decision.ts` (panic vs rational withdrawal), `npcCareer.ts`, `apps/server/src/services/activity.ts` (town rest),
-config `BALANCE.psyche`.
+Status: **engine, persistence, API and UI implemented.** Stress was reworked on 2026-12-23 (A48): its main cause is now
+concentration in fights, and it can be relieved in the field. The sections below describe the present rules; the paired
+comparison at the end was measured before that change.
+Code: `packages/game-engine/src/psyche.ts` (pure rules), `hunting.ts` (danger events, concentration and effects),
+`camp.ts` and `restRules.ts` (rests and camp breaks), `decision.ts` (panic vs rational withdrawal), `npcCareer.ts`,
+`apps/server/src/services/activity.ts` (town rest), config `BALANCE.psyche`.
 
 ## Model
 
@@ -11,15 +13,31 @@ config `BALANCE.psyche`.
 |---|---|---|
 | What | 0–100 burden carried between fights, passes and expeditions | the reaction to one danger event |
 | Stored | `familiarity.psyche` (character JSON; NPC career state) — no migration | encounter-local, never stored |
-| Changes | events below; eases only with time safe in town | judged once per danger event, never per tick |
+| Changes | fighting and the events below; eases in town, at a camp, and with food and fishing | judged once per danger event, never per tick |
 
 Stress is separate from HP: full HP never resets it, and the inn heals HP at once while stress eases at
 `relief.townPerHour` (24/h).
 
-**Stress gains** (all from experienced events): a shock (6 × severity/100), first fall below 20 % HP in an encounter,
-own Sword Skill cut off, party member knocked out, failed escape, ambush, a field bout with no potions while under half
-HP, and every field bout (prolonged exposure). At most 15 per encounter.
-**Relief**: time in town (server), safe arrival in town (−6), a rest bout at a known camp spot, a party member's aid.
+**Concentration (A48)** is what wears a hunter down: a fight costs 0.05 per second × how the opponent compares × how many
+there are, shared by everyone fighting.
+
+- An opponent two levels stronger doubles the strain, one two levels weaker halves it (0.2 to 2.5). The level is something
+  the character can see, so no hidden data is used.
+- Each enemy beyond one a hunter adds 35 %. A party shares the strain; every member pays by its own level.
+- Between equals it comes to about 15 an hour for a lone hunter who never rests: the limit after some six hours.
+
+**Other gains** (all from experienced events, small since A48, or a long hunt would fill up on scares alone): a shock
+(1 × severity/100), first fall below 20 % HP in an encounter (2), a party member knocked out (3), a failed escape (0.5), own
+Sword Skill cut off (0.1), a field bout with no potions while under half HP (0.1), an ambush (0.05), every field bout (0.01).
+At most 15 per encounter.
+**Relief**: time in town (server), safe arrival in town (−1), a bout of camping at a known camp spot (0.25) or in hiding (0.15),
+a bout of resting wounds (0.03), a camp meal (10–40), a party member's aid (−1). The cooking skill takes 15–35 % off the
+strain of fighting, the fishing skill adds 40–100 % to the relief of a rest ([LIFE_SKILLS.md](LIFE_SKILLS.md)).
+
+**The limit**: at 90 the character breaks off and makes for the nearest town by itself (`limit`), whatever its orders are.
+**The camp break** is what keeps it from getting there: at the player's line (`breakAt`: 45, 60, 75 or none; 60 if never set)
+it makes camp and stays until 35 below the line. Rules in [GAME_DESIGN §5.1.0a](GAME_DESIGN.md).
+Stress above 60 also clouds the eye for a closing ring of enemies (`hunting.notice`).
 
 **Danger events**: a blow of ≥ 20 % max HP, HP first falling below 35 %, a party member knocked out.
 Severity = damage share × 110 + (1 − HP share)² × 40 + surprise 10 (an unanticipated, never-seen move)
@@ -51,7 +69,10 @@ shocks with their factors (for explanations).
   rest and stops the clock. Training happens in town and does not stop it.
 - NPC careers: each town minute relieves stress; an NPC above `npcRestAbove` (55) stays in town until rested. Hiring
   and dismissal do not touch the career state, so stress carries over.
-- API: `CharacterView.stress`, `HuntReportView.psyche` (both optional, older clients unaffected).
+- API: `CharacterView.stress`, `HuntReportView.psyche`, `HuntReportView.camp`, `ActivityView.camp` (all optional, older
+  clients unaffected). Screens: `StressMeter`, `CampStatus`, `RestPolicy`, `RestReport` ([UI_COMPONENTS.md](UI_COMPONENTS.md)).
+- A camp under way is part of the hunt's state (`HuntState.camp`, `pantry`, `life`), so a hunt settled in one go and one
+  settled every few seconds come out the same.
 
 ## Verification
 
@@ -68,6 +89,9 @@ shocks with their factors (for explanations).
   NPC career deaths 61.5 → 63.0 % at 16 replicates (noise).
 
 ## Paired comparison, psyche off → on (1024 seeds per row)
+
+Measured before A48, with the earlier gains and without rests in the field. Kept as the record of the shock rules, which are
+unchanged. For how hunts go now see [FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md).
 
 `PSYCHE=off` vs default, `DOCTRINES='{"default":{},"noRetreat":{"potionAt":0,"disengageAt":0,"retreatAt":0,"crystalAt":null}}'`.
 Per-trial counts for the psyche-on run.

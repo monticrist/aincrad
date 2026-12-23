@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest';
-import { simulateHunting, type HuntingPolicy } from '../src/index.ts';
+import { NPC_ADVENTURERS } from '@aincrad/game-data';
+import { npcAlly, simulateHunting, type HuntingPolicy } from '../src/index.ts';
 import { area, makeState, NO_POLICY } from './hunting-helpers.ts';
 
 const fruit = 'monster:littleNepenthes:ability:fruit';
@@ -21,6 +22,33 @@ it('ruptures only once on a broad hit, including a lethal blow, and respects kno
   expect(run(8, 'precise', false).largestPack).toBe(3);
   expect(run(8, 'precise').largestPack).toBe(0);
   expect(run(2, 'avoid').trace[0]!.ev.some(e => e.k === 'avoid' && e.ok)).toBe(true);
+});
+
+it('aims past the fruit by itself once it is known, unless told otherwise', () => {
+  expect(run(8, undefined).largestPack).toBe(0);
+  expect(run(8, undefined, false).largestPack).toBe(3);
+});
+
+it('makes off when a burst fruit calls in more than there are hunters, unless told to strike on or to look for groups', () => {
+  const mates = ['npc-tank-1', 'npc-support-1'].map((id) => npcAlly(NPC_ADVENTURERS.find((n) => n.id === id)!));
+  const left = (policy: Partial<HuntingPolicy>, party = false) => {
+    let burst = 0, fled = 0;
+    for (let seed = 1; seed <= 80; seed++) {
+      const s = { ...makeState({ level: 10, weapon: 'ironMace', armorDef: 40, prof: 150 }), ...(party && { party: { role: 'striker' as const, leader: true, allies: structuredClone(mates) } }) };
+      const { ev } = simulateHunting(s, grove, { ...NO_POLICY, ...policy }, 1, seed, { traceBouts: 1 }).trace[0]!;
+      if (!ev.some((e) => 'swarm' in e && e.swarm)) continue;
+      burst++;
+      if (ev.some((e) => e.k === 'flee')) fled++;
+    }
+    return { burst, fled };
+  };
+  const alone = left({});
+  expect(alone.burst).toBeGreaterThan(5);
+  expect(alone.fled).toBeGreaterThan(alone.burst * 0.7);
+  for (const stands of [left({ fruitResponse: 'normal' }), left({ groupSearch: 'packs' }), left({}, true)]) {
+    expect(stands.burst).toBeGreaterThan(5);
+    expect(stands.fled).toBe(0);
+  }
 });
 
 it('reserves ovules for flowering plants and preserves the variant during offline settlement', () => {

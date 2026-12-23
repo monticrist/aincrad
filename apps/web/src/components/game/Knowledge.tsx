@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { CircleDashed, Diamond, Eye, Sparkle, Square } from 'lucide-react';
 import { ko, type AreaMapView, type FactSlotView, type MapCellView, type MonsterKnowledgeView, type SlotState } from '@aincrad/shared';
 
@@ -15,11 +16,11 @@ export function FragmentBadge({ state }: { state: SlotState }) {
   );
 }
 
-export function NewMarker() {
+export function NewMarker({ children = k.isNew }: { children?: ReactNode }) {
   return (
     <span className="frag-new">
       <Sparkle aria-hidden="true" strokeWidth={1.75} />
-      {k.isNew}
+      {children}
     </span>
   );
 }

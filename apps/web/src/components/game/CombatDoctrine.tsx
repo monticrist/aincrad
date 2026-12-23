@@ -1,12 +1,13 @@
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import { CircleHelp } from 'lucide-react';
 import {
-  CHAIN_BASIC, CHAIN_WAIT, DEFENSE_STYLES, ENGAGE_RULES, ko, LOW_HP_SWORD_SKILL_USAGES, REST_RULES, SWITCH_MODES, SWORD_SKILL_USAGES,
+  CHAIN_BASIC, CHAIN_WAIT, DEFENSE_STYLES, ENGAGE_RULES, ko, LOW_HP_SWORD_SKILL_USAGES, SWITCH_MODES, SWORD_SKILL_USAGES,
   SWORD_SKILL_WEIGHTS, type HuntingPolicy, type PositionId, type RoleId, type SwordMasteryView, type SwordSkillWeight, type WeaponType,
 } from '@aincrad/shared';
 import {
   BALANCE, BASIC_PATTERNS, basicMixLabel, PATTERN_NAMES, POSITIONS, positionFor, styleFor, stylesFor, swordSkillPattern, type SwordSkillDef,
 } from '@aincrad/game-data/public';
+import { breaksAt, restsBelow } from '@aincrad/game-engine/public';
 import { effectLine, positionLines, styleLines } from '../../lib/kit.ts';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { SkillTimeline, type EnemyRhythm } from './SkillTimeline.tsx';
@@ -17,7 +18,7 @@ const secs = (ms: number) => (ms / 1000).toFixed(2);
 type WeaponKey = keyof typeof BASIC_PATTERNS;
 
 /** One labelled row of mutually exclusive options (radio semantics, segmented look). */
-function ChoiceRow<V extends string>({ label, sub, options, value, onChange, labels, disabled }: {
+export function ChoiceRow<V extends string>({ label, sub, options, value, onChange, labels, disabled }: {
   label: ReactNode; sub?: ReactNode; options: readonly V[]; value: V; onChange: (v: V) => void;
   labels: Record<V, string>; disabled?: boolean;
 }) {
@@ -41,7 +42,7 @@ function ChoiceRow<V extends string>({ label, sub, options, value, onChange, lab
 }
 
 /** The one line a group shows by default: what the current choices do. */
-function Now({ children }: { children: ReactNode }) {
+export function Now({ children }: { children: ReactNode }) {
   return <p className="tac-now">{children}</p>;
 }
 
@@ -132,9 +133,9 @@ function chainText(chain: readonly string[] | undefined, moves: readonly { id: s
     : moves.find((m) => m.id === step)?.nameKo ?? step)).join(' → ');
 }
 
-/** Compact read-only summary of the running doctrine (three lines). */
-export function DoctrineSummary({ policy, moves, weapon = null, role = null }: {
-  policy: HuntingPolicy; moves: readonly { id: string; nameKo: string }[]; weapon?: WeaponType | null; role?: RoleId | null;
+/** Compact read-only summary of the running doctrine, a line for each part of it. */
+export function DoctrineSummary({ policy, moves, potions, weapon = null, role = null }: {
+  policy: HuntingPolicy; moves: readonly { id: string; nameKo: string }[]; potions: number; weapon?: WeaponType | null; role?: RoleId | null;
 }) {
   const kit = weapon ? ` · ${styleFor(weapon, policy.style, role).nameKo} · ${positionFor(policy.position, role ?? undefined).nameKo}` : '';
   const S = d.summary;
@@ -149,16 +150,17 @@ export function DoctrineSummary({ policy, moves, weapon = null, role = null }: {
     : `${t.usageOpts[policy.swordSkills]} · ${often.length > 0 ? S.skillsOften(used.map((m) => m.nameKo).join('·')) : used.map((m) => m.nameKo).join('·')}`;
   return (
     <dl className="facts doctrine-summary">
-      <div><dt>{S.combat}</dt><dd>{policy.engage === 'scout' ? d.focus[policy.scoutFocus ?? 'mixed'] : d.engageOpts[policy.engage ?? 'all'] + ' · ' + d.searchModes[policy.groupSearch ?? 'normal']} · {(policy.engage==='scout'?d.defenseOpts.evade:policy.defenseStyle?d.defenseOpts[policy.defenseStyle]:'특성 자동')} · {d.restOpts[policy.rest ?? 'none']}</dd></div>
+      <div><dt>{S.combat}</dt><dd>{policy.engage === 'scout' ? d.focus[policy.scoutFocus ?? 'mixed'] : d.engageOpts[policy.engage ?? 'all'] + ' · ' + d.searchModes[policy.groupSearch ?? 'normal']} · {(policy.engage==='scout'?d.defenseOpts.evade:policy.defenseStyle?d.defenseOpts[policy.defenseStyle]:'특성 자동')}</dd></div>
       <div><dt>{S.swords}</dt><dd>{policy.engage === 'scout' ? ko.hunting.rules.noSkills : swords}</dd></div>
       <div><dt>{S.party}</dt><dd>{S.partyLine(d.switchOpts[policy.switch ?? 'mutual'])}{kit} · {d.tempo[policy.tempo ?? 'efficient']}{policy.interrupt===undefined?' · 대응 특성 자동':policy.interrupt ? ' · ' + d.interrupt : ''}</dd></div>
-      <div><dt>{S.safety}</dt><dd className="num">{S.safetyLine(policy.potionAt, policy.disengageAt, policy.retreatAt, policy.crystalAt)}</dd></div>
+      <div><dt>{S.rest}</dt><dd className="num">{S.restLine(restsBelow(policy, potions), breaksAt(policy), policy.recoverIn === 'town')}</dd></div>
+      <div><dt>{S.safety}</dt><dd className="num">{S.safetyLine(policy.potionAt, policy.recoverIn === 'town' ? policy.disengageAt : null, policy.retreatAt, policy.crystalAt)}</dd></div>
     </dl>
   );
 }
 
 /**
- * Hunting doctrine in labelled option rows: engagement, defence, rest, Sword Skill leaning and the techniques the
+ * Hunting doctrine in labelled option rows: engagement, defence, Sword Skill leaning and the techniques the
  * character owns. Each group shows one line of consequence; the reasoning is folded away. It only edits the policy;
  * the server applies it (from the moment it is applied, mid-hunt too).
  */
@@ -189,7 +191,6 @@ export function CombatDoctrine({ policy, onChange, moves, all, proficiency, foot
   const off = usage === 'none';
   const engage = policy.engage ?? 'all';
   const defense = policy.defenseStyle ?? 'balanced';
-  const rest = policy.rest ?? 'none';
   const lowHp = policy.lowHpSwordSkills ?? 'opportunistic';
   const chain = policy.chain?.length ? policy.chain : null;
   const switchMode = policy.switch ?? 'mutual';
@@ -212,13 +213,11 @@ export function CombatDoctrine({ policy, onChange, moves, all, proficiency, foot
             value={policy.groupSearch ?? 'normal'} onChange={groupSearch => onChange({ ...policy, groupSearch })} />
           <Now>{d.searchHint[policy.groupSearch ?? 'normal']}</Now>
         </>}
-        <ChoiceRow label={d.rest} options={REST_RULES} labels={d.restOpts} value={rest} onChange={(v) => onChange({ ...policy, rest: v })} />
-        <Now>{engage === 'scout' ? d.engageShort.scout : `${d.engageShort[engage]} · ${d.defenseShort[defense]}`} · {d.restShort[rest]}</Now>
+        <Now>{engage === 'scout' ? d.engageShort.scout : `${d.engageShort[engage]} · ${d.defenseShort[defense]}`}</Now>
         <Why>
           <ul className="tac-explain-list">
             {engage !== 'scout' && <li>{d.engageHint[engage]}</li>}
             <li>{d.defenseHint[engage === 'scout' ? 'evade' : defense]}</li>
-            <li>{d.restHint[rest]}</li>
           </ul>
         </Why>
       </Group>

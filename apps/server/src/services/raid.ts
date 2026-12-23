@@ -122,7 +122,7 @@ export async function createRaid(db: Db, accountId: string, name: string) {
   });
 }
 
-export async function joinRaid(db: Db, accountId: string, raidId: string) {
+export async function joinRaid(db: Db, accountId: string, raidId: string, now: Date) {
   const [target] = await db.select({ floor: raids.floor }).from(raids).where(eq(raids.id, raidId));
   if (!target) throw new GameError('not_found');
   return db.transaction(async (tx) => {
@@ -139,7 +139,7 @@ export async function joinRaid(db: Db, accountId: string, raidId: string) {
     // a joining party takes the raid's current raid-wide directives
     await tx.update(parties).set({ raidId: r.id, tactics: { ...p.tactics, ...raidPart(await leaderTactics(tx, r.leaderCharacterId) ?? p.tactics) } })
       .where(eq(parties.id, p.id));
-    await addEvent(tx, r.leaderCharacterId, 'raid_joined', { party: p.name });
+    await addEvent(tx, r.leaderCharacterId, 'raid_joined', { party: p.name }, now);
   });
 }
 

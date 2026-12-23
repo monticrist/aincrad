@@ -3,6 +3,7 @@ import { BALANCE, usedSkillSlots } from '@aincrad/game-data/public';
 import { fmt } from '../../lib/format.ts';
 import { HealthBar } from './HealthBar.tsx';
 import { AdventurerPortrait } from './AdventurerPortrait.tsx';
+import { StressMeter } from './StressMeter.tsx';
 
 export function CharacterSummary({ c }: { c: CharacterView }) {
   const weapon = c.inventory.find((item) => item.equippedSlot === 'weapon')?.weapon?.type;
@@ -21,6 +22,7 @@ export function CharacterSummary({ c }: { c: CharacterView }) {
         </div>
       </div>
       <HealthBar hp={c.hp} maxHp={c.maxHp} />
+      {c.stress !== undefined && <StressMeter value={c.stress} />}
       {c.level >= BALANCE.xp.maxLevel ? <p className="xp">최고 레벨 달성</p>
         : c.practice.limits.levelCap != null && c.level >= c.practice.limits.levelCap
           ? <p className="xp">{c.practice.floor}층 레벨 상한 도달 · 숙련과 정보 수집은 계속됩니다</p>

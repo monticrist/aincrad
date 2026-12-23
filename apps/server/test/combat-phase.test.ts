@@ -4,7 +4,7 @@ import { NPC_ADVENTURERS } from '@aincrad/game-data';
 import { indexActions, readBouts, type StageView } from '@aincrad/shared';
 import { raid } from '../../../packages/game-engine/test/combat.helpers.ts';
 import { area, makeState, NO_POLICY } from '../../../packages/game-engine/test/hunting-helpers.ts';
-import { PlaybackBuffer, scheduleBout } from '../../web/src/components/game/playback.ts';
+import { PlaybackBuffer, restRise, scheduleBout } from '../../web/src/components/game/playback.ts';
 import { formationAt } from '../../web/src/components/game/combatMotion.ts';
 import { mockPacket, scenarios, type Scenario } from '../../web/src/lab/mockServer.ts';
 import { EncounterCache } from '../src/services/encounterCache.ts';
@@ -43,6 +43,32 @@ describe('resolved field protocol',()=>{
     expect(buffer.length).toBe(2);
     expect(buffer.append({...p,bouts:[{...p.bouts[0]!,at:new Date(30*15000).toISOString()}]})).toBe(true);
     expect(buffer.length).toBe(1);
+  });
+  it('shows a resting hunter resting, not the fight before it (A48)',()=>{
+    const at=(i:number)=>new Date(i*15000).toISOString();
+    const fight=packet('solo').bouts[0]!, rest=packet('hide').bouts[0]!, quiet={...fight,ev:[]};
+    const opened=(...bouts:typeof fight[])=>{
+      const buffer=new PlaybackBuffer(), order:string[]=[];
+      buffer.append({...packet('solo'),bouts:bouts.map((b,i)=>({...b,at:at(i)}))});
+      for(let b=buffer.shift();b;b=buffer.shift()) order.push(b.ev[0]?.k??'quiet');
+      return order;
+    };
+    expect(opened(fight,rest,rest)).toEqual(['camp']);
+    expect(opened(fight,rest,quiet)).toEqual(['enc','quiet']);
+
+    // The scene stands from the first moment, stays long enough to be seen, and gives way to the next round of the rest.
+    const plan=scheduleBout(rest,15000,0);
+    expect(plan.times).toEqual([0,0]);
+    expect(plan.end).toBeGreaterThanOrEqual(4000);
+    expect(plan.end).toBeLessThan(15000);
+    expect(restRise(rest,15000)).toBeGreaterThan(plan.end);
+    // Whoever finds the hunter comes into a rest that has been seen, and the fight then runs as usual.
+    const found=scheduleBout(packet('found').bouts[0]!,15000,0), alone=scheduleBout(fight,15000,0);
+    const met=found.bout.ev.findIndex(e=>e.k==='enc');
+    expect(found.times.slice(0,met)).toEqual([0,0]);
+    expect(found.times[met]).toBeGreaterThan(1500);
+    expect(restRise(found.bout,15000)).toBeLessThanOrEqual(found.times[met]!);
+    expect(found.times[met+1]!-found.times[met]!).toBeCloseTo(alone.times[1]!-alone.times[0]!);
   });
 });
 

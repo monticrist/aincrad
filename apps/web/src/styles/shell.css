@@ -216,6 +216,8 @@
   .abar-meta { gap: var(--sp-2); font-size: var(--fs-xs); }
   .abar-age { display: none; }
   .abar-act { order: 6; flex: 1 1 auto; justify-content: space-between; }
+  /* the words stay beside their mark; only the risk stands at the far end */
+  .abar-act-text { flex: 1 1 auto; }
   .abar-pending, .abar-raid { order: 7; }
   .abar .hp[data-compact] { grid-template-columns: minmax(0,1fr) auto; gap: var(--sp-2); }
   .abar .hp-compact-num { padding: 0; background: none; border: 0; }

@@ -2,6 +2,8 @@ import { ko } from '@aincrad/shared';
 import { fmt } from '../../lib/format.ts';
 
 export interface HpThresholds {
+  /** rest before the next fight at or below this % */
+  rest?: number;
   /** use recovery item below this % */
   potion?: number;
   /** stop engaging new enemies below this % */
@@ -10,7 +12,7 @@ export interface HpThresholds {
   retreat?: number;
 }
 
-const MARK_LABEL = { potion: '회복', disengage: '교전 중지', retreat: '후퇴' } as const;
+const MARK_LABEL = { rest: '휴식', potion: '포션', disengage: '귀환', retreat: '도주' } as const;
 
 /**
  * HP fill by remaining fraction: neon green, orange at 50 % or less, red at 25 % or less (user direction). The tone

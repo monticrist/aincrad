@@ -320,9 +320,12 @@ function render(g:Ctx,r:HunterInput) {
   bladeTrail(g,r,p);
   if(bladeBehind)weapon();
   if(p.c>=0)mantle(g,p,r.cape);
-  leg(g,farLeg,true);leg(g,nearLeg,false);
+  // Drawn-up knees come out in front of the body of whoever sits facing the viewer.
+  const seated=p.sit>.5&&p.c>0;
+  if(!seated){leg(g,farLeg,true);leg(g,nearLeg,false);}
   arm(g,farArm,r,look);
   jacket(g,p,r,look);
+  if(seated){leg(g,farLeg,true);leg(g,nearLeg,false);}
   if(p.c<0)mantle(g,p,r.cape);
   // Elevated wrists (Ochs, Prima) pass in front of the near temple.
   const raised = nearArm.hand.y < p.chest.y-2 && nearArm.hand.z>p.head.z;
@@ -366,9 +369,10 @@ export function drawRig(g:Ctx,at:Point,k:number,r:HunterInput) {
   g.save();g.translate(at.x,at.y);g.scale(k,k);
   if(!r.finish?.mask) {
     const rise=(r.motion?.lift??0)/24;
-    oval(g,'#17233755',0,1,r.footprint?.w??(9-rise*2),r.footprint?.h??(3.5-rise));
+    const seat=r.sit??0;
+    oval(g,'#17233755',0,1,r.footprint?.w??(9-rise*2+seat*6),r.footprint?.h??(3.5-rise+seat*2));
   }
-  if(k<.56&&!r.action&&!r.parry&&!r.charge&&!r.down&&!r.hurt&&!r.resting&&!r.prep&&!r.finish&&!r.motion?.lift&&!r.motion?.swing&&!r.motion?.lean&&!r.motion?.reach&&!r.motion?.squash)thumbnail(g,r);
+  if(k<.56&&!r.action&&!r.parry&&!r.charge&&!r.down&&!r.hurt&&!r.resting&&!r.sit&&!r.prep&&!r.finish&&!r.motion?.lift&&!r.motion?.swing&&!r.motion?.lean&&!r.motion?.reach&&!r.motion?.squash)thumbnail(g,r);
   else render(g,r);
   g.restore();
 }

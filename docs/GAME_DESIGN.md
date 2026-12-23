@@ -187,7 +187,8 @@ Account knowledge keeps discovered facts and gives a new character no inherited 
 Training defaults to basic attacks. Players can pick an unlocked technique and an optional sparring weapon.
 One bout practices the selected weapon skill and, when sparring, observes one basic response. Only the
 specifically chosen technique gains an individual use. Basic practice grants zero technique uses.
-Hunting uses the newest unlocked technique by default. Players may pin one available technique for the hunt.
+In the field a character without orders picks among its techniques by the situation and its traits (`featureDecision.ts`).
+Players may pin one technique, say how often each is used, or lay out a timeline.
 
 ## 5. Activities
 
@@ -208,7 +209,7 @@ Activity rules:
 ### 5.1 Hunting simulation (Milestone 2)
 - Idle tempo: a hunting bout is **15 s** of real time (`BALANCE.hunting.boutSeconds`; training stays 60 s), so
   fights come every few seconds, while growth is deliberately slow (`xpScale`, `lootScale`, `profScale`; training
-  `xpPerBout` 2). Lv1 in the beginner field: ~3 kills/min, ~210 XP and ~400 Col per hour.
+  `xpPerBout` 2). Lv1 in the beginner field: ~100 kills, ~115 XP and ~370 Col per hour, rests included.
 - Battle playback: the engine records a compact trace of the last bouts (`traceBouts`, observation only — never
   consumes randomness). The server stores it with real timestamps and sends the last 4 bouts with names resolved;
   abilities are named only once the account knows them. The client (`HuntingStage`) replays them as a 2D
@@ -235,12 +236,13 @@ Activity rules:
   The playback flags "효과적 / 잘 안 들어감" only for an affinity the account already knows.
 - Evidence: each hunt reports per attack kind uses, connections, startup cuts, counter-hits, damage, damage per
   committed second and damage taken while committed (`ActivityState.attackStats`, the "공격별 성과" table).
-- Behaviour choices (policy): `engage` all / avoidStrong (monster ≥ level+2) / weakOnly (monster > level) — avoided
-  monsters are slipped past with flee chance × `avoidFactor` (capped), failing starts a normal fight; `defenseStyle`
-  evade (more full evades, better at telegraphs) / balanced / guard (more guards, slower own swings, worse at
-  telegraphs); `rest` none / mid (rest below 60%) / full (below 90%) — resting bouts regenerate ×`rest.regenMult` with
-  fewer encounters. All of these can be changed mid-hunt (`POST /api/hunting/policy`): elapsed time is settled under
-  the old policy first, so a change never applies retroactively.
+- Behaviour choices (policy): `engage` all / avoidStrong (monster ≥ level+2) / weakOnly (monster > level). What a player
+  leaves alone is really left alone (A48): a species known by sight is seen from afar and walked around in four cases of
+  five (`wideBerth`); otherwise the character slips past with flee chance × `avoidFactor` (capped), and only failing that
+  starts a normal fight. `defenseStyle` evade (more full evades, better at telegraphs) / balanced / guard (more guards,
+  slower own swings, worse at telegraphs). When to rest, when to break camp and where to recover: §5.1.0a. All of these
+  can be changed mid-hunt (`POST /api/hunting/policy`): elapsed time is settled under the old policy first, so a change
+  never applies retroactively.
 - 정보수집 (`engage = scout`) increases map discovery across the field. For each scouted species, watching can
   reveal attack type, timing and abilities. The character tries to pass unnoticed, then attempts escape on detection
   and retries after damage or a short delay. Failed escapes allow weak basic attacks only. Leaving an encounter
@@ -255,14 +257,49 @@ Activity rules:
   Sword Skills with post-motion stiffness during which the character cannot defend, monster abilities (telegraphed,
   unblockable, pack calls).
 - The policy is executed with a judgment-based reaction delay. Potions heal over time and the character is exposed
-  while drinking. Retreat is a flee roll (agility, concealment, Hiding, monster pursuit) that can fail. Crystals have
-  a cast time and are refused in anti-crystal areas. Composure reduces the penalty of fighting at low HP.
-- Disengage → the character walks to the nearest town it knows of; ambushes remain possible. A player recall does the same
-  or names the town, and may still change it on the way; there is no instant way home except a crystal (the gates between
-  floors stand in town). See §5.1.0.
+  while drinking. Retreat is a flee roll (agility, concealment, Hiding, monster pursuit) that can fail. A failed attempt
+  still gains ground: each adds 0.12 to the next one's chance (`fleeGain`), and every enemy in a ring besides the one in
+  front takes 40 % off it (`escapeFactor`), alone or in a party (A48). Without a potion left the retreat line rises to the
+  potion line. Crystals have a cast time and are refused in anti-crystal areas. Composure reduces the penalty of fighting
+  at low HP.
+- The disengage line ends a fight, and the retreat line ends it as fast as possible. What follows is the player's choice:
+  recover on the ground (the default since A48) or walk to the nearest town known (`recoverIn: 'town'`). A player recall
+  walks home as well, or names the town, and may still change it on the way; there is no instant way home except a crystal
+  (the gates between floors stand in town). See §5.1.0.
 - Arrival in town restores HP. While in the field the character cannot shop, change equipment, or start another activity.
 - Observations become knowledge fragments: area visited, monster sighted, ability witnessed, drop seen.
 - Numbers live in `BALANCE.hunting`; data in `game-data/src/{monsters,items,floors}.ts`.
+
+#### 5.1.0a Rest, stress and the camp (A48)
+This is a survival game: what ends a hunt is wounds and nerves, not a clock. Rules in `game-engine/src/restRules.ts` and
+`camp.ts`, numbers in `BALANCE.hunting.rest`, `BALANCE.hunting.notice` and `BALANCE.psyche`.
+
+- **A rest has to be prepared.** At or under the player's line (`restAt`, 0–90 % HP; a new character starts with 80) the
+  character takes no further fight, not even one more in the same 15 seconds. Two bouts go into finding a place and
+  settling in, and until then HP comes back no faster than on its feet. After that it returns 2.5 times as fast, up to 95 %.
+  So whoever rests at every scratch spends the hunt on preparing: a line of 90 % costs a lone level 5 hunter a sixth of
+  the experience of 80 % for little more safety. A low line earns most per hour and empties the pack in a few hours
+  ([measured](FIRST_FLOOR_FIELD.md)).
+- **A rest can be found.** Never in a safe zone; elsewhere at 1 / 2.5 / 5 % of the ground's encounter chance by its risk
+  (low / uncertain / high), double while still settling in, half at a camp spot the character knows. Whoever is found
+  fights, and has to settle in again.
+- **A party rests together.** What counts is the lower of the character's own HP and the party's average, for starting a
+  rest, for ending it, and for another fight in between. Companions knocked out get up once the rest is prepared.
+- **Concentration is stress.** Every second of a fight costs nerves: more against stronger opponents (twice as much per two
+  levels, down to a fifth against weak ones), more when outnumbered, less when shared. Scares add to it, waiting hardly.
+  At 90 the character goes home by itself, whatever the orders say.
+- **The camp break** is what holds that off. At a line the player sets (45 / 60 / 75, or none) the character makes camp and
+  stays until it is 35 below: 35 minutes at a known camp spot, an hour in hiding. **Cooking** turns what the hunt
+  brought in into a meal, **fishing** calms and catches the next one, and a meal cooked by anyone can be carried along.
+  They shorten the break; nobody needs them to hunt ([LIFE_SKILLS.md](LIFE_SKILLS.md)). Companions rest and eat along, and
+  a hired one near its own limit asks for a break.
+- **A clear head sees the ring closing.** Hunters outnumbered by a group usually notice and slip out before it closes. Above
+  60 stress that fails more and more often. For the same reason they make off when a burst Nepenthes fruit has called in
+  more than there are hunters. `groupSearch: 'packs'` looks for exactly such fights and turns both off.
+- **What the player set is what happens.** Nothing overrides the lines silently. The one thing that can make a character
+  fight below its rest line is being found while resting, and the report counts it.
+- The report of a hunt shows how the time was spent (hunting / settling in / resting), how often it rested, was found and
+  slipped out of a ring, and what was cooked, caught and eaten. Measured with `scripts/endurance-trials.mjs`.
 
 #### 5.1.0 Towns, roads and mixed groups (A44, A45)
 - **One button.** `사냥 시작` is all there is. A ground whose road to the present town is at most `travel.nearBouts` (12 bouts,
@@ -281,7 +318,7 @@ Activity rules:
   ground one was taken to stays open.
 - **Mixed groups**: `spawns[].with` names who may come along and how likely. The rules for a species (style, technique,
   timetable) are applied whenever that species is the one in front, so nothing has to be done during the fight. The
-  species rule `avoid` slips past any group that species is seen in.
+  species rule `avoid` keeps away from any group that species is seen in.
 - Measured with `scripts/ground-trials.mjs` (grounds), `species-trials.mjs` (one species at a time) and
   `discovery-trials.mjs` (how long a town stays hidden).
 
@@ -342,8 +379,9 @@ Activity rules:
   party page and the hire list (with a pre-hire preview).
 
 ## 6. Permanent death
-Lost: level, attributes, proficiency, equipment, inventory, storage, Col, personal quests, reputation.
-Kept (account): map knowledge fragments, monster knowledge fragments, unlocked tactical knowledge.
+Lost: level, attributes, proficiency, equipment, inventory, storage, Col, progress in quests, reputation.
+Kept (account): map knowledge fragments, monster knowledge fragments, unlocked tactical knowledge, and what was learnt of
+quests: that a story exists, what its steps ask for, how it can end.
 Never: revival, inherited power, inherited Col/items, prestige stats. Completed trades are not reversed.
 Rebuild target: ~1 day of play to contribute near the frontier (balance target, not a promise).
 
@@ -356,5 +394,12 @@ fragment IDs, preview shows *count* of new fragments, never content.
 One persistent world. Floor states: `locked`, `open_unexplored`, `frontier`, `boss_discovered`, `boss_defeated`.
 Floor unlock is atomic and idempotent (conditional update + unique first-clear record).
 
-## 9. Out of scope (explicit)
+## 9. Quests (A46, A47)
+Stories are come upon, not listed: by mapping a ground, coming into a town, finding something, or ending another story. A new
+player sees the strategy quest alone, and nothing says that there is more. What they ask for fills by itself during ordinary
+hunts, scenes open while the player is away, and only choices, handing over and visits wait for a person. What one learns of
+a story can be told to the party, sold at the market or put up on the notice board. Floor 1 has fourteen, seven of them
+parts of one affair. Rules, stories and measured lengths: [QUESTS.md](QUESTS.md).
+
+## 10. Out of scope (explicit)
 Monetization, guilds (extension points only), housing, PvP, combat magic, manual character control in raids.

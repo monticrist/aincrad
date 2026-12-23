@@ -63,7 +63,7 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | `character_skills` | `(character_id, skill_id) pk`, `proficiency int 0..1000`, `slot int null`, `recent_use jsonb` | `recent_use` feeds repetition decay |
 | `level_up_choices` | `id`, `character_id`, `level`, `options jsonb`, `status pending/resolved`, `chosen_index`, `resolved_at` | unique `(character_id, level)` |
 | `activities` | `character_id pk`, `type`, `params jsonb`, `started_at`, `checkpoint_at`, `rng_state`, `bouts_done` | PK ⇒ one activity per character |
-| `character_events` | `id bigserial`, `character_id`, `type`, `payload jsonb`, `created_at` | Progress feed / audit trail |
+| `character_events` | `id bigserial`, `character_id`, `type`, `payload jsonb`, `created_at` | Progress feed / audit trail. `created_at` is when it happened by the server's clock, not when it was written: a long absence is settled at once, and the feed is shown in the order of events |
 | `account_knowledge` | `(account_id, fragment_id) pk`, `observations int >0`, `confidence`, `source`, `acquired_at`, `changed_at` | Set by PK; counts raise confidence (M3). `accounts.knowledge_seen_at` marks 새로 발견 |
 | `auctions` | `id`, `seller_character_id`, `item_id`, `quantity`, `start_price`, `buyout_price`, `current_bid`, `bidder_character_id`, `bids`, `status open/sold/expired/cancelled`, `ends_at`, `settled_at` | Item and bid Col held in escrow on the row (M3) |
 | `info_listings` | `id`, `seller_account_id`, `subject_kind monster/area`, `subject_id`, `fragments jsonb [{id, observations}]`, `price`, `sales`, `status` | Snapshot at listing time; sold as copies (M3) |
@@ -72,7 +72,8 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | `party_members` | `id`, `party_id`, `character_id` (unique) xor `npc_id`, `role`, optional `npc_plan` | One party per character. The party leader sets each hired NPC's opening delay and cycle with `POST /api/party/npc-plan` while forming. Combat stores a snapshot of this plan. |
 | `battles` | `id`, `party_id`, `encounter_id`, `rules_version`, `init jsonb`, `commands jsonb`, `status`, `started_at`, `ended_at`, `result jsonb` | State is recomputed from init + commands; the clock is `started_at` (M4) |
 | `raids` | `id`, `leader_character_id`, `name`, `floor`, `encounter_id`, `status forming/in_battle/disbanded`, `starts_at` | Parties join via `parties.raid_id`; `battles.raid_id` links a raid battle (M5). `starts_at` = the booked slot, unique per encounter among raids not disbanded (A41); the worker sends raids out (`keepAppointments`) |
-| `character_quests` | `(character_id, quest_id) pk`, `step`, `branch`, `status active/done`, `started_at`, `updated_at` | Personal; lost with the character (M5) |
+| `character_quests` | `(character_id, quest_id) pk`, `step`, `step_at`, `have`, `seeking`, `branch`, `opened jsonb`, `read`, `ending`, `status active/done`, `started_at`, `updated_at` | Personal; lost with the character (M5). How far the open step's goal has come, the scenes that opened with the choices made there, how many of them have been read (A46) |
+| `quest_notices` | `fragment_id pk`, `quest_id`, `author`, `created_at` | What players put up about a story, once for good; anybody in a town may copy it (A46) |
 | `tactic_presets` | `id`, `account_id`, `name` (unique per account), `tactics jsonb` | Account-level (M5) |
 | `battle_participants` | `id`, `battle_id`, `character_id`, `account_id`, `unit_id` | Who may watch; whose results apply (M4) |
 | `world_floors` | `floor pk`, `state`, `opened_at`, `boss_defeated_at` | |
@@ -128,7 +129,16 @@ Properties
 - **Party information (A44):** `services/towns.ts` `partyWord` reads what the others in the party know, players' accounts and
   hired NPCs alike. The simulation gets it as `HuntState.told`, the screens through `sharedFacts` with the teller's name.
   It is never written to the listener's `account_knowledge`.
-- **Stops** on death / withdrawal / exhaustion / unavailability (engine returns `stopReason`, row deleted).
+- **Rests and camps (A48)** are part of the hunt's state (`HuntState.camp`, `pantry`, `life`), rolled from the same RNG, so the
+  number of settlements does not change them. The engine reports what the camp used, cooked and caught (`HuntResult.camp`);
+  the server moves the items and the life skill's proficiency in the settling transaction. `restRules.ts` is public: the
+  screens explain a setting with the arithmetic the hunt decides by.
+- **Stories (A46)** move on in the same transaction. A hunt run with `opts.deeds` lists what each bout came to (kills, cells,
+  minutes on the ground); `followHunt` (`services/questLog.ts`) walks through them in order (`throughHunt`, pure), so scenes
+  open at the same moment however often one looks in. Waiting and deadlines are worked out on read (`passTime`). What a
+  story changes in the hunt itself is handed to it: `quarry` (a named monster that may show itself), `spare` (creatures to walk
+  around). A quest the character has not heard of answers `not_found` like one that does not exist.
+- **Stops** on death / withdrawal / exhaustion / unavailability / the stress limit (engine returns `stopReason`, row deleted).
 - **One rule set (A32):** `POST /api/party/battle` no longer starts skirmishes (`hunt_together`; bosses →
   `raid_required`); raids still run `launch()` in `battle.ts`. `game-engine/timing.ts` (`swingMs`, `stepMs`,
   `planTimetable`) is shared by the engine, the server (`services/timeline.ts` → `MemberTimelineView` on party

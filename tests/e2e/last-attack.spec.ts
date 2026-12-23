@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { BattleEventView, BattleUnitView } from '@aincrad/shared';
+import { sidewaysScroll } from './fixtures.ts';
 
 test('boss stagger precedes victory and seeking restores the actual last attacker', async ({ page }) => {
   test.setTimeout(90000);
@@ -55,6 +56,6 @@ test('boss stagger precedes victory and seeking restores the actual last attacke
   await page.getByRole('button', { name: '재생', exact: true }).click();
   await expect(scrub).toHaveValue(end, { timeout: 25000 });
   await expect(stage).toHaveAccessibleName(/CONGRATULATIONS/);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
 });

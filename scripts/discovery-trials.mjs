@@ -2,13 +2,13 @@
 // its next town is found, hunting or surveying. What was mapped is kept between outings, as the account keeps it.
 // node --import tsx scripts/discovery-trials.mjs [runs per row] [ground id part…]
 import { FLOORS, HUNTING_AREAS } from '@aincrad/game-data';
-import { DEFAULT_POLICY, boutsToGround, gateTown, setOut, simulateHunting, townFragment, townRoutes } from '@aincrad/game-engine';
+import { STARTING_POLICY, boutsToGround, gateTown, setOut, simulateHunting, townFragment, townRoutes } from '@aincrad/game-engine';
 import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const runs = Number(process.argv[2] ?? 60), wanted = process.argv.slice(3);
 const LIMIT = 3 * 240; // three hours
 const FLOOR = 1, gate = gateTown(FLOOR), nameOf = Object.fromEntries(FLOORS[FLOOR].towns.map((t) => [t.id, t.nameKo]));
-const modes = { 사냥: DEFAULT_POLICY, 정보수집: { ...DEFAULT_POLICY, engage: 'scout', scoutFocus: 'area' } };
+const modes = { 사냥: STARTING_POLICY, 정보수집: { ...STARTING_POLICY, engage: 'scout', scoutFocus: 'area' } };
 const mid = (a, q = 0.5) => a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))] : NaN;
 
 for (const area of Object.values(HUNTING_AREAS).filter((a) => a.floor === FLOOR && a.roads.length > 1 && (!wanted.length || wanted.some((w) => a.id.includes(w))))) {

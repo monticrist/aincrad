@@ -7,7 +7,7 @@ import { GameError } from '../errors.ts';
 import { findLivingCharacter } from './characters.ts';
 import { knowledgeMap, mappedCells, openFieldFloor } from './knowledge.ts';
 import { membershipOf } from './party.ts';
-import { floorCleared, questView } from './quests.ts';
+import { floorCleared, mainQuestView } from './quests.ts';
 
 const P = ko.raidPath;
 
@@ -33,7 +33,7 @@ export async function raidPathResponse(db: Db, accountId: string): Promise<RaidP
     membershipOf(db, ch.id),
     db.select().from(characterQuests).where(and(eq(characterQuests.characterId, ch.id), eq(characterQuests.questId, def?.id ?? ''))),
   ]);
-  const quest = def ? await questView(db, ch, def, questRow) : null;
+  const quest = def ? await mainQuestView(db, ch, def, questRow) : null;
   const [raid] = m?.party.raidId ? await db.select({ startsAt: raids.startsAt }).from(raids).where(eq(raids.id, m.party.raidId)) : [];
   const members = m ? (await db.select({ n: count() }).from(partyMembers).where(eq(partyMembers.partyId, m.party.id)))[0]!.n : 0;
 
@@ -50,7 +50,7 @@ export async function raidPathResponse(db: Db, accountId: string): Promise<RaidP
     ...(guard < armorTier(ch.floor) ? [{ level: gearLevel('armor', ch.floor), col: price.armor }] : []),
   ];
   const step = quest?.steps.find((s) => s.state === 'current');
-  const ready = step?.requirement?.met || step?.branches?.some((b) => b.requirement.met);
+  const ready = step?.requirement?.met || step?.branches?.some((b) => b.requirement?.met);
 
   const done: Record<RaidPathStepId, boolean> = {
     hunt: ch.level >= enc.level, gear: lacks.length === 0, explore: mark === undefined, growth: choices === 0 && have >= need,

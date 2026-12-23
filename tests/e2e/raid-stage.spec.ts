@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { sidewaysScroll } from './fixtures.ts';
 
 /**
  * R1.5 animated combat stage at the maximum raid size: 4 parties × 7 = 28 allies against the Floor 1 boss, its
@@ -68,7 +69,7 @@ test('animated raid stage: max raid size, cameras, tactical parity and paint bud
   await scrub(page, 420);
   await shot(page, 'stage-raid-wide', p, '전장');
   await shot(page, 'stage-page', p);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await sidewaysScroll(page);
   expect(overflow).toBeLessThanOrEqual(0);
 
   // the battlefield gets the screen: on desktop it is wider than the whole side panel column

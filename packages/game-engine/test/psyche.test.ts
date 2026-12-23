@@ -5,7 +5,7 @@ import {
   mergePsycheReport, emptyPsycheReport, createNpcCareer, shockSeverity, simulateHunting, startingAttributes, townRelief,
   type HuntState, type HuntingPolicy,
 } from '../src/index.ts';
-import { area, makeState, NO_POLICY } from './hunting-helpers.ts';
+import { area, makeState, NO_POLICY, GOING_HOME } from './hunting-helpers.ts';
 
 const base = { damage: 30, maxHp: 100, hp: 50, knowledge: undefined, anticipated: true, stress: 0, alliesDown: 0, escapeOption: false } as const;
 const HOUR = 3_600_000;
@@ -100,7 +100,7 @@ describe('panic and rational withdrawal are different decisions', () => {
   });
 });
 
-function trial(i: number, attrs: Partial<HuntState['attributes']> = {}, stress = 0, policy: HuntingPolicy = DEFAULT_POLICY) {
+function trial(i: number, attrs: Partial<HuntState['attributes']> = {}, stress = 0, policy: HuntingPolicy = GOING_HOME) {
   const seed = deriveSeed(4242, i);
   const s = makeState({ level: 5, prof: 180, weapon: 'ironSword', armorDef: 4, potions: 6, crystals: 1 });
   s.attributes = { ...startingAttributes(s.weapon.type, new Rng(deriveSeed(seed, 4))), ...attrs };

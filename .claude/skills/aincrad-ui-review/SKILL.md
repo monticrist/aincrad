@@ -18,7 +18,8 @@ major screen or scenario (real interactions, not static loads). Required scenari
 
 ## 2. Look at the screenshots (all four viewports)
 Open each PNG and check:
-- Clipping, overflow, horizontal scroll (specs assert `scrollWidth <= innerWidth`).
+- Clipping, overflow, horizontal scroll (specs assert `sidewaysScroll(page) <= 0`, from `tests/e2e/fixtures.ts`; do not
+  compare with `innerWidth`, which a phone widens to a page that is too wide).
 - Korean text breaking mid-word or labels wrapping awkwardly; numbers wrapping.
 - Excessive scrolling to reach the primary action or pending decision on mobile.
 - Inconsistent spacing (tokens only), misaligned columns, unreadable contrast (≥4.5:1 body).

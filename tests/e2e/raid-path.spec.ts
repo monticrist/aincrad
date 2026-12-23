@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { sidewaysScroll } from './fixtures.ts';
 
 /** Hunting → exploration → growth → raid: the path shows one next step and follows what the player does. */
 test('the raid path leads from a new character to the quest and stays on the raid page', async ({ page }, info) => {
   const p = info.project.name;
   const secrets = async () => { for (const s of ['코볼트', '일루팡', 'koboldLord']) expect(await page.content()).not.toContain(s); };
-  const noOverflow = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  const noOverflow = async () => expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   const shot = (name: string) => page.screenshot({ path: `test-results/screens/${p}/${name}.png`, fullPage: true });
   await page.goto('/');
   await page.getByLabel('개발용 표시 이름').fill(`path-${p}-${Date.now()}`);

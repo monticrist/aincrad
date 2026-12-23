@@ -179,7 +179,9 @@ describe('the vanguard branch can be finished by hunting', () => {
   });
 
   it('no quest asks for a battle the game no longer starts', () => {
-    const kinds = QUESTS.flatMap((q) => q.steps.flatMap((s) => [s.requirement, ...(s.branches ?? []).map((b) => b.requirement)])).flatMap((r) => (r ? [r.kind] : []));
-    expect(new Set(kinds)).toEqual(new Set(['level', 'knowledge', 'deliver', 'kills']));
+    const kinds = (of: typeof QUESTS) => new Set(of.flatMap((q) => q.steps.flatMap((s) => [s.requirement, ...(s.branches ?? []).map((b) => b.requirement)])).flatMap((r) => (r ? [r.kind] : [])));
+    expect(kinds(QUESTS.filter((q) => !q.lead))).toEqual(new Set(['level', 'knowledge', 'deliver', 'kills']));
+    // a story asks for what a hunt does by itself, or for a visit (A46)
+    expect(kinds(QUESTS.filter((q) => q.lead))).toEqual(new Set(['search', 'map', 'slay', 'quarry', 'wait', 'meet', 'deliver']));
   });
 });

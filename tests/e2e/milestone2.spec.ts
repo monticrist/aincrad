@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advancePinned, pinOrigin } from './fixtures.ts';
+import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Milestone 2 browser verification: offline hunting with a safety policy, low-HP warnings,
@@ -11,7 +11,7 @@ const shot = async (page: Page, name: string, project: string) => {
 };
 
 async function noHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await sidewaysScroll(page);
   expect(overflow, 'page must not scroll horizontally').toBeLessThanOrEqual(0);
 }
 
@@ -69,9 +69,9 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
 
   // Policy sliders keep retreat ≤ disengage.
   await page.getByLabel('전투 이탈 시도').fill('60');
-  await expect(page.getByLabel('새 교전 중지 · 귀환')).toHaveValue('60');
+  await expect(page.getByLabel('새 교전 중지 · 휴식')).toHaveValue('60');
   await page.getByLabel('전투 이탈 시도').fill('25');
-  await page.getByLabel('새 교전 중지 · 귀환').fill('40');
+  await page.getByLabel('새 교전 중지 · 휴식').fill('40');
 
   // Sword Skill doctrine: usage leaning, low-HP override, per-technique frequency, locked techniques shown.
   const tactics = page.getByRole('region', { name: '전투 운용' });
@@ -81,7 +81,7 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   await expect(tactics.getByText('2레벨 이상 높은 몬스터는 몰래 지나치려 합니다', { exact: false })).toBeHidden();
   await tactics.getByText('설명 보기').first().click();
   await expect(tactics.getByText('2레벨 이상 높은 몬스터는 몰래 지나치려 합니다', { exact: false })).toBeVisible();
-  await tactics.getByRole('radiogroup', { name: '교전 간 휴식' }).getByRole('radio', { name: 'HP 60%까지' }).check();
+  await page.getByLabel('휴식 시작').fill('0'); // this test watches fights; rests have a spec of their own
   await tactics.getByRole('radiogroup', { name: '사용 성향' }).getByRole('radio', { name: '기회 때만' }).check();
   await expect(tactics.getByText('반격이 오지 않을 틈에만 · 가장 안전', { exact: false })).toBeVisible();
   await tactics.getByRole('radiogroup', { name: '위급할 때' }).getByRole('radio', { name: '사용 안 함' }).check();
@@ -106,11 +106,13 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   await page.getByRole('radio', { name: '시작의 도시 서쪽 평원' }).check();
   await page.getByRole('button', { name: '사냥 시작' }).click();
   await expect(page.getByText('사냥 중 · 시작의 도시 서쪽 평원').first()).toBeVisible();
-  // In the field the page is for watching: the doctrine shrinks to a three-line summary, the editor opens on request.
+  // In the field the page is for watching: the doctrine shrinks to a short summary, the editor opens on request.
   await expect(page.getByRole('heading', { name: '제1층 사냥터' })).toHaveCount(0);
   await expect(tactics).toHaveCount(0);
   const summary = page.getByRole('region', { name: '현재 운용' });
   await expect(summary.getByText('기회 때만 · 슬랜트 자주')).toBeVisible();
+  // the line that counts, not the slider's 0: out here it rests where it takes no new fight
+  await expect(summary.getByText('HP 40% · 스트레스 60에 야영 · 사냥터에서 회복')).toBeVisible();
   await summary.getByRole('button', { name: '운용 바꾸기' }).click();
   await expect(tactics.getByRole('radiogroup', { name: '사용 성향' }).getByRole('radio', { name: '기회 때만' })).toBeChecked();
   const applyBtn = page.getByRole('button', { name: '운용 변경 적용' });
@@ -130,7 +132,7 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   await expect(stage.getByRole('img', { name: /시작의 도시 서쪽 평원 사냥 장면/ })).toBeVisible();
   await expect(page.getByRole('button', { name: '개발용: 1분 경과' })).toBeVisible();
   await advancePinned(page, 1, FIELD_SEED);
-  await expect(stage.getByText(/프렌지 보어와 교전|프렌지 보어에게 기습당함|프렌지 보어 처치/).first()).toBeVisible({ timeout: 15_000 });
+  await expect(stage.getByText(/(프렌지 보어|그린 웜)(와 교전|과 교전|에게 기습당함| 처치)/).first()).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(800);
   await shot(page, '11b-hunting-stage', p);
   // Knowledge recorded and revealed only after observation.
@@ -188,7 +190,7 @@ test('dangerous area confirmation, low-HP warning and permanent death', async ({
 
   // Reckless policy: no potions, never disengage, never retreat.
   await page.getByLabel('전투 이탈 시도').fill('0');
-  await page.getByLabel('새 교전 중지 · 귀환').fill('0');
+  await page.getByLabel('새 교전 중지 · 휴식').fill('0');
   await page.getByLabel('회복 포션 사용').fill('0');
   await page.getByRole('checkbox', { name: '위급할 때 전이 크리스털 사용' }).uncheck();
 

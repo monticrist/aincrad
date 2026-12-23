@@ -1,42 +1,100 @@
+import { STORIES } from './stories.ts';
+
 /**
- * Server-only floor quests (they reference monsters and fragments). Original content (A24); the strategy meeting at
- * Tolbana before the floor-1 boss is canon (C03). Requirement labels are written so they reveal nothing undiscovered.
+ * Server-only floor quests (they reference monsters and fragments). The strategy quest is original content (A24); the
+ * meeting at Tolbana before the floor-1 boss is canon (C03). Everything else is a story one has to come upon (A46,
+ * docs/QUESTS.md). Labels are written so they reveal nothing undiscovered.
  */
 
-export type QuestRequirement =
+/** What an ordinary hunt fills by itself, also while the player is away. */
+export type QuestGoal =
+  /** time on the ground; looking rather than fighting counts more. A creature to be spared restarts it when it is killed */
+  | { kind: 'search'; areaId: string; minutes: number; spare?: string }
+  | { kind: 'map'; areaId: string; cells: number }
+  /** kills since the step opened, the party's included */
+  | { kind: 'slay'; count: number; areaId?: string; monsterId?: string }
+  /** one named monster, which shows itself only to someone who has decided to go after it */
+  | { kind: 'quarry'; areaId: string; monsterId: string }
+  | { kind: 'wait'; minutes: number };
+
+/** What takes the player: it waits for them. */
+export type QuestAsk =
   | { kind: 'level'; level: number }
   | { kind: 'knowledge'; fragmentId: string; min: 'observed' | 'inferred' | 'verified' }
-  | { kind: 'deliver'; itemId: string; quantity: number }
+  /** handed over for good, to whoever waits in `town` */
+  | { kind: 'deliver'; itemId: string; quantity: number; town?: string }
+  /** standing in that town */
+  | { kind: 'meet'; town: string }
   /** kills in one area, over hunts started after the quest was accepted (a party's kills count) */
   | { kind: 'kills'; areaId: string; count: number };
+
+export type QuestRequirement = QuestGoal | QuestAsk;
 
 export interface QuestReward {
   xp?: number;
   col?: number;
   /** account knowledge granted (observations) */
   knowledge?: Record<string, number>;
+  items?: Record<string, number>;
+  /** a weapon of this line, of the type one is carrying */
+  weaponLine?: 'anneal';
 }
+
+/** Where a step or a choice leads: a step's id, or `end:` and an ending's. Default: the step after it, or the end. */
+export type QuestNext = string;
 
 export interface QuestChoiceDef {
   id: string;
   nameKo: string;
   textKo: string;
-  requirement: QuestRequirement;
-  requirementKo: string;
-  reward: QuestReward;
-  rewardKo: string;
+  requirement?: QuestAsk;
+  requirementKo?: string;
+  reward?: QuestReward;
+  rewardKo?: string;
+  next?: QuestNext;
 }
 
 export interface QuestStepDef {
   id: string;
   nameKo: string;
+  /** what is read when the step opens */
   textKo: string;
   /** a step either has one requirement or a choice of branches */
   requirement?: QuestRequirement;
   requirementKo?: string;
+  /** what the player does to finish a step that waits for them */
+  actionKo?: string;
   reward?: QuestReward;
   rewardKo?: string;
   branches?: QuestChoiceDef[];
+  next?: QuestNext;
+  /** what one is told as it opens, such as the way to a town (observations) */
+  tells?: Record<string, number>;
+}
+
+export interface QuestEndingDef {
+  id: string;
+  nameKo: string;
+  textKo: string;
+  reward: QuestReward;
+  /** what stays behind: a line about the town from then on */
+  trace: { town: string; textKo: string };
+}
+
+/** How one comes to hear of a story. Everything named has to hold at once. */
+export interface QuestLead {
+  textKo: string;
+  /** standing in this town */
+  town?: string;
+  /** this much of a ground mapped */
+  map?: { areaId: string; cells: number };
+  level?: number;
+  /** carrying one of these */
+  itemId?: string;
+  /** this fragment known */
+  knows?: string;
+  /** these stories seen to an end */
+  after?: string[];
 }
 
 export interface QuestDef {
@@ -47,12 +105,26 @@ export interface QuestDef {
   steps: QuestStepDef[];
   /** completing it lets the character form a raid against this floor's boss */
   unlocksBossRaid?: boolean;
+  /** absent: everybody knows of it */
+  lead?: QuestLead;
+  /** who asks, and the town one takes it in; absent: it can be taken up anywhere on the floor */
+  giver?: { nameKo: string; town: string };
+  endings?: QuestEndingDef[];
+  /** hours from taking it on; if a step of `steps` is still open then, the story goes on at `late` */
+  limit?: { hours: number; steps: string[]; late: string };
+  /** the level it is meant for: there nineteen in twenty come through with five potions (scripts/story-trials.mjs) */
+  level?: number;
+  /** how many it takes for that; absent: one hunter alone will do */
+  party?: number;
+  /** stories that belong together share one of these */
+  arcKo?: string;
   canon: boolean;
   canonRef?: string[];
 }
 
 export const QUESTS: readonly QuestDef[] = [
   {
+    // the floor's main quest: always known, always first
     id: 'f1-strategy',
     floor: 1,
     nameKo: '제1층 공략 준비',
@@ -100,6 +172,7 @@ export const QUESTS: readonly QuestDef[] = [
       },
     ],
   },
+  ...STORIES,
 ];
 
 export function getQuest(id: string): QuestDef | undefined {

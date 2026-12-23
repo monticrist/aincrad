@@ -5,6 +5,9 @@ import { EmptyState } from '../ui/EmptyState.tsx';
 
 const E = ko.events;
 
+/** rests and camp breaks of a settled stretch of hunting, if it says */
+const restsIn = (camp: unknown) => { const c = camp as { rests?: number; breaks?: number } | undefined; return (c?.rests ?? 0) + (c?.breaks ?? 0); };
+
 export function describe(e: CharacterEventView, now: number): string {
   const p = e.payload as Record<string, unknown>;
   const skillName = (id: unknown) => (typeof id === 'string' ? getSkill(id)?.nameKo ?? id : '');
@@ -31,6 +34,7 @@ export function describe(e: CharacterEventView, now: number): string {
         : p.activity === 'hunting' ? E.hunt_started(p.walk ? walkMinutes(Number(p.walk)) : null) : `${technique || skillName(p.skillId)} 훈련 시작`;
     case 'hunt_settled':
       return `사냥 ${fmt(Math.max(1, Math.round((Number(p.bouts) * BALANCE.hunting.boutSeconds) / 60)))}분 · 처치 ${fmt(Number(p.kills))} · 경험치 +${fmt(Number(p.xp))} · 콜 +${fmt(Number(p.col))}${Number(p.potionsUsed) > 0 ? ` · 포션 ${p.potionsUsed}` : ''} · 최저 HP ${p.minHp}%`
+        + (restsIn(p.camp) > 0 ? ` · ${ko.hunting.rest.feed(restsIn(p.camp))}` : '')
         + (Number(p.newFragments) || Number(p.upgradedFragments) ? ` · ${ko.hunting.rules.gains(Number(p.newFragments ?? 0), Number(p.upgradedFragments ?? 0))}` : '')
         + (Number(p.predictedEvades) > 0 ? ` · ${ko.familiarity.predicted(Number(p.predictedEvades))}` : '');
     case 'hunt_recall': return E.hunt_recall(town, p.reason === 'raid');
@@ -42,6 +46,13 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'raid_left_behind': return E.raid_left_behind(String(p.raid), String(p.why));
     case 'raid_called_off': return E.raid_called_off(Number(p.floor));
     case 'floor_cleared': return E.floor_cleared(Number(p.floor));
+    case 'quest_lead': return E.quest_lead(String(p.questKo));
+    case 'quest_scene': return E.quest_scene(String(p.questKo), String(p.sceneKo));
+    case 'quest_published': return E.quest_published(String(p.questKo));
+    case 'quest_copied': return E.quest_copied(String(p.questKo), Number(p.n));
+    // the floor's main quest goes without a name: there is one
+    case 'quest_accepted': return typeof p.questKo === 'string' ? E.quest_begun(p.questKo) : E.quest_accepted;
+    case 'quest_done': return typeof p.endingKo === 'string' ? E.quest_ended(String(p.questKo), p.endingKo) : E.quest_done;
     case 'hunt_policy_changed':
       return '사냥 중 운용 방식을 바꿨습니다 — 지금부터 적용';
     case 'hunt_withdrawn': return E.hunt_withdrawn(town, p.reason === 'player' || p.travelTo ? '' : String(p.reason));

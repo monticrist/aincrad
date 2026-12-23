@@ -75,6 +75,26 @@ it('drives all live techniques from the same rig on hunting and raid clocks',()=
   expect(poses.size).toBe(SWORD_SKILLS.length);
 });
 
+it('sits down on the ground with both feet on it and hands on its knees, by degrees',()=>{
+  const seated=(sit:number,yaw=Math.PI/4)=>sampleRig({...base,combat:false,weapon:null,yaw,sit});
+  const up=seated(0), half=seated(.5), down=seated(1);
+  // heights are drawn upwards, so a smaller y is higher
+  expect(up.waist.y).toBeLessThan(half.waist.y);
+  expect(half.waist.y).toBeLessThan(down.waist.y);
+  expect(-down.waist.y).toBeLessThan(12);
+  for(const yaw of [0,Math.PI/2,2.4,-1.2]) {
+    const p=seated(1,yaw);
+    for(const l of p.legs) {
+      expect(Math.hypot(l.knee.x-l.hip.x,l.knee.y-l.hip.y)).toBeLessThan(20);
+      expect(l.knee.y).toBeLessThan(l.hip.y);
+      expect(Number.isFinite(l.toe.x+l.toe.y)).toBe(true);
+    }
+    for(const a of p.arms) expect(Math.min(...p.legs.map(l=>Math.hypot(l.knee.x-a.hand.x,l.knee.y-a.hand.y)))).toBeLessThan(6);
+    expect(p.head.y).toBeLessThan(p.chest.y);
+  }
+  expect(sampleRig({...base,sit:0})).toEqual(sampleRig(base));
+});
+
 it('clears an interrupted held technique without starting a combo or hiding the preceding preparation',()=>{
   const u:BattleUnitView={id:'a',nameKo:'A',kind:'player',side:'ally',maxHp:100,partyId:null,role:null,isMe:true,weapon:'rapier'};
   const frames:BattleFrame[]=[0,20].map(t=>({t,u:[['a',0,0,100,'idle',0]]}));
