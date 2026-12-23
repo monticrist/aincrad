@@ -8,9 +8,12 @@ Nothing runs at `saotrpg.online`; its DNS has not been inspected or changed.
 
 1. <https://render.com/deploy?repo=https://github.com/monticrist/aincrad/tree/render> 를 엽니다.
 2. Render에 로그인합니다. 계정이 없으면 GitHub 계정으로 만들 수 있습니다.
-3. 만들어질 두 가지가 보입니다: 웹 서비스 `aincrad-game`과 데이터베이스 `aincrad-game-db`, 둘 다 **Free**. 승인하면
-   빌드가 시작되고 몇 분 뒤 `https://aincrad-game.onrender.com` 같은 주소가 나옵니다 (이름이 이미 쓰이고 있으면 뒤에 글자가 붙습니다).
+3. 만들어질 두 가지가 보입니다: 웹 서비스 `aincrad-game`과 데이터베이스 `aincrad-game-db`, 둘 다 **Free**. 이름(Blueprint Name)을
+   물으면 아무 이름이나 적고 **Deploy Blueprint**를 누릅니다. 빌드가 시작되고 몇 분 뒤 `https://aincrad-game.onrender.com` 같은
+   주소가 나옵니다 (이름이 이미 쓰이고 있으면 뒤에 글자가 붙습니다).
 4. 주소를 열어 **계정 만들기**로 들어갑니다. 입력할 환경 변수는 없습니다. 비밀 키는 Render가 만들고, 주소는 서버가 스스로 압니다.
+
+1번 대신 Render 화면에서 할 수도 있습니다: **New > Blueprint** → `aincrad` 옆의 Connect → 브랜치 `render`.
 
 확인: `node scripts/production-check.mjs https://<주소>` (아무것도 바꾸지 않습니다. 잠든 서버는 깰 때까지 기다립니다.)
 
@@ -23,7 +26,7 @@ Nothing runs at `saotrpg.online`; its DNS has not been inspected or changed.
 |---|---|---|
 | 데이터베이스 | **만든 지 30일이 지나면 멈추고, 14일 뒤 모든 데이터와 함께 지워집니다.** 1 GB, 백업 없음 | 그 전에 유료로 (가장 작은 것 월 $6) |
 | 잠들기 | 15분 동안 아무도 오지 않으면 멈추고, 다음 사람이 열면 약 1분 뒤 깨어납니다. 사냥은 잃지 않습니다: 돌아왔을 때 그동안을 계산합니다 | 웹 서비스를 유료로 (월 $7) |
-| 예약한 레이드 | 시작 시각에 서버가 자고 있으면, 누가 열어 깨운 뒤에야 출발합니다 | 〃 |
+| 예약한 레이드 | **시작 시각에 누군가 게임을 열어 두고 있어야 합니다.** 서버가 자다가 5분 넘게 늦으면 출발하지 못하고 예약이 풀립니다. 자는 동안 사냥하던 참가자는 제시간에 부른 것으로 계산합니다 | 〃 |
 | 성능 | CPU 0.1개, 메모리 512 MB (아래 "작은 서버에서") | 〃 (0.5개) |
 | 시간 | 한 달 750시간. 서비스 하나는 쉬지 않고 돌아도 충분합니다 | |
 

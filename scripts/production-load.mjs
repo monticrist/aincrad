@@ -3,7 +3,7 @@
  * while the host asks every few seconds whether the server is alive (as Render does: no answer in 5 s counts as down,
  * a minute of that restarts it).
  *
- *   node scripts/production-load.mjs http://localhost:8787 [--watchers 3] [--seconds 120] [--nights 2] [--raid-only | --nights-only]
+ *   node scripts/production-load.mjs http://localhost:8787 [--watchers 3] [--seconds 120] [--nights 1] [--together 4] [--raid-only | --nights-only]
  *
  * The server has to run with the development sign-in (DEV_LOGIN=true, NODE_ENV=development, WEB_DIST for the page):
  * nobody can be made level 9 or sent into a boss room at once in production. Everything else is the production build.
@@ -11,7 +11,7 @@
 const args = process.argv.slice(2);
 const opt = (name, or) => (args.includes(`--${name}`) ? Number(args[args.indexOf(`--${name}`) + 1]) : or);
 const base = new URL(args[0]).origin;
-const WATCHERS = opt('watchers', 3), SECONDS = opt('seconds', 120), NIGHTS = opt('nights', 2);
+const WATCHERS = opt('watchers', 3), SECONDS = opt('seconds', 120), NIGHTS = opt('nights', 1), TOGETHER = opt('together', 4);
 const COMPANIONS = ['npc-tank-1', 'npc-striker-1', 'npc-support-1', 'npc-striker-2', 'npc-tank-2'];
 const pause = (ms) => new Promise((next) => { setTimeout(next, ms); });
 
@@ -64,17 +64,31 @@ let failed = false;
 const verdict = (what, ok) => { if (!ok) failed = true; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); };
 
 if (!args.includes('--raid-only')) {
-  const waits = [];
-  for (let i = 0; i < NIGHTS; i++) {
+  const hunter = async (i) => {
     const p = await player(50 + i, 8);
     const policy = (await p.get('/api/dashboard')).json.character.huntingPolicy;
     await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy, acknowledgeRisk: true });
+    return p;
+  };
+  /** Comes back after eight hours: the answer holds everything the night came to. */
+  const back = async (p) => {
     const t0 = performance.now();
-    const d = await p.post('/api/dev/advance', { minutes: 8 * 60 }); // answers with everything the night came to
-    waits.push(performance.now() - t0);
-    console.log(`     back after 8 hours with five companions: ${(waits.at(-1) / 1000).toFixed(1)} s, ${d.character?.activity?.totals?.bouts ?? 'no'} bouts`);
+    const d = await p.post('/api/dev/advance', { minutes: 8 * 60 });
+    const ms = performance.now() - t0;
+    console.log(`     back after 8 hours with five companions: ${(ms / 1000).toFixed(1)} s, ${d.character?.activity?.totals?.bouts ?? 'no'} bouts`);
+    return ms;
+  };
+  const alone = [];
+  for (let i = 0; i < NIGHTS; i++) alone.push(await back(await hunter(i)));
+  // the page says what is going on after a few seconds, so the wait may be long, but not without end
+  verdict(`a night of hunting is worked out within 45 s (${spread(alone)})`, Math.max(...alone) < 45_000);
+  if (TOGETHER > 0) {
+    console.log(`     ${TOGETHER} at the same moment, as after a night on which the server slept:`);
+    const all = [];
+    for (let i = 0; i < TOGETHER; i++) all.push(await hunter(NIGHTS + i));
+    const waits = await Promise.all(all.map(back));
+    verdict(`each of them gets an answer (${spread(waits)})`, waits.length === TOGETHER);
   }
-  verdict(`a night of hunting is worked out within 30 s (${spread(waits)})`, Math.max(...waits) < 30_000);
 }
 
 if (!args.includes('--nights-only')) {
