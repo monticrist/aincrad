@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
@@ -82,10 +83,17 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
   await gameRoutes(app, ctx);
   raidLabRoutes(app, ctx.config);
 
-  // Production: serve the built SPA from the same origin.
-  const webDist = resolve(process.cwd(), ctx.config.WEB_DIST ?? 'apps/web/dist');
-  if (existsSync(resolve(webDist, 'index.html'))) {
-    await app.register(fastifyStatic, { root: webDist, wildcard: false });
+  // Production: serve the built SPA from the same origin. The path is the same from src and from the bundled dist. In
+  // development the pages come from Vite, and an older build must not answer in its place.
+  const webDist = ctx.config.WEB_DIST ? resolve(process.cwd(), ctx.config.WEB_DIST)
+    : ctx.config.NODE_ENV === 'production' ? resolve(dirname(fileURLToPath(import.meta.url)), '../../web/dist') : null;
+  if (webDist && existsSync(resolve(webDist, 'index.html'))) {
+    const hashed = resolve(webDist, 'assets') + sep;
+    await app.register(fastifyStatic, {
+      root: webDist, wildcard: false, cacheControl: false,
+      // The build puts a hash into the name of everything under assets/: such a file never changes. The rest is asked for again.
+      setHeaders: (reply, path) => { void reply.header('cache-control', path.startsWith(hashed) ? 'public, max-age=31536000, immutable' : 'no-cache'); },
+    });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'not_found', message: 'not found' });
       return reply.sendFile('index.html');

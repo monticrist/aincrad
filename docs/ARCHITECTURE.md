@@ -30,7 +30,7 @@ Rules
 | DB | PostgreSQL | Required |
 | ORM | Drizzle ORM | Typed SQL, first-class support for both `pg` and PGlite |
 | Local/test DB | PGlite (Postgres compiled to WASM) | Real Postgres semantics (transactions, partial unique indexes, `FOR UPDATE`) without Docker |
-| Auth | Google OAuth 2.0 / OIDC authorization-code flow, ID token verified with `jose` against Google JWKS | No heavy auth framework |
+| Auth | A name and a password (scrypt, Node's own `crypto`), or Google OAuth 2.0 / OIDC authorization-code flow, ID token verified with `jose` against Google JWKS | Playable without setting up anything elsewhere; no heavy auth framework |
 | Sessions | Random 256-bit token, SHA-256 hash stored in `sessions`, HTTP-only `SameSite=Lax` `Secure` (prod) cookie | Server-side revocation |
 | Build | Vite (web), tsup (server bundle incl. workspace packages) | |
 | Tests | Vitest (unit + API via `fastify.inject` on in-memory PGlite), Playwright (browser) | |
@@ -41,7 +41,7 @@ Rules
 ## 3. Identity model
 
 ```
-accounts (1) ──< auth_identities   (provider='google', subject=sub)  — login identity
+accounts (1) ──< auth_identities   (provider='google', subject=sub | provider='password', subject=name)  — login identity
 accounts (1) ──< sessions
 accounts (1) ──< characters        — status alive|dead; partial unique index (account_id) WHERE status='alive'
 accounts (1) ──< account_knowledge  — survives character death
@@ -57,7 +57,7 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | Table | Key columns | Notes |
 |---|---|---|
 | `accounts` | `id uuid pk`, `display_name`, `email`, `role` (`player`/`admin`), `created_at` | |
-| `auth_identities` | `provider`, `subject` (unique pair), `account_id` | Google `sub` |
+| `auth_identities` | `provider`, `subject` (unique pair), `account_id`, `secret_hash` | Google `sub`; for `password` the name as compared (NFKC, lower case) and `scrypt$N$r$p$salt$key` |
 | `sessions` | `token_hash pk`, `account_id`, `expires_at`, `created_at` | Expired rows ignored/purged |
 | `characters` | `id uuid pk`, `account_id`, `name` (unique among living, case-insensitive), `status`, `level`, `xp`, `hp`, `max_hp`, `col`, `attributes jsonb`, `starting_weapon`, `rng_seed`, `floor`, `town`, `died_at`, `version int` | `version` = optimistic concurrency counter. `town`: the town of that floor last reached, null for the gate town (`services/towns.ts` `townOf`) |
 | `character_skills` | `(character_id, skill_id) pk`, `proficiency int 0..1000`, `slot int null`, `recent_use jsonb` | `recent_use` feeds repetition decay |
@@ -70,7 +70,7 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | `info_purchases` | `(listing_id, buyer_account_id) pk`, `price`, `new_fragments` | One purchase per account (M3) |
 | `parties` | `id`, `leader_character_id`, `name`, `status forming/in_battle/disbanded`, `tactics jsonb` | One directive per category (M4). A party is on its leader's floor (`characters.floor`) |
 | `party_members` | `id`, `party_id`, `character_id` (unique) xor `npc_id`, `role`, optional `npc_plan` | One party per character. The party leader sets each hired NPC's opening delay and cycle with `POST /api/party/npc-plan` while forming. Combat stores a snapshot of this plan. |
-| `battles` | `id`, `party_id`, `encounter_id`, `rules_version`, `init jsonb`, `commands jsonb`, `status`, `started_at`, `ended_at`, `result jsonb` | State is recomputed from init + commands; the clock is `started_at` (M4) |
+| `battles` | `id`, `party_id`, `encounter_id`, `rules_version`, `init jsonb`, `commands jsonb`, `status`, `started_at`, `ended_at`, `result jsonb` | State is recomputed from init + commands; the clock is `started_at` (M4). One simulation is shared by everybody watching (`encounterCache.ts`): it keeps moments of the last seconds, so that a request answered late or an order taking effect just before the newest tick goes on from there instead of from the first tick, and catches up on a long battle in turns |
 | `raids` | `id`, `leader_character_id`, `name`, `floor`, `encounter_id`, `status forming/in_battle/disbanded`, `starts_at` | Parties join via `parties.raid_id`; `battles.raid_id` links a raid battle (M5). `starts_at` = the booked slot, unique per encounter among raids not disbanded (A41); the worker sends raids out (`keepAppointments`) |
 | `character_quests` | `(character_id, quest_id) pk`, `step`, `step_at`, `have`, `seeking`, `branch`, `opened jsonb`, `read`, `ending`, `status active/done`, `started_at`, `updated_at` | Personal; lost with the character (M5). How far the open step's goal has come, the scenes that opened with the choices made there, how many of them have been read (A46) |
 | `quest_notices` | `fragment_id pk`, `quest_id`, `author`, `created_at` | What players put up about a story, once for good; anybody in a town may copy it (A46) |
@@ -120,6 +120,9 @@ Properties
 - **Restart-safe:** state is in the DB; after a restart the worker settles externally visible activities. Private field hunts catch up on demand.
 - **Deterministic:** RNG state is persisted; same checkpoint + same bouts ⇒ same results.
 - **Cheap:** inactive characters cost nothing until read or until the worker's batched pass.
+- **In turns:** a night away is a second or more of work on one thread. The engine hands a hunt over bout by bout
+  (`huntInTurns`) and the server pauses between bouts (`inTurns`, `turns.ts`), so other players and the host's health check
+  are answered meanwhile; the settling transaction stays open and nothing in the result depends on where it paused.
 - **Party hunting (A30):** at settlement `huntPartyFor` adds the party's hired NPCs and members who are alive and hunting
   on the same ground (not walking to or from it), built from *their* stored policy/state as stand-ins (read-only; their own row is
   settled by their own pass). Companion HP is carried in `activities.state.allyHp`. Each character's fate is
@@ -180,6 +183,9 @@ attributes, skills, directives and known fragments. No LLM in the combat loop.
 ## 7. Security
 - All mutating routes require a valid session; character routes verify ownership (`character.account_id = session.account_id`).
 - Rate limiting globally and tighter on auth and mutating routes.
+- Passwords: scrypt with a salt of its own, one computed at a time; the same answer and the same work for an unknown name;
+  wrong guesses are counted per address and per name (ten in ten minutes). Off with `PASSWORD_LOGIN=false`. No e-mail
+  address is collected, so a forgotten password cannot be reset; the sign-up form says so.
 - OAuth `state` + PKCE (`code_verifier` in a short-lived signed HTTP-only cookie); nonce checked in the ID token.
 - Development login (`/api/auth/dev-login`) exists only when `NODE_ENV !== 'production'` **and** `DEV_LOGIN=true`;
   the server refuses to start in production with `DEV_LOGIN=true`.
@@ -187,5 +193,6 @@ attributes, skills, directives and known fragments. No LLM in the combat loop.
 - `audit_log` records logins, character creation/death, level choices.
 
 ## 8. Deployment target
-Single Node process (API + worker) behind HTTPS reverse proxy, PostgreSQL managed or on the VPS. See `docs/DEPLOYMENT.md`.
+Single Node process (API + worker) behind HTTPS reverse proxy, PostgreSQL managed or on the VPS. See `docs/DEPLOYMENT.md`;
+`render.yaml` is the service as Render makes it.
 Health: `GET /api/health` (DB round-trip). Docker image builds web + server; server serves the built SPA.

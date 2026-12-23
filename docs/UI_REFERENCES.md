@@ -51,6 +51,7 @@ familiarity, pending a live inspection pass (Playwright or game UI databases). U
 ## 프로젝트 전용 그림
 
 `apps/web/public/skyreach.jpg`와 `apps/web/public/traveler.png`는 이번 화면용으로 생성한 배경과 공용 초상이다. 초상은 장비 외형이나 캐릭터 설정을 나타내지 않는다.
+`apps/web/public/ruin-kobold-sentinel.png`도 이 게임을 위해 생성한 그림이다 (파일 안의 제작 정보: gpt-image, 2026-12-19). 원작이나 다른 게임의 그림을 옮기지 않았다.
 
 ## Third-party assets in use
 | Asset | License | Attribution location |

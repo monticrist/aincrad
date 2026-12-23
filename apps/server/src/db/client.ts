@@ -24,13 +24,34 @@ export function migrationsFolder(): string {
   return found;
 }
 
+/** Nothing answers yet: refused, name not known yet, or PostgreSQL itself still starting (57P03) or restarting (57P01). */
+const NOT_YET = new Set(['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', '57P01', '57P03']);
+
+/** A hosted database can come up later than the server that was created with it. A wrong password or name still fails at once. */
+async function untilReachable(ask: () => Promise<unknown>, waitMs: number): Promise<void> {
+  const until = Date.now() + waitMs;
+  for (let wait = 500; ; wait = Math.min(wait * 2, 5_000)) {
+    try {
+      await ask();
+      return;
+    } catch (err) {
+      const code = (err as { code?: string }).code ?? '';
+      // no answer in time, or something in front of the database takes the call and has nobody to hand it to
+      const silent = err instanceof Error && /timeout|terminated/.test(err.message);
+      if (!(NOT_YET.has(code) || silent) || Date.now() + wait > until) throw err;
+      console.warn(`database not reachable yet (${code || (err as Error).message}), asking again`);
+      await new Promise((next) => { setTimeout(next, wait); });
+    }
+  }
+}
+
 /**
  * DATABASE_URL:
  *   postgres://… or postgresql://…   → node-postgres pool (production)
  *   pglite://memory                  → in-memory embedded Postgres (tests)
  *   pglite://./data/pglite           → on-disk embedded Postgres (local development)
  */
-export async function openDb(url: string, opts: { migrate?: boolean } = {}): Promise<DbHandle> {
+export async function openDb(url: string, opts: { migrate?: boolean; waitMs?: number } = {}): Promise<DbHandle> {
   const migrate = opts.migrate ?? true;
   if (url.startsWith('pglite://')) {
     const { PGlite } = await import('@electric-sql/pglite');
@@ -54,7 +75,18 @@ export async function openDb(url: string, opts: { migrate?: boolean } = {}): Pro
   if (url.startsWith('postgres://') || url.startsWith('postgresql://')) {
     const pg = await import('pg');
     const { drizzle } = await import('drizzle-orm/node-postgres');
-    const pool = new pg.default.Pool({ connectionString: url, max: 10 });
+    const pool = new pg.default.Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 10_000 });
+    // A connection the database closed (a restart, maintenance) is replaced by the next query; one lost in the middle of a
+    // transaction fails that request only. Unheard, either event would end the process.
+    const lost = (err: Error) => console.error(`database connection lost: ${err.message}`);
+    pool.on('error', lost);
+    pool.on('connect', (client) => { client.on('error', lost); });
+    try {
+      await untilReachable(() => pool.query('select 1'), opts.waitMs ?? 120_000);
+    } catch (err) {
+      await pool.end();
+      throw err;
+    }
     const db = drizzle(pool, { schema }) as unknown as Db;
     if (migrate) {
       const { migrate: run } = await import('drizzle-orm/node-postgres/migrator');

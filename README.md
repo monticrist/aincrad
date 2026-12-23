@@ -6,7 +6,13 @@ A persistent multiplayer idle RPG and tactical raid simulator inspired by Sword 
 Easy character development, meaningful permanent death, difficult tactical progression, persistent collective knowledge.
 
 ## Status
-Milestone 1 (Foundation) — see `docs/MILESTONES.md`.
+Floor 1 can be played from the first hunt to the floor boss: hunting that goes on while you are away, parties with other
+players and hired companions, stories and errands, shared knowledge, booked raids of up to 48. See `docs/MILESTONES.md`.
+
+## 인터넷에 올리기 (Render)
+<https://render.com/deploy?repo=https://github.com/monticrist/aincrad/tree/render> 를 열고 로그인해 승인하면 무료 요금제로
+서비스와 데이터베이스가 만들어집니다. 무료의 한계(30일 뒤 지워지는 데이터베이스, 15분 뒤 잠드는 서버)와 새 버전을 올리는 방법은
+`docs/DEPLOYMENT.md`에 있습니다.
 
 ## Quick start (local)
 ```
@@ -14,7 +20,7 @@ npm install
 cp .env.example .env        # dev login enabled, embedded Postgres (PGlite) in ./data
 npm run dev                 # API :8787, web :5180
 ```
-Open http://localhost:5180, use **개발용 로그인**, create a character, start training.
+Open http://localhost:5180, use **개발용 로그인** (or make an account), create a character, set out.
 
 ## 같은 네트워크에서 함께 QA하기
 

@@ -23,4 +23,4 @@ process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
 await app.listen({ port: config.PORT, host: config.HOST });
-app.log.info(`AINCRAD server (${handle.kind}) dev-login=${config.devLoginEnabled} google=${config.googleEnabled}`);
+app.log.info(`AINCRAD server (${handle.kind}) at ${config.PUBLIC_ORIGIN} password-login=${config.passwordLoginEnabled} google=${config.googleEnabled} dev-login=${config.devLoginEnabled}`);

@@ -1,0 +1,35 @@
+# Render Blueprint: the game (API, web page and background worker in one service) and its PostgreSQL, both on the free plan.
+# How to use it, what the free plan does not do and how to grow out of it: docs/DEPLOYMENT.md.
+# https://render.com/docs/blueprint-spec
+databases:
+  - name: aincrad-game-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "17"
+    databaseName: aincrad
+    user: aincrad
+    ipAllowList: [] # reachable from the service below only
+
+services:
+  - type: web
+    name: aincrad-game
+    runtime: node
+    plan: free
+    region: singapore # the nearest to Korea; must be the database's
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: node apps/server/dist/index.js
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass # a commit on `render` that passed .github/workflows/render.yml
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 24.24.0 # the checks run on the same one
+      - key: DATABASE_URL
+        fromDatabase:
+          name: aincrad-game-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      # PUBLIC_ORIGIN is not needed for the address Render gives; set it for a domain of your own.
+      # Google sign-in: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Password accounts off: PASSWORD_LOGIN=false.

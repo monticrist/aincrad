@@ -1,0 +1,110 @@
+# What has to hold before a commit goes to Render. The service there follows the branch `render` and waits for this
+# (render.yaml: autoDeployTrigger checksPass). How to deploy: docs/DEPLOYMENT.md.
+name: render
+
+on:
+  push:
+    branches: [render]
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 24.24.0 # as in render.yaml
+
+jobs:
+  tests:
+    name: types and rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run packages apps/web
+
+  server:
+    name: the server on PostgreSQL 17
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: aincrad, POSTGRES_PASSWORD: check, POSTGRES_DB: aincrad }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - run: npx vitest run apps/server/test
+        env: { TEST_DATABASE_URL: 'postgres://aincrad:check@localhost:5432/aincrad' }
+
+  production:
+    name: built and started as on Render
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: aincrad, POSTGRES_PASSWORD: check, POSTGRES_DB: aincrad }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NODE_ENV: production
+      RENDER: 'true'
+      PORT: '10000'
+      RENDER_EXTERNAL_URL: http://localhost:10000
+      DATABASE_URL: postgres://aincrad:check@localhost:5432/aincrad
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - name: Build with the command in render.yaml
+        run: |
+          bash -ec "$(sed -n 's/^ *buildCommand: //p' render.yaml)"
+      - name: Start, play, restart, come back
+        run: |
+          export SESSION_SECRET="$(openssl rand -hex 32)"
+          start() { bash -c "exec $(sed -n 's/^ *startCommand: //p' render.yaml)" >> server.log 2>&1 & server=$!; }
+          start
+          node scripts/production-check.mjs "$RENDER_EXTERNAL_URL" --play --state check.json
+          kill "$server"; wait "$server" || true
+          sleep 45 # the hunt goes on without a server
+          start
+          node scripts/production-check.mjs "$RENDER_EXTERNAL_URL" --again --state check.json
+      - if: always()
+        run: tail -40 server.log
+
+  small:
+    name: a full raid on a server as small as the free plan's
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '${{ env.NODE_VERSION }}', cache: npm }
+      - run: npm ci
+      - run: npm run build
+      # a tenth of a processor each, 512 MB for the server and 256 MB for the database; the development sign-in, because
+      # nobody can be sent into a boss room at once in production
+      - name: Start both
+        run: |
+          docker run -d --name db --cpus 0.1 --memory 256m -p 5432:5432 -e POSTGRES_USER=aincrad -e POSTGRES_PASSWORD=check -e POSTGRES_DB=aincrad postgres:17
+          docker run -d --name game --network host --cpus 0.1 --memory 512m --memory-swap 512m -v "$PWD:/app:ro" -w /app \
+            -e PORT=10000 -e PUBLIC_ORIGIN=http://localhost:10000 -e NODE_ENV=development -e DEV_LOGIN=true -e WEB_DIST=apps/web/dist \
+            -e DATABASE_URL=postgres://aincrad:check@localhost:5432/aincrad -e SESSION_SECRET="$(openssl rand -hex 32)" \
+            -e AUTH_RATE_MAX=1000 -e RATE_MAX=5000 "node:$NODE_VERSION-slim" node apps/server/dist/index.js
+          t0=$(date +%s); until curl -fsS -m 5 localhost:10000/api/health > /dev/null 2>&1; do sleep 1; [ $(( $(date +%s) - t0 )) -lt 900 ]; done
+          echo "answers after $(( $(date +%s) - t0 )) s"
+      - name: A raid with people watching, and players back after a night
+        run: node scripts/production-load.mjs http://localhost:10000 --seconds 180
+      - if: always()
+        run: |
+          docker stats --no-stream
+          docker exec game cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/cpu.stat || true
+          docker inspect game --format 'out of memory: {{.State.OOMKilled}}, exit code {{.State.ExitCode}}'
+          docker logs game 2>&1 | tail -20
