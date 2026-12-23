@@ -12,7 +12,7 @@ export function MorePage() {
   return (
     <div className="page-grid">
       {NAV_GROUPS.map((g) => (
-        <Plate key={g.label} title={g.label} flush>
+        <Plate key={g.id} title={g.label} flush>
           <ul className="more-list">
             {g.items.map((it) => (
               <li key={it.to}>

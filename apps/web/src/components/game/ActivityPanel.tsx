@@ -1,91 +1,68 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { Pause, Play, FastForward, Swords, Undo2 } from 'lucide-react';
-import { ko, WEAPON_TYPES, type ActivityView, type CharacterView, type TownDistance, type WeaponType } from '@aincrad/shared';
+import { Pause, Play, Swords } from 'lucide-react';
+import { ko, WEAPON_TYPES, type ActivityView, type CharacterView, type WeaponType } from '@aincrad/shared';
 import { activeSkill, RECIPES, BALANCE, getSkill, getSwordSkill, weaponSkillFor } from '@aincrad/game-data/public';
-import { breaksAt } from '@aincrad/game-engine/public';
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
-import { duration, fieldLabel, fmt, timeLeft, walkMinutes } from '../../lib/format.ts';
-import { hpMarks, potionsLeft } from '../../lib/policy.ts';
+import { duration, fmt } from '../../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
-import { HealthBar } from './HealthBar.tsx';
-import { HuntReport } from './HuntReport.tsx';
+import { HuntLink, HuntStatus, Recall, SkipTime, useOrder } from './HuntStatus.tsx';
 import { equippedLook } from './hunterRig.ts';
 import { HuntingStage } from './HuntingStage.tsx';
-import { CampStatus } from './Rest.tsx';
-import { StressMeter } from './StressMeter.tsx';
 import { SwordSkillSelect } from './SwordSkillSelect.tsx';
 
-/**
- * The way home. Without a choice it is the nearest known town, as when low HP turns the hunter round; any other town with a
- * road from here can be named, and a walk that is under way can be sent elsewhere (A44).
- */
-function Recall({ a, busy, onGo }: { a: ActivityView; busy: boolean; onGo: (town?: string) => void }) {
-  const K = ko.hunting.towns;
-  const [pick, setPick] = useState('');
-  const heading = a.walk && a.walk.kind !== 'out' ? a.walk.town : null;
-  const towns = a.recall.filter((t) => t.id !== heading);
-  const town = towns.find((t) => t.id === pick);
-  const line = (t: TownDistance) => ko.hunting.walk.town(t.nameKo, walkMinutes(t.bouts));
+/** What the character does right now, short enough for the overview: a hunt is watched and led on the hunting page. */
+export function ActivityPanel({ c }: { c: CharacterView }) {
+  const a = c.activity;
+  if (!a) return <Idle c={c} />;
+  if (a.type === 'hunting') return <Hunt c={c} a={a} />;
+  return a.work ? <Working a={a} work={a.work} /> : <Training c={c} a={a} />;
+}
+
+function Hunt({ c, a }: { c: CharacterView; a: ActivityView }) {
   return (
-    <div className="recall">
-      {towns.length > (heading ? 0 : 1) && (
-        <label className="recall-to">{heading ? K.other : K.backTo}
-          <select className="select" value={town?.id ?? ''} disabled={busy} onChange={(e) => setPick(e.target.value)}>
-            <option value="">{heading ? K.keep : K.nearest(line(towns[0]!))}</option>
-            {towns.map((t) => <option key={t.id} value={t.id}>{line(t)}</option>)}
-          </select>
-        </label>
-      )}
-      <Button
-        icon={<Undo2 aria-hidden="true" strokeWidth={1.75} />} busy={busy}
-        disabledReason={!heading || town ? null : towns.length ? K.changeWhy : ko.hunting.walk.heading.home}
-        onClick={() => { onGo(town?.id); setPick(''); }}
-      >
-        {heading && towns.length ? K.change : ko.hunting.recall}
-      </Button>
+    <div className="activity" data-state="hunting">
+      <HuntStatus c={c} a={a} />
+      {a.stage && <HuntingStage glance outfit={equippedLook(c)} key={a.startedAt} companions={a.companions} hp={c.hp} maxHp={c.maxHp} stage={a.stage} areaName={a.locationNameKo ?? ''} phase={a.phase ?? 'hunting'} trip={a.walk?.kind === 'trip'} />}
+      <div className="activity-actions">
+        <Recall a={a} />
+        <HuntLink />
+        <SkipTime minutes={[1, 60]} />
+      </div>
     </div>
   );
 }
 
-export function ActivityPanel({ c }: { c: CharacterView }) {
-  const { mutate, now, me } = useGame();
+function Idle({ c }: { c: CharacterView }) {
+  const { busy, error, run } = useOrder();
   const trainable = c.skills.filter((s) => activeSkill(s) && getSkill(s.skillId)?.kind === 'weapon');
   const { state } = useLocation();
   const preset = trainable.find((s) => s.skillId === state?.training?.skillId &&
     s.swordMastery.some((move) => move.id === state.training.moveId));
   const equipped = c.inventory.find((i) => i.equippedSlot === 'weapon');
-  const [chosenSkill, setChosenSkill] = useState(c.activity?.skillId ?? preset?.skillId ?? (equipped?.weapon && weaponSkillFor(equipped.weapon.type)));
+  const [chosenSkill, setChosenSkill] = useState(preset?.skillId ?? (equipped?.weapon && weaponSkillFor(equipped.weapon.type)));
   const skill = trainable.find((s) => s.skillId === chosenSkill) ?? trainable[0];
   const skillId = skill?.skillId ?? '';
   const weapon = getSkill(skillId)?.weapon;
-  const [chosenMove, setChosenMove] = useState<string>(c.activity?.swordSkillId ?? (preset ? state.training.moveId : ''));
+  const [chosenMove, setChosenMove] = useState<string>(preset ? state.training.moveId : '');
   const move = skill?.swordMastery.find((s) => s.id === chosenMove);
-  const [opponent, setOpponent] = useState<WeaponType | ''>(c.activity?.opponentWeapon ?? '');
+  const [opponent, setOpponent] = useState<WeaponType | ''>('');
   const { trainingPatterns } = c.familiarity;
-  const [busy, setBusy] = useState<'start' | 'stop' | 'dev' | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const a = c.activity;
-
-  const run = async (kind: 'start' | 'stop' | 'dev', fn: () => Promise<Awaited<ReturnType<typeof api.dashboard>>>) => {
-    setBusy(kind);
-    setError(null);
-    const err = await mutate(fn);
-    setBusy(null);
-    if (err) setError((ko.errors as Record<string, string>)[err] ?? ko.errors.generic);
-  };
-
-  if (!a) {
-    return (
-      <div className="activity" data-state="idle">
-        <div className="activity-head">
-          <p className="activity-title">{ko.activity.none}</p>
-          <RiskBadge level={c.town.safeZone ? 'safeZone' : 'low'} />
-        </div>
-        <p className="muted">{ko.activity.idleHint}</p>
+  return (
+    <div className="activity" data-state="idle">
+      <div className="activity-head">
+        <p className="activity-title">{ko.activity.none}</p>
+        <RiskBadge level={c.town.safeZone ? 'safeZone' : 'low'} />
+      </div>
+      <p className="activity-alt">
+        <Link className="btn" data-kind="secondary" data-size="md" to="/hunting"><Swords aria-hidden="true" strokeWidth={1.75} />{ko.activity.goHunting}</Link>
+        <span className="muted">{ko.activity.goHuntingHint}</span>
+      </p>
+      <section className="activity-train" aria-label={ko.activity.trainHere}>
+        <h3>{ko.activity.trainHere}</h3>
         <div className="activity-start">
           <div className="field">
             <label htmlFor="train-skill">{ko.activity.practiceSkill}</label>
@@ -120,100 +97,63 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
             {ko.activity.start}
           </Button>
         </div>
+        {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
         {weapon && skill && <p className="muted num">
           {ko.mastery.skillProgress(ko.weapons[weapon], skill.proficiency, BALANCE.proficiency.max)}
           {move && ` · ${move.nameKo} ${ko.mastery.points(move.rating)} (${ko.mastery.count(fmt(move.uses))})`}
         </p>}
-        <div className="familiarity-summary">
-          <span>{ko.familiarity.trainingHint(BALANCE.familiarity.trainingCap)}</span>
+        <p className="faint activity-loc">
+          {ko.activity.trainingAt(c.town.nameKo)} · {ko.activity.safeNote(c.town.safeZone)} {ko.familiarity.trainingHint(BALANCE.familiarity.trainingCap)}{' '}
           <Link to="/character#familiarity">{ko.familiarity.view}</Link>
-        </div>
-        <p className="faint activity-loc">{ko.activity.trainingAt(c.town.nameKo)} · {ko.activity.safeNote(c.town.safeZone)}</p>
-        <p className="activity-alt"><Swords aria-hidden="true" strokeWidth={1.75} /><Link to="/hunting">{ko.hunting.title} — 사냥터와 안전 정책 정하기</Link></p>
-        {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
-      </div>
-    );
-  }
-
-  const devButton = me?.devLoginAvailable && (
-    <Button kind="quiet" size="sm" icon={<FastForward aria-hidden="true" strokeWidth={1.75} />} onClick={() => run('dev', () => api.devAdvance(60))} busy={busy === 'dev'}>
-      개발용: 60분 경과
-    </Button>
+        </p>
+      </section>
+    </div>
   );
+}
 
-  if (a.type === 'hunting') {
-    const turned = a.phase === 'returning';
-    const pct = c.maxHp > 0 ? (c.hp / c.maxHp) * 100 : 0;
-    const p = a.policy, potions = potionsLeft(c);
-    return (
-      <div className="activity" data-state="hunting">
-        <div className="activity-head">
-          <p className="activity-title">
-            <span className="activity-pulse" data-tone={a.risk} aria-hidden="true" />
-            {fieldLabel(a)}
-          </p>
-          <RiskBadge level={a.risk} />
-        </div>
-        {a.walk && <p className="muted num">
-          {ko.hunting.walk.left(timeLeft(a.walk.bouts * BALANCE.hunting.boutSeconds * 1000 - (now - Date.parse(a.checkpointAt))))} · {ko.hunting.walk.then[a.walk.kind]}
-        </p>}
-        {a.stage && <HuntingStage outfit={equippedLook(c)} key={a.startedAt} companions={a.companions} hp={c.hp} maxHp={c.maxHp} stage={a.stage} areaName={a.locationNameKo ?? ''} phase={a.phase ?? 'hunting'} trip={a.walk?.kind === 'trip'} />}
-        {a.camp && <CampStatus camp={a.camp} policy={p} hp={pct / 100} companions={a.companions} />}
-        <HealthBar hp={c.hp} maxHp={c.maxHp} thresholds={p ? hpMarks(p, potions) : undefined} />
-        {c.stress !== undefined && <StressMeter value={c.stress} breakAt={p && breaksAt(p)} />}
-        {p && pct <= p.retreatAt && <StatusLine tone="danger" role="alert">{ko.hunting.belowRetreat}</StatusLine>}
-        {p && pct > p.retreatAt && pct <= p.disengageAt && !turned && !a.camp
-          && <StatusLine tone="caution">{ko.hunting.belowDisengage[a.walk ? 'town' : p.recoverIn ?? 'field']}</StatusLine>}
-        <HuntReport a={a} potions={potions} />
-        <div className="activity-actions">
-          <Recall a={a} busy={busy === 'stop'} onGo={(town) => run('stop', () => api.stopActivity(town))} />
-          {me?.devLoginAvailable && <Button kind="quiet" size="sm" onClick={() => run('dev', () => api.devAdvance(1))} busy={busy === 'dev'}>개발용: 1분 경과</Button>}
-          {devButton}
-        </div>
-        {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
-      </div>
-    );
-  }
+function Working({ a, work }: { a: ActivityView; work: NonNullable<ActivityView['work']> }) {
+  const { now } = useGame();
+  const { busy, error, run } = useOrder();
+  const recipe = RECIPES.find((r) => r.id === work.recipe);
+  if (!recipe) return null;
+  const remaining = (work.count - a.totals.bouts) * recipe.minutes * 60000 - (now - Date.parse(a.checkpointAt));
+  return <div className="activity" data-state="running">
+    <div className="activity-head">
+      <p className="activity-title">{a.locationNameKo} · {recipe.name}</p>
+      <RiskBadge level={a.risk} />
+    </div>
+    <p>{a.totals.bouts} / {work.count}회 · 숙련 +{a.totals.proficiency.toFixed(1)} · {remaining > 0 ? duration(Math.ceil(remaining / 60000) * 60000) + ' 남음' : '정산 중'}</p>
+    <p className="muted">중지하면 완성한 만큼만 받습니다.</p>
+    <div className="activity-actions">
+      <Button onClick={() => run('stop', () => api.stopActivity())} busy={busy === 'stop'}>작업 중지</Button>
+      <Link className="btn" to="/skills#workshop">생활 공방</Link>
+    </div>
+    {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
+  </div>;
+}
 
-  const elapsed = now - new Date(a.startedAt).getTime();
-  const work = a.work;
-  const recipe = RECIPES.find(r => r.id === work?.recipe);
-  if (work && recipe) {
-    const remaining = (work.count - a.totals.bouts) * recipe.minutes * 60000 - (now - Date.parse(a.checkpointAt));
-    return <div className="activity" data-state="running">
-      <div className="activity-head">
-        <p className="activity-title">{a.locationNameKo} · {recipe.name}</p>
-        <RiskBadge level={a.risk} />
-      </div>
-      <p>{a.totals.bouts} / {work.count}회 · 숙련 +{a.totals.proficiency.toFixed(1)} · {remaining > 0 ? duration(Math.ceil(remaining / 60000) * 60000) + ' 남음' : '정산 중'}</p>
-      <p className="muted">중지하면 완성한 만큼만 받습니다.</p>
-      <div className="activity-actions">
-        <Button onClick={() => run('stop', () => api.stopActivity())} busy={busy === 'stop'}>작업 중지</Button>
-        <Link className="btn" to="/skills">생활 공방</Link>
-      </div>
-      {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
-    </div>;
-  }
-  const trainingSkill = getSkill(a.skillId ?? '');
+function Training({ c, a }: { c: CharacterView; a: ActivityView }) {
+  const { now } = useGame();
+  const { busy, error, run } = useOrder();
   const technique = a.swordSkillId ? getSwordSkill(a.swordSkillId) : undefined;
   return (
     <div className="activity" data-state="running">
       <div className="activity-head">
         <p className="activity-title">
           <span className="activity-pulse" aria-hidden="true" />
-          {ko.activity.training} · {trainingSkill?.nameKo} · {technique?.nameKo ?? ko.mastery.basic}
+          {ko.activity.training} · {getSkill(a.skillId ?? '')?.nameKo} · {technique?.nameKo ?? ko.mastery.basic}
         </p>
         <RiskBadge level={a.risk} />
       </div>
       <p className="muted">{ko.activity.trainingAt(c.town.nameKo)} — {ko.activity.safeNote(c.town.safeZone)}</p>
       <div className="familiarity-summary">
         <span>{a.opponentWeapon
-          ? ko.familiarity.sparring(`${ko.weapons[a.opponentWeapon]} · ${trainingPatterns[a.opponentWeapon]}`)
+          ? ko.familiarity.sparring(`${ko.weapons[a.opponentWeapon]} · ${c.familiarity.trainingPatterns[a.opponentWeapon]}`)
           : ko.familiarity.solo}</span>
         <Link to="/character#familiarity">{ko.familiarity.view}</Link>
       </div>
       <dl className="activity-stats">
-        <div><dt>{ko.activity.elapsed}</dt><dd className="num">{duration(elapsed)}</dd></div>
+        <div><dt>{ko.activity.elapsed}</dt><dd className="num">{duration(now - new Date(a.startedAt).getTime())}</dd></div>
         <div><dt>훈련 횟수</dt><dd className="num">{fmt(a.totals.bouts)}</dd></div>
         <div><dt>경험치</dt><dd className="num">+{fmt(a.totals.xp)}</dd></div>
         <div><dt>{ko.mastery.weaponProficiency}</dt><dd className="num">+{a.totals.proficiency.toFixed(1)}</dd></div>
@@ -223,7 +163,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
         <Button icon={<Pause aria-hidden="true" strokeWidth={1.75} />} onClick={() => run('stop', () => api.stopActivity())} busy={busy === 'stop'}>
           {ko.activity.stop}
         </Button>
-        {devButton}
+        <SkipTime minutes={[60]} />
       </div>
       {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
     </div>

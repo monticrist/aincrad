@@ -1,10 +1,10 @@
-import { Component, Suspense, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { Button } from './ui/Button.tsx';
 import { StatusLine } from './ui/StatusLine.tsx';
 import { Skeleton } from './ui/EmptyState.tsx';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import {
-  Backpack, BookOpen, Castle, Compass, Gauge, Library, LogOut, Map as MapIcon, Menu, Mountain, ScrollText, Shield, Sparkles,
+  Backpack, BookOpen, Castle, Compass, Gauge, Library, LogOut, Map as MapIcon, Mountain, ScrollText, Shield, Sparkles,
   Store, Swords, User, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -17,49 +17,51 @@ import { questNews } from './game/StoryMarks.tsx';
 export interface NavItem {
   to: string;
   label: string;
+  /** where there is no room for the whole name */
+  short?: string;
   icon: LucideIcon;
   milestone?: number;
 }
 
-export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+/**
+ * Where everything is, in five groups: what goes on, the hunt, and then oneself, the world and the others. The rail on a wide
+ * screen and the tabs of a phone are the same five, so that nothing is ever looked for in a drawer.
+ */
+export const NAV_GROUPS: { id: string; label: string; icon: LucideIcon; items: NavItem[] }[] = [
+  { id: 'now', label: ko.nav.dashboard, icon: Gauge, items: [{ to: '/', label: ko.nav.dashboard, icon: Gauge }] },
+  { id: 'hunt', label: ko.nav.hunting, icon: Swords, items: [{ to: '/hunting', label: ko.nav.hunting, icon: Swords }] },
   {
-    label: ko.nav.groups.growth,
+    id: 'growth', label: ko.nav.groups.growth, icon: User,
     items: [
-      { to: '/', label: ko.nav.dashboard, icon: Gauge },
       { to: '/character', label: ko.nav.character, icon: User },
-      { to: '/hunting', label: ko.nav.hunting, icon: Swords },
       { to: '/skills', label: ko.nav.skills, icon: Sparkles },
       { to: '/equipment', label: ko.nav.equipment, icon: Shield },
       { to: '/inventory', label: ko.nav.inventory, icon: Backpack },
     ],
   },
   {
-    label: ko.nav.groups.world,
+    id: 'world', label: ko.nav.groups.world, icon: MapIcon,
     items: [
+      { to: '/quests', label: ko.nav.quests, icon: ScrollText },
       { to: '/climb', label: ko.nav.climb, icon: Mountain },
       { to: '/world', label: ko.nav.worldMap, icon: MapIcon },
-      { to: '/quests', label: ko.nav.quests, icon: ScrollText },
-      { to: '/bestiary', label: ko.nav.bestiary, icon: BookOpen },
-      { to: '/knowledge', label: ko.nav.knowledge, icon: Library },
+      { to: '/bestiary', label: ko.nav.bestiary, short: ko.nav.short.bestiary, icon: BookOpen },
+      { to: '/knowledge', label: ko.nav.knowledge, short: ko.nav.short.knowledge, icon: Library },
     ],
   },
   {
-    label: ko.nav.groups.social,
+    id: 'social', label: ko.nav.groups.social, icon: Users,
     items: [
-      { to: '/market', label: ko.nav.market, icon: Store },
       { to: '/party', label: ko.nav.party, icon: Users },
       { to: '/raid', label: ko.nav.raid, icon: Castle },
+      { to: '/market', label: ko.nav.market, icon: Store },
     ],
   },
 ];
 
-const MOBILE_TABS: NavItem[] = [
-  { to: '/', label: ko.nav.dashboard, icon: Gauge },
-  { to: '/hunting', label: ko.nav.hunting, icon: Swords },
-  { to: '/skills', label: ko.nav.skills, icon: Sparkles },
-  { to: '/knowledge', label: '지식', icon: Library },
-  { to: '/more', label: ko.nav.more, icon: Menu },
-];
+/** The group a page belongs to; a battle is part of its raid. */
+const groupOf = (pathname: string) =>
+  NAV_GROUPS.find((g) => g.items.some((it) => it.to === pathname)) ?? (pathname.startsWith('/battle/') ? NAV_GROUPS.at(-1) : undefined);
 
 /** Keep the HUD and navigation usable when a route chunk is unavailable. */
 class PageBoundary extends Component<{ children: ReactNode }> {
@@ -86,6 +88,15 @@ export function AppShell() {
   const { data, refreshMe } = useGame();
   const pending = data?.character?.pendingChoices.length ?? 0;
   const news = questNews(data?.quests);
+  /** what waits on a page, for the mark beside its name */
+  const waits: Record<string, { n: number; label: string }> = {
+    '/character': { n: pending, label: ko.levelUp.pending(pending) },
+    '/quests': { n: news, label: ko.quest.story.news(news) },
+  };
+  const group = groupOf(pathname);
+  // a group's tab leads back to the page of it one was on last
+  const last = useRef<Record<string, string>>({});
+  useEffect(() => { if (group?.items.some((it) => it.to === pathname)) last.current[group.id] = pathname; }, [group, pathname]);
   const logout = async () => {
     await api.logout().catch(() => undefined);
     await refreshMe();
@@ -99,16 +110,15 @@ export function AppShell() {
           <span className="title-face">AINCRAD</span>
         </div>
         {NAV_GROUPS.map((g) => (
-          <div key={g.label} className="rail-group">
-            <p className="rail-group-label">{g.label}</p>
+          <div key={g.id} className="rail-group" data-single={g.items.length === 1 ? '' : undefined}>
+            {g.items.length > 1 && <p className="rail-group-label">{g.label}</p>}
             <ul>
               {g.items.map((it) => (
                 <li key={it.to}>
                   <NavLink to={it.to} end={it.to === '/'} className="rail-link" data-locked={it.milestone ? '' : undefined} title={it.milestone ? `${it.label} (M${it.milestone})` : it.label}>
                     <it.icon aria-hidden="true" strokeWidth={1.75} />
                     <span>{it.label}</span>
-                    {it.to === '/' && pending > 0 && <span className="rail-badge num" aria-label={ko.levelUp.pending(pending)}>{pending}</span>}
-                    {it.to === '/quests' && news > 0 && <span className="rail-badge num" aria-label={ko.quest.story.news(news)}>{news}</span>}
+                    {!!waits[it.to]?.n && <span className="rail-badge num" aria-label={waits[it.to]!.label}>{waits[it.to]!.n}</span>}
                     {it.milestone && <span className="rail-lock">M{it.milestone}</span>}
                   </NavLink>
                 </li>
@@ -123,6 +133,17 @@ export function AppShell() {
       </nav>
       <div className="main-col">
         <ActivityBar />
+        {/* the rail names every page; without its names the pages of a group stand above the one that is open */}
+        {group && group.items.length > 1 && (
+          <nav className="strip" aria-label={ko.nav.pagesOf(group.label)}>
+            {group.items.map((it) => (
+              <NavLink key={it.to} to={it.to} className="strip-link" aria-label={it.label}>
+                {it.short ?? it.label}
+                {!!waits[it.to]?.n && <span className="tab-badge num" aria-hidden="true">{waits[it.to]!.n}</span>}
+              </NavLink>
+            ))}
+          </nav>
+        )}
         <main id="main" className="content" data-tactical={tactical || undefined} tabIndex={-1}>
           <PageBoundary key={pathname}>
             <Suspense fallback={<div className="route-loading"><Skeleton rows={5} /></div>}>
@@ -132,14 +153,20 @@ export function AppShell() {
         </main>
       </div>
       <nav className="tabbar" aria-label="하단 메뉴">
-        {MOBILE_TABS.map((it) => (
-          <NavLink key={it.to} to={it.to} end={it.to === '/'} className="tab">
-            <it.icon aria-hidden="true" strokeWidth={1.75} />
-            <span>{it.label}</span>
-            {it.to === '/' && pending > 0 && <span className="tab-badge num">{pending}</span>}
-            {it.to === '/more' && news > 0 && <span className="tab-badge num" aria-label={ko.quest.story.news(news)}>{news}</span>}
-          </NavLink>
-        ))}
+        {NAV_GROUPS.map((g) => {
+          const on = g === group;
+          const n = g.items.reduce((sum, it) => sum + (waits[it.to]?.n ?? 0), 0);
+          return (
+            <Link
+              key={g.id} to={on ? pathname : last.current[g.id] ?? g.items[0]!.to} className={on ? 'tab active' : 'tab'}
+              aria-current={on ? (g.items.length > 1 ? 'true' : 'page') : undefined}
+            >
+              <g.icon aria-hidden="true" strokeWidth={1.75} />
+              <span>{g.label}</span>
+              {n > 0 && <span className="tab-badge num" aria-label={g.items.flatMap((it) => (waits[it.to]?.n ? [waits[it.to]!.label] : [])).join(', ')}>{n}</span>}
+            </Link>
+          );
+        })}
       </nav>
     </div>
   );

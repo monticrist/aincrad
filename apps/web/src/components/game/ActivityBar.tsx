@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { CalendarClock, PackageCheck, ScrollText, Sparkles, Swords, WifiOff } from 'lucide-react';
+import { CalendarClock, Menu, PackageCheck, ScrollText, Sparkles, Swords, WifiOff } from 'lucide-react';
 import { ko } from '@aincrad/shared';
 import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
@@ -40,11 +40,11 @@ export function ActivityBar() {
         {a ? (
           <>
             <span className="activity-pulse" data-tone={a.risk} aria-hidden="true" />
-            <span className="abar-act-text">
+            <Link className="abar-act-text" to={a.type === 'hunting' ? '/hunting' : '/'}>
               {a.type === 'hunting'
                 ? fieldLabel(a)
                 : [ko.activity.training, getSkill(a.skillId ?? '')?.nameKo, moveName].filter(Boolean).join(' · ')}
-            </span>
+            </Link>
             <span className="faint num abar-elapsed">{duration(now - new Date(a.startedAt).getTime())}</span>
           </>
         ) : (
@@ -61,7 +61,7 @@ export function ActivityBar() {
         </Link>
       )}
       {pending > 0 && (
-        <Link to="/#growth" className="abar-pending">
+        <Link to="/character#growth" className="abar-pending">
           <Sparkles aria-hidden="true" strokeWidth={1.75} />
           <span>{ko.levelUp.pending(pending)}</span>
         </Link>
@@ -86,6 +86,7 @@ export function ActivityBar() {
         ) : (
           lastUpdated && <span className="faint abar-age">{ko.status.updated(relativeTime(new Date(lastUpdated).toISOString(), Date.now()))}</span>
         )}
+        <Link to="/more" className="abar-more" aria-label={ko.nav.more} title={ko.nav.more}><Menu aria-hidden="true" strokeWidth={1.75} /></Link>
       </div>
     </div>
   );

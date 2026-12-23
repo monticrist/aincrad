@@ -1,0 +1,123 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { FastForward, Undo2 } from 'lucide-react';
+import { ko, type ActivityView, type CharacterView, type DashboardResponse, type TownDistance } from '@aincrad/shared';
+import { BALANCE } from '@aincrad/game-data/public';
+import { breaksAt } from '@aincrad/game-engine/public';
+import { useGame } from '../../api/GameContext.tsx';
+import { api } from '../../api/client.ts';
+import { duration, fieldLabel, timeLeft, walkMinutes } from '../../lib/format.ts';
+import { hpMarks, potionsLeft } from '../../lib/policy.ts';
+import { Button } from '../ui/Button.tsx';
+import { RiskBadge } from '../ui/RiskBadge.tsx';
+import { StatusLine } from '../ui/StatusLine.tsx';
+import { HealthBar } from './HealthBar.tsx';
+import { HuntNumbers, PotionsLast } from './HuntReport.tsx';
+import { CampStatus } from './Rest.tsx';
+import { StressMeter } from './StressMeter.tsx';
+
+type Kind = 'start' | 'stop' | 'dev';
+
+/** Sends one thing the character is told to do, and keeps what came of it: which of them is under way, and what was refused. */
+export function useOrder() {
+  const { mutate } = useGame();
+  const [busy, setBusy] = useState<Kind | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (kind: Kind, fn: () => Promise<DashboardResponse>) => {
+    setBusy(kind);
+    setError(null);
+    const err = await mutate(fn);
+    setBusy(null);
+    if (err) setError((ko.errors as Record<string, string>)[err] ?? ko.errors.generic);
+  };
+  return { busy, error, run };
+}
+
+/** What a hunt comes down to in a few seconds: where and how risky, how whole one is, what is to be feared, and what it has brought. */
+export function HuntStatus({ c, a }: { c: CharacterView; a: ActivityView }) {
+  const { now } = useGame();
+  const pct = c.maxHp > 0 ? (c.hp / c.maxHp) * 100 : 0;
+  const p = a.policy, potions = potionsLeft(c);
+  return (
+    <div className="hunt-status">
+      <div className="activity-head">
+        <p className="activity-title">
+          <span className="activity-pulse" data-tone={a.risk} aria-hidden="true" />
+          {fieldLabel(a)}
+        </p>
+        <RiskBadge level={a.risk} />
+      </div>
+      <p className="muted num">
+        {a.walk
+          ? `${ko.hunting.walk.left(timeLeft(a.walk.bouts * BALANCE.hunting.boutSeconds * 1000 - (now - Date.parse(a.checkpointAt))))} · ${ko.hunting.walk.then[a.walk.kind]}`
+          : ko.hunting.outFor(duration(now - Date.parse(a.startedAt)))}
+      </p>
+      {a.camp && <CampStatus camp={a.camp} policy={p} hp={pct / 100} companions={a.companions} />}
+      <div className="vitals">
+        <HealthBar hp={c.hp} maxHp={c.maxHp} thresholds={p ? hpMarks(p, potions) : undefined} />
+        {c.stress !== undefined && <StressMeter value={c.stress} breakAt={p && breaksAt(p)} />}
+      </div>
+      {p && pct <= p.retreatAt && <StatusLine tone="danger" role="alert">{ko.hunting.belowRetreat}</StatusLine>}
+      {p && pct > p.retreatAt && pct <= p.disengageAt && a.phase !== 'returning' && !a.camp
+        && <StatusLine tone="caution">{ko.hunting.belowDisengage[a.walk ? 'town' : p.recoverIn ?? 'field']}</StatusLine>}
+      <HuntNumbers a={a} />
+      <PotionsLast a={a} potions={potions} />
+    </div>
+  );
+}
+
+/**
+ * The way home. Without a choice it is the nearest known town, as when low HP turns the hunter round; any other town with a
+ * road from here can be named, and a walk that is under way can be sent elsewhere (A44).
+ */
+export function Recall({ a }: { a: ActivityView }) {
+  const K = ko.hunting.towns;
+  const { busy, error, run } = useOrder();
+  const [pick, setPick] = useState('');
+  const heading = a.walk && a.walk.kind !== 'out' ? a.walk.town : null;
+  const towns = a.recall.filter((t) => t.id !== heading);
+  const town = towns.find((t) => t.id === pick);
+  const line = (t: TownDistance) => ko.hunting.walk.town(t.nameKo, walkMinutes(t.bouts));
+  return (
+    <>
+      <div className="recall">
+        {towns.length > (heading ? 0 : 1) && (
+          <label className="recall-to">{heading ? K.other : K.backTo}
+            <select className="select" value={town?.id ?? ''} disabled={busy !== null} onChange={(e) => setPick(e.target.value)}>
+              <option value="">{heading ? K.keep : K.nearest(line(towns[0]!))}</option>
+              {towns.map((t) => <option key={t.id} value={t.id}>{line(t)}</option>)}
+            </select>
+          </label>
+        )}
+        <Button
+          icon={<Undo2 aria-hidden="true" strokeWidth={1.75} />} busy={busy === 'stop'}
+          disabledReason={!heading || town ? null : towns.length ? K.changeWhy : ko.hunting.walk.heading.home}
+          onClick={() => { void run('stop', () => api.stopActivity(town?.id)); setPick(''); }}
+        >
+          {heading && towns.length ? K.change : ko.hunting.recall}
+        </Button>
+      </div>
+      {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
+    </>
+  );
+}
+
+/** Development only: lets the current activity run ahead. `minutes`: the steps offered. */
+export function SkipTime({ minutes }: { minutes: readonly number[] }) {
+  const { me } = useGame();
+  const { busy, error, run } = useOrder();
+  if (!me?.devLoginAvailable) return null;
+  return (
+    <div className="activity-actions">
+      {minutes.map((n) => (
+        <Button key={n} kind="quiet" size="sm" icon={<FastForward aria-hidden="true" strokeWidth={1.75} />} busy={busy === 'dev'} onClick={() => run('dev', () => api.devAdvance(n))}>
+          {ko.activity.devSkip(n)}
+        </Button>
+      ))}
+      {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
+    </div>
+  );
+}
+
+/** The link from a glance at the hunt to the page it is watched and led on. */
+export const HuntLink = () => <Link className="btn" data-kind="secondary" data-size="md" to="/hunting">{ko.hunting.watch}</Link>;

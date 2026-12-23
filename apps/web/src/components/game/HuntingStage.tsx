@@ -72,6 +72,10 @@ type Phase = 'ready' | 'charge' | 'stiff' | 'hold';
 
 const LANE_H = 16;
 const LANES_PAD = 8;
+/** how much of the window's height the scene and its lanes take at most, so that what is said about the fight stays beside it */
+const WINDOW_SHARE = 0.56;
+/** the scene in a glance is never taller than this */
+const GLANCE_H = 320;
 /** battle timeline window around "now" (playback ms) */
 const PAST_MS = 1600;
 const AHEAD_MS = 3200;
@@ -94,7 +98,9 @@ function groupNames(first: string, others: readonly { name: string }[] | undefin
 
 const easeOut = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
 
-export function HuntingStage({ stage, areaName, phase, trip = false, companions, hp, maxHp, preview, outfit }: { outfit?: Outfit; preview?: { current: number }; companions: import('@aincrad/shared').CompanionView[]; hp: number; maxHp: number; stage: StageView; areaName: string; phase: HuntPhase;
+export function HuntingStage({ stage, areaName, phase, trip = false, glance = false, companions, hp, maxHp, preview, outfit }: {
+  /** for a look in passing: the scene alone, without the lanes, the hate and the log under it */
+  glance?: boolean; outfit?: Outfit; preview?: { current: number }; companions: import('@aincrad/shared').CompanionView[]; hp: number; maxHp: number; stage: StageView; areaName: string; phase: HuntPhase;
   /** walking from town to town: nobody turned back, so the figure does not either */
   trip?: boolean }) {
   const idle = trip ? ko.hunting.walk.heading.trip : CAPTION[phase], returning = phase === 'returning' && !trip;
@@ -166,12 +172,14 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
     let layout = fieldLayout(640,360);
     const terrain = makeLandscape(stage.scene);
     const lanes = () => 2 + st.current.allies.length;
-    let H = SCENE_H + LANES_PAD * 2 + LANE_H * 3;
+    const lanesH = () => (glance ? 0 : LANES_PAD * 2 + LANE_H * lanes());
+    let H = SCENE_H + lanesH();
     const resize = () => {
       W = wrap.clientWidth;
-      SCENE_H = Math.round(Math.max(264, Math.min(480,W*0.58)));
+      const room = preview ? 480 : glance ? GLANCE_H : window.innerHeight * WINDOW_SHARE - lanesH();
+      SCENE_H = Math.round(Math.max(264, Math.min(480, W * 0.58, room)));
       layout = fieldLayout(W,SCENE_H);
-      H = SCENE_H + LANES_PAD * 2 + LANE_H * lanes();
+      H = SCENE_H + lanesH();
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       if (canvas.width === Math.round(W*dpr) && canvas.height === Math.round(H*dpr)) return;
       canvas.width = Math.round(W * dpr);
@@ -183,6 +191,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(wrap);
+    window.addEventListener('resize', resize);
     const s = st.current;
     // nothing is drawn while the stage is scrolled off screen (playback still advances)
     const io = new IntersectionObserver(([entry]) => { s.visible = Boolean(entry?.isIntersecting); });
@@ -869,6 +878,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
      * (the replay already holds the settled future of this bout). Both sides act on their own cycles, so blocks overlap.
      */
     const drawLanes = (now: number) => {
+      if (glance) return;
       const top = SCENE_H;
       const n = lanes();
       ctx.fillStyle = pal.hpRecess;
@@ -1095,20 +1105,20 @@ export function HuntingStage({ stage, areaName, phase, trip = false, companions,
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); };
-  }, [stage.boutMs, stage.scene, stage.weapon, preview, outfit?.armor, outfit?.cape, outfit?.stance]);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); window.removeEventListener('resize', resize); };
+  }, [stage.boutMs, stage.scene, stage.weapon, preview, glance, outfit?.armor, outfit?.cape, outfit?.stance]);
 
   return (
     <figure className="stage" ref={wrapRef}>
       <canvas ref={canvasRef} className="stage-canvas" role="img" aria-label={`${ko.hunting.stage.label(areaName)} — ${caption}`} />
       <figcaption className="stage-caption">
         <span className="stage-now">{caption}</span>
-        <span className="faint stage-note">{ko.hunting.stage.replayNote}</span>
+        {!glance && <span className="faint stage-note">{ko.hunting.stage.replayNote}</span>}
       </figcaption>
       {/* on the ground they stay between fights: what lies below, the recall too, must not move under the hand */}
-      {hate && (phase === 'hunting' || hate.v.some((x) => x > 0)) && <HateBars names={hate.names} values={hate.v} />}
+      {!glance && hate && (phase === 'hunting' || hate.v.some((x) => x > 0)) && <HateBars names={hate.names} values={hate.v} />}
       {/* history below the caption; the newest line is already the caption, so it is not repeated */}
-      {log.filter((l, i) => !(i === 0 && l === caption)).length > 0 && (
+      {!glance && log.filter((l, i) => !(i === 0 && l === caption)).length > 0 && (
         <ol className="stage-log" aria-label={ko.hunting.stage.logLabel}>
           {log.filter((l, i) => !(i === 0 && l === caption)).slice(0, 3).map((l, i) => <li key={`${i}-${l}`}>{l}</li>)}
         </ol>
