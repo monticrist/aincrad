@@ -36,9 +36,10 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   const row = (name: RegExp) => ratings.getByRole('button', { name });
   const effect = ratings.getByRole('status');
   await expect(ratings.getByRole('heading', { name: '전투 이해도' })).toBeInViewport();
-  await expect(row(/내 무기.*레이피어/).locator('strong')).toHaveText(/[2-5]/);
+  // one's own weapons show how often they were used, everything else its rating
+  await expect(row(/내 무기.*레이피어/).locator('strong')).toHaveText('60');
   await expect(row(/상대 무기.*레이피어/).locator('strong')).toHaveText('1');
-  await expect(row(/내 무기.*한손검/).locator('strong')).toHaveText('1');
+  await expect(row(/내 무기.*한손검/).locator('strong')).toHaveText('0');
   await expect(row(/상대 무기.*한손검/).locator('strong')).toHaveText(/[2-5]/);
   await expect(ratings).not.toContainText('이빨');
   await row(/상대 무기.*한손검/).click();
@@ -56,7 +57,7 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   const masteries = page.getByRole('region', { name: '소드 스킬 숙련' });
   const weaponSkills = page.getByRole('region', { name: '무기 스킬 숙련도' });
   const linear = masteries.getByRole('row', { name: /리니어/ });
-  const twin = masteries.getByRole('row', { name: /쌍섬/ });
+  const twin = masteries.getByRole('row', { name: /듀엣/ });
   await expect(linear.getByRole('cell').first()).toHaveText('60회');
   await expect(weaponSkills.getByRole('row', { name: /세검.*레이피어/ })).toContainText('60회');
   await page.reload();
@@ -74,9 +75,9 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   await expect(partner).toBeVisible();
   await technique.selectOption('rapierTwinThrust');
   await page.getByRole('button', { name: '훈련 시작' }).click();
-  await expect(page.locator('.activity-title')).toContainText('쌍섬');
+  await expect(page.locator('.activity-title')).toContainText('듀엣');
   await advance.click();
-  await expect(page.getByText(/쌍섬 훈련 60회/)).toBeVisible();
+  await expect(page.getByText(/듀엣 훈련 60회/)).toBeVisible();
   await openRatings.click();
   await expect(linear.getByRole('cell').first()).toHaveText('240회');
   await expect(twin.getByRole('cell').first()).toHaveText('60회');
@@ -91,7 +92,7 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   const tactics = page.getByRole('region', { name: '전투 운용' });
   // per-technique frequencies only show in the manual mix mode (the default picks by situation and traits)
   await tactics.getByRole('radiogroup', { name: '기술 순서' }).getByRole('radio', { name: '빈도로 섞기' }).check();
-  await tactics.getByRole('radiogroup', { name: /쌍섬/ }).getByRole('radio', { name: '안 씀' }).check();
+  await tactics.getByRole('radiogroup', { name: /듀엣/ }).getByRole('radio', { name: '안 씀' }).check();
   await tactics.getByRole('radiogroup', { name: /리니어/ }).getByRole('radio', { name: '자주' }).check();
   await page.getByRole('button', { name: '사냥 시작', exact: true }).click();
   await expect(page.getByRole('region', { name: '현재 운용' }).getByText('리니어 자주', { exact: false })).toBeVisible();
@@ -103,16 +104,17 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   await page.locator('details.hreport-attacks summary').click();
   await expect(page.getByText(/예측 회피 \d+회/)).toBeVisible();
   await openRatings.click();
-  await expect(page.locator('.attr-practice-note')).toContainText('무기 숙련 300');
-  // the 30-ability catalog reports field practice per attribute row: at least one attribute gained from this hunt
+  await expect(page.locator('.attr-practice-note')).toContainText('무기 숙련은 1000까지 오릅니다'); // floors do not cap it (GAME_DESIGN)
+  // the 30-ability catalog reports practice per attribute row: at least one attribute gained from this hunt
   const catalog = page.locator('.ability-catalog');
-  await expect(catalog.locator('.ability-row p').filter({ hasText: /^실전 누적 \+/ }).filter({ hasNotText: '+0.00' }).first())
-    .toContainText(/실전 누적 \+\d+\.\d{2}/);
+  await expect(catalog.locator('.ability-row p').filter({ hasText: /^(개인|일반) 훈련 누적 \+/ }).filter({ hasNotText: '+0.00' }).first())
+    .toContainText(/훈련 누적 \+\d+\.\d{2}/);
   await catalog.scrollIntoViewIfNeeded();
   await shot('field-practice');
   await row(/상대 무기.*이빨/).click();
   await expect(effect).toContainText(/[1-9]\d*회 상대/);
-  await expect(ratings).not.toContainText('도끼');
+  // what the monsters of other grounds carry is not named before one has met it
+  await expect(row(/상대 무기·유형 (덩굴|도끼|긴 칼)/)).toHaveCount(0);
   await expect(twin.getByRole('cell').first()).toHaveText('60회');
   await expect(linear.getByRole('cell').first()).not.toHaveText('240회');
   await shot('hunt');
