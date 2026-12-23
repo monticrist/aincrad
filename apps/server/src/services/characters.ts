@@ -30,7 +30,7 @@ export async function findLivingCharacter(db: Db | Tx, accountId: string): Promi
 /** Locks the account's living character row for the rest of the transaction. */
 export async function lockLivingCharacter(tx: Tx, accountId: string): Promise<CharacterRow> {
   const [row] = await tx.select().from(characters)
-    .where(and(eq(characters.accountId, accountId), eq(characters.status, 'alive'))).limit(1).for('update');
+    .where(and(eq(characters.accountId, accountId), eq(characters.status, 'alive'))).limit(1).for('no key update');
   if (!row) throw new GameError('no_character');
   return row;
 }
@@ -43,7 +43,7 @@ async function pendingOrigin(tx: Tx, accountId: string, lock = false) {
   await tx.insert(characterOrigins).values({ accountId, seed: randomInt(0, 2 ** 31 - 1), version: ORIGIN_VERSION })
     .onConflictDoNothing({ target: characterOrigins.accountId });
   const q = tx.select().from(characterOrigins).where(eq(characterOrigins.accountId, accountId));
-  const [row] = lock ? await q.for('update') : await q;
+  const [row] = lock ? await q.for('no key update') : await q;
   return row!;
 }
 

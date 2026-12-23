@@ -129,7 +129,7 @@ export async function grant(tx: Tx, ch: CharacterRow, r: QuestReward, now: Date,
   const xp = applyFloorXp(floor, ch.level, ch.xp, r.xp ?? 0);
   const maxHp = xp.level > ch.level ? maxHpFor(xp.level, ch.attributes) : ch.maxHp;
   const [updated] = await tx.update(characters).set({
-    level: xp.level, xp: xp.xp, maxHp, hp: ch.hp, col: ch.col + (r.col ?? 0), version: ch.version + 1,
+    level: xp.level, xp: xp.xp, maxHp, hp: Math.min(ch.hp, maxHp), col: ch.col + (r.col ?? 0), version: ch.version + 1,
   }).where(eq(characters.id, ch.id)).returning();
   for (const lv of xp.levelsGained) await addEvent(tx, ch.id, 'level_up', { level: lv }, now);
   await createPendingChoices(tx, updated!, xp.levelsGained, now);

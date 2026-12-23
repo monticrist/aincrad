@@ -18,6 +18,7 @@ import type { Db, Tx } from '../db/client.ts';
 import { readNpcCareers } from './npcCareer.ts';
 import { activities, battleParticipants, battles, characterSkills, characters, inventoryItems, parties, partyMembers, raids, worldFloors, type BattleResult } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
+import { eachInTurn } from '../turns.ts';
 import { addEvent, audit } from './events.ts';
 import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { killCharacter } from './death.ts';
@@ -28,6 +29,7 @@ import { dissolveRaid, tellRaid } from './raidRoster.ts';
 import { addObservations, fieldKnowledge, mergeObservations, seenEnemyHp } from './knowledge.ts';
 import { commanderKnowledge, directiveUnlocked, directiveViews, disband, membershipOf } from './party.ts';
 import { EncounterCache } from './encounterCache.ts';
+import { keepReplay, keptReplay } from './replays.ts';
 import { settleAccount } from './activity.ts';
 
 type BattleRow = typeof battles.$inferSelect;
@@ -80,7 +82,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   }
   const ids = ms.map((x) => x.characterId).filter((x): x is string => Boolean(x)).sort();
   // lock every player member in id order
-  const chars = ids.length ? await tx.select().from(characters).where(inArray(characters.id, ids)).orderBy(characters.id).for('update') : [];
+  const chars = ids.length ? await tx.select().from(characters).where(inArray(characters.id, ids)).orderBy(characters.id).for('no key update') : [];
   const acts = ids.length ? await tx.select().from(activities).where(inArray(activities.characterId, ids)) : [];
   for (const c of chars) {
     if (c.status !== 'alive' || acts.some((a) => a.characterId === c.id && a.type === 'hunting') || c.hp < c.maxHp * C.minHpToStart) {
@@ -224,6 +226,18 @@ function simulate(b: BattleRow, untilTick: number) {
 }
 /** Outside a transaction, before a `simulate`: a long replay is caught up without holding up other requests. */
 const catchUp = (b: BattleRow, untilTick: number) => encounters.catchUp(b.id, b.init, b.commands, untilTick);
+const recall = (db: Db, b: BattleRow) => encounters.catchUp(b.id, b.init, b.commands, b.init.maxTicks, () => keptReplay(db, b.id));
+
+/** What has just been fought out is written down while it is at hand, so that looking back at it costs no work (worker). */
+export async function keepReplays(db: Db) {
+  await encounters.writeDown(async (id, replay) => {
+    const [b] = await db.select({ status: battles.status }).from(battles).where(eq(battles.id, id));
+    // the end is known a moment before it is settled: until then an order may still be on its way
+    if (b?.status === 'running') return false;
+    if (b) await keepReplay(db, id, replay);
+    return true;
+  });
+}
 async function catchUpRunning(db: Db, battleId: string, now: Date) {
   const [b] = await db.select().from(battles).where(eq(battles.id, battleId));
   if (b?.status === 'running') await catchUp(b, currentTick(b, now));
@@ -238,8 +252,8 @@ async function settleBattle(db: Db, battleId: string, now: Date) {
   const enc = getEncounter(running.encounterId)!;
   await db.transaction(async (tx) => {
     // a boss may fall here: its floor is locked before anyone in the raid, as everywhere (requireStandingBoss)
-    if (enc.boss) await tx.select({ floor: worldFloors.floor }).from(worldFloors).where(eq(worldFloors.floor, enc.floor)).for('update');
-    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('update');
+    if (enc.boss) await tx.select({ floor: worldFloors.floor }).from(worldFloors).where(eq(worldFloors.floor, enc.floor)).for('no key update');
+    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('no key update');
     if (!b || b.status !== 'running') return;
     const r = simulate(b, currentTick(b, now));
     if (!r.state.outcome) return;
@@ -295,7 +309,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
 
   const rewards: BattleResult['rewards'] = {};
   const ids = parts.map((p) => p.characterId).sort();
-  const chars = ids.length ? await tx.select().from(characters).where(inArray(characters.id, ids)).orderBy(characters.id).for('update') : [];
+  const chars = ids.length ? await tx.select().from(characters).where(inArray(characters.id, ids)).orderBy(characters.id).for('no key update') : [];
   for (const c of chars) {
     const part = parts.find((p) => p.characterId === c.id)!;
     const u = s.units.find((x) => x.id === part.unitId)!;
@@ -357,9 +371,9 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
   // every party goes back to forming (or disbands if its leader died); a raid ends after a victory or its leader's
   // death, and otherwise has to book the boss room again
   const partyIds = Object.keys(b.init.tactics);
-  const ps = partyIds.length ? await tx.select().from(parties).where(inArray(parties.id, partyIds)).orderBy(parties.id).for('update') : [];
+  const ps = partyIds.length ? await tx.select().from(parties).where(inArray(parties.id, partyIds)).orderBy(parties.id).for('no key update') : [];
   let raidOver = s.outcome === 'won';
-  const [raid] = b.raidId ? await tx.select().from(raids).where(eq(raids.id, b.raidId)).for('update') : [];
+  const [raid] = b.raidId ? await tx.select().from(raids).where(eq(raids.id, b.raidId)).for('no key update') : [];
   if (raid && rewards[raid.leaderCharacterId]?.died) raidOver = true;
   for (const p of ps) {
     if (p.status !== 'in_battle') continue;
@@ -403,7 +417,7 @@ async function callOffRaids(tx: Tx, floor: number, at: Date) {
 export async function settleDueBattles(db: Db, now: Date) {
   const running = await db.select({ id: battles.id }).from(battles)
     .where(and(eq(battles.status, 'running'), lte(battles.startedAt, new Date(now.getTime() - 5_000)))).limit(50);
-  for (const { id } of running) await settleBattle(db, id, now);
+  await eachInTurn(running, ({ id }) => settleBattle(db, id, now));
   return running.length;
 }
 
@@ -422,6 +436,7 @@ async function commandRights(db: Db | Tx, b: BattleRow, accountId: string) {
     ? await db.select({ id: parties.id, name: parties.name, accountId: characters.accountId }).from(parties)
       .innerJoin(characters, eq(characters.id, parties.leaderCharacterId)).where(inArray(parties.id, partyIds))
     : [];
+  leaders.sort((a, b2) => partyIds.indexOf(a.id) - partyIds.indexOf(b2.id)); // as they stand in the raid
   const ledParty = leaders.find((l) => l.accountId === accountId)?.id ?? null;
   let raidLeader = false;
   let raidName: string | null = null;
@@ -439,7 +454,7 @@ const isRaidCategory = (c: string) => (R.raidCategories as readonly string[]).in
 export async function issueCommand(db: Db, accountId: string, battleId: string, category: DirectiveCategory, directiveId: string, now: Date) {
   await catchUpRunning(db, battleId, now);
   await db.transaction(async (tx) => {
-    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('update');
+    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('no key update');
     if (!b) throw new GameError('not_found');
     if (b.status !== 'running') throw new GameError('battle_over');
     const rights = await commandRights(tx, b, accountId);
@@ -474,7 +489,7 @@ export async function issueCommand(db: Db, accountId: string, battleId: string, 
 export async function issueOrder(db: Db, accountId: string, battleId: string, partyId: string, order: LiveOrder, requestId: string, now: Date) {
   await catchUpRunning(db, battleId, now);
   return db.transaction(async (tx) => {
-    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('update');
+    const [b] = await tx.select().from(battles).where(eq(battles.id, battleId)).for('no key update');
     if (!b) throw new GameError('not_found');
     const rights = await commandRights(tx, b, accountId);
     // only people who command something in this battle learn anything about it here
@@ -533,7 +548,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   }
   const enc = getEncounter(b.encounterId)!;
   const tick = b.status === 'running' ? currentTick(b, now) : b.result!.endTick;
-  if (b.status !== 'running') await catchUp(b, b.init.maxTicks);
+  if (b.status !== 'running') await recall(db, b);
   const r = simulate(b, b.status === 'running' ? tick : b.init.maxTicks);
   const s = r.state;
   const known = await fieldKnowledge(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`));

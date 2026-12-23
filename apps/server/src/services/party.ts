@@ -41,7 +41,7 @@ export async function runningBattleOf(db: Db | Tx, characterId: string): Promise
 }
 
 async function lockParty(tx: Tx, partyId: string) {
-  const [p] = await tx.select().from(parties).where(eq(parties.id, partyId)).for('update');
+  const [p] = await tx.select().from(parties).where(eq(parties.id, partyId)).for('no key update');
   if (!p || p.status === 'disbanded') throw new GameError('not_found');
   return p;
 }
@@ -305,8 +305,10 @@ export async function partyResponse(db: Db, accountId: string, encounterId?: str
   };
 }
 
-async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, enc: EncounterDef | undefined): Promise<PartyView> {
+async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, enc: EncounterDef | undefined): Promise<PartyView | null> {
   const ms = await members(db, p.id);
+  const me = ms.find((m) => m.characterId === meId);
+  if (!me) return null; // out of it since the caller looked: dead, dismissed or gone
   const charIds = ms.map((x) => x.characterId).filter((x): x is string => Boolean(x));
   const chars = charIds.length ? await db.select().from(characters).where(inArray(characters.id, charIds)) : [];
   const acts = charIds.length ? await db.select().from(activities).where(inArray(activities.characterId, charIds)) : [];
@@ -323,7 +325,6 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
   const timelines = new Map<string, MemberTimelineView | null>();
   const captain = getNpc(ms.find(m => m.fieldDuty === 'captain')?.npcId ?? '');
   const commander = captain && careers.get(captain.id)?.activity !== 'dead' ? captain : undefined;
-  const me = ms.find(m => m.characterId === meId)!;
   for (const m of ms) {
     if (m.npcId) {
       const n = getNpc(m.npcId);

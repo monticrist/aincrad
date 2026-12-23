@@ -11,6 +11,7 @@ import { seedWorld } from '../src/db/seed.ts';
 import { clearFloor } from '../src/services/battle.ts';
 import { killCharacter } from '../src/services/death.ts';
 import { keepAppointments } from '../src/services/raid.ts';
+import { workerPass } from '../src/worker.ts';
 
 const config = loadConfig({
   NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
@@ -190,6 +191,26 @@ describe('the boss room is booked by the hour, one raid at a time (A41)', () => 
     expect((await lead.raid()).raid!.battleId).not.toBeNull();
     t += B.slotMinutes * MIN;
     await lead.raid();
+  });
+
+  it('a server that slept through the call home wakes in time: whoever asks first, the hunt ended when the call came', async () => {
+    for (const [name, asks] of [
+      ['woke1', (p: Player) => p.get('/api/dashboard')], ['woke2', () => workerPass(handle.db, () => new Date(t), (step, err) => { throw new Error(step, { cause: err }); })],
+    ] as [string, (p: Player) => Promise<unknown>][]) {
+      const lead = await party(name);
+      const hour = slot(1);
+      expect((await lead.book(hour)).statusCode).toBe(200);
+      t = hour - 45 * MIN;
+      expect((await hunt(lead)).statusCode).toBe(200);
+      t = hour - MIN; // nine minutes after the call, one before the hour
+      await asks(lead);
+      expect(await lead.told('hunt_recall')).toHaveLength(1);
+      expect(((await lead.get('/api/dashboard')).json() as DashboardResponse).character!.activity, name).toBeNull();
+      t = hour;
+      expect((await lead.raid()).raid, name).toMatchObject({ status: 'in_battle' });
+      t += B.slotMinutes * MIN;
+      await lead.raid();
+    }
   });
 
   it('a raid ends with its leader, and gives its hour back', async () => {

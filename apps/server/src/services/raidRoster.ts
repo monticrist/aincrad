@@ -1,8 +1,8 @@
-import { and, asc, eq, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, lte, ne, sql } from 'drizzle-orm';
 import { BALANCE } from '@aincrad/game-data';
 import type { RaidBookingView } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
-import { characters, parties, partyMembers, raids } from '../db/schema.ts';
+import { activities, characters, parties, partyMembers, raids } from '../db/schema.ts';
 import { addEvent } from './events.ts';
 
 /** Who is in a raid, when it sets out, and what happens when it ends: shared by the raid and climb pages, a battle's end and a death. */
@@ -26,6 +26,20 @@ export async function departureOf(db: Db | Tx, characterId: string): Promise<{ r
     .innerJoin(parties, eq(parties.id, partyMembers.partyId)).innerJoin(raids, eq(raids.id, parties.raidId))
     .where(and(eq(partyMembers.characterId, characterId), eq(raids.status, 'forming'), isNotNull(raids.startsAt)));
   return r ? { ...r, startsAt: r.startsAt! } : null;
+}
+
+const NOTICE = BALANCE.raid.booking.noticeMinutes * 60_000;
+/**
+ * Hunters whose raid has called them home by now and who have not turned yet (all of them, or one account's), with the
+ * hour of the call: the walk home counts from there, even if the server was asleep then.
+ */
+export async function calledHome(db: Db, now: Date, accountId?: string): Promise<{ accountId: string; at: Date }[]> {
+  const rows = await db.select({ accountId: characters.accountId, startsAt: raids.startsAt }).from(characters)
+    .innerJoin(activities, eq(activities.characterId, characters.id)).innerJoin(partyMembers, eq(partyMembers.characterId, characters.id))
+    .innerJoin(parties, eq(parties.id, partyMembers.partyId)).innerJoin(raids, eq(raids.id, parties.raidId))
+    .where(and(...(accountId ? [eq(characters.accountId, accountId)] : []), eq(characters.status, 'alive'), eq(activities.type, 'hunting'),
+      sql`${activities.state}->>'phase' is distinct from 'returning'`, eq(raids.status, 'forming'), lte(raids.startsAt, new Date(now.getTime() + NOTICE))));
+  return rows.map((r) => ({ accountId: r.accountId, at: new Date(r.startsAt!.getTime() - NOTICE) }));
 }
 
 export const partyCount = sql<number>`(select count(*)::int from parties p where p.raid_id = ${raids.id} and p.status <> 'disbanded')`;

@@ -8,6 +8,7 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import { accounts, activities, auctions, characters, infoListings, infoPurchases, inventoryItems } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
+import { eachInTurn } from '../turns.ts';
 import { settleAccount } from './activity.ts';
 import { addEvent, audit } from './events.ts';
 import { findLivingCharacter, lockLivingCharacter } from './characters.ts';
@@ -76,13 +77,13 @@ async function settleTraders(db: Db, id: string, now: Date) {
 export async function settleDueAuctions(db: Db, now: Date) {
   const due = await db.select({ id: auctions.id }).from(auctions)
     .where(and(eq(auctions.status, 'open'), lte(auctions.endsAt, now))).limit(100);
-  for (const { id } of due) {
+  await eachInTurn(due, async ({ id }) => {
     await settleTraders(db, id, now);
     await db.transaction(async (tx) => {
-      const [a] = await tx.select().from(auctions).where(eq(auctions.id, id)).for('update');
+      const [a] = await tx.select().from(auctions).where(eq(auctions.id, id)).for('no key update');
       if (a && a.status === 'open' && a.endsAt <= now) await settleAuction(tx, a, now);
     });
-  }
+  });
   return due.length;
 }
 
@@ -121,7 +122,7 @@ export async function placeBid(db: Db, accountId: string, auctionId: string, amo
     const ch = await findLivingCharacter(tx, accountId);
     if (!ch) throw new GameError('no_character');
     await assertInTown(tx, ch.id);
-    const [a] = await tx.select().from(auctions).where(eq(auctions.id, auctionId)).for('update');
+    const [a] = await tx.select().from(auctions).where(eq(auctions.id, auctionId)).for('no key update');
     if (!a) throw new GameError('not_found');
     if (a.status !== 'open' || a.endsAt <= now) throw new GameError('auction_closed');
     if (a.sellerCharacterId === ch.id) throw new GameError('own_listing');
@@ -152,7 +153,7 @@ export async function placeBid(db: Db, accountId: string, auctionId: string, amo
 export async function cancelAuction(db: Db, accountId: string, auctionId: string, now: Date) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
-    const [a] = await tx.select().from(auctions).where(eq(auctions.id, auctionId)).for('update');
+    const [a] = await tx.select().from(auctions).where(eq(auctions.id, auctionId)).for('no key update');
     if (!a || a.sellerCharacterId !== ch.id) throw new GameError('not_found');
     if (a.status !== 'open') throw new GameError('auction_closed');
     if (a.bids > 0) throw new GameError('auction_has_bids');
@@ -164,7 +165,7 @@ export async function cancelAuction(db: Db, accountId: string, auctionId: string
 /** On death the character's open auctions end: escrowed items are lost with the character, bidders are refunded. */
 export async function cancelAuctionsOnDeath(tx: Tx, characterId: string, at: Date) {
   const open = await tx.select().from(auctions)
-    .where(and(eq(auctions.sellerCharacterId, characterId), eq(auctions.status, 'open'))).for('update');
+    .where(and(eq(auctions.sellerCharacterId, characterId), eq(auctions.status, 'open'))).for('no key update');
   for (const a of open) {
     if (a.bidderCharacterId && a.currentBid !== null) await credit(tx, a.bidderCharacterId, a.currentBid);
     await tx.update(auctions).set({ status: 'cancelled', settledAt: at }).where(eq(auctions.id, a.id));
@@ -222,7 +223,7 @@ export async function buyInfo(db: Db, accountId: string, listingId: string, now:
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     await assertInTown(tx, ch.id);
-    const [l] = await tx.select().from(infoListings).where(eq(infoListings.id, listingId)).for('update');
+    const [l] = await tx.select().from(infoListings).where(eq(infoListings.id, listingId)).for('no key update');
     if (!l || l.status !== 'open') throw new GameError('not_found');
     if (l.sellerAccountId === accountId) throw new GameError('own_listing');
     const cmp = await compare(tx, accountId, l);
@@ -342,7 +343,7 @@ export async function marketView(db: Db, accountId: string, now: Date): Promise<
   for (const q of QUESTS) {
     if (known.has(questFragment.lead(q.id))) sellableSubjects.push({ kind: 'quest', id: q.id, nameKo: q.nameKo, fragments: [...known.keys()].filter((k) => k.startsWith(`quest:${q.id}:`)).length });
   }
-  const inv = me ? await db.select().from(inventoryItems).where(eq(inventoryItems.characterId, me)) : [];
+  const inv = me ? await db.select().from(inventoryItems).where(eq(inventoryItems.characterId, me)).orderBy(asc(inventoryItems.acquiredAt)) : [];
   return {
     inTown: me ? await inTown(db, me) : false,
     col: ch?.col ?? 0,

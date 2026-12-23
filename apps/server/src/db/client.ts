@@ -45,6 +45,32 @@ async function untilReachable(ask: () => Promise<unknown>, waitMs: number): Prom
   }
 }
 
+/** Two waited for each other and PostgreSQL ended one of them (40P01), or one came too late (40001): nothing of it has happened. */
+const BEATEN = new Set(['40P01', '40001']);
+
+/**
+ * Every row lock is `for no key update`: it keeps other writers out, but not those who only write a line that refers to the
+ * row (an event about another character needs a key share on it, which `for update` would hold up). Where two still take
+ * their rows in opposite order, the one PostgreSQL ends starts over here instead of failing the player's request. So the
+ * work of a transaction must touch nothing but `tx` and its own variables.
+ */
+function startingOver(db: Db): Db {
+  const once = db.transaction.bind(db);
+  db.transaction = async (work, config) => {
+    for (let tries = 1; ; tries++) {
+      try {
+        return await once(work, config);
+      } catch (err) {
+        const code = (err as { code?: string }).code ?? (err as { cause?: { code?: string } }).cause?.code ?? '';
+        if (!BEATEN.has(code) || tries === 5) throw err;
+        console.warn(`another transaction was in the way (${code}), trying again`);
+        await new Promise((next) => { setTimeout(next, Math.random() * 60 * tries); });
+      }
+    }
+  };
+  return db;
+}
+
 /**
  * DATABASE_URL:
  *   postgres://… or postgresql://…   → node-postgres pool (production)
@@ -87,7 +113,7 @@ export async function openDb(url: string, opts: { migrate?: boolean; waitMs?: nu
       await pool.end();
       throw err;
     }
-    const db = drizzle(pool, { schema }) as unknown as Db;
+    const db = startingOver(drizzle(pool, { schema }) as unknown as Db);
     if (migrate) {
       const { migrate: run } = await import('drizzle-orm/node-postgres/migrator');
       await run(db as never, { migrationsFolder: migrationsFolder() });

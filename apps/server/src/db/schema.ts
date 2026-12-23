@@ -1,11 +1,13 @@
 import { sql } from 'drizzle-orm';
 import {
-  bigint, bigserial, boolean, check, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+  bigint, bigserial, boolean, check, customType, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, OperationPlan, RiskLevel, WeaponType } from '@aincrad/shared';
 import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, HuntState, Tactics, TraceBout, NpcCareer, QuestRun } from '@aincrad/game-engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+/** node-postgres hands bytes over as a Buffer, the embedded database as a Uint8Array */
+const bytes = customType<{ data: Buffer; driverData: Uint8Array }>({ dataType: () => 'bytea', fromDriver: (v) => Buffer.from(v) });
 
 export const accounts = pgTable('accounts', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -475,6 +477,12 @@ export const battles = pgTable('battles', {
   endedAt: ts('ended_at'),
   result: jsonb('result').$type<BattleResult>(),
 }, (t) => [index('battles_status_idx').on(t.status, t.startedAt)]);
+
+/** A fight that is over, as it went (services/replays.ts). Without a line here it is worked out again from `init` and `commands`. */
+export const battleReplays = pgTable('battle_replays', {
+  battleId: uuid('battle_id').primaryKey().references(() => battles.id, { onDelete: 'cascade' }),
+  replay: bytes('replay').notNull(),
+});
 
 export const battleParticipants = pgTable('battle_participants', {
   battleId: uuid('battle_id').notNull().references(() => battles.id, { onDelete: 'cascade' }),

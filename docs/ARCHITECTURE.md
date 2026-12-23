@@ -29,7 +29,7 @@ Rules
 | Validation | zod 4 | Same schemas on client and server |
 | DB | PostgreSQL | Required |
 | ORM | Drizzle ORM | Typed SQL, first-class support for both `pg` and PGlite |
-| Local/test DB | PGlite (Postgres compiled to WASM) | Real Postgres semantics (transactions, partial unique indexes, `FOR UPDATE`) without Docker |
+| Local/test DB | PGlite (Postgres compiled to WASM) | Real Postgres semantics (transactions, partial unique indexes, row locks) without Docker. It has one connection and takes transactions one after the other, so it hides every race and deadlock: `apps/server/test/crowd.api.test.ts` and the rest of the server tests also run on PostgreSQL (`TEST_DATABASE_URL`, `.github/workflows/render.yml`) |
 | Auth | A name and a password (scrypt, Node's own `crypto`), or Google OAuth 2.0 / OIDC authorization-code flow, ID token verified with `jose` against Google JWKS | Playable without setting up anything elsewhere; no heavy auth framework |
 | Sessions | Random 256-bit token, SHA-256 hash stored in `sessions`, HTTP-only `SameSite=Lax` `Secure` (prod) cookie | Server-side revocation |
 | Build | Vite (web), tsup (server bundle incl. workspace packages) | |
@@ -71,6 +71,7 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | `parties` | `id`, `leader_character_id`, `name`, `status forming/in_battle/disbanded`, `tactics jsonb` | One directive per category (M4). A party is on its leader's floor (`characters.floor`) |
 | `party_members` | `id`, `party_id`, `character_id` (unique) xor `npc_id`, `role`, optional `npc_plan` | One party per character. The party leader sets each hired NPC's opening delay and cycle with `POST /api/party/npc-plan` while forming. Combat stores a snapshot of this plan. |
 | `battles` | `id`, `party_id`, `encounter_id`, `rules_version`, `init jsonb`, `commands jsonb`, `status`, `started_at`, `ended_at`, `result jsonb` | State is recomputed from init + commands; the clock is `started_at` (M4). One simulation is shared by everybody watching (`encounterCache.ts`): it keeps moments of the last seconds, so that a request answered late or an order taking effect just before the newest tick goes on from there instead of from the first tick, and catches up on a long battle in turns |
+| `battle_replays` | `battle_id pk`, `replay bytea` | A battle that is over, as it went: final state, frames and events as gzipped lines of JSON (0.4 MB for a full raid). The worker writes it while the simulation is at hand; looking back then costs 0.2 s instead of fighting it all again (16 s, on a small server minutes). A battle without a row is worked out again from `init` and `commands` (`services/replays.ts`) |
 | `raids` | `id`, `leader_character_id`, `name`, `floor`, `encounter_id`, `status forming/in_battle/disbanded`, `starts_at` | Parties join via `parties.raid_id`; `battles.raid_id` links a raid battle (M5). `starts_at` = the booked slot, unique per encounter among raids not disbanded (A41); the worker sends raids out (`keepAppointments`) |
 | `character_quests` | `(character_id, quest_id) pk`, `step`, `step_at`, `have`, `seeking`, `branch`, `opened jsonb`, `read`, `ending`, `status active/done`, `started_at`, `updated_at` | Personal; lost with the character (M5). How far the open step's goal has come, the scenes that opened with the choices made there, how many of them have been read (A46) |
 | `quest_notices` | `fragment_id pk`, `quest_id`, `author`, `created_at` | What players put up about a story, once for good; anybody in a town may copy it (A46) |
@@ -106,7 +107,7 @@ start activity ─► activities row {checkpoint_at = now, rng_state = seed}
       ┌──────── settle(characterId, now) ◄── on any read of the character
       │                              ◄── background worker every WORKER_INTERVAL for overdue rows
       ▼
- BEGIN; SELECT … FROM characters WHERE id=$1 FOR UPDATE;      ← serializes concurrent settlements
+ BEGIN; SELECT … FROM characters … FOR NO KEY UPDATE;          ← serializes concurrent settlements
  bouts = floor((now − checkpoint_at) / BOUT_SECONDS)  (capped per pass; remainder stays for next pass)
  engine.simulateBouts(state, bouts, rng)  →  {xpGained, proficiencyChanges, events, stopReason?}
  apply XP → levels → INSERT level_up_choices (ON CONFLICT DO NOTHING)
@@ -123,6 +124,15 @@ Properties
 - **In turns:** a night away is a second or more of work on one thread. The engine hands a hunt over bout by bout
   (`huntInTurns`) and the server pauses between bouts (`inTurns`, `turns.ts`), so other players and the host's health check
   are answered meanwhile; the settling transaction stays open and nothing in the result depends on where it paused.
+- **In line:** a settling transaction holds a database connection for as long as it works. So that a dozen players coming
+  back at once do not take them all, hunts with more than an hour due are worked out two at a time (`longPassBouts`,
+  `longPassesAtOnce`); the others, and whoever asks for the same account again, wait without a connection (`settleAccount`).
+- **Called home (A41):** a raid's call reaches a hunt at its own hour, `noticeMinutes` before the start, whoever settles it
+  and however late: the hunt is settled up to the call, turned for home, and settled on from there. A server that slept
+  through the call still finds everybody home in time.
+- **The worker's order:** battles that are over, raids whose hour has come, auctions, replays to write down, then the
+  hunting (at most `workerStretchSeconds` a pass) and the adventurers. A step or a single row that fails is logged and
+  keeps none of the others waiting.
 - **Party hunting (A30):** at settlement `huntPartyFor` adds the party's hired NPCs and members who are alive and hunting
   on the same ground (not walking to or from it), built from *their* stored policy/state as stand-ins (read-only; their own row is
   settled by their own pass). Companion HP is carried in `activities.state.allyHp`. Each character's fate is
@@ -191,6 +201,15 @@ attributes, skills, directives and known fragments. No LLM in the combat loop.
   the server refuses to start in production with `DEV_LOGIN=true`.
 - Secrets from environment only. `.env.example` has placeholders.
 - `audit_log` records logins, character creation/death, level choices.
+
+### Many at once
+- Every row lock is `FOR NO KEY UPDATE`. `FOR UPDATE` would also hold up inserts that merely refer to the row (an event about
+  another character), and two such requests can wait for each other for good.
+- Locks are taken in the same order where it can be had: floor, characters by id, parties by id, raid, battle. Where it cannot
+  (an auction's bidders, a death that ends auctions), PostgreSQL ends one of the two and `openDb` starts that transaction over;
+  the player notices nothing. So the work of a transaction must touch nothing but `tx` and its own variables.
+- What there is one of (a name, a raid's hour) is guarded by a unique index; the slower one's violation is answered as
+  what it means (`mapDbError`), never as a server error.
 
 ## 8. Deployment target
 Single Node process (API + worker) behind HTTPS reverse proxy, PostgreSQL managed or on the VPS. See `docs/DEPLOYMENT.md`;

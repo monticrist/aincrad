@@ -20,7 +20,7 @@ export async function ensureNpcCareer(db:Db|Tx,n:NpcAdventurerDef,now:Date){
 /** Hire and advancement use the same row lock, so an autonomous death cannot race with recruitment. */
 export async function lockNpcCareer(tx:Tx,n:NpcAdventurerDef,now:Date):Promise<CareerRow>{
   await ensureNpcCareer(tx,n,now);
-  const [row]=await tx.select().from(npcCareers).where(eq(npcCareers.npcId,n.id)).for('update');
+  const [row]=await tx.select().from(npcCareers).where(eq(npcCareers.npcId,n.id)).for('no key update');
   if(!row)throw Error('NPC career missing after initialization');
   return row;
 }

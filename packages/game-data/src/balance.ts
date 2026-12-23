@@ -132,8 +132,13 @@ export const BALANCE = {
     boutSeconds: 60,
     /** max bouts processed in one settlement pass (remaining time is settled next pass) */
     maxBoutsPerPass: 2000,
+    /** a hunt with more bouts due than this is long work (1 h): only so many of them are worked out at a time, the rest wait in line */
+    longPassBouts: 240,
+    longPassesAtOnce: 2,
     /** activities are settled by the worker when this many seconds have accumulated */
     workerMinSeconds: 300,
+    /** the worker leaves the rest of the activities for its next pass after this long, so that raids and auctions need not wait for all of them */
+    workerStretchSeconds: 10,
   },
 
   training: {

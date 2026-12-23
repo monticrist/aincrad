@@ -3,9 +3,31 @@ import type { Db } from './db/client.ts';
 import { purgeExpiredSessions } from './auth/sessions.ts';
 import { settleOverdue } from './services/activity.ts';
 import { settleDueAuctions } from './services/market.ts';
-import { settleDueBattles } from './services/battle.ts';
+import { keepReplays, settleDueBattles } from './services/battle.ts';
 import { settleNpcCareers } from './services/npcCareer.ts';
 import { keepAppointments } from './services/raid.ts';
+
+/**
+ * What has to happen whether or not anybody asks for it. What has its hour comes first: a fight that is over leaves the
+ * boss room to the raid whose turn it is, and neither waits until everybody's hunting is worked out.
+ */
+const STEPS: [string, (db: Db, now: Date) => Promise<number | void>][] = [
+  ['battles', settleDueBattles], ['appointments', keepAppointments], ['auctions', settleDueAuctions], ['replays', keepReplays],
+  ['activities', settleOverdue], ['careers', settleNpcCareers],
+];
+
+/** Once through everything. A step that fails is reported and holds up none of the others: a raid sets out all the same. */
+export async function workerPass(db: Db, now: () => Date, failed: (step: string, err: unknown) => void): Promise<Record<string, number>> {
+  const done: Record<string, number> = {};
+  for (const [step, run] of STEPS) {
+    try {
+      done[step] = (await run(db, now())) ?? 0;
+    } catch (err) {
+      failed(step, err);
+    }
+  }
+  return done;
+}
 
 /**
  * Persistent background worker (in-process for the modular monolith). It holds no state of its own:
@@ -18,13 +40,9 @@ export function startWorker(db: Db, intervalMs: number, log: FastifyBaseLogger, 
     if (running) return;
     running = true;
     try {
-      const n = await settleOverdue(db, now());
-      if (n > 0) log.info({ settled: n }, 'worker settled activities');
-      const sold = await settleDueAuctions(db, now());
-      if (sold > 0) log.info({ auctions: sold }, 'worker settled auctions');
-      await settleDueBattles(db, now());
-      await keepAppointments(db, now());
-      await settleNpcCareers(db, now());
+      const { activities, auctions } = await workerPass(db, now, (step, err) => log.error({ err, step }, 'worker step failed'));
+      if (activities) log.info({ settled: activities }, 'worker settled activities');
+      if (auctions) log.info({ auctions }, 'worker settled auctions');
       if (++ticks % 240 === 0) await purgeExpiredSessions(db, now());
     } catch (err) {
       log.error({ err }, 'worker pass failed');

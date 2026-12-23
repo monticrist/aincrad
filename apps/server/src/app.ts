@@ -9,7 +9,7 @@ import { sql } from 'drizzle-orm';
 import type { Config } from './config.ts';
 import type { Db } from './db/client.ts';
 import { resolveSession } from './auth/sessions.ts';
-import { GameError } from './errors.ts';
+import { GameError, mapDbError } from './errors.ts';
 import { authRoutes } from './routes/auth.ts';
 import { gameRoutes } from './routes/game.ts';
 import { raidLabRoutes } from './routes/raidLab.ts';
@@ -60,9 +60,9 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
   });
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof GameError) {
-      return reply.code(err.status).send({ error: err.code, message: err.message });
-    }
+    // two at the same moment for a thing there is one of: the slower one's insert is refused by the database itself
+    const known = err instanceof GameError ? err : mapDbError(err);
+    if (known) return reply.code(known.status).send({ error: known.code, message: known.message });
     const status = (err as { statusCode?: number }).statusCode ?? 500;
     if (status === 429) return reply.code(429).send({ error: 'rate_limited', message: 'rate limited' });
     if (status >= 400 && status < 500) return reply.code(status).send({ error: 'invalid_request', message: 'invalid request' });

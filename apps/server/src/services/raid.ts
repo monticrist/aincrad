@@ -7,14 +7,15 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import { activities, battles, characters, inventoryItems, parties, partyMembers, raids, worldFloors } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
+import { eachInTurn } from '../turns.ts';
 import { addEvent, audit } from './events.ts';
 import { findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { knowledgeMap, requireFloor } from './knowledge.ts';
 import { directiveUnlocked, directiveViews, encounterView, membershipOf } from './party.ts';
 import { bossRoomTaken, launch, settleMembers, sharedKnowledge } from './battle.ts';
-import { stopActivity } from './activity.ts';
+import { settleAccount } from './activity.ts';
 import { readNpcCareers } from './npcCareer.ts';
-import { bookings, dissolveRaid, partyCount, tellRaid } from './raidRoster.ts';
+import { bookings, calledHome, dissolveRaid, partyCount, tellRaid } from './raidRoster.ts';
 import { floorCleared, hasCompletedBossQuest, requireStandingBoss } from './quests.ts';
 
 const R = BALANCE.raid;
@@ -65,7 +66,7 @@ export async function setRaidPlan(db: Db, accountId: string, partyId: string, st
     const ch = await lockLivingCharacter(tx, accountId);
     const m = await membershipOf(tx, ch.id);
     if (!m?.party.raidId) throw new GameError('not_in_raid');
-    const [r] = await tx.select().from(raids).where(eq(raids.id, m.party.raidId)).for('update');
+    const [r] = await tx.select().from(raids).where(eq(raids.id, m.party.raidId)).for('no key update');
     if (!r || r.status === 'disbanded') throw new GameError('not_in_raid');
     if (r.status !== 'forming') throw new GameError('battle_running');
     if (!operationZones(r.encounterId)) throw new GameError('no_operation');
@@ -98,7 +99,7 @@ async function leaderParty(tx: Tx, accountId: string) {
   const ch = await lockLivingCharacter(tx, accountId);
   const m = await membershipOf(tx, ch.id);
   if (!m) throw new GameError('not_in_party');
-  const [p] = await tx.select().from(parties).where(eq(parties.id, m.party.id)).for('update');
+  const [p] = await tx.select().from(parties).where(eq(parties.id, m.party.id)).for('no key update');
   if (!p || p.status === 'disbanded') throw new GameError('not_in_party');
   if (p.leaderCharacterId !== ch.id) throw new GameError('not_leader');
   return { ch, p };
@@ -131,7 +132,7 @@ export async function joinRaid(db: Db, accountId: string, raidId: string, now: D
     await requireFloor(tx, ch, target.floor, 'not_found');
     if (p.status !== 'forming') throw new GameError('battle_running');
     if (p.raidId) throw new GameError('in_raid');
-    const [r] = await tx.select().from(raids).where(eq(raids.id, raidId)).for('update');
+    const [r] = await tx.select().from(raids).where(eq(raids.id, raidId)).for('no key update');
     if (!r || r.status === 'disbanded') throw new GameError('not_found');
     if (r.status !== 'forming') throw new GameError('battle_running');
     const [n] = await tx.select({ n: sql<number>`count(*)::int` }).from(parties).where(and(eq(parties.raidId, r.id), eq(parties.status, 'forming')));
@@ -149,7 +150,7 @@ export async function setLastAttack(db: Db, accountId: string, seek: boolean) {
     const ch = await lockLivingCharacter(tx, accountId);
     const m = await membershipOf(tx, ch.id);
     if (!m?.party.raidId) throw new GameError('not_in_raid');
-    const [r] = await tx.select({ status: raids.status }).from(raids).where(eq(raids.id, m.party.raidId)).for('update');
+    const [r] = await tx.select({ status: raids.status }).from(raids).where(eq(raids.id, m.party.raidId)).for('no key update');
     if (r?.status !== 'forming') throw new GameError('battle_running');
     await tx.update(partyMembers).set({ seeksLast: seek }).where(eq(partyMembers.characterId, ch.id));
   });
@@ -160,7 +161,7 @@ export async function leaveRaid(db: Db, accountId: string) {
   return db.transaction(async (tx) => {
     const { ch, p } = await leaderParty(tx, accountId);
     if (!p.raidId) throw new GameError('not_in_raid');
-    const [r] = await tx.select().from(raids).where(eq(raids.id, p.raidId)).for('update');
+    const [r] = await tx.select().from(raids).where(eq(raids.id, p.raidId)).for('no key update');
     if (r && r.status === 'in_battle') throw new GameError('battle_running');
     if (r && r.leaderCharacterId === ch.id) await dissolveRaid(tx, r.id);
     else await tx.update(parties).set({ raidId: null }).where(eq(parties.id, p.id));
@@ -218,7 +219,7 @@ export async function bookRaid(db: Db, accountId: string, startsAt: Date | null,
   return db.transaction(async (tx) => {
     await requireStandingBoss(tx, r0.floor);
     const ch = await lockLivingCharacter(tx, accountId);
-    const [r] = await tx.select().from(raids).where(eq(raids.id, r0.id)).for('update');
+    const [r] = await tx.select().from(raids).where(eq(raids.id, r0.id)).for('no key update');
     if (!r || r.leaderCharacterId !== ch.id || r.status === 'disbanded') throw new GameError('not_raid_leader');
     if (r.status !== 'forming') throw new GameError('battle_running');
     if (startsAt?.getTime() === r.startsAt?.getTime()) return;
@@ -235,15 +236,12 @@ export async function bookRaid(db: Db, accountId: string, startsAt: Date | null,
  * home in time, and the raids whose hour has come set out by themselves.
  */
 export async function keepAppointments(db: Db, now: Date) {
-  const out = await db.select({ accountId: characters.accountId, startsAt: raids.startsAt }).from(raids).innerJoin(parties, eq(parties.raidId, raids.id))
-    .innerJoin(partyMembers, eq(partyMembers.partyId, parties.id)).innerJoin(characters, eq(characters.id, partyMembers.characterId))
-    .innerJoin(activities, eq(activities.characterId, characters.id))
-    .where(and(eq(raids.status, 'forming'), lte(raids.startsAt, new Date(now.getTime() + NOTICE)), eq(activities.type, 'hunting'),
-      sql`${activities.state}->>'phase' is distinct from 'returning'`));
-  // the call goes out at its own hour even if the server was asleep then, so the walk home is not cut short
-  for (const { accountId, startsAt } of out) await stopActivity(db, accountId, new Date(startsAt!.getTime() - NOTICE), 'raid');
+  const called = eachInTurn(await calledHome(db, now), ({ accountId }) => settleAccount(db, accountId, now));
+  // whoever cannot be called home keeps no raid from setting out
+  await called.catch(() => undefined);
   const due = await db.select({ id: raids.id }).from(raids).where(and(eq(raids.status, 'forming'), lte(raids.startsAt, now))).orderBy(asc(raids.startsAt));
-  for (const { id } of due) await depart(db, id, now);
+  await eachInTurn(due, ({ id }) => depart(db, id, now));
+  await called;
 }
 
 type Lapse = 'late' | 'room' | 'leader';
@@ -264,9 +262,9 @@ async function depart(db: Db, raidId: string, now: Date): Promise<{ battleId: st
     const ids = await partyIds(tx);
     const ms = ids.length ? await tx.select({ id: partyMembers.characterId }).from(partyMembers).where(and(inArray(partyMembers.partyId, ids), isNotNull(partyMembers.characterId))) : [];
     const them = inArray(characters.id, ms.map((x) => x.id!));
-    if (ms.length) await tx.select({ id: characters.id }).from(characters).where(them).orderBy(characters.id).for('update');
-    const ps = await tx.select().from(parties).where(eq(parties.raidId, raidId)).orderBy(asc(parties.id)).for('update');
-    const [r] = await tx.select().from(raids).where(eq(raids.id, raidId)).for('update');
+    if (ms.length) await tx.select({ id: characters.id }).from(characters).where(them).orderBy(characters.id).for('no key update');
+    const ps = await tx.select().from(parties).where(eq(parties.raidId, raidId)).orderBy(asc(parties.id)).for('no key update');
+    const [r] = await tx.select().from(raids).where(eq(raids.id, raidId)).for('no key update');
     // called off, moved, or sent out by another request in the meantime
     if (r?.status !== 'forming' || !r.startsAt || r.startsAt > now) return null;
     // town is where everyone recovers, as after a hunt or in training: they have been there since the notice at least
@@ -353,6 +351,7 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string)
   if (!r || r.status === 'disbanded') return null;
   const ps = await db.select({ p: parties, leaderName: characters.name, leaderAccount: characters.accountId }).from(parties)
     .innerJoin(characters, eq(characters.id, parties.leaderCharacterId)).where(eq(parties.raidId, r.id)).orderBy(asc(parties.createdAt));
+  if (!ps.length) return null; // dissolved between the two questions
   const enc = getEncounter(r.encounterId)!;
   const viewer = (await db.select({ accountId: characters.accountId }).from(characters).where(eq(characters.id, meId)))[0]!.accountId;
   const all = await knowledgeMap(db, viewer, ['monster:']);

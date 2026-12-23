@@ -13,14 +13,14 @@ import { timelineOf } from './timeline.ts';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterEvents, characterQuests, characterSkills, characters, type ActivityState } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
-import { inTurns } from '../turns.ts';
+import { eachInTurn, inTurns, Turnstile } from '../turns.ts';
 import { campReportView, createPendingChoices, lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { killCharacter } from './death.ts';
 import { addEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventory.ts';
 import { addObservations, learnBossTraces, type KnownFact, fieldKnowledge, requireFloor } from './knowledge.ts';
 import { runningBattleOf } from './party.ts';
-import { departureOf } from './raidRoster.ts';
+import { calledHome, departureOf } from './raidRoster.ts';
 import { floorCleared } from './quests.ts';
 import { followHunt, quarryIn, sparedIn, storiesOf } from './questLog.ts';
 import { errandsOf, followErrands, hearErrands } from './errands.ts';
@@ -37,16 +37,18 @@ export interface SettleResult {
   bouts: number;
   levelsGained: number[];
   stopped?: string;
+  /** Nothing was done: there is more due than may be worked out without waiting in line for it. */
+  long?: true;
 }
 
 const NONE: SettleResult = { bouts: 0, levelsGained: [] };
 
 /**
  * Advances a character's activity from its checkpoint to `now` inside the caller's transaction.
- * The caller must hold the character row lock (FOR UPDATE), which serializes concurrent settlements;
+ * The caller must hold the character row lock, which serializes concurrent settlements;
  * checkpoint and rewards are written in the same transaction, so a pass can never be applied twice.
  */
-export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date, watching = true): Promise<SettleResult> {
+export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date, watching = true, atOnce = true): Promise<SettleResult> {
   if (ch.status !== 'alive') return NONE;
   const [act] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
   if (!act) return NONE;
@@ -54,6 +56,7 @@ export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date, watching
   const elapsed = now.getTime() - act.checkpointAt.getTime();
   const bouts = Math.min(Math.floor(elapsed / boutMsFor(act.type)), BALANCE.activity.maxBoutsPerPass);
   if (bouts <= 0) return NONE;
+  if (!atOnce && act.type === 'hunting' && bouts > BALANCE.activity.longPassBouts) return { ...NONE, long: true };
   return act.type === 'hunting' ? settleHunting(tx, ch, act, bouts, watching) : settleTraining(tx, ch, act, bouts, now);
 }
 
@@ -354,7 +357,8 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   const backInTown = r.outcome === 'withdrawn' || r.outcome === 'escaped';
   const reached = backInTown ? getTown(r.arrivedAt!)! : null;
   // A night at the inn restores HP in any town. Stress only eases with time spent where the crime-prevention code holds.
-  const hp = backInTown ? r.state.maxHp : r.state.hp;
+  // (never above the maximum: what was stored may come from a time when the same level had more HP)
+  const hp = backInTown ? r.state.maxHp : Math.min(r.state.hp, r.state.maxHp);
   const familiarity = reached?.safeZone && r.state.familiarity.psyche
     ? { ...r.state.familiarity, psyche: enterTown(r.state.familiarity.psyche, settledTo.getTime()) }
     : r.state.familiarity;
@@ -390,36 +394,63 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   return { bouts: r.boutsUsed, levelsGained: r.levelsGained };
 }
 
-/** Settle the account's living character up to `now`, looping while more than one pass is due. */
-export async function settleAccount(db: Db, accountId: string, now: Date, watching = false): Promise<void> {
-  for (;;) {
-    const r = await db.transaction(async (tx) => {
-      const [ch] = await tx.select().from(characters)
-        .where(and(eq(characters.accountId, accountId), eq(characters.status, 'alive'))).limit(1).for('update');
-      if (!ch) return NONE;
-      return settleLocked(tx, ch, now, watching);
-    });
-    if (r.bouts < BALANCE.activity.maxBoutsPerPass || r.stopped) return;
-  }
+/** Settles the account's living character up to `now` and returns the bouts it took. */
+export async function settleAccount(db: Db, accountId: string, now: Date, watching = false): Promise<number> {
+  // A raid calls its hunters home at its own hour (A41), whoever asks first and however long the server slept.
+  const [call] = await calledHome(db, now, accountId);
+  if (!call) return catchUp(db, accountId, now, watching);
+  const before = await catchUp(db, accountId, call.at, watching);
+  await stopActivity(db, accountId, call.at, 'raid');
+  return before + await catchUp(db, accountId, now, watching);
 }
 
-export async function settleCharacterById(db: Db, characterId: string, now: Date): Promise<SettleResult> {
-  return db.transaction(async (tx) => {
-    const [ch] = await tx.select().from(characters).where(eq(characters.id, characterId)).limit(1).for('update');
-    if (!ch) return NONE;
-    return settleLocked(tx, ch, now, false);
-  });
+/** Long absences being worked out by this process, by account, and the line for them. */
+const underWay = new Map<string, Promise<unknown>>();
+const line = new Turnstile(BALANCE.activity.longPassesAtOnce);
+
+/**
+ * Loops while more than one pass is due. A night's hunting takes seconds, on a small server half a minute, and holds a
+ * connection to the database for as long. Were a dozen players to come back at once, nobody else would get one, not even
+ * the host's health check: so the long ones wait in line, and so does whoever asks for the same account again.
+ */
+async function catchUp(db: Db, accountId: string, now: Date, watching: boolean): Promise<number> {
+  let bouts = 0;
+  const pass = async (atOnce: boolean) => {
+    const r = await db.transaction(async (tx) => {
+      const [ch] = await tx.select().from(characters)
+        .where(and(eq(characters.accountId, accountId), eq(characters.status, 'alive'))).limit(1).for('no key update');
+      return ch ? settleLocked(tx, ch, now, watching, atOnce) : NONE;
+    });
+    bouts += r.bouts;
+    return r;
+  };
+  const more = (r: SettleResult) => r.bouts >= BALANCE.activity.maxBoutsPerPass && !r.stopped;
+  for (;;) {
+    await underWay.get(accountId);
+    const r = await pass(false);
+    if (r.long && !underWay.has(accountId)) {
+      const work = line.run(async () => { while (more(await pass(true))); });
+      underWay.set(accountId, work.catch(() => undefined));
+      try {
+        await work;
+      } finally {
+        underWay.delete(accountId);
+      }
+      return bouts;
+    }
+    if (!r.long && !more(r)) return bouts;
+  }
 }
 
 /** Background worker pass: settles activities whose checkpoint is old enough. Restart-safe (state lives in DB). */
 export async function settleOverdue(db: Db, now: Date, limit = 200): Promise<number> {
   const threshold = new Date(now.getTime() - BALANCE.activity.workerMinSeconds * 1000);
   // Evict abandoned replay tails without simulating a disconnected private hunter.
-  await db.execute(sql`update activities set state = state - 'trace'
+  await db.transaction((tx) => tx.execute(sql`update activities set state = state - 'trace'
     where character_id in (select character_id from activities
       where checkpoint_at <= ${threshold} and state ? 'trace' limit ${limit})
-      and checkpoint_at <= ${threshold} and state ? 'trace'`);
-  const due = await db.select({ characterId: activities.characterId }).from(activities)
+      and checkpoint_at <= ${threshold} and state ? 'trace'`));
+  const due = await db.select({ accountId: characters.accountId }).from(activities).innerJoin(characters, eq(characters.id, activities.characterId))
     .where(and(lte(activities.checkpointAt, threshold), or(
       // Private work has no external effect until its owner returns. Keeping long jobs
       // out of this queue prevents an unfinished batch starving due combat settlements.
@@ -429,10 +460,10 @@ export async function settleOverdue(db: Db, now: Date, limit = 200): Promise<num
       sql`exists (select 1 from auctions a where (a.seller_character_id = ${activities.characterId} or a.bidder_character_id = ${activities.characterId}) and a.status = 'open')`,
     ))).orderBy(asc(activities.checkpointAt)).limit(limit);
   let settled = 0;
-  for (const { characterId } of due) {
-    const r = await settleCharacterById(db, characterId, now);
-    if (r.bouts > 0) settled++;
-  }
+  const until = performance.now() + BALANCE.activity.workerStretchSeconds * 1000;
+  await eachInTurn(due, async ({ accountId }) => {
+    if (performance.now() < until && await settleAccount(db, accountId, now) > 0) settled++;
+  });
   return settled;
 }
 

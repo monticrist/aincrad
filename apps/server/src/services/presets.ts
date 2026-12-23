@@ -47,7 +47,7 @@ export async function applyPresetToParty(db: Db, accountId: string, presetId: st
     const ch = await lockLivingCharacter(tx, accountId);
     const m = await membershipOf(tx, ch.id);
     if (!m) throw new GameError('not_in_party');
-    const [p] = await tx.select().from(parties).where(eq(parties.id, m.party.id)).for('update');
+    const [p] = await tx.select().from(parties).where(eq(parties.id, m.party.id)).for('no key update');
     if (!p || p.leaderCharacterId !== ch.id) throw new GameError('not_leader');
     if (p.status !== 'forming') throw new GameError('battle_running');
     const enc = encounterId ? getEncounter(encounterId) : undefined;

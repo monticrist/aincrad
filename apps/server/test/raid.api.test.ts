@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import type { BattleView, DashboardResponse, PartyResponse, PresetApplyResult, PresetsResponse, QuestAdvanceResult, QuestsResponse, RaidResponse } from '@aincrad/shared';
@@ -8,9 +8,9 @@ import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
 import { seedWorld } from '../src/db/seed.ts';
-import { battles, characterEvents, characters, parties, partyMembers, worldFloors } from '../src/db/schema.ts';
+import { battleReplays, battles, characterEvents, characters, parties, partyMembers, worldFloors } from '../src/db/schema.ts';
 import { grantItem } from '../src/services/inventory.ts';
-import { clearFloor } from '../src/services/battle.ts';
+import { clearFloor, keepReplays } from '../src/services/battle.ts';
 
 const config = loadConfig({
   NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
@@ -37,11 +37,11 @@ async function player(name: string, level = 1) {
   const d = (await get('/api/dashboard')).json() as DashboardResponse;
   const id = d.character!.id;
   if (level > 1) await handle.db.update(characters).set({ level }).where(eq(characters.id, id));
-  return { get, post, id };
+  return { get, post, id, cookie };
 }
 
 /** Walks the floor-1 quest to the end through the supply branch. */
-async function finishQuest(p: Awaited<ReturnType<typeof player>>) {
+async function finishQuest(p: Pick<Awaited<ReturnType<typeof player>>, 'post' | 'id'>) {
   await p.post('/api/quests/f1-strategy/accept');
   await p.post('/api/quests/f1-strategy/advance');
   await handle.db.transaction((tx) => grantItem(tx, p.id, 'healingPotion', 5));
@@ -394,6 +394,23 @@ describe('raids', () => {
     const [f1] = await handle.db.select().from(worldFloors).where(eq(worldFloors.floor, 1));
     if (end.status === 'won') expect(f1!.bossDefeatedAt).not.toBeNull();
     else expect(f1!.bossDefeatedAt).toBeNull();
+
+    // it is written down as it went, so the next server shows it without fighting it again: that would come out differently now
+    await keepReplays(handle.db);
+    const lookBack = async () => {
+      vi.resetModules();
+      const next = await (await import('../src/app.ts')).buildApp({ db: handle.db, config, now: () => new Date(t) });
+      const view = (await next.inject({ method: 'GET', url: `/api/battles/${battleId}`, headers: { cookie: lead.cookie } })).json() as BattleView;
+      await next.close();
+      return view;
+    };
+    await handle.db.update(battles).set({ init: { ...row!.init, seed: row!.init.seed + 1 } }).where(eq(battles.id, battleId));
+    expect(await lookBack()).toEqual(end);
+    // a battle from before anything was written down is worked out again, and comes out the same
+    await handle.db.delete(battleReplays);
+    expect((await lookBack()).events).not.toEqual(end.events);
+    await handle.db.update(battles).set({ init: row!.init }).where(eq(battles.id, battleId));
+    expect(await lookBack()).toEqual(end);
   });
 
   it('capacity (A34): a party holds 6; a party saved under the old limit keeps its 7 members but cannot enter a raid', async () => {

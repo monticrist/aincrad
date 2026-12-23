@@ -177,7 +177,7 @@ export async function advanceQuest(db: Db, accountId: string, questId: string, b
   if (!q) throw new GameError('not_found');
   const result = await db.transaction(async (tx) => {
     let ch = await lockLivingCharacter(tx, accountId);
-    const [row] = await tx.select().from(characterQuests).where(rowOf(ch.id, q.id)).for('update');
+    const [row] = await tx.select().from(characterQuests).where(rowOf(ch.id, q.id)).for('no key update');
     if (!row && isStory(q)) throw new GameError('not_found');
     await requireFloor(tx, ch, q.floor, 'not_found');
     if (!row) throw new GameError('not_found');

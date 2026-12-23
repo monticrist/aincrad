@@ -4,7 +4,7 @@ type Replay = ReturnType<typeof runCombat>;
 interface Order { at: number; text: string }
 /** A battle as it stood at one tick, and the orders it was worked out with. */
 interface Moment { replay: Replay; orders: Order[] }
-interface Entry { key: string; /** oldest first */ moments: Moment[] }
+interface Entry { key: string; /** oldest first */ moments: Moment[]; /** over, and written down (replays.ts) */ kept?: boolean }
 
 /** Ticks simulated at a time while catching up on a long battle, and how long it goes on (ms) before others get a turn. */
 const CHUNK_TICKS = 2;
@@ -75,11 +75,18 @@ export class EncounterCache {
     const outdated = known.some((m) => m.orders.length > orders.length && !samePast(m.orders, orders, tick));
     const moments = outdated ? known
       : [...known.filter((m) => tickOf(m) !== tick && samePast(m.orders, orders, tickOf(m))), { replay, orders }].sort((a, b) => tickOf(a) - tickOf(b));
-    this.entries.set(id, { key, moments: thin(moments) });
-    const over = [...this.entries].filter(([, e]) => e.moments.at(-1)!.replay.state.outcome).map(([other]) => other);
+    this.entries.set(id, { key, moments: thin(moments), kept: before?.key === key && before.kept });
+    const over = [...this.entries].filter(([, e]) => isOver(e)).map(([other]) => other);
     for (const other of over.slice(0, Math.max(0, over.length - this.finished))) this.entries.delete(other);
     for (const other of this.entries.keys()) if (this.entries.size > this.limit && other !== id) this.entries.delete(other);
     return replay;
+  }
+
+  /** Battles that are over and still at hand, but not written down yet; `write` says whether it could be. */
+  async writeDown(write: (id: string, replay: Replay) => Promise<boolean>): Promise<void> {
+    for (const [id, entry] of [...this.entries]) {
+      if (isOver(entry) && !entry.kept && await write(id, entry.moments.at(-1)!.replay)) entry.kept = true;
+    }
   }
 
   read(id: string, init: CombatInit, commands: Command[], tick: number): Replay {
@@ -95,13 +102,20 @@ export class EncounterCache {
 
   /**
    * Brings a battle up to `tick` in small steps, letting other requests run in between: after a restart, or when an
-   * old battle is opened, a full raid takes many seconds to replay. A `read` right after is then short.
+   * old battle is opened, a full raid takes many seconds to replay. A `read` right after is then short. For a battle that
+   * is over, `kept` looks up what was written down of it, which spares all the work.
    */
-  async catchUp(id: string, init: CombatInit, commands: Command[], tick: number): Promise<void> {
+  async catchUp(id: string, init: CombatInit, commands: Command[], tick: number, kept?: () => Promise<Replay | null>): Promise<void> {
     for (let busy = this.catching.get(id); busy; busy = this.catching.get(id)) await busy;
     const orders = ordersOf(commands), start = this.latest(id, init, orders, tick);
     if (start && (start.state.outcome || start.state.tick + NEAR_TICKS >= tick)) return;
     const work = (async () => {
+      const known = await kept?.();
+      if (known) {
+        this.keep(id, init, orders, known);
+        this.entries.get(id)!.kept = true;
+        return;
+      }
       // its own copy, carried forward in place: nobody sees it before it is kept
       const r = start ? { state: structuredClone(start.state), frames: start.frames.slice(), events: start.events.slice() } : this.fromTheStart(init, commands, 0);
       const began0 = r.state.tick;
@@ -121,6 +135,7 @@ export class EncounterCache {
   }
 }
 
+const isOver = (e: Entry) => Boolean(e.moments.at(-1)!.replay.state.outcome);
 const keyOf = (init: CombatInit) => `${init.rulesVersion}:${init.seed}`;
 
 /** Of a battle that is over only its end is kept; of a running one the last seconds, and a few moments before them. */

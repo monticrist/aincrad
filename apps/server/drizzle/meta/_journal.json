@@ -162,6 +162,13 @@
       "when": 1797803222917,
       "tag": "0022_password_login",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798019947927,
+      "tag": "0023_battle_replays",
+      "breakpoints": true
     }
   ]
 }
