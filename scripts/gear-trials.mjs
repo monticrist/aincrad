@@ -1,44 +1,79 @@
-// Equipment by floor (A42): what a floor's own gear, last floor's and the first floor's come to in its fields.
-// node --import tsx scripts/gear-trials.mjs [hours] [floor…]      hours of hunting per cell, default 60
+// Equipment by floor (A42): what a floor's own gear, last floor's and the first floor's come to in its fields, for one and
+// the same hunter. It hunts as characters do now: by the server's rules (`liveState`) and a new character's policy, resting in the
+// field, with HP and stress carried on from bout to bout (A48). Hardly anything sends it home, so after OUT=4 hours the player
+// calls it back, and it sets out again rested with five potions, as in ground-trials.mjs. It does not know the monsters, keeps
+// nothing of what it learns, has no innate traits, and its weapon stays sharp.
+// node --import tsx scripts/gear-trials.mjs [hours per cell] [floor or ground id part…]      default 60; e.g. 1000 3 west-field
+// GEAR=1,3   the gear of these floors instead (0: the starter kit)      LEVEL=11   not the level the ground's own gear takes
+//            Gear of a floor above means this floor's boss has fallen: its XP counts half as much again (A26)
+// SIZE=3     with hired companions, n in all, who tire along with the hunter. They keep the gear they come with; MATES=floor puts
+//            them in what the floor's shop sells
+// SETTLE=1   settle every bout by itself, as while the player watches, and not five minutes at a time, as while they are away
+//            (it should make no difference)
 // Trial strengths of a floor step for the hunter alone: WEAPON=0.25 ARMOR=3
-import { BALANCE, HUNTING_AREAS, gearLevel, shopWeapon } from '@aincrad/game-data';
-import { DEFAULT_POLICY, simulateHunting } from '@aincrad/game-engine';
-import { area, makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { BALANCE, FLOORS, HUNTING_AREAS, NPC_ADVENTURERS, gearLevel, getItem, shopStock, shopWeapon } from '@aincrad/game-data';
+import { STARTING_POLICY, boutsToGround, npcAlly, setOut, simulateHunting, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
-const hours = Number(process.argv[2] ?? 60);
-const floors = process.argv.slice(3).map(Number);
-const { WEAPON, ARMOR } = process.env;
-const G = BALANCE.gear;
+const hours = Number(process.argv[2] ?? 60), wanted = process.argv.slice(3);
+const { WEAPON, ARMOR, GEAR, LEVEL, MATES } = process.env, size = Number(process.env.SIZE ?? 1);
+const G = BALANCE.gear, HOUR = 3600 / BALANCE.hunting.boutSeconds, longest = Number(process.env.OUT ?? 4) * HOUR;
+const settle = Number(process.env.SETTLE ?? BALANCE.activity.workerMinSeconds / BALANCE.hunting.boutSeconds);
 const weaponStep = Number(WEAPON ?? G.weaponPerFloor), armorStep = Number(ARMOR ?? G.armorPerFloor);
 const iron = shopWeapon('oneHandedSword', 1);
-const HOUR = 3600 / BALANCE.hunting.boutSeconds;
+const TEAM = ['npc-tank-1', 'npc-support-1', 'npc-striker-1', 'npc-tank-2', 'npc-striker-2'].slice(0, size - 1)
+  .map((id) => NPC_ADVENTURERS.find((n) => n.id === id));
 
-/** Hours of hunting: whoever comes home sets out again at once, rested, with three potions. */
-function trial(zone, level, tier, prof = 200) {
-  const fresh = tier === 0 ? makeState({ level, prof, potions: 3 })
-    : { ...makeState({ level, weapon: iron.id, prof, armorDef: G.firstArmor + armorStep * (tier - 1), potions: 3 }),
-      weapon: { ...iron.weapon, atk: Math.round(iron.weapon.atk * (1 + weaponStep * (tier - 1))) } };
-  let dead = 0, home = 0, kills = 0, col = 0, state = fresh, rng = 1;
-  for (let bout = 0; bout < hours * HOUR; bout++) {
-    const r = simulateHunting(state, area(zone.id), DEFAULT_POLICY, 1, rng);
-    rng = r.rngState;
-    kills += Object.values(r.kills).reduce((a, b) => a + b, 0);
-    col += r.col;
-    if (r.outcome === 'dead') dead++; else if (r.outcome !== 'continue') home++;
-    // the same hunter throughout: what is measured is the gear, not what a long hunt teaches
-    state = r.outcome === 'continue' ? { ...r.state, level, xp: 0, attributes: fresh.attributes, weaponSkill: fresh.weaponSkill, familiarity: { patterns: {}, weapons: {} } } : fresh;
-  }
-  return { kills: kills / hours, col: col / hours, dead: 100 * dead / hours, trips: home / hours };
+/** a rested hunter in the gear of floor `tier` (0: the starter sword and a cloth tunic), and whoever comes along */
+function hunter(floor, level, tier) {
+  const kit = { level, prof: tier ? 200 : 60, potions: 5 };
+  const s = liveState(tier ? { ...kit, weapon: iron.id, armorDef: G.firstArmor + armorStep * (tier - 1) } : kit);
+  const mates = TEAM.map((n) => npcAlly(MATES === 'floor' ? { ...n, item: shopWeapon(n.weapon, floor).id, armor: shopStock(floor).find((id) => getItem(id).armor) } : n));
+  return { ...s, told: Object.fromEntries(FLOORS[floor].towns.map((t) => [townFragment(t.id), 'verified'])),
+    ...(tier && { weapon: { ...iron.weapon, atk: Math.round(iron.weapon.atk * (1 + weaponStep * (tier - 1))) } }),
+    ...(tier > floor && { xpMult: BALANCE.frontier.clearedFloorXpMult }),
+    ...(mates.length && { party: { role: 'striker', leader: true, allies: mates } }) };
 }
-const show = (r) => `${r.kills.toFixed(0)}/h · ${r.dead.toFixed(0)}†/100h · ${r.trips.toFixed(1)} home/h · ${r.col.toFixed(0)} Col`;
-console.log(`weapon +${weaponStep}, armour +${armorStep} a floor; ${hours} h a cell`);
-for (const z of Object.values(HUNTING_AREAS).filter((a) => !floors.length || floors.includes(a.floor))) {
-  const f = z.floor, lv = gearLevel('weapon', f);
-  console.log(`F${f} Lv${lv} ${z.nameKo}`);
-  for (const [label, tier] of [['own', f], ['last', f - 1], ['two back', f - 2], ['first', 1]]) {
-    if (tier < 1 || (label === 'first' && f < 4)) continue;
-    console.log(`   ${label.padEnd(9)} ${show(trial(z, lv, tier))}`);
+
+function trial(area, level, tier) {
+  const fresh = hunter(area.floor, level, tier), home = area.roads.reduce((a, b) => (b.bouts < a.bouts ? b : a)).town;
+  /** near grounds are hunted at once, a far one is walked to */
+  const leave = (town) => {
+    const bouts = boutsToGround(area, town, townRoutes(area.floor, town, () => true, () => true));
+    return bouts > 0 ? { ...fresh, phase: 'approach', walk: setOut(town, bouts) } : fresh;
+  };
+  const sum = { kills: 0, col: 0, xp: 0, dead: 0, rest: 0 };
+  let state = leave(home), rng = 1, out = 0;
+  for (let used = 0; used < hours * HOUR;) {
+    const r = simulateHunting(state, area, STARTING_POLICY, settle, rng);
+    rng = r.rngState;
+    used += r.boutsUsed; out += r.boutsUsed;
+    sum.kills += Object.values(r.kills).reduce((a, b) => a + b, 0);
+    sum.col += r.col; sum.xp += r.xpGained; sum.rest += r.camp.settled + r.camp.rested;
+    if (r.outcome !== 'continue') {
+      sum.dead += +(r.outcome === 'dead');
+      state = leave(r.arrivedAt ?? home);
+      out = 0;
+      continue;
+    }
+    const recalled = out >= longest && r.state.phase === 'hunting' ? { ...turnTo(area, home, r.state), camp: undefined } : {};
+    // the same hunter throughout: what is measured is the gear, not what a long hunt teaches
+    state = { ...r.state, ...recalled, level, xp: 0, maxHp: fresh.maxHp, attributes: fresh.attributes, weaponSkill: fresh.weaponSkill, weaponDurability: 100,
+      familiarity: { patterns: {}, weapons: {}, psyche: r.state.familiarity.psyche } };
   }
-  // before the first floor's own line: the starter sword and a cloth tunic
-  if (f === 1) console.log(`   ${'starter'.padEnd(9)} ${show(trial(z, 3, 0, 60))}`);
+  return { kills: sum.kills / hours, col: sum.col / hours, xp: sum.xp / hours, dead: 100 * sum.dead / hours, rest: 100 * sum.rest / (hours * HOUR) };
+}
+
+const n = (v, d = 0) => v.toFixed(d).padStart(5);
+const label = (tier, floor) => (tier ? { 0: 'own', 1: 'last', 2: 'two back' }[floor - tier] ?? `floor ${tier}` : 'starter');
+console.log(`${hours} h a cell, at most ${longest / HOUR} h at a time; weapon +${weaponStep}, armour +${armorStep} a floor`
+  + (size > 1 ? `; ${size} hunters, the companions in ${MATES === 'floor' ? "the floor's" : 'their own'} gear` : ''));
+for (const area of Object.values(HUNTING_AREAS).filter((a) => !wanted.length || wanted.some((w) => (Number(w) ? Number(w) === a.floor : a.id.includes(w))))) {
+  const f = area.floor;
+  console.log(`F${f} ${area.nameKo}`);
+  for (const tier of GEAR?.split(',').map(Number) ?? (f === 1 ? [1, 0] : [...new Set([f, f - 1, f - 2, 1])].filter((t) => t > 0))) {
+    // before the first floor's own line there is only the starter kit
+    const level = Number(LEVEL ?? (tier ? gearLevel('weapon', f) : 3)), r = trial(area, level, tier);
+    console.log(`   Lv${String(level).padEnd(2)} ${label(tier, f).padEnd(8)} ${n(r.kills)}/h · ${n(r.dead, 1)}†/100h · ${n(r.col)} Col/h · ${n(r.xp)} XP/h · rest ${n(r.rest)}%`);
+  }
 }
