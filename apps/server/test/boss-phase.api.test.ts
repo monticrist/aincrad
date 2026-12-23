@@ -184,15 +184,17 @@ describe('how a boss changes, after a raid', () => {
       if (c.side === 'ally') Object.assign(c, { hp: 50_000, maxHp: 50_000 });
       if (c.monsterId === 'koboldLord') Object.assign(c, { hp: 300_001, maxHp: 400_000 });
     }
-    // (another seed: the server already holds the first ticks of the battle as it was)
-    Object.assign(init, { seed: init.seed + 1, maxTicks: 600 });
+    init.maxTicks = 600;
+    const changesSeen = () => Object.entries(runCombat(init, [], init.maxTicks).state.observations).filter(([id]) => id.includes(':phase:'));
+    // (another seed: the server already holds the first ticks of the battle as it was; and one with which the two land a
+    // blow in that minute, as they do in all but one battle of two hundred)
+    do init.seed += 1; while (!changesSeen().length);
     await handle.db.update(battles).set({ init }).where(eq(battles.id, battleId));
     t += 120_000;
     const end = (await lead.get(`/api/battles/${battleId}`)).json() as BattleView;
     expect(end.status).not.toBe('running');
 
-    const seen = Object.entries(runCombat(init, [], init.maxTicks).state.observations).filter(([id]) => id.includes(':phase:'));
-    expect(seen).toEqual([[fact('phase:guardsFirst'), 1]]);
+    expect(changesSeen()).toEqual([[fact('phase:guardsFirst'), 1]]);
     const told = await lead.archive();
     expect(told.phases).toMatchObject([{ key: 'phase-0', state: 'observed', valueKo: '근위병 호출 · 전투 초반', observations: 1, isNew: true }]);
     expect(told.body).not.toContain('무기 교체');
