@@ -94,7 +94,10 @@ export interface MonsterDef {
   hintKo?: string;
   role: MonsterRoleId;
   stats: MonsterStats;
-  /** Open-field baseline. Tactical encounter templates retain their own scaling. */
+  /**
+   * Open-field baseline. Tactical encounter templates retain their own scaling. `atk` is one blow at the pace of
+   * `intervalMs` (omitted = the species' own pace): whoever makes a species strike more often has to make it strike less hard.
+   */
   field?: { hp: number; atk: number; intervalMs?: number };
   id: string;
   nameKo: string;
@@ -133,7 +136,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'charger',
     stats: { quickness: 6, footwork: 4, precision: 4, deception: 2, poise: 5, pressure: 9 },
     id: 'frenzyBoar', sprite: 'beast', nameKo: '프렌지 보어', level: 1, hp: 50, atk: 7, def: 1, intervalMs: 2200, evasion: 0.03, pursuit: 0.05,
-    field: { hp: 46, atk: 32, intervalMs: 1500 },
+    field: { hp: 46, atk: 22, intervalMs: 1500 },
     xp: 12, col: [4, 9],
     drops: [{ itemId: 'boarMeat', chance: 0.4 }, { itemId: 'boarHide', chance: 0.25 }],
     attack: { pattern: 'thrust', weapon: 'fangs' }, timing: { windupMs: 650, recoverMs: 550, breakable: true },
@@ -144,7 +147,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   littleNepenthes: {
     role: 'sprayer',
     stats: { quickness: 3, footwork: 1, precision: 8, deception: 13, poise: 6, pressure: 4 },
-    field: { hp: 80, atk: 35, intervalMs: 1750 },
+    field: { hp: 80, atk: 24, intervalMs: 1750 },
     id: 'littleNepenthes', sprite: 'plant', nameKo: '리틀 네펜데스', level: 3, hp: 100, atk: 11, def: 2, intervalMs: 2600, evasion: 0.02, pursuit: 0.0,
     xp: 26, col: [8, 16],
     drops: [{ itemId: 'nepenthesSap', chance: 0.35 }, { itemId: 'nepenthesOvule', chance: 1, flowerOnly: true }],
@@ -183,9 +186,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
   forestWolf: {
     role: 'skirmisher',
     stats: { quickness: 14, footwork: 16, precision: 7, deception: 10, poise: 3, pressure: 6 },
-    // The quickest bite of the floor, so a light one: at 68/37 a kill cost a lone level 5 hunter 40 % of its HP, twice what
-    // others of its level take, and it lives on three grounds (scripts/species-trials.mjs). Now 26 %.
-    field: { hp: 62, atk: 30, intervalMs: 1250 },
+    // The quickest bite of the floor, so a light one: at 30 a kill cost a lone level 5 hunter half its HP, twice what others of
+    // its level take, and it lives on three grounds (scripts/species-trials.mjs). Now 30 %.
+    field: { hp: 62, atk: 21, intervalMs: 1250 },
     id: 'forestWolf', sprite: 'canine', nameKo: '숲 늑대', level: 4, hp: 90, atk: 12, def: 2, intervalMs: 1800, evasion: 0.08, pursuit: 0.2,
     xp: 30, col: [6, 14],
     drops: [{ itemId: 'wolfFang', chance: 0.3 }],
@@ -197,7 +200,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   ruinKoboldTrooper: {
     role: 'bruiser',
     stats: { quickness: 5, footwork: 5, precision: 9, deception: 5, poise: 14, pressure: 16 },
-    field: { hp: 155, atk: 38, intervalMs: 1500 },
+    field: { hp: 155, atk: 24, intervalMs: 1500 },
     id: 'ruinKoboldTrooper', sprite: 'humanoid', nameKo: '루인 코볼트 트루퍼', level: 6, hp: 200, atk: 20, def: 5, intervalMs: 2400, evasion: 0.05, pursuit: 0.12,
     xp: 70, col: [20, 40],
     drops: [{ itemId: 'koboldScrap', chance: 0.35 }],
@@ -215,7 +218,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'sprayer', id: 'greenWorm', nameKo: '그린 웜', sprite: 'worm', canon: false,
     stats: { quickness: 3, footwork: 2, precision: 5, deception: 4, poise: 4, pressure: 3 },
     level: 1, hp: 42, atk: 6, def: 0, intervalMs: 2300, evasion: 0.02, pursuit: 0,
-    field: { hp: 40, atk: 25, intervalMs: 1800 }, xp: 10, col: [3, 7], drops: [{ itemId: 'wormSilk', chance: 0.35 }],
+    field: { hp: 40, atk: 20, intervalMs: 1800 }, xp: 10, col: [3, 7], drops: [{ itemId: 'wormSilk', chance: 0.35 }],
     attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 550, recoverMs: 650, breakable: true },
     affinity: { slash: 1.25, sweep: 1.15, strike: 0.85 },
     hintKo: '고개를 치켜들면 실을 뿜습니다. 막지 말고 그 전에 끊거나 비켜서세요.',
@@ -226,7 +229,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'bulwark', id: 'hornBeetle', nameKo: '뿔딱정벌레', sprite: 'beetle', canon: false,
     stats: { quickness: 4, footwork: 4, precision: 6, deception: 2, poise: 11, pressure: 6 },
     level: 2, hp: 64, atk: 8, def: 3, intervalMs: 2400, evasion: 0.01, pursuit: 0.03,
-    field: { hp: 54, atk: 27, intervalMs: 1950 }, xp: 15, col: [4, 9], drops: [{ itemId: 'beetleShell', chance: 0.3 }],
+    field: { hp: 54, atk: 22, intervalMs: 1950 }, xp: 15, col: [4, 9], drops: [{ itemId: 'beetleShell', chance: 0.3 }],
     attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 600, recoverMs: 700, breakable: true },
     affinity: { slash: 0.75, sweep: 0.8, strike: 1.35, slam: 1.35, thrust: 1.05 },
     hintKo: '등딱지는 베기를 흘립니다. 타격이나 내려찍기로 두드리세요.',
@@ -237,7 +240,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'charger', id: 'cragGoat', nameKo: '바위뿔 산양', sprite: 'goat', canon: false,
     stats: { quickness: 8, footwork: 11, precision: 6, deception: 3, poise: 7, pressure: 10 },
     level: 3, hp: 72, atk: 11, def: 2, intervalMs: 2200, evasion: 0.05, pursuit: 0.15,
-    field: { hp: 62, atk: 33, intervalMs: 1700 }, xp: 22, col: [6, 12], drops: [{ itemId: 'goatMeat', chance: 0.4 }, { itemId: 'goatHorn', chance: 0.2 }],
+    field: { hp: 62, atk: 26, intervalMs: 1700 }, xp: 22, col: [6, 12], drops: [{ itemId: 'goatMeat', chance: 0.4 }, { itemId: 'goatHorn', chance: 0.2 }],
     attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 500, recoverMs: 550, breakable: true },
     affinity: { slash: 1.15, thrust: 1.15, strike: 0.8, slam: 0.85 },
     hintKo: '발굽을 구르면 내리막으로 들이받습니다. 끊기지 않으니 비켜선 뒤 옆구리를 노리세요.',
@@ -248,7 +251,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'sprayer', id: 'mireSlime', nameKo: '진흙 슬라임', sprite: 'slime', canon: false,
     stats: { quickness: 4, footwork: 3, precision: 7, deception: 11, poise: 9, pressure: 6 },
     level: 4, hp: 96, atk: 10, def: 1, intervalMs: 2400, evasion: 0.01, pursuit: 0.02,
-    field: { hp: 92, atk: 34, intervalMs: 1900 }, xp: 30, col: [7, 14], drops: [{ itemId: 'slimeCore', chance: 0.25 }],
+    field: { hp: 92, atk: 27, intervalMs: 1900 }, xp: 30, col: [7, 14], drops: [{ itemId: 'slimeCore', chance: 0.25 }],
     attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 650, recoverMs: 700, breakable: true },
     affinity: { thrust: 1.35, slash: 1.05, strike: 0.6, slam: 0.65 },
     hintKo: '두드려도 출렁일 뿐입니다. 몸속의 핵을 찌르세요.',
@@ -259,7 +262,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'stinger', id: 'valeCrow', nameKo: '골짜기 큰까마귀', sprite: 'bird', canon: false,
     stats: { quickness: 14, footwork: 13, precision: 10, deception: 9, poise: 2, pressure: 4 },
     level: 4, hp: 58, atk: 10, def: 0, intervalMs: 1900, evasion: 0.08, pursuit: 0.16,
-    field: { hp: 54, atk: 31, intervalMs: 1500 }, xp: 26, col: [10, 18], drops: [{ itemId: 'crowFeather', chance: 0.35 }],
+    field: { hp: 54, atk: 24, intervalMs: 1500 }, xp: 26, col: [10, 18], drops: [{ itemId: 'crowFeather', chance: 0.35 }],
     attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 450, recoverMs: 500, breakable: true },
     affinity: { thrust: 1.35, sweep: 1.2, slam: 0.7 },
     hintKo: '높이 떠올랐다가 내리꽂힙니다. 내려오는 순간을 찌르세요.',
@@ -270,7 +273,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'skirmisher', id: 'dustElemental', nameKo: '더스트 엘리멘탈', sprite: 'elemental', canon: false,
     stats: { quickness: 10, footwork: 13, precision: 6, deception: 14, poise: 5, pressure: 7 },
     level: 5, hp: 92, atk: 12, def: 1, intervalMs: 2100, evasion: 0.07, pursuit: 0.12,
-    field: { hp: 80, atk: 34, intervalMs: 1650 }, xp: 38, col: [8, 16], drops: [{ itemId: 'dustCrystal', chance: 0.3 }],
+    field: { hp: 80, atk: 27, intervalMs: 1650 }, xp: 38, col: [8, 16], drops: [{ itemId: 'dustCrystal', chance: 0.3 }],
     attack: { pattern: 'sweep', weapon: null }, timing: { windupMs: 500, recoverMs: 550, breakable: true },
     affinity: { sweep: 1.35, slash: 1.1, thrust: 0.65 },
     hintKo: '찌르면 흩어졌다 뭉칩니다. 넓게 휩쓸어 흩뜨리세요.',
@@ -281,7 +284,9 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'skirmisher', id: 'goblinLooter', nameKo: '고블린 도굴꾼', sprite: 'humanoid', canon: false,
     stats: { quickness: 12, footwork: 12, precision: 8, deception: 13, poise: 5, pressure: 7 },
     level: 5, hp: 100, atk: 14, def: 2, intervalMs: 1950, evasion: 0.06, pursuit: 0.18,
-    field: { hp: 92, atk: 35, intervalMs: 1500 }, xp: 42, col: [14, 28], drops: [{ itemId: 'lootedTrinket', chance: 0.3 }],
+    // The quickest hand of level 5, so a lighter one: at 27 its bands killed one party in ten in a night at the keep, at 25 one
+    // in thirty, as in the marsh and on the terrace (scripts/endurance-trials.mjs).
+    field: { hp: 92, atk: 25, intervalMs: 1500 }, xp: 42, col: [14, 28], drops: [{ itemId: 'lootedTrinket', chance: 0.3 }],
     attack: { pattern: 'slash', weapon: 'blade' }, timing: { windupMs: 400, recoverMs: 500, breakable: true },
     affinity: { sweep: 1.3, strike: 1.1, thrust: 0.85 },
     hintKo: '좌우로 뛰며 파고듭니다. 휩쓸기로 길을 막으세요.',
@@ -292,7 +297,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'stinger', id: 'koboldSlinger', nameKo: '코볼트 투석병', sprite: 'humanoid', canon: false,
     stats: { quickness: 7, footwork: 8, precision: 15, deception: 6, poise: 5, pressure: 9 },
     level: 5, hp: 96, atk: 15, def: 2, intervalMs: 2300, evasion: 0.04, pursuit: 0.1,
-    field: { hp: 84, atk: 36, intervalMs: 1850 }, xp: 42, col: [14, 26], drops: [{ itemId: 'koboldScrap', chance: 0.2 }],
+    field: { hp: 84, atk: 29, intervalMs: 1850 }, xp: 42, col: [14, 26], drops: [{ itemId: 'koboldScrap', chance: 0.2 }],
     attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 750, recoverMs: 700, breakable: true },
     affinity: { thrust: 1.3, charge: 1.3, slash: 1.05 },
     hintKo: '줄을 돌리기 시작하면 찌르기나 돌진으로 단숨에 거리를 지우세요.',
@@ -303,7 +308,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'skirmisher', id: 'swampKoboldTrapper', nameKo: '스왐프 코볼트 트래퍼', sprite: 'humanoid', canon: false,
     stats: { quickness: 9, footwork: 10, precision: 9, deception: 15, poise: 7, pressure: 9 },
     level: 5, hp: 112, atk: 15, def: 3, intervalMs: 2200, evasion: 0.05, pursuit: 0.14,
-    field: { hp: 98, atk: 38, intervalMs: 1700 }, xp: 45, col: [14, 26],
+    field: { hp: 98, atk: 29, intervalMs: 1700 }, xp: 45, col: [14, 26],
     // the only scraps to be had without going to the labyrinth: for the smith's trade, and for the sword in f1-forge
     drops: [{ itemId: 'trapCord', chance: 0.3 }, { itemId: 'koboldScrap', chance: 0.3 }],
     attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 500, recoverMs: 600, breakable: true },
@@ -316,7 +321,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'sprayer', id: 'largeNepenthes', nameKo: '라지 네펜데스', sprite: 'plant', canon: false,
     stats: { quickness: 4, footwork: 1, precision: 10, deception: 13, poise: 13, pressure: 12 },
     level: 5, hp: 190, atk: 16, def: 3, intervalMs: 2700, evasion: 0.01, pursuit: 0,
-    field: { hp: 150, atk: 39, intervalMs: 1950 }, xp: 66, col: [18, 34], drops: [{ itemId: 'nepenthesSap', chance: 0.8 }],
+    field: { hp: 150, atk: 28, intervalMs: 1950 }, xp: 66, col: [18, 34], drops: [{ itemId: 'nepenthesSap', chance: 0.8 }],
     attack: { pattern: 'sweep', weapon: 'vine' }, timing: { windupMs: 650, recoverMs: 800, breakable: true },
     affinity: { thrust: 0.6, strike: 0.75, slash: 1.35, sweep: 1.3 },
     hintKo: '줄기가 굵어 베기가 가장 잘 듭니다. 주머니가 부풀면 옆으로 빠지세요.',
@@ -327,7 +332,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     role: 'bulwark', id: 'toughElemental', nameKo: '터프 엘리멘탈', sprite: 'elemental', canon: false,
     stats: { quickness: 3, footwork: 3, precision: 7, deception: 4, poise: 18, pressure: 15 },
     level: 7, hp: 230, atk: 21, def: 6, intervalMs: 2700, evasion: 0.01, pursuit: 0.04,
-    field: { hp: 180, atk: 46, intervalMs: 1900 }, xp: 84, col: [18, 36], drops: [{ itemId: 'oreShard', chance: 0.35 }],
+    field: { hp: 180, atk: 32, intervalMs: 1900 }, xp: 84, col: [18, 36], drops: [{ itemId: 'oreShard', chance: 0.35 }],
     attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 700, recoverMs: 800, breakable: true },
     affinity: { slash: 0.65, sweep: 0.7, thrust: 0.8, strike: 1.4, slam: 1.4 },
     hintKo: '날붙이가 미끄러집니다. 타격과 내려찍기로 금을 내세요.',
@@ -339,7 +344,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     named: {}, role: 'charger', id: 'greyMuzzle', nameKo: '잿빛주둥이', sprite: 'canine', canon: false,
     stats: { quickness: 11, footwork: 14, precision: 12, deception: 9, poise: 11, pressure: 11 },
     level: 5, hp: 180, atk: 14, def: 3, intervalMs: 2100, evasion: 0.06, pursuit: 0.2,
-    field: { hp: 170, atk: 30, intervalMs: 1700 }, xp: 110, col: [20, 34], drops: [{ itemId: 'wolfFang', chance: 1 }],
+    field: { hp: 170, atk: 24, intervalMs: 1700 }, xp: 110, col: [20, 34], drops: [{ itemId: 'wolfFang', chance: 1 }],
     attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 450, recoverMs: 550, breakable: true },
     affinity: { thrust: 1.2, sweep: 1.15, slam: 0.85 },
     hintKo: '늙어서 숨이 짧습니다. 덮친 뒤 숨을 고르는 순간을 노리세요.',
@@ -351,7 +356,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     named: { company: 'swampKoboldTrapper' }, role: 'skirmisher', id: 'oldTrapper', nameKo: '늙은 덫꾼', sprite: 'humanoid', canon: false,
     stats: { quickness: 10, footwork: 10, precision: 12, deception: 17, poise: 10, pressure: 12 },
     level: 6, hp: 230, atk: 18, def: 4, intervalMs: 2200, evasion: 0.05, pursuit: 0.16,
-    field: { hp: 220, atk: 40, intervalMs: 1700 }, xp: 190, col: [40, 64], drops: [{ itemId: 'trapCord', chance: 1 }],
+    field: { hp: 220, atk: 31, intervalMs: 1700 }, xp: 190, col: [40, 64], drops: [{ itemId: 'trapCord', chance: 1 }],
     attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 550, recoverMs: 650, breakable: true },
     affinity: { sweep: 1.3, slash: 1.1, thrust: 0.85 },
     hintKo: '방울 소리가 나는 쪽으로 몸을 돌리지 마세요. 줄이 팽팽해지면 한 걸음 물러서세요.',
@@ -368,7 +373,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     named: { company: 'goblinLooter' }, role: 'skirmisher', id: 'nameThief', nameKo: '이름 꿴 도굴꾼', sprite: 'humanoid', canon: false,
     stats: { quickness: 14, footwork: 14, precision: 11, deception: 15, poise: 8, pressure: 10 },
     level: 6, hp: 220, atk: 17, def: 3, intervalMs: 1900, evasion: 0.07, pursuit: 0.2,
-    field: { hp: 210, atk: 38, intervalMs: 1450 }, xp: 190, col: [50, 80], drops: [{ itemId: 'lootedTrinket', chance: 1 }],
+    field: { hp: 210, atk: 29, intervalMs: 1450 }, xp: 190, col: [50, 80], drops: [{ itemId: 'lootedTrinket', chance: 1 }],
     attack: { pattern: 'slash', weapon: 'blade' }, timing: { windupMs: 450, recoverMs: 550, breakable: true },
     affinity: { sweep: 1.3, strike: 1.1, thrust: 0.85 },
     hintKo: '목걸이가 흔들리면 파고듭니다. 휩쓸기로 길을 막으세요.',

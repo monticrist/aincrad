@@ -6,7 +6,7 @@ import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getMonster, get
 import {
   addAttackStats, boutsToGround, characterFeatures, enterTown, getTown, leaveTown, setOut, setOutFor, townKnown, turnTo, maxHpFor, mergePartyPsycheReport, mergePsycheReport, npcAlly, playerAlly, simulateHunting, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
   type HuntParty, type HuntSkill, type HuntState,
-  GUARD_RULES_VERSION, moveConditions, fieldSuggestion, CAMP_FOOD, mergeCampReport,
+  huntRules, moveConditions, fieldSuggestion, CAMP_FOOD, mergeCampReport,
 } from '@aincrad/game-engine';
 import { ATTRIBUTE_KEYS, CHAIN_BASIC, CHAIN_WAIT, speciesTables, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
@@ -186,9 +186,10 @@ async function huntPartyFor(
       const career=careers.get(row.npcId);
       if (!npc || career?.activity==='dead' || carry.resting?.includes(`npc:${npc.id}`)) continue;
       const ally = npcAlly(npc, row.npcPlan, career);
-      // Stress built up on this expedition carries over; an NPC past its limit asks to rest instead of going out.
+      // Stress built up on this expedition carries over. Out there the hunt itself decides who can go on (`partWays`); an NPC
+      // already past its limit when the party sets out asks to rest instead.
       if (ally.mind && carry.stress?.[ally.key] !== undefined) ally.mind = { ...ally.mind, stress: carry.stress[ally.key]! };
-      if ((ally.mind?.stress ?? 0) > BALANCE.psyche.npcRestAbove) { carry.tooStressed?.push(ally.key); continue; }
+      if (carry.tooStressed && (ally.mind?.stress ?? 0) > BALANCE.psyche.npcRestAbove) { carry.tooStressed.push(ally.key); continue; }
       allies.push(ally);
       continue;
     }
@@ -206,7 +207,7 @@ async function huntPartyFor(
   const field = allies.slice(0, BALANCE.capacity.legacyPartyMembers - 1);
   const command = captain && m.member.fieldDuty === 'accepted' && field.some(a => a.key === 'npc:' + captain.id)
     ? fieldSuggestion(captain, m.member.role, careers.get(captain.id)) : undefined;
-  return field.length ? { command, leader: !command && m.party.leaderCharacterId === ch.id, role: m.member.role, allies: field } : undefined;
+  return field.length ? { ...(command && { command }), leader: m.party.leaderCharacterId === ch.id, role: m.member.role, allies: field } : undefined;
 }
 
 async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: number, watching: boolean): Promise<SettleResult> {
@@ -285,7 +286,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     partyPsyche: mergePartyPsycheReport(prev.partyPsyche, r.partyPsyche),
     campReport: mergeCampReport(prev.campReport, r.camp),
     allyStress: { ...prev.allyStress, ...r.allyStress },
-    restingAllies: prev.restingAllies,
+    restingAllies: r.left.length ? [...prev.restingAllies ?? [], ...r.left] : prev.restingAllies,
     kills: addCounts(prev.kills, r.kills),
     drops: addCounts(prev.drops, r.drops),
     potionsUsed: (prev.potionsUsed ?? 0) + r.potionsUsed,
@@ -313,7 +314,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     allyDmg: (prev.allyDmg ?? 0) + r.allyDmg,
     aimed: [(prev.aimed?.[0] ?? 0) + r.aimed[0], (prev.aimed?.[1] ?? 0) + r.aimed[1]],
     allyHp: r.allyHp,
-    companions: (party?.allies ?? []).map((a) => ({
+    companions: (party?.allies ?? []).filter((a) => !r.left.includes(a.key)).map((a) => ({
       key: a.key, name: a.nameKo, role: a.role, kind: a.kind, hp: r.allyHp[a.key] ?? a.maxHp, maxHp: a.maxHp, timeline: timelineOf(a),
     })),
     minHpFraction: Math.min(prev.minHpFraction ?? 1, r.minHpFraction),
@@ -322,10 +323,8 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     risk: estimateAreaRisk(area, { has: (f) => heard(f) !== undefined }, r.state.level),
   };
   for (const town of r.townsFound) await addEvent(tx, ch.id, 'town_found', { town: town.id, by: town.by, areaId: area.id, ...(town.turned && { turned: true }) }, settledTo);
-  // A hired NPC pushed past its stress limit asks to rest and leaves the expedition; it is not taken out again.
-  for (const a of party?.allies ?? []) {
-    if (a.kind !== 'npc' || (r.allyStress[a.key] ?? 0) <= BALANCE.psyche.npcRestAbove || report.restingAllies?.includes(a.key)) continue;
-    report.restingAllies = [...report.restingAllies ?? [], a.key];
+  // A hired NPC worn out on a hunt without camp breaks has gone home; it is not taken out again on this expedition.
+  for (const a of party?.allies.filter((ally) => r.left.includes(ally.key)) ?? []) {
     await addEvent(tx, ch.id, 'npc_rest_requested', { name: a.nameKo, stress: Math.round(r.allyStress[a.key]!) }, settledTo);
   }
   const killsN = Object.values(r.kills).reduce((s, v) => s + v, 0);
@@ -546,7 +545,7 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     await tx.insert(activities).values({
       characterId: ch.id, type: 'hunting', params: { areaId: area.id, locationId: area.id, policy: req.policy, ...(route && { travelTo: route.town }) },
       startedAt: now, checkpointAt: now, rngState: randomInt(0, 2 ** 31 - 1),
-      totals: { xp: 0, proficiency: 0, bouts: 0, col: 0 }, state: { ...road, risk, towns: area.roads.map((r) => r.town).filter(at.knows), ...(BALANCE.combat.guardClash.enabled ? { combatRules: GUARD_RULES_VERSION } : {}), companions, ...(tooStressed.length && { restingAllies: tooStressed }) },
+      totals: { xp: 0, proficiency: 0, bouts: 0, col: 0 }, state: { ...road, risk, towns: area.roads.map((r) => r.town).filter(at.knows), ...huntRules(), companions, ...(tooStressed.length && { restingAllies: tooStressed }) },
     });
     await addEvent(tx, ch.id, 'activity_started', route ? { activity: 'travel', town: route.town, areaId: area.id, risk }
       : { activity: 'hunting', areaId: area.id, policy: req.policy, risk, ...(far > 0 && { walk: far }) }, now);

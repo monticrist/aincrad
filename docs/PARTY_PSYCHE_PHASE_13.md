@@ -55,17 +55,22 @@ When the character leads the party and stays composed, its practised leadership 
 
 - A hired NPC whose stress is above `npcRestAbove` (55) at departure asks to rest and does not go out
   (`npc_rest_requested` event).
-- Before it comes to that, a hired NPC five below its limit asks for a camp break in the field (A48), and the break lasts
-  until it is well clear of it. Companions rest and eat along: half of what the hunter gets out of a meal.
-- Companion stress is carried between settlements (`allyStress` in the activity state). A hired NPC pushed past the limit
-  during the expedition asks to rest and leaves it, and it is not taken out again on that expedition
-  (`restingAllies`), even if its career rests meanwhile.
+- In the field the player's settings decide. Where camp breaks are allowed, a hired NPC five below its limit asks for one
+  (A48), and the break lasts until it is well clear of it. A fight that takes it past the limit changes nothing about that.
+  Companions rest and eat along: half of what the hunter gets out of a meal. Whoever rests in company keeps watch in turns,
+  and everybody's strain eases 20 % faster for each companion on its feet (`camp.watch`).
+- Where there are to be no breaks (`breakAt: null`), a hired NPC past its limit asks to rest and goes home on its own
+  (`HuntResult.left`). It is not taken out again on that expedition (`restingAllies`), even if its career rests meanwhile. A
+  captain who leaves takes the orders along, and the party's leader leads again.
+- Companion stress is carried between settlements (`allyStress` in the activity state) to the last digit, and who goes home is
+  decided in the engine after every bout. Both used to depend on the settlement: the stress was rounded to a tenth each time,
+  while a bout in hiding relieves 0.15. With the screen open a camp in hiding took 50 minutes, with it closed 34.
 - NPC careers stay in town while above the limit (Phase 12).
 
 ## Reports and API
 
 `HuntResult.partyPsyche` / `HuntReportView.partyPsyche`: protections, declines by reason, companions' shocks and
-panic, members a leader rallied. `HuntResult.allyStress` by ally key.
+panic, members a leader rallied. `HuntResult.allyStress` by ally key, `HuntResult.left` for whoever went home.
 
 ## Verification
 

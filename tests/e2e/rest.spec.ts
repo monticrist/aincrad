@@ -21,10 +21,10 @@ async function enter(page: Page, prefix: string, level: number, items: Record<st
 /** The last fifteen seconds were a rest itself, not the settling in before it: that is what the stage has to show. */
 const rested = (c: CharacterView) => { const ev = c.activity?.stage?.bouts.at(-1)?.ev[0]; return ev?.k === 'camp' && !('setup' in ev); };
 /** Hunts on from a pinned state until the hunter is seen as wanted: ten minutes at a time while that is still far off, then one. */
-async function until(page: Page, what: string, seen: (c: CharacterView) => boolean, far: (c: CharacterView) => boolean = () => false) {
+async function until(page: Page, what: string, seen: (c: CharacterView) => boolean, far: (c: CharacterView) => boolean = () => false, rngState = 77) {
   let c = await character(page);
   for (let i = 0; i < 200; i++) {
-    await post(page, '/api/dev/advance', { minutes: far(c) ? 10 : 1, ...(i === 0 && { rngState: 77 }) });
+    await post(page, '/api/dev/advance', { minutes: far(c) ? 10 : 1, ...(i === 0 && { rngState }) });
     c = await character(page);
     expect(c?.activity, `${what}: no longer out hunting`).toBeTruthy();
     if (seen(c)) return c;
@@ -66,10 +66,15 @@ test('a rest line shows its price, is kept to, and is accounted for', async ({ p
   const breaks = panel.getByRole('radiogroup', { name: '스트레스 휴식' });
   await expect(breaks.getByRole('radio', { name: '60' })).toBeChecked();
   await breaks.getByRole('radio', { name: '안 함' }).check();
-  await expect(panel).toContainText('스트레스가 90에 이르면 사냥을 끝내고 마을로 돌아갑니다.');
+  await expect(panel).toContainText('스트레스가 90에 이르면 사냥을 끝내고 마을로 돌아갑니다. 고용한 동료는 55보다 높아지면 먼저 돌아갑니다.');
   await breaks.getByRole('radio', { name: '75' }).check();
   await expect(panel).toContainText('스트레스가 75에 이르면 야영하며');
+  // What company is worth at a camp is told before one goes looking for any.
+  await panel.getByText('휴식이 하는 일').click();
+  await expect(panel.getByText('여럿이 쉬면 번갈아 망을 봅니다. 서 있는 동료 한 사람마다 모두의 긴장이 20% 빨리 풀립니다.')).toBeVisible();
   await noOverflow(page);
+  await panel.screenshot({ path: `test-results/screens/${info.project.name}/rest-why.png` });
+  await panel.getByText('휴식이 하는 일').click();
 
   // What a ground is like to rest on, without a word of places nobody has seen.
   const west = page.locator('.hloc[data-selected]');
@@ -106,6 +111,9 @@ test('a rest line shows its price, is kept to, and is accounted for', async ({ p
   expect(errors).toEqual([]);
 });
 
+/** Hours of hunting in starting gear, where about one in eighteen dies before the strain shows: a pinned hunt in which this one lives. */
+const CAMP_SEED = 76;
+
 test('a strained hunter makes camp, cooks, fishes and comes down', async ({ page }, info) => {
   test.setTimeout(90_000);
   const shot = (name: string, fullPage = true) => page.screenshot({ path: `test-results/screens/${info.project.name}/${name}.png`, fullPage });
@@ -123,7 +131,7 @@ test('a strained hunter makes camp, cooks, fishes and comes down', async ({ page
 
   await post(page, '/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', acknowledgeRisk: true,
     policy: { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: null, swordSkills: 'balanced', restAt: 80, breakAt: 45, recoverIn: 'field' } });
-  const camp = await until(page, 'camping', (c) => c.activity!.camp?.reason === 'stress' && rested(c), (c) => (c.stress ?? 0) < 38);
+  const camp = await until(page, 'camping', (c) => c.activity!.camp?.reason === 'stress' && rested(c), (c) => (c.stress ?? 0) < 38, CAMP_SEED);
   expect(camp.stress).toBeGreaterThan(14);
   await page.goto('/hunting');
   await expect(page.locator('.stage-now')).toContainText('야영하며 긴장을 푸는 중');

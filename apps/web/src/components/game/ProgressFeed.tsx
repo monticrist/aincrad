@@ -38,6 +38,7 @@ export function describe(e: CharacterEventView, now: number): string {
         + (Number(p.newFragments) || Number(p.upgradedFragments) ? ` · ${ko.hunting.rules.gains(Number(p.newFragments ?? 0), Number(p.upgradedFragments ?? 0))}` : '')
         + (Number(p.predictedEvades) > 0 ? ` · ${ko.familiarity.predicted(Number(p.predictedEvades))}` : '');
     case 'hunt_recall': return E.hunt_recall(town, p.reason === 'raid');
+    case 'npc_rest_requested': return E.npc_rest_requested(String(p.name ?? '동료'), p.atDeparture === true);
     case 'town_found': return E.town_found(town, String(p.by), p.turned === true);
     case 'raid_joined': return E.raid_joined(String(p.party));
     case 'raid_booked': return E.raid_booked(String(p.raid), appointment(Date.parse(String(p.startsAt)), now));

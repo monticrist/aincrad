@@ -36,7 +36,7 @@ import { emptyInterruptReport, perceiveCue, tallyCue, type CueStage, type Interr
 import { decideIntervention, emptyPartyPsycheReport, leaderCoordination, rallyShakenMs, type PartyPsycheReport } from './partyPsyche.ts';
 import { abilityRating } from './abilityPractice.ts';
 import { CAMP_FOOD, campDish, campFishing, canMake, carriedMeal, emptyCampReport, getRecipe, mealRelief, recipeBouts, type CampReason, type CampReport, type CampState } from './camp.ts';
-import { breaksAt, calmLine, restHp, restsBelow } from './restRules.ts';
+import { breaksAt, calmLine, restHp, restsBelow, sharedWatch } from './restRules.ts';
 import { addStress, RECENT_SHOCKS, emptyPsycheReport, judgeShock, lethalRiskSeen, shockSeverity, shockStress, stressOf, worse, type PsycheReport, type PsychCondition } from './psyche.ts';
 import { decideDeviation, effectiveDoctrine, MAX_STEP_DELAYS, decideEmergency, emptyDecisionSummary, recordDecision, selectAutomaticAction, takeTimetableStep, type Decision, type DecisionSummary, type ReactiveAssessment, type TechniqueJudgment } from './decision.ts';
 import { attackBonus, learnAttack, learnRegeneration, regenerationEffect, swordSkillEffect, type AttackFamiliarity, type FamiliarityStat } from './familiarity.ts';
@@ -58,6 +58,11 @@ export const DEFAULT_POLICY: HuntingPolicy = {
 };
 /** What a character that has never set its own policy hunts by: rested before every fight, without idling over a scratch (A48). */
 export const STARTING_POLICY: HuntingPolicy = { ...DEFAULT_POLICY, restAt: 80 };
+/**
+ * The combat rules a hunt that starts now runs under, for `HuntState.combatRules`. The server gives them to every new hunt, and
+ * whatever measures hunts has to take them from here as well: without them a hunt runs on rules nobody plays by any more.
+ */
+export const huntRules = (): { combatRules?: string } => (BALANCE.combat.guardClash.enabled ? { combatRules: GUARD_RULES_VERSION } : {});
 
 /** Older stored policies used 'conservative' for "finishers only". */
 export function normalizePolicy(p: HuntingPolicy): HuntingPolicy {
@@ -254,8 +259,9 @@ export interface HuntAlly {
 }
 
 export interface HuntParty {
+  /** the orders of a hired captain everybody follows; while there are any, the character leads nobody */
   command?: import('@aincrad/shared').FieldSuggestion;
-  /** Server-derived authority; a client policy cannot set this. */
+  /** The character is the party's leader. Server-derived authority; a client policy cannot set this. */
   leader?: boolean;
   role: RoleId;
   allies: HuntAlly[];
@@ -455,8 +461,10 @@ export interface HuntResult {
   psyche: PsycheReport;
   /** Phase 13: protective interventions taken and declined, companions' shocks and panic */
   partyPsyche: PartyPsycheReport;
-  /** Phase 13: each companion's stress after the pass, by ally key */
+  /** Phase 13: each companion's stress after the pass, by ally key. Exact: a rounded one would make a hunt depend on how often it is settled. */
   allyStress: Record<string, number>;
+  /** hired companions who went home on their own during this pass, by ally key: worn out, and given no break (see `partWays`) */
+  left: string[];
   /** camp breaks: how often, how long, and what was cooked, eaten, caught and used up (A48) */
   camp: CampReport;
   /** Phase 14: enemy Sword Skill wind-ups the character could answer, by the furthest stage reached. Not an outcome. */
@@ -520,7 +528,7 @@ class Pass {
     stopReason: null, xpGained: 0, levelsGained: [], col: 0, drops: {}, kills: {}, potionsUsed: 0, crystalsUsed: 0,
     damageTaken: 0, allyDamageTaken: 0, regeneration: 0, allyRegeneration: 0, predictedEvades: 0, attackStats: {}, breaks: 0, readMisses: 0, switches: 0, linkedHits: 0, windowHits: 0, packs: 0, largestPack: 0, allyDmg: 0, aids: 0, aimed: [0, 0], allyHp: {},
     minHpFraction: 1, fragments: [], observations: {}, unlocks: [], log: [], deathCause: null, trace: [], townsFound: [],
-    decisions: emptyDecisionSummary(), psyche: emptyPsycheReport(), partyPsyche: emptyPartyPsycheReport(), allyStress: {}, interrupts: emptyInterruptReport(),
+    decisions: emptyDecisionSummary(), psyche: emptyPsycheReport(), partyPsyche: emptyPartyPsycheReport(), allyStress: {}, left: [], interrupts: emptyInterruptReport(),
     camp: emptyCampReport(),
   };
   /** how many recent decisions to keep in `r.decisionLog` (0 = counters only) */
@@ -559,7 +567,7 @@ class Pass {
       }else if(e.k==='switch'){
         if(!e.from||!e.to)this.featureEvidence.add('switchLover');
         if(e.cover&&e.to===0)this.featureEvidence.add('protector');
-        if(this.s.party?.leader&&(e.prepared||e.cover))this.featureEvidence.add('commander');
+        if(this.leads&&(e.prepared||e.cover))this.featureEvidence.add('commander');
       }else if(e.k==='flee'&&e.ok)this.featureEvidence.add('cautious');
     }
     // Record the resolved action even in offline passes with no trace. Companions earn no credit for the hunter.
@@ -578,7 +586,7 @@ class Pass {
         p.defend(attack?.pattern, e.res, e.dmg);
       } else if (e.k === 'switch') {
         if (!e.from || !e.to) p.add('cooperation');
-        if (this.s.party?.leader) {
+        if (this.leads) {
           p.addAbility('leadership');
           if (e.prepared || e.cover) p.addAbility('tacticalPlanning');
         }
@@ -614,16 +622,24 @@ class Pass {
     this.r.minHpFraction = this.s.hp / this.s.maxHp;
     this.r.psyche.peakStress = stressOf(this.s.familiarity.psyche);
     const allies = this.s.party?.allies ?? [];
-    const roster = ['self', ...allies.map(a => a.key)];
-    if (this.s.formation?.roster.join('|') !== roster.join('|')) {
-      this.s.formation = { roster, slots: roster.map((_, i) => [0,3,1,4,2,5,6][i] ?? i) };
-    }
+    this.lineUp();
     this.allyHp = allies.map((al) => al.hp ?? al.maxHp);
     this.allyStress = allies.map((al) => al.mind?.stress ?? 0);
     const carried = this.s.allyRecovery ??= {};
     this.allyRecovery = allies.map(al => carried[al.key] ??= {
       weaponDurability: al.weaponDurability, regeneration: al.regeneration, supplies: al.supplies, hotMs: 0, hotRate: 0,
     });
+  }
+  /** Everyone's place in the formation, kept for as long as the same people hunt together. */
+  private lineUp() {
+    const roster = ['self', ...(this.s.party?.allies ?? []).map((a) => a.key)];
+    if (this.s.formation?.roster.join('|') !== roster.join('|')) {
+      this.s.formation = { roster, slots: roster.map((_, i) => [0,3,1,4,2,5,6][i] ?? i) };
+    }
+  }
+  /** the character gives the orders in the field: it is the party's leader, and no captain is */
+  get leads(): boolean {
+    return !!this.s.party?.leader && !this.s.party.command;
   }
   allyHp: number[];
   allyRecovery: AllyRecovery[];
@@ -914,6 +930,37 @@ class Pass {
     else if (this.overLine()) this.pitch('stress');
     else if (this.hurt()) this.pitch('rest');
   }
+  /** How each companion comes out of the pass, in the report and in the state the next pass goes on from. */
+  noteCompanions() {
+    this.s.party?.allies.forEach((al, j) => {
+      this.r.allyHp[al.key] = al.hp = this.allyHp[j]!;
+      if (al.mind) this.r.allyStress[al.key] = al.mind.stress = this.allyStress[j]!;
+    });
+  }
+  /**
+   * A hired companion past its limit needs rest. Where the party takes camp breaks it gets one along with everybody else (A48).
+   * Told to hunt on without any, it goes home on its own and is not seen again on this outing (Phase 13). Looked at after every
+   * bout, so that it makes no difference how often a hunt is settled.
+   */
+  partWays() {
+    const party = this.s.party;
+    if (!party || !PSY.enabled || this.s.phase !== 'hunting' || this.breakLine() !== null) return;
+    const stays = party.allies.map((al, j) => al.kind !== 'npc' || !al.mind || this.allyStress[j]! <= PSY.npcRestAbove);
+    if (!stays.includes(false)) return;
+    this.noteCompanions();
+    for (const al of party.allies.filter((_, j) => !stays[j])) {
+      this.r.left.push(al.key);
+      if (party.command && al.key === `npc:${party.command.npcId}`) delete party.command;
+      this.log(`${subject(al.nameKo)} 지쳐 먼저 돌아감`);
+    }
+    const rest = <T>(of: readonly T[]) => of.filter((_, j) => stays[j]);
+    party.allies = rest(party.allies);
+    this.allyHp = rest(this.allyHp);
+    this.allyStress = rest(this.allyStress);
+    this.allyRecovery = rest(this.allyRecovery);
+    if (!party.allies.length) delete this.s.party;
+    this.lineUp();
+  }
   /** Stop hunting and look for a place to rest. */
   pitch(reason: CampReason) {
     const s = this.s;
@@ -973,7 +1020,8 @@ class Pass {
     const rod = this.knowsPlace('W') ? campFishing(s.life) : undefined;
     if (settling) camp.setup--;
     else {
-      const pace = camp.reason !== 'stress' ? PSY.relief.woundRestBout : known ? PSY.relief.campRestBout : PSY.relief.hiddenRestBout;
+      const pace = (camp.reason !== 'stress' ? PSY.relief.woundRestBout : known ? PSY.relief.campRestBout : PSY.relief.hiddenRestBout)
+        * sharedWatch(this.allyHp.filter((hp) => hp > 0).length);
       this.stress(-pace * (known || rod ? 1 + this.lifeBonus('fishing') : 1), false);
       (s.party?.allies ?? []).forEach((al, j) => {
         if (this.allyHp[j]! > 0) this.allyStress[j] = Math.max(0, this.allyStress[j]! - pace);
@@ -1499,7 +1547,7 @@ class Pass {
     this.allyPsy = allies.map(() => ({ cond: 'composed' as PsychCondition, until: 0, gained: 0, lowHp: false }));
     this.allyOnset = allies.map(() => null);
     // The character as party leader coordinates while it stays composed; its practised leadership sets how well.
-    this.coordination = PP.enabled && PSY.enabled && party && !!this.s.party?.leader && !scouting
+    this.coordination = PP.enabled && PSY.enabled && party && this.leads && !scouting
       ? leaderCoordination(abilityRating(this.s.familiarity.abilityPractice?.leadership), 'composed') : 0;
     if (captain && PP.enabled && PSY.enabled) this.coordination = leaderCoordination(captain.leadership, 'composed');
     const n = allies.length + 1;
@@ -1896,7 +1944,7 @@ class Pass {
         features: to === 0 ? this.s.features : mind!.features, condition: this.conditionOf(to),
         hp: to === 0 ? this.s.hp : allies[to - 1]!.hp, hpFrac: hpOf(to), victimHpFrac: hpOf(victim),
         largestBlowSeen: this.psy.largestSeen, uncertain, isolatedIfLost: standing <= 2,
-        victimIsLeader: victim === 0 && !!this.s.party?.leader,
+        victimIsLeader: victim === 0 && this.leads,
         coordination: this.condition() === 'composed' ? this.coordination : 0,
       });
       if (d.protect) {
@@ -1909,7 +1957,7 @@ class Pass {
       this.decide({ actor: to, action: 'decline', source: 'party', target: victim, reasons: [why === 'panicked' ? 'panic' : why] });
       return false;
     };
-    const command = captain?.order ?? effectivePartyOrder(policy.partyOrder,this.s.familiarity.abilityPractice,!!this.s.party?.leader && party && !returning && !scouting);
+    const command = captain?.order ?? effectivePartyOrder(policy.partyOrder,this.s.familiarity.abilityPractice,this.leads && party && !returning && !scouting);
     const nextIsTechnique = (i: number) => {
       if (i === 0) {
         const unlocked = unlockedNow();
@@ -3539,8 +3587,8 @@ export function simulateHunting(
     p.cur = keep > 0 && (!opts.tailOnly || used >= bouts - keep) ? {
       slots: [...p.s.formation!.slots],
       i: used, phase: p.s.phase, dur: 0, h0: Math.round(p.s.hp), maxHp: p.s.maxHp, ev: [],
-      ...(state.party?.allies.length && {
-        party: state.party.allies.map((al, j) => ({
+      ...(p.s.party?.allies.length && {
+        party: p.s.party.allies.map((al, j) => ({
           key: al.key, nameKo: al.nameKo, weapon: al.weapon, role: al.role, kind: al.kind, maxHp: al.maxHp, hp: p.allyHp[j]!, style: styleFor(al.weapon, al.style, al.role).id,
           position: positionFor(al.position, al.role).id,
         })),
@@ -3549,6 +3597,7 @@ export function simulateHunting(
     } : null;
     outcome = p.runBout();
     p.finishBout(outcome);
+    if (outcome === 'continue') p.partWays();
     p.commitDiscoveries();
     if (before) {
       const kills = grown(p.r.kills, before.kills), drops = grown(p.r.drops, before.drops), cells = p.newCells - before.cells;
@@ -3569,11 +3618,7 @@ export function simulateHunting(
     if (p.r.deathCause) p.r.deathCause.combatMs = p.r.deathMs;
   }
   p.s.hp = Math.round(p.s.hp);
-  (state.party?.allies ?? []).forEach((al, j) => {
-    p.r.allyHp[al.key] = p.allyHp[j]!;
-    if (al.mind) p.r.allyStress[al.key] = Math.round(p.allyStress[j]! * 10) / 10;
-    p.s.party!.allies[j]!.hp = p.allyHp[j]!;
-  });
+  p.noteCompanions();
   return { ...p.r, state: p.s, outcome, boutsUsed: used, rngState: p.rng.state };
 }
 

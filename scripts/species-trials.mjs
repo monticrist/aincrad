@@ -1,15 +1,16 @@
-// One kind of monster at a time (A44): what a single fight costs and pays, for the same hunters as ground-trials.mjs.
+// One kind of monster at a time (A44): what a single fight costs and pays, for the same hunters as ground-trials.mjs and by the
+// same rules, the server's. The time after `atk` is how often a species strikes under them.
 // node --import tsx scripts/species-trials.mjs [floor] [fights per cell] [species id part…]      CASES=lv3,lv5,lv5:3
-import { BALANCE, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, shopWeapon } from '@aincrad/game-data';
+import { BALANCE, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, fieldInterval, shopWeapon } from '@aincrad/game-data';
 import { DEFAULT_POLICY, npcAlly, simulateHunting } from '@aincrad/game-engine';
-import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const [floor = 1, fights = 400] = process.argv.slice(2, 4).map(Number);
 const wanted = process.argv.slice(4);
 const iron = shopWeapon('oneHandedSword', 1), G = BALANCE.gear;
 const kit = (level, prof) => {
-  if (level < 5) return makeState({ level, prof, potions: 0, ...(level >= 3 && { armorDef: G.firstArmor }) });
-  const s = makeState({ level, weapon: iron.id, prof, armorDef: G.firstArmor + G.armorPerFloor * (floor - 1), potions: 0 });
+  if (level < 5) return liveState({ level, prof, potions: 0, ...(level >= 3 && { armorDef: G.firstArmor }) });
+  const s = liveState({ level, weapon: iron.id, prof, armorDef: G.firstArmor + G.armorPerFloor * (floor - 1), potions: 0 });
   return { ...s, weapon: { ...s.weapon, atk: Math.round(s.weapon.atk * (1 + G.weaponPerFloor * (floor - 1))) } };
 };
 const PROF = { 1: 0, 2: 30, 3: 60, 4: 90, 5: 120, 6: 150, 8: 200, 10: 260 };
@@ -39,5 +40,5 @@ for (const id of rows) {
     const per = Math.max(1, kills);
     return `${`lv${level}${size > 1 ? `×${size}` : ''}`.padEnd(6)} lost${(100 * lost / pool / per).toFixed(0).padStart(4)}%  ${(ms / 1000 / per).toFixed(1).padStart(5)}s  xp${(xp / per).toFixed(1).padStart(5)}  †${(100 * dead / fights).toFixed(1).padStart(5)}  home${(100 * home / fights).toFixed(0).padStart(4)}`;
   });
-  console.log(`${`L${m.level} ${id}`.padEnd(22)} ${`hp${m.field.hp} atk${m.field.atk} ${m.field.intervalMs}ms`.padEnd(22)} ${cells.join('  |  ')}`);
+  console.log(`${`L${m.level} ${id}`.padEnd(22)} ${`hp${m.field.hp} atk${m.field.atk} ${fieldInterval(m)}ms`.padEnd(22)} ${cells.join('  |  ')}`);
 }

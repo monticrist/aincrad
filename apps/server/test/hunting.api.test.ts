@@ -636,6 +636,41 @@ describe('hired companions under stress (Phase 13)', () => {
       await p.post('/api/activity/stop');
     }
   });
+
+  it('a hired NPC worn out on the hunt rests at camp with the player, and goes home, once, where there is to be no camp', async () => {
+    const key = 'npc:npc-support-1', p = await player('restReq2');
+    await fixCharacter(p);
+    await handle.db.update(characters).set({ level: 10, hp: 5000, maxHp: 5000 }).where(eq(characters.name, 'restReq2'));
+    expect((await p.post('/api/party', { name: '야영', role: 'striker' })).statusCode).toBe(200);
+    expect((await p.post('/api/party/hire', { npcId: 'npc-support-1' })).statusCode).toBe(200);
+    expect((await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: SAFE })).statusCode).toBe(200);
+    const id = (await p.dash()).character!.id;
+    const read = async () => (await handle.db.select().from(activities).where(eq(activities.characterId, id)))[0]!;
+    const asked = async () => (await p.dash()).character!.recentEvents.filter((e) => e.type === 'npc_rest_requested').length;
+    const together = async () => (await p.dash()).character!.activity!.companions.map((c) => c.name).includes(NPC_NAME('npc-support-1'));
+    const tire = async () => {
+      const act = await read();
+      await handle.db.update(activities).set({ rngState: 4242, state: { ...act.state, allyStress: { [key]: BALANCE.psyche.npcRestAbove + 5 } } }).where(eq(activities.characterId, id));
+    };
+    // the player's settings allow a break: the companion gets one, however far past its limit a fight has taken it
+    await tire();
+    for (let i = 0; i < 8; i++) { advance(0.25); expect(await together()).toBe(true); }
+    expect((await read()).state.camp).toMatchObject({ reason: 'stress' });
+    expect(await asked()).toBe(0);
+    // and what it has got over is kept to the last digit between two settlements
+    const { [key]: before } = (await read()).state.allyStress!;
+    advance(0.25);
+    await p.dash();
+    expect(before! - (await read()).state.allyStress![key]!).toBeCloseTo(BALANCE.psyche.relief.hiddenRestBout * (1 + BALANCE.psyche.camp.watch), 6);
+
+    // no breaks from here on: it leaves after the next round, is said to have left, and is not taken along again
+    expect((await p.post('/api/hunting/policy', { policy: { ...SAFE, breakAt: null } })).statusCode).toBe(200);
+    await tire();
+    for (let i = 0; i < 4; i++) { advance(0.25); expect(await together()).toBe(false); }
+    expect((await read()).state.restingAllies).toEqual([key]);
+    expect(await asked()).toBe(1);
+    await p.post('/api/activity/stop');
+  });
 });
 
 

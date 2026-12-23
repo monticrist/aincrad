@@ -29,7 +29,7 @@ Helpers: `tests/e2e/fixtures.ts` (`pinOrigin`, `advancePinned`). Seeds in use:
 | `party-pack.spec.ts` | 3 | the six-member party meets a full pack |
 
 `apps/server/test/dev-fixture.api.test.ts` checks the death seed (identical death twice, real monster blow, retained
-knowledge), the guards, and that seeds 1 and 2 leave the outskirts alive by panic flight / rational withdrawal with
+knowledge), the guards, and that two fixed seeds leave the outskirts alive by panic flight / rational withdrawal with
 every threshold at 0. If a rule or balance change alters an outcome, that test or the e2e spec fails loudly; re-pick
 the seed with the same route sequence. Never weaken the rules or the assertions to keep a seed.
 

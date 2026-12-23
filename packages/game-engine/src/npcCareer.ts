@@ -2,7 +2,7 @@ import { BALANCE, HUNTING_AREAS, getHuntingArea, getItem, weaponSkillFor, type H
 import type { FeatureId, HuntingPolicy } from '@aincrad/shared';
 import { adventurer } from './adventurers.ts';
 import { stressOf, townRelief } from './psyche.ts';
-import { simulateHunting, type HuntState } from './hunting.ts';
+import { huntRules, simulateHunting, type HuntState } from './hunting.ts';
 import { headFor, nearestTown, townKnown } from './roads.ts';
 import { simulateTraining } from './activity.ts';
 import { maxHpFor } from './character.ts';
@@ -108,6 +108,8 @@ export function advanceNpcCareer(initial:NpcCareer,n:NpcAdventurerDef,areas:read
     const selected=chooseNpcArea(c,areas,n.floor);
     if(!selected){c.activity='town';c.lastAction='rest';return c;}
     c.activity='hunting';c.areaId=selected.id;c.visits[selected.id]=(c.visits[selected.id]??0)+1;
+    // They meet what the players meet, under the same rules.
+    Object.assign(h,huntRules());
   }
   const area=areas.find(a=>a.id===c.areaId)??getHuntingArea(c.areaId??'');
   if(!area){town(c);c.lastAction='return';return c;}

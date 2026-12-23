@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, HUNTING_AREAS, NPC_ADVENTURERS, shopWeapon, type HuntingAreaDef } from '@aincrad/game-data';
 import {
-  DEFAULT_POLICY, STARTING_POLICY, decideEmergency, mergeCampReport, npcAlly, restForecast, restsBelow, selfCareMultiplier, simulateHunting,
+  DEFAULT_POLICY, STARTING_POLICY, decideEmergency, fieldSuggestion, huntRules, mergeCampReport, npcAlly, restForecast, restsBelow, selfCareMultiplier, simulateHunting,
   type CampReport, type HuntResult, type HuntState, type HuntingPolicy, type TraceBout,
 } from '../src/index.ts';
 import { area, makeState } from './hunting-helpers.ts';
@@ -11,7 +11,7 @@ const R = BALANCE.hunting.rest, PSY = BALANCE.psyche;
 const west = area('f1-west-field');
 const quiet = (a: HuntingAreaDef): HuntingAreaDef => ({ ...a, encounterChance: 0 });
 const hunter = (extra: Partial<HuntState> = {}): HuntState =>
-  ({ ...makeState({ level: 5, weapon: shopWeapon('oneHandedSword', 1).id, prof: 120, armorDef: BALANCE.gear.firstArmor, potions: 5 }), knowledge: {}, knowledgeCounts: {}, ...extra });
+  ({ ...makeState({ level: 5, weapon: shopWeapon('oneHandedSword', 1).id, prof: 120, armorDef: BALANCE.gear.firstArmor, potions: 5 }), ...huntRules(), knowledge: {}, knowledgeCounts: {}, ...extra });
 const hurt = (fraction: number, extra: Partial<HuntState> = {}) => { const s = hunter(extra); return { ...s, hp: Math.round(s.maxHp * fraction) }; };
 const strained = (stress: number, extra: Partial<HuntState> = {}): HuntState => hunter({ familiarity: { patterns: {}, weapons: {}, psyche: { stress } }, ...extra });
 const stress = (s: HuntState) => s.familiarity.psyche?.stress ?? 0;
@@ -309,5 +309,57 @@ describe('the party at camp (A48)', () => {
     expect(Object.values(tired.allyStress)[0]).toBeLessThan(PSY.npcRestAbove - PSY.camp.companionRelief);
     // a player who wants no breaks gets none
     expect(simulateHunting(company(PSY.npcRestAbove - 2), quiet(west), rested({ breakAt: null }), 1, 2).state.camp).toBeUndefined();
+  });
+
+  it('keeps watch in turns: the more there are, the sooner everyone has come to rest', () => {
+    // a ground without a camp spot, which one would come across sooner or later
+    const bare = { ...quiet(west), map: west.map.map((row) => row.replaceAll('C', 'G')) };
+    const resting = (companions: number) => {
+      const s = strained(PSY.camp.defaultAt, companions ? { party: team(...Array.from({ length: companions }, () => 1)) } : {});
+      const { camp } = simulateHunting(s, bare, rested(), 480, 3);
+      expect(camp).toMatchObject({ breaks: 1, rests: 0, found: 0 });
+      return camp.rested;
+    };
+    // every round outside costs a little, those of settling in included
+    const outside = PSY.gain.perFieldBout;
+    for (const n of [0, 1, 3, 5]) {
+      const ease = PSY.relief.hiddenRestBout * (1 + PSY.camp.watch * n) - outside;
+      expect(resting(n), `${n} companions`).toBe(Math.ceil((PSY.camp.relief + R.setup * outside) / ease - 1e-9));
+    }
+  });
+
+  it('gives a companion past its limit a rest with everybody else, and loses it where there is to be none', () => {
+    const worn = PSY.npcRestAbove + 1;
+    const stays = simulateHunting(company(worn), quiet(west), rested(), 480, 2);
+    expect(stays.left).toEqual([]);
+    expect(stays.camp.breaks).toBe(1);
+    expect(stays.state.party!.allies[0]!.mind!.stress).toBeLessThan(PSY.npcRestAbove - PSY.camp.companionRelief);
+
+    // three set out without breaks, one of them worn out: it goes home after the first round, and the hunt goes on without it
+    const three = team(1, 1);
+    three.allies[0]!.mind = { ...three.allies[0]!.mind!, stress: worn };
+    const [gone, other] = three.allies as [typeof three.allies[number], typeof three.allies[number]];
+    const goes = simulateHunting(hunter({ party: three }), quiet(west), rested({ breakAt: null }), 40, 2, { traceBouts: 40 });
+    expect(goes.left).toEqual([gone.key]);
+    expect(goes.allyStress[gone.key]).toBeGreaterThan(PSY.npcRestAbove);
+    expect(goes.allyHp[gone.key]).toBe(gone.maxHp);
+    expect(goes.state.party!.allies.map((a) => a.key)).toEqual([other.key]);
+    expect(goes.state.formation!.roster).toEqual(['self', other.key]);
+    expect(goes.trace.map((b) => b.party!.length)).toEqual([2, ...Array.from({ length: 39 }, () => 1)]);
+    expect(goes).toMatchObject({ outcome: 'continue', camp: { breaks: 0 } });
+  });
+
+  it('hands the orders back when the captain is the one who goes home', () => {
+    const captain = NPC_ADVENTURERS.find((n) => n.id === 'npc-tank-1')!;
+    const s = company(PSY.npcRestAbove + 1);
+    s.party!.command = fieldSuggestion(captain, 'striker');
+    expect(simulateHunting(s, quiet(west), rested(), 1, 2).state.party!.command).toBeDefined();
+    // the last companion gone, there is no party left to lead
+    expect(simulateHunting(s, quiet(west), rested({ breakAt: null }), 1, 2).state.party).toBeUndefined();
+    s.party!.allies.push(...team(1, 1).allies.slice(1));
+    const left = simulateHunting(s, quiet(west), rested({ breakAt: null }), 1, 2).state.party!;
+    expect(left.allies).toHaveLength(1);
+    expect(left).toMatchObject({ leader: true });
+    expect(left.command).toBeUndefined();
   });
 });

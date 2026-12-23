@@ -530,6 +530,11 @@ export const BALANCE = {
       scout: 0.05,
       /** a camp meal, shared: companions get this share of its relief */
       companionShare: 0.5,
+      /**
+       * Whoever rests in company takes turns keeping watch, and the others can let go: each companion on its feet makes
+       * everyone's strain ease faster by this share. It is what lets a party stay where one alone wears out.
+       */
+      watch: 0.2,
     },
   },
   /** knowledge fragments: confidence from observation counts (Milestone 3) */
@@ -1185,7 +1190,7 @@ export type Balance = typeof BALANCE;
 /**
  * What each errand takes and gives, a lot at a time (A49, docs/QUESTS.md). Not in BALANCE: that object goes to the browser,
  * and nobody is to learn of an errand there. Measured with scripts/story-trials.mjs (ERRANDS=…): a lot takes a lone hunter
- * of level 5 an hour or three in the ground nearest to the one who asks.
+ * of level 5 one to three hours where its material is most common. The ore shards are for a party.
  */
 export const ERRAND_LOTS = {
   'f1-thread': { wants: { wormSilk: 10 }, gives: { col: 90 } },

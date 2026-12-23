@@ -5,7 +5,7 @@ import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
 const PACK_SEED = 3;
 
 test('a full party of six meets a full pack on the west field (A34 capacity)', async ({ page }, info) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const project = info.project.name;
   await page.goto('/');
   await page.getByLabel('개발용 표시 이름').fill(`full-${project}-${Date.now()}`);
@@ -77,9 +77,10 @@ test('a full party of six meets a full pack on the west field (A34 capacity)', a
   }
   await expect(mixed).toBeVisible();
   await scene.screenshot({ path: `test-results/screens/${project}/pack-mixed.png` });
-  // the end of a fight leaves everything below the stage where it was, the recall button too
+  // the end of a fight leaves everything below the stage where it was, the recall button too (six go from one group
+  // straight to the next while they are fresh, so the pause may be a few fights away)
   const depth = () => page.locator('.stage').evaluate((el) => Math.round(el.getBoundingClientRect().bottom - el.querySelector('canvas')!.getBoundingClientRect().bottom));
   const during = await depth();
-  await expect(page.locator('.stage-now')).toHaveText(/^(사냥감|쉴 자리)를 찾는 중$/, { timeout: 20_000 });
+  await expect(page.locator('.stage-now')).toHaveText(/^(사냥감|쉴 자리)를 찾는 중$/, { timeout: 75_000 });
   expect(await depth()).toBe(during);
 });

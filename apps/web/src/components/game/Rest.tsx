@@ -60,11 +60,11 @@ export function RestPolicy({ c, policy, onChange, potions, disabled }: {
       <div className="policy-row">
         <ChoiceRow label={R.camp} options={camps} labels={Object.fromEntries(camps.map((k) => [k, R.campAt(k === 'null' ? null : Number(k))]))}
           value={String(camp)} disabled={disabled} onChange={(k) => onChange({ ...policy, breakAt: k === 'null' ? null : Number(k) })} />
-        <Now>{camp === null ? R.campNever(PSY.limit) : R.campHint(camp, calmLine(camp))}</Now>
+        <Now>{camp === null ? R.campNever(PSY.limit, PSY.npcRestAbove) : R.campHint(camp, calmLine(camp))}</Now>
       </div>
       <Why label={R.whyLabel}>
         <ul className="tac-explain-list">
-          {R.why(R.seconds(REST.setup * BALANCE.hunting.boutSeconds), String(REST.regenMult), REST.until).map((l) => <li key={l}>{l}</li>)}
+          {R.why(R.seconds(REST.setup * BALANCE.hunting.boutSeconds), String(REST.regenMult), REST.until, Math.round(PSY.camp.watch * 100)).map((l) => <li key={l}>{l}</li>)}
         </ul>
       </Why>
     </fieldset>

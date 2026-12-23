@@ -1,5 +1,6 @@
 // What a floor's stories take and give (A46, A47): the hunter each of them is meant for plays it through, every fork of it,
-// with the walks between towns and grounds. Whoever comes home hurt goes out again; whoever dies is counted and replaced.
+// with the walks between towns and grounds. Whoever comes home hurt goes out again; whoever dies is counted and replaced. Fights go
+// by the server's rules (`liveState`).
 // node --import tsx scripts/story-trials.mjs [lives per row] [story id part…]
 // SIZES=1,3   alone, and with companions (n in all)    LEVEL=+1   above the level a story is meant for    SCOUT=1   search by looking
 // DUEL=400    instead: how that many single meetings with each named monster end, at first sight and with all of it known
@@ -9,7 +10,7 @@
 import { BALANCE, ERRANDS, HUNTING_AREAS, NPC_ADVENTURERS, QUESTS, getItem, getMonster, shopWeapon } from '@aincrad/game-data';
 import { STARTING_POLICY, beginQuest, boutsTo, boutsToGround, cellFragment, goalOf, leadsTo, npcAlly, openStep, passTime, questStep, setOut, simulateHunting,
   stressOf, throughHunt, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
-import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const lives = Number(process.argv[2] ?? 60), wanted = process.argv.slice(3);
 const sizes = (process.env.SIZES ?? '1,3').split(',').map(Number), above = Number(process.env.LEVEL ?? 0), duel = Number(process.env.DUEL ?? 0);
@@ -20,7 +21,7 @@ const PROF = [0, 0, 30, 60, 90, 120, 145, 170, 200, 230, 260];
 const TEAM = ['npc-tank-1', 'npc-support-1', 'npc-striker-1', 'npc-tank-2', 'npc-striker-2'].map((id) => npcAlly(NPC_ADVENTURERS.find((n) => n.id === id)));
 const known = (floor) => Object.fromEntries([...new Set(Object.values(HUNTING_AREAS).filter((a) => a.floor === floor).flatMap((a) => a.roads.map((r) => r.town)))].map((t) => [townFragment(t), 'verified']));
 const hunter = (level, size, floor) => ({
-  ...makeState({ level, prof: PROF[Math.min(level, 10)], potions: level < 2 ? Math.min(3, potions) : potions, crystals,
+  ...liveState({ level, prof: PROF[Math.min(level, 10)], potions: level < 2 ? Math.min(3, potions) : potions, crystals,
     ...(level >= 3 && { armorDef: G.firstArmor }), ...(level >= 5 && { weapon: shopWeapon('oneHandedSword', 1).id }) }),
   knowledge: known(floor), knowledgeCounts: {},
   ...(size > 1 && { party: { role: 'striker', leader: true, allies: structuredClone(TEAM.slice(0, size - 1)) } }),
@@ -34,11 +35,8 @@ const meanLevel = (a) => a.spawns.reduce((n, s) => n + s.weight * getMonster(s.m
 const source = (itemId, floor) => Object.values(HUNTING_AREAS).filter((a) => a.floor === floor && share(a, itemId) >= 0.05)
   .sort((a, b) => RISK.indexOf(a.risk) - RISK.indexOf(b.risk) || meanLevel(a) - meanLevel(b))[0] ?? null;
 const sold = (drops) => Object.entries(drops).reduce((n, [id, k]) => n + k * getItem(id).sell, 0);
-/** the state after a bout, with the companions as the bout left them */
-const after = (r, state) => ({ ...r.state, ...(state.party && { party: { ...state.party, allies: state.party.allies.map((a) => ({ ...a, hp: r.allyHp[a.key] ?? a.hp,
-  ...(a.mind && { mind: { ...a.mind, stress: r.allyStress[a.key] ?? a.mind.stress } }) })) } }) });
 const rested = (s, fresh) => ({ ...s, hp: s.maxHp, potions: fresh.potions, crystals: fresh.crystals, phase: 'hunting', returnLeft: 0, walk: undefined, camp: undefined, weaponDurability: 100, hotMs: 0, allyRecovery: undefined,
-  familiarity: { ...s.familiarity, psyche: { stress: Math.max(0, stressOf(s.familiarity.psyche) - 24) } }, ...(s.party && { party: { ...s.party, allies: structuredClone(fresh.party.allies) } }) });
+  familiarity: { ...s.familiarity, psyche: { stress: Math.max(0, stressOf(s.familiarity.psyche) - 24) } }, ...(fresh.party && { party: fresh.party }) });
 
 /** every way through a story: what is chosen at each fork */
 function ways(q, stepId = q.steps[0].id, chosen = {}) {
@@ -70,7 +68,7 @@ function live(q, way, level, size, seed) {
       if (r.state.phase === 'hunting') sum.field++; else sum.road++;
       sum.xp += r.xpGained; sum.col += r.col + sold(r.drops);
       const end = done(r, scouting);
-      state = after(r, state);
+      state = r.state;
       if (r.outcome === 'dead') { sum.dead++; state = { ...hunter(level, size, q.floor), knowledge: state.knowledge, knowledgeCounts: state.knowledgeCounts }; }
       else if (r.outcome !== 'continue') { sum.homes++; state = rested(state, fresh); }
       if (r.outcome !== 'continue') { at = { town: r.arrivedAt ?? area.roads[0].town, area: null }; if (!end) leave(); }
@@ -121,7 +119,7 @@ function meet(goal, level, size, seed, told) {
       const lost = 100 * (1 - r.minHpFraction);
       return { won: +!!r.kills[mon.id], dead: +(r.outcome === 'dead'), crystal: +(r.outcome === 'escaped'), lost, potions: r.potionsUsed };
     }
-    state = { ...after(r, state), hp: fresh.maxHp };
+    state = { ...r.state, hp: fresh.maxHp };
   }
   return null;
 }
@@ -140,7 +138,7 @@ function haul(area, level, size, hours) {
     for (const [id, k] of Object.entries(r.drops)) sum.drops[id] = (sum.drops[id] ?? 0) + k;
     if (r.outcome !== 'continue') { sum.dead += +(r.outcome === 'dead'); out = 0; state = leave(r.arrivedAt ?? home); continue; }
     // the ground is measured, not what a long hunt teaches
-    state = { ...after(r, state), level, xp: 0, maxHp: fresh.maxHp, attributes: fresh.attributes, weaponSkill: fresh.weaponSkill, weaponDurability: 100,
+    state = { ...r.state, level, xp: 0, maxHp: fresh.maxHp, attributes: fresh.attributes, weaponSkill: fresh.weaponSkill, weaponDurability: 100,
       familiarity: { patterns: {}, weapons: {}, psyche: r.state.familiarity.psyche }, ...(out >= 4 * PER_HOUR && r.state.phase === 'hunting' && { ...turnTo(area, home, r.state), camp: undefined }) };
   }
   return { col: sum.col / hours, sold: sold(sum.drops) / hours, dead: 100 * sum.dead / hours, drops: Object.fromEntries(Object.entries(sum.drops).map(([id, k]) => [id, k / hours])) };

@@ -71,8 +71,9 @@ shocks with their factors (for explanations).
   and dismissal do not touch the career state, so stress carries over.
 - API: `CharacterView.stress`, `HuntReportView.psyche`, `HuntReportView.camp`, `ActivityView.camp` (all optional, older
   clients unaffected). Screens: `StressMeter`, `CampStatus`, `RestPolicy`, `RestReport` ([UI_COMPONENTS.md](UI_COMPONENTS.md)).
-- A camp under way is part of the hunt's state (`HuntState.camp`, `pantry`, `life`), so a hunt settled in one go and one
-  settled every few seconds come out the same.
+- A camp under way is part of the hunt's state (`HuntState.camp`, `pantry`, `life`), and so are the companions' HP and stress. A
+  hunt settled in one go and one settled every few seconds come out the same, for one hunter as for six
+  (`settlement.test.ts`).
 
 ## Verification
 
@@ -81,7 +82,10 @@ shocks with their factors (for explanations).
   267/267 tests.
 - Changed existing tests (premise changed by design; no meaningful assertion weakened):
   - safety policy: *obeyed to the letter* (psyche off) no-policy deaths stay > 0.9; with psyche they must be lower but
-    still > 0.75; the policy must still cut deaths to < 25 % of that.
+    still > 0.75; the policy must still cut deaths to < 25 % of that. Since 2026-12-23 the 0.75 is asked where the
+    enemies are far above the hunter (`f4-sunken`, 81 %). Floor 1's quick monsters strike lighter now (A48), which leaves
+    time to come to one's senses: of sixty different level 3 hunters without a single safety line, 63 % die within an hour
+    in the Horunka forest, before 83 %. With the usual lines it is 1 %, before 9 %.
   - split-pass, lethal-contact and permanent-death tests: their fixtures assumed a death that self-preservation can now
     avoid; they now pick the first fixed seed with the required premise (split test), or send the character out again.
   - travel test: combat familiarity must stay untouched; stress must equal exactly the prolonged-exposure gain.

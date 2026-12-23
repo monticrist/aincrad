@@ -209,7 +209,7 @@ Activity rules:
 ### 5.1 Hunting simulation (Milestone 2)
 - Idle tempo: a hunting bout is **15 s** of real time (`BALANCE.hunting.boutSeconds`; training stays 60 s), so
   fights come every few seconds, while growth is deliberately slow (`xpScale`, `lootScale`, `profScale`; training
-  `xpPerBout` 2). Lv1 in the beginner field: ~100 kills, ~115 XP and ~370 Col per hour, rests included.
+  `xpPerBout` 2). Lv1 in the beginner field: ~100 kills, ~110 XP and ~350 Col per hour, loot sold and rests included.
 - Battle playback: the engine records a compact trace of the last bouts (`traceBouts`, observation only — never
   consumes randomness). The server stores it with real timestamps and sends the last 4 bouts with names resolved;
   abilities are named only once the account knows them. The client (`HuntingStage`) replays them as a 2D
@@ -277,9 +277,9 @@ This is a survival game: what ends a hunt is wounds and nerves, not a clock. Rul
 - **A rest has to be prepared.** At or under the player's line (`restAt`, 0–90 % HP; a new character starts with 80) the
   character takes no further fight, not even one more in the same 15 seconds. Two bouts go into finding a place and
   settling in, and until then HP comes back no faster than on its feet. After that it returns 2.5 times as fast, up to 95 %.
-  So whoever rests at every scratch spends the hunt on preparing: a line of 90 % costs a lone level 5 hunter a sixth of
-  the experience of 80 % for little more safety. A low line earns most per hour and empties the pack in a few hours
-  ([measured](FIRST_FLOOR_FIELD.md)).
+  So whoever rests at every scratch spends the hunt on preparing: a line of 90 % costs a lone level 5 hunter a fifth of
+  the experience of 80 % and is no safer. A line of 60 % earns a little more per hour than 80 %, but sends one in three home
+  by crystal before the morning ([measured](FIRST_FLOOR_FIELD.md)).
 - **A rest can be found.** Never in a safe zone; elsewhere at 1 / 2.5 / 5 % of the ground's encounter chance by its risk
   (low / uncertain / high), double while still settling in, half at a camp spot the character knows. Whoever is found
   fights, and has to settle in again.
@@ -289,15 +289,20 @@ This is a survival game: what ends a hunt is wounds and nerves, not a clock. Rul
   levels, down to a fifth against weak ones), more when outnumbered, less when shared. Scares add to it, waiting hardly.
   At 90 the character goes home by itself, whatever the orders say.
 - **The camp break** is what holds that off. At a line the player sets (45 / 60 / 75, or none) the character makes camp and
-  stays until it is 35 below: 35 minutes at a known camp spot, an hour in hiding. **Cooking** turns what the hunt
+  stays until it is 35 below: alone 37 minutes at a known camp spot, an hour in hiding. **Cooking** turns what the hunt
   brought in into a meal, **fishing** calms and catches the next one, and a meal cooked by anyone can be carried along.
-  They shorten the break; nobody needs them to hunt ([LIFE_SKILLS.md](LIFE_SKILLS.md)). Companions rest and eat along, and
-  a hired one near its own limit asks for a break.
+  They shorten the break; nobody needs them to hunt ([LIFE_SKILLS.md](LIFE_SKILLS.md)).
+- **In company one rests sooner.** Companions rest and eat along, and take turns keeping watch: for each of them on its feet
+  strain eases 20 % faster for everybody, so that six are done in half the time of one. A hired companion tires before the
+  player does and asks for a break near its own limit; without the watch a party waited for the first to tire for most of the
+  hunt, and dangerous ground paid it less than a meadow. Where the player wants no breaks, a worn-out one goes home by itself.
 - **A clear head sees the ring closing.** Hunters outnumbered by a group usually notice and slip out before it closes. Above
   60 stress that fails more and more often. For the same reason they make off when a burst Nepenthes fruit has called in
   more than there are hunters. `groupSearch: 'packs'` looks for exactly such fights and turns both off.
 - **What the player set is what happens.** Nothing overrides the lines silently. The one thing that can make a character
   fight below its rest line is being found while resting, and the report counts it.
+- **Looking does not change a hunt.** Settled every 15 seconds with its screen open or hours at once, it comes to exactly the
+  same, whoever comes along. Nothing that is decided or rounded may depend on where a settlement ends (`settlement.test.ts`).
 - The report of a hunt shows how the time was spent (hunting / settling in / resting), how often it rested, was found and
   slipped out of a ring, and what was cooked, caught and eaten. Measured with `scripts/endurance-trials.mjs`.
 
@@ -320,7 +325,8 @@ This is a survival game: what ends a hunt is wounds and nerves, not a clock. Rul
   timetable) are applied whenever that species is the one in front, so nothing has to be done during the fight. The
   species rule `avoid` keeps away from any group that species is seen in.
 - Measured with `scripts/ground-trials.mjs` (grounds), `species-trials.mjs` (one species at a time) and
-  `discovery-trials.mjs` (how long a town stays hidden).
+  `discovery-trials.mjs` (how long a town stays hidden). A measurement has to set out as the server does, under the rules of
+  `huntRules()`: `liveState` in the test helpers does. A hunt without them runs on the rules of the oldest stored hunts.
 
 #### 5.1.1 Move timing, parties, Switch and learning (A29–A31)
 - **Move timing (A29).** Every monster move (basic attack and each ability) has a wind-up and a recovery

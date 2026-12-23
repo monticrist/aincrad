@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { huntingPolicySchema } from '@aincrad/shared';
 import { BALANCE } from '@aincrad/game-data';
 import { DEFAULT_POLICY, normalizePolicy, simulateHunting, swordSkillRotation, validatePolicy, type HuntingPolicy } from '../src/index.ts';
-import { area, GOING_HOME, makeState, NO_POLICY } from './hunting-helpers.ts';
+import { area, GOING_HOME, liveState, makeState, NO_POLICY } from './hunting-helpers.ts';
 import { getMonster } from '@aincrad/game-data';
 import { moveConditions, readingChance } from '../src/moveConditions.ts';
 import { getNpc } from '@aincrad/game-data';
@@ -135,15 +135,22 @@ describe('scouting and species rules', () => {
     expect([0, p, .999].map(r => executionDelay(a, undefined, r))).toEqual([0, 250, 500]);
   });
 
-  it('maps more ground, attempts escape before fighting and retries after damage without a Sword Skill', () => {
+  it('maps more ground than hunting does', () => {
+    // On the ground as it is and over a dozen hunts: a single one maps some thirty cells, give or take six, and with an enemy
+    // every fifteen seconds a scout spends most of its time getting over the ones it could not slip away from.
+    const field = area('f1-west-field');
+    const cells = (policy: HuntingPolicy) => Array.from({ length: 12 }, (_, i) => simulateHunting(liveState({ level: 12, prof: 80, armorDef: 30 }), field, policy, 300, 357 + i * 101))
+      .flatMap((r) => Object.entries(r.observations))
+      .reduce((n, [id, count]) => n + (id.startsWith('map:') && !id.endsWith(':visited') ? count : 0), 0);
+    expect(cells(scout)).toBeGreaterThan(cells(DEFAULT_POLICY) * 1.5);
+  });
+
+  it('attempts escape before fighting and retries after damage without a Sword Skill', () => {
     // Keep the observer in the field long enough to sample repeated escape attempts.
-    const state = makeState({ level: 12, prof: 80, armorDef: 30 });
+    const state = liveState({ level: 12, prof: 80, armorDef: 30 });
     const run = (policy: HuntingPolicy) => simulateHunting(state, west, policy, 300, 357, { traceBouts: 300 });
     const normal = run(DEFAULT_POLICY);
     const observed = run(scout);
-    const cells = (r: typeof normal) => Object.entries(r.observations)
-      .reduce((n, [id, count]) => n + (id.startsWith('map:') && !id.endsWith(':visited') ? count : 0), 0);
-    expect(cells(observed)).toBeGreaterThan(cells(normal) * 1.5);
     expect([observed.xpGained, normal.xpGained]).toEqual([0, 0]); // capped, scouting still matters
     expect(observed.trace.flatMap(b => b.ev).filter(e => e.k === 'kill').length)
       .toBeLessThan(normal.trace.flatMap(b => b.ev).filter(e => e.k === 'kill').length);
@@ -234,22 +241,30 @@ describe('hunting simulation', () => {
   });
 
   it('safety policy meaningfully reduces deaths (but never to zero in dangerous areas)', () => {
-    const withPolicy = deathRate(() => makeState({ level: 3, potions: 5 }), 'f1-horunka-forest', GOING_HOME);
-    const without = deathRate(() => makeState({ level: 3, potions: 5 }), 'f1-horunka-forest', NO_POLICY);
-    // The orders alone are deadly: obeyed to the letter (Phase 12 psyche off), nearly everyone dies.
-    BALANCE.psyche.enabled = false;
-    let obeyed: number;
-    try {
-      obeyed = deathRate(() => makeState({ level: 3, potions: 5 }), 'f1-horunka-forest', NO_POLICY);
-    } finally {
-      BALANCE.psyche.enabled = true;
-    }
-    expect(obeyed).toBeGreaterThan(0.9);
-    // Self-preservation (panic or a composed withdrawal) saves some, but such orders stay deadly.
-    expect(without).toBeLessThan(obeyed);
+    const hunter = () => liveState({ level: 3, potions: 5 });
+    const rates = (areaId: string) => {
+      const withPolicy = deathRate(hunter, areaId, GOING_HOME), without = deathRate(hunter, areaId, NO_POLICY);
+      // The orders alone are deadly: obeyed to the letter (Phase 12 psyche off), nearly everyone dies.
+      BALANCE.psyche.enabled = false;
+      let obeyed: number;
+      try {
+        obeyed = deathRate(hunter, areaId, NO_POLICY);
+      } finally {
+        BALANCE.psyche.enabled = true;
+      }
+      expect(obeyed, areaId).toBeGreaterThan(0.9);
+      // Self-preservation (panic or a composed withdrawal) saves some.
+      expect(without, areaId).toBeLessThan(obeyed);
+      expect(withPolicy, areaId).toBeLessThan(without * 0.25);
+      return { withPolicy, without };
+    };
+    rates('f1-horunka-forest');
+    // Where the enemies are far above the hunter such orders stay deadly all the same, and no policy makes the ground safe. (The
+    // forest was such a place until floor 1's quick monsters were given lighter blows; PSYCHE_PHASE_12.md has the numbers.)
+    const { withPolicy, without } = rates('f4-sunken');
     expect(without).toBeGreaterThan(0.75);
-    expect(withPolicy).toBeLessThan(without * 0.25);
-    expect(deathRate(() => makeState({ level: 1, potions: 5 }), 'f1-labyrinth-outskirts', GOING_HOME)).toBeGreaterThan(0.05);
+    expect(withPolicy).toBeGreaterThan(0.05);
+    expect(deathRate(() => liveState({ level: 1, potions: 5 }), 'f1-labyrinth-outskirts', GOING_HOME)).toBeGreaterThan(0.05);
   });
 
   it('character build changes outcomes in the same area', () => {

@@ -1,6 +1,6 @@
 import type { Attributes } from '@aincrad/shared';
 import { HUNTING_AREAS, ITEMS, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
-import { DEFAULT_POLICY, Rng, gateTown, maxHpFor, startingAttributes, simulateHunting, type HuntState, type HuntingPolicy } from '../src/index.ts';
+import { DEFAULT_POLICY, Rng, gateTown, huntRules, maxHpFor, startingAttributes, simulateHunting, type HuntState, type HuntingPolicy } from '../src/index.ts';
 
 /**
  * Combat tests name a ground for the enemy they need: one kind of it, in groups of its own kind, with a single road home.
@@ -33,6 +33,12 @@ export function makeState(opts: { level?: number; attrs?: Partial<Attributes>; p
     phase: 'hunting', returnLeft: 0, hotMs: 0, hotRate: 0,
   };
 }
+
+/**
+ * The same character on a hunt the server would start now, under the rules everybody plays by. Whatever says how hunting goes,
+ * a measuring script above all, sets out from this one; `makeState` alone runs on the rules of the oldest stored hunts.
+ */
+export const liveState = (opts?: Parameters<typeof makeState>[0]): HuntState => ({ ...makeState(opts), ...huntRules() });
 
 /** Whoever breaks off goes home (A48: the other choice is to recover outside and hunt on, see rest.test.ts). */
 export const NO_POLICY: HuntingPolicy = { potionAt: 0, disengageAt: 0, retreatAt: 0, crystalAt: null, swordSkills: 'balanced', recoverIn: 'town' };

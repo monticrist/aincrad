@@ -117,8 +117,9 @@ Rules, the fourteen stories and measurements: [QUESTS.md](QUESTS.md).
 - [x] Ten errands, two in each town, can be taken on once and filled again and again; they give a use to the ten materials only
       the shop would take (A49). One hears of them by coming into a town with something its people want. Hunts fill them while the
       player is away, handing over is all that waits, and nothing is lost by coming late.
-- [x] Measured on all twelve grounds: a lot takes a lone hunter of level 5 one to two hours where its material is common, and
-      errands add at most 9 % to an hour's income ([table](QUESTS.md)).
+- [x] Measured on all twelve grounds: a lot takes a lone hunter of level 5 one to three hours where its material is common, and
+      errands add at most some 9 % to an hour's income ([table](QUESTS.md)). The ore shards are for a party that can hold out in
+      the labyrinth.
 - [x] Migration `0021_errands` adds `character_errands`.
 
 ## Survival in the field (2026-12-23)
@@ -128,19 +129,28 @@ Rules: [GAME_DESIGN §5.1.0a](GAME_DESIGN.md). Measurements: [FIRST_FLOOR_FIELD.
       With a line of 90 % a third of the fights began under it; now only those where a rest is found (about 1 %).
 - [x] Resting takes half a minute of preparation, then heals 2.5 times as fast; enemies find it at 1–5 % of the usual chance.
 - [x] Stress from concentration ends a hunt at 90; camp breaks, cooking and fishing hold it off.
-- [x] Deaths of lone level 5 hunters fell from 58–485 to 0–7 per 100 hours on the open grounds (0–4 with the innate traits
-      every character has); the grove and the labyrinth stay places for parties. Two hunters are now as safe as three
-      (before: 5–67 deaths per 100 h in the keep, the marsh and the forest).
-- [x] Hired companions tire before the player does and set the party's pace: at 50 stress they ask for a camp break. The ground
-      table used to measure them with a fresh head every 15 seconds, which showed parties earning up to 2.3 times what they do;
-      now their stress is carried on as on the server. Six level 8 hunters make 617 Col an hour on the barren terrace, not 1,415,
-      and no ground pays six more than the windy grassland (1,147).
+- [x] Floor 1 is balanced and measured by the rules the server gives every new hunt. Five measuring scripts had left them out,
+      so its monsters struck less often there than in the game, and the first tables of this section were far too good.
+      `huntRules()` now says what a new hunt runs on, for the server as for the scripts, and a test checks that they use it.
+- [x] A monster that strikes more often strikes lighter. Floor 1's had been given a quicker timetable without that: in 100 hours
+      a lone level 5 hunter died 19–40 times in the marsh, the vale, the terrace, the forest and the keep, 101 times in the grove
+      and some 300 times in the labyrinth. Now it is 0–4 times on the open grounds, 17 in the grove (none once the fruit is known),
+      and 8–9 in the labyrinth, where one alone rests nine tenths of the time and earns less than half of what the first field pays.
+      Two or three die at most twice in 100 hours outside the grove and the labyrinth.
+- [x] All fourteen stories can be lived through some nineteen times in twenty or more at the level and size they are recommended
+      for. By the server's rules nine could not ([table](QUESTS.md)).
+- [x] Hired companions tire before the player does and set the party's pace: at 50 stress they ask for a camp break. They share the
+      watch there, and each on its feet eases everyone's strain 20 % faster. Dangerous ground now pays a party more than a meadow:
+      six level 8 hunters make 1,142 Col an hour on the windy grassland, 1,434 in the forest and 1,697 in the keep. Before, waiting
+      for the first to tire took most of the hunt there, and they made 1,079, 447 and 666.
+- [x] How often a hunt is settled makes no difference. Companions' stress was rounded at every settlement, so a party earned less
+      while its screen was open (every 15 seconds) than while it was closed (every five minutes): six hunters up to 14 %, three up to 12 %.
 - [x] Policies stored before this recover in the field unless told otherwise; `recoverIn: 'town'` is the earlier behaviour.
 - [x] The browser tests measure sideways scrolling against the screen they asked for (`sidewaysScroll`). Compared with
       `innerWidth`, as before, a phone could not fail: it widens that to the page. One screen had slipped through, the fork of a story.
-- [x] Checked: leaving the techniques to the character is about as safe as any single one. Six level 8 hunters in the lower
-      labyrinth, with innate traits and enough practice for Sonic Leap, die 5.0 times in 100 hours with the automatic choice, 3.6
-      with Rage Spike alone and 5.3 with Sonic Leap alone (1,000 hours each, ± 0.8).
+- [x] Checked: leaving the techniques to the character costs little against the best single one. Six level 8 hunters in the lower
+      labyrinth, with innate traits and enough practice for Sonic Leap, die 8.1 times in 100 hours with the automatic choice, 5.7
+      with Rage Spike alone and 6.4 with Sonic Leap alone (1,000 hours each, ± 0.9), and earn 3 to 5 % less.
 
 ## How a boss changes, kept for the next raid (2026-12-23)
 Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).

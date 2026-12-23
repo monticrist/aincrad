@@ -24,6 +24,8 @@ export const restHp = (own: number, companions: readonly number[]): number =>
 export const breaksAt = (p: Pick<HuntingPolicy, 'breakAt'>): number | null => (p.breakAt === undefined ? CAMP.defaultAt : p.breakAt);
 /** Where a break at this stress line stops: far enough below it that the hunt can go on for a while. */
 export const calmLine = (line: number) => Math.max(CAMP.floor, line - CAMP.relief);
+/** How much faster strain eases for everyone at rest, with this many companions on their feet to share the watch. */
+export const sharedWatch = (companions: number) => 1 + CAMP.watch * companions;
 
 /**
  * What one rest takes that nothing interrupts: seconds of settling in, seconds of resting, and the HP % it ends at. `rate` is

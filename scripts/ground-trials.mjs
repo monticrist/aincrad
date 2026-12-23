@@ -2,30 +2,28 @@
 // its rests, and the way back to a known town, over and over. Everyone keeps the level, skill and gear they start with, so
 // what differs between two rows is the ground. They hunt as a new character does, and rest in the field (A48), so nothing
 // would ever send most of them home: after OUT=4 hours the player calls them back to stock up.
-// Companions tire as they do on the server: their stress stays with them for the whole outing, and they set out rested again.
-// Each bout is settled by itself, as while the player watches. The engine rounds companions' stress at every settlement, so a
-// party whose player is away, settled five minutes at a time, gets over it sooner and earns up to a quarter more.
+// Everybody fights by the server's rules (`liveState`). Companions tire for as long as an outing lasts and set out rested again.
 // node --import tsx scripts/ground-trials.mjs [floor] [hours per row] [ground id part…]      e.g. 1 60 marsh keep
 // CASES=lv5,lv5:3   which hunters (see HUNTERS; `:n` = with companions, n in all)      TOWNS=gate   only the gate town known
 // TRAITS=1   somebody else sets out each time, with two innate traits as every character has; without it nobody has any
 import { BALANCE, FLOORS, HUNTING_AREAS, NPC_ADVENTURERS, shopWeapon } from '@aincrad/game-data';
 import { STARTING_POLICY, boutsToGround, characterFeatures, gateTown, npcAlly, setOut, simulateHunting, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
-import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const [floor = 1, hours = 60] = process.argv.slice(2, 4).map(Number);
 const wanted = process.argv.slice(4);
 const HOUR = 3600 / BALANCE.hunting.boutSeconds, longest = Number(process.env.OUT ?? 4) * HOUR;
 const iron = shopWeapon('oneHandedSword', 1), G = BALANCE.gear;
 const geared = (level, prof) => {
-  const s = makeState({ level, weapon: iron.id, prof, armorDef: G.firstArmor + G.armorPerFloor * (floor - 1), potions: 5 });
+  const s = liveState({ level, weapon: iron.id, prof, armorDef: G.firstArmor + G.armorPerFloor * (floor - 1), potions: 5 });
   return { ...s, weapon: { ...s.weapon, atk: Math.round(s.weapon.atk * (1 + G.weaponPerFloor * (floor - 1))) } };
 };
 /** The first floor's stages, by level: the starter kit, then armour (3), then the iron sword (5). */
 const HUNTERS = {
-  lv1: () => makeState({ level: 1, potions: 3 }),
-  lv2: () => makeState({ level: 2, prof: 30, potions: 5 }),
-  lv3: () => makeState({ level: 3, prof: 60, armorDef: G.firstArmor, potions: 5 }),
-  lv4: () => makeState({ level: 4, prof: 90, armorDef: G.firstArmor, potions: 5 }),
+  lv1: () => liveState({ level: 1, potions: 3 }),
+  lv2: () => liveState({ level: 2, prof: 30, potions: 5 }),
+  lv3: () => liveState({ level: 3, prof: 60, armorDef: G.firstArmor, potions: 5 }),
+  lv4: () => liveState({ level: 4, prof: 90, armorDef: G.firstArmor, potions: 5 }),
   lv5: () => geared(5, 120), lv6: () => geared(6, 150), lv8: () => geared(8, 200), lv10: () => geared(10, 260),
 };
 const TEAM = ['npc-tank-1', 'npc-support-1', 'npc-striker-1', 'npc-tank-2', 'npc-striker-2']
@@ -35,16 +33,6 @@ const cases = (process.env.CASES ?? 'lv1,lv3,lv5,lv8,lv5:3,lv8:6').split(',').ma
 const gate = gateTown(floor), towns = FLOORS[floor].towns.map((t) => t.id);
 const knows = (t) => t === gate || process.env.TOWNS !== 'gate';
 const told = Object.fromEntries(towns.filter(knows).map((t) => [townFragment(t), 'verified']));
-
-/**
- * The companions after a bout, carried on as the server does it (activity.ts): their HP and stress stay with them, and one past
- * its stress limit asks to rest and is not taken along again until the next outing.
- */
-const after = (r, party) => {
-  const allies = party.allies.map((a) => ({ ...a, hp: r.allyHp[a.key] ?? a.hp, mind: { ...a.mind, stress: r.allyStress[a.key] ?? a.mind.stress } }))
-    .filter((a) => a.mind.stress <= BALANCE.psyche.npcRestAbove);
-  return allies.length ? { ...party, allies } : undefined;
-};
 
 function trial(area, { hunter, size }) {
   const fresh = { ...HUNTERS[hunter](), told, ...(size > 1 && { party: { role: 'striker', leader: true, allies: TEAM.slice(0, size - 1) } }) };
@@ -71,7 +59,7 @@ function trial(area, { hunter, size }) {
       const recalled = out >= longest && r.state.phase === 'hunting' ? { ...turnTo(area, best, r.state), camp: undefined } : {};
       // the same hunter throughout: what is measured is the ground, not what a long hunt teaches
       state = { ...r.state, ...recalled, level: fresh.level, xp: 0, maxHp: fresh.maxHp, attributes: fresh.attributes, weaponSkill: fresh.weaponSkill,
-        weaponDurability: 100, familiarity: { patterns: {}, weapons: {}, psyche: r.state.familiarity.psyche }, ...(state.party && { party: after(r, state.party) }) };
+        weaponDurability: 100, familiarity: { patterns: {}, weapons: {}, psyche: r.state.familiarity.psyche } };
       continue;
     }
     if (r.outcome === 'dead') { sum.dead++; sum.deadOnRoad += +walking; } else sum.trips++;

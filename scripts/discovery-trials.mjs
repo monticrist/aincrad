@@ -1,9 +1,10 @@
 // How long the first towns stay hidden (A44): a newcomer who knows only the gate town keeps going out to one ground until
-// its next town is found, hunting or surveying. What was mapped is kept between outings, as the account keeps it.
+// its next town is found, hunting or surveying. What was mapped is kept between outings, as the account keeps it. Fights go by
+// the server's rules (`liveState`).
 // node --import tsx scripts/discovery-trials.mjs [runs per row] [ground id part…]
 import { FLOORS, HUNTING_AREAS } from '@aincrad/game-data';
 import { STARTING_POLICY, boutsToGround, gateTown, setOut, simulateHunting, townFragment, townRoutes } from '@aincrad/game-engine';
-import { makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const runs = Number(process.argv[2] ?? 60), wanted = process.argv.slice(3);
 const LIMIT = 3 * 240; // three hours
@@ -17,7 +18,7 @@ for (const area of Object.values(HUNTING_AREAS).filter((a) => a.floor === FLOOR 
     const found = {}, deaths = [], cellsAt = [];
     for (let run = 1; run <= runs; run++) {
       let rng = run * 7919, knowledge = {}, counts = {}, dead = 0;
-      const seen = {}, fresh = () => ({ ...makeState({ level, prof: level * 20, armorDef: level > 1 ? 4 : 1, potions: 3 }), knowledge, knowledgeCounts: counts });
+      const seen = {}, fresh = () => ({ ...liveState({ level, prof: level * 20, armorDef: level > 1 ? 4 : 1, potions: 3 }), knowledge, knowledgeCounts: counts });
       const knows = (t) => t === gate || !!knowledge[townFragment(t)];
       const leave = (here) => {
         const walk = boutsToGround(area, here, townRoutes(FLOOR, here, knows, () => true));
