@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { openEntry, openView, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Raid Operation R1 in the browser: leaders assign party missions in raid preparation (within their authority), the
@@ -73,11 +73,14 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await expect(other.getByText('레이드에 참가했습니다.')).toBeVisible();
 
   // the second leader edits only their own party; the raid leader's party is read-only with the reason
+  await openView(other, '작전');
   const otherPlan = other.getByRole('region', { name: '파티 임무' });
   await expect(otherPlan.getByText('아직 아무도 고치지 않아 기본 작전이 적용됩니다.')).toBeVisible();
+  await openEntry(other, leadParty);
   const theirLead = otherPlan.getByRole('region', { name: leadParty });
   await expect(theirLead.getByText('레이드 리더나 그 파티의 파티장만 바꿀 수 있습니다')).toBeVisible();
   await expect(theirLead.getByRole('button', { name: '임무 추가' })).toHaveCount(0);
+  await openEntry(other, otherParty);
   const own = otherPlan.getByRole('region', { name: otherParty });
   await expect(own.getByLabel('임무', { exact: true }).first()).toHaveValue('clearAdds');
   // each player's own choice for their own character: the other's stays as it was
@@ -93,6 +96,7 @@ test('raid operation: mission assignment, live mission status and an authorized 
     await r.fulfill({ json: { ...json, raid: { ...json.raid, floor: 2 } } });
   });
   await other.reload();
+  await openView(other, '편성');
   await expect(other.locator('#raid-parties')).toContainText('제2층 보스에 도전하는 레이드입니다. 출발할 때 모두 그 층으로 모입니다.');
   await noHorizontalOverflow(other);
   await shot(other, 'op-raid-elsewhere', p);
@@ -100,30 +104,36 @@ test('raid operation: mission assignment, live mission status and an authorized 
 
   // the raid leader redirects the second party's approach to the north flank
   await page.reload();
+  await openView(page, '작전');
   const plan = page.getByRole('region', { name: '파티 임무' });
   const second = plan.getByRole('region', { name: otherParty });
+  await openEntry(page, otherParty);
   await second.getByLabel('목적지').selectOption({ label: '보스 북측 측면' });
   await second.getByRole('button', { name: '임무 저장' }).click();
   await expect(page.getByText('파티 임무를 저장했습니다.')).toBeVisible();
   await expect(plan.getByText('아직 아무도 고치지 않아 기본 작전이 적용됩니다.')).toHaveCount(0);
   // an impossible plan is refused with the reason (a step after a never-ending boss engagement needs a start condition)
   const mine = plan.getByRole('region', { name: leadParty });
+  await openEntry(page, leadParty);
   await mine.getByRole('button', { name: '임무 추가' }).click();
   await mine.getByRole('button', { name: '임무 저장' }).click();
   await expect(page.getByText('파티 임무를 확인하세요. 시작할 수 없는 조합이 있습니다.')).toBeVisible();
   await page.reload();
+  await openEntry(page, otherParty);
   await expect(page.getByRole('region', { name: '파티 임무' }).getByRole('region', { name: otherParty })).toBeVisible();
   await noHorizontalOverflow(page);
   await shot(page, 'op-raid-plan', p);
 
   // set out (QA control; the booked hour is covered by milestone5.spec.ts and the server's own tests)
+  await openView(page, '시각');
   await page.getByRole('button', { name: '개발용: 지금 출발' }).click();
   await expect(page).toHaveURL(/\/battle\//);
   const op = page.getByRole('region', { name: '작전' });
   // the party's own mission card (its name is also an <option> of the order form's target list)
   await expect(op.locator('strong').filter({ hasText: leadParty })).toBeVisible();
-  await expect(op.getByText('보스 교전').first()).toBeVisible();
-  await expect(op.getByText('잡몹 정리').first()).toBeVisible();
+  const missions = op.locator('.op-status'); // the order form offers the same missions by name
+  await expect(missions.getByText('보스 교전').first()).toBeVisible();
+  await expect(missions.getByText('잡몹 정리').first()).toBeVisible();
   // live states carry an icon and a word, never colour alone
   await expect(op.locator('.op-state').first()).toContainText(/대기|이동·준비 중|수행 중|완료/);
 
@@ -137,7 +147,7 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await form.getByRole('button', { name: '명령 내리기' }).click();
   await expect(op.getByText('명령을 보냈습니다. 전달되면 전장에 반영됩니다.')).toBeVisible();
   await expect(op.getByText(`${otherParty}: 지정 위치로 이동 · 집결지`)).toBeVisible();
-  await expect(op.getByText('지정 위치로 이동').first()).toBeVisible();
+  await expect(missions.getByText('지정 위치로 이동').first()).toBeVisible();
   // a point can also be picked on the battlefield
   const canvas = page.getByRole('region', { name: '전장' }).locator('canvas');
   await expect(canvas).toHaveAttribute('aria-label', /전술 지점 8곳/);
@@ -178,6 +188,7 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await page.waitForTimeout(2500);
   await page.reload();
   await expect(page.getByRole('region', { name: '작전' }).getByText('전달됨').first()).toBeVisible();
+  await openView(page, '기록');
   await page.getByRole('region', { name: '전투 기록' }).getByRole('button', { name: '전술' }).click();
   await expect(page.getByRole('region', { name: '전투 기록' }).getByText(new RegExp(`${otherParty}에 명령 전달`))).toBeVisible();
   // leave the boss room free for the next raid on this shared server

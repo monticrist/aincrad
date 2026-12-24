@@ -1,28 +1,30 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
 import {
   ko, type AuctionView, type CreateInfoListingRequest, type InfoListingView, type InfoPurchaseResult, type MarketResponse,
 } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { MapKnowledgeGrid, MonsterKnowledgeGrid } from '../components/game/Knowledge.tsx';
+import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
+import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
 import { duration, fmt } from '../lib/format.ts';
+import { useView } from '../lib/view.ts';
 
 const m = ko.market;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
-type Tab = 'items' | 'info' | 'mine';
+const TABS = ['items', 'info', 'mine'] as const;
 type Msg = { tone: 'success' | 'danger'; text: string } | null;
 
 export function MarketPage() {
   const { refresh } = useGame();
   const [data, setData] = useState<MarketResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { hash } = useLocation();
-  const [tab, setTab] = useState<Tab>(hash === '#info' ? 'info' : 'items');
+  const [tab, setTab] = useView(TABS, (id) => TABS.find((t) => t === id));
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<Msg>(null);
   const [purchase, setPurchase] = useState<InfoPurchaseResult | null>(null);
@@ -32,6 +34,8 @@ export function MarketPage() {
     api.market().then(setData, (e) => setError(e instanceof ApiFailure ? e.code : 'generic'));
   }, []);
   useEffect(load, [load]);
+  // what one has just bought is shown before the offers
+  useEffect(() => { if (purchase) document.getElementById('purchase-result')?.scrollIntoView({ block: 'nearest' }); }, [purchase]);
 
   /** Runs a market action that returns a fresh market view, then refreshes Col and inventory. */
   const run = async (key: string, fn: () => Promise<MarketResponse>, ok: string) => {
@@ -75,84 +79,23 @@ export function MarketPage() {
   const away = data.inTown ? null : m.notInTown;
 
   return (
-    <div className="mk">
-      <Plate id="mk-market" title={m.title} headingLevel="h1" meta={<span className="num">{m.col(fmt(data.col))}</span>}>
-        <p className="muted kn-lead">{m.lead}</p>
-        {away && <StatusLine tone="caution">{away}</StatusLine>}
-        <div className="mk-tabs" role="tablist" aria-label={m.title}>
-          {(['items', 'info', 'mine'] as const).map((t) => (
-            <button
-              key={t} type="button" role="tab" id={`mk-tab-${t}`} aria-controls={`mk-panel-${t}`} aria-selected={tab === t}
-              className="mk-tab" onClick={() => { setTab(t); setMsg(null); setPurchase(null); }}
-            >
-              {m.tabs[t]}
-            </button>
-          ))}
-        </div>
-        {msg && <StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine>}
-      </Plate>
-
-      <div role="tabpanel" id={`mk-panel-${tab}`} aria-labelledby={`mk-tab-${tab}`} className="mk-panel">
+    <Board className="market" sideLabel={tab === 'items' ? m.listItem : m.listInfo} head={
+      <header className="page-line">
+        <h1>{m.title}</h1>
+        <p className="muted">{m.lead}</p>
+        <strong className="num">{m.col(fmt(data.col))}</strong>
+      </header>
+    } side={
+      <div className="board-card">
         {tab === 'items' && (
-          <div className="mk-grid">
-            <Plate id="mk-auctions" title={m.auctions} flush>
-              {data.auctions.length === 0 ? <EmptyState>{m.noAuctions}</EmptyState> : (
-                <ul className="mk-list">
-                  {data.auctions.map((a) => (
-                    <AuctionRow key={a.id} a={a} busy={busy} away={away} col={data.col}
-                      onBid={(amount) => run(`bid-${a.id}`, () => api.bid(a.id, amount), m.bidPlaced)}
-                      onBuyout={() => run(`bo-${a.id}`, () => api.buyout(a.id), m.bidPlaced)} />
-                  ))}
-                </ul>
-              )}
-              <p className="faint mk-note">{m.escrowNote}</p>
-            </Plate>
             <ListItemForm data={data} away={away} busy={busy === 'list'}
               onSubmit={(req) => run('list', () => api.createAuction(req), m.listed)} />
-          </div>
         )}
-
         {tab === 'info' && (
-          <div className="mk-grid">
-            <div className="mk-col">
-              <Plate id="mk-info-listings" title={m.infoListings} flush>
-                {data.infoListings.length === 0 ? <EmptyState>{m.noInfo}</EmptyState> : (
-                  <ul className="mk-list">
-                    {data.infoListings.map((l) => (
-                      <InfoRow key={l.id} l={l} busy={busy === `buy-${l.id}`} away={away} col={data.col} onBuy={() => buyInfo(l.id)} />
-                    ))}
-                  </ul>
-                )}
-                <p className="faint mk-note">{m.noPreview} {m.tradedCap}</p>
-              </Plate>
-              {purchase && (purchase.monster || purchase.area || purchase.quest) && (
-                <Plate id="purchase-result" title={m.changedSlots}>
-                  {purchase.monster && <MonsterKnowledgeGrid monster={purchase.monster} changed={new Set(purchase.changed)} />}
-                  {purchase.area && <MapKnowledgeGrid area={purchase.area} changed={new Set(purchase.changed)} />}
-                  {purchase.quest && <>
-                    <p><strong>{purchase.quest.nameKo}</strong> · <Link to="/quests">{ko.quest.story.open}</Link></p>
-                    <ul className="kn-effects">{purchase.quest.lines.map((line) => <li key={line}>{line}</li>)}</ul>
-                  </>}
-                </Plate>
-              )}
-            </div>
             <SellInfoForm data={data} away={away} busy={busy === 'sell-info'}
               onSubmit={(req) => run('sell-info', () => api.createInfoListing(req), m.infoListed)} />
-          </div>
         )}
-
         {tab === 'mine' && (
-          <div className="mk-grid">
-            <Plate id="mk-my-auctions" title={m.myAuctions} flush>
-              {data.myAuctions.length === 0 ? <EmptyState>{m.noMyAuctions}</EmptyState> : (
-                <ul className="mk-list">
-                  {data.myAuctions.map((a) => (
-                    <AuctionRow key={a.id} a={a} busy={busy} away={away} col={data.col}
-                      onCancel={() => run(`cancel-${a.id}`, () => api.cancelAuction(a.id), m.cancelled)} />
-                  ))}
-                </ul>
-              )}
-            </Plate>
             <Plate id="mk-my-info" title={m.listInfo} flush>
               {data.myInfoListings.length === 0 ? <EmptyState>{m.noInfo}</EmptyState> : (
                 <ul className="mk-list">
@@ -171,10 +114,63 @@ export function MarketPage() {
                 </ul>
               )}
             </Plate>
-          </div>
         )}
       </div>
-    </div>
+    }>
+      <ViewTabs label={m.title} value={tab} onChange={(t) => { setTab(t); setMsg(null); setPurchase(null); }} tabs={TABS.map((id) => ({ id, label: m.tabs[id] }))} />
+      {away && <StatusLine tone="caution">{away}</StatusLine>}
+      {msg && <StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine>}
+      <ViewPanel view={tab}>
+        {tab === 'items' && (
+            <Plate id="mk-auctions" title={m.auctions} flush>
+              {data.auctions.length === 0 ? <EmptyState>{m.noAuctions}</EmptyState> : (
+                <ul className="mk-list">
+                  {data.auctions.map((a) => (
+                    <AuctionRow key={a.id} a={a} busy={busy} away={away} col={data.col}
+                      onBid={(amount) => run(`bid-${a.id}`, () => api.bid(a.id, amount), m.bidPlaced)}
+                      onBuyout={() => run(`bo-${a.id}`, () => api.buyout(a.id), m.bidPlaced)} />
+                  ))}
+                </ul>
+              )}
+              <p className="faint mk-note">{m.escrowNote}</p>
+            </Plate>
+        )}
+        {tab === 'info' && <>
+          {purchase && (purchase.monster || purchase.area || purchase.quest) && (
+            <Plate id="purchase-result" title={m.changedSlots}>
+              {purchase.monster && <MonsterKnowledgeGrid monster={purchase.monster} changed={new Set(purchase.changed)} />}
+              {purchase.area && <MapKnowledgeGrid area={purchase.area} changed={new Set(purchase.changed)} />}
+              {purchase.quest && <>
+                <p><strong>{purchase.quest.nameKo}</strong> · <Link to="/quests">{ko.quest.story.open}</Link></p>
+                <ul className="kn-effects">{purchase.quest.lines.map((line) => <li key={line}>{line}</li>)}</ul>
+              </>}
+            </Plate>
+          )}
+          <Plate id="mk-info-listings" title={m.infoListings} flush>
+            {data.infoListings.length === 0 ? <EmptyState>{m.noInfo}</EmptyState> : (
+              <ul className="mk-list">
+                {data.infoListings.map((l) => (
+                  <InfoRow key={l.id} l={l} busy={busy === `buy-${l.id}`} away={away} col={data.col} onBuy={() => buyInfo(l.id)} />
+                ))}
+              </ul>
+            )}
+            <p className="faint mk-note">{m.noPreview} {m.tradedCap}</p>
+          </Plate>
+        </>}
+        {tab === 'mine' && (
+            <Plate id="mk-my-auctions" title={m.myAuctions} flush>
+              {data.myAuctions.length === 0 ? <EmptyState>{m.noMyAuctions}</EmptyState> : (
+                <ul className="mk-list">
+                  {data.myAuctions.map((a) => (
+                    <AuctionRow key={a.id} a={a} busy={busy} away={away} col={data.col}
+                      onCancel={() => run(`cancel-${a.id}`, () => api.cancelAuction(a.id), m.cancelled)} />
+                  ))}
+                </ul>
+              )}
+            </Plate>
+        )}
+      </ViewPanel>
+    </Board>
   );
 }
 

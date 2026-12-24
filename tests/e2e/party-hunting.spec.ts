@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advancePinned, openSetting, openSpecies, openView, pickGround, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, openEntry, openSetting, openSpecies, openView, pickGround, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /** Pinned character and hunt (dev fixtures): the party survives the field hunts below (checked by running this spec). */
 const PARTY_SEED = 3;
@@ -25,7 +25,9 @@ test('party hunting: technique chain, Switch, companions, hate and monster moves
   await page.getByRole('region', { name: '파티 만들기' }).getByText('공격수').click();
   await page.getByRole('button', { name: '파티 만들기' }).click();
   await expect(page.getByText(/고용한 모험가는 파티원이 사냥할 때 함께 나갑니다/)).toBeVisible();
+  await openView(page, '모험가');
   const hire = page.getByRole('region', { name: 'NPC 모험가 고용' });
+  await openEntry(page, '바렌');
   await hire.getByRole('listitem').filter({ hasText: '바렌' }).getByRole('button', { name: '고용' }).click();
   await expect(page.getByText('모험가를 고용했습니다.')).toBeVisible();
 

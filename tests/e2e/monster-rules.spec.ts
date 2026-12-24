@@ -205,6 +205,7 @@ test('NPC field command is offered, accepted and revoked without transferring pa
   expect((await post('party',{name:'사냥대',role:'striker'})).ok()).toBe(true);
   expect((await post('party/hire',{npcId:'npc-tank-1'})).ok()).toBe(true);
   await page.goto('/party');
+  await openView(page, '동료 운용');
   const field = page.getByRole('region', {name:'사냥 지휘'});
   await field.getByLabel('현장 지휘관').selectOption('npc-tank-1');
   await expect(field.getByText('바렌의 제안')).toBeVisible();

@@ -49,8 +49,15 @@ const PAGES: [name: string, path: string, act?: RegExp][] = [
   ['effects', '/knowledge?view=effects'],
   ['archive', '/knowledge?view=all'],
   ['market', '/market', /^(입찰|경매 올리기)$/],
+  ['info', '/market#info', /^(정보 구입|정보 올리기)$/],
   ['party', '/party', /^(파티 만들기|함께 사냥하러 가기)$/],
+  ['hire', '/party#party-hire', /^(고용|함께 사냥하러 가기)$/],
+  ['plans', '/party#npc-plan', /^(타임라인 적용|함께 사냥하러 가기)$/],
+  ['tactics', '/party?view=tactics', /^(프리셋 적용|함께 사냥하러 가기)$/],
   ['raid', '/raid', /^(레이드 결성|파티로 참가|이 시각으로 예약|예약 취소)$/],
+  ['booking', '/raid?view=time', /^(이 시각으로 예약|예약 취소)$/],
+  ['missions', '/raid?view=plan'],
+  ['orders', '/raid?view=tactics'],
   ['more', '/more'],
 ];
 
@@ -149,7 +156,7 @@ try {
   }
   if (wanted('hunter')) {
     const api = await person(async (a) => { const name = await veteran(a, 'hunter'); await fullParty(a, `${name} 일행`); await hunt(a, 'f1-horunka-forest'); await post(a, '/api/dev/advance', { minutes: 150, rngState: 4242 }); });
-    await look(browser, 'hunter', await api.storageState(), only('dashboard', 'hunting', 'report', 'doctrine', 'monsters', 'equipment', 'party'));
+    await look(browser, 'hunter', await api.storageState(), only('dashboard', 'hunting', 'report', 'doctrine', 'monsters', 'equipment', 'party', 'hire', 'plans', 'tactics'));
     await home(api).catch(() => undefined);
   }
   if (wanted('raider') || wanted('battle')) {
@@ -166,7 +173,7 @@ try {
     const startsAt = new Date(Date.parse(timetable.from) + 4 * timetable.slotMinutes * 60_000).toISOString();
     await post(lead, '/api/raid/book', { startsAt, acknowledgeRisk: true });
     const state = await lead.storageState();
-    await look(browser, 'raider', state, only('raid', 'party', 'dashboard'));
+    await look(browser, 'raider', state, only('raid', 'booking', 'missions', 'orders', 'party', 'dashboard'));
     if (wanted('battle')) {
       const { battleId } = await post(lead, '/api/dev/raid-depart');
       await look(browser, 'battle', state, [['battle', `/battle/${battleId}`, /^명령 내리기$/]]);

@@ -37,6 +37,8 @@ interface StageProps {
   parties: { id: string; name: string }[];
   overlay: StageOverlay | null;
   onPickPoint: ((p: { x: number; y: number }) => void) | null;
+  /** px of the window's height taken by what stands around the stage, when it is to fit the window with it */
+  around?: number;
   /** Raid laboratory only; opt-in, no change to ordinary battles. */
   riggedBoss?: boolean;
   /** Settled raid-lab replay only. tick can advance past the authoritative end for the visual tail. */
@@ -110,7 +112,8 @@ export function CombatStage(props: StageProps) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [lod, setLod] = useState<Lod>('nearby');
-  const height = Math.round(Math.min(Math.max(width * (width < 560 ? 0.82 : 0.56), 280), Math.max(320, (typeof window === 'undefined' ? 900 : window.innerHeight) * 0.72)));
+  const tall = typeof window === 'undefined' ? 900 : window.innerHeight;
+  const height = Math.round(Math.min(Math.max(width * (width < 560 ? 0.82 : 0.56), 280), Math.max(320, props.around ? tall - props.around : tall * 0.72)));
   const script = useMemo(() => buildMotionScript(props.units, props.events, props.tickMs), [props.units, props.events, props.tickMs]);
   // each telegraph's authoritative life (its impact, or the event that ended its wind-up first)
   const spans = useMemo(() => telegraphSpans(props.events), [props.events]);

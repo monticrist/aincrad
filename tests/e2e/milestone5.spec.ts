@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { gotoNav, sidewaysScroll } from './fixtures.ts';
+import { gotoNav, openView, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Milestone 5 browser verification: the branching floor quest, directive presets with a diff preview, a raid with a
@@ -56,6 +56,7 @@ test('floor quest, presets, raid hierarchy and boss battle', async ({ page, brow
   await page.getByLabel('파티 이름').fill(partyName);
   await page.getByRole('button', { name: '파티 만들기' }).click();
   await expect(page.getByRole('heading', { name: partyName })).toBeVisible();
+  await openView(page, '전술 지시');
   const presets = page.getByRole('region', { name: '전술 프리셋' });
   await presets.getByPlaceholder('프리셋 이름').fill('기본형');
   await presets.getByRole('button', { name: '현재 지시 저장' }).click();
@@ -72,6 +73,7 @@ test('floor quest, presets, raid hierarchy and boss battle', async ({ page, brow
   await page.getByLabel('레이드 이름').fill(`공략-${p}`.slice(0, 24));
   await page.getByRole('button', { name: '레이드 결성' }).click();
   await expect(page.getByText('레이드를 결성했습니다.')).toBeVisible();
+  await openView(page, '지시');
   const raidDirs = page.getByRole('region', { name: '레이드 지시' });
   await raidDirs.getByRole('radiogroup', { name: '대형' }).getByText('산개', { exact: true }).click();
   await expect(page.getByText('레이드 지시를 바꿨습니다.')).toBeVisible();
@@ -90,8 +92,10 @@ test('floor quest, presets, raid hierarchy and boss battle', async ({ page, brow
   await other.getByRole('region', { name: '모집 중인 레이드' }).getByRole('listitem').filter({ hasText: `공략-${p}`.slice(0, 24) })
     .getByRole('button', { name: '파티로 참가' }).click();
   await expect(other.getByText('레이드에 참가했습니다.')).toBeVisible();
+  await openView(other, '지시');
   await expect(other.getByRole('region', { name: '레이드 지시' }).getByText('레이드 리더만 변경할 수 있습니다')).toBeVisible();
   await other.goto('/party');
+  await openView(other, '전술 지시');
   const od = other.getByRole('region', { name: '전술 지시' });
   await expect(od.getByText('레이드 리더만 변경할 수 있습니다').first()).toBeVisible();
   await expect(od.getByRole('radiogroup', { name: '대형' }).getByRole('radio', { name: '산개' })).toBeChecked();
@@ -99,7 +103,9 @@ test('floor quest, presets, raid hierarchy and boss battle', async ({ page, brow
 
   // The hour is the raid leader's to book; the other party sees the same form read-only
   await page.reload();
+  await openView(page, '편성');
   await expect(page.getByRole('region', { name: `공략-${p}`.slice(0, 24) }).getByText(otherParty)).toBeVisible();
+  await openView(page, '시각');
   const booking = page.getByRole('region', { name: '공략 시각', exact: true });
   await expect(booking.getByText('아직 예약한 시각이 없습니다.')).toBeVisible();
   await noHorizontalOverflow(page);
@@ -116,6 +122,7 @@ test('floor quest, presets, raid hierarchy and boss battle', async ({ page, brow
   await noHorizontalOverflow(page);
   await shot(page, 'm5-raid-booked', p);
   await other.goto('/raid');
+  await openView(other, '시각');
   const seen = other.getByRole('region', { name: '공략 시각', exact: true });
   await expect(seen.getByText('레이드 리더만 시각을 예약할 수 있습니다')).toBeVisible();
   await expect(seen.getByLabel('시각', { exact: true })).toBeDisabled();
@@ -130,6 +137,7 @@ test('floor quest, presets, raid hierarchy and boss battle', async ({ page, brow
 
   // The other party leader commands their own categories but not the raid's
   await other.goto(page.url());
+  await openView(other, '지시');
   const live = other.getByRole('region', { name: '전술 지시' });
   await expect(live.getByText('레이드 리더만 변경할 수 있습니다').first()).toBeVisible();
   await live.getByRole('radiogroup', { name: '공격' }).getByText('집중 공격').click();

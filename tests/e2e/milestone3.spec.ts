@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { gotoNav, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { gotoNav, openEntry, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /** Pinned characters and scouting trip (dev fixtures): the scout reaches town safely (checked by running this spec). */
 const SCOUT_SEED = 3;
@@ -60,6 +60,7 @@ test('knowledge from hunting, information trading and auctions', async ({ page, 
 
   // Bestiary: the boar has fragments; monsters never met are absent from the page entirely.
   await gotoNav(page, '몬스터 도감');
+  await openEntry(page, '프렌지 보어');
   await expect(page.getByRole('region', { name: '프렌지 보어' })).toBeVisible();
   await expect(page.getByRole('region', { name: '프렌지 보어' }).getByText('관찰').first()).toBeVisible();
   const html = await page.content();

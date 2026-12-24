@@ -5,6 +5,7 @@ import {
   type OperationIssue, type PositionRef, type RaidOperationView, type ZoneDef,
 } from '@aincrad/shared';
 import { Button } from '../ui/Button.tsx';
+import { Split, SplitNow, type Picked } from '../ui/Split.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 
 const O = ko.operation;
@@ -225,10 +226,15 @@ export function OrderForm({ op, picked, busy, onSend, tickMs }: {
 
 const issueText = (i: OperationIssue) => O.issues[i.code] ?? ko.errors.generic;
 
-export function OperationPlanEditor({ op, parties, isRaidLeader, busy, onSave, onReset }: {
+/** Missions changed but not saved yet, each with the ones it started from: a plan saved meanwhile takes their place. */
+export type MissionDrafts = Record<string, { from: string; steps: MissionStep[] } | undefined>;
+
+export function OperationPlanEditor({ op, parties, isRaidLeader, busy, onSave, onReset, drafts, setDrafts }: {
+  drafts: MissionDrafts; setDrafts: (change: (prev: MissionDrafts) => MissionDrafts) => void;
   op: RaidOperationView; parties: { id: string; name: string }[]; isRaidLeader: boolean; busy: string | null;
   onSave: (partyId: string, steps: MissionStep[]) => void; onReset: () => void;
 }) {
+  const [open, setOpen] = useState<Picked>();
   const allIds = useMemo(() => Object.values(op.plan.parties).flat().map((s) => s.id), [op.plan]);
   const missionLabel = (id: string) => {
     for (const p of parties) {
@@ -238,34 +244,42 @@ export function OperationPlanEditor({ op, parties, isRaidLeader, busy, onSave, o
     return id;
   };
   return (
-    <div className="op-plan">
-      <p className="muted tac-lead">{O.planLead}</p>
-      {op.isDefault && <StatusLine tone="info">{O.defaultPlan}</StatusLine>}
-      {op.issues.length > 0 && (
-        <StatusLine tone="caution" role="alert">
-          <ul className="op-issues">{[...new Set(op.issues.map(issueText))].map((t) => <li key={t}>{t}</li>)}</ul>
-          {O.issuesFallback}
-        </StatusLine>
-      )}
-      {parties.map((p) => (
-        <PartyPlan key={`${p.id}:${JSON.stringify(op.plan.parties[p.id] ?? [])}`} partyId={p.id} name={p.name} steps={op.plan.parties[p.id] ?? []}
-          zones={op.zones} parties={parties} lock={op.editLockKo[p.id] ?? null} busy={busy === `plan-${p.id}`}
-          takenIds={allIds} missionLabel={missionLabel} onSave={(s) => onSave(p.id, s)} />
-      ))}
-      {isRaidLeader && !op.isDefault && (
-        <Button kind="quiet" size="sm" busy={busy === 'plan-reset'} disabledReason={op.editLockKo[parties[0]?.id ?? ''] === O.planLocked ? O.planLocked : null}
-          onClick={onReset}>{O.resetPlan}</Button>
-      )}
-    </div>
+    <>
+      <div className="fold-lead">
+        <p className="muted tac-lead">{O.planLead}</p>
+        {op.isDefault && <StatusLine tone="info">{O.defaultPlan}</StatusLine>}
+        {op.issues.length > 0 && (
+          <StatusLine tone="caution" role="alert">
+            <ul className="op-issues">{[...new Set(op.issues.map(issueText))].map((t) => <li key={t}>{t}</li>)}</ul>
+            {O.issuesFallback}
+          </StatusLine>
+        )}
+        {isRaidLeader && !op.isDefault && (
+          <div><Button kind="quiet" size="sm" busy={busy === 'plan-reset'} disabledReason={op.editLockKo[parties[0]?.id ?? ''] === O.planLocked ? O.planLocked : null}
+            onClick={onReset}>{O.resetPlan}</Button></div>
+        )}
+      </div>
+      <Split open={open} onOpen={setOpen} items={parties.map((p) => {
+        const initial = op.plan.parties[p.id] ?? [], from = JSON.stringify(initial), draft = drafts[p.id];
+        const steps = draft?.from === from ? draft.steps : initial, dirty = JSON.stringify(steps) !== from;
+        return {
+          id: `mission-${p.id}`, title: p.name, set: dirty,
+          now: <SplitNow>{dirty && <strong>{ko.party.recruit.dirty}</strong>}<span>{steps.map((s) => O.kinds[s.kind]).join(' → ') || O.none}</span></SplitNow>,
+          body: (
+            <PartyPlan partyId={p.id} steps={steps} dirty={dirty} setSteps={(change) => setDrafts((prev) => ({ ...prev, [p.id]: { from, steps: change(steps) } }))}
+              zones={op.zones} parties={parties} lock={op.editLockKo[p.id] ?? null} busy={busy === `plan-${p.id}`}
+              takenIds={allIds} missionLabel={missionLabel} onSave={(s) => onSave(p.id, s)} />
+          ),
+        };
+      })} />
+    </>
   );
 }
 
-function PartyPlan({ partyId, name, steps: initial, zones, parties, lock, busy, takenIds, missionLabel, onSave }: {
-  partyId: string; name: string; steps: MissionStep[]; zones: readonly ZoneDef[]; parties: { id: string; name: string }[]; lock: string | null; busy: boolean;
+function PartyPlan({ partyId, steps, dirty, setSteps, zones, parties, lock, busy, takenIds, missionLabel, onSave }: {
+  partyId: string; steps: MissionStep[]; dirty: boolean; setSteps: (change: (steps: MissionStep[]) => MissionStep[]) => void; zones: readonly ZoneDef[]; parties: { id: string; name: string }[]; lock: string | null; busy: boolean;
   takenIds: string[]; missionLabel: (id: string) => string; onSave: (steps: MissionStep[]) => void;
 }) {
-  const [steps, setSteps] = useState<MissionStep[]>(initial);
-  const dirty = JSON.stringify(steps) !== JSON.stringify(initial);
   const set = (i: number, patch: Partial<MissionStep>) => setSteps((s) => s.map((x, j) => {
     if (j !== i) return x;
     const next = { ...x, ...patch } as MissionStep;
@@ -281,8 +295,8 @@ function PartyPlan({ partyId, name, steps: initial, zones, parties, lock, busy, 
   };
   const others = takenIds.filter((id) => !steps.some((s) => s.id === id));
   return (
-    <section className="op-plan-party" aria-label={name}>
-      <div className="op-party-head"><strong>{name}</strong>{lock && <span className="faint">{lock}</span>}</div>
+    <div className="op-plan-party">
+      {lock && <p className="faint">{lock}</p>}
       {steps.length === 0 && <span className="faint">{O.none}</span>}
       <ol className="op-steps">
         {steps.map((s, i) => (
@@ -354,6 +368,6 @@ function PartyPlan({ partyId, name, steps: initial, zones, parties, lock, busy, 
           {dirty && <Button size="sm" kind="secondary" busy={busy} onClick={() => onSave(steps)}>{O.savePlan}</Button>}
         </div>
       )}
-    </section>
+    </div>
   );
 }

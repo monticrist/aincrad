@@ -10,10 +10,13 @@ import { OperationStatus, OrderForm } from '../components/game/RaidOperation.tsx
 import { CombatStage } from '../components/game/stage/CombatStage.tsx';
 import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
 import { DirectivePresets } from '../components/game/DirectivePresets.tsx';
+import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
+import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
+import { useWide } from '../lib/view.ts';
 import { fmt } from '../lib/format.ts';
 
 const B = ko.battle;
@@ -21,6 +24,11 @@ const errText = (code: string) => (ko.errors as Record<string, string>)[code] ??
 const POLL_MS = 1000;
 /** live playback trails the server by this many ticks so interpolation always has a next frame */
 const LIVE_LAG = 12;
+
+type Main = 'field' | 'timeline' | 'report';
+type Panel = 'operation' | 'party' | 'tactics' | 'log';
+/** px of the window's height that the bars around the battlefield take on a wide screen */
+const AROUND_FIELD = 350;
 
 export function BattlePage() {
   const { id = '' } = useParams();
@@ -41,6 +49,11 @@ export function BattlePage() {
   const [ordering, setOrdering] = useState(false);
   const [opMsg, setOpMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   const [fieldView, setFieldView] = useState<'stage' | 'tactical'>('stage');
+  /** what is looked at, and what stands beside it: a fight is watched, so neither is in the address */
+  const [main, setMain] = useState<Main | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [watched, setWatched] = useState(false);
+  const wide = useWide();
   const last = useRef(-1);
   const request = useRef(0);
   const status = useRef<BattleView['status'] | null>(null);
@@ -62,6 +75,7 @@ export function BattlePage() {
       last.current = v.currentTick;
       const finished = status.current === 'running' && v.status !== 'running';
       status.current = v.status;
+      if (v.status === 'running') setWatched(true);
       setView(v);
       if (v.status !== 'running') {
         setMode((m) => (m === 'live' ? 'replay' : m));
@@ -172,91 +186,66 @@ export function BattlePage() {
   };
   const age = Math.max(0, Math.round((Date.now() - fetchedAt) / 1000));
 
+  const mains: Main[] = view.report ? ['report', 'field', 'timeline'] : ['field', 'timeline'];
+  // whoever saw the end is not taken away from the field; whoever comes later reads the report
+  const at = main ?? (view.report && !watched ? 'report' : 'field');
+  const panels: Panel[] = op ? ['operation', 'party', 'tactics', 'log'] : ['party', 'tactics', 'log'];
+  const beside = panel ?? panels[0]!;
+
   return (
-    <div className="bt">
-      <Plate
-        id="battle-head" title={`${view.encounterNameKo}`} headingLevel="h1"
-        meta={<span className="bt-status" data-status={view.status}>{running && <Radio aria-hidden="true" strokeWidth={1.75} />}{B.outcome[view.status]}</span>}
-      >
-        <div className="bt-bar">
-          {view.raid && <span className="bt-raid">{ko.raid.title} 「{view.raid.nameKo}」 · {view.raid.parties.map((x) => x.name).join(' · ')}{view.raid.isRaidLeader ? ` · ${ko.raid.raidLeader}` : ''}</span>}
-          <span className="muted">{view.areaNameKo} · {B.tickAt(((tick * view.tickMs) / 1000).toFixed(1))} / {B.tickAt(((view.maxTicks * view.tickMs) / 1000).toFixed(0))}</span>
-          {offline ? <StatusLine tone="caution" role="status">{B.reconnecting} · {B.dataAge(age)}</StatusLine> : null}
-          <div className="bt-controls">
-            {mode === 'replay' ? (
-              <>
-                <Button size="sm" icon={playing ? <Pause aria-hidden="true" strokeWidth={1.75} /> : <Play aria-hidden="true" strokeWidth={1.75} />}
-                  onClick={() => { if (!playing && head >= view.currentTick) setHead(0); setPlaying((p) => !p); }}>
-                  {playing ? B.pause : B.play}
-                </Button>
-                {running && <Button size="sm" kind="quiet" onClick={() => { setMode('live'); setPlaying(false); }}>{B.toLive}</Button>}
-              </>
-            ) : (
-              <Button size="sm" kind="quiet" onClick={() => { setMode('replay'); setPlaying(false); }}>{B.replay}</Button>
-            )}
-            {running && me?.devLoginAvailable && (
-              <Button size="sm" kind="quiet" icon={<FastForward aria-hidden="true" strokeWidth={1.75} />}
-                onClick={() => void api.devBattleAdvance(view.id, 60).then(load, load)}>개발용: 60초 경과</Button>
-            )}
-          </div>
+    <Board className="battle" head={
+        <header id="battle-head" className="page-line bt-head">
+          <h1>{view.encounterNameKo}</h1>
+          <span className="bt-status" data-status={view.status}>{running && <Radio aria-hidden="true" strokeWidth={1.75} />}{B.outcome[view.status]}</span>
+          {view.raid && <span className="bt-raid" title={view.raid.parties.map((x) => x.name).join(' · ')}>{ko.raid.title} 「{view.raid.nameKo}」 · {view.raid.parties.map((x) => x.name).join(' · ')}{view.raid.isRaidLeader ? ` · ${ko.raid.raidLeader}` : ''}</span>}
+          <span className="muted num">{view.areaNameKo} · {B.tickAt(((tick * view.tickMs) / 1000).toFixed(1))} / {B.tickAt(((view.maxTicks * view.tickMs) / 1000).toFixed(0))}</span>
           <label className="bt-scrub">
-            <span className="sr-only">{B.replay}</span>
-            <input type="range" min={0} max={view.currentTick} step={1} value={tick}
-              onChange={(e) => { setMode('replay'); setPlaying(false); setHead(Number(e.target.value)); }} />
-          </label>
-        </div>
-      </Plate>
-
-      {view.report && <BattleReport view={view} />}
-
-      {/* the battlefield gets the full content width; panels follow below it */}
-      <Plate
-        id="battle-field" className="bt-field" title={B.field} flush
-        meta={(
-          <div className="stg-views" role="group" aria-label={ko.stage.viewLabel}>
-            {(['stage', 'tactical'] as const).map((v) => (
-              <button key={v} type="button" className="chip-btn" aria-pressed={fieldView === v} title={ko.stage.viewHelp[v]} onClick={() => setFieldView(v)}>
-                {ko.stage.views[v]}
-              </button>
-            ))}
-          </div>
-        )}
-      >
-        {fieldView === 'stage' ? (
-          <CombatStage outfit={data?.character ? equippedLook(data.character) : undefined}
-            field={view.field} scene={view.scene ?? 'ruins'} units={view.units} frames={frames} events={events} tick={head} tickMs={view.tickMs}
-            highlight={hl} onHover={setHl} myPartyId={view.partyId} parties={view.raid?.parties ?? []}
-            overlay={overlay} onPickPoint={canOrder ? setPicked : null}
-          />
-        ) : (
-          <TacticalBattlefield field={view.field} units={view.units} frames={frames} events={events} tick={head} tickMs={view.tickMs} highlight={hl} onHover={setHl} myPartyId={view.partyId}
-            overlay={overlay} onPickPoint={canOrder ? setPicked : null} />
-        )}
-      </Plate>
-      <div className="bt-grid">
-        <div className="bt-main">
-          <Plate id="battle-timeline" title={B.timeline}>
-            <CombatTimeline units={view.units} events={events} tick={tick} highlight={hl} onHover={setHl} />
-          </Plate>
-        </div>
-        <div className="bt-side">
-          {op && (
-            <Plate id="battle-operation" title={ko.operation.title}>
-              <OperationStatus op={op} tickMs={view.tickMs} currentTick={view.currentTick} partyName={(pid) => partyName(pid) ?? pid} />
-              {opMsg && <StatusLine tone={opMsg.tone} role={opMsg.tone === 'danger' ? 'alert' : 'status'}>{opMsg.text}</StatusLine>}
-              {canOrder ? (
-                <details className="op-order" open>
-                  <summary>{ko.operation.orderTitle}</summary>
-                  <OrderForm op={op} picked={picked} busy={ordering} tickMs={view.tickMs} onSend={(p, o, r) => void sendOrder(p, o, r)} />
-                </details>
+              <span className="sr-only">{B.replay}</span>
+              <input type="range" min={0} max={view.currentTick} step={1} value={tick}
+                onChange={(e) => { setMode('replay'); setPlaying(false); setHead(Number(e.target.value)); }} />
+            </label>
+          <div className="bt-controls">
+              {mode === 'replay' ? (
+                <>
+                  <Button size="sm" icon={playing ? <Pause aria-hidden="true" strokeWidth={1.75} /> : <Play aria-hidden="true" strokeWidth={1.75} />}
+                    onClick={() => { if (!playing && head >= view.currentTick) setHead(0); setPlaying((p) => !p); }}>
+                    {playing ? B.pause : B.play}
+                  </Button>
+                  {running && <Button size="sm" kind="quiet" onClick={() => { setMode('live'); setPlaying(false); }}>{B.toLive}</Button>}
+                </>
               ) : (
-                <p className="dir-readonly">{op.parties[0]?.orderLockKo ?? ko.operation.partyLeaderOnlyOrder}</p>
+                <Button size="sm" kind="quiet" onClick={() => { setMode('replay'); setPlaying(false); }}>{B.replay}</Button>
               )}
-            </Plate>
-          )}
+              {running && me?.devLoginAvailable && (
+                <Button size="sm" kind="quiet" icon={<FastForward aria-hidden="true" strokeWidth={1.75} />}
+                  onClick={() => void api.devBattleAdvance(view.id, 60).then(load, load)}>개발용: 60초 경과</Button>
+              )}
+            </div>
+          {offline ? <StatusLine tone="caution" role="status">{B.reconnecting} · {B.dataAge(age)}</StatusLine> : null}
+        </header>
+    } side={<>
+      <ViewTabs name="panel" label={B.title} value={beside} onChange={setPanel} tabs={panels.map((id) => ({ id, label: B.panels[id] }))} />
+      <ViewPanel name="panel" view={beside}>
+        {beside === 'operation' && op && (
+          <Plate id="battle-operation" title={ko.operation.title}>
+            {opMsg && <StatusLine tone={opMsg.tone} role={opMsg.tone === 'danger' ? 'alert' : 'status'}>{opMsg.text}</StatusLine>}
+            {canOrder ? (
+              <details className="op-order" open>
+                <summary>{ko.operation.orderTitle}</summary>
+                <OrderForm op={op} picked={picked} busy={ordering} tickMs={view.tickMs} onSend={(p, o, r) => void sendOrder(p, o, r)} />
+              </details>
+            ) : (
+              <p className="dir-readonly">{op.parties[0]?.orderLockKo ?? ko.operation.partyLeaderOnlyOrder}</p>
+            )}
+            <OperationStatus op={op} tickMs={view.tickMs} currentTick={view.currentTick} partyName={(pid) => partyName(pid) ?? pid} />
+          </Plate>
+        )}
+        {beside === 'party' && (
           <Plate id="battle-party" title={B.party}>
             <BattlePartyStatus units={view.units} frames={frames} tick={head} highlight={hl} onHover={setHl} partyName={view.raid ? partyName : undefined} />
           </Plate>
+        )}
+        {beside === 'tactics' && <>
           <Plate id="battle-directives" title={ko.party.directives}>
             {msg && <StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine>}
             {view.raid && <p className="faint">{ko.raid.raidDirectivesLead}</p>}
@@ -269,12 +258,50 @@ export function BattlePage() {
                 onApply={async (presetId) => { const r = await api.applyPresetInBattle(view.id, presetId); await load(); return r; }} />
             </Plate>
           )}
+        </>}
+        {beside === 'log' && (
           <Plate id="battle-log" title={B.log}>
             <CombatEventLog units={view.units} events={events} tick={tick} tickMs={view.tickMs} highlight={hl} onHover={setHl} partyName={partyName} />
           </Plate>
-        </div>
-      </div>
-    </div>
+        )}
+      </ViewPanel>
+    </>}>
+      <ViewTabs name="field" label={view.encounterNameKo} value={at} onChange={setMain}
+        tabs={mains.map((id) => ({ id, label: B.fields[id], news: id === 'report' && at !== 'report' && main === null ? 1 : 0, newsLabel: B.reportNew }))} />
+      <ViewPanel name="field" view={at}>
+        {at === 'report' && <BattleReport view={view} />}
+        {at === 'field' && (
+          <Plate
+            id="battle-field" className="bt-field" title={B.field} flush
+            meta={(
+              <div className="stg-views" role="group" aria-label={ko.stage.viewLabel}>
+                {(['stage', 'tactical'] as const).map((v) => (
+                  <button key={v} type="button" className="chip-btn" aria-pressed={fieldView === v} title={ko.stage.viewHelp[v]} onClick={() => setFieldView(v)}>
+                    {ko.stage.views[v]}
+                  </button>
+                ))}
+              </div>
+            )}
+          >
+            {fieldView === 'stage' ? (
+              <CombatStage outfit={data?.character ? equippedLook(data.character) : undefined}
+                field={view.field} scene={view.scene ?? 'ruins'} units={view.units} frames={frames} events={events} tick={head} tickMs={view.tickMs}
+                highlight={hl} onHover={setHl} myPartyId={view.partyId} parties={view.raid?.parties ?? []}
+                overlay={overlay} onPickPoint={canOrder ? setPicked : null} around={wide ? AROUND_FIELD : undefined}
+              />
+            ) : (
+              <TacticalBattlefield field={view.field} units={view.units} frames={frames} events={events} tick={head} tickMs={view.tickMs} highlight={hl} onHover={setHl} myPartyId={view.partyId}
+                overlay={overlay} onPickPoint={canOrder ? setPicked : null} />
+            )}
+          </Plate>
+        )}
+        {at === 'timeline' && (
+          <Plate id="battle-timeline" title={B.timeline}>
+            <CombatTimeline units={view.units} events={events} tick={tick} highlight={hl} onHover={setHl} />
+          </Plate>
+        )}
+      </ViewPanel>
+    </Board>
   );
 }
 

@@ -45,6 +45,11 @@ export async function openView(page: Page, name: string) {
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
 
+/** Who is in the party: beside every view on a wide screen, a view of its own on a narrow one. */
+export async function openMembers(page: Page) {
+  if (await page.getByRole('tab', { name: /^파티원/ }).count()) await openView(page, '파티원');
+}
+
 async function unfold(page: Page, title: string) {
   const head = page.locator('.fold-title').getByRole('button', { name: new RegExp(`^${title}`) });
   if (await head.getAttribute('aria-expanded') !== 'true') await head.click();

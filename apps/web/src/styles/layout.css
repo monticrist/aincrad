@@ -2,7 +2,7 @@
 /* native controls sit on light plates here: unpicked radios must not look filled */
 .board { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; color-scheme: light; }
 .board-main, .board-side { display: contents; }
-.board-card, .view-panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-3); min-width: 0; }
+.board-card, .view-panel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-3); min-width: 0; }
 /* what one presses stays at the bottom of the screen, over whatever is being read */
 .board-act {
   position: sticky; bottom: 0; z-index: 5; display: grid; gap: var(--sp-2); min-width: 0; padding: var(--sp-3);
@@ -26,7 +26,7 @@
   .main-col:has(.board[data-fit]) { height: 100dvh; }
   .content:has(> .board[data-fit]) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-block: var(--sp-4); }
   .board[data-fit] { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
-  .board[data-fit]:has(> :is(.dash-location, .page-line)) { grid-template-rows: auto minmax(0, 1fr); }
+  .board[data-fit]:has(> :is(.dash-location, .page-line, .page-top)) { grid-template-rows: auto minmax(0, 1fr); }
   .board[data-fit] > :is(.board-main, .board-side) { min-height: 0; }
   .board[data-fit] :is(.view-panel, .board-card) { min-height: 0; overflow-y: auto; }
   .board[data-fit] .view-panel { flex: 1 1 0; }
@@ -342,4 +342,60 @@
 @media (max-width: 1023px) {
   .archive :is(.kn-news, .kn-effects) { max-height: 62svh; overflow-y: auto; }
   .bestiary .fact { padding: var(--sp-1) var(--sp-2); gap: 0 var(--sp-2); }
+}
+
+/* ---------- Party, raid, market ---------- */
+@media (max-width: 1023px) {
+  /* who one goes with comes before what else there is to it */
+  .board-first > :is(.page-line, .page-top) { order: -2; }
+  .board-first .board-card { order: -1; }
+}
+.pt-who { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-2); }
+.party .pt-member { padding: var(--sp-2) var(--sp-4); }
+.party .pt-member .btn { min-height: 28px; padding-block: 0; }
+.party p.hunt-pad { font-size: var(--fs-xs); }
+.adv-one { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); font-size: var(--fs-sm); }
+.adv-one > .adv-stats + p { margin-top: var(--sp-1); }
+.adv-one summary { cursor: pointer; color: var(--c-steel-bright); padding-block: var(--sp-2); }
+.adv-one .attr-grid { margin-top: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.adv-one section { padding: var(--sp-3); border: 1px solid var(--c-rule); }
+.split-plate .adv-tools { border-bottom: 1px solid var(--c-rule); }
+.board .op-plan-party { padding: 0; border: 0; background: none; }
+@media (min-width: 1024px) {
+  .board-main .dir-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-5); align-items: start; }
+  .board-main .dir-readonly { grid-column: 1 / -1; }
+  .board .dir-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); padding: 0; border-top: 0; }
+}
+
+/* ---------- Battle ---------- */
+.content[data-tactical] .board { color-scheme: dark; }
+.content[data-tactical] .view-tab:hover:not([aria-selected='true']) { background: var(--c-plate-raised); }
+.content[data-tactical] .views { border-color: var(--c-rule-strong); }
+.bt-head .bt-controls { margin-left: 0; }
+.bt-head .btn { min-height: 32px; }
+@media (min-width: 1024px) {
+  .bt-head { flex-wrap: nowrap; gap: var(--sp-4); }
+  .bt-head > * { flex: none; }
+  .bt-head > .bt-raid { flex: 0 1 auto; min-width: 8rem; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bt-head > .bt-scrub { flex: 1 1 6rem; min-width: 0; }
+  .board.battle { grid-template-columns: minmax(0, 1fr) 264px; }
+  .board.battle .plate-body { padding: var(--sp-3); }
+  .board.battle .plate-body[data-flush] { padding: 0; }
+  .battle .view-panel { gap: var(--sp-3); }
+}
+@media (min-width: 1500px) { .board.battle { grid-template-columns: minmax(0, 1fr) 360px; } }
+@media (min-width: 1700px) { .content:has(> .board.battle) { max-width: none; } }
+@media (min-width: 1024px) and (min-height: 640px) {
+  .battle .clog-list { max-height: none; }
+}
+@media (max-width: 1023px) {
+  .battle .bps, .battle .tl-rows, .battle .br-table-wrap { max-height: 62svh; overflow: auto; }
+  .bt-head > .bt-raid { font-size: var(--fs-xs); }
+}
+@media (max-width: 1023px) {
+  .market .mk-list { max-height: 62svh; overflow-y: auto; }
+}
+.create-foot { position: sticky; bottom: 0; z-index: 5; margin: 0 calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-3) var(--sp-4); background: var(--c-plate); border-top: 1px solid var(--c-rule-strong); }
+@media (min-width: 1024px) and (max-height: 900px) {
+  .create { margin-block: var(--sp-3); }
 }

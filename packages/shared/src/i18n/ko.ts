@@ -256,6 +256,7 @@ export const ko = {
 
   party: {
     title: '파티',
+    views: { members: '파티원', timeline: '타임라인', hire: '모험가', plans: '동료 운용', tactics: '전술 지시', open: '열린 파티', recent: '지난 전투' },
     lead: '파티를 꾸려 함께 사냥합니다. 파티 전투는 사냥과 같은 규칙으로 진행됩니다. 각자 자기 타임라인을 시간표대로 실행하고, 포지션이 정한 순서로 스위치하며 소드 스킬을 이어 갑니다.',
     none: '아직 파티에 속해 있지 않습니다. 새 파티를 만들거나 열린 파티에 들어가세요.',
     huntTogether: '고용한 모험가는 파티원이 사냥할 때 함께 나갑니다. 같은 사냥터에서 사냥 중인 파티원도 함께 싸웁니다. 내 타임라인·스타일·포지션은 사냥 운용에서 정합니다.',
@@ -348,6 +349,8 @@ export const ko = {
   },
   battle: {
     title: '전투',
+    fields: { field: '전장', timeline: '타임라인', report: '전투 보고' }, reportNew: '전투 보고가 나왔습니다',
+    panels: { operation: '작전', party: '파티', tactics: '지시', log: '기록' },
     live: '진행 중',
     outcome: { running: '진행 중', won: '승리', lost: '전멸', withdrawn: '후퇴', timeout: '시간 초과 · 후퇴' },
     field: '전장',
@@ -652,6 +655,7 @@ export const ko = {
   },
   raid: {
     title: '레이드',
+    views: { parties: '편성', time: '시각', plan: '작전', tactics: '지시' },
     lead: '여러 파티가 모여 지금 있는 층의 보스에 도전합니다. 보스 방에는 한 번에 한 공략대만 들어갈 수 있어서 레이드 리더가 출발 시각을 예약합니다. 레이드 리더는 대형·특수 공격 대응·후퇴를 정하고, 나머지는 각 파티장이 자기 파티에 맞게 정합니다. 아무도 캐릭터를 직접 조종하지 않습니다.',
     none: '아직 레이드에 속해 있지 않습니다.',
     noBoss: NO_BOSS,
