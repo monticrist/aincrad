@@ -26,6 +26,9 @@ const PAGES: [name: string, path: string, act?: RegExp][] = [
   ['dashboard', '/', /^(이 성장 선택|성장 고르기|훈련 시작|사냥 준비|사냥하러 가기|사냥 화면|귀환 명령|활동 중단)$/],
   ['character', '/character', /^(이 성장 선택|성장 고르기)$/],
   ['hunting', '/hunting', /^(사냥 시작|귀환 명령)$/],
+  ['report', '/hunting?view=report', /^(사냥 시작|귀환 명령)$/],
+  ['doctrine', '/hunting#doctrine-swords', /^(사냥 시작|귀환 명령)$/],
+  ['monsters', '/hunting?view=monsters', /^(사냥 시작|귀환 명령)$/],
   ['skills', '/skills', /단련하기$/],
   ['equipment', '/equipment', /^(장착|해제)$/],
   ['inventory', '/inventory', /^(구입|장착|해제|판매)$/],
@@ -135,7 +138,7 @@ try {
   }
   if (wanted('hunter')) {
     const api = await person(async (a) => { const name = await veteran(a, 'hunter'); await fullParty(a, `${name} 일행`); await hunt(a, 'f1-horunka-forest'); await post(a, '/api/dev/advance', { minutes: 150, rngState: 4242 }); });
-    await look(browser, 'hunter', await api.storageState(), only('dashboard', 'hunting', 'equipment', 'party'));
+    await look(browser, 'hunter', await api.storageState(), only('dashboard', 'hunting', 'report', 'doctrine', 'monsters', 'equipment', 'party'));
     await home(api).catch(() => undefined);
   }
   if (wanted('raider') || wanted('battle')) {
