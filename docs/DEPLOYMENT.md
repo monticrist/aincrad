@@ -1,10 +1,12 @@
 # Deployment
 
-**Status: live since 2026-12-23 at <https://aincrad-game.onrender.com>**, on Render's free plan (Singapore; service
+**Status: live since 2026-12-23, at <https://saotrpg.online> since 2026-12-24**, on Render's free plan (Singapore; service
 `aincrad-game`, database `aincrad-game-db`, both made from `render.yaml`). **The free database ends on 2027-01-22** and is deleted
 two weeks later unless it is moved to a paid plan before (below). Every commit on the branch `render` is built, started and
 played on GitHub the way Render does it (`.github/workflows/render.yml`), and deployed when that has passed.
-Nothing runs at `saotrpg.online`; its DNS has not been inspected or changed.
+The domain is the owner's, at Porkbun: its `A` record names Render (216.24.57.1), the service has it as a custom domain, and
+`PUBLIC_ORIGIN` is `https://saotrpg.online`. <https://aincrad-game.onrender.com> still shows the page, but refuses whatever is
+sent from there (sign-in, orders). `www.saotrpg.online` leads nowhere until its `CNAME` at Porkbun is `aincrad-game.onrender.com`.
 
 ## Render에 처음 올리기
 
@@ -67,7 +69,7 @@ git push origin HEAD:render
 
 - **구글 로그인:** 아래 "Google OAuth"대로 만든 값을 서비스의 Environment에 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`으로 넣습니다.
   버튼은 저절로 켜집니다. 비밀번호 계정을 닫으려면 `PASSWORD_LOGIN`을 `false`로 둡니다 (이미 비밀번호로 만든 계정은 들어올 수 없게 됩니다).
-- **내 도메인:** 서비스의 Custom Domains에 추가하고, `PUBLIC_ORIGIN`을 그 주소로 넣습니다.
+- **다른 도메인으로 옮길 때:** 서비스의 Custom Domains에 추가하고, 그 주소가 열리는 것을 본 뒤에 `PUBLIC_ORIGIN`을 그 주소로 바꿉니다.
 
 ## What the server needs
 - A persistent Node.js host (Render web service, Fly.io, or a VPS). GitHub Pages is not suitable: the game needs a
