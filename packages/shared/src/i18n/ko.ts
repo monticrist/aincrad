@@ -1441,6 +1441,9 @@ export const ko = {
     title: '소지품',
     shop: (town: string) => `${town} 상점`,
     shopNote: '마을에 있을 때만 사고팔 수 있습니다. 상점에는 그 층의 장비만 있고, 레벨이 모자라도 미리 사 둘 수 있습니다.',
+    views: { bag: '소지품', shop: '상점' },
+    owned: (n: number) => `보유 ${n}`,
+    gearShown: '보여 줄 장비', gearMine: '내 무기와 방어구', gearAll: '모든 장비',
     shopSupplies: '소모품', shopFloor: (floor: number) => `제${floor}층 장비`,
     shopClosed: '사냥 중에는 상점을 이용할 수 없습니다. 먼저 귀환하세요.',
     empty: '소지품이 없습니다. 상점에서 회복 포션을 구입할 수 있습니다.',
@@ -1517,6 +1520,7 @@ export const ko = {
     floorN: (n: number) => `제${n}층`,
     attributes: '능력치',
     createdAt: '생성',
+    views: { growth: '성장', abilities: '능력치', nature: '특성·훈련', understanding: '전투 이해도', mastery: '숙련' },
   },
   levelUp: {
     title: '성장 선택',
@@ -1547,6 +1551,9 @@ export const ko = {
     details: '기술 상세',
     close: '닫기',
     slotHint: '레벨 6, 12, 20…에서 슬롯이 늘어납니다.',
+    slotCost: '무기 숙련·색적·은폐·생활 스킬은 각각 1칸을 씁니다. 소드 스킬과 제작법은 해금해도 추가 슬롯을 쓰지 않습니다.',
+    aboutSlots: '슬롯과 숙련도',
+    views: { combat: '전투 스킬', workshop: '생활 공방' },
     growthNote: '숙련도는 실제 사용으로만 오르며, 같은 상황을 반복하면 효율이 떨어집니다.',
   },
   create: {

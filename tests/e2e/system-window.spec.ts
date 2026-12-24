@@ -21,7 +21,7 @@ test('skill selection opens the matching training setup without starting it', as
   await page.locator('.adventurer-portrait img').evaluate((el: HTMLImageElement) => el.decode());
   await capture('home');
   await gotoNav(page, '스킬');
-  const tabs = page.getByRole('tab');
+  const tabs = page.getByRole('tablist', { name: '스킬 선택' }).getByRole('tab');
   const sword = page.getByRole('tab', { name: /한손검/ });
   await expect(sword).toHaveAttribute('aria-selected', 'true');
   await sword.press('ArrowRight');

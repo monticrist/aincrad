@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { openView, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Milestone 1 browser verification: real interactions against an isolated server.
@@ -100,6 +100,7 @@ test('login → character creation → idle training → level-up choice → ski
 
   // Character page with FM-style attribute table
   await page.goto('/character');
+  await openView(page, '숙련');
   await expect(page.getByText('소드 스킬 숙련').first()).toBeVisible();
   await noHorizontalOverflow(page);
   await shot(page, '06-character', p);

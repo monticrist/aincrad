@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { openView, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Each player chooses the floor they stand on, and hunts, shops and raids there (A43). The second floor is opened for
@@ -52,6 +52,7 @@ test('a player chooses a floor, and hunting, shop and raid are those of that flo
   await shot('floor-hunting-2');
 
   await page.goto('/inventory');
+  await openView(page, '상점');
   await expect(page.locator('.shop-shelf')).toHaveText(['소모품', '제2층 장비']);
   await noOverflow(page);
   await shot('floor-shop-2');

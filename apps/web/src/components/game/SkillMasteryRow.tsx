@@ -53,6 +53,15 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occ
           <strong>{def?.nameKo ?? skill.skillId}</strong>
           {def?.weapon && <span className="skill-slot muted">{ko.mastery.type(ko.weapons[def.weapon])}</span>}
           <span className="skill-slot faint">{automatic ? '자동 적용 · 0칸' : slotted ? `${ko.skills.slotted} · ${skill.slot! + 1}` : ko.skills.unslotted}</span>
+          {!automatic && <div className="skill-actions">
+            {slotted ? (
+              <Button size="sm" onClick={onUnequip} busy={busy}>{ko.skills.unequip}</Button>
+            ) : (
+              <Button size="sm" onClick={() => freeSlot !== null && onEquip(freeSlot)} busy={busy} disabledReason={freeSlot === null ? ko.skills.noSlot : null}>
+                {ko.skills.equip}
+              </Button>
+            )}
+          </div>}
         </div>
         <div className="skill-prof">
           <div className="meter" role="meter" aria-label={`${def?.nameKo} ${ko.skills.proficiency}`} aria-valuemin={0} aria-valuemax={max} aria-valuenow={skill.proficiency}>
@@ -92,15 +101,6 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occ
           </div>
         )}
       </div>
-      {!automatic && <div className="skill-actions">
-        {slotted ? (
-          <Button size="sm" onClick={onUnequip} busy={busy}>{ko.skills.unequip}</Button>
-        ) : (
-          <Button size="sm" onClick={() => freeSlot !== null && onEquip(freeSlot)} busy={busy} disabledReason={freeSlot === null ? ko.skills.noSlot : null}>
-            {ko.skills.equip}
-          </Button>
-        )}
-      </div>}
     </li>
   );
 }

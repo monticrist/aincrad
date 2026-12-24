@@ -9,7 +9,6 @@ const cognitive = new Set<string>(BALANCE.practice.personalAbilities);
 export function AbilityCatalogTable({ c }: { c: CharacterView }) {
   return (
     <div className="ability-catalog">
-      <p className="field-hint">개인 능력 30종 · 장비 성능과 스킬 숙련도는 별도 관리</p>
       <div className="ability-catalog-grid">
         {STATUS_GROUPS.map(group => (
           <section key={group.id} className="attr-group">
@@ -31,6 +30,14 @@ export function AbilityCatalogTable({ c }: { c: CharacterView }) {
           </section>
         ))}
       </div>
+      <p className="field-hint">개인 능력 30종 · 장비 성능과 스킬 숙련도는 별도 관리 · 이름을 누르면 하는 일과 훈련 누적이 보입니다.</p>
+    </div>
+  );
+}
+
+/** What the character is like by nature: preferences, not capacities. */
+export function FeatureList({ c }: { c: CharacterView }) {
+  return (
       <section className="attr-group">
         <h3 className="attr-group-title">고유 특성 · Features</h3>
         {(c.features ?? []).map(id => {
@@ -42,6 +49,5 @@ export function AbilityCatalogTable({ c }: { c: CharacterView }) {
         {!c.features?.length && <p className="field-hint">등록된 특성 없음</p>}
         <p className="field-hint">특성은 행동 선호이며 명시된 사냥 지시 및 안전 기준을 변경하지 않습니다. 일부 성향은 이후 시스템에서 활용됩니다.</p>
       </section>
-    </div>
   );
 }

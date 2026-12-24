@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { openView, sidewaysScroll } from './fixtures.ts';
 
 test('inventory selection, equipment, rotation and local cape', async ({ page }, info) => {
   const id = Math.floor(Math.random() * 1e7);
@@ -54,7 +54,10 @@ test('inventory selection, equipment, rotation and local cape', async ({ page },
   await tab('소지품').click();
   const count = async () => Number((await entry('회복 포션').innerText()).match(/×(\d+)/)?.[1]);
   const before = await count();
+  await openView(page, '상점');
   await page.locator('li.item-row', { hasText: '회복 포션' }).getByRole('button', { name: '구입' }).click();
+  await expect(page.locator('li.item-row', { hasText: '회복 포션' })).toContainText(`보유 ${before + 1}`);
+  await openView(page, '소지품');
   await expect.poll(count).toBe(before + 1);
   await entry('회복 포션').click();
   await menu.getByRole('button', {name: /모두 판매/}).click();

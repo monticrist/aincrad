@@ -35,7 +35,9 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   const ratings = page.getByRole('region', { name: '전투 이해도' });
   const row = (name: RegExp) => ratings.getByRole('button', { name });
   const effect = ratings.getByRole('status');
-  await expect(ratings.getByRole('heading', { name: '전투 이해도' })).toBeInViewport();
+  // the link opens the view that has them, with its first line on the screen
+  await expect(ratings.getByRole('heading', { name: '전투 이해도' })).toBeAttached();
+  await expect(ratings.getByText('회복력', { exact: true })).toBeInViewport();
   // one's own weapons show how often they were used, everything else its rating
   await expect(row(/내 무기.*레이피어/).locator('strong')).toHaveText('60');
   await expect(row(/상대 무기.*레이피어/).locator('strong')).toHaveText('1');
@@ -58,9 +60,11 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   const weaponSkills = page.getByRole('region', { name: '무기 스킬 숙련도' });
   const linear = masteries.getByRole('row', { name: /리니어/ });
   const twin = masteries.getByRole('row', { name: /듀엣/ });
+  await openView(page, '숙련');
   await expect(linear.getByRole('cell').first()).toHaveText('60회');
   await expect(weaponSkills.getByRole('row', { name: /세검.*레이피어/ })).toContainText('60회');
   await page.reload();
+  await openView(page, '전투 이해도');
   await row(/공격 방식.*베기/).click();
   await expect(effect).toContainText('60회 경험');
   await ratings.getByText('이해도는 어떻게 오르나요?').click();
@@ -79,6 +83,7 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   await advance.click();
   await expect(page.getByText(/듀엣 훈련 60회/)).toBeVisible();
   await openRatings.click();
+  await openView(page, '숙련');
   await expect(linear.getByRole('cell').first()).toHaveText('240회');
   await expect(twin.getByRole('cell').first()).toHaveText('60회');
   await expect(weaponSkills.getByRole('row', { name: /세검.*레이피어/ })).toContainText('300회');
@@ -108,17 +113,21 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   await page.locator('details.hreport-attacks summary').click();
   await expect(page.getByText(/예측 회피 \d+회/)).toBeVisible();
   await openRatings.click();
+  await openView(page, '특성·훈련');
   await expect(page.locator('.attr-practice-note')).toContainText('무기 숙련은 1000까지 오릅니다'); // floors do not cap it (GAME_DESIGN)
   // the 30-ability catalog reports practice per attribute row: at least one attribute gained from this hunt
+  await openView(page, '능력치');
   const catalog = page.locator('.ability-catalog');
   await expect(catalog.locator('.ability-row p').filter({ hasText: /^(개인|일반) 훈련 누적 \+/ }).filter({ hasNotText: '+0.00' }).first())
     .toContainText(/훈련 누적 \+\d+\.\d{2}/);
   await catalog.scrollIntoViewIfNeeded();
   await shot('field-practice');
+  await openView(page, '전투 이해도');
   await row(/상대 무기.*이빨/).click();
   await expect(effect).toContainText(/[1-9]\d*회 상대/);
   // what the monsters of other grounds carry is not named before one has met it
   await expect(row(/상대 무기·유형 (덩굴|도끼|긴 칼)/)).toHaveCount(0);
+  await openView(page, '숙련');
   await expect(twin.getByRole('cell').first()).toHaveText('60회');
   await expect(linear.getByRole('cell').first()).not.toHaveText('240회');
   await shot('hunt');
@@ -158,6 +167,7 @@ test('한손검 unlocks Vertical without inheriting Slant practice', async ({ pa
   await expect(page.getByText(/버티컬 훈련 60회/)).toBeVisible();
   await stop.click();
   await page.getByRole('link', { name: '전투 이해도 보기' }).click();
+  await openView(page, '숙련');
   const shared = page.getByRole('region', { name: '무기 스킬 숙련도' });
   await expect(shared.getByRole('row', { name: /한손검/ })).toContainText('240회');
   const moves = page.getByRole('region', { name: '소드 스킬 숙련' });

@@ -157,16 +157,19 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText('대기 중')).toBeVisible();
 
   await gotoNav(page, '인벤토리');
-  await expect(page.getByRole('heading', { name: '시작의 도시 상점' })).toBeVisible();
   const owned = page.getByRole('main').locator('.item-row', { hasText: '회복 포션' }).first();
   const count = async () => {
     const m = /×(\d+)/.exec(await owned.innerText());
     return m ? Number(m[1]) : (await owned.isVisible()) ? 1 : 0;
   };
   const before = await count();
+  await openView(page, '상점');
+  await expect(page.getByRole('heading', { name: '시작의 도시 상점' })).toBeVisible();
   const potionRow = page.getByRole('main').locator('.item-row', { hasText: '회복 포션' }).last();
   await potionRow.getByRole('button', { name: '구입' }).click();
   await expect(page.getByText('회복 포션 1개를 구입했습니다.')).toBeVisible();
+  await expect(potionRow).toContainText(`보유 ${before + 1}`);
+  await openView(page, '소지품');
   await expect.poll(count).toBe(before + 1);
   await noHorizontalOverflow(page);
   await shot(page, '12-inventory-shop', p);

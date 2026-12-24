@@ -5,6 +5,7 @@ import { useGame } from '../api/GameContext.tsx';
 import { api } from '../api/client.ts';
 import { Button } from '../components/ui/Button.tsx';
 import { EmptyState } from '../components/ui/EmptyState.tsx';
+import { Board } from '../components/ui/Board.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { EquippedAvatar } from '../components/game/AvatarPreview.tsx';
@@ -29,10 +30,11 @@ export function ItemStats({ it, bag }: { it: InventoryItemView | Item; bag?: Inv
     return (
       <span className="item-stats num">
         {ko.weapons[it.weapon.type]} · {ko.equipment.atk} {it.weapon.atk}{note} · {ko.equipment.speed} {(it.weapon.intervalMs / 1000).toFixed(2)}초
-        <span className="weapon-condition" data-worn={!it.weapon.durability}>
+        {/* what lies in a shop is new */}
+        {'id' in it && <span className="weapon-condition" data-worn={!it.weapon.durability}>
           <meter min={0} max={BALANCE.weapon.maxDurability} value={it.weapon.durability} aria-label={ko.equipment.durability} />
           {ko.equipment.remaining(it.weapon.durability)}
-        </span>
+        </span>}
         {!it.weapon.durability && <strong>{ko.equipment.worn}</strong>}
       </span>
     );
@@ -68,7 +70,37 @@ export function EquipmentPage() {
     return <span className="item-stats num">{ko.mastery.equipment(skill.nameKo, prof)}</span>;
   };
   return (
-    <div className="page-grid">
+    <Board className="equip" sideLabel={ko.equipment.owned} side={
+      <div className="board-card">
+      <Plate title={ko.equipment.owned} flush>
+        {spare.length === 0 ? (
+          <EmptyState>{ko.equipment.noOthers}</EmptyState>
+        ) : (
+          <ul className="item-list">
+            {spare.map((it) => (
+              <li key={it.id} className="item-row">
+                <span className="item-main">
+                  <strong>{it.nameKo}</strong>
+                  <span className="faint">{ko.inventory.kinds[it.kind]}</span>
+                  <ItemStats it={it} bag={c.inventory} />
+                  {skillInfo(it)}
+                </span>
+                <div className="equip-actions">
+                  {repair(it)}
+                  <Button size="sm" onClick={() => act(it.id, () => api.equip(it.id))} busy={busy === it.id} disabledReason={locked ?? levelShort(it, c.level)}>
+                    {ko.equipment.equip}
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="faint item-note">{ko.equipment.newSkill}</p>
+      </Plate>
+      </div>
+    }>
+      {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
+      <div className="view-panel">
       <Plate title={ko.equipment.title} headingLevel="h1">
         {locked && <StatusLine tone="caution">{locked}</StatusLine>}
         <div className="equip-profile">
@@ -103,32 +135,7 @@ export function EquipmentPage() {
         <p className="muted item-note">{ko.equipment.clashRule}</p>
         {!c.inventory.some((i) => i.equippedSlot === 'weapon') && <StatusLine tone="caution">{ko.hunting.noWeapon}</StatusLine>}
       </Plate>
-      <Plate title={ko.equipment.owned} flush>
-        {spare.length === 0 ? (
-          <EmptyState>{ko.equipment.noOthers}</EmptyState>
-        ) : (
-          <ul className="item-list">
-            {spare.map((it) => (
-              <li key={it.id} className="item-row">
-                <span className="item-main">
-                  <strong>{it.nameKo}</strong>
-                  <span className="faint">{ko.inventory.kinds[it.kind]}</span>
-                  <ItemStats it={it} bag={c.inventory} />
-                  {skillInfo(it)}
-                </span>
-                <div className="equip-actions">
-                  {repair(it)}
-                  <Button size="sm" onClick={() => act(it.id, () => api.equip(it.id))} busy={busy === it.id} disabledReason={locked ?? levelShort(it, c.level)}>
-                    {ko.equipment.equip}
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="faint item-note">{ko.equipment.newSkill}</p>
-      </Plate>
-      {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
-    </div>
+      </div>
+    </Board>
   );
 }

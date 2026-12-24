@@ -47,8 +47,10 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
   const makesGear = chosen === 'smithing' || chosen === 'tailoring';
   const current = RECIPES.find(r => r.id === job?.recipe);
   const meals = MEALS.filter(m => stock(m.id) > 0);
-  return <Plate id="workshop" title="생활 공방" meta={<span className="num">{c.col.toLocaleString()} Col</span>}>
+  return <Plate id="workshop" title={ko.skills.views.workshop} headingLevel="h1" bare>
     <div className="workshop">
+     <div className="work-state">
+      <p className="work-line"><span>{ko.character.col}</span><strong className="num">{c.col.toLocaleString()}</strong></p>
       <StressMeter value={stress} />
       <p className="muted">{ko.stress.source} {ko.stress.town(BALANCE.psyche.relief.townPerHour)}</p>
       <p className="muted">{ko.stress.relief}</p>
@@ -57,6 +59,8 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
         <button className="btn" disabled={busy || field || stress <= 0}
           onClick={() => act({ kind: 'eat', id: m.id })}>먹기 · −{Math.min(stress, m.relief)}</button>
       </div>)}
+     </div>
+     <div className="work-craft">
       {current && job && <div className="work-line" role="status">
         <strong>{current.name} 진행 중 · {c.activity!.totals.bouts} / {job.count}회</strong>
         <button className="btn" disabled={busy} onClick={() => run(api.stopActivity)}>작업 중지</button>
@@ -86,7 +90,7 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
           onClick={() => act({ kind: 'learn', id: chosen })}>입문하기</button>
       </div> : slotCost === 0 ? <p>자동 적용</p> : <div className="work-line">
         <span>{equipped ? '장착 중 · 해제해도 숙련과 완성품은 유지됩니다.' :
-          freeSlot === null ? '위 목록에서 다른 스킬을 해제해 주세요.' : '장착해야 제작과 사냥 효과가 활성화됩니다.'}</span>
+          freeSlot === null ? '「전투 스킬」에서 다른 스킬을 해제해 주세요.' : '장착해야 제작과 사냥 효과가 활성화됩니다.'}</span>
         <button className="btn" disabled={busy || field || !!job || (!equipped && freeSlot === null)}
           onClick={() => run(() => api.slotSkill(chosen, equipped ? null : freeSlot))}>{equipped ? '장착 해제' : '장착하기'}</button>
       </div>}
@@ -119,6 +123,7 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
           </button>
         </div>;
       })}
+     </div>
     </div>
   </Plate>;
 }

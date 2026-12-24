@@ -216,3 +216,70 @@
   .hunt-field .board-card { order: -1; }
   .hunt-field .board-act { order: 1; }
 }
+
+/* ---------- Character ---------- */
+.board[data-solo] { grid-template-columns: minmax(0, 1fr); }
+.character .ability-catalog-grid { display: block; columns: 3 200px; column-gap: var(--sp-5); }
+.character .ability-catalog-grid > .attr-group { break-inside: avoid; margin-bottom: var(--sp-3); }
+.character .ability-row { padding: 3px 0; font-size: var(--fs-sm); }
+.character .attr-practice-note { display: grid; gap: var(--sp-2); }
+.character .regen-mastery { padding-top: 0; margin-bottom: 0; }
+.character .profile .char-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+.character .profile .char-id { grid-row: auto; grid-template-columns: auto minmax(0, 1fr) auto; }
+.character .profile .adventurer-portrait { grid-row: auto; width: 88px; }
+.character .profile .char-level { display: grid; gap: 0; }
+.character .mastery-grid { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1024px) {
+  .character .familiarity-row { min-height: 30px; }
+  .character .mastery-table th, .character .mastery-table td { padding-block: var(--sp-1); }
+}
+@media (max-width: 1023px) {
+  /* who one is, then what to look into; what waits to be chosen comes before both */
+  .character:not(.character-growing) .board-card { order: -1; }
+}
+@media (max-width: 767px) {
+  .character .ability-catalog-grid { columns: 2; column-gap: var(--sp-4); }
+  .character .profile .adventurer-portrait { width: 64px; }
+  .character .profile .char-facts { display: none; }
+}
+
+/* ---------- Skills and the workshop ---------- */
+.skills .skill-tabs button { padding-block: var(--sp-2); }
+.skills .skill-main { gap: var(--sp-3); }
+.skills .skill-name .skill-actions { margin-left: auto; padding: 0; border: 0; }
+.skills .skills-note { border-bottom: 0; }
+.skills .skills-note p { margin-top: var(--sp-2); }
+.skills .unlock-list li { padding-block: var(--sp-1); }
+.workshop, .work-state, .work-craft { min-width: 0; }
+.work-state { order: 1; }
+.work-state, .work-craft { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-3); }
+@media (min-width: 1024px) {
+  .workshop { grid-template-columns: minmax(0, 1fr) 300px; gap: var(--sp-5); }
+  .work-state { padding-left: var(--sp-5); border-left: 1px solid var(--c-rule); }
+}
+
+/* ---------- Equipment: what one wears beside what one could ---------- */
+@media (min-width: 1024px) { .equip { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); } }
+.equip .equip-profile { grid-template-columns: minmax(0, 200px) minmax(0, 1fr); align-items: start; gap: var(--sp-4); }
+.equip .equip-slot { grid-template-columns: minmax(0, 1fr) auto; }
+.equip .equip-slot-label { grid-column: 1 / -1; }
+.equip .item-note { padding-inline: 0; border: 0; }
+.equip .item-list + .item-note { padding-inline: var(--sp-4); border-top: 1px solid var(--c-rule); }
+.equip .item-row { grid-template-columns: minmax(0, 1fr) auto; }
+@media (max-width: 767px) {
+  .equip .equip-profile { grid-template-columns: minmax(0, 1fr); }
+  .equip .equipped-avatar { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 0 var(--sp-3); width: 100%; align-items: center; }
+  .equip .equipped-avatar > canvas { grid-row: 1 / span 2; }
+  .equip .equipped-avatar > div { grid-column: 1; }
+  .equip .equipped-avatar > .cape-picker { grid-column: 2; margin: 0; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
+/* ---------- The pack and the shop ---------- */
+.inventory .saom-stage { padding-block: var(--sp-4); }
+.inventory .saom-stage > header { margin-bottom: var(--sp-2); }
+.shop-filter { display: flex; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--c-rule); }
+.shop-col { margin-right: var(--sp-3); }
+@media (min-width: 1024px) {
+  .shop-shelves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: start; }
+  .shop-shelves > section + section { border-left: 1px solid var(--c-rule); }
+}

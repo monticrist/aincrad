@@ -6,9 +6,14 @@ import { WeaponGlyph } from '../components/game/WeaponGlyph.tsx';
 import { ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api } from '../api/client.ts';
+import { Board } from '../components/ui/Board.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
+import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { SkillMasteryRow } from '../components/game/SkillMasteryRow.tsx';
+import { useView } from '../lib/view.ts';
+
+const VIEWS = ['combat', 'workshop'] as const;
 
 export function SkillsPage() {
   const { data, mutate } = useGame();
@@ -16,6 +21,7 @@ export function SkillsPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>();
   const c = data?.character;
+  const [view, open] = useView(VIEWS, (id) => VIEWS.find((v) => v === id), !!c);
   if (!c) return null;
   const equipped = c.inventory.find((item) => item.equippedSlot === 'weapon')?.weapon?.type;
   const selected = c.skills.find((s) => s.skillId === selectedId)
@@ -32,9 +38,12 @@ export function SkillsPage() {
     if (err) setError((ko.errors as Record<string, string>)[err] ?? ko.errors.generic);
   };
   return (
-    <div className="page-grid">
-      <Plate title={ko.skills.title} headingLevel="h1" meta={<span className="num">{ko.skills.slots(used.size, c.skillSlots)}</span>} flush>
-        <p className="muted skills-note"><a href="#workshop">생활 공방으로 이동 ↓</a> · 무기 숙련·색적·은폐·생활 스킬은 각각 1칸을 씁니다. 소드 스킬과 제작법은 해금해도 추가 슬롯을 쓰지 않습니다.</p>
+    <Board className="skills">
+      <ViewTabs label={ko.skills.title} value={view} onChange={open} tabs={VIEWS.map((id) => ({ id, label: ko.skills.views[id] }))} />
+      <ViewPanel view={view}>
+      {view === 'workshop' ? <Workshop c={c} freeSlot={freeSlot} /> : (
+      <Plate id="combat-skills" title={ko.skills.title} headingLevel="h1" meta={<span className="num">{ko.skills.slots(used.size, c.skillSlots)}</span>} flush>
+        {error && <div className="skills-note"><StatusLine tone="danger" role="alert">{error}</StatusLine></div>}
         <div className="skill-browser">
           <div role="tablist" aria-label={ko.skills.choose} className="skill-tabs">
             {c.skills.map((s, i) => {
@@ -73,10 +82,13 @@ export function SkillsPage() {
             </div>
           )}
         </div>
-        <p className="muted skills-note">{ko.skills.growthNote} {ko.skills.slotHint}</p>
-        {error && <div style={{ padding: 16 }}><StatusLine tone="danger" role="alert">{error}</StatusLine></div>}
-      </Plate>
-      <Workshop c={c} freeSlot={freeSlot} />
-    </div>
+        <details className="attr-effects skills-note">
+          <summary>{ko.skills.aboutSlots}</summary>
+          <p>{ko.skills.slotCost}</p>
+          <p>{ko.skills.growthNote} {ko.skills.slotHint}</p>
+        </details>
+      </Plate>)}
+      </ViewPanel>
+    </Board>
   );
 }

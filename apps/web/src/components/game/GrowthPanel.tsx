@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router';
+import { useState } from 'react';
 import { ko, type CharacterView } from '@aincrad/shared';
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
@@ -10,14 +9,9 @@ import { LevelUpChoice } from './LevelUpChoice.tsx';
 /** The growth that waits to be chosen, the oldest level first. The one place for it: whatever tells of it leads here. */
 export function GrowthPanel({ c }: { c: CharacterView }) {
   const { mutate } = useGame();
-  const { hash, key } = useLocation();
   const [busy, setBusy] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   const choice = c.pendingChoices[0];
-
-  useEffect(() => {
-    if (hash === '#growth') document.getElementById('growth')?.scrollIntoView({ block: 'start' });
-  }, [hash, key]);
 
   if (!choice) return null;
   const choose = async (i: number) => {

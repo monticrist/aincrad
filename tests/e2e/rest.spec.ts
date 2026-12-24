@@ -128,7 +128,7 @@ test('a strained hunter makes camp, cooks, fishes and comes down', async ({ page
     await post(page, '/api/character/life', { kind: 'learn', id: skillId });
     await post(page, '/api/character/skills/slot', { skillId, slot });
   }
-  await page.goto('/skills');
+  await page.goto('/skills#workshop');
   const workshop = region(page, '생활 공방');
   await expect(workshop.getByRole('meter', { name: '스트레스' })).toBeVisible();
   await expect(workshop).toContainText('야영할 때 저절로 식사를 만들고 낚시를 해서');

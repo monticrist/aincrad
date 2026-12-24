@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router';
+import { useState } from 'react';
 import { Check, ScanEye, Shield, Swords } from 'lucide-react';
 import { ko, type FamiliarityView } from '@aincrad/shared';
 import { BALANCE } from '@aincrad/game-data/public';
@@ -14,16 +13,11 @@ const limits = BALANCE.familiarity;
 
 /** Keep the selection by category and ID so a polling update refreshes its visible effects. */
 export function FamiliarityTable({ stats, weapon }: { stats: FamiliarityView; weapon: string }) {
-  const { hash } = useLocation();
   const [selection, setSelection] = useState<{ axis: typeof groups[number]['axis']; id: string }>({ axis: 'use', id: weapon });
   const { axis } = selection;
   const selected = stats[axis].find((s) => s.id === selection.id) ?? stats[axis][0];
-  useEffect(() => {
-    if (hash === '#familiarity') document.getElementById('familiarity')?.scrollIntoView({ block: 'start' });
-  }, [hash]);
-
   return (
-    <Plate id="familiarity" title={t.title} meta={t.range(limits.min, limits.max)}>
+    <Plate id="familiarity" title={t.title} bare>
       {stats.regen && <div className="regen-mastery num">
         <div>
           <strong>회복력</strong>
@@ -34,6 +28,18 @@ export function FamiliarityTable({ stats, weapon }: { stats: FamiliarityView; we
         <div><span>교대 직후 4초</span><strong>{(stats.regen.relieved * 100).toFixed(2)}%/초</strong></div>
         <p>피격 직전 체력이 낮을수록 회복력이 더 빨리 성장합니다. 회피와 처치 피로는 제외하며 포션 회복량은 그대로입니다.</p>
       </div>}
+      <div id="familiarity-effect" className="familiarity-effect num" role="status" aria-atomic="true">
+        {selected && <>
+          <strong>{t.groups[axis]} · {selected.nameKo}</strong>
+          <span>{t.count(t.actions[axis], fmt(selected.seen))}</span>
+          {selected.sources && <span>평타 {fmt(selected.sources.basic)} · 소드 스킬 {fmt(selected.sources.technique)} · 상대 {fmt(selected.sources.faced)}</span>}
+          <span className="familiarity-bonus">
+            {axis === 'pattern' && selected.useRating != null && <span>사용 {selected.useRating} · 대응 {selected.faceRating}</span>}
+            {axis === 'pattern' && <span>{t.bonus(t.effects.use, selected.hitBonus)}</span>}
+            {axis !== 'use' && <span>{t.bonus(t.effects.face, selected.evadeBonus)}</span>}
+          </span>
+        </>}
+      </div>
       <div className="familiarity-grid">
         {groups.map(({ axis: group, Icon }) => (
           <div key={group} className="familiarity-group">
@@ -59,20 +65,9 @@ export function FamiliarityTable({ stats, weapon }: { stats: FamiliarityView; we
           </div>
         ))}
       </div>
-      <div id="familiarity-effect" className="familiarity-effect num" role="status" aria-atomic="true">
-        {selected && <>
-          <strong>{t.groups[axis]} · {selected.nameKo}</strong>
-          <span>{t.count(t.actions[axis], fmt(selected.seen))}</span>
-          {selected.sources && <span>평타 {fmt(selected.sources.basic)} · 소드 스킬 {fmt(selected.sources.technique)} · 상대 {fmt(selected.sources.faced)}</span>}
-          <span className="familiarity-bonus">
-            {axis === 'pattern' && selected.useRating != null && <span>사용 {selected.useRating} · 대응 {selected.faceRating}</span>}
-            {axis === 'pattern' && <span>{t.bonus(t.effects.use, selected.hitBonus)}</span>}
-            {axis !== 'use' && <span>{t.bonus(t.effects.face, selected.evadeBonus)}</span>}
-          </span>
-        </>}
-      </div>
       <details className="attr-effects familiarity-notes">
         <summary>{t.growth}</summary>
+        <p>{t.range(limits.min, limits.max)}</p>
         <p>{t.learn}</p>
         <p>{t.skill}</p>
         <p>{t.rules}</p>

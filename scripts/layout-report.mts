@@ -29,9 +29,15 @@ const PAGES: [name: string, path: string, act?: RegExp][] = [
   ['report', '/hunting?view=report', /^(사냥 시작|귀환 명령)$/],
   ['doctrine', '/hunting#doctrine-swords', /^(사냥 시작|귀환 명령)$/],
   ['monsters', '/hunting?view=monsters', /^(사냥 시작|귀환 명령)$/],
+  ['growth', '/character#growth', /^이 성장 선택$/],
+  ['nature', '/character?view=nature'],
+  ['understanding', '/character#familiarity'],
+  ['mastery', '/character?view=mastery'],
   ['skills', '/skills', /단련하기$/],
+  ['workshop', '/skills#workshop', /^(입문하기|작업 시작|장착하기|장착 해제)$/],
   ['equipment', '/equipment', /^(장착|해제)$/],
   ['inventory', '/inventory', /^(구입|장착|해제|판매)$/],
+  ['shop', '/inventory#shop', /^구입$/],
   ['climb', '/climb', /레이드로 가기/],
   ['world', '/world'],
   ['quests', '/quests', /^(퀘스트 받기|완료 보고|의뢰 맡기|건네주기|맡기)$/],
@@ -119,7 +125,7 @@ try {
   if (wanted('grown')) {
     // three hours on the training ground: choices wait to be made
     const api = await person(async (a) => { await newcomer(a, 'grown'); await post(a, '/api/activity/start', { type: 'training', skillId: 'oneHandedSword', swordSkillId: 'slant' }); await post(a, '/api/dev/advance', { minutes: 180 }); });
-    await look(browser, 'grown', await api.storageState(), only('dashboard', 'character'));
+    await look(browser, 'grown', await api.storageState(), only('dashboard', 'character', 'growth'));
   }
   if (wanted('veteran')) {
     // what others have put up for sale, then somebody with everything

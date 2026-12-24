@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { openView, sidewaysScroll } from './fixtures.ts';
 
 /** Gear by floor (A42): what a level may put on, what a floor's shop and forge offer, and nothing about the floors ahead. */
 
@@ -29,15 +29,21 @@ test('gear is bought ahead but worn from its level on', async ({ page }, info) =
 
   // the shop: supplies, then this floor's line with the level each piece needs; the floors ahead are not named
   await page.goto('/inventory');
+  await openView(page, '상점');
   await expect(page.getByRole('heading', { name: '제1층 장비' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '제2층 장비' })).toHaveCount(0);
   await expect(page.locator('li.item-row', { hasText: '아이언 소드' }).last()).toContainText('레벨 5부터 장착');
+  // what goes with one's own weapon comes first, every other kind is a press away
+  await expect(page.locator('li.item-row', { hasText: '아이언 레이피어' })).toHaveCount(0);
+  await page.getByRole('button', { name: '모든 장비' }).click();
+  await expect(page.locator('li.item-row', { hasText: '아이언 레이피어' })).toBeVisible();
   expect(await page.getByRole('main').innerText()).not.toMatch(AHEAD);
   await noOverflow(page);
   await shot('gear-shop');
 
   // the workshop lists the lines of floors already open
   await page.goto('/skills');
+  await openView(page, '생활 공방');
   const workshop = page.locator('#workshop');
   await workshop.getByRole('button', { name: /대장장이/ }).click();
   await expect(workshop.locator('.work-recipe')).toHaveCount(1);
@@ -64,10 +70,12 @@ test('the shop has the line of the floor one stands on', async ({ page }, info) 
     expect((await page.request.post('/api/dev/floor', { data: { frontier: 2 } })).ok()).toBe(true);
     expect((await page.request.post('/api/travel', { data: { floor: 2 } })).ok()).toBe(true);
     await page.goto('/inventory');
+    await openView(page, '상점');
     const shop = page.locator('#shop');
     await expect(shop.getByRole('heading', { name: '울바스 상점' })).toBeVisible();
     await expect(shop.locator('.shop-shelf')).toHaveText(['소모품', '제2층 장비']);
     await expect(shop).toContainText('레벨 8부터 장착');
+    await shop.getByRole('button', { name: '모든 장비' }).click();
     await expect(shop).not.toContainText('아이언 소드');
     await noOverflow(page);
     await shop.screenshot({ path: `test-results/screens/${info.project.name}/gear-shelves.png` });
