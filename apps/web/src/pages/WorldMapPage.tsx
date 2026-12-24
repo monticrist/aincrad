@@ -1,58 +1,54 @@
 import { ko } from '@aincrad/shared';
+import { useGame } from '../api/GameContext.tsx';
 import { useKnowledge } from '../api/useKnowledge.ts';
-import { MapKnowledgeGrid, MapLegend } from '../components/game/Knowledge.tsx';
+import { MapKnowledgeGrid, MapLegend, NewMarker } from '../components/game/Knowledge.tsx';
+import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
+import { Split, SplitNow } from '../components/ui/Split.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
+import { usePick } from '../lib/view.ts';
 
 const k = ko.knowledge;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 
+/** What one knows of every ground and what is still dark: the grounds in a list, the map of one beside it. */
 export function WorldMapPage() {
   const { data, error, reload } = useKnowledge();
+  const here = useGame().data?.character?.activity?.areaId;
+  const [pick, setPick] = usePick(data !== null);
+  const floors = (data?.areas.at(-1)?.floor ?? 1) > 1;
   return (
-    <div className="kn-page">
-      <Plate id="kn-world" title={ko.nav.worldMap} headingLevel="h1" meta={data ? <span className="num">{k.total(data.summary.total)}</span> : undefined}>
-        <p className="muted kn-lead">{k.mapLead}</p>
-        {error && (
-          <StatusLine tone="danger" role="alert">
-            {errText(error)} <Button size="sm" kind="quiet" onClick={reload}>{ko.common.retry}</Button>
-          </StatusLine>
-        )}
-        <MapLegend />
-      </Plate>
-      {!data && !error && <Skeleton rows={6} />}
-      {data && (
-        <div className="kn-maps">
-          {data.areas.map((a) => (
-            <Plate
-              key={a.id}
-              id={`map-${a.id}`}
-              title={data.areas.at(-1)!.floor > 1 ? `${ko.character.floorN(a.floor)} · ${a.nameKo}` : a.nameKo}
-              meta={<span className="num">{k.explored(a.explored, a.total)}</span>}
-            >
-              <div className="kn-map-body">
-                {a.explored === 0 && !a.visited ? (
-                  <p className="muted">{k.notVisited}</p>
-                ) : (
-                  <>
-                    <MapKnowledgeGrid area={a} />
-                    <div className="kn-map-notes">
-                      {a.newCount > 0 && <StatusLine tone="caution">{k.newCount(a.newCount)}</StatusLine>}
-                      {a.effects.length > 0 && (
-                        <ul className="kn-effects">
-                          {a.effects.map((e) => <li key={e}>{e}</li>)}
-                        </ul>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            </Plate>
-          ))}
-        </div>
-      )}
-    </div>
+    <Board className="world">
+      <div className="view-panel">
+        <Plate id="kn-world" className="split-plate" title={ko.nav.worldMap} headingLevel="h1" flush meta={data ? <span className="num">{k.total(data.summary.total)}</span> : undefined}>
+          <p className="fold-lead muted">{k.mapLead}</p>
+          {error && (
+            <StatusLine tone="danger" role="alert">
+              {errText(error)} <Button size="sm" kind="quiet" onClick={reload}>{ko.common.retry}</Button>
+            </StatusLine>
+          )}
+          {!data && !error && <Skeleton rows={6} />}
+          {data && (
+            // until one is chosen the ground one hunts on is open
+            <Split open={pick === undefined && here ? `map-${here}` : pick} onOpen={setPick} items={data.areas.map((a) => ({
+              id: `map-${a.id}`,
+              title: floors ? `${ko.character.floorN(a.floor)} · ${a.nameKo}` : a.nameKo,
+              now: <SplitNow><span className="num">{k.explored(a.explored, a.total)}</span>{a.newCount > 0 && <NewMarker />}</SplitNow>,
+              body: a.explored === 0 && !a.visited ? <p className="muted">{k.notVisited}</p> : (
+                <div className="kn-map-body">
+                  <p className="num">{k.explored(a.explored, a.total)}</p>
+                  <MapKnowledgeGrid area={a} />
+                  <MapLegend />
+                  {a.newCount > 0 && <StatusLine tone="caution">{k.newCount(a.newCount)}</StatusLine>}
+                  {a.effects.length > 0 && <ul className="kn-effects">{a.effects.map((e) => <li key={e}>{e}</li>)}</ul>}
+                </div>
+              ),
+            }))} />
+          )}
+        </Plate>
+      </div>
+    </Board>
   );
 }

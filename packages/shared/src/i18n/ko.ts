@@ -461,6 +461,8 @@ export const ko = {
   quest: {
     title: '퀘스트',
     lead: '층의 공략을 준비하는 퀘스트는 처음부터 보입니다. 나머지 이야기는 돌아다니다 알게 되고, 받은 뒤에는 평소의 사냥으로 이어집니다. 진행은 캐릭터와 함께 사라지지만, 알아낸 것은 남습니다.',
+    views: { going: '진행 중', heard: '들은 이야기', errands: '의뢰', ended: '끝난 이야기', board: '게시판' },
+    waiting: (n: number) => `기다리는 것 ${n}개`,
     status: { available: '받을 수 있음', active: '진행 중', done: '완료' },
     accept: '퀘스트 받기',
     advance: '완료 보고',
@@ -735,6 +737,8 @@ export const ko = {
       inferred: '여러 번 보고 추정했습니다.',
       verified: '충분히 확인했습니다.',
     },
+    legend: '확실성 표시 읽는 법',
+    views: { recent: '최근', effects: '사냥에 쓰이는 지식', all: '전체 목록' },
     isNew: '새로 발견',
     observations: (n: number) => `관찰 ${n}회`,
     terrain: {

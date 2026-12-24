@@ -26,7 +26,7 @@
   .main-col:has(.board[data-fit]) { height: 100dvh; }
   .content:has(> .board[data-fit]) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-block: var(--sp-4); }
   .board[data-fit] { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
-  .board[data-fit]:has(> .dash-location) { grid-template-rows: auto minmax(0, 1fr); }
+  .board[data-fit]:has(> :is(.dash-location, .page-line)) { grid-template-rows: auto minmax(0, 1fr); }
   .board[data-fit] > :is(.board-main, .board-side) { min-height: 0; }
   .board[data-fit] :is(.view-panel, .board-card) { min-height: 0; overflow-y: auto; }
   .board[data-fit] .view-panel { flex: 1 1 0; }
@@ -282,4 +282,64 @@
 @media (min-width: 1024px) {
   .shop-shelves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: start; }
   .shop-shelves > section + section { border-left: 1px solid var(--c-rule); }
+}
+
+/* ---------- A page's name and what it is about, in one line over it ---------- */
+.page-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); padding: var(--sp-2) var(--sp-4); background: var(--c-plate); border: 1px solid var(--c-rule); font-size: var(--fs-sm); }
+.page-line h1 { font-size: var(--fs-lg); }
+.page-line > p { flex: 1 1 20rem; min-width: 0; }
+
+/* ---------- A list and what stands behind its entries (components/ui/Split.tsx) ---------- */
+.split-plate .fold-lead { border-bottom: 1px solid var(--c-rule); }
+.split-now { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); }
+.split .fold-title > button { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-2); min-height: 52px; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-4); }
+.split .fold-now { grid-column: 1; grid-row: 2; font-size: var(--fs-xs); }
+.split .fold-title svg { grid-column: 2; grid-row: 1 / span 2; }
+.split .fold-now svg { width: var(--icon-sm); height: var(--icon-sm); transform: none; color: inherit; }
+.qs-entry { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+.qs-top { display: flex; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); }
+.qs-top > :last-child { flex: none; }
+.qs-entry .story-reread { padding: 0; }
+@media (min-width: 1024px) {
+  .split { position: relative; display: grid; grid-template-columns: minmax(260px, 300px) minmax(0, 1fr); min-height: 0; }
+  .split > .folds { border-right: 1px solid var(--c-rule); }
+  .split .fold-title svg:last-child { transform: rotate(-90deg); }
+  /* the open entry stands beside the list: taken out of it, it gets the other column */
+  .split .fold-body { position: absolute; inset: 0 0 0 min(300px, 100%); overflow-y: auto; padding: var(--sp-4) var(--sp-5); }
+  .split:not(:has(.fold[data-open])) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 1024px) and (min-height: 640px) {
+  .view-panel:has(> .split-plate) { grid-template-rows: minmax(0, 1fr); }
+  .split-plate .plate-inner, .split-plate .plate-body { min-height: 0; }
+  .split { flex: 1 1 0; }
+  .split > .folds { overflow-y: auto; min-height: 0; }
+}
+@media (min-width: 1024px) and (max-height: 639px) {
+  .split { min-height: 60vh; }
+}
+@media (max-width: 767px) {
+  .view-tab { flex: 1 0 auto; font-size: var(--fs-sm); }
+  .views { overflow-x: auto; scrollbar-width: none; }
+  .page-line { padding-inline: var(--sp-3); }
+  .page-line h1 { flex: 1; }
+  .page-line > p { order: 1; flex-basis: 100%; font-size: var(--fs-xs); }
+  .split .fold-title > button { padding-inline: var(--sp-3); }
+}
+
+/* ---------- Map, bestiary, archive, climb ---------- */
+.kn-portrait { display: block; width: min(100%, 260px); margin: 0 auto var(--sp-3); }
+.kn-legend { padding: var(--sp-2) var(--sp-4); border-top: 0; border-bottom: 1px solid var(--c-rule); }
+.kn-legend .kn-states { margin: var(--sp-2) 0; }
+.archive .kn-counts li { grid-template-columns: 76px 3.5ch minmax(0, 1fr); }
+.archive .kn-lead, .climb .kn-lead { margin: 0; }
+@media (min-width: 1024px) {
+  .bestiary .fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bestiary .fact { grid-template-columns: 6em 70px minmax(0, 1fr); padding: var(--sp-2); }
+  .archive .kn-effects { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-6); }
+  .archive .kn-news { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-6); }
+}
+/* long lists stay within themselves, so that what stands under them can be reached */
+@media (max-width: 1023px) {
+  .archive :is(.kn-news, .kn-effects) { max-height: 62svh; overflow-y: auto; }
+  .bestiary .fact { padding: var(--sp-1) var(--sp-2); gap: 0 var(--sp-2); }
 }

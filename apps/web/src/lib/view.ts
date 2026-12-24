@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 /**
@@ -18,6 +18,21 @@ export function useView<V extends string>(views: readonly V[], homeOf?: (id: str
   const first = views[0];
   const open = useCallback((v: V) => { void navigate({ search: v === first ? '' : `?view=${v}`, hash: '' }, { replace: true }); }, [navigate, first]);
   return [view, open];
+}
+
+/**
+ * Which entry of a list is open (components/ui/Split.tsx): the one a link points to (`#id`), until another is chosen.
+ * `ready` is false while the list is still being fetched.
+ */
+export function usePick(ready = true): [string | null | undefined, (id: string | null) => void] {
+  const { hash, key } = useLocation();
+  const target = hash.slice(1);
+  const [pick, setPick] = useState<string | null>();
+  useEffect(() => { if (target) setPick(undefined); }, [target, key]);
+  useEffect(() => {
+    if (ready && target) document.getElementById(target)?.scrollIntoView({ block: 'start' });
+  }, [ready, target, key]);
+  return [pick === undefined ? target || undefined : pick, setPick];
 }
 
 /** From this width on two columns stand side by side; below it a page is one column. Mirrored in styles/layout.css. */

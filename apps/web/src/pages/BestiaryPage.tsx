@@ -1,68 +1,54 @@
-import { useState } from 'react';
 import { ko } from '@aincrad/shared';
 import { useKnowledge } from '../api/useKnowledge.ts';
 import { FragmentBadge, MonsterKnowledgeGrid, NewMarker } from '../components/game/Knowledge.tsx';
+import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
+import { Split, SplitNow } from '../components/ui/Split.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
+import { usePick } from '../lib/view.ts';
 
 const k = ko.knowledge;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 const STATES = ['unknown', 'observed', 'inferred', 'verified'] as const;
 
+/** How a monster fights, as far as one knows: the met ones in a list, the facts of one beside it. */
 export function BestiaryPage() {
   const { data, error, reload } = useKnowledge();
-  const [selected, setSelected] = useState<string | null>(null);
+  const [pick, setPick] = usePick(data !== null);
   const monsters = data?.monsters ?? [];
-  const current = monsters.find((m) => m.id === selected) ?? monsters[0];
-
   return (
-    <div className="kn-page">
-      <Plate id="kn-bestiary" title={ko.nav.bestiary} headingLevel="h1" meta={data ? <span className="num">{k.monstersKnown(monsters.length)}</span> : undefined}>
-        <p className="muted kn-lead">{k.lead}</p>
-        <ul className="kn-states">
-          {STATES.map((s) => <li key={s}><FragmentBadge state={s} /><span className="faint">{k.stateHint[s]}</span></li>)}
-        </ul>
-        {error && (
-          <StatusLine tone="danger" role="alert">
-            {errText(error)} <Button size="sm" kind="quiet" onClick={reload}>{ko.common.retry}</Button>
-          </StatusLine>
-        )}
-      </Plate>
-      {!data && !error && <Skeleton rows={6} />}
-      {data && monsters.length === 0 && (
-        <Plate id="kn-entries-empty" title={k.entries}><EmptyState>{k.noMonsters}</EmptyState></Plate>
-      )}
-      {data && current && (
-        <div className="kn-bestiary">
-          <Plate id="kn-entries" title={k.entries} flush>
-            <ul className="kn-mlist" role="listbox" aria-label={k.entries}>
-              {monsters.map((m) => (
-                <li key={m.id}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={m.id === current.id}
-                    className="kn-mitem"
-                    onClick={() => setSelected(m.id)}
-                  >
-                    <span className="kn-mname">{m.nameKo}</span>
-                    <span className="faint num">{k.known(m.known, m.slots.length)}</span>
-                    {m.isNew && <NewMarker />}
-                  </button>
-                </li>
-              ))}
+    <Board className="bestiary">
+      <div className="view-panel">
+        <Plate id="kn-bestiary" className="split-plate" title={ko.nav.bestiary} headingLevel="h1" flush meta={data ? <span className="num">{k.monstersKnown(monsters.length)}</span> : undefined}>
+          <p className="fold-lead muted">{k.lead}</p>
+          <details className="attr-effects kn-legend">
+            <summary>{k.legend}</summary>
+            <ul className="kn-states">
+              {STATES.map((s) => <li key={s}><FragmentBadge state={s} /><span className="faint">{k.stateHint[s]}</span></li>)}
             </ul>
-          </Plate>
-          <Plate id="monster-entry" title={current.nameKo} meta={<span className="num">{k.known(current.known, current.slots.length)}</span>}>
-            {current.id==='ruinKoboldSentinel' && <img src="/ruin-kobold-sentinel.png" alt={current.nameKo}
-              style={{display:'block', width:'min(100%, 300px)', margin:'0 auto 16px'}}/>}
-            <MonsterKnowledgeGrid monster={current} />
-            <p className="faint kn-survives">{k.survives}</p>
-          </Plate>
-        </div>
-      )}
-    </div>
+            <p className="faint">{k.survives}</p>
+          </details>
+          {error && (
+            <StatusLine tone="danger" role="alert">
+              {errText(error)} <Button size="sm" kind="quiet" onClick={reload}>{ko.common.retry}</Button>
+            </StatusLine>
+          )}
+          {!data && !error && <Skeleton rows={6} />}
+          {data && monsters.length === 0 && <div className="fold-lead"><EmptyState>{k.noMonsters}</EmptyState></div>}
+          {data && monsters.length > 0 && (
+            <Split label={k.entries} open={pick} onOpen={setPick} items={monsters.map((m) => ({
+              id: `monster-${m.id}`, title: m.nameKo,
+              now: <SplitNow><span className="num">{k.known(m.known, m.slots.length)}</span>{m.isNew && <NewMarker />}</SplitNow>,
+              body: <>
+                {m.id === 'ruinKoboldSentinel' && <img className="kn-portrait" src="/ruin-kobold-sentinel.png" alt={m.nameKo} />}
+                <MonsterKnowledgeGrid monster={m} />
+              </>,
+            }))} />
+          )}
+        </Plate>
+      </div>
+    </Board>
   );
 }

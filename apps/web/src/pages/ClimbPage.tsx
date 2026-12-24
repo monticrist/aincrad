@@ -6,6 +6,7 @@ import { api, ApiFailure } from '../api/client.ts';
 import { useGame } from '../api/GameContext.tsx';
 import { TravelButton } from '../components/game/FloorPicker.tsx';
 import { BookedRaids } from '../components/game/RaidBooking.tsx';
+import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
@@ -37,7 +38,8 @@ export function ClimbPage() {
   }
   const f = res.frontier;
   return (
-    <div className="pt">
+    <Board className="climb" sideLabel={K.growth} side={<div className="board-card"><Growth growth={res.growth} /></div>}>
+      <div className="view-panel">
       <Plate id="climb" title={K.title} headingLevel="h1" meta={f.openedAt && !f.cleared ? <span className="num">{K.openFor(Math.floor((Date.now() - Date.parse(f.openedAt)) / DAY))}</span> : undefined}>
         <p className="muted kn-lead">{K.lead}</p>
         <div className="cl-front">
@@ -60,14 +62,10 @@ export function ClimbPage() {
           </div>
         </div>
       </Plate>
-      <div className="mk-grid">
-        <div className="pt">
-          {f.hasBoss && <Attempts res={res} />}
-          <Monument res={res} />
-        </div>
-        <Growth growth={res.growth} />
+      {f.hasBoss && <Attempts res={res} />}
+      <Monument res={res} />
       </div>
-    </div>
+    </Board>
   );
 }
 

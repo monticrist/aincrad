@@ -37,14 +37,10 @@ export function FactSlot({ slot, changed, selected }: { slot: FactSlotView; chan
         <span className="fact-value">
           {slot.valueKo}
           <span className="faint num fact-obs">{k.observations(slot.observations)}</span>
-        </span>
-      )}
-      {(slot.isNew || slot.effectKo) && (
-        <span className="fact-extra">
           {slot.isNew && <NewMarker />}
-          {slot.effectKo && <span className="fact-effect">{slot.effectKo}</span>}
         </span>
       )}
+      {slot.effectKo && <span className="fact-extra fact-effect">{slot.effectKo}</span>}
     </li>
   );
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advancePinned, openView, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, openEntry, openView, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Stories (A46, A47): heard of by walking about, carried on by ordinary hunts while nobody looks, decided by the player,
@@ -49,7 +49,8 @@ async function toTheBones(page: Page) {
   for (let i = 0; i < 6; i++) await post(page, '/api/dev/advance', { minutes: 20 });
   await home(page, 'f1-razel');
   await page.goto('/quests');
-  await region(page, '들은 이야기').locator('li').filter({ hasText: '잿빛주둥이' }).getByRole('button', { name: '의뢰 맡기' }).click();
+  await openView(page, '들은 이야기');
+  await (await openEntry(page, '잿빛주둥이')).getByRole('button', { name: '의뢰 맡기' }).click();
   await expect(region(page, '잿빛주둥이')).toContainText('이야기가 시작되었습니다.');
   await hunt(page, 'f1-wind-grassland');
   await until(page, 'f1-grey-muzzle', 'bones');
@@ -69,8 +70,10 @@ test('a story is heard of, goes on by itself, is decided and is passed on', asyn
 
   // a newcomer is told of none, by name or by number
   await page.goto('/quests');
-  await expect(region(page, '들은 이야기')).toContainText('아직 들은 이야기가 없습니다.');
   await expect(region(page, '제1층 공략 준비')).toBeVisible();
+  await expect(page.locator('body')).not.toContainText('서문을 나간 아이');
+  await openView(page, '들은 이야기');
+  await expect(region(page, '들은 이야기')).toContainText('아직 들은 이야기가 없습니다.');
   await expect(page.locator('body')).not.toContainText('서문을 나간 아이');
   await expect(page.locator('.rail-badge, .tab-badge')).toHaveCount(0);
   await noOverflow(page);
@@ -85,6 +88,7 @@ test('a story is heard of, goes on by itself, is decided and is passed on', asyn
   await expect(region(page, '이야기')).toContainText('새로 들은 이야기 1개');
   await expect(page.locator(phone ? '.tab-badge' : '.rail-badge')).toHaveText('1');
   await page.goto('/quests');
+  await openView(page, '들은 이야기');
   const heard = region(page, '들은 이야기');
   await expect(heard).toContainText('새로 들음');
   await expect(heard).toContainText('미오 · 시작의 도시');
@@ -157,11 +161,13 @@ test('a story is heard of, goes on by itself, is decided and is passed on', asyn
   await noOverflow(page);
   await shot(page, 'story-town');
   await page.goto('/quests');
+  await openView(page, '끝난 이야기');
   await region(page, '끝난 이야기').getByText('서문을 나간 아이', { exact: true }).click();
   await expect(region(page, '끝난 이야기')).toContainText('고른 길: 언덕까지 같이 간다');
   await noOverflow(page);
   await shot(page, 'story-ended');
   await page.goto('/knowledge');
+  await openView(page, '전체 목록');
   await expect(region(page, '이야기')).toContainText('아는 결말');
   await page.goto('/market#info');
   await page.getByLabel('대상').selectOption({ label: '서문을 나간 아이 이야기 · 6조각' });
@@ -172,6 +178,7 @@ test('a story is heard of, goes on by itself, is decided and is passed on', asyn
   await other.setViewportSize(page.viewportSize()!);
   await enter(other, 'reader');
   await other.goto('/quests');
+  await openView(other, '게시판');
   const board = region(other, '게시판');
   await expect(board).toContainText('적힌 이야기 1개 보기');
   await expect(board.getByRole('heading', { name: '서문을 나간 아이' })).toBeHidden();
@@ -180,6 +187,7 @@ test('a story is heard of, goes on by itself, is decided and is passed on', asyn
   await board.getByRole('button', { name: '옮겨 적기' }).click();
   await expect(board).toContainText('내 기록에 옮겨 적었습니다.');
   await expect(board.getByRole('button', { name: '옮겨 적기' })).toBeDisabled();
+  await openView(other, '들은 이야기');
   const now = region(other, '들은 이야기');
   await now.getByText('이 이야기에 대해 아는 정보 6개').click();
   await expect(now).toContainText('바위 위의 아이');
@@ -256,7 +264,8 @@ test('a story against time says so before one takes it on', async ({ page }, inf
   for (let i = 0; i < 3; i++) await post(page, '/api/dev/advance', { minutes: 20 });
   await home(page, 'f1-medai');
   await page.goto('/quests');
-  const heard = region(page, '들은 이야기').locator('li').filter({ hasText: '사흘' });
+  await openView(page, '들은 이야기');
+  const heard = await openEntry(page, '사흘');
   await expect(heard).toContainText('권장 레벨 5 · 2명 파티');
   await expect(heard).toContainText('맡은 뒤 72시간 안에');
   await noOverflow(page);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, openEntry, openView, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Errands (A49): heard of on coming into a town with something of it in the pack, filled by ordinary hunts while nobody looks,
@@ -47,6 +47,7 @@ test('an errand is heard of, fills while one is away, is handed over and goes on
 
   // a newcomer is told how one comes to hear of them, and of none by name or number
   await page.goto('/quests');
+  await openView(page, '의뢰');
   await expect(board).toContainText('아직 들은 의뢰가 없습니다.');
   await expect(page.locator('body')).not.toContainText('재단사');
   await noOverflow(page);
@@ -61,6 +62,7 @@ test('an errand is heard of, fills while one is away, is handed over and goes on
   await expect(page.getByText('시장 골목의 재단사가 말을 걸어옴 · 「첫 싸움에 입을 옷」')).toBeVisible();
   await expect(board).toContainText('새로 들은 의뢰 1개');
   await page.goto('/quests');
+  await openView(page, '의뢰');
   await expect(card).toContainText('새로 들음');
   await expect(card).toContainText('시장 골목의 재단사 · 시작의 도시');
   await expect(card).toContainText('2/10');
@@ -107,7 +109,7 @@ test('an errand is heard of, fills while one is away, is handed over and goes on
   await expect(card).toContainText(`건네주었습니다. 받은 것: ${errands[0].lots * 90} 콜`);
   await expect(card).toContainText(`${errands[0].items[0].have - errands[0].lots * 10}/10`);
   await expect(hand).toHaveCount(0);
-  await expect(card.getByRole('heading')).toBeFocused(); // the button is gone, the place is not lost
+  await expect(card.getByRole('heading').getByRole('button')).toBeFocused(); // the button is gone, the place is not lost
   await expect(card.getByText(/재단사는 실 한 가닥을 이로 끊으려다 포기했다/)).toBeVisible(); // something new to say: open
   await expect(card.getByText(/어제 한 사람이 조끼를 들고 왔어요/)).toBeVisible();
   await expect(page.locator('.abar')).not.toContainText('건네줄 의뢰');
@@ -152,15 +154,18 @@ test('several errands side by side, and one of a companion’s telling', async (
   for (let i = 0; i < 6; i++) await post(page, '/api/dev/advance', { minutes: 20 });
   await home(page, 'f1-town-of-beginnings');
   await page.goto('/quests');
-  await expect(board.getByRole('heading', { level: 3 })).toHaveText(['첫 싸움에 입을 옷', '밤을 도는 딱따기']);
-  for (const name of ['첫 싸움에 입을 옷', '밤을 도는 딱따기']) await board.locator('li').filter({ hasText: name }).getByRole('button', { name: '맡기' }).click();
+  await openView(page, '의뢰');
+  await expect(board.getByRole('heading', { level: 3 }).locator('.fold-name')).toHaveText(['첫 싸움에 입을 옷', '밤을 도는 딱따기']);
+  for (const name of ['첫 싸움에 입을 옷', '밤을 도는 딱따기']) await (await openEntry(page, name)).getByRole('button', { name: '맡기' }).click();
   await hunt(page, 'f1-wind-grassland', SCOUT);
   await post(page, '/api/dev/advance', { minutes: 20 });
   await home(page, 'f1-razel');
   await page.goto('/quests');
-  await board.locator('li').filter({ hasText: '밤번의 담요' }).getByRole('button', { name: '맡기' }).click();
+  await openView(page, '의뢰');
+  await (await openEntry(page, '밤번의 담요')).getByRole('button', { name: '맡기' }).click();
   await expect(board.locator('li').filter({ hasText: '밤번의 담요' })).toContainText('여기서 건네줄 수 있음');
   await expect(board.locator('li').filter({ hasText: '밤번의 담요' })).toContainText('모두 건네면 340 콜');
+  await openEntry(page, '첫 싸움에 입을 옷');
   await expect(board.locator('li').filter({ hasText: '첫 싸움에 입을 옷' })).toContainText('시작의 도시에 서 있을 때 건네줄 수 있습니다.');
   await noOverflow(page);
   await shot(page, 'errand-several');
@@ -177,6 +182,8 @@ test('several errands side by side, and one of a companion’s telling', async (
   await enter(other, 'listener');
   await post(other, `/api/party/${party.id}/join`, { role: 'striker' });
   await other.goto('/quests');
+  await openView(other, '의뢰');
+  await openEntry(other, '첫 싸움에 입을 옷');
   const theirs = region(other, '되풀이 의뢰').locator('li').filter({ hasText: '첫 싸움에 입을 옷' });
   const told = theirs.getByText(/^동료 P.*의 정보$/);
   await expect(told).toBeVisible();

@@ -40,7 +40,7 @@ export async function gotoNav(page: Page, label: string) {
 
 /** One of the views of a page: `openView(page, '보고')`. */
 export async function openView(page: Page, name: string) {
-  const tab = page.getByRole('tab', { name, exact: true });
+  const tab = page.getByRole('tab', { name: new RegExp(`^${name}`) });
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
 }
@@ -52,6 +52,8 @@ async function unfold(page: Page, title: string) {
   await expect(body).toBeVisible();
   return body;
 }
+/** One entry of a list with details, e.g. a story: `openEntry(page, '사흘')`. */
+export const openEntry = unfold;
 /** The controls of one part of how a hunt is fought, e.g. `openSetting(page, '소드 스킬')`. */
 export async function openSetting(page: Page, title: string) {
   await openView(page, '운용');

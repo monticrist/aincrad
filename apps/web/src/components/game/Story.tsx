@@ -11,7 +11,9 @@ import { timeLeft } from '../../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 import { EmptyState } from '../ui/EmptyState.tsx';
+import type { Fold as Entry } from '../ui/Folds.tsx';
 import { Plate } from '../ui/Plate.tsx';
+import { Split, SplitNow, type Picked } from '../ui/Split.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { NewMarker } from './Knowledge.tsx';
 import { ShareMeter, StoryTurn } from './StoryMarks.tsx';
@@ -146,7 +148,7 @@ function Quarry({ q, r, busy, act }: { q: StoryQuest; r: QuestRequirementView } 
 }
 
 /** What the open scene asks for: a way to choose, something hunts or time fill, or something to go and do. */
-function Now({ q, s, primary, ...x }: { q: StoryQuest; s: QuestStepView; primary: boolean } & QuestActions) {
+function Now({ q, s, ...x }: { q: StoryQuest; s: QuestStepView } & QuestActions) {
   const { awayKo, quarry } = q.story, r = s.requirement;
   if (s.branches) return <>
     <ul className="qs-branches story-ways">
@@ -173,7 +175,7 @@ function Now({ q, s, primary, ...x }: { q: StoryQuest; s: QuestStepView; primary
   return <>
     <Requirement r={r} />
     <div className="story-do">
-      <Button kind={primary && r.met ? 'primary' : 'secondary'} busy={x.busy === key} disabledReason={awayKo ?? (r.met ? null : Q.needs)}
+      <Button kind={r.met ? 'primary' : 'secondary'} busy={x.busy === key} disabledReason={awayKo ?? (r.met ? null : Q.needs)}
         onClick={() => x.act(q.id, key, () => api.advanceQuest(q.id))}>{s.actionKo ?? Q.advance}</Button>
       {awayKo && <Link to="/hunting">{S.goThere}</Link>}
     </div>
@@ -192,8 +194,18 @@ function Ending({ st, children }: { st: QuestStoryView; children: ReactNode }) {
   );
 }
 
+interface Picking { open: Picked; onOpen: (id: string | null) => void }
+const status = (q: StoryQuest) => (q.story.ready && !q.story.awayKo ? <StoryTurn /> : <span className="qs-status" data-status={q.status}>{Q.status[q.status]}</span>);
+
+/** A story under way in the list of what is going on. */
+export const storyEntry = (q: StoryQuest, inTown: boolean, x: QuestActions): Entry => ({
+  id: `quest-${q.id}`, title: q.nameKo, set: q.story.ready,
+  now: <SplitNow>{q.steps.some((s) => x.fresh.has(sceneKey(q.id, s.id))) && <NewMarker>{S.newScene}</NewMarker>}{status(q)}</SplitNow>,
+  body: <StoryBody q={q} inTown={inTown} {...x} />,
+});
+
 /** A story under way, or one that has just ended under the player's eyes. */
-export function StoryPlate({ q, primary, inTown, ...x }: { q: StoryQuest; primary: boolean; inTown: boolean } & QuestActions) {
+function StoryBody({ q, inTown, ...x }: { q: StoryQuest; inTown: boolean } & QuestActions) {
   const { now } = useGame();
   const st = q.story;
   const lived = q.steps.filter((s) => s.state !== 'upcoming');
@@ -207,9 +219,8 @@ export function StoryPlate({ q, primary, inTown, ...x }: { q: StoryQuest; primar
   }, [at]);
   const left = st.deadline === null ? null : Date.parse(st.deadline) - now;
   return (
-    <Plate id={`quest-${q.id}`} title={q.nameKo} meta={st.ready && !st.awayKo ? <StoryTurn /> : <span className="qs-status" data-status={q.status}>{Q.status[q.status]}</span>}>
       <div className="qs">
-        <p className="muted">{q.summaryKo}</p>
+        <div className="qs-top"><p className="muted">{q.summaryKo}</p>{status(q)}</div>
         <Facts q={q} />
         {left !== null && <StatusLine tone={left < BALANCE.quest.hurryHours * 3_600_000 ? 'caution' : 'info'}>{S.left(timeLeft(left))}</StatusLine>}
         <ol className="qs-steps">
@@ -224,7 +235,7 @@ export function StoryPlate({ q, primary, inTown, ...x }: { q: StoryQuest; primar
                   {fresh && <NewMarker>{S.newScene}</NewMarker>}
                 </div>
                 <p className="story-text">{s.textKo}</p>
-                <Now q={q} s={s} primary={primary} {...x} />
+                <Now q={q} s={s} {...x} />
               </li>
             );
           })}
@@ -233,63 +244,63 @@ export function StoryPlate({ q, primary, inTown, ...x }: { q: StoryQuest; primar
         <Said about={q.id} said={x.said} />
         <Known q={q} inTown={inTown} {...x} />
       </div>
-    </Plate>
   );
 }
 
 /** Stories heard of and not taken on: how one heard, who asks, and why it cannot begin here if it cannot. */
-export function StoryLeads({ quests, inTown, started, ...x }: { quests: StoryQuest[]; inTown: boolean; started: boolean } & QuestActions) {
+export function StoryLeads({ quests, inTown, started, open, onOpen, ...x }: { quests: StoryQuest[]; inTown: boolean; started: boolean } & Picking & QuestActions) {
   return (
-    <Plate id="quests-heard" title={S.heard} meta={quests.length > 0 && <span className="num">{quests.length}</span>}>
-      {quests.length === 0 ? <EmptyState action={<Link to="/hunting">{S.goHunting}</Link>}>{started ? S.noMore : S.none}</EmptyState> : <>
-        <p className="muted">{S.heardLead}</p>
-        <ul className="story-leads">
-          {quests.map((q) => (
-            <li key={q.id} id={`quest-${q.id}`} className="qs-step">
-              <div className="qs-step-head">
-                <h3>{q.nameKo}</h3>
-                {x.fresh.has(leadKey(q.id)) && <NewMarker>{S.newLead}</NewMarker>}
-                {q.story.toldBy && <ToldBy name={q.story.toldBy} />}
-              </div>
+    <Plate id="quests-heard" className="split-plate" flush title={S.heard} meta={quests.length > 0 && <span className="num">{quests.length}</span>}>
+      {quests.length === 0 ? <div className="fold-lead"><EmptyState action={<Link to="/hunting">{S.goHunting}</Link>}>{started ? S.noMore : S.none}</EmptyState></div> : <>
+        <p className="fold-lead muted">{S.heardLead}</p>
+        <Split open={open} onOpen={onOpen} items={quests.map((q) => ({
+          id: `quest-${q.id}`, title: q.nameKo,
+          now: (
+            <SplitNow>
+              {x.fresh.has(leadKey(q.id)) && <NewMarker>{S.newLead}</NewMarker>}
+              {q.story.toldBy && <ToldBy name={q.story.toldBy} />}
+              {q.story.giver ? q.story.giver.townKo : ''}
+            </SplitNow>
+          ),
+          body: (
+            <div className="qs-entry">
               <p className="story-text">{q.story.leadKo}</p>
               <p className="qs-text">{q.summaryKo}</p>
               <Facts q={q} />
               {q.story.toldBy && <p className="faint">{S.toldBy(q.story.toldBy)}</p>}
               <Known q={q} inTown={inTown} {...x} />
               <div className="story-do">
-                <Button busy={x.busy === `take-${q.id}`} disabledReason={q.story.awayKo}
+                <Button kind="primary" busy={x.busy === `take-${q.id}`} disabledReason={q.story.awayKo}
                   onClick={() => x.act(q.id, `take-${q.id}`, () => api.acceptQuest(q.id), S.taken)}>{q.story.giver ? S.take : S.follow}</Button>
                 {q.story.awayKo && <Link to="/hunting">{S.goThere}</Link>}
               </div>
               <Said about={q.id} said={x.said} />
-            </li>
-          ))}
-        </ul>
+            </div>
+          ),
+        }))} />
       </>}
     </Plate>
   );
 }
 
 /** Stories that are over, to be read again. */
-export function StoryArchive({ quests, inTown, ...x }: { quests: StoryQuest[]; inTown: boolean } & QuestActions) {
+export function StoryArchive({ quests, inTown, open, onOpen, ...x }: { quests: StoryQuest[]; inTown: boolean } & Picking & QuestActions) {
   if (!quests.length) return null;
   return (
-    <Plate id="quests-ended" title={S.ended} meta={<span className="num">{quests.length}</span>}>
-      <ul className="story-leads">
-        {quests.map((q) => (
-          <li key={q.id} id={`quest-${q.id}`} className="qs-step">
-            <details>
-              <summary className="qs-step-head"><Check aria-hidden="true" strokeWidth={1.75} /><strong>{q.nameKo}</strong><span className="muted">{S.ending(q.story.ending?.nameKo ?? '')}</span><Fold /></summary>
-              <ol className="story-reread">
-                {q.steps.map((s) => <li key={s.id}><h3>{s.nameKo}</h3><p className="story-text">{s.textKo}</p>{s.chosenKo && <p className="faint">{Q.chosen(s.chosenKo)}</p>}</li>)}
-              </ol>
-              <Ending st={q.story}><h3>{S.ending(q.story.ending?.nameKo ?? '')}</h3></Ending>
-              <Known q={q} inTown={inTown} {...x} />
-              <Said about={q.id} said={x.said} />
-            </details>
-          </li>
-        ))}
-      </ul>
+    <Plate id="quests-ended" className="split-plate" flush title={S.ended} meta={<span className="num">{quests.length}</span>}>
+      <Split open={open ?? null} onOpen={onOpen} items={quests.map((q) => ({
+        id: `quest-${q.id}`, title: q.nameKo, now: S.ending(q.story.ending?.nameKo ?? ''),
+        body: (
+          <div className="qs-entry">
+            <ol className="story-reread">
+              {q.steps.map((s) => <li key={s.id}><h3>{s.nameKo}</h3><p className="story-text">{s.textKo}</p>{s.chosenKo && <p className="faint">{Q.chosen(s.chosenKo)}</p>}</li>)}
+            </ol>
+            <Ending st={q.story}><h3>{S.ending(q.story.ending?.nameKo ?? '')}</h3></Ending>
+            <Known q={q} inTown={inTown} {...x} />
+            <Said about={q.id} said={x.said} />
+          </div>
+        ),
+      }))} />
     </Plate>
   );
 }

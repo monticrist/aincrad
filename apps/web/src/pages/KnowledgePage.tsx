@@ -2,10 +2,13 @@ import { Link } from 'react-router';
 import { ko, type RecentKnowledgeView } from '@aincrad/shared';
 import { useKnowledge } from '../api/useKnowledge.ts';
 import { FragmentBadge, NewMarker } from '../components/game/Knowledge.tsx';
+import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
+import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
+import { useView } from '../lib/view.ts';
 
 const k = ko.knowledge;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
@@ -19,9 +22,13 @@ const PAGE: Record<RecentKnowledgeView['kind'], ((id: string) => string) | null>
   other: null,
 };
 
+const VIEWS = ['recent', 'effects', 'all'] as const;
+const HOME: Record<string, typeof VIEWS[number]> = { 'kn-recent': 'recent', 'kn-effects': 'effects', 'kn-maps': 'all', 'kn-stories': 'all', 'kn-monsters': 'all' };
+
 /** 지식 보관소: the account's knowledge as fragment sets, what changed, and what it does in play. */
 export function KnowledgePage() {
   const { data, error, reload } = useKnowledge();
+  const [view, open] = useView(VIEWS, (id) => HOME[id], data !== null);
   if (error) {
     return (
       <Plate title={ko.nav.knowledge} headingLevel="h1">
@@ -32,17 +39,15 @@ export function KnowledgePage() {
   if (!data) return <Skeleton rows={6} />;
   const { summary, recent } = data;
   const effects = [
-    ...data.areas.flatMap((a) => a.effects.map((e) => ({ where: a.nameKo, what: e }))),
-    ...data.monsters.flatMap((m) => m.slots.filter((s) => s.effectKo).map((s) => ({ where: m.nameKo, what: s.effectKo! }))),
-  ];
+    ...data.areas.map((a) => ({ id: a.id, where: a.nameKo, what: a.effects })),
+    ...data.monsters.map((m) => ({ id: m.id, where: m.nameKo, what: m.slots.flatMap((s) => s.effectKo ?? []) })),
+  ].filter((e) => e.what.length > 0);
   return (
-    <div className="kn-page">
-      <Plate id="kn-archive" title={ko.nav.knowledge} headingLevel="h1" meta={<span className="num">{k.total(summary.total)}</span>}>
-        <p className="muted kn-lead">{k.archiveLead}</p>
-        <StatusLine tone="info">{k.survives}</StatusLine>
-      </Plate>
-      <div className="kn-archive">
-        <Plate id="kn-by-state" title={k.byState}>
+    <Board className="archive" sideLabel={ko.nav.knowledge} side={
+      <div className="board-card">
+        <Plate id="kn-archive" title={ko.nav.knowledge} headingLevel="h1" meta={<span className="num">{k.total(summary.total)}</span>}>
+          <p className="muted kn-lead">{k.archiveLead}</p>
+          <h2 className="attr-group-title">{k.byState}</h2>
           <ul className="kn-counts">
             {(['observed', 'inferred', 'verified'] as const).map((s) => (
               <li key={s}>
@@ -52,7 +57,13 @@ export function KnowledgePage() {
               </li>
             ))}
           </ul>
+          <StatusLine tone="info">{k.survives}</StatusLine>
         </Plate>
+      </div>
+    }>
+      <ViewTabs label={ko.nav.knowledge} value={view} onChange={open} tabs={VIEWS.map((id) => ({ id, label: k.views[id] }))} />
+      <ViewPanel view={view}>
+        {view === 'recent' && (
         <Plate id="kn-recent" title={k.recent} meta={recent.length > 0 ? <NewMarker /> : undefined}>
           {recent.length === 0 ? (
             <EmptyState>{k.noRecent}</EmptyState>
@@ -71,15 +82,19 @@ export function KnowledgePage() {
             </ul>
           )}
         </Plate>
+        )}
+        {view === 'effects' && (
         <Plate id="kn-effects" title={k.effectsTitle}>
           {effects.length === 0 ? (
             <EmptyState>{k.noEffects}</EmptyState>
           ) : (
             <ul className="kn-effects">
-              {effects.map((e, i) => <li key={i}><strong>{e.where}</strong> · {e.what}</li>)}
+              {effects.map((e) => <li key={e.id}><strong>{e.where}</strong> · {e.what.join(' · ')}</li>)}
             </ul>
           )}
         </Plate>
+        )}
+        {view === 'all' && <div className="kn-archive">
         <Plate id="kn-maps" title={k.mapsTitle} meta={<Link to="/world">{k.openMap}</Link>}>
           <ul className="kn-recent">
             {data.areas.map((a) => (
@@ -109,7 +124,8 @@ export function KnowledgePage() {
             </ul>
           )}
         </Plate>
-      </div>
-    </div>
+        </div>}
+      </ViewPanel>
+    </Board>
   );
 }
