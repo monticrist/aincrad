@@ -2,6 +2,7 @@
 
 2026-12-24에 멈춘 작업을 이어서 하기 위한 문서다. 전체 상황은 [HANDOFF_2026-12-24.md](../../HANDOFF_2026-12-24.md)에 있다.
 
+- **끝났다.** 모든 화면을 바꾼 코드는 브랜치 `uiux-layout`에 있고, 규칙은 `docs/DESIGN.md` 9절, 지키는 시험은 `tests/e2e/layout.spec.ts`에 있다. 아래는 그 설계의 기록이다.
 - 코드: 브랜치 `handoff/2026-12-24-ui-layout` (12b3b25 위에 커밋 하나)
 - 고치기 전 측정값: 이 문서의 7절, 원본은 [ui-before.json](ui-before.json)
 - 코드 구조와 브라우저 시험이 기대는 것: [ui-layout-facts.md](ui-layout-facts.md) (고치기 전에 읽는다)
