@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, openView, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Stories (A46, A47): heard of by walking about, carried on by ordinary hunts while nobody looks, decided by the player,
@@ -211,6 +211,7 @@ test('a named monster is met by whoever goes after it', async ({ page }, info) =
   await page.screenshot({ path: `test-results/screens/${info.project.name}/story-quarry.png`, fullPage: true });
   // the ground it lives on says so, wherever one looks
   await page.goto('/hunting');
+  await openView(page, '보고');
   await expect(region(page, '이야기')).toContainText('쫓는 중');
   await until(page, 'f1-grey-muzzle', 'pelt');
   await page.goto('/quests');
@@ -229,6 +230,7 @@ test('a creature spared for a story is walked around for as long as it lasts', a
   await expect(tale).toContainText('해치지 않기로 한 상대와는 싸우지 않고 지나갑니다.');
   // the hunting page says why one species is left alone, and only there
   await page.goto('/hunting');
+  await openView(page, '몬스터별');
   const note = page.locator('.monster-note').filter({ hasText: '「잿빛주둥이」 이야기가 이어지는 동안 이 몬스터와는 싸우지 않고 지나갑니다.' });
   await expect(note).toHaveCount(1);
   await note.scrollIntoViewIfNeeded();
@@ -237,8 +239,10 @@ test('a creature spared for a story is walked around for as long as it lasts', a
   await page.screenshot({ path: `test-results/screens/${info.project.name}/story-spared.png` });
   await until(page, 'f1-grey-muzzle', 'report');
   await page.reload();
-  await expect(region(page, '이야기')).toContainText('라젤의 토비아에게 본 것을 말하기');
+  await expect(page.getByRole('region', { name: '발견한 몬스터' })).toBeVisible();
   await expect(note).toHaveCount(0);
+  await openView(page, '보고');
+  await expect(region(page, '이야기')).toContainText('라젤의 토비아에게 본 것을 말하기');
 });
 
 test('a story against time says so before one takes it on', async ({ page }, info) => {

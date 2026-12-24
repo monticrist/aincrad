@@ -23,3 +23,51 @@ export async function advancePinned(page: Page, minutes: number, rngState: numbe
  */
 export const sidewaysScroll = (page: Page) =>
   page.evaluate((width) => document.documentElement.scrollWidth - width, page.viewportSize()!.width);
+
+/** The page groups of the phone's tab bar; on wider screens the rail names every page itself. */
+const GROUPS: Record<string, readonly string[]> = {
+  성장: ['캐릭터', '스킬', '장비', '인벤토리'], 세계: ['퀘스트', '등반', '월드맵', '몬스터 도감', '지식 보관소'], 교류: ['파티', '레이드', '거래소'],
+};
+
+/** To a page by the menu: the rail, or on a phone the tab of its group and then its name above the page. */
+export async function gotoNav(page: Page, label: string) {
+  const rail = page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: new RegExp(`^${label}`) });
+  if (await rail.isVisible()) return rail.click();
+  const group = Object.keys(GROUPS).find((g) => GROUPS[g]!.includes(label));
+  await page.getByRole('navigation', { name: '하단 메뉴' }).getByRole('link', { name: new RegExp(`^${group ?? label}`) }).click();
+  if (group) await page.locator('.strip').getByRole('link', { name: label, exact: true }).click();
+}
+
+/** One of the views of a page: `openView(page, '보고')`. */
+export async function openView(page: Page, name: string) {
+  const tab = page.getByRole('tab', { name, exact: true });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
+async function unfold(page: Page, title: string) {
+  const head = page.locator('.fold-title').getByRole('button', { name: new RegExp(`^${title}`) });
+  if (await head.getAttribute('aria-expanded') !== 'true') await head.click();
+  const body = page.locator('.fold-body').and(page.getByRole('region', { name: title, exact: true }));
+  await expect(body).toBeVisible();
+  return body;
+}
+/** The controls of one part of how a hunt is fought, e.g. `openSetting(page, '소드 스킬')`. */
+export async function openSetting(page: Page, title: string) {
+  await openView(page, '운용');
+  return unfold(page, title);
+}
+/** The rules for one species met on the chosen ground. */
+export async function openSpecies(page: Page, name: string) {
+  await openView(page, '몬스터별');
+  return unfold(page, name);
+}
+
+/** Choose a hunting ground. On a narrow screen the grounds of a town further off stand behind a button of that town. */
+export async function pickGround(page: Page, name: string) {
+  await openView(page, '사냥터');
+  const ground = page.locator('.hloc').filter({ hasText: name });
+  await expect(ground).toHaveCount(1);
+  if (!await ground.isVisible()) await page.locator('.htown').filter({ has: ground }).locator('.htown-fold').click();
+  await page.getByRole('radio', { name }).check();
+}

@@ -6,8 +6,8 @@ import { Plate } from '../components/ui/Plate.tsx';
 import { AbilityCatalogTable } from '../components/game/AbilityCatalogTable.tsx';
 import { CharacterSummary } from '../components/game/CharacterSummary.tsx';
 import { FamiliarityTable } from '../components/game/FamiliarityTable.tsx';
+import { GrowthPanel } from '../components/game/GrowthPanel.tsx';
 import { MasteryTables } from '../components/game/MasteryTables.tsx';
-import { GrowthPanel } from './DashboardPage.tsx';
 
 export function CharacterPage() {
   const { data } = useGame();
@@ -18,10 +18,10 @@ export function CharacterPage() {
   return (
     <div className="page-grid">
       <h1 className="sr-only">{ko.nav.character}</h1>
+      <GrowthPanel c={c} />
       <Plate title={ko.nav.character} className="profile">
         <CharacterSummary c={c} />
       </Plate>
-      <GrowthPanel c={c} />
       <Plate title={ko.character.attributes} meta={<span>30개 개인 능력</span>}>
         <AbilityCatalogTable c={c} />
         <div className="attr-practice-note">

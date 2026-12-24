@@ -69,11 +69,14 @@ test('login → character creation → idle training → level-up choice → ski
     ]);
   }
   await expect(bar.getByText(/대기 중인 성장 선택 \d건/)).toBeVisible();
+  // the news leads to the one place where it is decided
+  await bar.getByRole('link', { name: /대기 중인 성장 선택 \d건/ }).click();
+  await expect(page).toHaveURL(/\/character/);
   const growth = page.locator('#growth');
   await expect(growth.getByRole('heading', { name: '성장 선택' })).toBeVisible();
   await expect(growth.getByRole('button', { name: '이 성장 선택' })).toHaveCount(3);
   await noHorizontalOverflow(page);
-  await shot(page, '04-dashboard-levelup', p);
+  await shot(page, '04-character-levelup', p);
 
   // Options persist across reload (server-side, never regenerated)
   const optionsBefore = await growth.locator('.levelup-option h3').allTextContents();
@@ -145,25 +148,29 @@ test('navigation adapts: rail on desktop, tab bar on mobile', async ({ page }, i
     // The icon-only tablet rail keeps the same names and focus states.
     const rail = page.getByRole('navigation', { name: '주 메뉴' });
     const home = rail.getByRole('link', { name: '현황' });
-    const character = rail.getByRole('link', { name: '캐릭터' });
+    const hunting = rail.getByRole('link', { name: '사냥' });
+    await expect(rail.getByRole('link', { name: '캐릭터' })).toBeVisible();
     await expect(rail.getByRole('link', { name: '스킬' })).toBeVisible();
     await expect(home).toHaveAttribute('aria-current', 'page');
     const selected = await home.evaluate((el) => getComputedStyle(el).backgroundColor);
-    await character.hover();
-    await expect(character).toHaveCSS('background-color', 'rgb(255, 240, 213)');
+    await hunting.hover();
+    await expect(hunting).toHaveCSS('background-color', 'rgb(255, 240, 213)');
     await home.focus();
     await page.keyboard.press('Tab');
-    await expect(character).toBeFocused();
-    await expect(character).toHaveCSS('outline-style', 'solid');
+    await expect(hunting).toBeFocused();
+    await expect(hunting).toHaveCSS('outline-style', 'solid');
     await page.keyboard.press('Enter');
-    await expect(character).toHaveAttribute('aria-current', 'page');
-    await expect(character).toHaveCSS('background-color', selected);
+    await expect(hunting).toHaveAttribute('aria-current', 'page');
+    await expect(hunting).toHaveCSS('background-color', selected);
     await expect(home).not.toHaveAttribute('aria-current', 'page');
     await noHorizontalOverflow(page);
     await page.screenshot({ path: `test-results/screens/${info.project.name}/silver-menu.png` });
   }
   if (mobile) {
-    await page.getByRole('navigation', { name: '하단 메뉴' }).getByText('더보기').click();
+    await page.getByRole('navigation', { name: '하단 메뉴' }).getByRole('link', { name: '교류' }).click();
+    await expect(page.locator('.strip').getByRole('link')).toHaveText(['파티', '레이드', '거래소']);
+    await expect(page.getByRole('navigation', { name: '하단 메뉴' }).getByRole('link', { name: '교류' })).toHaveAttribute('aria-current', 'true');
+    await page.getByRole('link', { name: '전체 메뉴' }).click();
     await expect(page.getByRole('main').getByRole('link', { name: /레이드/ })).toBeVisible();
     await shot(page, '09-mobile-more', info.project.name);
   }

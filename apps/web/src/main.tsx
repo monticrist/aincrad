@@ -11,6 +11,7 @@ import './styles/hunting.css';
 import './styles/knowledge.css';
 import './styles/battle.css';
 import './styles/stories.css';
+import './styles/layout.css';
 import { App } from './App.tsx';
 
 createRoot(document.getElementById('root')!).render(

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { CharacterView } from '@aincrad/shared';
-import { pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { openSetting, openView, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Rest and stress (A48): what a rest line costs is on the page where it is set; a resting hunter is seen resting, not
@@ -41,7 +41,7 @@ test('a rest line shows its price, is kept to, and is accounted for', async ({ p
   await page.goto('/hunting');
 
   // The setting says what it costs before anybody sets out.
-  const panel = region(page, '휴식과 스트레스');
+  const panel = await openSetting(page, '휴식과 스트레스');
   const line = panel.getByLabel('휴식 시작');
   await expect(line).toHaveValue('80');
   await expect(panel).toContainText('준비 30초');
@@ -60,9 +60,13 @@ test('a rest line shows its price, is kept to, and is accounted for', async ({ p
 
   // Where to recover from a wound decides what the line for no new fights does.
   await panel.getByRole('radiogroup', { name: '다쳤을 때 회복' }).getByRole('radio', { name: '마을에서' }).check();
+  await openSetting(page, '안전선');
   await expect(page.getByLabel('새 교전 중지 · 귀환')).toBeVisible();
+  await openSetting(page, '휴식과 스트레스');
   await panel.getByRole('radiogroup', { name: '다쳤을 때 회복' }).getByRole('radio', { name: '사냥터에서' }).check();
+  await openSetting(page, '안전선');
   await expect(page.getByLabel('새 교전 중지 · 휴식')).toBeVisible();
+  await openSetting(page, '휴식과 스트레스');
   const breaks = panel.getByRole('radiogroup', { name: '스트레스 휴식' });
   await expect(breaks.getByRole('radio', { name: '60' })).toBeChecked();
   await breaks.getByRole('radio', { name: '안 함' }).check();
@@ -77,7 +81,8 @@ test('a rest line shows its price, is kept to, and is accounted for', async ({ p
   await panel.getByText('휴식이 하는 일').click();
 
   // What a ground is like to rest on, without a word of places nobody has seen.
-  const west = page.locator('.hloc[data-selected]');
+  await openView(page, '사냥터');
+  const west = page.locator('.ground');
   await expect(west).toContainText('쉬는 동안 습격 드묾');
   await expect(west).not.toContainText('야영지');
 
@@ -101,6 +106,7 @@ test('a rest line shows its price, is kept to, and is accounted for', async ({ p
   // No fight is begun under the line: only somebody who finds the resting hunter gets one.
   await post(page, '/api/dev/advance', { minutes: 120 });
   await page.reload();
+  await openView(page, '보고');
   const report = page.locator('.rest-report');
   await expect(report).toContainText('시간 배분');
   await expect(report).toContainText(/사냥 \d+%/);
@@ -144,6 +150,7 @@ test('a strained hunter makes camp, cooks, fishes and comes down', async ({ page
 
   await post(page, '/api/dev/advance', { minutes: 90 });
   await page.reload();
+  await openView(page, '보고');
   const report = page.locator('.rest-report');
   await expect(report).toContainText(/야영 \d+회/);
   await expect(report).toContainText('야영 식사 잔불 꼬치');

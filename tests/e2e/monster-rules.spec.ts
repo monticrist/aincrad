@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, openSetting, openSpecies, openView, pickGround, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. Under this
@@ -21,24 +21,30 @@ test('scout first, then set, save and clear a discovered species exception', asy
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   await page.goto('/hunting');
+  await openView(page, '몬스터별');
   const panel = page.getByRole('region', { name: '발견한 몬스터' });
   await expect(panel.getByText(/아직 발견한 몬스터/)).toBeVisible();
   await expect(panel.getByRole('combobox')).toHaveCount(0);
-  await page.getByRole('radio', { name: '시작의 도시 서쪽 평원' }).check();
+  await pickGround(page, '시작의 도시 서쪽 평원');
+  await openSetting(page, '교전');
   await page.getByRole('radio', { name: '정보수집' }).check();
   await expect(page.getByRole('region', { name: '전투 운용' }).getByText(/지형과 몬스터를 더 자주/)).toBeVisible();
   await page.getByRole('button', { name: '사냥 시작' }).click();
   await expect(page.getByText('정보수집 중 · 시작의 도시 서쪽 평원').first()).toBeVisible();
-  const sighting = panel.getByRole('group', { name: '프렌지 보어' });
+  await openView(page, '몬스터별');
+  const sighting = panel.getByRole('button', { name: /^프렌지 보어/ });
   await expect(page.getByRole('button', { name: '개발용: 1분 경과' })).toBeVisible();
   await advancePinned(page, 1, SCOUT_SEED);
   for (let i = 0; i < 4 && !await sighting.isVisible(); i++) {
     await Promise.all([page.waitForResponse(r => r.url().includes('/api/dev/advance')),
       page.getByRole('button', { name: '개발용: 1분 경과' }).click()]);
   }
-  const boar = sighting;
+  const boar = panel.getByRole('group', { name: '프렌지 보어' });
+  await openSpecies(page, '프렌지 보어');
   await expect(boar).toBeVisible();
+  await openView(page, '보고');
   await expect(page.getByRole('link', { name: /새 정보 [1-9].*신뢰도 상승/ })).toBeVisible();
+  await openSpecies(page, '프렌지 보어');
   const mode = boar.getByRole('combobox', { name: '전투 방식' });
   const move = boar.getByRole('combobox', { name: '소드 스킬' });
   const usage = boar.getByRole('combobox', { name: '사용 성향' });
@@ -56,6 +62,7 @@ test('scout first, then set, save and clear a discovered species exception', asy
   await apply.click();
   await expect(page.getByText('지금부터 새 운용 방식이 적용됩니다.')).toBeVisible();
   await page.reload();
+  await openSpecies(page, '프렌지 보어');
   await expect(mode).toHaveValue('guard');
   await expect(move).toHaveValue('slant');
   await expect(usage).toHaveValue('aggressive');
@@ -144,6 +151,7 @@ test('scout first, then set, save and clear a discovered species exception', asy
   await apply.click();
   await expect(page.getByText('지금부터 새 운용 방식이 적용됩니다.')).toBeVisible();
   await page.reload();
+  await openSpecies(page, '프렌지 보어');
   await expect(planner.getByRole('slider')).toHaveValue(offset);
   await expect(planner.locator('li')).toHaveCount(3);
   await expect(planner.locator('li').first()).toContainText('대기');
@@ -160,11 +168,13 @@ test('scout first, then set, save and clear a discovered species exception', asy
   await apply.click();
   await expect(page.getByText('지금부터 새 운용 방식이 적용됩니다.')).toBeVisible();
   await page.reload();
+  await openSpecies(page, '프렌지 보어');
   await expect(mode).toHaveValue('');
   await expect(move).toBeHidden();
   await page.request.post('/api/activity/stop');
   expect((await page.request.post('/api/dev/advance', { data: { minutes: 5 } })).ok()).toBe(true);
   await page.reload();
+  await openSpecies(page, '프렌지 보어');
   await mode.selectOption('guard');
   await slots.getByRole('button', { name: /3번/ }).click();
   await planner.getByRole('button', { name: '내 타임테이블 만들기' }).click();
@@ -172,6 +182,7 @@ test('scout first, then set, save and clear a discovered species exception', asy
   await page.getByRole('button', { name: '시간표와 사냥 설정 저장' }).click();
   await expect(page.getByText('다음 사냥에 사용할 설정을 저장했습니다.')).toBeVisible();
   await page.reload();
+  await openSpecies(page, '프렌지 보어');
   await expect(planner.getByLabel('3번 사용 조건')).toHaveValue('ambush');
   await expect(page.getByRole('button', {name: '사냥 시작'})).toBeVisible();
   await planner.getByLabel('3번 사용 조건').selectOption('cue:charge:prepare');
@@ -180,6 +191,7 @@ test('scout first, then set, save and clear a discovered species exception', asy
   await page.getByRole('button', { name: '시간표와 사냥 설정 저장' }).click();
   await expect(page.getByText('다음 사냥에 사용할 설정을 저장했습니다.')).toBeVisible();
   await page.reload();
+  await openSpecies(page, '프렌지 보어');
   await expect(planner.getByLabel('3번 사용 조건')).toHaveValue('cue:charge:prepare');
   await planner.screenshot({ style: '.abar,.tabbar{visibility:hidden!important}', path: `test-results/screens/${project}/read-charge.png` });
 });

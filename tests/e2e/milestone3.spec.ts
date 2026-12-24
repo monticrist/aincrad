@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { gotoNav, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /** Pinned characters and scouting trip (dev fixtures): the scout reaches town safely (checked by running this spec). */
 const SCOUT_SEED = 3;
@@ -31,15 +31,6 @@ async function newCharacter(page: Page, user: string) {
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   return name;
-}
-
-async function gotoNav(page: Page, label: string) {
-  const rail = page.getByRole('navigation').getByRole('link', { name: label, exact: true });
-  if (await rail.first().isVisible()) await rail.first().click();
-  else {
-    await page.getByRole('navigation', { name: '하단 메뉴' }).getByRole('link', { name: '더보기' }).click();
-    await page.getByRole('main').getByRole('link', { name: new RegExp(label) }).click();
-  }
 }
 
 /** Surveys the west field for ten minutes of game time through the API (the hunting UI is covered by the M2 spec). */

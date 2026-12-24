@@ -79,15 +79,6 @@ function KitCards({ label, lead, items, value, onChange, disabled }: {
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="tac-group">
-      <p className="tac-group-title">{title}</p>
-      {children}
-    </div>
-  );
-}
-
 /** The per-technique weights the policy implies (legacy policies pick one technique). */
 export function effectiveWeights(policy: HuntingPolicy, unlocked: readonly { id: string }[]): Record<string, SwordSkillWeight> {
   if (policy.swordSkillWeights) {
@@ -133,81 +124,58 @@ function chainText(chain: readonly string[] | undefined, moves: readonly { id: s
     : moves.find((m) => m.id === step)?.nameKo ?? step)).join(' → ');
 }
 
-/** Compact read-only summary of the running doctrine, a line for each part of it. */
-export function DoctrineSummary({ policy, moves, potions, weapon = null, role = null }: {
+/** What each part of the doctrine stands at, in a line: shown beside its name whether or not its controls are open. */
+export function doctrineLines({ policy, moves, potions, weapon = null, role = null }: {
   policy: HuntingPolicy; moves: readonly { id: string; nameKo: string }[]; potions: number; weapon?: WeaponType | null; role?: RoleId | null;
-}) {
-  const kit = weapon ? ` · ${styleFor(weapon, policy.style, role).nameKo} · ${positionFor(policy.position, role ?? undefined).nameKo}` : '';
+}): Record<DoctrinePart, string> {
   const S = d.summary;
   const weights = effectiveWeights(policy, moves);
   const often = moves.filter((m) => weights[m.id] === 'often');
   const used = often.length > 0 ? often : moves.filter((m) => weights[m.id] !== 'never');
   const chain = chainText(policy.chain, moves);
-  const swords = chain && policy.swordSkills !== 'none' ? `${t.usageOpts[policy.swordSkills]} · ${chain}`
-    : policy.swordSkills === 'none' || used.length === 0
-    ? t.usageOpts[policy.swordSkills === 'none' ? 'none' : policy.swordSkills]
-    : !policy.swordSkillWeights&&!policy.swordSkillId ? `${t.usageOpts[policy.swordSkills]} · 특성 자동`
-    : `${t.usageOpts[policy.swordSkills]} · ${often.length > 0 ? S.skillsOften(used.map((m) => m.nameKo).join('·')) : used.map((m) => m.nameKo).join('·')}`;
-  return (
-    <dl className="facts doctrine-summary">
-      <div><dt>{S.combat}</dt><dd>{policy.engage === 'scout' ? d.focus[policy.scoutFocus ?? 'mixed'] : d.engageOpts[policy.engage ?? 'all'] + ' · ' + d.searchModes[policy.groupSearch ?? 'normal']} · {(policy.engage==='scout'?d.defenseOpts.evade:policy.defenseStyle?d.defenseOpts[policy.defenseStyle]:'특성 자동')}</dd></div>
-      <div><dt>{S.swords}</dt><dd>{policy.engage === 'scout' ? ko.hunting.rules.noSkills : swords}</dd></div>
-      <div><dt>{S.party}</dt><dd>{S.partyLine(d.switchOpts[policy.switch ?? 'mutual'])}{kit} · {d.tempo[policy.tempo ?? 'efficient']}{policy.interrupt===undefined?' · 대응 특성 자동':policy.interrupt ? ' · ' + d.interrupt : ''}</dd></div>
-      <div><dt>{S.rest}</dt><dd className="num">{S.restLine(restsBelow(policy, potions), breaksAt(policy), policy.recoverIn === 'town')}</dd></div>
-      <div><dt>{S.safety}</dt><dd className="num">{S.safetyLine(policy.potionAt, policy.recoverIn === 'town' ? policy.disengageAt : null, policy.retreatAt, policy.crystalAt)}</dd></div>
-    </dl>
-  );
+  const scout = policy.engage === 'scout';
+  const usage = t.usageOpts[policy.swordSkills];
+  const swords = policy.swordSkills === 'none' ? usage
+    : chain ? `${usage} · ${chain}`
+    : used.length === 0 ? usage
+    : !policy.swordSkillWeights && !policy.swordSkillId ? `${usage} · ${d.byTrait}`
+    : `${usage} · ${often.length > 0 ? S.skillsOften(used.map((m) => m.nameKo).join('·')) : used.map((m) => m.nameKo).join('·')}`;
+  return {
+    safety: S.safetyLine(policy.potionAt, policy.recoverIn === 'town' ? policy.disengageAt : null, policy.retreatAt, policy.crystalAt),
+    rest: S.restLine(restsBelow(policy, potions), breaksAt(policy), policy.recoverIn === 'town'),
+    combat: [
+      scout ? d.focus[policy.scoutFocus ?? 'mixed'] : `${d.engageOpts[policy.engage ?? 'all']} · ${d.searchModes[policy.groupSearch ?? 'normal']}`,
+      scout ? d.defenseOpts.evade : policy.defenseStyle ? d.defenseOpts[policy.defenseStyle] : d.byTrait,
+    ].join(' · '),
+    swords: scout ? ko.hunting.rules.noSkills : swords,
+    kit: weapon ? `${styleFor(weapon, policy.style, role).nameKo} · ${positionFor(policy.position, role ?? undefined).nameKo}` : '',
+    party: [
+      S.partyLine(d.switchOpts[policy.switch ?? 'mutual']), d.tempo[policy.tempo ?? 'efficient'],
+      ...(policy.interrupt === undefined ? [d.interruptByTrait] : policy.interrupt ? [d.interrupt] : []),
+    ].join(' · '),
+  };
 }
+export type DoctrinePart = 'safety' | 'rest' | 'combat' | 'swords' | 'kit' | 'party';
 
-/**
- * Hunting doctrine in labelled option rows: engagement, defence, Sword Skill leaning and the techniques the
- * character owns. Each group shows one line of consequence; the reasoning is folded away. It only edits the policy;
- * the server applies it (from the moment it is applied, mid-hunt too).
+interface DoctrineProps { policy: HuntingPolicy; onChange: (p: HuntingPolicy) => void }
+
+/*
+ * The hunting doctrine, a part at a time: every part is labelled option rows, one line of consequence, and the reasoning
+ * folded away. They only edit the policy; the server applies it (from the moment it is applied, mid-hunt too).
  */
-export function CombatDoctrine({ policy, onChange, moves, all, proficiency, footer, basicMs = 1600, enemies = [], weapon = null, role = null, party }: {
-  policy: HuntingPolicy;
-  onChange: (p: HuntingPolicy) => void;
-  /** unlocked techniques with this character's effective timing */
-  moves: SwordMasteryView[];
-  /** every technique of the equipped weapon type (public data), for the "not yet unlocked" line */
-  all: readonly SwordSkillDef[];
-  proficiency: number | null;
-  footer?: ReactNode;
-  /** the equipped weapon's base swing interval (timeline width of a basic attack) */
-  basicMs?: number;
-  /** monsters of the chosen area whose attack rhythm is measured, drawn under the timeline */
-  enemies?: EnemyRhythm[];
-  /** equipped weapon type (its three styles) and party role (defaults when nothing is chosen) */
-  weapon?: WeaponType | null;
-  role?: RoleId | null;
-  /** the party timeline, shown in the party group */
-  party?: ReactNode;
-}) {
-  const weights = effectiveWeights(policy, moves);
-  const totalWeight = moves.reduce((n, m) => n + BALANCE.hunting.swordSkillWeight[weights[m.id]!], 0);
-  const setWeight = (id: string, w: SwordSkillWeight) =>
-    onChange({ ...policy, swordSkillId: undefined, swordSkillWeights: { ...weights, [id]: w } });
-  const usage = policy.swordSkills;
-  const off = usage === 'none';
+
+export function CombatRules({ policy, onChange }: DoctrineProps) {
   const engage = policy.engage ?? 'all';
   const defense = policy.defenseStyle ?? 'balanced';
-  const lowHp = policy.lowHpSwordSkills ?? 'opportunistic';
-  const chain = policy.chain?.length ? policy.chain : null;
-  const switchMode = policy.switch ?? 'mutual';
-  const upcoming = all.filter((s) => !moves.some((m) => m.id === s.id));
-  // weapon skill ids equal weapon type ids (see WEAPON_SKILLS)
-  const weaponType = (all[0]?.weaponSkillId ?? null) as WeaponKey | null;
-
   return (
     <div className="tac">
-      <Group title={d.combat}>
         <ChoiceRow label={d.engage} options={ENGAGE_RULES} labels={d.engageOpts} value={engage} onChange={(v) => onChange({ ...policy, engage: v })} />
         {engage === 'scout' ? <>
           <ChoiceRow label={d.scoutFocus} options={['mixed', 'area', 'monster'] as const} labels={d.focus}
             value={policy.scoutFocus ?? 'mixed'} onChange={(v) => onChange({ ...policy, scoutFocus: v })} />
           <p className="tac-now">{policy.scoutFocus && policy.scoutFocus !== 'mixed' ? d.focusHint[policy.scoutFocus] : d.engageHint.scout}</p>
         </> :
-          <ChoiceRow label={d.defense} options={['auto', ...DEFENSE_STYLES] as const} labels={{auto:'특성 자동',...d.defenseOpts}} value={policy.defenseStyle??'auto'} onChange={(v) => onChange({ ...policy, defenseStyle: v==='auto'?undefined:v })} />}
+          <ChoiceRow label={d.defense} options={['auto', ...DEFENSE_STYLES] as const} labels={{auto:d.byTrait,...d.defenseOpts}} value={policy.defenseStyle??'auto'} onChange={(v) => onChange({ ...policy, defenseStyle: v==='auto'?undefined:v })} />}
         {engage !== 'scout' && <>
           <ChoiceRow label={d.groupSearch} options={['cautious', 'normal', 'packs'] as const} labels={d.searchModes}
             value={policy.groupSearch ?? 'normal'} onChange={groupSearch => onChange({ ...policy, groupSearch })} />
@@ -220,9 +188,37 @@ export function CombatDoctrine({ policy, onChange, moves, all, proficiency, foot
             <li>{d.defenseHint[engage === 'scout' ? 'evade' : defense]}</li>
           </ul>
         </Why>
-      </Group>
+    </div>
+  );
+}
 
-      <Group title={d.swords}>
+export function SwordRules({ policy, onChange, moves, all, proficiency, basicMs = 1600, enemies = [], role = null }: DoctrineProps & {
+  /** unlocked techniques with this character's effective timing */
+  moves: SwordMasteryView[];
+  /** every technique of the equipped weapon type (public data), for the "not yet unlocked" line */
+  all: readonly SwordSkillDef[];
+  proficiency: number | null;
+  /** the equipped weapon's base swing interval (timeline width of a basic attack) */
+  basicMs?: number;
+  /** monsters of the chosen area whose attack rhythm is measured, drawn under the timeline */
+  enemies?: EnemyRhythm[];
+  role?: RoleId | null;
+}) {
+  const weights = effectiveWeights(policy, moves);
+  const totalWeight = moves.reduce((n, m) => n + BALANCE.hunting.swordSkillWeight[weights[m.id]!], 0);
+  const setWeight = (id: string, w: SwordSkillWeight) =>
+    onChange({ ...policy, swordSkillId: undefined, swordSkillWeights: { ...weights, [id]: w } });
+  const usage = policy.swordSkills;
+  const off = usage === 'none';
+  const engage = policy.engage ?? 'all';
+  const lowHp = policy.lowHpSwordSkills ?? 'opportunistic';
+  const chain = policy.chain?.length ? policy.chain : null;
+  const switchMode = policy.switch ?? 'mutual';
+  const upcoming = all.filter((s) => !moves.some((m) => m.id === s.id));
+  // weapon skill ids equal weapon type ids (see WEAPON_SKILLS)
+  const weaponType = (all[0]?.weaponSkillId ?? null) as WeaponKey | null;
+  return (
+    <div className="tac">
         {engage === 'scout' && <p className="tac-now">{ko.hunting.rules.combatOnly}</p>}
         <ChoiceRow label={t.usage} options={SWORD_SKILL_USAGES} labels={t.usageOpts} value={usage} onChange={(v) => onChange({ ...policy, swordSkills: v })} />
         <ChoiceRow
@@ -237,12 +233,10 @@ export function CombatDoctrine({ policy, onChange, moves, all, proficiency, foot
             {!off && <li>{t.lowHpHint(policy.disengageAt)}</li>}
           </ul>
         </Why>
-      </Group>
-
-      <Group title={d.owned}>
+      <h4 className="tac-group-title">{d.owned}</h4>
         {proficiency !== null && moves.length > 0 && (
           <ChoiceRow
-            label={d.order} options={['auto','mix', 'chain'] as const} labels={{auto:'특성 자동',...d.orderOpts}} value={chain ? 'chain' : policy.swordSkillWeights||policy.swordSkillId?'mix':'auto'} disabled={off}
+            label={d.order} options={['auto','mix', 'chain'] as const} labels={{auto:d.byTrait,...d.orderOpts}} value={chain ? 'chain' : policy.swordSkillWeights||policy.swordSkillId?'mix':'auto'} disabled={off}
             onChange={(v) => onChange(v==='auto'?{...policy,chain:undefined,swordSkillId:undefined,swordSkillWeights:undefined}
               :v==='mix'?{...policy,chain:undefined,swordSkillId:undefined,swordSkillWeights:weights}
               :{...policy,chain:defaultChain(moves)})}
@@ -293,24 +287,35 @@ export function CombatDoctrine({ policy, onChange, moves, all, proficiency, foot
           <p>{t.timingHint}</p>
           <p>{t.exactOn}</p>
         </Why>
-      </Group>
-      {weapon && (
-        <Group title={`${ko.kit.style} · ${ko.kit.position}`}>
-          <KitCards
-            label={ko.kit.style} lead={ko.kit.styleLead} value={styleFor(weapon, policy.style, role).id}
-            onChange={(id) => onChange({ ...policy, style: id })}
-            items={stylesFor(weapon).map((s) => ({ id: s.id, title: s.nameKo, fit: s.fit, tag: ko.kit.fit[s.fit], lines: styleLines(s) }))}
-          />
-          <KitCards
-            label={ko.kit.position} lead={ko.kit.positionLead} value={positionFor(policy.position, role ?? undefined).id}
-            onChange={(id) => onChange({ ...policy, position: id as PositionId })}
-            items={[...POSITIONS].sort((a, b) => a.order - b.order).map((p) => ({
-              id: p.id, title: p.nameKo, fit: p.solo ? 'both' : 'team', tag: p.solo ? ko.kit.soloOk : ko.kit.partyOnly, lines: positionLines(p),
-            }))}
-          />
-        </Group>
-      )}
-      <Group title={d.party}>
+    </div>
+  );
+}
+
+/** Weapon style and position: `weapon` is the equipped type (its three styles), `role` the one in the party (its defaults). */
+export function KitRules({ policy, onChange, weapon, role }: DoctrineProps & { weapon: WeaponType; role: RoleId | null }) {
+  return (
+    <div className="tac">
+        <KitCards
+          label={ko.kit.style} lead={ko.kit.styleLead} value={styleFor(weapon, policy.style, role).id}
+          onChange={(id) => onChange({ ...policy, style: id })}
+          items={stylesFor(weapon).map((s) => ({ id: s.id, title: s.nameKo, fit: s.fit, tag: ko.kit.fit[s.fit], lines: styleLines(s) }))}
+        />
+        <KitCards
+          label={ko.kit.position} lead={ko.kit.positionLead} value={positionFor(policy.position, role ?? undefined).id}
+          onChange={(id) => onChange({ ...policy, position: id as PositionId })}
+          items={[...POSITIONS].sort((a, b) => a.order - b.order).map((p) => ({
+            id: p.id, title: p.nameKo, fit: p.solo ? 'both' : 'team', tag: p.solo ? ko.kit.soloOk : ko.kit.partyOnly, lines: positionLines(p),
+          }))}
+        />
+    </div>
+  );
+}
+
+/** `party`: the party timeline and whatever else belongs to fighting together. */
+export function PartyRules({ policy, onChange, party }: DoctrineProps & { party?: ReactNode }) {
+  const switchMode = policy.switch ?? 'mutual';
+  return (
+    <div className="tac">
         <ChoiceRow label={d.switchLabel} options={SWITCH_MODES} labels={d.switchOpts} value={switchMode} onChange={(v) => onChange({ ...policy, switch: v })} />
         <Now>{d.switchShort[switchMode]}</Now>
         <p className="tac-now">{d.regenHint}</p>
@@ -318,15 +323,13 @@ export function CombatDoctrine({ policy, onChange, moves, all, proficiency, foot
           value={policy.tempo ?? 'efficient'} onChange={(tempo) => onChange({ ...policy, tempo })} />
         <Now>{d.tempoHint[policy.tempo ?? 'efficient']}</Now>
         <ChoiceRow label={d.interrupt} sub={d.interruptHint} options={['auto','on','off'] as const}
-          labels={{auto:'특성 자동',on:'사용',off:'사용 안 함'}} value={policy.interrupt===undefined?'auto':policy.interrupt?'on':'off'}
+          labels={{auto:d.byTrait,on:'사용',off:'사용 안 함'}} value={policy.interrupt===undefined?'auto':policy.interrupt?'on':'off'}
           onChange={v=>onChange({...policy,interrupt:v==='auto'?undefined:v==='on'})} />
         {party}
         <Why>
           <ul className="tac-explain-list">{d.switchWhy.map((line) => <li key={line}>{line}</li>)}</ul>
           <p>{d.noParty}</p>
         </Why>
-      </Group>
-      {footer}
     </div>
   );
 }

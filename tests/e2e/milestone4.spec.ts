@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { gotoNav, openSetting, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Milestone 4 browser verification (updated for A32): a party with NPC adventurers, every member's timeline on one
@@ -28,15 +28,6 @@ async function newCharacter(page: Page, user: string) {
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   return name;
-}
-
-async function gotoNav(page: Page, label: string) {
-  const rail = page.getByRole('navigation').getByRole('link', { name: label, exact: true });
-  if (await rail.first().isVisible()) await rail.first().click();
-  else {
-    await page.getByRole('navigation', { name: '하단 메뉴' }).getByRole('link', { name: '더보기' }).click();
-    await page.getByRole('main').getByRole('link', { name: new RegExp(label) }).click();
-  }
 }
 
 test('party: timelines, positions, styles, directives and hunting together', async ({ page, browser }, info) => {
@@ -123,5 +114,6 @@ test('party: timelines, positions, styles, directives and hunting together', asy
   await expect(page.getByRole('button', { name: '토벌 시작' })).toHaveCount(0);
   await page.getByRole('link', { name: '함께 사냥하러 가기' }).click();
   await expect(page).toHaveURL(/\/hunting/);
+  await openSetting(page, '무기 스타일 · 포지션');
   await expect(page.getByRole('radiogroup', { name: '포지션' }).or(page.getByRole('group', { name: '포지션' })).first()).toBeVisible();
 });

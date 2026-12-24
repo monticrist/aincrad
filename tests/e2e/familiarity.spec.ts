@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, openSetting, openView, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /** Pinned character and hunt (dev fixtures): survives the one-minute hunt and is attacked by a fang (checked by running this spec). */
 const STUDY_SEED = 2;
@@ -89,16 +89,20 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   await page.goto('/equipment');
   await expect(page.getByText(/무기 스킬 · 세검.*숙련도/)).toBeVisible();
   await page.goto('/hunting');
+  await openSetting(page, '소드 스킬');
   const tactics = page.getByRole('region', { name: '전투 운용' });
   // per-technique frequencies only show in the manual mix mode (the default picks by situation and traits)
   await tactics.getByRole('radiogroup', { name: '기술 순서' }).getByRole('radio', { name: '빈도로 섞기' }).check();
   await tactics.getByRole('radiogroup', { name: /듀엣/ }).getByRole('radio', { name: '안 씀' }).check();
   await tactics.getByRole('radiogroup', { name: /리니어/ }).getByRole('radio', { name: '자주' }).check();
   await page.getByRole('button', { name: '사냥 시작', exact: true }).click();
+  await expect(page.locator('figure.stage')).toBeVisible();
+  await openView(page, '운용');
   await expect(page.getByRole('region', { name: '현재 운용' }).getByText('리니어 자주', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: '개발용: 1분 경과' })).toBeVisible();
   await advancePinned(page, 1, STUDY_SEED);
-  await expect(page.locator('.hreport dd').first()).not.toHaveText('0');
+  await expect(page.locator('.hunt-numbers dd').first()).not.toHaveText('0');
+  await openView(page, '보고');
   await expect(page.getByRole('link', { name: '이번 사냥의 실전 성장' })).toBeVisible();
   // evade predictions and the ratings link sit with the per-attack details
   await page.locator('details.hreport-attacks summary').click();

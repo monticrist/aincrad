@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, openSetting, openView, pickGround, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /** Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. */
 const PACK_SEED = 3;
@@ -34,15 +34,19 @@ test('a full party of six meets a full pack on the west field (A34 capacity)', a
   await page.goto('/party');
   await expect(page.getByText('6/6명', { exact: true })).toBeVisible();
   await page.goto('/hunting');
-  await page.getByRole('radio', { name: '시작의 도시 서쪽 평원' }).check();
+  await pickGround(page, '시작의 도시 서쪽 평원');
   await expect(page.getByText(/^전원 합류 시 6인 · 일반 교전당 \d+~\d+마리/)).toBeVisible();
   const search = page.getByRole('radiogroup', { name: '무리 탐색' });
+  await openSetting(page, '소드 스킬');
   await expect(page.getByText(/평타 확률 · 베기 65% · 찌르기 25% · 휩쓸기 10%/)).toBeVisible();
+  await openSetting(page, '교전');
   await search.getByText('소극적', { exact: true }).click();
   await expect(page.getByText(/^전원 합류 시 6인 · 일반 교전당 1~\d+마리/)).toBeVisible();
   await search.getByText('적극적', { exact: true }).click();
   await expect(page.getByText(/^전원 합류 시 6인 · 일반 교전당 \d+~\d+마리/)).toBeVisible();
   await page.getByRole('button', { name: '사냥 시작' }).click();
+  await expect(page.locator('figure.stage')).toBeVisible();
+  await openView(page, '보고');
   await expect(page.getByRole('region', { name: '함께 사냥' }).getByText('NPC', { exact: true })).toHaveCount(5);
   const advance = page.getByRole('button', { name: '개발용: 1분 경과' });
   const report = page.getByText(/무리 교전 [1-9]\d*회 · 최대 [4-7]마리 동시 조우/);
@@ -55,6 +59,7 @@ test('a full party of six meets a full pack on the west field (A34 capacity)', a
   await expect(report).toBeVisible();
   await expect(page.getByRole('link', { name: /체력 재생 \d+\.\d+/ })).toBeVisible();
   await expect(page.getByText(/동료 합계 · 받은 피해 [1-9].*회복/)).toBeVisible();
+  await openView(page, '전투');
   const scene = page.locator('.stage-canvas');
   await scene.evaluate(el => el.scrollIntoView({ block: 'center' }));
   // six who go looking for groups also have to catch their breath (A48): go on until the stage shows them fighting

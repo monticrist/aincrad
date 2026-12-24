@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, pickGround, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Towns are found, walked between and fallen back to (A44), all from the hunting page: the list is grouped by known town,
@@ -103,7 +103,7 @@ test('towns are found on the map, chosen for the way back and walked between', a
 test('one press on a far ground: the walk first, the hunt by itself', async ({ page }, info) => {
   await enter(page, 'faraway');
   await page.goto('/hunting');
-  await page.getByRole('radio', { name: '미궁 구역 외곽' }).check();
+  await pickGround(page, '미궁 구역 외곽');
   // the button stays in sight however long the list of grounds is
   await page.evaluate(() => scrollTo(0, 0));
   await expect(page.locator('.hunt-start')).toContainText(/걸어서 약 \d+분 뒤 사냥 시작/);

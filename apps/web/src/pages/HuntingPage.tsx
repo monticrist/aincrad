@@ -1,34 +1,40 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
-import { ChevronUp, SlidersHorizontal, Swords } from 'lucide-react';
-import { CHAIN_BASIC, CHAIN_WAIT, ko, PARTY_ORDERS, PARTY_ORDER_INFO, canUsePartyOrder, restLine, type PartyOrder, type HuntingAreasResponse, type HuntingPolicy, type PartyResponse, type RiskLevel, type TownPlaceView } from '@aincrad/shared';
-import { activeSkill, BALANCE, fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { Swords } from 'lucide-react';
+import {
+  CHAIN_BASIC, CHAIN_WAIT, ko, PARTY_ORDERS, PARTY_ORDER_INFO, canUsePartyOrder, restLine, TABLE_SLOTS, type PartyOrder, type HuntingAreasResponse,
+  type HuntingPolicy, type PartyResponse, type RiskLevel, type SpeciesTables, type SpeciesTimetable, type TownPlaceView,
+} from '@aincrad/shared';
+import { activeSkill, fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
+import { breaksAt, handlingMultiplier, restsBelow } from '@aincrad/game-engine/public';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
+import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { RiskBadge } from '../components/ui/RiskBadge.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
-import { ActivityPanel } from '../components/game/ActivityPanel.tsx';
+import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
+import { Why } from '../components/game/CombatDoctrine.tsx';
+import { Companions } from '../components/game/Companions.tsx';
+import { Departure, LimitsLine, Target } from '../components/game/Departure.tsx';
 import { ErrandGlance } from '../components/game/ErrandMarks.tsx';
 import { FloorPicker } from '../components/game/FloorPicker.tsx';
-import { HuntingLocation } from '../components/game/HuntingLocation.tsx';
+import { GroundDetail, HuntingLocation } from '../components/game/HuntingLocation.tsx';
+import { HuntingStage } from '../components/game/HuntingStage.tsx';
+import { HuntReport } from '../components/game/HuntReport.tsx';
+import { HuntSettings } from '../components/game/HuntSettings.tsx';
+import { HuntStatus, Recall, SkipTime } from '../components/game/HuntStatus.tsx';
+import { equippedLook } from '../components/game/hunterRig.ts';
+import { MonsterRules } from '../components/game/MonsterRules.tsx';
+import { PartyTimeline, type PartyLane } from '../components/game/PartyTimeline.tsx';
 import { StoryGlance } from '../components/game/StoryMarks.tsx';
 import { TownGrounds } from '../components/game/TownGrounds.tsx';
-import { MonsterRules } from '../components/game/MonsterRules.tsx';
-import { HuntingSafetyPolicy } from '../components/game/HuntingSafetyPolicy.tsx';
-import { CombatDoctrine, DoctrineSummary } from '../components/game/CombatDoctrine.tsx';
-import { Companions } from '../components/game/Companions.tsx';
-import { PartyTimeline, type PartyLane } from '../components/game/PartyTimeline.tsx';
-import { RestPolicy } from '../components/game/Rest.tsx';
-import { StressMeter } from '../components/game/StressMeter.tsx';
 import { myTimeline } from '../lib/kit.ts';
-import { walkMinutes } from '../lib/format.ts';
 import { potionsLeft } from '../lib/policy.ts';
-import { breaksAt, handlingMultiplier, restsBelow } from '@aincrad/game-engine/public';
-import { TABLE_SLOTS, type SpeciesTimetable, type SpeciesTables } from '@aincrad/shared';
+import { useView, useWide } from '../lib/view.ts';
 
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 const K = ko.hunting.towns;
@@ -46,6 +52,14 @@ function canon(p: HuntingPolicy): string {
     ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]])) : value);
 }
 
+/** The page has a set of views in town, where one gets ready, and another in the field, where one watches and leads. */
+const IN_TOWN = ['grounds', 'doctrine', 'monsters'] as const;
+const IN_FIELD = ['fight', 'report', 'doctrine', 'monsters'] as const;
+type View = (typeof IN_TOWN)[number] | (typeof IN_FIELD)[number];
+/** which view a link to a part of the page has to open */
+const homeOf = (id: string): View | undefined => (id.startsWith('doctrine-') || id === 'combat-doctrine' ? 'doctrine'
+  : id.startsWith('timetable-') || id === 'monster-rules' ? 'monsters' : undefined);
+
 export function HuntingPage() {
   const { data, mutate } = useGame();
   const c = data?.character;
@@ -59,8 +73,6 @@ export function HuntingPage() {
   const [pending, setPending] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ what: string; text: string } | null>(null);
   const [applyState, setApplyState] = useState<{ busy: boolean; error: string | null; done: boolean }>({ busy: false, error: null, done: false });
-  /** in the field the page is for watching; the doctrine editor opens on request */
-  const [editing, setEditing] = useState(false);
   const knowledge = data?.knowledge.fragments ?? 0;
   const huntingNow = c?.activity?.type === 'hunting';
   const currentArea = huntingNow ? c.activity?.areaId : null;
@@ -69,6 +81,17 @@ export function HuntingPage() {
   const floor = c?.floor, here = c?.town.id;
   const busy = pending !== null;
   const loadId = useRef(0);
+  const wide = useWide();
+  const navigate = useNavigate();
+  const { hash } = useLocation();
+  const [view, setView] = useView<View>(huntingNow ? IN_FIELD : IN_TOWN, homeOf, places !== null);
+  /** the one setting whose controls are open, and the one species; a link may ask for either */
+  const [setting, setSetting] = useState<string | null>(null);
+  const [species, setSpecies] = useState<string | null>(null);
+  useEffect(() => {
+    if (hash.startsWith('#doctrine-')) setSetting(hash.slice(1));
+    if (hash.startsWith('#timetable-')) setSpecies(hash.slice(1));
+  }, [hash]);
 
   const load = useCallback(async () => {
     const id = ++loadId.current;
@@ -129,9 +152,9 @@ export function HuntingPage() {
     setApplyState({ busy: true, error: null, done: false });
     const err = await mutate(() => api.updateHuntPolicy(draft, !huntingNow));
     setApplyState({ busy: false, error: err ? errText(err) : null, done: !err });
-    if (!err) setEditing(false);
+    if (!err) setSetting(null);
   };
-  const showEditor = !huntingNow || editing;
+  const unsaved = !huntingNow && !!c.huntingPolicy && canon(draft) !== canon(c.huntingPolicy);
   const mates = (partyRes?.party?.members ?? []).filter((m) => !m.isMe);
   const group = fieldPackRange(mates.length + 1, policy.groupSearch);
   const role = mates.length ? partyRes?.party?.members.find((m) => m.isMe)?.role ?? null : null;
@@ -160,191 +183,188 @@ export function HuntingPage() {
     setPending(null);
     setConfirm(null);
     if (err) setRefused({ what: key, text: errText(err) });
+    // out of the gate one watches: the view that was open in town is not the one to go on with
+    else {
+      setSetting(null);
+      setSpecies(null);
+      void navigate({ search: '', hash: '' }, { replace: true });
+    }
   };
   const askOrGo = (what: 'hunt' | TownPlaceView, risky: boolean) => (risky ? setConfirm(what) : void setOut(what, false));
   const disabledReason = !weapon ? ko.hunting.noWeapon : !area ? ko.hunting.area : null;
   const trip = confirm !== 'hunt' ? confirm : null;
 
-  return (
-    <div className="hunt">
-      <div className="hunt-main">
-        {huntingNow && (
-          <Plate title={ko.dashboard.currentActivity} headingLevel="h1" tone={c.activity!.risk === 'immediate' ? 'danger' : 'default'}>
-            <ActivityPanel c={c} />
-          </Plate>
-        )}
-        {huntingNow && <><StoryGlance /><ErrandGlance /></>}
-        {/* While in the field the area cannot change: the battle doctrine takes this place instead. */}
-        {!huntingNow && (
-          <Plate title={ko.hunting.areas(c.floor)} headingLevel="h1" meta={<FloorPicker titled />} flush>
-            <p className="muted hunt-lead">{ko.hunting.lead} {ko.hunting.walk.lead}</p>
-            {loadError ? (
-              <div className="hunt-pad">
-                <StatusLine tone="danger" role="alert">{loadError}</StatusLine>
-                <Button size="sm" onClick={() => void load()}>다시 불러오기</Button>
-              </div>
-            ) : !places || !areas ? (
-              <div className="hunt-pad"><Skeleton rows={4} /></div>
-            ) : areas.length === 0 ? <EmptyState>{ko.hunting.noAreas}</EmptyState> : <>
-              <ul className="htown-list" aria-label={ko.hunting.areas(c.floor)}>
+  const H = ko.hunting;
+  const failed = loadError && (
+    <div className="hunt-pad">
+      <StatusLine tone="danger" role="alert">{loadError}</StatusLine>
+      <Button size="sm" onClick={() => void load()}>{ko.common.retry}</Button>
+    </div>
+  );
+  const applyError = applyState.error && <StatusLine tone="danger" role="alert">{applyState.error}</StatusLine>;
+
+  const grounds = () => (
+    <Plate title={H.areas(c.floor)} headingLevel="h1" meta={<FloorPicker titled />} flush className="grounds">
+      {failed || (!places || !areas ? <div className="hunt-pad"><Skeleton rows={6} /></div>
+        : areas.length === 0 ? <EmptyState>{H.noAreas}</EmptyState> : (
+          <div className="grounds-body">
+            <div className="grounds-list">
+              <ul className="htown-list" aria-label={H.areas(c.floor)}>
                 {places.towns.map((t) => {
                   const around = areas.filter((a) => (a.towns[0]?.id ?? places.towns[0]?.id) === t.id);
                   return (
                     <TownGrounds
-                      key={t.id} town={t} busy={pending === t.id} blocked={weapon ? null : K.needWeapon}
+                      key={t.id} town={t} count={around.length} folds={!wide && !t.here} open={around.some((a) => a.id === area?.id)} busy={pending === t.id} blocked={weapon ? null : K.needWeapon}
                       error={refused?.what === t.id ? refused.text : null} onTravel={() => askOrGo(t, isRisky(t.via!.risk))}
                     >
                       {around.map((a) => (
-                        <HuntingLocation key={a.id} area={a} name="hunting-area" selected={a.id === area?.id} onSelect={() => setAreaId(a.id)} />
+                        <HuntingLocation key={a.id} area={a} name="hunting-area" selected={a.id === area?.id} onSelect={() => setAreaId(a.id)} aside={wide} />
                       ))}
                       {!around.length && <li className="hunt-lead faint">{K.noGrounds}</li>}
                     </TownGrounds>
                   );
                 })}
               </ul>
-              <p className="faint hunt-lead">{K.more}</p>
-            </>}
-          </Plate>
-        )}
-        {weapon?.weapon && !!area?.knownMonsters.length && <nav className="hunt-timetable-links" aria-label="몬스터 타임테이블 바로가기">
-          <strong>타임테이블</strong>
-          {area.knownMonsters.map(mon => <a key={mon.id} href={'#timetable-' + mon.id}>{mon.nameKo} ↓</a>)}
-        </nav>}
-        {weapon && showEditor && (
-          <Plate title={ko.doctrine.title} id="combat-doctrine">
-            <CombatDoctrine
-              policy={draft} onChange={edit} moves={moves} all={allMoves}
-              proficiency={weaponSlotted ? weaponSlotted.proficiency : null} basicMs={mine?.basicMs}
-              weapon={weapon?.weapon?.type ?? null} role={role}
-              party={lanes.length > 1 ? <><p className="tac-label">{ko.kit.party}</p><p className="faint">{ko.kit.partyLead}</p><PartyTimeline lanes={lanes} tempo={fieldPolicy.tempo} /></> : null}
-              enemies={(area?.knownMonsters ?? []).flatMap((m) => (m.intervalMs === null ? [] : [{
-                id: m.id, nameKo: m.nameKo, intervalMs: m.intervalMs, windupMs: m.moves.find((x) => x.key === 'basic')?.windupMs ?? null,
-              }]))}
-            />
-            {lead && <p><Link to="/party#npc-plan">{lead.name}의 사냥 지휘 · {accepted ? PARTY_ORDER_INFO[lead.order].name + ' 수락함' : '제안 보기'}</Link></p>}
-            {partyLeader && !accepted && <div className="tac-group">
-              <label className="tac-label" htmlFor="party-order">조건부 파티 지휘</label>
-              <p className="faint">통솔력 {(c.abilityPractice?.leadership?.value??0).toFixed(2)} · 전술 설계 {(c.abilityPractice?.tacticalPlanning?.value??0).toFixed(2)}</p>
-              <select id="party-order" className="select" value={draft.partyOrder??'formation'} onChange={ev=>edit({...draft,partyOrder:ev.target.value as PartyOrder})}>
-                {PARTY_ORDERS.map(o=><option key={o} value={o} disabled={!canUsePartyOrder(o,c.abilityPractice,partyLeader)}>{PARTY_ORDER_INFO[o].name}{o==='formation'?'':` (통솔 ${PARTY_ORDER_INFO[o].leadership} / 전술 ${PARTY_ORDER_INFO[o].planning})`}</option>)}
-              </select>
-              <p className="faint">{PARTY_ORDER_INFO[draft.partyOrder??'formation'].description} 기존 동의, 체력, 위치 및 행동 준비 제한은 유지됩니다.</p>
-            </div>}
-          </Plate>
-        )}
-        {huntingNow && loadError && <div className="hunt-pad">
-          <StatusLine tone="danger" role="alert">{loadError}</StatusLine>
-          <Button size="sm" onClick={() => void load()}>다시 불러오기</Button>
-        </div>}
-        {(area?.fruitKnown || area?.flowerKnown) && <Plate title={ko.hunting.nepenthes.title}>
-          {area.flowerKnown && <p>{ko.hunting.nepenthes.flower}</p>}
-          {area.fruitKnown && <>
-            <p>{ko.hunting.nepenthes.fruit}</p>
-            <label className="fruit-order">{ko.hunting.nepenthes.response}
-              <select className="select" value={draft.fruitResponse ?? 'precise'} disabled={busy || applyState.busy || (huntingNow && !editing)}
-                onChange={e => edit({ ...draft, fruitResponse: e.target.value as HuntingPolicy['fruitResponse'] })}>
-                {(['precise', 'avoid', 'normal'] as const).map((id) => <option key={id} value={id}>{ko.hunting.nepenthes.opts[id]}</option>)}
-              </select>
-            </label>
-          </>}
-        </Plate>}
-        {area && weapon?.weapon && <MonsterRules area={area} moves={moves} weapon={weapon.weapon.type}
-          attributes={c.attributes} practice={c.abilityPractice} positionOverride={fieldPolicy.position} role={role} weaponIntervalMs={weaponIntervalMs}
-          policy={draft} onChange={edit} busy={busy || applyState.busy} />}
-        {!huntingNow && weapon?.weapon && !!area?.knownMonsters.length && <div className="hunt-start">
-          <Button kind="primary" busy={applyState.busy} disabled={busy} onClick={() => void apply()}>시간표와 사냥 설정 저장</Button>
-          {applyState.error && <StatusLine tone="danger" role="alert">{applyState.error}</StatusLine>}
-          {applyState.done && <StatusLine tone="success">다음 사냥에 사용할 설정을 저장했습니다.</StatusLine>}
-        </div>}
-      </div>
-      <aside className="hunt-side" aria-label={showEditor ? ko.hunting.policy : ko.doctrine.summary.title}>
-        {huntingNow && !editing && (
-          <Plate title={ko.doctrine.summary.title} id="doctrine-summary">
-            <DoctrineSummary policy={active ?? policy} moves={moves} potions={potions} weapon={weapon?.weapon?.type ?? null} role={role} />
-            {countRules(active) > 0 && <a href="#monster-rules">{ko.hunting.rules.count(countRules(active))}</a>}
-            {applyState.done && <StatusLine tone="success">{ko.doctrine.applied}</StatusLine>}
-            <Button icon={<SlidersHorizontal aria-hidden="true" strokeWidth={1.75} />} onClick={() => setEditing(true)}>
-              {ko.doctrine.summary.edit}
-            </Button>
-          </Plate>
-        )}
-        {!huntingNow && <Plate title={ko.hunting.expedition} meta={<Link to="/party">{ko.nav.party}</Link>}>
-          <strong>{[c.name, ...mates.map((m) => m.name)].join(' · ')}</strong>
-          <StatusLine tone={mates.some((m) => m.kind === 'npc') ? 'info' : 'caution'}>
-            {mates.some((m) => m.kind === 'npc') ? ko.hunting.groupWarning : ko.hunting.soloWarning}
-          </StatusLine>
-          {policy.engage !== 'scout' && (
-            <p className="num">{ko.hunting.packForecast(mates.length + 1, group.min, group.max)}</p>
-          )}
-          <p className="faint">{ko.hunting.recoveryNote(BALANCE.hunting.field.forcedRest * 100)}</p>
-        </Plate>}
-        {showEditor && (
-          <Plate title={ko.hunting.policy}>
-            <HuntingSafetyPolicy
-              policy={policy} onChange={edit} hp={c.hp} maxHp={c.maxHp} potions={potions} crystals={crystals}
-              showBar={!huntingNow}
-            />
-          </Plate>
-        )}
-        {showEditor && (
-          <Plate title={ko.hunting.rest.title} id="rest-policy">
-            <div className="policy">
-              {!huntingNow && c.stress !== undefined && <StressMeter value={c.stress} breakAt={breaksAt(policy)} />}
-              <RestPolicy c={c} policy={policy} onChange={edit} potions={potions} />
-            </div>
-          </Plate>
-        )}
-        {huntingNow && (
-          <Plate title={ko.hunting.party.title} id="hunt-companions">
-            <Companions companions={c.activity!.companions} />
-          </Plate>
-        )}
-        <Plate title={ko.hunting.resources}>
-          <dl className="facts">
-            <div><dt>{ko.hunting.weapon}</dt><dd>{weapon ? weapon.nameKo : ko.equipment.none}</dd></div>
-            {weapon?.weapon && <div><dt>{ko.equipment.durability}</dt><dd className="num"><Link to="/equipment">{weapon.weapon.durability}/100</Link></dd></div>}
-            <div><dt>소모품</dt><dd>{ko.hunting.potions(potions)} · {ko.hunting.crystals(crystals)}</dd></div>
-          </dl>
-          {weapon?.weapon?.durability === 0 && <StatusLine tone="caution">{ko.equipment.worn} · <Link to="/equipment">{ko.equipment.title}</Link></StatusLine>}
-          {weapon && !weaponSlotted && <StatusLine tone="caution">{ko.hunting.weaponUnslotted} <Link to="/skills">스킬</Link></StatusLine>}
-          {!huntingNow && <p className="faint"><Link to="/inventory">{ko.inventory.shop(c.town.nameKo)}</Link> · <Link to="/equipment">{ko.equipment.title}</Link></p>}
-        </Plate>
-        {huntingNow ? (
-          (editing || dirty) && (
-            <div className="hunt-start" aria-live="polite">
-              {dirty && <StatusLine tone="caution">{ko.doctrine.dirty}</StatusLine>}
-              {applyState.error && <StatusLine tone="danger" role="alert">{applyState.error}</StatusLine>}
-              <Button kind="primary" busy={applyState.busy} disabledReason={dirty ? null : ko.doctrine.noChanges} onClick={() => void apply()}>
-                {ko.doctrine.apply}
-              </Button>
-              <div className="hunt-start-row">
-                {dirty && active && <Button kind="quiet" size="sm" onClick={() => edit(active)}>{ko.doctrine.revert}</Button>}
-                {editing && <Button kind="quiet" size="sm" icon={<ChevronUp aria-hidden="true" strokeWidth={1.75} />} onClick={() => setEditing(false)}>
-                  {ko.doctrine.summary.close}
-                </Button>}
+              <div className="hunt-lead">
+                <p className="faint">{K.more}</p>
+                <Why label={H.how}><p>{H.lead}</p><p>{H.walk.lead}</p></Why>
               </div>
             </div>
-          )
-        ) : (
-          <div className="hunt-start">
-            {area && (
-              <p className="hunt-target">
-                <span>{area.nameKo}</span>
-                <RiskBadge level={area.risk} />
-              </p>
+            {wide && area && (
+              <section className="grounds-detail" aria-labelledby="ground-title" key={area.id}>
+                <h3 id="ground-title">{area.nameKo}</h3>
+                <GroundDetail area={area} />
+              </section>
             )}
-            {!!area?.approachBouts && <p className="muted num">{ko.hunting.walk.far(walkMinutes(area.approachBouts))}</p>}
-            <Button
-              kind="primary" icon={<Swords aria-hidden="true" strokeWidth={1.75} />} busy={pending === 'hunt' && !confirm}
-              disabledReason={disabledReason}
-              onClick={() => askOrGo('hunt', needsConfirm)}
-            >
-              {ko.hunting.start}
-            </Button>
-            {refused?.what === 'hunt' && <StatusLine tone="danger" role="alert">{refused.text}</StatusLine>}
           </div>
-        )}
-      </aside>
+        ))}
+    </Plate>
+  );
+
+  const settings = () => (
+    <HuntSettings
+      c={c} policy={draft} active={active} onChange={edit} open={setting} onOpen={setSetting} potions={potions} crystals={crystals}
+      moves={moves} all={allMoves} proficiency={weaponSlotted ? weaponSlotted.proficiency : null} basicMs={mine?.basicMs}
+      weapon={weapon?.weapon?.type ?? null} role={role}
+      enemies={(area?.knownMonsters ?? []).flatMap((m) => (m.intervalMs === null ? [] : [{
+        id: m.id, nameKo: m.nameKo, intervalMs: m.intervalMs, windupMs: m.moves.find((x) => x.key === 'basic')?.windupMs ?? null,
+      }]))}
+      party={<>
+        {lanes.length > 1 && <><p className="tac-label">{ko.kit.party}</p><p className="faint">{ko.kit.partyLead}</p><PartyTimeline lanes={lanes} tempo={fieldPolicy.tempo} /></>}
+        {lead && <p><Link to="/party#npc-plan">{lead.name}의 사냥 지휘 · {accepted ? PARTY_ORDER_INFO[lead.order].name + ' 수락함' : '제안 보기'}</Link></p>}
+        {partyLeader && !accepted && <>
+          <label className="tac-label" htmlFor="party-order">조건부 파티 지휘</label>
+          <p className="faint">통솔력 {(c.abilityPractice?.leadership?.value??0).toFixed(2)} · 전술 설계 {(c.abilityPractice?.tacticalPlanning?.value??0).toFixed(2)}</p>
+          <select id="party-order" className="select" value={draft.partyOrder??'formation'} onChange={ev=>edit({...draft,partyOrder:ev.target.value as PartyOrder})}>
+            {PARTY_ORDERS.map(o=><option key={o} value={o} disabled={!canUsePartyOrder(o,c.abilityPractice,partyLeader)}>{PARTY_ORDER_INFO[o].name}{o==='formation'?'':` (통솔 ${PARTY_ORDER_INFO[o].leadership} / 전술 ${PARTY_ORDER_INFO[o].planning})`}</option>)}
+          </select>
+          <p className="faint">{PARTY_ORDER_INFO[draft.partyOrder??'formation'].description} 기존 동의, 체력, 위치 및 행동 준비 제한은 유지됩니다.</p>
+        </>}
+      </>}
+    />
+  );
+
+  const monsters = () => (<>
+    {huntingNow && failed}
+    {(area?.fruitKnown || area?.flowerKnown) && <Plate title={H.nepenthes.title}>
+      {area.flowerKnown && <p>{H.nepenthes.flower}</p>}
+      {area.fruitKnown && <>
+        <p>{H.nepenthes.fruit}</p>
+        <label className="fruit-order">{H.nepenthes.response}
+          <select className="select" value={draft.fruitResponse ?? 'precise'} disabled={busy || applyState.busy}
+            onChange={e => edit({ ...draft, fruitResponse: e.target.value as HuntingPolicy['fruitResponse'] })}>
+            {(['precise', 'avoid', 'normal'] as const).map((id) => <option key={id} value={id}>{H.nepenthes.opts[id]}</option>)}
+          </select>
+        </label>
+      </>}
+    </Plate>}
+    {area && weapon?.weapon ? <MonsterRules area={area} moves={moves} weapon={weapon.weapon.type} open={species} onOpen={setSpecies}
+      attributes={c.attributes} practice={c.abilityPractice} positionOverride={fieldPolicy.position} role={role} weaponIntervalMs={weaponIntervalMs}
+      policy={draft} onChange={edit} busy={busy || applyState.busy} />
+      : <Plate title={H.rules.title} id="monster-rules"><EmptyState>{weapon ? H.rules.empty : H.noWeapon}</EmptyState></Plate>}
+  </>);
+
+  const a = huntingNow ? c.activity! : null;
+  const fight = () => (
+    <Plate title={H.views.fight} bare className="fight">
+      {a?.stage ? (
+        <HuntingStage
+          outfit={equippedLook(c)} key={a.startedAt} companions={a.companions} hp={c.hp} maxHp={c.maxHp} stage={a.stage}
+          areaName={a.locationNameKo ?? ''} phase={a.phase ?? 'hunting'} trip={onTrip}
+        />
+      ) : <Skeleton rows={6} />}
+    </Plate>
+  );
+  const report = () => (
+    <div className="report">
+      <Plate title={H.report} id="hunt-report">{a?.report ? <HuntReport a={a} /> : <EmptyState>{H.reportEmpty}</EmptyState>}</Plate>
+      <div className="report-side">
+        <Plate title={H.party.title} id="hunt-companions"><Companions companions={a?.companions ?? []} /></Plate>
+        <StoryGlance />
+        <ErrandGlance />
+      </div>
+    </div>
+  );
+  const show: Record<View, () => ReactNode> = { grounds, doctrine: settings, monsters, fight, report };
+  const tabs = (huntingNow ? IN_FIELD : IN_TOWN).map((id) => ({ id, label: H.views[id] }));
+
+  const side = a ? (<>
+    <div className="board-card">
+      <Plate title={ko.dashboard.currentActivity} bare tone={a.risk === 'immediate' ? 'danger' : 'default'}>
+        <HuntStatus c={c} a={a} />
+        <dl className="facts num">
+          <div><dt>{H.supplies}</dt><dd>{H.potions(potions)} · {H.crystals(crystals)}</dd></div>
+          <div><dt>{H.weapon}</dt><dd>{weapon ? <>{weapon.nameKo}{weapon.weapon && <> · <Link to="/equipment">{ko.equipment.durability} {weapon.weapon.durability}/100</Link></>}</> : ko.equipment.none}</dd></div>
+        </dl>
+        {weapon?.weapon?.durability === 0 && <StatusLine tone="caution">{ko.equipment.worn}</StatusLine>}
+        {countRules(active) > 0 && <p><Link to="/hunting#monster-rules">{H.rules.count(countRules(active))}</Link></p>}
+        <SkipTime minutes={[1, 60]} />
+      </Plate>
+    </div>
+    <div className="board-act">
+      {(dirty || applyState.error || view === 'doctrine') && (
+        <div className="hunt-apply" aria-live="polite">
+          {dirty && <StatusLine tone="caution">{ko.doctrine.dirty}</StatusLine>}
+          {applyError}
+          <div className="hunt-start-row">
+            {dirty && active && <Button onClick={() => edit(active)}>{ko.doctrine.revert}</Button>}
+            <Button kind="primary" busy={applyState.busy} disabledReason={dirty ? null : ko.doctrine.noChanges} onClick={() => void apply()}>{ko.doctrine.apply}</Button>
+          </div>
+        </div>
+      )}
+      {applyState.done && <StatusLine tone="success">{ko.doctrine.applied}</StatusLine>}
+      <Recall a={a} />
+    </div>
+  </>) : (<>
+    <div className="board-card">
+      <Departure
+        c={c} area={area ?? null} policy={draft} potions={potions} crystals={crystals} mates={mates} unslotted={!weaponSlotted}
+        forecast={policy.engage === 'scout' ? null : H.packForecast(mates.length + 1, group.min, group.max)}
+      />
+    </div>
+    <div className="board-act hunt-start">
+      {area && <Target area={area} />}
+      <LimitsLine policy={draft} potions={potions} />
+      <Button
+        kind="primary" icon={<Swords aria-hidden="true" strokeWidth={1.75} />} busy={pending === 'hunt' && !confirm}
+        disabledReason={disabledReason} onClick={() => askOrGo('hunt', needsConfirm)}
+      >
+        {H.start}
+      </Button>
+      {refused?.what === 'hunt' && <StatusLine tone="danger" role="alert">{refused.text}</StatusLine>}
+      {unsaved && <Button kind="quiet" size="sm" busy={applyState.busy} disabled={busy} onClick={() => void apply()}>{H.save}</Button>}
+      {applyError}
+      {applyState.done && <StatusLine tone="success">{H.saved}</StatusLine>}
+    </div>
+  </>);
+
+  return (
+    <>
+      {view !== 'grounds' && <h1 className="sr-only">{ko.nav.hunting}</h1>}
+      <Board className={a ? 'hunt-field' : 'hunt-town'} side={side} sideLabel={a ? ko.dashboard.currentActivity : H.prepare}>
+        <ViewTabs label={H.views.label} tabs={tabs} value={view} onChange={setView} />
+        <ViewPanel view={view}>{show[view]()}</ViewPanel>
+      </Board>
       <ConfirmDialog
         open={confirm !== null} cancelLabel={ko.hunting.cancel} title={trip ? K.confirmTitle : ko.hunting.confirmTitle}
         confirmLabel={trip ? K.confirmGo : ko.hunting.confirmGo}
@@ -366,6 +386,6 @@ export function HuntingPage() {
         </ul>
         <p className="confirm-note">{ko.hunting.policyNote}</p>
       </ConfirmDialog>
-    </div>
+    </>
   );
 }

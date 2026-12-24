@@ -1,6 +1,7 @@
 import { DEFENSE_STYLES, SWORD_SKILL_USAGES, ko, type HuntingAreaView, type HuntingPolicy, type MonsterRule, type SwordMasteryView, type WeaponType } from '@aincrad/shared';
 import { swordSkillPattern } from '@aincrad/game-data/public';
 import { Button } from '../ui/Button.tsx';
+import { Folds } from '../ui/Folds.tsx';
 import { Plate } from '../ui/Plate.tsx';
 import { FactSlot } from './Knowledge.tsx';
 import { MonsterMoves } from './MonsterMoves.tsx';
@@ -12,8 +13,21 @@ const r = ko.hunting.rules;
 const d = ko.doctrine;
 const t = ko.tactics;
 
-/** Preserve other species (including those in other areas) when a single exception is reset. */
-export function MonsterRules({ area, policy, moves, weapon, attributes, practice, positionOverride, role, weaponIntervalMs, onChange, busy }: {
+/** Where a link to one species' rules leads: `/hunting#timetable-<id>`. */
+export const speciesId = (monsterId: string) => `timetable-${monsterId}`;
+
+/** What a species' rule comes to, in a line. */
+function ruleLine(rule: MonsterRule | undefined, moves: SwordMasteryView[]): string {
+  if (!rule) return r.inherit;
+  const tables = Object.values(speciesTables(rule)).filter(Boolean).length;
+  const move = moves.find((m) => m.id === rule.swordSkillId)?.nameKo;
+  return [r.custom, rule.mode && (rule.mode === 'avoid' ? r.avoid : rule.mode === 'scout' ? d.engageOpts.scout : d.defenseOpts[rule.mode]),
+    rule.swordSkills && t.usageOpts[rule.swordSkills], move, tables > 0 && r.tables(tables)].filter(Boolean).join(' · ');
+}
+
+/** One line for each species met here, opened one at a time; the only one there is stands open. Preserve other species (including those in other areas) when a single exception is reset. */
+export function MonsterRules({ area, policy, moves, weapon, attributes, practice, positionOverride, role, weaponIntervalMs, onChange, busy, open, onOpen }: {
+  open: string | null; onOpen: (id: string | null) => void;
   practice?: import('@aincrad/shared').AbilityPractice;
   positionOverride?: HuntingPolicy['position'];
   attributes: Attributes;
@@ -35,10 +49,15 @@ export function MonsterRules({ area, policy, moves, weapon, attributes, practice
   const base = policy.engage === 'scout' ? d.engageOpts.scout
     : `${d.engageOpts[policy.engage ?? 'all']} · ${d.defenseOpts[policy.defenseStyle ?? 'balanced']}`;
   return (
-    <Plate id="monster-rules" title={r.title} meta={area.nameKo}>
-      <p className="muted monster-lead">{area.knownMonsters.length ? r.hint : r.empty}</p>
-      {area.knownMonsters.some((mon) => mon.moves.length > 0) && <p className="faint monster-lead">{ko.hunting.moves.lead}</p>}
-      {area.knownMonsters.map((mon) => {
+    <Plate id="monster-rules" title={r.title} meta={area.nameKo} flush>
+      <div className="fold-lead">
+        <p className="muted">{area.knownMonsters.length ? r.hint : r.empty}</p>
+        {area.knownMonsters.some((mon) => mon.moves.length > 0) && <p className="faint">{ko.hunting.moves.lead}</p>}
+        {/* why one of them is left alone has to be seen without opening its line */}
+        {area.knownMonsters.map((mon) => mon.sparedFor && <p key={mon.id} className="monster-note"><strong>{mon.nameKo}</strong> · {r.sparedFor(mon.sparedFor)}</p>)}
+      </div>
+      <Folds label={r.title} open={open ?? (area.knownMonsters.length === 1 ? speciesId(area.knownMonsters[0]!.id) : null)} onOpen={(id) => onOpen(id ?? '')}
+        items={area.knownMonsters.map((mon) => {
         const rule = rules.find((item) => item.monsterId === mon.id);
         const set = (fields: Partial<MonsterRule>) => change({ monsterId: mon.id, ...rule, ...fields });
         const scout = rule?.mode ? rule.mode === 'scout' : policy.engage === 'scout';
@@ -52,11 +71,10 @@ export function MonsterRules({ area, policy, moves, weapon, attributes, practice
         });
         const affinities = mon.facts.filter((f) => f.category === 'affinity');
         const observations = mon.facts.filter((f) => f.category !== 'affinity');
-        return (
-          <fieldset key={mon.id} id={'timetable-' + mon.id} className="monster-rule" disabled={busy} data-custom={rule ? '' : undefined}>
-            <legend>{mon.nameKo}</legend>
+        return { id: speciesId(mon.id), title: mon.nameKo, set: !!rule, now: ruleLine(rule, moves), body: (
+          <fieldset className="monster-rule" disabled={busy}>
+            <legend className="sr-only">{mon.nameKo}</legend>
             {mon.toldBy && <p className="faint">{r.toldBy(mon.toldBy)}</p>}
-            {mon.sparedFor && <p className="monster-note">{r.sparedFor(mon.sparedFor)}</p>}
             <div className="monster-fields">
               <label>{r.mode}
                 <select className="select" value={rule?.mode ?? ''}
@@ -107,8 +125,8 @@ export function MonsterRules({ area, policy, moves, weapon, attributes, practice
               <Button size="sm" kind="quiet" onClick={() => change({ monsterId: mon.id })}>{r.reset}</Button>
             </div>}
           </fieldset>
-        );
-      })}
+        ) };
+      })} />
     </Plate>
   );
 }

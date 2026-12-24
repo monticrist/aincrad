@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advancePinned, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, gotoNav, openSetting, openView, pickGround, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Milestone 2 browser verification: offline hunting with a safety policy, low-HP warnings,
@@ -42,16 +42,6 @@ async function newCharacter(page: Page, user: string, originSeed?: number) {
   return name;
 }
 
-async function gotoNav(page: Page, label: string) {
-  // rail on desktop/tablet, "더 보기" page on mobile
-  const rail = page.getByRole('navigation').getByRole('link', { name: label });
-  if (await rail.first().isVisible()) await rail.first().click();
-  else {
-    await page.getByRole('navigation', { name: '하단 메뉴' }).getByRole('link', { name: '더보기' }).click();
-    await page.getByRole('main').getByRole('link', { name: new RegExp(label) }).click();
-  }
-}
-
 test('offline hunting with a safety policy, shop and equipment', async ({ page }, info) => {
   const p = info.project.name;
   await newCharacter(page, `m2a-${p}-${Date.now()}`, FIELD_SEED);
@@ -68,6 +58,7 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   await shot(page, '10-hunting-setup', p);
 
   // Policy sliders keep retreat ≤ disengage.
+  await openSetting(page, '안전선');
   await page.getByLabel('전투 이탈 시도').fill('60');
   await expect(page.getByLabel('새 교전 중지 · 휴식')).toHaveValue('60');
   await page.getByLabel('전투 이탈 시도').fill('25');
@@ -75,19 +66,22 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
 
   // Sword Skill doctrine: usage leaning, low-HP override, per-technique frequency, locked techniques shown.
   const tactics = page.getByRole('region', { name: '전투 운용' });
+  await openSetting(page, '교전');
   await tactics.getByRole('radiogroup', { name: '교전 선택' }).getByRole('radio', { name: '강한 적 회피' }).check();
   // one line of consequence per group; the reasoning is folded away
   await expect(tactics.getByText('강한 적은 몰래 지나침', { exact: false })).toBeVisible();
   await expect(tactics.getByText('2레벨 이상 높은 몬스터는 몰래 지나치려 합니다', { exact: false })).toBeHidden();
   await tactics.getByText('설명 보기').first().click();
   await expect(tactics.getByText('2레벨 이상 높은 몬스터는 몰래 지나치려 합니다', { exact: false })).toBeVisible();
+  await openSetting(page, '휴식과 스트레스');
   await page.getByLabel('휴식 시작').fill('0'); // this test watches fights; rests have a spec of their own
+  await openSetting(page, '소드 스킬');
   await tactics.getByRole('radiogroup', { name: '사용 성향' }).getByRole('radio', { name: '기회 때만' }).check();
   await expect(tactics.getByText('반격이 오지 않을 틈에만 · 가장 안전', { exact: false })).toBeVisible();
   await tactics.getByRole('radiogroup', { name: '위급할 때' }).getByRole('radio', { name: '사용 안 함' }).check();
   // per-technique frequencies only show in the manual mix mode (the default picks by situation and traits)
   await tactics.getByRole('radiogroup', { name: '기술 순서' }).getByRole('radio', { name: '빈도로 섞기' }).check();
-  await expect(tactics.getByText('슬랜트')).toBeVisible();
+  await expect(tactics.getByRole('radiogroup', { name: /슬랜트/ })).toBeVisible();
   await expect(tactics.getByText('버티컬 (숙련도 40)', { exact: false })).toBeVisible();
   await tactics.getByRole('radiogroup', { name: /슬랜트/ }).getByRole('radio', { name: '안 씀' }).check();
   await expect(tactics.getByText("모든 기술이 '안 씀'이라 소드 스킬을 쓰지 않습니다.")).toBeVisible();
@@ -103,30 +97,36 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   await shot(page, '10b-combat-doctrine', p);
 
   // Low-risk area: no confirmation needed.
-  await page.getByRole('radio', { name: '시작의 도시 서쪽 평원' }).check();
+  await pickGround(page, '시작의 도시 서쪽 평원');
   await page.getByRole('button', { name: '사냥 시작' }).click();
   await expect(page.getByText('사냥 중 · 시작의 도시 서쪽 평원').first()).toBeVisible();
-  // In the field the page is for watching: the doctrine shrinks to a short summary, the editor opens on request.
+  // In the field the page is for watching: the doctrine is a line for each part, the controls open on request.
   await expect(page.getByRole('heading', { name: '제1층 사냥터' })).toHaveCount(0);
   await expect(tactics).toHaveCount(0);
+  await openView(page, '운용');
   const summary = page.getByRole('region', { name: '현재 운용' });
   await expect(summary.getByText('기회 때만 · 슬랜트 자주')).toBeVisible();
   // the line that counts, not the slider's 0: out here it rests where it takes no new fight
   await expect(summary.getByText('HP 40% · 스트레스 60에 야영 · 사냥터에서 회복')).toBeVisible();
-  await summary.getByRole('button', { name: '운용 바꾸기' }).click();
-  await expect(tactics.getByRole('radiogroup', { name: '사용 성향' }).getByRole('radio', { name: '기회 때만' })).toBeChecked();
+  await expect(summary.getByRole('radiogroup')).toHaveCount(0);
+  await openSetting(page, '소드 스킬');
+  await expect(summary.getByRole('radiogroup', { name: '사용 성향' }).getByRole('radio', { name: '기회 때만' })).toBeChecked();
   const applyBtn = page.getByRole('button', { name: '운용 변경 적용' });
   await expect(applyBtn).toBeDisabled();
-  await tactics.getByRole('radiogroup', { name: '방어 성향' }).getByRole('radio', { name: '방어 위주' }).check();
+  await openSetting(page, '교전');
+  await summary.getByRole('radiogroup', { name: '방어 성향' }).getByRole('radio', { name: '방어 위주' }).check();
   await expect(page.getByText('적용하지 않은 변경이 있습니다', { exact: false }).first()).toBeVisible();
+  await expect(summary.getByText('적용 전', { exact: true })).toHaveCount(1); // the line that is not yet what the hunt goes by
   await applyBtn.click();
-  // applied: the editor closes and the summary shows the new doctrine
+  // applied: the controls close and the line shows the new doctrine
   await expect(page.getByText('지금부터 새 운용 방식이 적용됩니다.')).toBeVisible();
-  await expect(tactics).toHaveCount(0);
+  await expect(summary.getByRole('radiogroup')).toHaveCount(0);
+  await expect(summary.getByText('적용 전', { exact: true })).toHaveCount(0);
   await expect(summary.getByText('방어 위주', { exact: false })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('region', { name: '현재 운용' }).getByText('방어 위주', { exact: false })).toBeVisible();
   // Battle playback: a side-scrolling canvas replaying the server's recorded fights.
+  await openView(page, '전투');
   const stage = page.locator('figure.stage');
   await expect(stage).toBeVisible();
   await expect(stage.getByRole('img', { name: /시작의 도시 서쪽 평원 사냥 장면/ })).toBeVisible();
@@ -136,8 +136,10 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   await page.waitForTimeout(800);
   await shot(page, '11b-hunting-stage', p);
   // Knowledge recorded and revealed only after observation.
+  await openView(page, '몬스터별');
   await expect(page.getByText('프렌지 보어').first()).toBeVisible();
   // per-attack results of this hunt
+  await openView(page, '보고');
   const results = page.locator('details.hreport-attacks');
   await results.locator('summary').click();
   await expect(results.getByRole('rowheader', { name: '기본 공격' })).toBeVisible();
@@ -189,12 +191,13 @@ test('dangerous area confirmation, low-HP warning and permanent death', async ({
   await expect(page.getByRole('heading', { name: '제1층 사냥터' })).toBeVisible();
 
   // Reckless policy: no potions, never disengage, never retreat.
+  await openSetting(page, '안전선');
   await page.getByLabel('전투 이탈 시도').fill('0');
   await page.getByLabel('새 교전 중지 · 휴식').fill('0');
   await page.getByLabel('회복 포션 사용').fill('0');
   await page.getByRole('checkbox', { name: '위급할 때 전이 크리스털 사용' }).uncheck();
 
-  await page.getByRole('radio', { name: '미궁 구역 외곽' }).check();
+  await pickGround(page, '미궁 구역 외곽');
   await page.getByRole('button', { name: '사냥 시작' }).click();
   const dialog = page.getByRole('dialog', { name: '위험한 사냥터에 들어갑니다' });
   await expect(dialog).toBeVisible();

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { gotoNav, sidewaysScroll } from './fixtures.ts';
 
 test('skill selection opens the matching training setup without starting it', async ({ page }, info) => {
   test.setTimeout(90_000);
@@ -20,7 +20,7 @@ test('skill selection opens the matching training setup without starting it', as
   await expect(page.locator('.adventurer-portrait img')).toBeVisible();
   await page.locator('.adventurer-portrait img').evaluate((el: HTMLImageElement) => el.decode());
   await capture('home');
-  await page.getByRole('navigation').getByRole('link', { name: '스킬', exact: true }).click();
+  await gotoNav(page, '스킬');
   const tabs = page.getByRole('tab');
   const sword = page.getByRole('tab', { name: /한손검/ });
   await expect(sword).toHaveAttribute('aria-selected', 'true');

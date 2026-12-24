@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { gotoNav, sidewaysScroll } from './fixtures.ts';
 
 /**
  * Milestone 5 browser verification: the branching floor quest, directive presets with a diff preview, a raid with a
@@ -28,15 +28,6 @@ async function newCharacter(page: Page, user: string) {
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   expect((await page.request.post('/api/dev/character', { data: { level: 6, items: { healingPotion: 6 } } })).ok()).toBe(true);
   return name;
-}
-
-async function gotoNav(page: Page, label: string) {
-  const rail = page.getByRole('navigation').getByRole('link', { name: label, exact: true });
-  if (await rail.first().isVisible()) await rail.first().click();
-  else {
-    await page.getByRole('navigation', { name: '하단 메뉴' }).getByRole('link', { name: '더보기' }).click();
-    await page.getByRole('main').getByRole('link', { name: new RegExp(label) }).click();
-  }
 }
 
 test('floor quest, presets, raid hierarchy and boss battle', async ({ page, browser }, info) => {
