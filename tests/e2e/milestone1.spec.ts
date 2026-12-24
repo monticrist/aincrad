@@ -61,6 +61,11 @@ test('login → character creation → idle training → level-up choice → ski
   // Start idle training (one primary action), then simulate time away
   await page.getByRole('button', { name: '훈련 시작' }).click();
   await expect(page.getByText('훈련 · 세검').first()).toBeVisible();
+  // one sees that the training goes on: the character at practice, moving
+  const yard = page.getByRole('img', { name: '허수아비를 상대로 기본 공격 훈련을 하는 모습' });
+  await expect(yard).toBeVisible();
+  const still = await yard.evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  await expect.poll(() => yard.evaluate((el: HTMLCanvasElement) => el.toDataURL())).not.toBe(still);
   for (let i = 0; i < 3; i++) {
     // wait for each advance to land, so the pending choices below are final before they are read
     await Promise.all([

@@ -13,6 +13,7 @@ import { HuntLink, HuntStatus, Recall, SkipTime, useOrder } from './HuntStatus.t
 import { equippedLook } from './hunterRig.ts';
 import { HuntingStage } from './HuntingStage.tsx';
 import { SwordSkillSelect } from './SwordSkillSelect.tsx';
+import { TrainingStage } from './TrainingStage.tsx';
 
 /** What the character does right now, short enough for the overview: a hunt is watched and led on the hunting page. */
 export function ActivityPanel({ c }: { c: CharacterView }) {
@@ -136,29 +137,35 @@ function Training({ c, a }: { c: CharacterView; a: ActivityView }) {
   const { now } = useGame();
   const { busy, error, run } = useOrder();
   const technique = a.swordSkillId ? getSwordSkill(a.swordSkillId) : undefined;
+  const weapon = getSkill(a.skillId ?? '')?.weapon;
+  const opponent = a.opponentWeapon ?? undefined;
   return (
-    <div className="activity" data-state="running">
-      <div className="activity-head">
-        <p className="activity-title">
-          <span className="activity-pulse" aria-hidden="true" />
-          {ko.activity.training} · {getSkill(a.skillId ?? '')?.nameKo} · {technique?.nameKo ?? ko.mastery.basic}
-        </p>
-        <RiskBadge level={a.risk} />
+    <div className="activity" data-state="training">
+      {weapon && <TrainingStage weapon={weapon} technique={technique?.id} opponent={opponent} outfit={equippedLook(c)}
+        label={ko.activity.trainingScene(technique?.nameKo ?? ko.mastery.basic, opponent && ko.weapons[opponent])} />}
+      <div className="training-now">
+        <div className="activity-head">
+          <p className="activity-title">
+            <span className="activity-pulse" aria-hidden="true" />
+            {ko.activity.training} · {getSkill(a.skillId ?? '')?.nameKo} · {technique?.nameKo ?? ko.mastery.basic}
+          </p>
+          <RiskBadge level={a.risk} />
+        </div>
+        <p className="muted">{ko.activity.trainingAt(c.town.nameKo)} — {ko.activity.safeNote(c.town.safeZone)}</p>
+        <div className="familiarity-summary">
+          <span>{a.opponentWeapon
+            ? ko.familiarity.sparring(`${ko.weapons[a.opponentWeapon]} · ${c.familiarity.trainingPatterns[a.opponentWeapon]}`)
+            : ko.familiarity.solo}</span>
+          <Link to="/character#familiarity">{ko.familiarity.view}</Link>
+        </div>
+        <dl className="activity-stats">
+          <div><dt>{ko.activity.elapsed}</dt><dd className="num">{duration(now - new Date(a.startedAt).getTime())}</dd></div>
+          <div><dt>훈련 횟수</dt><dd className="num">{fmt(a.totals.bouts)}</dd></div>
+          <div><dt>경험치</dt><dd className="num">+{fmt(a.totals.xp)}</dd></div>
+          <div><dt>{ko.mastery.weaponProficiency}</dt><dd className="num">+{a.totals.proficiency.toFixed(1)}</dd></div>
+        </dl>
+        {a.xpCapped && <StatusLine tone="info">{ko.activity.xpCapped}</StatusLine>}
       </div>
-      <p className="muted">{ko.activity.trainingAt(c.town.nameKo)} — {ko.activity.safeNote(c.town.safeZone)}</p>
-      <div className="familiarity-summary">
-        <span>{a.opponentWeapon
-          ? ko.familiarity.sparring(`${ko.weapons[a.opponentWeapon]} · ${c.familiarity.trainingPatterns[a.opponentWeapon]}`)
-          : ko.familiarity.solo}</span>
-        <Link to="/character#familiarity">{ko.familiarity.view}</Link>
-      </div>
-      <dl className="activity-stats">
-        <div><dt>{ko.activity.elapsed}</dt><dd className="num">{duration(now - new Date(a.startedAt).getTime())}</dd></div>
-        <div><dt>훈련 횟수</dt><dd className="num">{fmt(a.totals.bouts)}</dd></div>
-        <div><dt>경험치</dt><dd className="num">+{fmt(a.totals.xp)}</dd></div>
-        <div><dt>{ko.mastery.weaponProficiency}</dt><dd className="num">+{a.totals.proficiency.toFixed(1)}</dd></div>
-      </dl>
-      {a.xpCapped && <StatusLine tone="info">{ko.activity.xpCapped}</StatusLine>}
       <div className="activity-actions">
         <Button icon={<Pause aria-hidden="true" strokeWidth={1.75} />} onClick={() => run('stop', () => api.stopActivity())} busy={busy === 'stop'}>
           {ko.activity.stop}

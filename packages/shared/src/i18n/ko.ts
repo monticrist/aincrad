@@ -1067,6 +1067,7 @@ export const ko = {
     none: '대기 중',
     training: '훈련',
     trainingAt: (town: string) => `${town} 훈련장`,
+    trainingScene: (what: string, opponent?: string) => (opponent ? `${opponent} 상대와 겨루며 ${what} 훈련을 하는 모습` : `허수아비를 상대로 ${what} 훈련을 하는 모습`),
     start: '훈련 시작',
     stop: '활동 중단',
     elapsed: '경과',

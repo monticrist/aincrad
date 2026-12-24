@@ -116,6 +116,8 @@
 .dash .feed { max-height: none; }
 .dash .feed + .btn { justify-self: start; }
 .activity[data-state='hunting'] > .activity-actions { align-items: flex-end; }
+.training-now { display: grid; gap: var(--sp-3); align-content: start; min-width: 0; }
+.training-now .activity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .activity-train { display: grid; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--c-rule); }
 .activity-train h3 { font-size: var(--fs-md); }
 /* the one thing to do next, and the others by name */
@@ -127,9 +129,12 @@
   .activity[data-state='hunting'] > .hunt-status { grid-column: 2; grid-row: 1; }
   .activity[data-state='hunting'] > .stage { grid-column: 1; grid-row: 1; }
   .activity[data-state='hunting'] > .activity-actions { grid-column: 1 / -1; }
+  .activity[data-state='training'] { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
+  .activity[data-state='training'] > :is(.activity-actions, .status-line) { grid-column: 1 / -1; }
 }
 @media (max-width: 1023px) {
   .activity[data-state='hunting'] > .stage { order: 1; }
+  .activity[data-state='training'] > .training-now { order: 1; }
   /* what waits comes before the long road to the boss */
   .dash :is(.view-panel, .board-card) { display: contents; }
   .dash .plate { order: 3; }
