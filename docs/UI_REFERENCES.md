@@ -24,6 +24,18 @@ familiarity, pending a live inspection pass (Playwright or game UI databases). U
 | R15 | gameuidatabase.com | Screen-type search (HUD, map, inventory) | Cross-game comparison per screen type | All | Prior |
 | R16 | interfaceingame.com | Screen catalogue | Same as above | All | Prior |
 
+## Page structure of idle games · 2026-12-24
+
+Structure only; no artwork or interface asset is taken. Read as articles, reviews and wikis, not inspected live.
+
+| Source | What we take |
+|---|---|
+| Melvor Idle ([overview](https://www.yekbot.com/game/melvor-idle/), [guide](https://wiki.melvoridle.com/w/Beginners_Guide)) | Places as tabs above equipment and numbers; a summary on return; the running fight stays visible on other pages |
+| IdleMMO reviews ([App Store](https://apps.apple.com/app/idlemmo-online-idle-rpg/id6469646231), [GameBrain](https://gamebrain.co/game/idlemmo-online-idle-rpg), [IncrementalDB](https://www.incrementaldb.com/community/review/10481)) | A warning: players complain about digging through menus to equip something, so nothing sits deeper than two clicks |
+| [Mind Studios on idle games](https://games.themindstudios.com/post/idle-clicker-game-design-and-monetization/) | Visits are short: one glance, one decision |
+| [GCAP 2017 talk](https://gcap2017.sched.com/event/2961e59bb5e8bad84ff6c38cb3ed290c) | In a game of numbers the screen is the game |
+| Bottom navigation ([Material](https://m1.material.io/components/bottom-navigation.html), [Smashing Magazine](https://smashingmagazine.com/2016/11/the-golden-rules-of-mobile-navigation-design), [Visa](https://design.visa.com/components/tab-bar/usage/)) | Three to five top-level places at the foot of a phone, a side menu on wide screens |
+
 ## 아인크라드 프론트엔드 레퍼런스 · 2026-12-13
 
 **Live**는 브라우저에서 화면이나 동작을 직접 확인한 자료다. **Source**는 가이드, 장면 목록, 매뉴얼 또는 예제 문서에서 확인했다. 적용안은 이 프로젝트를 위한 제안이며 아래 링크의 이미지와 코드는 가져오지 않았다.

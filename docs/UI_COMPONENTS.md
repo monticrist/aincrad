@@ -21,6 +21,10 @@ Weapon condition uses a native meter with a numeric value on equipment and shop 
 | `EmptyState` | One-sentence explanation + optional action | Built |
 | `LockedFeature` | Future module placeholder stating what unlocks it | Built |
 | `Skeleton` | Loading rows | Built |
+| `Board` | The frame of a page: head line, main column, side column. From 1024px on as high as the window, its columns scroll; below it one column, `board-act` sticks to the foot and `board-first` puts the side card first | Built |
+| `ViewTabs` / `ViewPanel` | The views of a page, kept in the address (`useView`); a hash link opens the view that holds it. `name` tells two rows on one page apart (battle) | Built |
+| `Folds` | Settings folded to one line each that says what they are set to now | Built |
+| `Split` / `SplitNow` | A list beside its open entry (`usePick`); below 1024px the entry unfolds in the list. Quests, stories, map, bestiary, adventurers, companion plans, party missions | Built |
 
 | `ConfirmDialog` | Native `<dialog>` for irreversible/lethal actions only; danger frame; Cancel focused first | Built |
 
@@ -42,6 +46,7 @@ Weapon condition uses a native meter with a numeric value on equipment and shop 
 | `LevelUpChoice` | Three persisted growth packages; pick exactly one | Built |
 | `ActivityPanel` | Current activity and where (`fieldLabel`: hunting, walking out, walking home, between towns), minutes to the destination, elapsed, gains since start, stop/start. `Recall` inside it: the way home. More than one town within reach → a select 돌아갈 마을, nearest first and chosen by default; on the way it offers 다른 행선지 and stays disabled with its reason until another town is picked. With one town known there is no select, and on the way there the button stays, disabled (A44). While resting `CampStatus` stands above the HP bar | Built |
 | `CampStatus` (`Rest.tsx`) | The rest that is going on, not to be mistaken for a fight: 쉴 자리를 찾는 중 / 휴식 중 / 야영 중, each with its own icon, since when, until when, and what is done meanwhile (파티 평균 HP where the rest waits for the others, a meal on the fire, fishing, fed) (A48) | Built |
+| `TrainingStage` | The character at practice while a training runs (user direction): guard, gathering of the chosen Sword Skill, the stroke, against a straw post or, in sparring, a partner with the chosen weapon taking turns. Uses the hunting stage's strokes (`trainingMotion.ts`) and names no hit or number, because it is a picture and not a record. Reduced motion: a still guard | Built |
 | `ProgressFeed` | Recent character events | Built |
 | `TownGrounds` (`TownGrounds.tsx`) | One known town and the hunting grounds nearest to it, as a list item with an inner list: name, note, minutes on foot, 안전권 밖, the way there with its risk, 이동 (hidden for the town one stands in). The hunting page lists the towns this way, the present one first. Stories of the town and errands with a full lot stand under its note. An unknown town is not hinted at, neither by a row nor by a count (A44) | Built |
 | `ToldBy` (`TownGrounds.tsx`) | '동료 ○○의 정보' beside a town, a ground or a monster that only a companion knows: good to act on, not one's own record | Built |

@@ -18,7 +18,8 @@ The source of truth is `docs/DESIGN.md` (direction), `docs/DESIGN_TOKENS.md` + `
 ## Identity in one paragraph
 A browser RPG, not a SaaS dashboard. Dark slate night (`--c-night`), steel plates (`Plate` component with
 chamfered top corners and a bronze lozenge on a navy header strip), ivory text, restrained bronze accent.
-Pretendard for UI, Noto Serif KR only for names/floor titles/death screen. Dense, calm, exact.
+Pretendard for UI, Noto Serif KR only for names/floor titles/death screen. Calm, exact, and no more
+on a screen than the next step needs (`docs/DESIGN.md` §9, layout budget).
 
 ## Hard rules
 - Use tokens only. No raw hex, no ad-hoc px for spacing/type/color in components.
@@ -46,6 +47,12 @@ Pretendard for UI, Noto Serif KR only for names/floor titles/death screen. Dense
 - Routine (idle) screens: convenience first — current activity, HP, risk, resources, pending decisions visible
   in one glance via the persistent `ActivityBar`.
 - Raid screens: see `aincrad-raid-ui`. Knowledge screens: see `aincrad-knowledge-ui`.
+
+## Layout budget
+- ≥1024px: a page is one `Board` as high as the window; columns scroll, the page does not. Below: at most three screens, with the
+  most important button on the first (`board-act`).
+- Several subjects → `ViewTabs`; many entries of a kind → `Split`; settings → `Folds` that say what they are set to.
+- Never fold away risk, confirmations or pending decisions. `tests/e2e/layout.spec.ts` must stay green; a new page is added to it.
 
 ## Permanent death
 Before any non-safe activity show thresholds, emergency behaviour, recovery resources, known dangerous

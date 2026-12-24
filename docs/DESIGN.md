@@ -127,12 +127,29 @@ outline + "추정"), verified (solid ivory text + bronze lozenge "확인"). See 
 
 ## 9. Layout & responsive
 - App shell: left rail navigation (≥1024px), persistent **Activity Bar** at top of the content column, content max
-  width 1280px. Rail groups: 성장 (캐릭터, 사냥, 스킬, 장비, 인벤토리) · 세계 (월드맵, 퀘스트, 몬스터 도감, 지식 보관소) ·
+  width 1280px (1440px from 1700px on; a battle takes the whole width). Rail groups: 성장 (캐릭터, 사냥, 스킬, 장비, 인벤토리) · 세계 (월드맵, 퀘스트, 몬스터 도감, 지식 보관소) ·
   교류 (거래소, 파티, 레이드).
 - 768–1023px: rail collapses to icons with accessible names; Activity Bar wraps to two rows.
-- <768px: bottom tab bar (현황, 사냥, 스킬, 지식, 더보기), Activity Bar condensed to name · HP · activity · pending badge.
-- Dashboard: two columns (main 2fr: activity, pending decisions, recent progression; side 1fr: character summary,
-  floor, knowledge). Single column on mobile, pending decisions first.
+- <768px: bottom tab bar (현황, 사냥, 성장, 세계, 교류) with the pages of a group named above the page, Activity Bar condensed to
+  name · HP · activity · pending badge.
+
+### Layout budget (user direction, 2026-12-24)
+
+"정보가 너무 많고, 세로로 길고, 한 곳에 몰려 있다." A page shows what is needed for the next step and keeps the rest one step
+away. `tests/e2e/layout.spec.ts` guards the numbers, `scripts/layout-report.mts` measures every page.
+
+- **≥1024px:** a page is one `Board` as high as the window. The page itself does not scroll; its columns do.
+- **<1024px:** one column of at most three screens. The most important button is on the first screen (`board-act` sticks to
+  the foot, above the tab bar). Long lists scroll within themselves.
+- **One question per view.** A page with several subjects names them in `ViewTabs` (`?view=`); a link to a part of the page
+  (`#quest-…`) opens the view that holds it. Never tabs within tabs.
+- **A list beside its entry.** Many entries of one kind are a `Split`: the list by name, the chosen one in full.
+- **Stage, do not delete.** Whatever is folded away stays reachable in at most two clicks from its page and says on its own line
+  what it is set to now.
+- **Never fold away:** risk before a dangerous departure (thresholds, emergency behaviour, means of recovery, known dangers),
+  the confirmation, a pending decision, why a button is disabled.
+- **Nothing undiscovered shows through the structure:** no empty tab, count or entry for what the character does not know.
+- What happens is seen, not only written: a hunt, a battle and a training show the character doing it.
 
 ### Skill selection
 

@@ -191,7 +191,8 @@
   .hloc .ground { padding-left: 0; }
   .hloc { gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
   .hloc-label { row-gap: 2px; }
-  .htown-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+  .htown-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px var(--sp-2); padding: var(--sp-1) var(--sp-3); }
+  .departure .plate-body { gap: var(--sp-2); padding-block: var(--sp-3); }
   .htown-main, .htown-go { display: contents; }
   .htown-main > *, .htown-head > .status-line { grid-column: 1 / -1; }
   .htown-head:has(> .htown-go) .htown-name { grid-column: 1 / 3; grid-row: 1; }
@@ -398,6 +399,8 @@
   .bt-head > .bt-raid { font-size: var(--fs-xs); }
 }
 @media (max-width: 1023px) {
+  /* what is missing for the raid comes before what is there */
+  .raid .rp-step[data-state='next'] { order: -1; }
   .market .mk-list { max-height: 62svh; overflow-y: auto; }
 }
 .create-foot { position: sticky; bottom: 0; z-index: 5; margin: 0 calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-3) var(--sp-4); background: var(--c-plate); border-top: 1px solid var(--c-rule-strong); }
