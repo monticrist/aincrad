@@ -5,7 +5,7 @@ import {
   DEFAULT_POLICY, Rng, decideIntervention, deriveSeed, leaderCoordination, npcAlly, rallyShakenMs, simulateHunting, startingAttributes,
   type HuntAlly, type InterventionInput,
 } from '../src/index.ts';
-import { area, makeState } from './hunting-helpers.ts';
+import { area, liveState, makeState } from './hunting-helpers.ts';
 
 const base: InterventionInput = {
   features: [], condition: 'composed', hp: 150, hpFrac: 0.75, victimHpFrac: 0.3, largestBlowSeen: 60,
@@ -59,9 +59,9 @@ describe('deciding to protect a partner', () => {
 });
 
 const ids = ['npc-tank-1', 'npc-support-1'];
-function partyTrial(i: number, mapAlly: (a: HuntAlly) => HuntAlly = (a) => a, areaId = 'f1-labyrinth-outskirts') {
+function partyTrial(i: number, mapAlly: (a: HuntAlly) => HuntAlly = (a) => a, areaId = 'f1-labyrinth-outskirts', make = makeState) {
   const seed = deriveSeed(1313, i);
-  const s = makeState({ level: 5, prof: 180, weapon: 'ironSword', armorDef: 4, potions: 6, crystals: 1 });
+  const s = make({ level: 5, prof: 180, weapon: 'ironSword', armorDef: 4, potions: 6, crystals: 1 });
   s.attributes = startingAttributes(s.weapon.type, new Rng(deriveSeed(seed, 4)));
   s.hp = s.maxHp = makeState({ level: 5, attrs: s.attributes }).maxHp;
   const allies = ids.map((id) => mapAlly(npcAlly(NPC_ADVENTURERS.find((n) => n.id === id)!)));
@@ -107,6 +107,24 @@ describe('party psychology in field combat', () => {
     // Loners still protect sometimes (e.g. when it is in their own interest), guardians still decline sometimes.
     expect(protections(loners)).toBeGreaterThan(0);
     expect(guardians.reduce((n, r) => n + r.partyPsyche.declined.excessiveRisk + r.partyPsyche.declined.panicked, 0)).toBeGreaterThan(0);
+  });
+
+  it("features shift behaviour without fixing it (today's rules)", () => {
+    const team = (n: number, features: FeatureId[]) => {
+      const sum = { unwilling: 0, unable: 0, protections: 0 };
+      for (let i = 0; i < n; i++) {
+        const { declined, protections } = partyTrial(i, (a) => ({ ...a, mind: { ...a.mind!, features } }), undefined, liveState).partyPsyche;
+        sum.unwilling += declined.unwilling;
+        sum.unable += declined.excessiveRisk + declined.panicked;
+        sum.protections += protections;
+      }
+      return sum;
+    };
+    // A guardian that cannot step in is rare: one hunt in thirty, so more hunts than above.
+    const guardians = team(192, ['protector', 'selfless']), loners = team(32, ['loneWolf', 'survivalist']);
+    expect(loners.unwilling).toBeGreaterThan(guardians.unwilling);
+    expect(loners.protections).toBeGreaterThan(0);
+    expect(guardians.unable).toBeGreaterThan(0);
   });
 
   it('a stand-in without a mind behaves exactly as before Phase 13', () => {

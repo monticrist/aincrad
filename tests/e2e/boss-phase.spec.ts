@@ -3,9 +3,9 @@ import { sidewaysScroll } from './fixtures.ts';
 
 /**
  * What a raid learned of how a floor boss changes stays in the bestiary for the next one: told more exactly the better it
- * is known, and to whoever has not seen it not at all, neither on the page nor in what the server sends. A raid ends
- * differently every time, so what an account has seen is given to it here; the way there from a real raid is tested in
- * apps/server/test/boss-phase.api.test.ts.
+ * is known, and to whoever has not seen it not at all, neither on the page nor in what the server sends. So does the boss's
+ * ordinary swing, in the slot every monster has for its ordinary attack. A raid ends differently every time, so what an
+ * account has seen is given to it here; the way there from a real raid is tested in apps/server/test/boss-phase.api.test.ts.
  */
 const LORD = '일루팡 더 코볼트 로드';
 const fact = (rest: string) => `monster:koboldLord:${rest}`;
@@ -37,9 +37,9 @@ async function open(page: Page, path: string, api: string) {
 const entry = (page: Page) => page.getByRole('region', { name: LORD, exact: true });
 const changes = (page: Page) => entry(page).getByRole('listitem').filter({ hasText: '단계 변화' });
 
-async function noTrace(page: Page, sent: string) {
+async function noTrace(page: Page, sent: string, traces = TRACES) {
   const shown = await page.getByRole('main').innerHTML();
-  for (const trace of TRACES) {
+  for (const trace of traces) {
     expect(sent, `the answer tells of ${trace}`).not.toContain(trace);
     expect(shown, `the page tells of ${trace}`).not.toContain(trace);
   }
@@ -92,4 +92,36 @@ test('whoever has not seen it finds no trace of it, until they buy what others s
 
   await open(page, '/bestiary', '/api/knowledge');
   await expect(changes(page)).toHaveCount(4);
+});
+
+test('its ordinary swing stands in the 기본 공격 slot of whoever met it, and of whoever buys that from them', async ({ page, playwright, baseURL }, info) => {
+  const attack = entry(page).getByRole('listitem').filter({ hasText: '기본 공격' });
+  const told = '도끼 휘두르기 — 틈틈이 도끼를 짧게 휘둘러 앞쪽 가까이를 넓게 벤다. 막거나 물러서면 덜 다친다.';
+  await enter(page.request, FOUGHT);
+  const sent = await open(page, '/bestiary', '/api/knowledge');
+  await expect(attack).toHaveText('기본 공격미확인—');
+  await noTrace(page, sent, ['lordSlash', '도끼 휘두르기']);
+
+  // somebody from a raid, where it swings all the time, sells what they know of the boss
+  const met = { ...FOUGHT, [fact('ability:lordSlash')]: 60 };
+  const other = await playwright.request.newContext({ baseURL });
+  const seller = await enter(other, met);
+  expect((await other.post('/api/market/info', { data: { subjectKind: 'monster', subjectId: 'koboldLord', price: 5 } })).ok()).toBe(true);
+  await other.dispose();
+
+  const offers = await open(page, '/market', '/api/market');
+  await page.getByRole('tab', { name: '정보 거래' }).click();
+  await noTrace(page, offers, ['lordSlash', '도끼 휘두르기']);
+  await page.getByRole('region', { name: '정보 매물' }).getByRole('listitem').filter({ hasText: seller }).getByRole('button', { name: '정보 구입' }).click();
+  const marked = page.getByRole('region', { name: '이번 구입으로 바뀐 칸' }).locator('li[data-changed]');
+  await expect(marked).toHaveCount(1);
+  await expect(marked).toContainText(`기본 공격추정${told}관찰 5회`);
+  await shot(page, 'boss-swing-bought', info.project.name);
+
+  // the same page for somebody who was there themselves
+  await enter(page.request, met);
+  await open(page, '/bestiary', '/api/knowledge');
+  await expect(attack).toContainText(`기본 공격확인${told} (예고 동작이 있음)관찰 60회`);
+  await expect(attack).toContainText('예고 동작을 더 잘 피합니다 (+12%)');
+  await shot(page, 'boss-swing-bestiary', info.project.name);
 });

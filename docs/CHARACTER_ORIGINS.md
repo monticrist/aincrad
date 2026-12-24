@@ -1,9 +1,9 @@
 # Character origins — randomized natural capability and starting weapon recommendations
 
 Status: **implemented for new player characters (origin v1). Procedural NPC generation deferred.**
-Code: `packages/game-engine/src/origin.ts` (profile), `weaponFit.ts` (recommendations), `features.ts`
-(`innateFeaturePairs`), `apps/server/src/services/characters.ts` (`readOrigin`, `createCharacter`),
-table `character_origins` (migration 0010), `GET /api/characters/origin`, `apps/web/src/pages/CreateCharacterPage.tsx`.
+Code: `packages/game-engine/src/origin.ts` (profile), `weaponFit.ts` (recommendations), `weaponGuide.ts` (what a weapon
+does and leans on), `features.ts` (`innateFeaturePairs`), `apps/server/src/services/characters.ts` (`readOrigin`,
+`redrawOrigin`, `createCharacter`), table `character_origins` (migrations 0010, 0024), `GET` and `POST /api/characters/origin`, `apps/web/src/pages/CreateCharacterPage.tsx`.
 Config: `BALANCE.creation.origin`, `BALANCE.creation.recommend`.
 
 ## 1. Audit of the previous generation
@@ -70,8 +70,12 @@ tempo, `attackIntervalMs = swingMs(interval, agility) × handlingMultiplier(stre
 shortens every weapon by the same ratio, strength shortens heavier weapons more (mace 0.065, spear 0.05, sword 0.045,
 rapier 0.03, dagger 0.025). Reach is used only in raid combat.
 
+This measurement was taken with five starting weapons, solo and before stance and meeting blows together existed; the
+rules that tell weapons apart today are listed under "The weapon guide" below. The recommendation itself still rests on
+tempo and dispositions alone.
+
 So the recommendation **never claims** that a weapon benefits from dynamic vision, reflexes, distance sense or any
-other status: no implemented mechanic supports such a claim today.
+other status: those help with every weapon alike.
 
 ### Three separate judgements
 
@@ -79,7 +83,7 @@ other status: no implemented mechanic supports such a claim today.
   average character's with the same weapon. Only the part that differs between weapons (strength × weight) affects the
   ranking and is cited, e.g. "공격 간격이 평균 캐릭터보다 10.4% 짧습니다. 무게가 있는 무기일수록 근력의 영향이 큽니다."
 - **Behavioural** (`behavioural.score`): the features' preferences matched to each starter weapon's real handling,
-  standardised across the five weapons: first Sword Skill duration (short), skill power × weapon attack (heavy),
+  standardised across the starting weapons: first Sword Skill duration (short), skill power × weapon attack (heavy),
   basic interval (basic), post-motion delay (evade), size of the Sword Skill catalogue (variety). Preferences without a
   weapon difference in the data (guard, parry, hold, cover, switch) are neutral. Because nearly every combat feature
   likes short techniques, raw scores would send everyone to the dagger; each weapon's score is therefore measured in
@@ -96,20 +100,49 @@ Overall band = mechanical (0.3 per % of tempo contrast) + behavioural (1.3 per S
 
 | Weapon | Top recommendation | 매우 적합 | 적합 | 보통 | 덜 적합 |
 |---|---|---|---|---|---|
-| 한손검 | 6.7% | 6.6% | 0.0% | 76.7% | 16.6% |
-| 세검 | 19.4% | 1.0% | 27.9% | 43.0% | 28.1% |
-| 단검 | 26.5% | 0.7% | 30.1% | 41.4% | 27.8% |
-| 한손 둔기 | 27.6% | 6.3% | 21.6% | 41.8% | 30.3% |
-| 양손 창 | 19.8% | 5.9% | 17.8% | 47.4% | 28.9% |
+| 한손검 | 23.4% | 0.4% | 27.4% | 47.1% | 25.1% |
+| 대낫 | 18.3% | 2.5% | 27.9% | 44.7% | 24.9% |
+| 양손검 | 13.0% | 7.9% | 16.6% | 46.4% | 29.2% |
+| 레이피어 | 8.5% | 1.0% | 23.9% | 48.6% | 26.5% |
+| 한손곡도 | 8.4% | 1.1% | 30.4% | 40.4% | 28.2% |
+| 양손도끼 | 7.9% | 8.3% | 17.1% | 46.0% | 28.6% |
+| 단검 | 7.2% | 0.9% | 27.7% | 44.1% | 27.3% |
+| 카타나 | 5.7% | 1.4% | 26.7% | 43.0% | 28.9% |
+| 한손 둔기 | 4.5% | 3.6% | 27.9% | 39.4% | 29.0% |
+| 양손 창 | 3.2% | 0.0% | 30.0% | 40.8% | 29.2% |
 
-No weapon is the top recommendation for more than 28 % of characters (test: every weapon between 3 % and 40 %).
-The one-handed sword is the balanced weapon: average handling on every trait except the largest Sword Skill catalogue,
-so it is 보통 for most characters and 매우 적합 only for those who like variety (unorthodox, adventurous). Before
+Measured again on 2026-12-24 with all ten starting weapons. No weapon is the top recommendation for more than 24 % of
+characters (test: every weapon between 3 % and 40 %; the spear is close to the lower bound). With the original five, before
 standardising against the typical adventurer the dagger was the top recommendation for 62 % of characters; an
 ideal-point model instead sent 94 % to the rapier or spear; both were rejected.
 
 Feature frequencies: each of the 12 core features 8.1–8.7 %, each of the 31 secondary features 2.7–3.5 %
 (the frozen pools and conflict rules, unchanged).
+
+### The weapon guide (`weaponGuide.ts`)
+
+What the creation screen says about a weapon is read off the rules in force, not written by hand: change a number and the
+guide follows. It describes the weapon; what suits the character stays with the recommendation.
+
+- **Traits**, graded against the ten starting weapons (within half a standard deviation of the mean is 보통): attack
+  speed, first Sword Skill power × attack, impact on the enemy's stance, meeting a blow together (낄 수 없음 below
+  `boss.parry.minWeapon`), reach (raids only).
+- **Statuses.** *핵심* leads a lever this weapon gets more out of than the average starting weapon; *도움* helps with
+  every weapon. The levers:
+
+| Lever | Statuses | Weapon part |
+|---|---|---|
+| Attack interval | 민첩성 2 % a point, 근력 40 × `strengthScale` % a point | the larger of the two is core, both if equal |
+| Stance | 근력, 균형감각, 신체 제어 behind `impactHit` | above-average impact |
+| Meeting a blow | 근력, 균형감각, 거리감 behind `meetTogether` | above-average parry value |
+| Follow-up swing | 타이밍 감각 | lighter first Sword Skill than average |
+| Landing blows, learning | 동체시력, 거리감, 신체 제어; 학습력 | none: the same for all |
+
+- **Dispositions** that like the weapon: those for which it is among the best three by the same handling measure as the
+  recommendation. None for some weapons, and the screen says so.
+- **Status explanations** (`ko.create.help`): one line for each rule a status works in. `statusHelp.test.ts` ties every
+  line to its rule and fails on a line without one. Rules that do nothing at present (planned consumers in
+  `attributes.ts`, a technique's delay on the enemy) are not mentioned.
 
 ## 5. Free choice
 
@@ -117,29 +150,55 @@ Any valid weapon can be chosen. The weapon decides only the starter weapon item,
 first Sword Skill. Changing it never regenerates the profile, never changes features, the seed or attributes, and
 carries no penalty. The weapon-dependent attribute bias is gone for new player characters.
 
-## 6. Server authority and anti-reroll
+## 6. Server authority and drawing again
 
-- `character_origins` (account_id PK, seed, version, created_at): created on the first read
+Until 2026-12-24 a profile could not be changed before a character had been made of it and died. The user decided
+otherwise: **a player may draw as often as they like before creation.** The reason for the old rule, that nobody should be
+stronger than others by persistence, still holds because every profile has the same total; drawing again chooses a shape.
+
+- `character_origins` (account_id PK, seed, version, draw, created_at): created on the first read
   (`INSERT … ON CONFLICT DO NOTHING`), returned unchanged on every later read from any session or device, kept through
   failed creation attempts (the transaction rolls back), locked and deleted by successful creation. The seed becomes
   the character's own seed; it is never sent to the client.
-- `POST /api/characters` accepts only `name` and `startingWeapon`; any other field (attributes, features, familiarity)
-  is refused with `invalid_request`.
+- `POST /api/characters/origin` replaces the pending profile: abilities and dispositions together, from a new seed the
+  server draws. It reads nothing from the request. 240 a minute per account.
+- `draw` is a random id, new with every draw, that says nothing about the seed. The client sends back the one it is
+  showing (`origin` in `POST /api/characters`); if another was drawn since (second tab, lost answer), creation is refused
+  with `origin_changed` and the screen shows the profile that is pending now. Nobody becomes a character they were not shown.
+- Draw and creation take the same row lock, and the living character is looked for only while holding it. So either the
+  creation comes first and the draw is refused (`living_character_exists`), or the draw does and the creation is.
+- `POST /api/characters` accepts only `name`, `startingWeapon` and `origin`; any other field (attributes, features,
+  familiarity) is refused with `invalid_request`.
 - The unique "one living character per account" index guarantees one character and one starter kit under concurrent
   requests (tested with three simultaneous requests).
-- A new profile exists only after the origin is consumed, i.e. after a character was created; the next one follows a
-  permanent death. There is no deletion or abandonment endpoint. Account knowledge is unchanged by this milestone.
+- Beside a living character there is no pending profile and none can be drawn. There is no deletion or abandonment
+  endpoint. Account knowledge is unchanged by this milestone.
 - Version 1 is frozen; a later model gets a new version and keeps generating v1 rows as before.
 
 ## 7. UI
 
-`CreateCharacterPage`: strengths and weaknesses (top / bottom three attribute-backed statuses), the full attribute
-table (existing `AttributeTable`, bands), the note that experience-backed statuses start at 0, "처음의 적성은
-운명이 아닙니다…", both features with descriptions, all five weapons sorted by band with their band, mechanical /
-behavioural bands, reasons and starter facts, manual selection (default: the first recommendation), name, confirm.
-Loading (skeleton) and error (message + retry) states.
+`CreateCharacterPage`, two columns from 1024 px, one below:
+
+- **Profile:** 다시 뽑기, the three strongest and weakest statuses, the attribute table, both dispositions. The typed name
+  stays through a draw. A weapon the player picked stays too; until they pick one, the first recommendation stands in and
+  follows each draw. Either is said in the line under the title, in place of the invitation to draw.
+- **Every row of the table explains its status** on hover (name or number), keyboard focus and tap: own value against the
+  average of 8, what it does, which weapons it suits, and what a point does to the chosen weapon's interval.
+- **The chosen weapon marks its statuses in the table itself**: 핵심 (star, tinted row) and 도움 (plus), with a legend.
+- **Weapons:** all ten sorted by band. Under them the guide to the chosen one: one sentence, its core statuses with the
+  character's own values (높음 · 보통 · 낮음), five traits, the dispositions that like it (own ones ticked), starter facts.
+  Why the band is what it is opens from the band.
+- Name and confirm. Loading (skeleton), error (message + retry), and refusal states.
 
 ## 8. Verification
+
+Drawing again and the guide (2026-12-24): `origin-reroll.api.test.ts` (many draws, nothing from the client, stale draw,
+living character, draws racing a creation, the rate limit, the weapon sentences against the item table),
+`statusHelp.test.ts` (every explanation against its rule; the guide's core statuses against the attack interval),
+`create-character.spec.ts` (four viewports). The embedded test database runs one transaction at a time, so the race is
+proven there only in both orders, not under PostgreSQL's own locking.
+
+The original origin work:
 
 - `npm run typecheck`: clean. `npm test -- --maxWorkers=1`: 39 files, 292 tests passed.
 - New engine tests (`origin.test.ts`, 11): determinism, equal totals and bounds, spread, every attribute can be a
@@ -150,7 +209,7 @@ Loading (skeleton) and error (message + retry) states.
   payload, other accounts separate, 401 unauthenticated; profile kept through invalid name, name conflict and injected
   attributes/features (400); least-recommended weapon allowed; character equals the revealed profile; one starter
   weapon and one weapon skill; origin consumed (reads 409, second creation 409); three concurrent creations → one
-  character, one kit; a new profile only after permanent death; existing characters untouched.
+  character, one kit; a new profile only after permanent death (now: only then or by drawing again); existing characters untouched.
 - Restart test (`api-restart.test.ts`, separate processes, on-disk PGlite): the pending origin revealed before the
   restart is identical after it.
 - `api.test.ts` "stores only earned understanding": the request that injected `familiarity` is now refused (400)

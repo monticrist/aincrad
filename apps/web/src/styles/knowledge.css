@@ -24,6 +24,10 @@
 .kn-count { font-weight: var(--fw-semibold); text-align: right; }
 .kn-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
 .kn-recent li { display: flex; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+/* What is new: the kind of thing, its name, how much. Rows are tall enough to press: a slip leads away, and that counts as having looked. */
+.kn-news { gap: 0; margin-block: calc(-1 * var(--sp-2)); }
+.kn-news li { display: grid; grid-template-columns: 3.5em minmax(0, 1fr) auto; align-items: center; min-height: var(--hit-min); }
+.kn-news a { display: inline-flex; align-items: center; justify-self: start; min-height: var(--hit-min); }
 
 /* Fragment state badge: icon + text */
 .frag-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: var(--fs-xs); white-space: nowrap; border: 1px solid var(--c-rule-strong); border-radius: var(--r-sm); color: var(--c-ivory-3); }

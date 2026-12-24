@@ -6,11 +6,11 @@ import { innateFeaturePairs } from './features.ts';
 /**
  * Starting weapon recommendations (advisory). Two separate questions:
  *
- * - Mechanical: what the implemented rules do with this character's attributes and this weapon. In field combat the
- *   only weapon-dependent attribute rule is attack tempo: agility shortens every weapon's interval by the same ratio,
- *   strength shortens it more for heavier weapons (`strengthScale`). Measured central differences in the engine
- *   (scripts/weapon-aptitude.mjs) found no other attribute with a stable weapon-specific effect, so no other attribute
- *   is ever cited as a reason.
+ * - Mechanical: attack tempo with this character's attributes and this weapon: agility shortens every weapon's interval by
+ *   the same ratio, strength shortens it more for heavier weapons (`strengthScale`). Measured central differences in the
+ *   engine (scripts/weapon-aptitude.mjs) found no other attribute that moves the yield of a lone hunt differently from
+ *   weapon to weapon, so no other attribute moves the recommendation. What else a status does through a weapon (stance,
+ *   blows met together, follow-ups) is described, not scored: `weaponGuide.ts`.
  * - Behavioural: whether the weapon's real handling (starter Sword Skill duration, power, basic tempo, recovery, size of
  *   the skill catalogue) matches what the character's features prefer. Preferences without a weapon difference in the
  *   data (guard, parry, hold, cover, switch) are neutral.

@@ -169,6 +169,13 @@
       "when": 1798019947927,
       "tag": "0023_battle_replays",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798077168213,
+      "tag": "0024_origin_draw",
+      "breakpoints": true
     }
   ]
 }

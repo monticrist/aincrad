@@ -1,8 +1,9 @@
+import { BALANCE } from '@aincrad/game-data';
 import { describe, expect, it } from 'vitest';
 import { initCombat, stepCombat } from '../src/combat.ts';
-import { DEFAULT_POLICY, simulateHunting, playerAlly } from '../src/hunting.ts';
+import { DEFAULT_POLICY, simulateHunting, playerAlly, type TraceEvent } from '../src/hunting.ts';
 import { party } from './combat.helpers.ts';
-import { makeState, area, NO_POLICY, singleClashSeed } from './hunting-helpers.ts';
+import { makeState, area, liveState, NO_POLICY, singleClashSeed } from './hunting-helpers.ts';
 
 function duel(opts: { durability?: number; miss?: boolean; delay?: number; lethal?: boolean; reverse?: boolean; legacy?: boolean; skill?: boolean } = {}) {
   const init = party('f1-e3', { npcs: [] });
@@ -118,5 +119,44 @@ describe('reciprocal impacts', () => {
     }
     expect(seen).toBeGreaterThan(0);
     expect(assisted).toBeGreaterThan(0);
+  });
+});
+
+/** The same two hunters on a hunt that starts now. Those whose techniques land with the blow meet it together, whoever it was aimed at. */
+describe("reciprocal impacts, today's rules", () => {
+  const hunter = { ...liveState({ prof: 90, weapon: 'ironSword', armorDef: 4 }), weaponDurability: 87 };
+  const ally = playerAlly('pc:b', 'B', 'striker', { ...hunter, weaponDurability: 51 }, NO_POLICY);
+  const start = { ...hunter, party: { role: 'striker' as const, allies: [ally] } };
+  const field = { ...area('f1-labyrinth-outskirts'), encounterChance: 1, surroundChance: 0 };
+  const hunt = (seed: number, traceBouts = 1) => simulateHunting(start, field, NO_POLICY, 1, seed, { traceBouts });
+  const clashesIn = (ev: TraceEvent[]) => ev.filter((e) => e.k === 'clash');
+  const tick = BALANCE.hunting.tickMs;
+  /** a blow reaches this hunter now, or a wind-up ends now: met together, a blow may leave no damage to report */
+  const blowLands = (ev: TraceEvent[], clash: { t: number; i: number }) => ev.some((e) => e.k === 'mon' ? e.t === clash.t && (e.tgt ?? 0) === clash.i && e.dmg > 0
+    : e.k === 'wind' && e.t < clash.t && Math.ceil((e.t + e.w) / tick) * tick === clash.t);
+
+  it('charges the correct hunter per impact, with or without a viewer', () => {
+    let seen = 0, assisted = 0, atBlow = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const result = hunt(seed), ev = result.trace.flatMap((b) => b.ev), clashes = clashesIn(ev);
+      const self = clashes.filter((e) => e.i === 0).length;
+      seen += self;
+      assisted += clashes.length - self;
+      atBlow += clashes.filter((e) => blowLands(ev, e)).length;
+      for (const e of clashes) expect(ev.some((hit) => hit.t === e.t && ((hit.k === 'hit' && e.i === 0) || (hit.k === 'ally' && hit.i === e.i)) && hit.dmg > 0)).toBe(true);
+      expect(result.state.weaponDurability).toBe(87 - self);
+      expect(result.state.allyRecovery?.[ally.key]?.weaponDurability).toBe(51 - (clashes.length - self));
+      expect(hunt(seed, 0).state).toEqual(result.state);
+    }
+    expect(seen).toBeGreaterThan(0);
+    expect(assisted).toBeGreaterThan(0);
+    expect(atBlow).toBeGreaterThan(0);
+  });
+
+  // Whoever meets a blow together with others is marked for it (`groupMet`), and only a technique that connects takes the mark away.
+  // After a miss it stays, and the hunter's next hit, seconds later, counts as the clash: 35 % less damage and a point of wear for nothing.
+  it.fails('broken today: a weapon clashes only where a blow lands', () => {
+    const astray = Array.from({ length: 100 }, (_, i) => hunt(i + 1).trace.flatMap((b) => b.ev)).flatMap((ev) => clashesIn(ev).filter((e) => !blowLands(ev, e)));
+    expect(astray).toEqual([]);
   });
 });

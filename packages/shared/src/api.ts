@@ -33,13 +33,25 @@ export const CHARACTER_NAME_RE = /^[\p{Script=Hangul}A-Za-z0-9]{2,16}$/u;
 export const createCharacterSchema = z.object({
   name: z.string().trim().regex(CHARACTER_NAME_RE),
   startingWeapon: z.enum(WEAPON_TYPES),
+  /** `OriginView.draw` of the profile the player is looking at: creation is refused if another one is pending by now */
+  origin: z.string().uuid().optional(),
 });
 export type CreateCharacterRequest = z.infer<typeof createCharacterSchema>;
 
 /** Character origins: the pending profile revealed before creation (advisory recommendations, no seed). */
 export type WeaponFitBand = 'high' | 'suitable' | 'neutral' | 'low';
+/** What the weapon itself does, the same for everyone (engine: weaponGuide.ts). */
+export interface WeaponGuideView {
+  /** against the other starting weapons */
+  traits: Record<'speed' | 'power' | 'stance' | 'meet' | 'reach', 'none' | 'low' | 'mid' | 'high'>;
+  /** statuses that help with it, core ones first, and the rules they help through */
+  statuses: { key: AttributeKey; core: boolean; by: ('swing' | 'stance' | 'meet' | 'follow' | 'hit' | 'learn')[]; swingPct?: number }[];
+  /** innate dispositions that like how it handles */
+  features: FeatureId[];
+}
 export interface WeaponFitView {
   weapon: WeaponType;
+  guide: WeaponGuideView;
   band: WeaponFitBand;
   /** implemented rules: attack tempo vs an average character with the same weapon */
   mechanical: { band: WeaponFitBand; tempoPct: number };
@@ -50,6 +62,8 @@ export interface WeaponFitView {
   reasons: { kind: 'tempo' | 'feature'; pct?: number; feature?: FeatureId; trait?: 'short' | 'heavy' | 'basic' | 'evade' | 'variety'; sign?: 1 | -1 }[];
 }
 export interface OriginView {
+  /** names this draw; says nothing about the seed */
+  draw: string;
   attributes: Attributes;
   features: FeatureId[];
   strengths: StatusId[];
@@ -818,7 +832,7 @@ export interface AreaMapView {
 export type FactCategory = 'identity' | 'habitat' | 'attack' | 'interval' | 'defense' | 'pursuit' | 'affinity' | 'ability' | 'phase' | 'drop';
 
 export interface FactSlotView {
-  /** stable within this response; never derived from undiscovered ids */
+  /** stable within this response only; never derived from undiscovered ids, nor from how many of them there are */
   key: string;
   category: FactCategory;
   labelKo: string;
@@ -840,13 +854,25 @@ export interface MonsterKnowledgeView {
   known: number;
 }
 
+/** What is new about one thing since the archive was last viewed. */
+export interface RecentKnowledgeView {
+  kind: 'area' | 'town' | 'quest' | 'errand' | 'monster' | 'other';
+  /** null for whatever of this kind the account has not come upon itself: one entry for all of it, and no page to look it up on */
+  id: string | null;
+  nameKo: string;
+  /** fragments */
+  count: number;
+}
+
 export interface KnowledgeResponse {
   summary: {
     total: number;
     byState: Record<FragmentState, number>;
+    /** all of `recent` together */
     newCount: number;
     seenAt: string | null;
   };
+  recent: RecentKnowledgeView[];
   areas: AreaMapView[];
   monsters: MonsterKnowledgeView[];
   /** what is known of the stories, in numbers: the quest page tells them */

@@ -21,7 +21,7 @@ import { BALANCE, getHuntingArea, getItem } from '@aincrad/game-data';
 import { factKind, maxHpFor } from '@aincrad/game-engine';
 import { GameError } from '../errors.ts';
 import { devAdvance, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
-import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOrigin, findLivingCharacter, readOrigin, setSkillSlot } from '../services/characters.ts';
+import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOrigin, findLivingCharacter, readOrigin, redrawOrigin, setSkillSlot } from '../services/characters.ts';
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
@@ -115,6 +115,11 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/api/characters/origin', async (req): Promise<OriginView> => {
     const account = requireAccount(req);
     return readOrigin(db, account.id);
+  });
+  // Meant to be pressed again and again: four a second before it has to wait.
+  app.post('/api/characters/origin', { config: { rateLimit: { max: 240, timeWindow: '1 minute' } } }, async (req): Promise<OriginView> => {
+    const account = requireAccount(req);
+    return redrawOrigin(db, account.id);
   });
   app.post('/api/characters', mutateLimit, async (req, reply) => {
     const account = requireAccount(req);

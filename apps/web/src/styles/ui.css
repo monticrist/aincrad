@@ -106,15 +106,15 @@
 .status-line[data-tone='danger'] { --tone: var(--c-danger); --tone-wash: var(--c-danger-wash); }
 
 /* ---------- Tooltip ---------- */
-.tip { position: relative; display: inline-flex; }
+.tip { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: help; }
+.tip:focus-visible { outline: 2px solid var(--c-steel-bright); outline-offset: 2px; }
 .tip-bubble {
-  position: absolute; z-index: 30; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
-  width: max-content; max-width: 280px; padding: var(--sp-2) var(--sp-3);
+  position: fixed; inset: auto; margin: 0; z-index: 30; display: grid; gap: var(--sp-1);
+  width: max-content; max-width: min(280px, calc(100vw - 2 * var(--sp-2))); padding: var(--sp-2) var(--sp-3);
   background: var(--c-plate-raised); border: 1px solid var(--c-rule-strong); border-radius: var(--r-sm);
-  box-shadow: var(--shadow-float); font-size: var(--fs-xs); color: var(--c-ivory); line-height: 1.5;
-  opacity: 0; pointer-events: none; transition: opacity var(--dur-fast);
+  box-shadow: var(--shadow-float); font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--c-ivory); line-height: 1.5; text-align: start;
 }
-.tip:hover .tip-bubble, .tip:focus-within .tip-bubble { opacity: 1; }
+.tip-bubble strong { font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 
 /* ---------- Empty / locked / skeleton ---------- */
 .empty { display: flex; flex-direction: column; gap: var(--sp-3); align-items: flex-start; color: var(--c-ivory-2); font-size: var(--fs-sm); padding: var(--sp-2) 0; }

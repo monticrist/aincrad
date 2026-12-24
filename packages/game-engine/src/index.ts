@@ -9,6 +9,7 @@ export * from './decision.ts';
 export * from './psyche.ts';
 export * from './origin.ts';
 export * from './weaponFit.ts';
+export * from './weaponGuide.ts';
 export * from './perception.ts';
 export * from './moveConditions.ts';
 export * from './partyPsyche.ts';

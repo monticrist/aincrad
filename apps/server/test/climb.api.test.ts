@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import type { BattleView, ClimbResponse, DashboardResponse, PartyResponse, RaidResponse } from '@aincrad/shared';
+import { runCombat } from '@aincrad/game-engine';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
@@ -52,8 +53,11 @@ async function stageWin(battleId: string, finisher: string) {
     else if (c.characterId !== finisher) Object.assign(c, { atk: 0, skills: [] });
   }
   for (const c of Object.values(init.summons)) Object.assign(c, { atk: 1, hp: 1 });
-  // (another seed: the server already holds the first ticks of the battle as it was)
-  init.seed += 1;
+  // (another seed: the server already holds the first ticks of the battle as it was; and one with which the finisher gets
+  // the technique in before time is up, as in four battles of five: eight lost in a row mean that something is wrong)
+  let tries = 0;
+  do init.seed += 1; while (runCombat(init, [], init.maxTicks).state.outcome !== 'won' && ++tries < 8);
+  expect(tries).toBeLessThan(8);
   await handle.db.update(battles).set({ init }).where(eq(battles.id, battleId));
   return init;
 }

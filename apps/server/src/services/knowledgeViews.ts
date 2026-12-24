@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import {
-  BOSS_PATTERNS, bossPhases, fieldInterval,
-  BALANCE, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterDef,
+  BOSS_BASICS, BOSS_PATTERNS, bossPhases, fieldInterval,
+  BALANCE, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterAbility, type MonsterDef,
 } from '@aincrad/game-data';
 import { cellFragment, type Confidence } from '@aincrad/game-engine';
 import {
@@ -12,6 +12,7 @@ import type { Db, Tx } from '../db/client.ts';
 import { accounts } from '../db/schema.ts';
 import { itemName } from './inventory.ts';
 import { trailProgress, openFieldFloor, fieldKnowledge, seenEnemyHp, type KnownFact } from './knowledge.ts';
+import { recentKnowledge } from './recentKnowledge.ts';
 
 const k = ko.knowledge;
 const v = k.value;
@@ -74,10 +75,21 @@ function slot(
 
 /**
  * Encyclopedia entry for a sighted monster. The slot list is the same shape for every monster (one trailing unknown
- * ability/drop slot is always present), so its length reveals nothing undiscovered.
+ * ability/drop slot is always present), so its length reveals nothing undiscovered. Neither do the keys: attacks, phases
+ * and drops are numbered among those this account knows, because a place in the whole list would tell how many it does not.
  */
 export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seenAt: Date | null): MonsterKnowledgeView {
   const f = (fact: string) => known.get(`monster:${mon.id}:${fact}`);
+  /** An attack with a name of its own: the name, then what it does, then how it can be met. */
+  const named = (key: string, category: FactCategory, labelKo: string, a: Pick<MonsterAbility, 'id' | 'nameKo' | 'factKo' | 'telegraphed' | 'unblockable'>) => {
+    const notes = [a.telegraphed ? v.telegraphed : null, a.unblockable ? v.unblockable : null].filter(Boolean).join(' · ');
+    return slot(key, category, labelKo, f(`ability:${a.id}`), (c) =>
+      c === 'observed' ? a.nameKo : `${a.nameKo} — ${a.factKo}${c === 'verified' && notes ? ` (${notes})` : ''}`,
+    seenAt, (c) => {
+      const bonus = BALANCE.knowledge.telegraphBonus[c];
+      return a.telegraphed && bonus > 0 ? k.effect.telegraph(Math.round(bonus * 100)) : null;
+    });
+  };
   const slots: FactSlotView[] = [];
   const habitats = Object.values(HUNTING_AREAS).filter(a => f(`habitat:${a.id}`)).map(a => a.floor);
   const spread = BALANCE.hunting.field.levelSpread;
@@ -99,11 +111,16 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
   }
   slots.push(slot('habitat', 'habitat', k.slot.habitat, habitat, () => places.join(' · '), seenAt));
 
+  // A raid records a floor boss's ordinary swing (combat-1.9) as an attack with a name of its own. Whoever knows only what
+  // fights under older rules recorded keeps that, and is not told of the swing.
+  const swing = BOSS_BASICS[mon.id];
   const powerB = bucket(power / Math.max(1, ...habitats), 3, 5);
-  slots.push(slot('attack', 'attack', k.slot.attack, f('attack'), (c) => {
-    const p = v.pattern(PATTERN_NAMES[mon.attack.pattern]);
-    return c === 'observed' ? p : c === 'inferred' ? `${p} · ${v.power(v.buckets[powerB])}` : `${p} · ${v.powerExact(power)}`;
-  }, seenAt));
+  slots.push(swing && f(`ability:${swing.id}`)
+    ? named('attack', 'attack', k.slot.attack, { ...swing, telegraphed: true })
+    : slot('attack', 'attack', k.slot.attack, f('attack'), (c) => {
+      const p = v.pattern(PATTERN_NAMES[mon.attack.pattern]);
+      return c === 'observed' ? p : c === 'inferred' ? `${p} · ${v.power(v.buckets[powerB])}` : `${p} · ${v.powerExact(power)}`;
+    }, seenAt));
   const period = fieldInterval(mon);
   slots.push(slot('interval', 'interval', k.slot.interval, f('interval'), (c) =>
     c === 'observed' ? v.intervalMeasuring : c === 'inferred' ? v.intervalAbout(secs(period, 1)) : v.intervalExact(secs(period, 2)),
@@ -127,32 +144,13 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
   slots.push(slot('pursuit', 'pursuit', k.slot.pursuit, f('pursuit'), (c) =>
     c === 'observed' ? v.pursuitObserved : c === 'inferred' ? v.pursuitBucket(v.pursuitBuckets[purB]) : v.pursuitExact(Math.round(mon.pursuit * 100)), seenAt));
 
-  mon.abilities.forEach((ab, i) => {
-    const fa = f(`ability:${ab.id}`);
-    if (!fa) return;
-    const notes = [ab.telegraphed ? v.telegraphed : null, ab.unblockable ? v.unblockable : null].filter(Boolean).join(' · ');
-    slots.push(slot(`ability-${i}`, 'ability', k.slot.ability, fa, (c) =>
-      c === 'observed' ? ab.nameKo : c === 'inferred' ? `${ab.nameKo} — ${ab.factKo}` : `${ab.nameKo} — ${ab.factKo}${notes ? ` (${notes})` : ''}`,
-    seenAt, (c) => {
-      const bonus = BALANCE.knowledge.telegraphBonus[c];
-      return ab.telegraphed && bonus > 0 ? k.effect.telegraph(Math.round(bonus * 100)) : null;
-    }));
-  });
-  // R1.6 boss patterns (combat-1.0): a slot exists only once this account has seen the attack; keyed by index
-  (BOSS_PATTERNS[mon.id] ?? []).filter((p) => !mon.abilities.some((ab) => ab.id === p.id)).forEach((p, i) => {
-    const fa = f(`ability:${p.id}`);
-    if (!fa) return;
-    const notes = [v.telegraphed, p.guardable ? null : v.unblockable].filter(Boolean).join(' · ');
-    slots.push(slot(`pattern-${i}`, 'ability', k.slot.ability, fa, (c) =>
-      c === 'observed' ? p.nameKo : c === 'inferred' ? `${p.nameKo} — ${p.factKo}` : `${p.nameKo} — ${p.factKo} (${notes})`,
-    seenAt, (c) => {
-      const bonus = BALANCE.knowledge.telegraphBonus[c];
-      return bonus > 0 ? k.effect.telegraph(Math.round(bonus * 100)) : null;
-    }));
-  });
+  // Its abilities, then the patterns a boss has beside them (R1.6): a slot exists only once this account has seen the attack
+  const patterns = (BOSS_PATTERNS[mon.id] ?? []).filter((p) => !mon.abilities.some((ab) => ab.id === p.id))
+    .map((p) => ({ ...p, telegraphed: true, unblockable: !p.guardable }));
+  [...mon.abilities, ...patterns].filter((a) => f(`ability:${a.id}`))
+    .forEach((a, i) => slots.push(named(`ability-${i}`, 'ability', k.slot.ability, a)));
   slots.push({ key: 'ability-more', category: 'ability', labelKo: k.slot.unknownAbility, state: 'unknown', valueKo: null, observations: 0, isNew: false, effectKo: null });
-  // Boss phases, like the patterns: a slot exists only once this account has seen the change. Numbered among those it
-  // has seen, in the order they come: their place in the whole list would tell how many it has not.
+  // Boss phases, in the order they come: like the attacks, a slot exists only once this account has seen the change
   bossPhases(mon).filter((ph) => f(`phase:${ph.id}`)).forEach((ph, i) => {
     const attacks = (BOSS_PATTERNS[mon.id] ?? []).filter((p) => p.phases?.includes(ph.id) && f(`ability:${p.id}`)).map((p) => p.nameKo);
     const notes = [ph.joins ? v.phaseJoins(ph.joins) : null, attacks.length ? v.phaseAttacks(attacks.join(', ')) : null].filter(Boolean).join(' · ');
@@ -171,11 +169,9 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
       if (fact) slots.push(slot(key, 'ability', label, fact, () => text, seenAt));
     }
   }
-  mon.drops.forEach((d, i) => {
-    const fd = f(`drop:${d.itemId}`);
-    if (!fd) return;
+  mon.drops.filter((d) => f(`drop:${d.itemId}`)).forEach((d, i) => {
     const chance = d.chance * BALANCE.hunting.lootScale;
-    slots.push(slot(`drop-${i}`, 'drop', k.slot.drop, fd, (c) =>
+    slots.push(slot(`drop-${i}`, 'drop', k.slot.drop, f(`drop:${d.itemId}`), (c) =>
       d.itemId === 'nepenthesOvule' ? itemName(d.itemId) + ' · 꽃 핀 개체 한정' : c === 'observed' ? itemName(d.itemId)
         : c === 'inferred' ? `${itemName(d.itemId)} · ${v.dropRate(v.rarity[bucket(chance, 0.08, 0.25)])}`
           : `${itemName(d.itemId)} · ${v.dropExact((chance * 100).toFixed(0))}`, seenAt));
@@ -209,22 +205,21 @@ export async function knowledgeView(db: Db | Tx, accountId: string): Promise<Kno
   const floor = await openFieldFloor(db);
   const known = await fieldKnowledge(db, accountId);
   const byState: Record<FragmentState, number> = { observed: 0, inferred: 0, verified: 0 };
-  let newCount = 0;
-  for (const f of known.values()) {
-    byState[f.confidence] += 1;
-    if (!seenAt || f.changedAt > seenAt) newCount += 1;
-  }
+  for (const f of known.values()) byState[f.confidence] += 1;
   const keys = new Set(known.keys());
   const monsterIds = new Set<string>();
   for (const id of known.keys()) {
     const m = /^monster:([^:]+):sighted$/.exec(id);
     if (m) monsterIds.add(m[1]!);
   }
+  const areas = Object.values(HUNTING_AREAS).filter(a => a.floor <= floor && trailProgress(a, keys).open);
+  const recent = recentKnowledge(known, seenAt, areas);
   const told = (kind: 'lead' | 'step' | 'ending') => [...keys].filter((id) => /^quest:[^:]+:([a-z]+)/.exec(id)?.[1] === kind).length;
   return {
-    summary: { total: known.size, byState, newCount, seenAt: seenAt?.toISOString() ?? null },
+    summary: { total: known.size, byState, newCount: recent.reduce((n, r) => n + r.count, 0), seenAt: seenAt?.toISOString() ?? null },
+    recent,
     stories: { heard: told('lead'), steps: told('step'), endings: told('ending') },
-    areas: Object.values(HUNTING_AREAS).filter(a => a.floor <= floor && trailProgress(a, keys).open).map((a) => areaMapView(a, known, seenAt)),
+    areas: areas.map((a) => areaMapView(a, known, seenAt)),
     monsters: [...monsterIds].map((id) => getMonster(id)).filter((m): m is MonsterDef => Boolean(m)).map((m) => monsterView(m, known, seenAt)),
   };
 }

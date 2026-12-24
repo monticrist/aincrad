@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, NPC_ADVENTURERS, fieldPackRange } from '@aincrad/game-data';
+import { BALANCE, NPC_ADVENTURERS, fieldInterval, fieldPackRange, getMonster } from '@aincrad/game-data';
 import { DEFAULT_POLICY, npcAlly, simulateHunting } from '../src/hunting.ts';
 import { initCombat, stepCombat } from '../src/combat.ts';
 import { openingWindow } from '../src/timing.ts';
-import { area, makeState, NO_POLICY } from './hunting-helpers.ts';
+import { area, liveState, makeState, NO_POLICY } from './hunting-helpers.ts';
 import { party } from './combat.helpers.ts';
 
 const west = { ...area('f1-west-field'), encounterChance: 1 };
@@ -27,13 +27,17 @@ describe('field pressure and rotation', () => {
     expect(simulateHunting(team, west, { ...DEFAULT_POLICY, groupSearch: 'packs', engage: 'scout' }, 2, 7).packs).toBe(0);
   });
 
-  it('can land the opening Slant during preparation and finish the boar before it strikes', () => {
-    const timing = openingWindow(2200, 650, 0, 530);
-    expect(timing.waits).toBe(3);
+  // A boar on the open field strikes every 1.5 s today, so there is one hold before the Slant instead of three.
+  it.each([
+    { rules: 'rules before combat-1.4', make: makeState, interval: 2200, holds: 3, windup: 2000, lands: 2500, punish: 1.6 },
+    { rules: "today's rules", make: liveState, interval: fieldInterval(getMonster('frenzyBoar')!), holds: 1, windup: 1250, lands: 1500, punish: BALANCE.hunting.punish.technique },
+  ])('can land the opening Slant during preparation and finish the boar before it strikes ($rules)', ({ make, interval, holds, windup, lands, punish }) => {
+    const timing = openingWindow(interval, 650, 0, 530);
+    expect(timing.waits).toBe(holds);
     // The new damage model does not give a novice extra attack power for strength.
     // Use a trained swordsman with suitable equipment, and isolate normal boar wind-ups.
     const boar = { ...west, surroundChance: 0, spawns: [{ monsterId: 'frenzyBoar', weight: 1 }] };
-    const hunter = makeState({ prof: 220, weapon: 'ironSword',
+    const hunter = make({ prof: 220, weapon: 'ironSword',
       attrs: { accuracy: 25, parrying: 25, evasion: 25, detection: 25 } });
     const play = (waits: number, seed: number) => simulateHunting(hunter, boar, {
       ...DEFAULT_POLICY, chain: [...Array<string>(waits).fill('wait'), 'slant', 'basic'],
@@ -43,15 +47,15 @@ describe('field pressure and rotation', () => {
       const timed = play(timing.waits!, seed);
       const enc = timed.find(e => e.k === 'enc');
       const wind = timed.find(e => e.k === 'wind');
-      if (enc?.k !== 'enc' || enc.amb || wind?.k !== 'wind' || wind.ab !== null || wind.t !== 2000) continue;
+      if (enc?.k !== 'enc' || enc.amb || wind?.k !== 'wind' || wind.ab !== null || wind.t !== windup) continue;
       windows++;
       const hit = timed.find(e => e.k === 'hit');
-      if (hit?.k === 'hit' && hit.t === 2500 && hit.ss === 'slant') {
-        expect(hit).toMatchObject({ punish: 1.6, m: 0 });
+      if (hit?.k === 'hit' && hit.t === lands && hit.ss === 'slant') {
+        expect(hit).toMatchObject({ punish, m: 0 });
         expect(timed.find(e => e.k === 'mon' || e.k === 'kill')?.k).toBe('kill');
         kills++;
       }
-      const early = play(0, seed).find(e => e.k === 'hit' && e.ss === 'slant' && e.t < 2000);
+      const early = play(0, seed).find(e => e.k === 'hit' && e.ss === 'slant' && e.t < windup);
       if (early) { expect(early).not.toHaveProperty('punish'); earlyHits++; }
     }
     expect(windows).toBeGreaterThan(0);

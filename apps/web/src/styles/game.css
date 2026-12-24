@@ -82,6 +82,22 @@
 .attr-row dd[data-band='2'] { color: var(--c-ivory); }
 .attr-row dd[data-band='3'] { color: var(--c-steel-bright); }
 .attr-row dd[data-band='4'] { color: var(--c-bronze-bright); }
+/* a row that explains itself: the whole of it, name and number, opens the explanation */
+.attr-row[data-explained] { position: relative; align-items: center; min-height: 28px; }
+.attr-row[data-explained]:not([data-mark='core']):hover { background: var(--c-plate-raised); }
+.attr-tip::after { content: ''; position: absolute; inset: 0; }
+.attr-tip:focus-visible { outline: 0; }
+.attr-tip:focus-visible::after { outline: 2px solid var(--c-steel-bright); }
+.attr-row .attr-marked { margin-left: auto; margin-right: var(--sp-1); font-weight: var(--fw-regular); }
+.attr-mark { color: var(--c-ivory-2); }
+.attr-mark[data-core] { padding: 0 var(--sp-1); border: 1px solid var(--c-bronze); background: var(--c-bronze-wash); color: var(--c-bronze-bright); font-weight: var(--fw-semibold); }
+.attr-row[data-mark='core'] { background: var(--c-bronze-wash); box-shadow: inset 3px 0 var(--c-bronze); padding-left: var(--sp-2); }
+.attr-row[data-mark='core'] dt { font-weight: var(--fw-semibold); }
+@media (pointer: coarse) { .attr-row[data-explained] { min-height: var(--hit-min); } }
+.tip-list { display: grid; }
+.tip-list > span { padding-left: var(--sp-3); position: relative; }
+.tip-list > span::before { content: ''; position: absolute; left: 2px; top: .7em; width: 5px; height: 1px; background: currentColor; }
+.tip-weapons { padding-top: var(--sp-1); border-top: 1px solid var(--c-rule); }
 .attr-row .attr-practice { margin-left: auto; font-size: var(--fs-xs); color: var(--c-bronze-bright); }
 .attr-practice-note { color: var(--c-ivory-2); font-size: var(--fs-sm); line-height: 1.6; }
 .attr-delta { margin-left: 4px; font-size: var(--fs-xs); color: var(--c-safe); }
