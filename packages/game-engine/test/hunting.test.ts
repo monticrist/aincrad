@@ -367,7 +367,7 @@ describe('hunting simulation', () => {
       for (let s = 0; s < 20; s++) expect(skillUses(run({ swordSkills: 'none' }, s))).toEqual([]);
     });
 
-    it('openings-only is rarely counter-hit; aggressive use trades safety for speed', () => {
+    it('openings-only is rarely counter-hit; aggressive use trades safety for speed (rules before combat-1.4)', () => {
       let oppSkills = 0, oppCounters = 0, aggSkills = 0, aggCounters = 0;
       for (let s = 0; s < 60; s++) {
         const o = run({ swordSkills: 'opportunistic' }, s);
@@ -379,6 +379,24 @@ describe('hunting simulation', () => {
       }
       expect(aggSkills).toBeGreaterThan(oppSkills);
       expect(oppCounters / oppSkills).toBeLessThan((aggCounters / aggSkills) * 0.25);
+    });
+
+    it("openings-only is rarely counter-hit; aggressive use trades safety for speed (today's rules)", () => {
+      // With a dagger: the gaps field monsters leave today are too short for any sword technique (affinity.test.ts, "broken today").
+      const use = (swordSkills: HuntingPolicy['swordSkills']) => {
+        let skills = 0, counters = 0;
+        for (let s = 0; s < 60; s++) {
+          const r = simulateHunting(liveState({ level: 6, potions: 5, prof: 100, weapon: 'ironDagger' }), area('f1-labyrinth-outskirts'),
+            { ...DEFAULT_POLICY, lowHpSwordSkills: 'same', swordSkills }, 60, s, { traceBouts: 60 });
+          skills += skillUses(r).length;
+          counters += events(r).filter((e) => e.k === 'mon' && e.res === 'counter').length;
+        }
+        return { skills, exposed: counters / skills };
+      };
+      const careful = use('opportunistic'), bold = use('aggressive');
+      expect(careful.skills).toBeGreaterThan(0);
+      expect(bold.skills).toBeGreaterThan(careful.skills);
+      expect(careful.exposed).toBeLessThan(bold.exposed * 0.25);
     });
 
     it('picks techniques by weight and skips the ones set to never', () => {

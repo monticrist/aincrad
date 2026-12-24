@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '@aincrad/game-data';
-import { DEFAULT_POLICY, planTimetable, playerAlly, simulateHunting, type HuntingPolicy, type PlanHunter } from '../src/index.ts';
-import { area, makeState } from './hunting-helpers.ts';
+import { DEFAULT_POLICY, huntRules, planTimetable, playerAlly, simulateHunting, type HuntingPolicy, type PlanHunter } from '../src/index.ts';
+import { area, liveState, makeState } from './hunting-helpers.ts';
 
 const field = { ...area('f1-labyrinth-outskirts'), encounterChance: 1, surroundChance: 0 };
 const hero = makeState({ prof: 90, armorDef: 4, weapon: 'ironSword' });
@@ -68,5 +68,35 @@ describe('overlapping sword skills', () => {
         1, i + 1, { traceBouts: 1 }).trace[0]!.ev
     ).flat().filter(e => e.k === 'break' && e.ab === 'arcCut').length;
     expect(counters(true)).toBeGreaterThan(counters(false));
+  });
+
+  it("cancels player preparation on an enemy technique and lets a faster counter cancel the enemy (today's rules)", () => {
+    const today = { ...hero, ...huntRules() };
+    let cuts = 0, clashes = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      const ev = simulateHunting(today, field, { ...DEFAULT_POLICY, chain: ['slant'], swordSkills: 'aggressive' }, 1, seed, { traceBouts: 1 }).trace[0]!.ev;
+      for (const [i, e] of ev.entries()) {
+        // A blow that arrives together with the technique meets the blade: a clash, not an interrupted startup.
+        if (e.k === 'clash') {
+          clashes++;
+          expect(ev.some((x) => x.t === e.t && (x.k === 'cut' || (x.k === 'mon' && x.startup)))).toBe(false);
+        }
+        if (e.k !== 'cut') continue;
+        cuts++;
+        expect(e.ss).toBe('slant');
+        expect(ev[i - 1]).toMatchObject({ k: 'mon', ab: 'arcCut', startup: 1, res: 'counter' });
+        // What was cut off never lands.
+        expect(ev.slice(i + 1).find((x) => x.k === 'hit' || x.k === 'act')?.k).not.toBe('hit');
+      }
+    }
+    expect(cuts).toBeGreaterThan(10);
+    expect(clashes).toBeGreaterThan(5);
+    const trained = liveState({ prof: 90, armorDef: 4, weapon: 'ironSword', attrs: { reaction: 25, judgment: 25, endurance: 25 } });
+    trained.knowledge = { 'monster:ruinKoboldTrooper:ability:arcCut': 'verified' };
+    const counters = (interrupt: boolean) => Array.from({ length: 96 }, (_, i) =>
+      simulateHunting(trained, field, { ...DEFAULT_POLICY, interrupt, swordSkills: 'opportunistic' }, 1, i + 1, { traceBouts: 1 }).trace[0]!.ev)
+      .flat().filter((e) => e.k === 'break' && e.ab === 'arcCut').length;
+    // A few of its techniques break by the ordinary weight of the blows (poise). Whoever reacts to it breaks clearly more.
+    expect(counters(true)).toBeGreaterThan(counters(false) * 1.2);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, NPC_ADVENTURERS, getMonster } from '@aincrad/game-data';
-import { npcAlly, playerAlly, simulateHunting, type HuntResult, type HuntState, type HuntingPolicy } from '../src/index.ts';
+import { huntRules, npcAlly, playerAlly, simulateHunting, type HuntResult, type HuntState, type HuntingPolicy } from '../src/index.ts';
 import { area, makeState } from './hunting-helpers.ts';
 
 const pol = (p: Partial<HuntingPolicy> = {}): HuntingPolicy => ({
@@ -132,7 +132,7 @@ describe('party hunting: hate and Switch (A30)', () => {
     expect(party.deaths).toBeLessThan(runs(KOBOLD, pol(), hero).deaths);
   });
 
-  it('a Switch hands the attention over and makes the pair take less damage than without', () => {
+  it('a Switch hands the attention over and makes the pair take less damage than without (rules before combat-1.4)', () => {
     const sw = runs(KOBOLD, pol({ tempo: 'disciplined' }), withAllies(['npc-striker-2']), 96);
     const off = runs(KOBOLD, pol({ switch: 'off' }), withAllies(['npc-striker-2']), 96);
     expect(sw.sum((x) => x.switches)).toBeGreaterThan(100);
@@ -141,6 +141,37 @@ describe('party hunting: hate and Switch (A30)', () => {
     const ev = sw.out.flatMap((x) => x.trace.flatMap((b) => b.ev));
     expect(ev.some((e) => e.k === 'switch' && e.from === 0 && e.to === 1)).toBe(true);
     expect(ev.some((e) => e.k === 'switch' && e.from === 1 && e.to === 0)).toBe(true);
+  });
+
+  describe("a Switch, today's rules", () => {
+    const partner = npc('npc-striker-2');
+    /** the same pair on a hunt that starts now; `pair`: damage both of them take a bout */
+    const duo = (policy: Partial<HuntingPolicy>, ally = partner, n = 96) => {
+      const r = runs(KOBOLD, pol(policy), () => ({ ...hero(), ...huntRules(), party: { role: 'striker', allies: [ally] } }), n);
+      return { ...r, pair: r.sum((x) => (x.damageTaken + x.allyDamageTaken) / x.boutsUsed) / n };
+    };
+
+    it('hands the attention over, both ways', () => {
+      const sw = duo({ tempo: 'disciplined' });
+      expect(sw.sum((x) => x.switches)).toBeGreaterThan(100);
+      expect(duo({ switch: 'off' }, partner, 16).sum((x) => x.switches)).toBe(0);
+      const ev = sw.out.flatMap((x) => x.trace.flatMap((b) => b.ev));
+      for (const from of [0, 1]) expect(ev.some((e) => e.k === 'switch' && e.from === from && e.to === 1 - from)).toBe(true);
+    });
+
+    it('spares the pair a good part of the damage when both keep a technique ready for it', () => {
+      const drilled = { ...partner, chain: ['slant'] };
+      const orders: Partial<HuntingPolicy> = { tempo: 'disciplined', chain: ['slant'] };
+      const sw = duo(orders, drilled), off = duo({ ...orders, switch: 'off' }, drilled);
+      expect(sw.sum((x) => x.linkedHits)).toBeGreaterThan(100);
+      expect(sw.pair).toBeLessThan(off.pair * 0.8);
+    });
+
+    // Over 400 hunts the pair takes 21 % more with it (33.1 -> 40.0 a bout); it was 4 % less. The two still wait for each other, but a
+    // Switch no longer stuns the enemy meanwhile, and the enemy strikes again sooner: a quarter more blows land for every second of fighting.
+    it.fails('broken today: makes the pair take less damage than without, whatever they have prepared', () => {
+      expect(duo({ tempo: 'disciplined' }, partner, 128).pair).toBeLessThan(duo({ switch: 'off' }, partner, 128).pair);
+    });
   });
 
   it('a party is far safer than hunting alone where it is dangerous, and kills are shared with a bonus', () => {
