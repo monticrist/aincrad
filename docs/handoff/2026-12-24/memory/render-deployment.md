@@ -28,3 +28,7 @@ So `render` is production with real characters on it. `main` is far behind and n
 - A check that a guard works must also be seen to fail without it: three times that day the first version of such a check proved nothing.
 
 Bears on [[climbing-competition]] (on the free plan a booked raid needs somebody there at its hour).
+
+Since 2026-12-24 the address is https://saotrpg.online (the owner's own domain). `PUBLIC_ORIGIN` is set to it, so sign-in and orders from
+aincrad-game.onrender.com are refused: run `production-check.mjs` against https://saotrpg.online. `www` does not lead there yet (its CNAME is the
+owner's to change). A domain does not prolong the free database: the 2027-01-22 end stands.
