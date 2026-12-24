@@ -254,13 +254,15 @@ export const npcCareers = pgTable('npc_careers', {
 
 /**
  * The account's next character, revealed before creation and consumed by it (character origins). One row per account:
- * reading it never changes it, so refreshing, signing in again or retrying creation shows the same profile. The seed
- * stays on the server and becomes the character's own seed.
+ * reading it never changes it, so refreshing, signing in again or retrying creation shows the same profile; only an
+ * explicit redraw replaces it. The seed stays on the server and becomes the character's own seed. `draw` names the
+ * profile without revealing the seed: a new one with every draw, so creation can tell which profile the player saw.
  */
 export const characterOrigins = pgTable('character_origins', {
   accountId: uuid('account_id').primaryKey().references(() => accounts.id, { onDelete: 'cascade' }),
   seed: integer('seed').notNull(),
   version: integer('version').notNull(),
+  draw: uuid('draw').notNull().defaultRandom(),
   createdAt: ts('created_at').notNull().defaultNow(),
 });
 

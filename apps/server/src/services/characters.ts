@@ -1,10 +1,10 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, lte } from 'drizzle-orm';
 import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CampReportView, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView } from '@aincrad/shared';
 import { skillSlotRule, BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
 import {
   STARTING_POLICY, getRecipe, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, practiceBudget, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
-  ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponRecommendations,
+  ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponGuide, weaponRecommendations,
   regenerationEffect, swordSkillEffect, unlockedSwordSkills, xpForNext, type TraceBout,
   currentStress, gateTown, getTown, type CampReport,
 } from '@aincrad/game-engine';
@@ -36,16 +36,22 @@ export async function lockLivingCharacter(tx: Tx, accountId: string): Promise<Ch
 }
 
 /**
- * The account's pending origin: created once, read many times, consumed by character creation. A concurrent first read
- * inserts at most one row (primary key); every later read, from any device or session, returns that row.
+ * The account's pending origin: drawn on the first look, read many times, consumed by character creation. A concurrent
+ * first read inserts at most one row (primary key); every later read, from any device or session, returns that row.
+ *
+ * The living character is looked for only once the row is held: whoever waited here for a creation to finish must see
+ * its character, or a new profile would be left pending beside it.
  */
 async function pendingOrigin(tx: Tx, accountId: string, lock = false) {
-  await tx.insert(characterOrigins).values({ accountId, seed: randomInt(0, 2 ** 31 - 1), version: ORIGIN_VERSION })
+  await tx.insert(characterOrigins).values({ accountId, seed: drawSeed(), version: ORIGIN_VERSION })
     .onConflictDoNothing({ target: characterOrigins.accountId });
   const q = tx.select().from(characterOrigins).where(eq(characterOrigins.accountId, accountId));
   const [row] = lock ? await q.for('no key update') : await q;
-  return row!;
+  // No row left: a creation consumed it while this waited for the lock.
+  if (!row || await findLivingCharacter(tx, accountId)) throw new GameError('living_character_exists');
+  return row;
 }
+const drawSeed = () => randomInt(0, 2 ** 31 - 1);
 
 /** QA only: pin the pending origin of an account without a living character, so a test character is reproducible. */
 export async function devPinOrigin(db: Db, accountId: string, seed: number) {
@@ -63,30 +69,48 @@ function profileOf(row: { seed: number; version: number }) {
 }
 
 /** What a new adventurer learns about themself before choosing a weapon and a name. Never includes the seed. */
+function originView(row: typeof characterOrigins.$inferSelect): OriginView {
+  const profile = profileOf(row);
+  return {
+    draw: row.draw,
+    attributes: profile.attributes,
+    features: profile.features,
+    ...strengthsAndWeaknesses(profile.attributes),
+    recommendations: weaponRecommendations(profile.attributes, profile.features)
+      .map((fit) => ({ ...fit, guide: weaponGuide(fit.weapon) })),
+  };
+}
+
 export async function readOrigin(db: Db, accountId: string): Promise<OriginView> {
-  return db.transaction(async (tx) => {
-    if (await findLivingCharacter(tx, accountId)) throw new GameError('living_character_exists');
-    const profile = profileOf(await pendingOrigin(tx, accountId));
-    return {
-      attributes: profile.attributes,
-      features: profile.features,
-      ...strengthsAndWeaknesses(profile.attributes),
-      recommendations: weaponRecommendations(profile.attributes, profile.features),
-    };
-  });
+  return originView(await db.transaction((tx) => pendingOrigin(tx, accountId)));
+}
+
+/**
+ * Draws another profile in place of the pending one, as often as the player likes until a character is made of it. The
+ * server draws; the client only asks. Two draws at once follow each other, and the last one stays.
+ */
+export async function redrawOrigin(db: Db, accountId: string): Promise<OriginView> {
+  return originView(await db.transaction(async (tx) => {
+    await pendingOrigin(tx, accountId, true);
+    const [row] = await tx.update(characterOrigins)
+      .set({ seed: drawSeed(), version: ORIGIN_VERSION, draw: randomUUID() })
+      .where(eq(characterOrigins.accountId, accountId)).returning();
+    return row!;
+  }));
 }
 
 export async function createCharacter(db: Db, accountId: string, input: CreateCharacterRequest, now: Date, ip?: string): Promise<string> {
-  // Only a name and a weapon are accepted: attributes, features and seeds come from the server's origin.
-  if (Object.keys(input ?? {}).some((k) => k !== 'name' && k !== 'startingWeapon')) throw new GameError('invalid_request');
+  // Only a name, a weapon and which profile was shown are accepted: attributes, features and seeds come from the server.
+  if (Object.keys(input ?? {}).some((k) => k !== 'name' && k !== 'startingWeapon' && k !== 'origin')) throw new GameError('invalid_request');
   const parsed = createCharacterSchema.safeParse(input);
-  if (!parsed.success) throw new GameError('invalid_name');
-  const { name, startingWeapon } = parsed.data;
+  if (!parsed.success) throw new GameError(parsed.error.issues.some((i) => i.path[0] === 'origin') ? 'invalid_request' : 'invalid_name');
+  const { name, startingWeapon, origin: shown } = parsed.data;
   try {
     return await db.transaction(async (tx) => {
-      if (await findLivingCharacter(tx, accountId)) throw new GameError('living_character_exists');
       // Locked and consumed here; a failed attempt rolls back and leaves the same origin pending.
       const origin = await pendingOrigin(tx, accountId, true);
+      // Drawn anew since the player looked (another tab, a lost answer): never a character they have not seen.
+      if (shown && shown !== origin.draw) throw new GameError('origin_changed');
       const seed = origin.seed;
       const { attributes } = profileOf(origin);
       const maxHp = maxHpFor(1, attributes);

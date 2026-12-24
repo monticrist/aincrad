@@ -1,7 +1,7 @@
 export type ErrorCode =
   | 'unauthorized' | 'forbidden' | 'not_found' | 'invalid_request' | 'invalid_name' | 'name_taken'
   | 'living_character_exists' | 'no_character' | 'choice_resolved' | 'choice_order' | 'skill_not_slotted'
-  | 'skill_unknown' | 'no_free_slot' | 'slot_out_of_range' | 'activity_busy' | 'character_dead' | 'origin_mismatch'
+  | 'skill_unknown' | 'no_free_slot' | 'slot_out_of_range' | 'activity_busy' | 'character_dead' | 'origin_mismatch' | 'origin_changed'
   | 'insufficient_col' | 'insufficient_items' | 'not_for_sale' | 'not_in_town' | 'item_equipped' | 'not_equippable'
   | 'login_failed' | 'login_paused' | 'login_taken' | 'login_name_invalid' | 'password_length' | 'password_weak'
   | 'access_code_invalid' | 'no_weapon' | 'area_unknown' | 'invalid_policy' | 'risk_not_acknowledged' | 'no_death' | 'sword_skill_unavailable' | 'not_hunting'
@@ -16,7 +16,7 @@ export type ErrorCode =
 const STATUS: Record<ErrorCode, number> = {
   unauthorized: 401, forbidden: 403, origin_mismatch: 403, not_found: 404, no_character: 404, skill_unknown: 404,
   invalid_request: 400, invalid_name: 400, slot_out_of_range: 400, sword_skill_unavailable: 400, monster_not_sighted: 400, condition_unavailable: 400, leadership_required: 400,
-  name_taken: 409, living_character_exists: 409, choice_resolved: 409, choice_order: 409, skill_not_slotted: 409,
+  name_taken: 409, living_character_exists: 409, origin_changed: 409, choice_resolved: 409, choice_order: 409, skill_not_slotted: 409,
   no_free_slot: 409, activity_busy: 409, character_dead: 409, not_hunting: 409, not_leader: 403, party_full: 409, not_in_party: 409, already_in_party: 409, directive_locked: 409,
   not_raid_leader: 403, raid_full: 409, party_over_capacity: 409, raid_over_capacity: 409, in_raid: 409, not_in_raid: 409, raid_required: 409, quest_required: 409, boss_defeated: 409,
   quest_unmet: 409, quest_done: 409, quest_branch: 400, quest_away: 409, preset_limit: 409, hunt_together: 409,

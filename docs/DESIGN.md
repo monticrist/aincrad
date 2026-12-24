@@ -111,8 +111,8 @@ Knowledge states: unknown (hatched plate, no text beyond "미확인"), observed 
 outline + "추정"), verified (solid ivory text + bronze lozenge "확인"). See `aincrad-knowledge-ui`.
 
 ## 8. Patterns
-- **Tooltip:** plate-raised, rule-strong border, shadow, max 280px, appears on hover *and* focus; never the only
-  place essential information lives (touch has no hover). Never contains undiscovered data.
+- **Tooltip:** plate-raised, rule-strong border, shadow, max 280px, appears on hover, on focus *and* on a tap; never the only
+  place essential information lives. Never contains undiscovered data.
 - **Tables:** compact rows 36px, right-aligned tabular numbers, sticky header, zebra off, row hover plate-raised.
 - **Empty states:** one sentence of what will appear here and how to get it, plus the action if one exists.
 - **Loading:** skeleton rows matching final layout for >300ms waits; no spinners in the activity bar.

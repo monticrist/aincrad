@@ -33,13 +33,25 @@ export const CHARACTER_NAME_RE = /^[\p{Script=Hangul}A-Za-z0-9]{2,16}$/u;
 export const createCharacterSchema = z.object({
   name: z.string().trim().regex(CHARACTER_NAME_RE),
   startingWeapon: z.enum(WEAPON_TYPES),
+  /** `OriginView.draw` of the profile the player is looking at: creation is refused if another one is pending by now */
+  origin: z.string().uuid().optional(),
 });
 export type CreateCharacterRequest = z.infer<typeof createCharacterSchema>;
 
 /** Character origins: the pending profile revealed before creation (advisory recommendations, no seed). */
 export type WeaponFitBand = 'high' | 'suitable' | 'neutral' | 'low';
+/** What the weapon itself does, the same for everyone (engine: weaponGuide.ts). */
+export interface WeaponGuideView {
+  /** against the other starting weapons */
+  traits: Record<'speed' | 'power' | 'stance' | 'meet' | 'reach', 'none' | 'low' | 'mid' | 'high'>;
+  /** statuses that help with it, core ones first, and the rules they help through */
+  statuses: { key: AttributeKey; core: boolean; by: ('swing' | 'stance' | 'meet' | 'follow' | 'hit' | 'learn')[]; swingPct?: number }[];
+  /** innate dispositions that like how it handles */
+  features: FeatureId[];
+}
 export interface WeaponFitView {
   weapon: WeaponType;
+  guide: WeaponGuideView;
   band: WeaponFitBand;
   /** implemented rules: attack tempo vs an average character with the same weapon */
   mechanical: { band: WeaponFitBand; tempoPct: number };
@@ -50,6 +62,8 @@ export interface WeaponFitView {
   reasons: { kind: 'tempo' | 'feature'; pct?: number; feature?: FeatureId; trait?: 'short' | 'heavy' | 'basic' | 'evade' | 'variety'; sign?: 1 | -1 }[];
 }
 export interface OriginView {
+  /** names this draw; says nothing about the seed */
+  draw: string;
   attributes: Attributes;
   features: FeatureId[];
   strengths: StatusId[];
