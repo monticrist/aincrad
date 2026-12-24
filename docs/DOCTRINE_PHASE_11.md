@@ -48,6 +48,8 @@ evidence (`unsafeStep`, `visibleAttack`, `enemyRecovering`, `knownBreakable`, re
 
 ## Paired comparison (1024 seeds per row, knowledge grows during the trial)
 
+> The numbers below were measured by the hunting rules of their time. Since 2026-12-24 the script hunts by the rules the server uses, so running it again gives other values.
+
 `LEARN=1 DOCTRINES=… node --import tsx scripts/combat-paired.mjs 1024` with timetable `vertical → basic → basic`,
 the same timetable as hybrid with all three deviations, and autonomous with the default policy.
 

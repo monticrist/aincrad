@@ -1,4 +1,4 @@
-// Run with node --experimental-transform-types scripts/rotation-trials.mjs 500
+// Run with node --import tsx scripts/rotation-trials.mjs 500
 // Everybody fights by the server's rules (`liveState`). The lone hunter times its first technique by the Frenzy Boar's rhythm, so
 // it meets nothing else (`area` is the west field with no other species); the parties hunt the real grounds.
 import { HUNTING_AREAS, NPC_ADVENTURERS } from '@aincrad/game-data';
@@ -30,6 +30,10 @@ function sample(size, groupSearch, mode, chain) {
       continue;
     }
     add('kills', Object.values(r.kills).reduce((a,b) => a+b, 0));
+    // each meeting begins with one 'enc'; `continuing` is the next enemy of the same group stepping up
+    const met = ev.filter(e => e.k === 'enc' && !e.continuing);
+    add('encounters', met.length);
+    add('enemiesMet', met.reduce((a, e) => a + (e.pack ?? 1), 0));
     add('playerDamage', r.damageTaken);
     add('allyDamage', r.allyDamageTaken);
     add('hpRecovered', r.regeneration + r.allyRegeneration);

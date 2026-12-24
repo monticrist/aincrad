@@ -128,6 +128,8 @@ Approved separately because they move outcomes.
 
 ### Paired-seed result (1024 seeds per row, `scripts/combat-paired.mjs 1024`)
 
+> The numbers below were measured by the hunting rules of their time. Since 2026-12-24 the script hunts by the rules the server uses, so running it again gives other values.
+
 Same starting stats, companions and seed per trial; baseline = Phase 10 commit `8efc131`.
 
 | Scenario | Group | Death rate (95% CI) | Return | XP/bout | Sword Skills/bout | Exposed share | Ally dmg/bout |

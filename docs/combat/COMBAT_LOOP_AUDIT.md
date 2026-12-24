@@ -5,6 +5,8 @@ Skills going off together in one burst. This audit measures why, in both engines
 Raw output: `audit_baseline_spatial.txt/.json` (8 seeds per configuration), `audit_baseline_hunting.txt` (600
 encounters per party size). Scripts: `scripts/combat-loop-audit.mjs`, `scripts/hunting-loop-audit.mjs`.
 
+> The hunting numbers below were measured by the hunting rules of their time. Since 2026-12-24 `hunting-loop-audit.mjs` hunts by the rules the server uses, so running it again gives other values.
+
 ## 1. Two engines
 
 | | Hunting engine `hunting.ts` | Spatial engine `combat.ts` (+ `bossCombat.ts`, `raidOperation.ts`) |

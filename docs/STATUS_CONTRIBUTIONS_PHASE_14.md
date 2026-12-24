@@ -83,6 +83,8 @@ Guarantees:
 
 ## 3. Measurements
 
+> The numbers below were measured by the hunting rules of their time. Since 2026-12-24 the script hunts by the rules the server uses, so running it again gives other values.
+
 Paired benchmark `scripts/combat-paired.mjs`, 1024 seeds,
 `DOCTRINES='{"interrupt":{"interrupt":true}}' PAIR_GROUPS=solo,partyStriker`, `STATUS_PIPELINE=off` vs on.
 Only ruins-mid has enemy Sword Skills.

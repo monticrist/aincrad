@@ -34,6 +34,9 @@ identical. Existing characters keep their stored attributes.
 
 ### Choosing the range by simulation
 
+> The table was measured by the hunting rules of its time. Measured again on 2026-12-23 by the rules the server uses, the conclusion is the same: the median
+> hardly moves with the spread (σ 0.25, 0.45 and 0.6).
+
 `node --import tsx scripts/origin-distribution.mjs 300`: 300 profiles per model, each run with a rotating starting
 weapon for 12 hunts of 24 bouts in the west field (level 1) and Horunka forest (level 3), in the real engine.
 
@@ -62,6 +65,8 @@ stream than the attributes, so personality is independent of capability (tested:
 ## 4. Weapon recommendations (advisory)
 
 ### What the engine actually differentiates
+
+> Also measured by the rules of its time. By the server's rules (2026-12-23, 96 pairs a weapon) no other status shows a clear effect that differs by weapon either.
 
 `scripts/weapon-aptitude.mjs 400` measured, for each starting weapon, how ±3 in each attribute changes XP per bout
 (central differences, 400 paired seeds, west L1 and forest L3). Result: the per-weapon differences are within noise

@@ -71,8 +71,11 @@ describe('what the first floor comes to', () => {
   }, 60_000);
 
   it('is measured by the rules it is played by', () => {
-    const dir = new URL('../../../scripts/', import.meta.url), tables = ['ground', 'endurance', 'species', 'discovery', 'story'].map((n) => `${n}-trials.mjs`);
-    expect(readdirSync(dir)).toEqual(expect.arrayContaining(tables));
-    for (const file of tables) expect(readFileSync(new URL(file, dir), 'utf8'), file).toMatch(/^(?=[^]*liveState\()(?![^]*makeState)/);
+    const dir = new URL('../../../scripts/', import.meta.url);
+    const scripts = ['ground-trials', 'endurance-trials', 'species-trials', 'discovery-trials', 'story-trials', 'gear-trials', 'field-trials', 'party-field-trials',
+      'rotation-trials', 'archetype-audit', 'boar-balance', 'combat-load', 'combat-paired', 'floor-growth', 'hunting-loop-audit', 'origin-distribution',
+      'status-balance', 'weapon-aptitude'].map((n) => `${n}.mjs`);
+    expect(readdirSync(dir)).toEqual(expect.arrayContaining(scripts));
+    for (const file of scripts) expect(readFileSync(new URL(file, dir), 'utf8'), file).toMatch(/^(?=[^]*liveState\()(?![^]*makeState)/);
   });
 });
