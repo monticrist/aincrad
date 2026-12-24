@@ -3,6 +3,8 @@
 Non-commercial SAO fan game: persistent multiplayer idle RPG + tactical raid simulator. Read `docs/` first:
 GAME_DESIGN, ARCHITECTURE, CANON_REFERENCES, MILESTONES, DESIGN (+ tokens, components, UI references).
 
+**Work stopped on 2026-12-24 goes on from `docs/HANDOFF_2026-12-24.md`: read it first.** (Delete this line and the handover when it is done.)
+
 - UI work: use the project skills `aincrad-ui` (always), `aincrad-raid-ui`, `aincrad-knowledge-ui`, and finish with
   `aincrad-ui-review`. They override generic design skills (frontend-design, ui-ux-pro-max, impeccable, …).
 - Server is authoritative. The engine (`packages/game-engine`) is pure and deterministic: no I/O, no clock, no Math.random.
