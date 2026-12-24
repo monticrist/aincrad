@@ -30,3 +30,8 @@ Sword Skills only in an opening finds hardly any (none against kobolds), a long 
 unless both keep a technique ready, and after a missed joint clash the next hit counts as a clash (an engine bug). Nothing was fixed: rules and
 numbers wait for the owner's word. Before telling the owner that one of these works, see whether its test is still marked. Numbers and causes:
 `docs/handoff/2026-12-24/hunt-tests.md`.
+
+Found on 2026-12-24 and not decided yet: a character with a trait that prefers waiting holds back at every visible attack unless told to use Sword
+Skills aggressively. 30 % are created so, and hunting earns such traits: 54-75 % after eight hours. Experience an hour is then 36 % lower at the labyrinth
+outskirts, 8 % on the west field, much the same in the forest. The tables' hunters have no traits, so they do not show it. Numbers:
+`docs/handoff/2026-12-24/measure-scripts.md`.
