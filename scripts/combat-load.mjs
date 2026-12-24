@@ -1,4 +1,5 @@
 // Isolated benchmark. No .env, credentials or external database.
+// Every hunt runs by the server's rules: the engine's own (`liveState`) and those stored for the server to settle (`huntRules`).
 import os from 'node:os';
 import http from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
@@ -9,9 +10,9 @@ import { loadConfig } from '../apps/server/src/config.ts';
 import { openDb } from '../apps/server/src/db/client.ts';
 import { seedWorld } from '../apps/server/src/db/seed.ts';
 import * as T from '../apps/server/src/db/schema.ts';
-import { DEFAULT_DIRECTIVES } from '@aincrad/game-data';
-import { DEFAULT_POLICY, runCombat, simulateHunting } from '@aincrad/game-engine';
-import { area, makeState } from '../packages/game-engine/test/hunting-helpers.ts';
+import { DEFAULT_DIRECTIVES, HUNTING_AREAS } from '@aincrad/game-data';
+import { DEFAULT_POLICY, huntRules, runCombat, simulateHunting } from '@aincrad/game-engine';
+import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 import { raid } from '../packages/game-engine/test/combat.helpers.ts';
 
 const baseline = process.argv.includes('--legacy');
@@ -23,17 +24,17 @@ const report = { baseline, rounds, paced, node:process.version, cpu:os.cpus()[0]
 const round = n=>Math.round(n*100)/100;
 const save=()=>writeFileSync((paced?'docs/combat-paced.json':process.env.LOAD_CHECK?'test-results/diagnostic.json':'docs/combat-'+(baseline?'legacy-poll':'load')+'.json'),JSON.stringify(report,null,2)+'\n');
 const policy = {...DEFAULT_POLICY,disengageAt:0, retreatAt:0,crystalAt:null,rest:'full'};
-const field=area('f1-west-field');
+const field=HUNTING_AREAS['f1-west-field'];
 const init=raid('f1-boss',4,{level:9,seed:3});
 let t=performance.now();
 const raidRun=runCombat(init,[]);
 report.raid={actors:init.combatants.length,ms:round(performance.now()-t),ticks:raidRun.state.tick,events:raidRun.events.length};
 t=performance.now();
-const long=simulateHunting(makeState({prof:220,armorDef:80,weapon:'ironSword'}),field,policy,1920,15,{traceBouts:8});
+const long=simulateHunting(liveState({prof:220,armorDef:80,weapon:'ironSword'}),field,policy,1920,15,{traceBouts:8});
 report.long={ms:round(performance.now()-t),bouts:long.boutsUsed,retained:long.trace.length,outcome:long.outcome};
 t=performance.now();
 let events=0;
-for(let i=1;i<=500;i++) events+=simulateHunting(makeState(),field,policy,4,i,{traceBouts:4}).trace.reduce((n,b)=>n+b.ev.length,0);
+for(let i=1;i<=500;i++) events+=simulateHunting(liveState(),field,policy,4,i,{traceBouts:4}).trace.reduce((n,b)=>n+b.ev.length,0);
 report.engine={events,ms:round(performance.now()-t),eventsPerSecond:round(events*1000/(performance.now()-t))};
 console.log(JSON.stringify(report));
 const handle=await openDb('pglite://memory');
@@ -55,7 +56,7 @@ app.server.on('connection',s=>{peak=Math.max(peak,++live);s.once('close',()=>liv
 app.server.keepAliveTimeout=120000;
 await app.listen({host:'127.0.0.1',port:0,backlog:2048});
 const port=app.server.address().port;
-const st=makeState({prof:100,weapon:'ironSword'});
+const st=liveState({prof:100,weapon:'ironSword'});
 async function seed(users){
   for(let j=0;j<users.length;j+=100){
     const chunk=users.slice(j,j+100);
@@ -65,7 +66,7 @@ async function seed(users){
     await insert(T.characters,u=>({id:u.id,accountId:u.id,name:u.id.slice(0,14),hp:st.hp,maxHp:st.hp,attributes:st.attributes,startingWeapon:'oneHandedSword',rngSeed:u.i,createdAt:now}));
     await insert(T.characterSkills,u=>({characterId:u.id,skillId:st.weaponSkill.id,slot:0,proficiency:100}));
     await db.insert(T.inventoryItems).values(chunk.flatMap(u=>['ironSword','clothTunic','healingPotion'].map((itemId,i)=>({characterId:u.id,itemId,stackable:i===2,quantity:i===2?3:1,equippedSlot:['weapon','armor',null][i]}))));
-    await insert(T.activities,u=>({characterId:u.id,type:'hunting',params:{areaId:field.id,locationId:field.id,policy},startedAt:now,checkpointAt:now,rngState:u.i+1,totals:{xp:0,proficiency:0,bouts:0}}));
+    await insert(T.activities,u=>({characterId:u.id,type:'hunting',params:{areaId:field.id,locationId:field.id,policy},state:huntRules(),startedAt:now,checkpointAt:now,rngState:u.i+1,totals:{xp:0,proficiency:0,bouts:0}}));
     const groups=chunk.filter(u=>u.i%4===0);
     if(groups.length){
       await db.insert(T.parties).values(groups.map(u=>({id:u.id,leaderCharacterId:u.id,name:'Load',tactics:DEFAULT_DIRECTIVES})));
