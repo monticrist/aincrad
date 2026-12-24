@@ -797,6 +797,12 @@ export const ko = {
     byState: '확실성별 조각',
     recent: '최근 달라진 지식',
     noRecent: '확인하지 않은 새 지식이 없습니다.',
+    /** what new knowledge is about, and what stands for the name of a thing the account has not come upon itself */
+    subject: { area: '지도', town: '마을', quest: '이야기', errand: '의뢰', monster: '몬스터', other: '기타' },
+    unnamed: {
+      area: '이름 모를 땅', town: '이름 모를 마을', quest: '아직 듣지 못한 이야기', errand: '아직 듣지 못한 의뢰',
+      monster: '아직 확인하지 못한 몬스터', other: '그 밖의 지식',
+    },
     openMap: '월드맵 보기',
     openBestiary: '도감 보기',
     mapsTitle: '지도 지식',
