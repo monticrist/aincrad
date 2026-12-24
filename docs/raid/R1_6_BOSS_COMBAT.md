@@ -122,9 +122,15 @@ timing errors and openers stay server-side (`viewEvent`).
 Patterns use the ordinary fragments `monster:koboldLord:ability:<id>`: observed at resolution, persisted per account
 with the battle's other observations, confidence by count (inferred at 2, verified at 6), loaded into the next raid
 through `commanderKnowledge`. The encyclopedia shows a pattern slot only once its fact exists (name at observed, fact
-text at inferred, notes at verified; keyed by index, not id). The battle view names a pattern only through its
-telegraph and hits — events everyone present saw. Tested: archive and battle payloads after a real raid (API test),
-and the rendered page of the review spec.
+text at inferred, notes at verified; numbered among the attacks the account knows, never by id or by place in the whole
+list). The battle view names a pattern only through its telegraph and hits — events everyone present saw. Tested: archive
+and battle payloads after a real raid (API test), and the rendered page of the review spec.
+
+The ordinary swing between the patterns (`BOSS_BASICS`, combat-1.9) is recorded the same way, as
+`monster:koboldLord:ability:lordSlash`, and told the same way, but in the slot every monster has for its ordinary attack
+(기본 공격): 미확인 until the account has met it. Its reach, angle, timing and power are never sent. Raids under older rules
+recorded the fact `attack` instead; an account that knows only that keeps what the slot said before.
+Tested: `apps/server/test/bestiary-slots.api.test.ts`, with the keys of all monsters' slots.
 
 The boss's phases (`monster:koboldLord:phase:<id>`) reach the archive the same way. A phase gets a slot (단계 변화) only for
 an account that has seen it. The slots are numbered among the phases that account knows, because a place in the whole

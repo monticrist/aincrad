@@ -818,7 +818,7 @@ export interface AreaMapView {
 export type FactCategory = 'identity' | 'habitat' | 'attack' | 'interval' | 'defense' | 'pursuit' | 'affinity' | 'ability' | 'phase' | 'drop';
 
 export interface FactSlotView {
-  /** stable within this response; never derived from undiscovered ids */
+  /** stable within this response only; never derived from undiscovered ids, nor from how many of them there are */
   key: string;
   category: FactCategory;
   labelKo: string;

@@ -31,7 +31,7 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
 | Offline hunting setup, low-HP warnings, permanent death | Covered (`tests/e2e/milestone2.spec.ts`); the below-retreat alert is covered by API/unit logic, not forced in the browser (randomized HP) |
 | What is new in the archive: a story, an errand, a town or a change of a boss alone, all together, things one has not come upon | Covered (`tests/e2e/recent-knowledge.spec.ts`); that the list adds up to what the marker counts is tested on the server for every kind of fragment (`recent-knowledge.api.test.ts`) |
 | Knowledge discovery, information purchases | Covered (`tests/e2e/milestone3.spec.ts`) |
-| How a floor boss changes: seen, not seen, bought | Covered (`tests/e2e/boss-phase.spec.ts`); the way from a real raid to the archive is tested on the server (`boss-phase.api.test.ts`) |
+| How a floor boss changes, and its ordinary swing: seen, not seen, bought | Covered (`tests/e2e/boss-phase.spec.ts`); the way from a real raid to the archive is tested on the server (`boss-phase.api.test.ts`) |
 | Tactical selection, live party commands, unauthorized (member) commands | Covered (`tests/e2e/milestone4.spec.ts`) |
 | Branching quest, presets with diff preview, raid hierarchy (read-only with reasons), live boss raid | Covered (`tests/e2e/milestone5.spec.ts`) |
 | Raid disconnect/reconnect | Covered by the shared battle page (reconnect banner + data age); not forced in the M5 spec |
@@ -161,10 +161,11 @@ Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
       before but shown only during the battle. An account that has not seen a phase gets no trace of one.
 - [x] After buying what somebody knows of a boss, the slots of its phases and attack patterns are marked as changed. Neither
       was before: the market kept its own list of slots, and now asks the bestiary's.
-- [ ] A raid records the boss's ordinary swing (`ability:lordSlash`) but no slot shows it, and its 기본 공격 slot stays 미확인
-      whatever one does.
-- [ ] Attacks and drops are still keyed by their place in the full list (`pattern-3`, `drop-1`), so the answer hints at how
-      many come before them. Phases are numbered among the known ones.
+- [x] Whoever met the boss's ordinary swing in a raid (`ability:lordSlash`), or bought that, finds it in its 기본 공격 slot,
+      told as exactly as its other attacks. The slot stayed 미확인 before, whatever one did: it read a fact only fights under
+      older rules record.
+- [x] Attacks and drops are numbered among those the account knows, like the phases, in every monster's entry. They were keyed
+      by their place in the full list (`pattern-3`, `drop-1`), which told how many come before them.
 
 ## What is new in the archive, whatever it is about (2026-12-24)
 - [x] 최근 달라진 지식 lists every fragment that is new since one last looked, gathered by what it is about, each with a link to
