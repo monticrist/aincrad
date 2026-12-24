@@ -115,7 +115,7 @@ describe('character origins (server-authoritative pending profile)', () => {
     expect(items.filter((x) => x.equippedSlot === 'weapon' || x.itemId === STARTER_WEAPON[living[0]!.startingWeapon as 'dagger'])).toHaveLength(1);
   });
 
-  it('gives a new adventurer a new profile only after a legitimate permanent death', async () => {
+  it('keeps a profile until it is drawn anew or lived out: the next adventurer after a permanent death has another', async () => {
     const p = await session('origin5');
     const revealed = await p.origin();
     const ch = ((await p.post('/api/characters', { name: 'Fated', startingWeapon: 'spear' })).json() as DashboardResponse).character!;

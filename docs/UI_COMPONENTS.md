@@ -17,7 +17,7 @@ Weapon condition uses a native meter with a numeric value on equipment and shop 
 | `Button` | `primary` / `secondary` / `quiet` / `danger`, `disabledReason` | Built |
 | `RiskBadge` | Five-level risk indicator (color + icon + label) | Built |
 | `StatusLine` | Inline semantic message (info/success/caution/danger) | Built |
-| `Tooltip` | Hover + focus tooltip, no essential-only content | Built |
+| `Tooltip` | Explanation on hover, keyboard focus and tap; Escape, a tap elsewhere or leaving closes it; one open at a time, in the top layer, kept inside the window. Text only, never the only place for something essential | Built |
 | `EmptyState` | One-sentence explanation + optional action | Built |
 | `LockedFeature` | Future module placeholder stating what unlocks it | Built |
 | `Skeleton` | Loading rows | Built |
@@ -33,7 +33,8 @@ Weapon condition uses a native meter with a numeric value on equipment and shop 
 | `MissionStateChip` / `OperationStatus` / `OrderForm` / `OperationPlanEditor` (`RaidOperation.tsx`) | Raid Operation R1: mission state (icon + text), per-party mission/destination/progress/expected-vs-actual, relayed order list, live positioning order form with per-party locks and a map-picked point, and the raid-preparation mission editor with read-only parties and plan issues | Built |
 | `HealthBar` | HP meter: neon green (`--hp-high`) > 50 %, orange (`--hp-mid`) ≤ 50 %, red (`--hp-low`) ≤ 25 % on the dark recess, light damage chip that drains 350 ms after a hit, policy threshold marks named by what happens there (휴식, 포션, 귀환, 도주; which of them apply comes from `hpMarks` in `lib/policy.ts`); compact variant for the HUD | Built |
 | `StressMeter` | Stress as icon, word (평온 · 긴장 · 지침 · 한계), number and bar, with marks for the player's camp line and the limit of 90 (A48). Dashboard, activity panel, workshop; `compact` without a bar for the status bar | Built |
-| `AttributeTable` | FM-style attribute grid with bands | Built |
+| `AttributeTable` / `StatusMark` | FM-style attribute grid with bands. `explain` makes every row open a `Tooltip`; `marks` tags the statuses that matter for something chosen elsewhere (핵심: star and tinted row, 도움: plus) | Built |
+| `WeaponGuide` / `StatusHelp` | Character creation: the chosen weapon's core statuses with own values, five graded traits, fitting dispositions, starter facts; and the explanation of one status. All from `OriginView`, nothing judged in the client | Built |
 | `FamiliarityTable` | Personal weapon use, opposing weapons and attack patterns with counts and hit/evasion bonuses | Built |
 | `MasteryTables` / `SwordMasteryTable` | Shared weapon-type proficiency and next unlock, individual 1–20 technique ratings, counts and timings | Built |
 | `SwordSkillSelect` | Unlocked techniques for training and hunting, with basic practice or automatic selection | Built |

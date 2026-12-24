@@ -94,8 +94,10 @@ export const api = {
   dashboard: (watch = false, after?: number) => call<DashboardResponse>('GET',
     '/api/dashboard?interest=' + (watch ? 'stage' : 'summary') + (watch && after ? '&after=' + after : '')),
   origin: () => call<OriginView>('GET', '/api/characters/origin'),
-  createCharacter: (name: string, startingWeapon: string) =>
-    call<DashboardResponse>('POST', '/api/characters', { name, startingWeapon }),
+  rerollOrigin: () => call<OriginView>('POST', '/api/characters/origin', {}),
+  /** `origin`: the draw on the screen, so that no other one becomes the character */
+  createCharacter: (name: string, startingWeapon: string, origin: string) =>
+    call<DashboardResponse>('POST', '/api/characters', { name, startingWeapon, origin }),
   chooseGrowth: (choiceId: string, optionIndex: number) =>
     call<DashboardResponse>('POST', '/api/character/growth', { choiceId, optionIndex }),
   life: (action: import('@aincrad/shared').LifeAction) =>
