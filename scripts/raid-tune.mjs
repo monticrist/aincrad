@@ -1,7 +1,7 @@
 // Full-size floor-1 raids under combat-1.9 with balance overrides, for tuning. Starts from the lab raid with the
 // production flags (landing shockwave revision, crystals for players). One line per setting.
 // Usage: node --import tsx scripts/raid-tune.mjs '<label>' '<overrides JSON: {"rout.desert.below":0.5}>' <level> <novice|experienced|captured.json> <knowledge> <seeds e.g. 1,2>
-import { BALANCE } from '@aincrad/game-data';
+import { BALANCE, getItem } from '@aincrad/game-data';
 import { readFileSync } from 'node:fs';
 import { bossRaid, initCombat, PARTY6, stepCombat } from '@aincrad/game-engine';
 const [label, over, level, loadout, knowledge, seeds, crystals = '1'] = process.argv.slice(2);
@@ -25,6 +25,9 @@ for (const seed of seeds.split(',').map(Number)) {
   // what exploring the labyrinth teaches (A37)
   if (knowledge === 'traces') for (const m of ['lordSweep', 'lordCleave', 'lordOverhead']) init.knowledge[`monster:koboldLord:ability:${m}`] = 'inferred';
   for (const c of init.combatants) if (c.kind === 'player' && +crystals && !live) c.crystal = { at: 0.15, count: +crystals };
+  // ATK=23.2 the players' weapons as if of that attack, enhanced ones (A51), in a battle captured with iron swords; MATES=23.2 the companions' to the same degree
+  const iron = getItem('ironSword').weapon.atk + BALANCE.hunting.baseAtk, asIf = (atk) => (atk ? (Number(atk) + BALANCE.hunting.baseAtk) / iron : 1);
+  for (const c of init.combatants) if (c.side === 'ally') c.atk *= asIf(c.kind === 'player' ? process.env.ATK : process.env.MATES);
   const s = initCombat(init);
   const n = {}, last = new Map(), deaths = [];
   while (s.tick < init.maxTicks && !s.outcome) {

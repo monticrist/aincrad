@@ -174,12 +174,12 @@ export function enhanceable(def: ItemDef | undefined, level = 0, used = 0): Enha
   if (!def?.weapon || !def.gear) return null;
   return { line: !def.buy ? 'crafted' : def.gear.level > 1 ? 'shop' : 'starter', floor: def.gear.floor, level, used };
 }
-/** Attack that one level adds: an even share of the way to the next weapon a shop sells. */
+/** Attack that one level adds: an even share of the way to the next weapon of its own kind. */
 export function enhanceStep(def: ItemDef): number {
   const e = enhanceable(def);
   if (!e) return 0;
   const iron = shopWeapon(def.weapon!.type, 1)!.weapon!.atk;
-  const next = e.line === 'starter' ? iron : Math.round(iron * weaponTier(e.floor + 1));
+  const next = e.line === 'starter' ? iron : Math.round(iron * weaponTier(e.floor + 1, e.line === 'crafted'));
   return (next - def.weapon!.atk) * BALANCE.enhance.line[e.line].reach / enhanceTries(e.line);
 }
 /** A weapon as it strikes with its enhancement. */
