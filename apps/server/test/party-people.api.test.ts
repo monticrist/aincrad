@@ -11,7 +11,7 @@ import { seedWorld } from '../src/db/seed.ts';
 import { killCharacter } from '../src/services/death.ts';
 
 /**
- * People finding each other and staying together (A56). What two do at once really runs at once on PostgreSQL
+ * People finding each other and staying together (A57). What two do at once really runs at once on PostgreSQL
  * (TEST_DATABASE_URL); the embedded database takes one after the other, and the outcome has to be the same.
  */
 const config = loadConfig({

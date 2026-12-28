@@ -3,7 +3,7 @@ import { openEntry, openMembers, openView, sidewaysScroll } from './fixtures.ts'
 import { hunt, newcomer, post } from './people.ts';
 
 /**
- * Players finding each other, each in a window of their own (A56), and companions as people one gets to know (A53).
+ * Players finding each other, each in a window of their own (A57), and companions as people one gets to know (A53).
  * Everything the players do here they do on the page; only what is not the subject goes through the API.
  */
 async function person(browser: Browser, name: string) {

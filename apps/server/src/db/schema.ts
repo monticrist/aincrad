@@ -55,9 +55,9 @@ export const characters = pgTable('characters', {
   startingWeapon: text('starting_weapon').notNull(),
   rngSeed: integer('rng_seed').notNull(),
   huntingPolicy: jsonb('hunting_policy').$type<HuntingPolicy>(),
-  /** when the player last looked in, to within a few minutes: a party can tell that somebody is away (A56) */
+  /** when the player last looked in, to within a few minutes: a party can tell that somebody is away (A57) */
   lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
-  /** wants to be found by a party (A56) */
+  /** wants to be found by a party (A57) */
   seeking: jsonb('seeking').$type<{ role: 'tank' | 'striker' | 'support'; purpose: PartyPurpose }>(),
   diedAt: ts('died_at'),
   deathAcknowledgedAt: ts('death_acknowledged_at'),
@@ -400,7 +400,7 @@ export const parties = pgTable('parties', {
   name: text('name').notNull(),
   status: text('status', { enum: ['forming', 'in_battle', 'disbanded'] }).notNull().default('forming'),
   tactics: jsonb('tactics').$type<Tactics>().notNull(),
-  /** the notice: what the party is out for, who may join and how (A56) */
+  /** the notice: what the party is out for, who may join and how (A57) */
   purpose: text('purpose', { enum: ['hunt', 'raid', 'story'] }).notNull().default('hunt'),
   entry: text('entry', { enum: ['open', 'ask', 'closed'] }).notNull().default('open'),
   areaId: text('area_id'),
@@ -502,7 +502,7 @@ export const partyMembers = pgTable('party_members', {
 ]);
 
 /**
- * A letter about a party (A56): a character asks to join, or the leader invites one. At most one between a party and a
+ * A letter about a party (A57): a character asks to join, or the leader invites one. At most one between a party and a
  * character, whoever wrote it. It ends with an answer, with either of them, or with time.
  */
 export const partyLetters = pgTable('party_letters', {

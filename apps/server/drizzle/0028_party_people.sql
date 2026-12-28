@@ -30,7 +30,7 @@ SELECT DISTINCT c."account_id", 'npc:' || n."npc_id" || ':met', 'verified', 1, '
 FROM "party_members" n JOIN "party_members" p ON p."party_id" = n."party_id" JOIN "characters" c ON c."id" = p."character_id"
 WHERE n."npc_id" IS NOT NULL
 ON CONFLICT DO NOTHING;--> statement-breakpoint
--- Parties used to keep their dead. The lead goes to whoever has been in the party longest; a party of nobody alive ends (A56).
+-- Parties used to keep their dead. The lead goes to whoever has been in the party longest; a party of nobody alive ends (A57).
 -- One that is fighting right now is put in order when its battle ends.
 DELETE FROM "party_members" m USING "parties" p, "characters" c
 WHERE p."id" = m."party_id" AND c."id" = m."character_id" AND p."status" = 'forming' AND c."status" = 'dead';--> statement-breakpoint

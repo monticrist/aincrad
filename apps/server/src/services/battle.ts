@@ -437,7 +437,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
   if (raid && rewards[raid.leaderCharacterId]?.died) raidOver = true;
   for (const p of ps) {
     if (p.status !== 'in_battle') continue;
-    // the fallen are no longer in it; whoever has been in it longest leads those who are left (A56)
+    // the fallen are no longer in it; whoever has been in it longest leads those who are left (A57)
     const fallen = (await playersOf(tx, p.id)).filter((x) => x.status === 'dead');
     if (await takeOut(tx, p, fallen, 'died', at)) await tx.update(parties).set({ status: 'forming', tactics: s.tactics[p.id] ?? p.tactics, ...(raid && raidOver ? { raidId: null } : {}) }).where(eq(parties.id, p.id));
   }

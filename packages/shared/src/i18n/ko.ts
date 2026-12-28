@@ -277,7 +277,7 @@ export const ko = {
     join: '들어가기',
     leave: '파티 나가기',
     disband: '파티 해산',
-    /** people finding each other and staying together (A56) */
+    /** people finding each other and staying together (A57) */
     people: {
       purpose: { hunt: '사냥', raid: '레이드 준비', story: '탐색 · 이야기' },
       purposeLabel: '목적',

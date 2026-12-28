@@ -74,7 +74,7 @@ export const BALANCE = {
     ] as ReadonlyArray<readonly [number, number]>,
   },
 
-  /** People finding each other (A56). */
+  /** People finding each other (A57). */
   party: {
     /** an unanswered letter is thrown away after this, and nobody sends more than so many at a time */
     letterHours: 72, asksPerCharacter: 5, invitesPerParty: 10,

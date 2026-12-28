@@ -4,7 +4,7 @@ import { characters, parties, partyLetters, partyMembers } from '../db/schema.ts
 import { addEvent } from './events.ts';
 
 /**
- * Who is in a party, and what becomes of it when somebody goes (A56): shared by the party page, a death and a battle's end.
+ * Who is in a party, and what becomes of it when somebody goes (A57): shared by the party page, a death and a battle's end.
  * A party belongs to the people in it, not to whoever founded it: it goes on under the one who has been in it longest, its
  * companions, its raid and its orders with it. It ends when no player is left, or when its leader ends it.
  */

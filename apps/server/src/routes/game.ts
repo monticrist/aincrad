@@ -316,7 +316,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     await leaveParty(db, account.id, now());
     return partyOut(account.id);
   });
-  /* people finding each other (A56) */
+  /* people finding each other (A57) */
   app.post('/api/party/disband', mutateLimit, async (req) => {
     const account = requireAccount(req);
     await endParty(db, account.id, now());

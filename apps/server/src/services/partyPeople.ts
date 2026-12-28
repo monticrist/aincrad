@@ -14,7 +14,7 @@ import { disband, inParty, passLead, playersOf, takeOut, tellParty } from './par
 import { whereabouts } from './towns.ts';
 
 /**
- * How people find each other and stay together (A56): a leader's notice, asking and inviting, handing the lead on, leaving.
+ * How people find each other and stay together (A57): a leader's notice, asking and inviting, handing the lead on, leaving.
  * Nobody gets into a party without its leader's word (an open door is that word, given beforehand) nor without their own.
  * Locks are taken as everywhere: characters by id, then the party, then its raid.
  */

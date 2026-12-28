@@ -168,7 +168,7 @@ it('a crowd doing everything at once gets an answer every time', async () => {
   expect(Math.max(0, ...sizes.map((x) => x.n))).toBeLessThanOrEqual(BALANCE.capacity.partyMembers);
   const lanes = await handle.db.select({ n: count() }).from(parties).where(and(isNotNull(parties.raidId), ne(parties.status, 'disbanded'))).groupBy(parties.raidId);
   expect(Math.max(0, ...lanes.map((x) => x.n))).toBeLessThanOrEqual(BALANCE.capacity.raidParties);
-  // a party goes on under somebody who is alive and in it, or it has ended (A56)
+  // a party goes on under somebody who is alive and in it, or it has ended (A57)
   const headless = await handle.db.select({ name: parties.name }).from(parties).innerJoin(characters, eq(characters.id, parties.leaderCharacterId))
     .leftJoin(partyMembers, and(eq(partyMembers.partyId, parties.id), eq(partyMembers.characterId, parties.leaderCharacterId)))
     .where(and(eq(parties.status, 'forming'), or(ne(characters.status, 'alive'), isNull(partyMembers.id))));

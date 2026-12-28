@@ -7,7 +7,7 @@ import { EmptyState } from '../ui/EmptyState.tsx';
 import { Folds } from '../ui/Folds.tsx';
 import { Plate } from '../ui/Plate.tsx';
 
-/** People finding each other (A56): parties to join, who asks to come in, whom to invite. */
+/** People finding each other (A57): parties to join, who asks to come in, whom to invite. */
 
 const P = ko.party;
 const W = P.people;

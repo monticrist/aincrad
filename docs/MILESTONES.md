@@ -180,7 +180,7 @@ Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
 - [ ] Leaving the archive counts as having looked at everything, so whoever follows a link finds no 새로 발견 on the map or in
       the bestiary.
 
-## Companions with lives of their own, parties of people (A53, A56, 2026-12-29)
+## Companions with lives of their own, parties of people (A53, A57, 2026-12-29)
 Rules, reasons and measurements: [COMPANIONS_AND_PARTIES.md](COMPANIONS_AND_PARTIES.md).
 - [x] Twenty-five companions in six towns instead of six in one. Their levels come from where they started, how they live and how far they mean
       to get; the server lives their lives minute by minute, and nothing of it grows with the player.

@@ -1,4 +1,4 @@
-# Companions and player parties (A53, A56)
+# Companions and player parties (A53, A57)
 
 The player asked for two things (2026-12-29): companions who are visibly of different levels without being random, and parties
 between people. "이런 복잡함이 필요해."
@@ -43,7 +43,7 @@ the twelfth.
 **Not built, for the user to decide:** hired companions taking about 10 % of the Col of a hunt ([ECONOMY_REFERENCES.md](ECONOMY_REFERENCES.md)).
 The fee here is still paid only for a raid. If the share comes, `way` and the features that move the fee could move the share as well.
 
-## A56. Parties of people
+## A57. Parties of people
 
 | Question | Answer | Why |
 |---|---|---|
@@ -68,6 +68,9 @@ PostgreSQL in the workflow.
 of parties, and passes on or ends those a dead character led.
 
 ## Measured
+
+Nobody measured here carries an enhanced weapon, so the stronger enhancement (A51) leaves these numbers as they are: with it in place, five of the
+hunting cells and eight of the raids were run again on the same seeds and came out the same.
 
 **Lives** (`DAYS=30 scripts/career-trials.mjs`, one run a person). Nobody died; close calls 0–4 each. After 30 days:
 

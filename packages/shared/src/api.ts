@@ -892,7 +892,7 @@ export interface KnowledgeResponse {
 }
 
 export interface DashboardResponse {
-  /** letters about a party that wait for this character's answer (A56) */
+  /** letters about a party that wait for this character's answer (A57) */
   partyLetters: number;
   character: CharacterView | null;
   /** most recent death not yet acknowledged (shown before creating a new character) */
@@ -1005,7 +1005,7 @@ export type RoleId = (typeof ROLE_IDS)[number];
 export const DIRECTIVE_CATEGORY_IDS = ['formation', 'offense', 'defense', 'targetPriority', 'switch', 'swordSkill', 'mechanic', 'recovery', 'withdrawal', 'timing'] as const;
 export type DirectiveCategoryId = (typeof DIRECTIVE_CATEGORY_IDS)[number];
 
-/** What a party is out for, and how one gets in: at once, after the leader's yes, or by invitation only (A56). */
+/** What a party is out for, and how one gets in: at once, after the leader's yes, or by invitation only (A57). */
 export const PARTY_PURPOSES = ['hunt', 'raid', 'story'] as const;
 export type PartyPurpose = (typeof PARTY_PURPOSES)[number];
 export const PARTY_ENTRIES = ['open', 'ask', 'closed'] as const;
@@ -1185,7 +1185,7 @@ export interface PartyView {
   lockReasons: Partial<Record<DirectiveCategoryId, string>>;
 }
 
-/** Somebody asks to join a party, or is asked to (A56). It waits for the other side's answer. */
+/** Somebody asks to join a party, or is asked to (A57). It waits for the other side's answer. */
 export interface PartyLetterView {
   id: string;
   kind: 'ask' | 'invite';
