@@ -72,7 +72,8 @@ export function monsterMoves(m: MonsterDef, facts: Map<string, KnownFact>): Mons
     });
   };
   add('basic', 'attack', 'basic', ko.hunting.moves.basic, PATTERN_NAMES[m.attack.pattern], m.timing, false);
-  m.abilities.forEach((ab, i) => add(`move-${i}`, `ability:${ab.id}`, ab.id, ab.nameKo, ab.attack ? PATTERN_NAMES[ab.attack.pattern] : null, ab.timing, Boolean(ab.unblockable)));
+  // numbered by what is sent, not by the species' full list: a gap would tell of a move not yet seen
+  for (const ab of m.abilities) add(`move-${out.filter((x) => x.key !== 'basic').length}`, `ability:${ab.id}`, ab.id, ab.nameKo, ab.attack ? PATTERN_NAMES[ab.attack.pattern] : null, ab.timing, Boolean(ab.unblockable));
   return out;
 }
 

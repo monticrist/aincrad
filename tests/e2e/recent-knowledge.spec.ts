@@ -59,7 +59,7 @@ const ALONE = [
   { what: 'a town', name: 'town', learnt: { 'town:f1-razel:place': 1 }, entry: ['마을', '라젤 마을', '새로 발견 1개'],
     to: '/world', there: (page: Page) => expect(page.getByRole('heading', { level: 1, name: '월드맵' })).toBeVisible() },
   { what: 'how a boss changes', name: 'boss', knows: { 'monster:koboldLord:sighted': 1 }, learnt: { 'monster:koboldLord:phase:guards': 1 }, entry: ['몬스터', LORD, '새로 발견 1개'],
-    to: '/bestiary', there: (page: Page) => expect(page.getByRole('region', { name: LORD, exact: true }).getByText('단계 변화')).toBeVisible() },
+    to: '/bestiary#monster-koboldLord', there: (page: Page) => expect(page.getByRole('region', { name: LORD, exact: true }).getByText('단계 변화')).toBeVisible() },
 ];
 for (const { what, name, knows, learnt, entry, to, there } of ALONE) {
   test(`${what} is listed when nothing else is new, and leads to where it is looked up`, async ({ page }, info) => {

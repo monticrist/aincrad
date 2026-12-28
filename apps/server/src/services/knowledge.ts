@@ -111,7 +111,8 @@ export async function knowledgeMap(db: Db | Tx, accountId: string, prefixes?: st
   const filter = prefixes && prefixes.length > 0
     ? and(eq(accountKnowledge.accountId, accountId), or(...prefixes.map((p) => like(accountKnowledge.fragmentId, `${p}%`))))
     : eq(accountKnowledge.accountId, accountId);
-  const rows = await db.select().from(accountKnowledge).where(filter);
+  // in a fixed order: whoever lists these must not see them trade places between two reads
+  const rows = await db.select().from(accountKnowledge).where(filter).orderBy(accountKnowledge.fragmentId);
   return new Map(rows.map((r) => [r.fragmentId, { observations: r.observations, confidence: r.confidence, changedAt: r.changedAt, acquiredAt: r.acquiredAt, source: r.source }]));
 }
 

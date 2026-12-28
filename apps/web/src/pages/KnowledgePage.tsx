@@ -18,7 +18,7 @@ const PAGE: Record<RecentKnowledgeView['kind'], ((id: string) => string) | null>
   town: () => '/world',
   quest: (id) => `/quests#quest-${id}`,
   errand: (id) => `/quests#errand-${id}`,
-  monster: () => '/bestiary',
+  monster: (id) => `/bestiary#monster-${id}`,
   other: null,
 };
 
