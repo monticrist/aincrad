@@ -16,13 +16,13 @@ const BEGINNINGS = 'f1-town-of-beginnings', HORUNKA = 'f1-horunka', RAZEL = 'f1-
 const WEST = 'f1-west-field', NORTH = 'f1-north-plain', EAST = 'f1-east-pass', FOREST = 'f1-horunka-forest', OUTSKIRTS = 'f1-labyrinth-outskirts';
 const WIND = 'f1-wind-grassland', TERRACE = 'f1-barren-terrace', MARSH = 'f1-reed-marsh', KEEP = 'f1-fallen-keep', VALE = 'f1-windmill-vale', HALLS = 'f1-labyrinth-halls';
 
-const meet = (town: string): QuestAsk => ({ kind: 'meet', town });
-const deliver = (itemId: string, quantity: number, town: string): QuestAsk => ({ kind: 'deliver', itemId, quantity, town });
-const search = (areaId: string, minutes: number, spare?: string): QuestGoal => ({ kind: 'search', areaId, minutes, ...(spare && { spare }) });
-const slay = (areaId: string, count: number, monsterId?: string): QuestGoal => ({ kind: 'slay', areaId, count, ...(monsterId && { monsterId }) });
-const quarry = (areaId: string, monsterId: string): QuestGoal => ({ kind: 'quarry', areaId, monsterId });
-const mapped = (areaId: string, cells: number): QuestGoal => ({ kind: 'map', areaId, cells });
-const wait = (minutes: number): QuestGoal => ({ kind: 'wait', minutes });
+export const meet = (town: string): QuestAsk => ({ kind: 'meet', town });
+export const deliver = (itemId: string, quantity: number, town: string): QuestAsk => ({ kind: 'deliver', itemId, quantity, town });
+export const search = (areaId: string, minutes: number, spare?: string): QuestGoal => ({ kind: 'search', areaId, minutes, ...(spare && { spare }) });
+export const slay = (areaId: string, count: number, monsterId?: string): QuestGoal => ({ kind: 'slay', areaId, count, ...(monsterId && { monsterId }) });
+export const quarry = (areaId: string, monsterId: string): QuestGoal => ({ kind: 'quarry', areaId, monsterId });
+export const mapped = (areaId: string, cells: number): QuestGoal => ({ kind: 'map', areaId, cells });
+export const wait = (minutes: number): QuestGoal => ({ kind: 'wait', minutes });
 const cells = (areaId: string, ...at: string[]) => Object.fromEntries(at.map((c) => [`map:${areaId}:${c}`, 1]));
 
 /** Six went into the labyrinth twenty days ago. Those whom it left behind are met one by one, and nobody has the whole of it. */

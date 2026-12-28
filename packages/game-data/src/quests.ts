@@ -1,4 +1,5 @@
 import { STORIES } from './stories.ts';
+import { STORIES_2 } from './stories2.ts';
 
 /**
  * Server-only floor quests (they reference monsters and fragments). The strategy quest is original content (A24); the
@@ -173,6 +174,7 @@ export const QUESTS: readonly QuestDef[] = [
     ],
   },
   ...STORIES,
+  ...STORIES_2,
 ];
 
 export function getQuest(id: string): QuestDef | undefined {

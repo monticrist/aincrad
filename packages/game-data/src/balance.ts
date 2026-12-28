@@ -1266,8 +1266,21 @@ export const ERRAND_LOTS = {
   'f1-nametags': { wants: { goatHorn: 6 }, gives: { col: 135 } },
   'f1-dike': { wants: { trapCord: 4 }, gives: { col: 90, items: { mistChowder: 2 } } },
   'f1-quills': { wants: { crowFeather: 8 }, gives: { col: 150 } },
+  // the second floor (A54): its materials bring 8 Col each
+  'f2-wedges': { wants: { corkVineMaterial: 12 }, gives: { col: 125 } },
+  'f2-brushes': { wants: { ledgeJackalMaterial: 12 }, gives: { col: 20, items: { healingPotion: 2 } } },
+  'f2-reins': { wants: { hornDroverMaterial: 10 }, gives: { col: 105 } },
+  'f2-buttons': { wants: { lesserTaurusStrikerMaterial: 8 }, gives: { col: 60, items: { cream: 5 } } },
+  'f2-hoops': { wants: { taurusRingHurlerMaterial: 10 }, gives: { col: 55, items: { blackBread: 4 } } },
+  'f2-litters': { wants: { taurusIronGuardMaterial: 10 }, gives: { col: 105 } },
   'f1-chalk': { wants: { oreShard: 18 }, gives: { items: { teleportCrystal: 1 } } },
 } as const;
+
+/**
+ * Who carries more Col than its floor's share (`gear.monsterCol`): what stands on the harder of floor 2's grounds (A54), or
+ * nobody would go there. Not in BALANCE, which goes to the browser: these are names of creatures.
+ */
+export const MONSTER_DEARER: Readonly<Record<string, number>> = { hornDrover: 1.5, lesserTaurusStriker: 1.7, taurusRingHurler: 1.5, taurusIronGuard: 1.7 };
 
 /** A search order changes which groups hunters approach. Surprise attacks are rolled separately. */
 export function fieldPackRange(hunters: number, search: 'cautious' | 'normal' | 'packs' = 'normal') {

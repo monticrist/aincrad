@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WEAPON_TYPES } from '@aincrad/shared';
 import {
-  BALANCE, ENCOUNTERS, HUNTING_AREAS, ITEMS, MONSTERS, NPC_ADVENTURERS, RECIPES, STARTER_KIT, STARTER_WEAPON,
+  BALANCE, ENCOUNTERS, HUNTING_AREAS, ITEMS, MONSTERS, MONSTER_DEARER, NPC_ADVENTURERS, RECIPES, STARTER_KIT, STARTER_WEAPON,
   armorTier, fieldLevelCap, gearLevel, getItem, shopStock, shopWeapon, weaponTier,
 } from '../src/index.ts';
 
@@ -29,7 +29,8 @@ describe('equipment by floor (A42)', () => {
     for (const floor of FLOORS.slice(1)) {
       const own = Object.values(MONSTERS).filter((m) => m.nativeFloor === floor);
       expect(own.length).toBeGreaterThan(0);
-      for (const m of own.filter((x) => !x.boss)) expect(m.col, m.id).toEqual(monsterCol[floor]);
+      for (const m of own.filter((x) => !x.boss && !x.named)) expect(m.col, m.id).toEqual(monsterCol[floor]!.map((n) => Math.round(n * (MONSTER_DEARER[m.id] ?? 1))));
+
       if (floor === 2) continue;
       expect(middle(floor)).toBeGreaterThan(middle(floor - 1) * 1.2);
       // prices rise no faster than pay does, give or take a fifth

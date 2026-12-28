@@ -1,5 +1,5 @@
 import type { AttackPattern, AttackProfile } from './attacks.ts';
-import { BALANCE } from './balance.ts';
+import { BALANCE, MONSTER_DEARER } from './balance.ts';
 import type { FloorDef, HuntingAreaDef } from './floors.ts';
 import type { ItemDef } from './items.ts';
 import type { MonsterAbility, MonsterDef, MonsterStats } from './monsters.ts';
@@ -36,7 +36,8 @@ function species(floor: number, id: string, nameKo: string, sprite: MonsterDef['
   UPPER_MONSTERS[id] = {
     id, nameKo, sprite, role, stats, def, intervalMs, level: floor, nativeFloor: floor, hintKo,
     hp: Math.round(hp * (1 + weaponPerFloor * above * monsterHp)), atk: atk + Math.round(armorPerFloor * above * monsterAtk),
-    evasion: 0.02, pursuit: stats.footwork / 65, xp: Math.round(hp * 0.35), col: [...monsterCol[floor]!],
+    evasion: 0.02, pursuit: stats.footwork / 65, xp: Math.round(hp * 0.35),
+    col: monsterCol[floor]!.map((n) => Math.round(n * (MONSTER_DEARER[id] ?? 1))) as [number, number],
     drops: [{ itemId, chance: 0.3 }], attack: { pattern, weapon }, affinity,
     timing: { windupMs: Math.round(intervalMs / 5), recoverMs: 400, breakable: false },
     abilities: [ability], canon: false,
@@ -51,6 +52,20 @@ species(2, 'redSpottedBeetle', '레드 스포티드 비틀', 'insect', 'bulwark'
   'bite','fangs',{ slash: 0.7, strike: 1.45 }, move('shellRam','등딱지 밀기','strike',900,1.4,'머리를 등딱지 아래로 숨긴다. 타격으로 갑각을 깨뜨리기 좋다.'), '붉은 반점 갑각');
 species(2, 'windWasp', '윈드 와스프', 'insect', 'stinger', ratings(14,12,10,5,2,4), 42,22,0,1750,
   'thrust',null,{ thrust: 1.4 }, move('dive','역풍 급강하','thrust',650,1.4,'날갯소리가 끊기자마자 급강하한다. 짧은 준비 동작은 끊을 수 없다.'), '바람벌의 날개');
+
+// the forest terraces under the city, the gorge and the foot of the tower (A54)
+species(2, 'ledgeJackal', '벼랑 승냥이', 'canine', 'skirmisher', ratings(10,11,6,7,4,6), 50,22,1,1800,
+  'bite','fangs',{ sweep: 1.35, thrust: 0.9 }, move('flank','벼랑 타기','bite',600,1.35,'한 단 위의 바위로 올라섰다가 옆에서 뛰어내린다. 준비가 짧아 끊을 수 없지만 휩쓸기에 걸리기 쉽다.'), '승냥이 꼬리털');
+species(2, 'corkVine', '코르크 덩굴', 'plant', 'sprayer', ratings(4,1,8,9,9,5), 74,23,2,2450,
+  'strike','vine',{ slash: 1.35, strike: 0.75 }, move('acidSpit','껍질 가루','spray',950,1.2,'껍질을 터뜨려 가루를 뿌린다. 가루는 가드를 통과한다. 기술 추론 후 회피 위주로 싸우면 가루의 피해가 절반이 된다.','foam'), '코르크 껍질','두드리면 튕깁니다. 줄기를 베고, 가루가 날리면 막지 말고 비키세요.');
+species(2, 'hornDrover', '뿔몰이', 'humanoid', 'charger', ratings(8,7,7,6,10,10), 78,26,2,2350,
+  'thrust',null,{ slash: 1.25, sweep: 1.1, thrust: 0.85 }, move('charge','숙인 뿔 돌진','charge',800,1.5,'뿔을 숙이자마자 한 줄로 달린다. 준비가 짧아 끊을 수 없고, 지나친 직후에 옆구리가 빈다.'), '몰이꾼의 채찍끈');
+species(2, 'lesserTaurusStriker', '레서 토러스 스트라이커', 'humanoid', 'bruiser', ratings(6,5,8,6,13,14), 94,29,3,2600,
+  'strike',null,{ slash: 1.25, thrust: 1.1, strike: 0.8 }, move('heavyCleave','쌍수 내려찍기','slam',1250,1.8,'두 손으로 망치를 머리 위까지 들었다가 내려찍는다. 긴 준비 중에 소드 스킬을 맞히면 끊긴다.'), '짧은 뿔 조각','망치가 머리 위로 올라가면 소드 스킬로 끊으세요.');
+species(2, 'taurusRingHurler', '토러스 링헐러', 'humanoid', 'stinger', ratings(8,6,14,8,6,9), 66,25,1,2200,
+  'strike',null,{ thrust: 1.3, charge: 1.2, slash: 0.9 }, move('ringThrow','고리 던지기','strike',800,1.5,'고리를 머리 위로 돌리다가 던진다. 준비가 짧아 끊을 수 없지만, 던진 뒤에는 한동안 빈손이다.'), '투척 고리','고리가 돌기 시작하면 찌르기나 돌진으로 거리를 지우세요.');
+species(2, 'taurusIronGuard', '토러스 아이언가드', 'humanoid', 'bulwark', ratings(5,4,8,3,17,9), 98,25,4,2500,
+  'slash','blade',{ strike: 1.45, slam: 1.2, slash: 0.75 }, move('shove','철갑 밀치기','strike',950,1.4,'철갑을 앞으로 세운 뒤 어깨로 민다. 준비 중에 소드 스킬로 끊을 수 있다.'), '녹슨 철갑 조각');
 
 species(3, 'treantSapling', '트렌트 새플링', 'plant', 'bruiser', ratings(5,2,6,13,8,7), 73,25,1,2450,
   'sweep','vine',{ slash: 1.35 }, move('heavyCleave','뒤집힌 가지','slam',1050,1.55,'앞뒤가 바뀌며 뒤쪽 가지가 떨어진다. 베기로 가지를 자르기 쉽다.'), '뒤틀린 어린 가지','몸통이 돌아갈 때 내려찍기를 끊으세요.');
@@ -79,7 +94,7 @@ species(5, 'moldyMummy', '몰디 머미', 'humanoid', 'bruiser', ratings(3,3,8,6
 species(5, 'ruinGolem', '유적 골렘', 'humanoid', 'bulwark', ratings(3,2,7,3,17,16), 115,34,4,2850,
   'strike',null,{ strike: 1.5, thrust: 0.7 }, move('collapse','석주 낙하','slam',1600,2,'두 주먹을 맞대면 돌기둥이 떨어진다. 준비가 길고 타격에 취약하다.'), '각인 석편');
 
-/** The main town of each floor (C28): where the teleport gate stands, and so far the only town these floors have. */
+/** The main town of each floor (C28): where the teleport gate stands. From the third floor on it is the only town so far. */
 const GATES: Record<number, { id: string; nameKo: string; noteKo: string }> = {
   2: { id: 'f2-urbus', nameKo: '울바스', noteKo: '탁자 모양 산을 파내어 만든 2층의 거점.' },
   3: { id: 'f3-zumfut', nameKo: '줌푸트', noteKo: '커다란 나무 속을 파고 층층이 쌓아 올린 3층의 거점.' },
@@ -88,7 +103,7 @@ const GATES: Record<number, { id: string; nameKo: string; noteKo: string }> = {
 };
 
 function zone(floor: number, key: string, nameKo: string, scene: HuntingAreaDef['scene'],
-  weights: Record<string, number>, publicNoteKo: string, map: string[], from?: string) {
+  weights: Record<string, number>, publicNoteKo: string, map: string[], from?: string, own: Partial<HuntingAreaDef> = {}) {
   const id = 'f' + floor + '-' + key;
   const gate = GATES[floor]!;
   UPPER_FLOORS[floor] ??= { floor, nameKo: '제' + floor + '층', canon: false, activityLocations: [],
@@ -100,14 +115,60 @@ function zone(floor: number, key: string, nameKo: string, scene: HuntingAreaDef[
     roads: [{ town: gate.id, bouts: from ? 20 : 12, cells: 0 }], crystalAllowed: true,
     spawns: Object.entries(weights).map(([monsterId, weight]) => ({ monsterId, weight })),
     ...(from && { trail: { from, cells: 6 } }),
+    ...own,
   };
   return id;
 }
 
+const road = (town: string, bouts: number, cells = 0) => ({ town, bouts, cells });
+const URBUS = GATES[2]!.id, MAROME = 'f2-marome', TARAN = 'f2-taran';
 const savanna = zone(2,'savanna','황금빛 사바나','meadow',{ tremblingCow: 72, tremblingOx: 28 },
-  '물가에 찍힌 발굽 자국이 동쪽 산기슭까지 이어진다.', ['GGGGGTGG','GGPPCGGG','EPPGPPPG','GDGWWGPG','GGWWGGGG']);
-zone(2,'east-crags','동부 바위산','meadow',{ redSpottedBeetle: 60, windWasp: 40 },
-  '바위틈에서 날개가 돌에 부딪히는 소리가 난다.', ['RRRGGDRR','RGGPPPRG','EPPRRPGG','RCPPGPRR','RRGGGRRR'],savanna);
+  '물가에 찍힌 발굽 자국이 동쪽 산기슭까지 이어진다.', ['GGGGGTGG','GGPPCGGG','EPPGPPPG','GDGWWGPG','GGWWGGGG'], undefined,
+  { roads: [road(MAROME, 7, 4), road(URBUS, 12)] });
+const crags = zone(2,'east-crags','동부 바위산','meadow',{ redSpottedBeetle: 60, windWasp: 40 },
+  '바위틈에서 날개가 돌에 부딪히는 소리가 난다.', ['RRRGGDRR','RGGPPPRG','EPPRRPGG','RCPPGPRR','RRGGGRRR'],savanna,
+  { roads: [road(MAROME, 9, 3), road(URBUS, 20)] });
+/**
+ * Floor 2 made wide (A54): two more towns (C36), the forest terraces below the city, and the way to the labyrinth. Grounds,
+ * maps, distances and who lives there are ours, the names of the three taurus kinds aside.
+ */
+UPPER_FLOORS[2]!.towns.push(
+  { id: MAROME, nameKo: '마로메', kind: 'town', safeZone: true, risk: 'safeZone', canon: true, canonRef: ['C36'],
+    noteKo: '사바나 가장자리의 작은 마을. 울타리가 집보다 많고, 아침마다 젖 짜는 소리가 난다.' },
+  { id: TARAN, nameKo: '타란', kind: 'town', safeZone: true, risk: 'safeZone', canon: true, canonRef: ['C36'],
+    noteKo: '협곡 끝의 마을. 미궁에 가장 가까워서, 탑을 오를 사람들이 광장에 모인다.' },
+);
+zone(2,'ledge-wood','선반 숲','forest',{},
+  '도시를 떠받친 산비탈이 선반처럼 층져 있다. 아래 단으로 내려갈수록 머리 위가 어두워진다.', ['TTGPPTTD','TGPPTGTT','EPPTCPPG','TDTPPTGT','TTTGPPDT'],undefined,
+  { roads: [road(URBUS, 8), road(MAROME, 14, 7)], surroundChance: 0.015, encounterChance: 0.68, spawns: [
+    { monsterId: 'ledgeJackal', weight: 0.5, with: [{ monsterId: 'corkVine', chance: 0.15 }] },
+    { monsterId: 'corkVine', weight: 0.4, with: [{ monsterId: 'ledgeJackal', chance: 0.3 }] },
+    { monsterId: 'windWasp', weight: 0.1 }] });
+const gorge = zone(2,'horn-gorge','뿔자국 협곡','crag',{},
+  '벽 양쪽에 같은 높이로 긁힌 자국이 이어진다. 소가 혼자 낸 자국은 아니다.', ['RRRGPPRR','RDPPRPPG','EPPRRCPP','RGPPPPRR','RRDRGGDR'],crags,
+  { roads: [road(TARAN, 5, 3), road(MAROME, 13, 6), road(URBUS, 28)], encounterChance: 0.66, surroundChance: 0.025, spawns: [
+    { monsterId: 'hornDrover', weight: 0.5, with: [{ monsterId: 'tremblingOx', chance: 0.4 }] },
+    { monsterId: 'tremblingOx', weight: 0.3, with: [{ monsterId: 'hornDrover', chance: 0.35 }] },
+    { monsterId: 'ledgeJackal', weight: 0.2 }] });
+zone(2,'labyrinth','원통 미궁 외곽','ruins',{},
+  '바위산 너머 둥근 탑. 둘레의 발자국은 모두 입구 쪽으로 모이고, 나온 자국은 드물다.', ['RRDPRRPR','RPPPRPCR','EPPPPPPR','RPPRRDPR','RRPPPDPR'],gorge,
+  { roads: [road(TARAN, 7, 2), road(URBUS, 34)], encounterChance: 0.66, surroundChance: 0.05, spawns: [
+    { monsterId: 'lesserTaurusStriker', weight: 0.45, with: [{ monsterId: 'taurusRingHurler', chance: 0.4 }] },
+    { monsterId: 'taurusRingHurler', weight: 0.25, with: [{ monsterId: 'taurusIronGuard', chance: 0.5 }] },
+    { monsterId: 'taurusIronGuard', weight: 0.3, with: [{ monsterId: 'taurusRingHurler', chance: 0.35 }] }] });
+
+/** The named one of floor 2's stories (A47, A54). It stands on no ground's table: only whoever is after it meets it. */
+UPPER_MONSTERS.oneHorn = {
+  named: { company: 'tremblingCow' }, role: 'charger', id: 'oneHorn', nameKo: '외뿔', sprite: 'beast', canon: false, nativeFloor: 2, level: 2,
+  stats: ratings(8,7,10,6,16,16), hp: 290, atk: 33, def: 4, intervalMs: 2400, evasion: 0.03, pursuit: 0.15,
+  xp: 180, col: [60, 90], drops: [{ itemId: 'tremblingOxMaterial', chance: 1 }],
+  attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 600, recoverMs: 700, breakable: true },
+  affinity: { slash: 1.2, sweep: 1.1, thrust: 0.85 },
+  hintKo: '뿔이 있는 쪽으로만 받습니다. 없는 쪽으로 비키세요.',
+  abilities: [{ id: 'charge', kind: 'charge', attack: { pattern: 'charge', weapon: null }, nameKo: '외뿔 받기',
+    factKo: '고개를 한쪽으로 기울이고 길게 달려온다. 준비가 길어 소드 스킬로 끊을 수 있고, 빗나가면 한참 뒤에야 멈춘다.', chance: 0.3, power: 1.8,
+    telegraphed: true, timing: { windupMs: 1300, recoverMs: 1700, breakable: true } }],
+};
 const mist = zone(3,'mist','길 잃는 안개 숲','forest',{ treantSapling: 60, roaringWolf: 40 },
   '길을 표시한 나무가 돌아오는 길에는 반대쪽을 향해 있었다.', ['TTGTGTTT','TCPPGGDT','EGTPPTGT','TPPPGPGT','TTTGTTTT']);
 zone(3,'thicket','거미줄 수림','forest',{ thicketSpider: 75, elderTreant: 25 },
