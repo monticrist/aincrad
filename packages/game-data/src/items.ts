@@ -107,12 +107,17 @@ export const ITEMS: Record<string, ItemDef> = {
   oreShard: { id: 'oreShard', nameKo: '검은 광석 조각', kind: 'material', stackable: true, sell: 36, descKo: '미궁의 벽과 같은 색을 띤 무거운 조각.', canon: false },
   riverTrout: { id: 'riverTrout', nameKo: '강송어', kind: 'material', stackable: true, sell: 5, descKo: '소금구이와 차우더의 재료.', canon: false },
   silverChar: { id: 'silverChar', nameKo: '은빛 곤들매기', kind: 'material', stackable: true, sell: 15, descKo: '귀환 전골의 재료.', canon: false },
+  rye: { id: 'rye', nameKo: '흑맥', kind: 'material', stackable: true, sell: 3, descKo: '텃밭에서 거둔 검은 알곡. 빵을 굽거나 밑밥으로 쓴다.', canon: false },
+  fieldPotato: { id: 'fieldPotato', nameKo: '들감자', kind: 'material', stackable: true, sell: 6, descKo: '텃밭에서 캔 감자. 조리거나 미끼로 쓴다.', canon: false },
+  calmLeaf: { id: 'calmLeaf', nameKo: '달맞이잎', kind: 'material', stackable: true, sell: 11, descKo: '밤에 펴지는 잎. 말려서 차를 달인다.', canon: false },
+  cream: { id: 'cream', nameKo: '크림', kind: 'consumable', stackable: true, sell: 4, descKo: '작은 단지에 담긴 크림. 요리를 배우면 검은 빵에 발라 먹을 수 있다.', canon: true, canonRef: ['C34'] },
   ...UPPER_ITEMS,
 };
 
 for (const { id, name, relief } of MEALS) {
-  ITEMS[id] = { id, nameKo: name, kind: 'consumable', stackable: true, sell: Math.ceil(relief * 0.9),
-    descKo: '마을의 스킬 → 생활 공방에서 먹으면 스트레스 −' + relief, canon: false };
+  ITEMS[id] = { id, nameKo: name, kind: 'consumable', stackable: true, sell: Math.round(relief * BALANCE.food.sellPerRelief),
+    ...(id === 'blackBread' && { buy: BALANCE.food.bread }),
+    descKo: `마을에서나 사냥 중 야영할 때 먹으면 스트레스 −${relief}`, ...(id === 'creamBread' || id === 'blackBread' ? { canon: true, canonRef: ['C34'] } : { canon: false }) };
 }
 /** The shops of the floors above, one line each: original names, attack and defence by floor (A42). */
 const SHOP_LINES = [
@@ -192,7 +197,7 @@ export const STARTER_WEAPON: Record<WeaponType, string> = {
 export const STARTER_KIT = { armor: 'clothTunic', potions: 3 } as const;
 
 /** Every town sells what keeps one alive. */
-const SUPPLIES = ['healingPotion', 'teleportCrystal'];
+const SUPPLIES = ['healingPotion', 'teleportCrystal', 'blackBread'];
 /** What the Town of Beginnings sells to wear (original). */
 const FIRST_LINE = [
   'leatherCoat',

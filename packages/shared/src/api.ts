@@ -232,6 +232,9 @@ export const lifeActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('work'), id: z.string().min(1).max(48), count: z.number().int().min(1).max(24) }).strict(),
   /** `used`: the tries spent on it when the order was given, so that the same order cannot count twice */
   z.object({ kind: z.literal('enhance'), id: z.string().uuid(), by: z.enum(['self', 'town']), extra: z.boolean(), used: z.number().int().min(0).max(20) }).strict(),
+  /** `free`: the empty beds there were when the order was given, so that the same order cannot sow twice */
+  z.object({ kind: z.literal('sow'), id: z.string().min(1).max(48), beds: z.number().int().min(1).max(12), free: z.number().int().min(1).max(12) }).strict(),
+  z.object({ kind: z.literal('harvest') }).strict(),
 ]);
 export type LifeAction = z.infer<typeof lifeActionSchema>;
 
@@ -758,6 +761,9 @@ export interface PsycheReportView {
   }[];
 }
 
+/** the kitchen garden (A52): how many beds there are, and what stands in those that are sown */
+export interface GardenView { beds: number; sown: { bed: number; crop: string; readyAt: string }[] }
+
 export interface CharacterView {
   id: string;
   name: string;
@@ -779,6 +785,8 @@ export interface CharacterView {
   acquiredFeatures?: FeatureId[];
   /** Phase 12: persistent stress 0–100, counting rest in town up to now; absent on older servers */
   stress?: number;
+  /** null: has not learned to farm */
+  garden?: GardenView | null;
   familiarity: FamiliarityView;
   practice: {
     floor: number;

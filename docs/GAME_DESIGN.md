@@ -153,6 +153,11 @@ from 8 % to 110 % of the floor's shop weapon, and from +5 on a miss takes a leve
 odds; the smith in town does the first three for half as much again. Nothing breaks, and a weapon taken as far as it goes is still
 behind the next floor's shop. Rules, tables and measurements: [LIFE_SKILLS.md](LIFE_SKILLS.md).
 
+#### Food (A52)
+Potions heal, food calms, and neither does the other's work. Dishes are made of what monsters leave behind, of fish, and of crops from a
+kitchen garden whose beds are paid for when sown and grow while their owner hunts. Black bread is sold everywhere; what goes on it is earned.
+No food sells for more than went into it. [LIFE_SKILLS.md](LIFE_SKILLS.md)
+
 ### 4.6 Starting weapons (Milestone 1)
 One-Handed Sword, Rapier, Dagger, One-Handed Mace, Two-Handed Spear. Each starts its matching weapon skill at
 proficiency 0 in slot 1. Choice is cosmetic-free and build-relevant only.

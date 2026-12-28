@@ -7,6 +7,7 @@ import type { Db, Tx } from '../db/client.ts';
 import { activities, characters, characterSkills, inventoryItems } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { lockLivingCharacter, type CharacterRow } from './characters.ts';
+import { harvest, sow } from './garden.ts';
 import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, itemName } from './inventory.ts';
@@ -77,6 +78,9 @@ export async function workshop(db: Db, accountId: string, action: LifeAction, no
     }
     // a blow at the anvil takes no hours: it can be had between whatever else is done in town
     if (action.kind === 'enhance') return enhance(tx, accountId, ch, action, now);
+    // nor does the garden: it grows by itself, and is seen to in passing
+    if (action.kind === 'sow') return sow(tx, ch, action, now);
+    if (action.kind === 'harvest') return harvest(tx, ch, now);
     if (active) throw new GameError('activity_busy');
     const skills = await tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id));
     if (action.kind === 'learn') {
@@ -91,7 +95,7 @@ export async function workshop(db: Db, accountId: string, action: LifeAction, no
       return;
     }
     const r = RECIPES.find(row => row.id === action.id);
-    if (!r) throw new GameError('invalid_request');
+    if (!r || r.grow) throw new GameError('invalid_request');
     const skill = skills.find(s => s.skillId === r.skill);
     if (!skill || !activeSkill(skill)) throw new GameError('skill_not_slotted');
     if (!canUseChild(skill, r.id)) throw new GameError('invalid_request');

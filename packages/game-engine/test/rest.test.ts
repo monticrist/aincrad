@@ -196,6 +196,13 @@ describe('the strain of fighting (A48)', () => {
     expect(cook.r.state.life!.cooking).toBeGreaterThan(60);
     expect(angler.r.camp.caught.riverTrout).toBeGreaterThan(0);
     expect(angler.r.drops.riverTrout).toBe(angler.r.camp.caught.riverTrout);
+    // a better meal brought along is eaten when it is needed, even by a cook; what was made for home is never cooked out here (A52)
+    const packed = length({ life: { cooking: 60 }, pantry: { boarMeat: 4, creamBread: 1 }, combatRules: 'hunt-2' });
+    expect(packed.r.camp).toMatchObject({ eaten: { creamBread: 1 }, cooked: {} });
+    expect(packed.bouts).toBeLessThan(cook.bouts);
+    const raw = length({ life: { cooking: 1000, fishing: 1000 }, pantry: { rye: 4, blackBread: 0, cream: 4, slimeCore: 4 }, knowledge: waterKnown });
+    expect(raw.r.camp.cooked).toEqual({});
+    expect(raw.r.camp.used).toEqual({});
     // without the skill nobody cooks, and raw meat calms nobody
     expect(length({ pantry: { boarMeat: 4 } }).r.camp).toMatchObject({ cooked: {}, eaten: {}, used: {} });
   });

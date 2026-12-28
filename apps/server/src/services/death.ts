@@ -3,7 +3,7 @@ import type { DeathView } from '@aincrad/shared';
 import { getHuntingArea, getMonster } from '@aincrad/game-data';
 import type { DeathCause } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characterDeaths, characterSkills, characters, inventoryItems, raids } from '../db/schema.ts';
+import { activities, characterDeaths, characterSkills, characters, gardenPlots, inventoryItems, raids } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import type { CharacterRow } from './characters.ts';
 import { recordCol } from './ledger.ts';
@@ -36,6 +36,7 @@ export async function killCharacter(
   await cancelAuctionsOnDeath(tx, ch.id, at);
   await tx.delete(inventoryItems).where(eq(inventoryItems.characterId, ch.id));
   await tx.delete(activities).where(eq(activities.characterId, ch.id));
+  await tx.delete(gardenPlots).where(eq(gardenPlots.characterId, ch.id));
   await tx.update(characters).set({ status: 'dead', hp: 0, col: 0, level, diedAt: at, version: ch.version + 1 })
     .where(eq(characters.id, ch.id));
   await recordCol(tx, ch.id, 'death', -ch.col, at);

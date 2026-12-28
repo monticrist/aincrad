@@ -186,6 +186,14 @@ Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
 - [x] `npm run col -w apps/server` prints what came in and what left, by cause. First measure of how much of the Col leaves again, before
       anything else is priced ([ECONOMY_REFERENCES.md](ECONOMY_REFERENCES.md)).
 
+## Bread, cream and a garden (A52, 2026-12-29)
+Food calms, potions heal. Cooking reaches from the field and the water to a garden, and costs a little Col every day.
+- [x] Story 「빵에 바를 것」: cream for the black bread everybody eats (C34 for the premise; people and events are ours).
+- [x] Nine dishes made in town, of what monsters leave behind on floors 1, 2 and 4, of crops, bread and cream. Camps cook as before.
+- [x] Farming, the fifth life skill: beds are paid for when sown and grow by the clock while their owner hunts; migration `0027`.
+- [x] Bait for the fishing rod out of the garden.
+- [x] No food is a way to make Col any more (`packages/game-data/test/kitchen.test.ts`).
+
 ## Enhancing weapons (A51, 2026-12-29)
 Col piled up with nothing to buy. Weapons can now be enhanced at the smithy: a set number of tries, falling odds, rising cost, a level lost on a
 miss from +5 on. Rules and measurements in [LIFE_SKILLS.md](LIFE_SKILLS.md), what they rest on in

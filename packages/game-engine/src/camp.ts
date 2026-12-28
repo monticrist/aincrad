@@ -66,17 +66,17 @@ export type Life = Partial<Record<LifeId, number>>;
 
 /** Food a camp can use: the ingredients of cooking recipes, and meals ready to eat. The hunt carries these in `pantry`. */
 export const CAMP_FOOD: ReadonlySet<string> = new Set([
-  ...MEALS.map((m) => m.id), ...RECIPES.filter((r) => r.skill === 'cooking').flatMap((r) => Object.keys(r.inputs)),
+  ...MEALS.map((m) => m.id), ...RECIPES.filter((r) => r.skill === 'cooking' && !r.home).flatMap((r) => Object.keys(r.inputs)),
 ]);
 
 export const recipeBouts = (r: Recipe) => Math.max(1, Math.round(r.minutes * 60 / BALANCE.hunting.boutSeconds));
 export const getRecipe = (id: string) => RECIPES.find((r) => r.id === id);
 export const mealRelief = (id: string) => MEALS.find((m) => m.id === id)?.relief ?? 0;
 
-/** recipes of a life skill this character has mastered enough to use, easiest first */
+/** recipes of a life skill this character has mastered enough to use, easiest first. What is made at home is not made out there (A52). */
 function usable(skill: LifeId, life: Life | undefined): Recipe[] {
   const prof = life?.[skill];
-  return prof === undefined ? [] : RECIPES.filter((r) => r.skill === skill && prof >= r.need).sort((a, b) => a.need - b.need);
+  return prof === undefined ? [] : RECIPES.filter((r) => r.skill === skill && !r.home && prof >= r.need).sort((a, b) => a.need - b.need);
 }
 
 export const canMake = (r: Recipe, pantry: Record<string, number>) =>

@@ -190,6 +190,13 @@
       "when": 1798475464218,
       "tag": "0026_col_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798477404295,
+      "tag": "0027_kitchen_garden",
+      "breakpoints": true
     }
   ]
 }

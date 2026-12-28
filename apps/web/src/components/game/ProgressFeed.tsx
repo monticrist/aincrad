@@ -15,6 +15,7 @@ export function describe(e: CharacterEventView, now: number): string {
   /** events from before towns were places of their own do not say which one it was */
   const town = typeof p.townKo === 'string' ? p.townKo : '마을';
   switch (e.type) {
+    case 'garden_sown': return ko.workshop.garden.sown(String(p.name), Number(p.beds), Number(p.cost));
     case 'life_learned': return skillName(p.skillId) + ' 입문 · −' + p.cost + ' Col';
     case 'life_started': return String(p.name) + ' · ' + p.count + '회 시작';
     case 'weapon_enhanced': return ko.workshop.enhance.event[p.ok ? 'took' : 'missed'](String(p.name), Number(p.level)) + ' · −' + fmt(Number(p.cost)) + ' ' + ko.character.col

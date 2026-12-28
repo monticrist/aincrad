@@ -308,6 +308,15 @@ export const inventoryItems = pgTable('inventory_items', {
   check('inventory_nonstack_single', sql`${t.stackable} OR ${t.quantity} = 1`),
 ]);
 
+/** The kitchen garden (A52): a row for every bed that is sown, gone with the harvest. */
+export const gardenPlots = pgTable('garden_plots', {
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  bed: integer('bed').notNull(),
+  crop: text('crop').notNull(),
+  sownAt: ts('sown_at').notNull(),
+  readyAt: ts('ready_at').notNull(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.bed] }), check('garden_bed_range', sql`${t.bed} BETWEEN 0 AND 11`)]);
+
 export interface DeathSummary {
   level: number;
   attributes: Attributes;

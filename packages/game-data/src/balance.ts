@@ -619,6 +619,18 @@ export const BALANCE = {
     /** a story with a clock is marked as pressing when this many hours are left */
     hurryHours: 12,
   },
+  /** food (A52): what the baker asks for a loaf, and what a shop pays for a cooked meal, by the stress it relieves */
+  food: { bread: 12, sellPerRelief: 0.25 },
+  /**
+   * The kitchen garden (A52): seed and rent are paid when a bed is sown, and that is where the Col of it goes for good. A crop
+   * sells for less than it cost to grow: it is worth its price only to whoever cooks or fishes with it.
+   */
+  garden: {
+    /** beds by farming proficiency */
+    beds: [[0, 2], [100, 3], [350, 4], [750, 5]],
+    /** a bed of each crop: what sowing it costs, the hours it takes and how much it bears */
+    crops: { rye: { col: 12, hours: 4, bears: 3 }, fieldPotato: { col: 24, hours: 6, bears: 3 }, calmLeaf: { col: 45, hours: 9, bears: 3 } },
+  },
   /** errands: small favours asked for again and again (A49); what each takes and gives is in ERRAND_LOTS below */
   errand: {
     /** people who speak to one about something in the pack, when coming into their town */
@@ -1238,13 +1250,13 @@ export type Balance = typeof BALANCE;
  */
 export const ERRAND_LOTS = {
   'f1-thread': { wants: { wormSilk: 10 }, gives: { col: 90 } },
-  'f1-clappers': { wants: { beetleShell: 8 }, gives: { col: 80, items: { emberSkewer: 3 } } },
+  'f1-clappers': { wants: { beetleShell: 8 }, gives: { col: 90, items: { emberSkewer: 3 } } },
   'f1-plaster': { wants: { nepenthesSap: 8 }, gives: { col: 100, items: { healingPotion: 1 } } },
   'f1-soles': { wants: { wolfFang: 8 }, gives: { col: 160 } },
   'f1-blankets': { wants: { waspSting: 15 }, gives: { col: 170 } },
-  'f1-shears': { wants: { dustCrystal: 4 }, gives: { col: 80, items: { highlandStew: 2 } } },
+  'f1-shears': { wants: { dustCrystal: 4 }, gives: { col: 92, items: { cream: 4 } } },
   'f1-nametags': { wants: { goatHorn: 6 }, gives: { col: 135 } },
-  'f1-dike': { wants: { trapCord: 4 }, gives: { col: 65, items: { mistChowder: 2 } } },
+  'f1-dike': { wants: { trapCord: 4 }, gives: { col: 90, items: { mistChowder: 2 } } },
   'f1-quills': { wants: { crowFeather: 8 }, gives: { col: 150 } },
   'f1-chalk': { wants: { oreShard: 18 }, gives: { items: { teleportCrystal: 1 } } },
 } as const;

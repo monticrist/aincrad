@@ -12,7 +12,7 @@ import {
 import { ATTRIBUTE_KEYS, CHAIN_BASIC, CHAIN_WAIT, speciesTables, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characterEvents, characterQuests, characterSkills, characters, type ActivityState } from '../db/schema.ts';
+import { activities, characterEvents, characterQuests, characterSkills, characters, type ActivityState, gardenPlots } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { eachInTurn, inTurns, Turnstile } from '../turns.ts';
 import { campReportView, createPendingChoices, lockLivingCharacter, type CharacterRow } from './characters.ts';
@@ -664,6 +664,7 @@ export async function devAdvance(db: Db, accountId: string, minutes: number, rng
     }).where(eq(activities.characterId, ch.id));
     // the clocks of its stories run with the hunt's, and the news so far is as much older
     const back = sql.raw(`interval '${shift} milliseconds'`);
+    await tx.update(gardenPlots).set({ sownAt: sql`${gardenPlots.sownAt} - ${back}`, readyAt: sql`${gardenPlots.readyAt} - ${back}` }).where(eq(gardenPlots.characterId, ch.id));
     await tx.update(characterEvents).set({ createdAt: sql`${characterEvents.createdAt} - ${back}` }).where(eq(characterEvents.characterId, ch.id));
     await tx.update(characterQuests).set({ startedAt: sql`${characterQuests.startedAt} - ${back}`, stepAt: sql`${characterQuests.stepAt} - ${back}` })
       .where(and(eq(characterQuests.characterId, ch.id), eq(characterQuests.status, 'active')));

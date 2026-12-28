@@ -1112,12 +1112,14 @@ class Pass {
     }
     if (need <= 0) return;
     const dish = campDish(this.s.life, pantry, need);
-    if (dish) {
+    const meal = carriedMeal(pantry, need);
+    // Whoever brought a better meal along eats that one, instead of saving it for a worse day (A52, hunt-2).
+    const enough = !this.hunt2 || !meal || mealRelief(dish?.output ?? '') >= Math.min(need, mealRelief(meal));
+    if (dish && enough) {
       camp.cooking = { recipe: dish.id, left: recipeBouts(dish) };
       ev.cook = dish.id;
       return;
     }
-    const meal = carriedMeal(pantry, need);
     if (meal) {
       this.use(meal, 1);
       this.eat(meal);

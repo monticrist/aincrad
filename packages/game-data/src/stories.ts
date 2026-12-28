@@ -298,6 +298,54 @@ export const STORIES: readonly QuestDef[] = [
     ],
   },
   {
+    id: 'f1-cream', floor: 1, level: 4, nameKo: '빵에 바를 것', canon: false, canonRef: ['C34'],
+    summaryKo: '라젤의 암소가 밤마다 울타리를 부수고 나간다. 그 뒤로 젖이 나오지 않아 빵에 바를 것이 없다.',
+    lead: { town: RAZEL, level: 3, textKo: '라젤의 식탁마다 검은 빵만 놓여 있었다. 빈 크림 단지를 든 사람이 부서진 울타리 앞에 서 있다.' },
+    giver: { nameKo: '베르타', town: RAZEL },
+    steps: [
+      {
+        id: 'fence', nameKo: '부서진 울타리', requirement: search(WIND, 20), requirementKo: '바람결 초원에서 암소의 발자국 따라가기',
+        textKo: '“순한 애였어. 사흘 전까지는.” 베르타가 부러진 말뚝을 주워 들었다. 암소는 해가 지면 울타리를 부수고 나갔다가 새벽에 뿔에 흙을 묻히고 돌아온다고 한다. 젖은 한 방울도 나오지 않는다. “어디 가는지만 봐 줘.” 깊게 팬 발굽 자국이 바람결 초원으로 이어진다.',
+      },
+      {
+        id: 'charge', nameKo: '들이받는 쪽', requirement: slay(WIND, 20), requirementKo: '바람결 초원에서 암소에게 몰려드는 것들 물리치기',
+        textKo: '초원 한가운데서 암소가 짐승들을 들이받고 있었다. 쫓기는 줄 알았는데 쫓는 쪽이었다. 하나를 날려 보내면 다시 같은 자리로 돌아가 선다. 등 뒤에 마른 구덩이가 하나 있다. 그 안에서 가느다란 울음소리가 들렸다.',
+      },
+      {
+        id: 'calf', nameKo: '구덩이 속의 송아지',
+        textKo: '송아지는 태어난 지 며칠 되지 않아 보였다. 다리 하나가 돌 틈에 끼어 부어 있다. 어미는 밤마다 와서 젖을 먹이고, 낮에는 아무 일 없다는 듯 우리로 돌아갔던 것이다. 돌은 치웠다. 송아지는 일어서려다 주저앉았다. 해가 지고 있다.',
+        branches: [
+          { id: 'carry', nameKo: '송아지를 안고 돌아간다', textKo: '더 어두워지기 전에 마을로 간다. 어미도 따라올 것이다.', next: 'carry' },
+          { id: 'stay', nameKo: '걸을 수 있을 때까지 지킨다', textKo: '어미가 하던 일을 하룻밤 나눠서 한다.', next: 'stay' },
+        ],
+      },
+      {
+        id: 'carry', nameKo: '뒤따르는 발소리', requirement: meet(RAZEL), requirementKo: '라젤의 베르타에게 송아지 데려가기', actionKo: '송아지 내려놓기', next: 'end:carry',
+        textKo: '송아지는 보기보다 무거웠다. 암소는 열 걸음 뒤에서 따라왔다. 이쪽이 멈추면 멈추고, 걸으면 걷는다. 뿔은 한 번도 이쪽을 향하지 않았다. 마을의 불빛이 보이자 암소가 처음으로 앞장을 섰다.',
+      },
+      {
+        id: 'stay', nameKo: '번갈아 서는 밤', requirement: search(WIND, 30), requirementKo: '바람결 초원의 구덩이 곁을 지키기',
+        textKo: '구덩이 앞에 앉자 암소가 한참 이쪽을 보더니 반대편에 섰다. 한쪽을 맡기겠다는 뜻 같았다. 가방에 있던 검은 빵을 꺼내 씹었다. 돌 같다. 송아지가 코를 들이밀고 냄새를 맡다가 고개를 돌렸다.',
+      },
+      {
+        id: 'dawn', nameKo: '네 발로', requirement: meet(RAZEL), requirementKo: '라젤의 베르타에게 함께 돌아가기', actionKo: '우리 문 열기', next: 'end:stay',
+        textKo: '동이 틀 무렵 송아지가 일어섰다. 세 번 넘어지고 네 번째에 섰다. 암소가 송아지의 등을 핥고는 마을 쪽으로 걷기 시작했다. 따라오라는 듯 한 번 돌아보았다.',
+      },
+    ],
+    endings: [
+      {
+        id: 'carry', nameKo: '담장 위의 두 조각', reward: { xp: 150, col: 100, items: { creamBread: 2, cream: 3 } },
+        textKo: '이튿날 단지가 찼다. 베르타는 검은 빵을 반으로 갈라 크림을 흘러내리도록 발라 주었다. 담장에 앉아 한 입 베어 물었다. 어제까지 돌 같던 그 빵이 맞는지 다시 보게 된다. 다 먹고도 한참 손가락을 핥았다. “하나 더 있어.”',
+        trace: { town: RAZEL, textKo: '울타리는 낮아졌다. 암소와 송아지가 담장 너머로 지나가는 사람을 구경한다.' },
+      },
+      {
+        id: 'stay', nameKo: '아침 식탁', reward: { xp: 160, col: 100, items: { creamBread: 2, cream: 3 } },
+        textKo: '베르타는 송아지를 보고 주저앉았다가, 울다가, 웃다가, 부엌으로 뛰어갔다. 식탁에 놓인 것은 검은 빵과 갓 저은 크림뿐이었다. 두껍게 발라 말없이 먹었다. 밤새 굳었던 어깨가 풀리는 것을 그제야 알았다.',
+        trace: { town: RAZEL, textKo: '베르타네 식탁에 의자가 하나 더 놓였다. 가운데에는 늘 크림 단지가 있다.' },
+      },
+    ],
+  },
+  {
     id: 'f1-well', floor: 1, level: 5, nameKo: '우물지기', arcKo: SIX, canon: false,
     summaryKo: '라젤의 우물에는 모래를 뒤집어쓰고도 떠나지 않는 사람이 있다.',
     lead: { town: RAZEL, map: { areaId: TERRACE, cells: 2 }, textKo: '라젤의 우물에서 모자를 눌러쓴 사람이 두레박의 모래를 털고 있었다. 밤에도 그 자리라고 한다.' },

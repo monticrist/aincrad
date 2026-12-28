@@ -3,7 +3,7 @@
 // node --import tsx scripts/endurance-trials.mjs [hours per life] [lives per row] [ground id part…]
 // CASES=lv2,lv5,lv5:3   hunters (`:n` = with companions, n in all)    POLICY='{"breakAt":45}'   added to the starting policy
 // RESTS=40,60,90   one row for each of these rest lines    PACK=10,1   potions and teleport crystals taken along
-// LIFE='{"cooking":100}'   slotted life skills    MEALS=3   carried ember skewers
+// LIFE='{"cooking":100}'   slotted life skills    MEALS=3   carried ember skewers, or MEALS='{"creamBread":3}'
 // Everybody fights by the server's rules (`liveState`), and companions tire along with the hunter.
 import { BALANCE, HUNTING_AREAS, NPC_ADVENTURERS, getItem, shopWeapon } from '@aincrad/game-data';
 import { STARTING_POLICY, npcAlly, simulateHunting, stressOf } from '@aincrad/game-engine';
@@ -24,11 +24,12 @@ const cases = (process.env.CASES ?? 'lv2,lv5,lv5:3').split(',').flatMap((c) => {
   const [hunter, size = '1'] = c.split(':');
   return (rests.length ? rests : [undefined]).map((restAt) => ({ hunter, size: Number(size), restAt }));
 });
+const meals = typeof JSON.parse(process.env.MEALS ?? '{}') === 'number' ? { emberSkewer: Number(process.env.MEALS) } : JSON.parse(process.env.MEALS ?? '{}');
 const total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 
 function run(area, { hunter, size, restAt }, seed) {
   const party = size > 1 && { party: { role: 'striker', leader: true, allies: TEAM.slice(0, size - 1) } };
-  let state = { ...HUNTERS[hunter](), ...(pack && { potions: pack[0], crystals: pack[1] ?? 0 }), knowledge: {}, knowledgeCounts: {}, pantry: process.env.MEALS ? { emberSkewer: Number(process.env.MEALS) } : {}, ...(life && { life }), ...party };
+  let state = { ...HUNTERS[hunter](), ...(pack && { potions: pack[0], crystals: pack[1] ?? 0 }), knowledge: {}, knowledgeCounts: {}, pantry: { ...meals }, ...(life && { life }), ...party };
   const policy = { ...STARTING_POLICY, ...(restAt !== undefined && { restAt }), ...extra };
   let left = hours * HOUR, rng = seed * 104729;
   const sum = { hunted: 0, settled: 0, rested: 0, road: 0, town: 0, xp: 0, col: 0, kills: 0, potions: 0, homes: 0, dead: 0, peak: 0, first: null, rests: 0, breaks: 0, found: 0, meals: 0, caught: 0, rings: 0, limit: 0, crystal: 0 };

@@ -5,9 +5,24 @@
 .work-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr)); gap:6px; }
 .work-tabs button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px; }
 .work-tabs small { opacity:.8; }
+/* on a phone the crafts stand in one row, name under picture: a second row would push the work itself off the first screen */
+@media (max-width: 599px) {
+  .work-crafts { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .work-crafts button { flex-direction: column; gap: 2px; padding: var(--sp-1) 0; font-size: var(--fs-xs); white-space: nowrap; }
+}
 .work-perk { padding:10px 12px; border-left:3px solid var(--c-bronze); background:var(--c-plate-raised); }
 .work-recipe { border-top:1px solid var(--c-rule-strong); padding-top:12px; }
+.work-more { justify-self: start; }
+.work-more[aria-expanded='true'] svg { rotate: 180deg; }
 .workshop button:disabled { opacity:.55; cursor:not-allowed; }
+
+/* the kitchen garden: its beds, side by side */
+.garden { display: grid; gap: var(--sp-3); }
+.garden-beds { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.garden-beds li { display: grid; justify-items: center; align-content: center; gap: var(--sp-1); min-height: 88px; padding: var(--sp-2); text-align: center; background: var(--c-plate-raised); border: 1px solid var(--c-rule-strong); border-bottom: var(--sp-1) solid var(--c-bronze); }
+.garden-beds li[data-state='empty'] { border-style: dashed; color: var(--c-ivory-3); background: none; }
+.garden-beds li[data-state='ripe'] { border-color: var(--c-bronze-bright); }
+.garden-beds svg { width: 24px; height: 24px; color: var(--c-bronze-bright); }
 
 /* the anvil: one weapon, and what the next blow asks for it */
 .anvil { display: grid; gap: var(--sp-3); }

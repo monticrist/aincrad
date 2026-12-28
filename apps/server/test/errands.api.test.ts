@@ -225,7 +225,7 @@ describe('only handing it over takes the player (A49)', () => {
     // goods come home as goods
     expect(await p.act('f1-clappers', 'take')).toBe('ok');
     await p.give('beetleShell', 2 * CLAPPERS.wants.beetleShell!);
-    expect((await p.hand('f1-clappers')).rewardKo).toBe('160 콜 · 잔불 꼬치 6개');
+    expect((await p.hand('f1-clappers')).rewardKo).toBe('180 콜 · 잔불 꼬치 6개');
     expect(await p.has('emberSkewer')).toBe(6);
   });
 

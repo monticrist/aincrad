@@ -11,6 +11,7 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterEvents, characterOrigins, characterSkills, characters, inventoryItems, levelUpChoices, type ActivityState } from '../db/schema.ts';
 import { GameError, mapDbError } from '../errors.ts';
+import { gardenView } from './garden.ts';
 import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
 import { familiarityView } from './familiarity.ts';
@@ -202,7 +203,7 @@ export async function setSkillSlot(db: Db, accountId: string, skillId: string, s
 }
 
 export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Date, sub: StageSubscription = { interest: 'stage' }): Promise<CharacterView> {
-  const [skills, pending, act, events, inv] = await Promise.all([
+  const [skills, pending, act, events, inv, garden] = await Promise.all([
     db.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id)),
     db.select().from(levelUpChoices)
       .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending'), lte(levelUpChoices.level, BALANCE.xp.maxLevel)))
@@ -211,6 +212,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     db.select().from(characterEvents).where(eq(characterEvents.characterId, ch.id))
       .orderBy(desc(characterEvents.id)).limit(20),
     db.select().from(inventoryItems).where(eq(inventoryItems.characterId, ch.id)).orderBy(asc(inventoryItems.acquiredAt)),
+    gardenView(db, ch.id),
   ]);
   const a = act[0];
   const floor = getHuntingArea(a?.params.areaId ?? '')?.floor ?? ch.floor;
@@ -232,6 +234,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     abilityPractice: ch.familiarity.abilityPractice ?? {},
     features: characterFeatures(ch.rngSeed,ch.familiarity.featureHistory),
     acquiredFeatures: ch.familiarity.featureHistory?.acquired??[],
+    garden,
     stress: Math.round(currentStress(ch.familiarity.psyche, now.getTime()) * 10) / 10,
     practice: { floor, budget: practiceBudget(ch.familiarity, ch.level), limits: fieldLimits(floor), points: ch.familiarity.practice ?? {} },
     familiarity: familiarityView(ch.familiarity, ch.attributes.anticipation),
