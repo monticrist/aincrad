@@ -44,6 +44,8 @@ export const FORGE = [
 
 /** What the forge and the needle make, a line a floor: ahead of that floor's shop, out of that floor's materials (A42). */
 const NEED = [0, 0, 100, 350, 550, 750];
+/** smithing it takes to work on a weapon of each floor */
+export const WEAPON_NEED: readonly number[] = NEED;
 export const FORGE_LINES = [
   { key: '', name: '철제', floor: 1, minutes: 10, inputs: { koboldScrap: 3 } },
   { key: 'honed', name: '담금질한', floor: 2, minutes: 14, inputs: { koboldScrap: 3, redSpottedBeetleMaterial: 1 } },
@@ -81,7 +83,7 @@ export function affordable(inputs: Record<string, number>, stock: (id: string) =
 }
 
 /** Tick per completed unit so offline batching and continuous play agree. */
-export function lifeGrowth(prof: number, r: Recipe, units: number) {
+export function lifeGrowth(prof: number, r: Pick<Recipe, 'need' | 'minutes'>, units: number) {
   for (let n = 0; n < units; n++) {
     const challenge = Math.max(0.08, 1 - Math.max(0, prof - r.need - 120) / 320);
     prof = Math.min(1000, Math.round((prof + r.minutes * 0.8 * challenge) * 100) / 100);

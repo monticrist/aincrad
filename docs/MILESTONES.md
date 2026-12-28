@@ -180,6 +180,16 @@ Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
 - [ ] Leaving the archive counts as having looked at everything, so whoever follows a link finds no 새로 발견 on the map or in
       the bestiary.
 
+## Enhancing weapons (A51, 2026-12-29)
+Col piled up with nothing to buy. Weapons can now be enhanced at the smithy: a set number of tries, falling odds, rising cost, a level lost on a
+miss from +5 on. Rules and measurements in [LIFE_SKILLS.md](LIFE_SKILLS.md), what they rest on in
+[ENHANCEMENT_REFERENCES.md](ENHANCEMENT_REFERENCES.md), where Col comes from and goes in [ECONOMY_REFERENCES.md](ECONOMY_REFERENCES.md).
+- [x] Rules as pure functions in `game-data/src/enhance.ts`, shown to the player as the server uses them; the roll and the record are the server's.
+- [x] The level goes along to the market and counts in the field and in raids; migration `0025`. Running hunts and old battles are unchanged:
+      a weapon can only be enhanced in town, and a battle keeps the attack it began with.
+- [x] An iron weapon sells for 90 Col instead of 270: three scraps (84 Col) forged into one used to triple in ten minutes.
+- [x] Tests: `enhance.test.ts`, `enhance.api.test.ts` (the same order sent four times at once counts once), `enhance.spec.ts` in four sizes.
+
 ## Hunting rules `hunt-2` (2026-12-28)
 Rules: [GAME_DESIGN §5.1](GAME_DESIGN.md), A50. A hunt under way keeps the rules it began with; `combat-1.4` and older replay unchanged.
 - [x] A trait that makes one wait for an opening no longer costs a third of the living. Such a hunter held still through every blow;

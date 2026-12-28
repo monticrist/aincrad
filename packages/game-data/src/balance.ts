@@ -393,6 +393,35 @@ export const BALANCE = {
     } as Record<number, { weapon: number; armor: number }>,
   },
   /**
+   * Enhancing weapons (A51): what Col is for once the floor's gear is bought. Every weapon bears a set number of tries, a
+   * miss spends one as well, and from `dropsFrom` on it takes a level with it. Arrays: by level, the first try first.
+   */
+  enhance: {
+    /**
+     * `reach`: how much of the way to the next floor's shop weapon a blade goes with every try taken. Below 1, so that the
+     * next floor's gear always replaces it.
+     */
+    line: { starter: { tries: 4, reach: 0.6 }, shop: { tries: 6, reach: 0.6 }, crafted: { tries: 8, reach: 0.9 } },
+    /** at exactly the smithing a level needs */
+    chance: [0.95, 0.9, 0.85, 0.78, 0.7, 0.62, 0.56, 0.5], maxChance: 0.95,
+    /** smithing for each level, on top of what forging a weapon of that floor takes */
+    needPerLevel: 30,
+    /** what every point above that adds, and at most */
+    perPoint: 0.001, skillMax: 0.15,
+    /** twice the material */
+    extra: 0.1,
+    dropsFrom: 5,
+    /** Col, as a share of the floor's shop weapon */
+    cost: [0.08, 0.12, 0.18, 0.27, 0.4, 0.58, 0.8, 1.1],
+    scrap: [1, 1, 2, 2, 3, 3, 4, 4], floorPieces: [0, 0, 1, 1, 1, 2, 2, 3],
+    /** the floor's own piece; the first floor's is the scrap itself */
+    floorMaterial: { 2: 'redSpottedBeetleMaterial', 3: 'elderTreantMaterial', 4: 'fallenElvenGuardMaterial', 5: 'ruinGolemMaterial' } as Record<number, string>,
+    /** a try teaches as much as this many minutes at the forge */
+    minutes: [5, 6, 7, 8, 10, 12, 14, 16],
+    /** the smith in town: the first levels only, dearer, and never better than the bare chance */
+    town: { upTo: 3, fee: 1.5 },
+  },
+  /**
    * Phase 13: whether a party member steps in to protect an endangered partner. Initial values.
    * score = base + feature biases + situation − own wounds; protect when score ≥ 0.
    */

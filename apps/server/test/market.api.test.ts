@@ -116,6 +116,28 @@ describe('item auctions', () => {
     expect(await buyer.col()).toBe(before);
   });
 
+  it('an enhanced weapon goes through the market as it is, and is seen to be enhanced', async () => {
+    const seller = await player('enh1'), buyer = await player('enh2');
+    const inv = async (p: typeof seller) => ((await p.get('/api/dashboard')).json() as DashboardResponse).character!.inventory;
+    const plain = (await inv(seller)).find(i => i.weapon)!;
+    await handle.db.update(inventoryItems).set({ enhance: 2, enhanceUsed: 3 }).where(eq(inventoryItems.id, plain.id));
+    await seller.post('/api/inventory/unequip', { slot: 'weapon' });
+    const mine = (await seller.market()).sellableItems.find(i => i.weapon)!;
+    expect(mine.nameKo).toBe(plain.nameKo + ' +2');
+    expect(mine.enhance).toMatchObject({ level: 2, used: 3 });
+    expect(mine.weapon!.atk).toBeCloseTo(plain.weapon!.atk + 2 * plain.enhance!.perLevel);
+    const list = async () => {
+      const it = (await seller.market()).sellableItems.find(i => i.weapon)!;
+      const res = await seller.post('/api/market/auctions', { inventoryItemId: it.id, quantity: 1, startPrice: 5, buyoutPrice: 40, hours: 6 });
+      return (res.json() as MarketResponse).myAuctions.find(a => a.status === 'open')!;
+    };
+    const first = await list();
+    expect(first.item).toMatchObject({ nameKo: plain.nameKo + ' +2', enhance: { level: 2, used: 3 }, weapon: { atk: mine.weapon!.atk } });
+    expect((await seller.post(`/api/market/auctions/${first.id}/cancel`)).statusCode).toBe(200);
+    expect((await buyer.post(`/api/market/auctions/${(await list()).id}/buyout`)).statusCode).toBe(200);
+    expect((await inv(buyer)).find(i => i.weapon && !i.equippedSlot)).toMatchObject({ nameKo: plain.nameKo + ' +2', enhance: { level: 2, used: 3 } });
+  });
+
   it('escrows the item, refunds an outbid bidder and settles with a fee', async () => {
     const seller = await player('au1');
     const a = await player('au2');

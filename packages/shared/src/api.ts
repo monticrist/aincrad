@@ -230,6 +230,8 @@ export const lifeActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('learn'), id: z.string().min(1).max(48) }).strict(),
   z.object({ kind: z.literal('eat'), id: z.string().min(1).max(48) }).strict(),
   z.object({ kind: z.literal('work'), id: z.string().min(1).max(48), count: z.number().int().min(1).max(24) }).strict(),
+  /** `used`: the tries spent on it when the order was given, so that the same order cannot count twice */
+  z.object({ kind: z.literal('enhance'), id: z.string().uuid(), by: z.enum(['self', 'town']), extra: z.boolean(), used: z.number().int().min(0).max(20) }).strict(),
 ]);
 export type LifeAction = z.infer<typeof lifeActionSchema>;
 
@@ -565,6 +567,8 @@ export interface ItemInfoView {
   armor?: { def: number };
   /** weapons and armour: whose floor's line it is, and the level it takes to put it on */
   gear?: { floor: number; level: number };
+  /** weapons (A51): `atk` above already counts the level; `perLevel` is what one more adds */
+  enhance?: { line: 'starter' | 'shop' | 'crafted'; floor: number; level: number; used: number; perLevel: number };
 }
 
 export interface InventoryItemView extends ItemInfoView {

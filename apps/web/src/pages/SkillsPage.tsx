@@ -1,5 +1,6 @@
 import { Workshop } from '../components/game/Workshop.tsx';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Check, Sparkles } from 'lucide-react';
 import { activeSkill, getSkill, usedSkillSlots } from '@aincrad/game-data/public';
 import { WeaponGlyph } from '../components/game/WeaponGlyph.tsx';
@@ -21,6 +22,7 @@ export function SkillsPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>();
   const c = data?.character;
+  const sent = useSearchParams()[0].get('enhance');
   const [view, open] = useView(VIEWS, (id) => VIEWS.find((v) => v === id), !!c);
   if (!c) return null;
   const equipped = c.inventory.find((item) => item.equippedSlot === 'weapon')?.weapon?.type;
@@ -41,7 +43,7 @@ export function SkillsPage() {
     <Board className="skills">
       <ViewTabs label={ko.skills.title} value={view} onChange={open} tabs={VIEWS.map((id) => ({ id, label: ko.skills.views[id] }))} />
       <ViewPanel view={view}>
-      {view === 'workshop' ? <Workshop c={c} freeSlot={freeSlot} /> : (
+      {view === 'workshop' ? <Workshop c={c} freeSlot={freeSlot} sent={sent} /> : (
       <Plate id="combat-skills" title={ko.skills.title} headingLevel="h1" meta={<span className="num">{ko.skills.slots(used.size, c.skillSlots)}</span>} flush>
         {error && <div className="skills-note"><StatusLine tone="danger" role="alert">{error}</StatusLine></div>}
         <div className="skill-browser">

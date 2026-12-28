@@ -5,6 +5,7 @@ import { ko, type CharacterView, type LifeAction } from '@aincrad/shared';
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
 import { Plate } from '../ui/Plate.tsx';
+import { Anvil } from './Anvil.tsx';
 import { StressMeter } from './StressMeter.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import './workshop.css';
@@ -17,11 +18,13 @@ const hints = {
   smithing: '쇳조각으로 무기를 벼립니다. 완성품은 장비 화면에서 착용하거나 경매장에 내놓을 수 있습니다.',
 };
 
-export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number | null }) {
+/** `sent`: the weapon that the equipment page sends here to be enhanced */
+export function Workshop({ c, freeSlot, sent = null }: { c: CharacterView; freeSlot: number | null; sent?: string | null }) {
   const { data, mutate } = useGame();
   const openFloor = data?.world.frontier ?? 1;
   const job = c.activity?.work;
-  const [chosen, choose] = useState<LifeId>(() => RECIPES.find(r => r.id === job?.recipe)?.skill ?? 'fishing');
+  const [chosen, choose] = useState<LifeId>(() => sent ? 'smithing' : RECIPES.find(r => r.id === job?.recipe)?.skill ?? 'fishing');
+  const [anvil, setAnvil] = useState(!!sent);
   const [weapon, setWeapon] = useState<string>(FORGE[0][0]);
   const [batch, setBatch] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -40,13 +43,26 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
     const err = await mutate(fn);
     if (err) setError((ko.errors as Record<string, string>)[err] ?? ko.errors.generic);
     setBusy(false);
+    return !err;
   };
   const act = (action: LifeAction) => run(() => api.life(action));
   // equipment comes a line a floor; those of floors nobody has reached yet are not listed
   const recipes = RECIPES.filter(r => r.skill === chosen && (chosen !== 'smithing' || r.id.endsWith(weapon)) && (r.gear?.floor ?? 1) <= openFloor);
+  const enhancing = chosen === 'smithing' && anvil;
   const makesGear = chosen === 'smithing' || chosen === 'tailoring';
   const current = RECIPES.find(r => r.id === job?.recipe);
   const meals = MEALS.filter(m => stock(m.id) > 0);
+  /** learning the trade, and putting it in a slot */
+  const lessons = !skill ? <div className="work-line">
+    <span>입문 비용 {def.cost} Col {def.proof && ' · ' + MATERIAL_LABELS[def.proof] + ' ' + stock(def.proof) + '/' + def.count + '개 소모'}</span>
+    <button className="btn" data-kind="primary" disabled={busy || !!c.activity || c.col < def.cost || stock(def.proof) < def.count}
+      onClick={() => act({ kind: 'learn', id: chosen })}>입문하기</button>
+  </div> : slotCost === 0 ? <p>자동 적용</p> : <div className="work-line">
+    <span>{equipped ? '장착 중 · 해제해도 숙련과 완성품은 유지됩니다.' :
+      freeSlot === null ? '「전투 스킬」에서 다른 스킬을 해제해 주세요.' : '장착해야 제작과 사냥 효과가 활성화됩니다.'}</span>
+    <button className="btn" disabled={busy || field || !!job || (!equipped && freeSlot === null)}
+      onClick={() => run(() => api.slotSkill(chosen, equipped ? null : freeSlot))}>{equipped ? '장착 해제' : '장착하기'}</button>
+  </div>;
   return <Plate id="workshop" title={ko.skills.views.workshop} headingLevel="h1" bare>
     <div className="workshop">
      <div className="work-state">
@@ -65,7 +81,7 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
         <strong>{current.name} 진행 중 · {c.activity!.totals.bouts} / {job.count}회</strong>
         <button className="btn" disabled={busy} onClick={() => run(api.stopActivity)}>작업 중지</button>
       </div>}
-      {c.activity && !job && <p className="muted">{field ? '마을로 귀환한 뒤 이용하세요.' : '훈련을 마친 뒤 입문하거나 작업할 수 있습니다.'}</p>}
+      {c.activity && !job && !enhancing && <p className="muted">{field ? '마을로 귀환한 뒤 이용하세요.' : '훈련을 마친 뒤 입문하거나 작업할 수 있습니다.'}</p>}
       <div className="work-tabs">
         {LIFE.map(s => {
           const Icon = icons[s.id];
@@ -77,24 +93,20 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
           </button>;
         })}
       </div>
-      <div className="work-line">
+      {!enhancing && <div className="work-line">
         <strong>{def.mentor}</strong>
         {skill && <span className="num">숙련 {prof.toFixed(1)} / 1,000</span>}
-      </div>
-      <p>{hints[chosen]}</p>
-      {makesGear && <p className="muted">{ko.workshop.lines(openFloor + 1)}</p>}
-      <p className="work-perk">공용 슬롯 {slotCost}칸 · {def.passive} {lifePercent(chosen, prof).toFixed(1)}% → 최대 {def.max}%</p>
-      {!skill ? <div className="work-line">
-        <span>입문 비용 {def.cost} Col {def.proof && ' · ' + MATERIAL_LABELS[def.proof] + ' ' + stock(def.proof) + '/' + def.count + '개 소모'}</span>
-        <button className="btn" data-kind="primary" disabled={busy || !!c.activity || c.col < def.cost || stock(def.proof) < def.count}
-          onClick={() => act({ kind: 'learn', id: chosen })}>입문하기</button>
-      </div> : slotCost === 0 ? <p>자동 적용</p> : <div className="work-line">
-        <span>{equipped ? '장착 중 · 해제해도 숙련과 완성품은 유지됩니다.' :
-          freeSlot === null ? '「전투 스킬」에서 다른 스킬을 해제해 주세요.' : '장착해야 제작과 사냥 효과가 활성화됩니다.'}</span>
-        <button className="btn" disabled={busy || field || !!job || (!equipped && freeSlot === null)}
-          onClick={() => run(() => api.slotSkill(chosen, equipped ? null : freeSlot))}>{equipped ? '장착 해제' : '장착하기'}</button>
       </div>}
+      {chosen === 'smithing' && <div className="work-tabs" role="group" aria-label={def.name}>
+        {[false, true].map(on => <button key={String(on)} type="button" className="chip-btn" aria-pressed={anvil === on}
+          onClick={() => { setAnvil(on); setError(''); }}>{on ? ko.workshop.enhance.title : ko.workshop.forge}</button>)}
+      </div>}
+      {!enhancing && <p>{hints[chosen]}</p>}
+      {makesGear && !enhancing && <p className="muted">{ko.workshop.lines(openFloor + 1)}</p>}
+      {!enhancing && <p className="work-perk">공용 슬롯 {slotCost}칸 · {def.passive} {lifePercent(chosen, prof).toFixed(1)}% → 최대 {def.max}%</p>}
+      {!enhancing && lessons}
       {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
+      {enhancing ? <Anvil key={sent} c={c} first={sent} busy={busy} away={field ? '마을로 귀환한 뒤 이용하세요.' : data?.battleId ? ko.equipment.lockedWhileFighting : null} onStrike={act}>{lessons}</Anvil> : <>
       <div className="work-line">
         {chosen === 'smithing' && <label>무기 <select className="select" value={weapon} onChange={e => setWeapon(e.target.value)}>
           {FORGE.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -123,6 +135,7 @@ export function Workshop({ c, freeSlot }: { c: CharacterView; freeSlot: number |
           </button>
         </div>;
       })}
+      </>}
      </div>
     </div>
   </Plate>;

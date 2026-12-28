@@ -22,7 +22,7 @@ import { eachInTurn } from '../turns.ts';
 import { addEvent, audit } from './events.ts';
 import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { killCharacter } from './death.ts';
-import { consumeStack, grantItem, saveWeaponWear } from './inventory.ts';
+import { consumeStack, grantItem, saveWeaponWear, weaponOf } from './inventory.ts';
 import { engrave } from './climb.ts';
 import { floorCleared } from './quests.ts';
 import { dissolveRaid, tellRaid } from './raidRoster.ts';
@@ -143,7 +143,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       const c = chars.find((x) => x.id === mem.characterId)!;
       const inv = await tx.select().from(inventoryItems).where(eq(inventoryItems.characterId, c.id));
       const weaponRow = inv.find((i) => i.equippedSlot === 'weapon');
-      const weapon = weaponRow ? getItem(weaponRow.itemId)?.weapon : undefined;
+      const weapon = weaponRow && weaponOf(weaponRow);
       if (!weaponRow || !weapon) throw new GameError('no_weapon');
       const armor = inv.find((i) => i.equippedSlot === 'armor');
       const [skill] = await tx.select().from(characterSkills)

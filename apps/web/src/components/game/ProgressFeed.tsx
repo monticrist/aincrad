@@ -17,6 +17,8 @@ export function describe(e: CharacterEventView, now: number): string {
   switch (e.type) {
     case 'life_learned': return skillName(p.skillId) + ' 입문 · −' + p.cost + ' Col';
     case 'life_started': return String(p.name) + ' · ' + p.count + '회 시작';
+    case 'weapon_enhanced': return ko.workshop.enhance.event[p.ok ? 'took' : 'missed'](String(p.name), Number(p.level)) + ' · −' + fmt(Number(p.cost)) + ' ' + ko.character.col
+      + (Number(p.gain) > 0 ? ' · 숙련 +' + Number(p.gain).toFixed(1) : '');
     case 'life_stopped': return '생활 작업 중지 · 재료 또는 스킬을 확인하세요.';
     case 'life_meal': return String(p.name) + ' · 스트레스 −' + Number(p.relief).toFixed(1);
     case 'life_output': return String(p.name) + ' × ' + p.quantity + ' · 숙련 +' + Number(p.gain).toFixed(1)

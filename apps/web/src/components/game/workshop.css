@@ -8,3 +8,21 @@
 .work-perk { padding:10px 12px; border-left:3px solid var(--c-bronze); background:var(--c-plate-raised); }
 .work-recipe { border-top:1px solid var(--c-rule-strong); padding-top:12px; }
 .workshop button:disabled { opacity:.55; cursor:not-allowed; }
+
+/* the anvil: one weapon, and what the next blow asks for it */
+.anvil { display: grid; gap: var(--sp-3); }
+.anvil .work-line { justify-content: flex-start; }
+.anvil-piece { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-3); background: var(--c-plate-raised); border: 1px solid var(--c-rule-strong); }
+.anvil-piece strong { font-size: var(--fs-md); color: var(--c-ivory); }
+.anvil-tries { display: flex; gap: var(--sp-1); margin: var(--sp-2) 0 var(--sp-1); }
+.anvil-tries i { width: var(--sp-3); height: var(--sp-3); rotate: 45deg; border: 1px solid var(--c-bronze); }
+.anvil-tries i[data-state='took'] { background: var(--c-bronze-bright); }
+.anvil-tries i[data-state='lost'] { border-color: var(--c-rule-strong); border-style: dashed; }
+.anvil-told { scroll-margin-block: 9rem 5rem; }
+.anvil-chance { display: grid; justify-items: end; color: var(--c-ivory-2); }
+.anvil-chance strong { font-size: var(--fs-2xl); line-height: 1.2; }
+.anvil-chance[data-risk] strong, .anvil-risk { color: var(--c-caution); }
+.anvil-cost { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: var(--sp-2) var(--sp-4); margin: 0; }
+.anvil-cost dt { color: var(--c-ivory-3); }
+.anvil-cost dd { margin: 0; color: var(--c-ivory); }
+.anvil-cost dd[data-short] { color: var(--c-caution); }

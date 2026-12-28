@@ -1,6 +1,7 @@
 import { BALANCE } from './balance.ts';
 import { armorTier, gearLevel, weaponTier } from './gear.ts';
 import { FORGE, FORGE_LINES, MEALS, NEEDLE_LINES, RECIPES } from './life.ts';
+import { enhanceTries, type Enhanceable } from './enhance.ts';
 import { UPPER_ITEMS } from './upperFloors.ts';
 import type { WeaponType } from '@aincrad/shared';
 
@@ -35,11 +36,15 @@ export interface ItemDef {
   canonRef?: string[];
 }
 
+/** what a shop gives for a weapon that a workshop can make */
+const MADE_WEAPON_SELL = 90, IRON_PRICE = BALANCE.gear.price[1]!.weapon;
 const w = (
   id: string, nameKo: string, type: WeaponType, atk: number, intervalMs: number, strengthScale: number,
   buy: number | undefined, descKo: string, gear = buy === 120 ? { floor: 1, level: 1 } : { floor: 1, level: gearLevel('weapon', 1) },
 ): ItemDef => ({
-  id, nameKo, kind: 'weapon', stackable: false, sell: Math.round((buy ?? 300) * 0.3),
+  // what the first floor sells can be forged as well, out of a few scraps: it fetches a craftsman's wage like every made weapon,
+  // or the forge would turn scrap into Col without end (docs/ECONOMY_REFERENCES.md)
+  id, nameKo, kind: 'weapon', stackable: false, sell: buy === IRON_PRICE ? MADE_WEAPON_SELL : buy ? Math.round(buy * 0.3) : MADE_WEAPON_SELL,
   ...(buy ? { buy } : {}), weapon: { type, atk, intervalMs, strengthScale }, gear, descKo, canon: false,
 });
 
@@ -158,6 +163,23 @@ export const questWeapon = (line: string, type: WeaponType): string =>
 export function getItem(id: string): ItemDef | undefined {
   return Object.prototype.hasOwnProperty.call(ITEMS, id) ? ITEMS[id] : undefined;
 }
+
+/** How a weapon takes to the hammer (A51): starter blades least, what the shops sell more, what a smith made most. */
+export function enhanceable(def: ItemDef | undefined, level = 0, used = 0): Enhanceable | null {
+  if (!def?.weapon || !def.gear) return null;
+  return { line: !def.buy ? 'crafted' : def.gear.level > 1 ? 'shop' : 'starter', floor: def.gear.floor, level, used };
+}
+/** Attack that one level adds: an even share of the way to the next weapon a shop sells. */
+export function enhanceStep(def: ItemDef): number {
+  const e = enhanceable(def);
+  if (!e) return 0;
+  const iron = shopWeapon(def.weapon!.type, 1)!.weapon!.atk;
+  const next = e.line === 'starter' ? iron : Math.round(iron * weaponTier(e.floor + 1));
+  return (next - def.weapon!.atk) * BALANCE.enhance.line[e.line].reach / enhanceTries(e.line);
+}
+/** A weapon as it strikes with its enhancement. */
+export const enhancedWeapon = (def: ItemDef, level: number): WeaponStats =>
+  level > 0 ? { ...def.weapon!, atk: Math.round((def.weapon!.atk + level * enhanceStep(def)) * 100) / 100 } : def.weapon!;
 
 export const STARTER_WEAPON: Record<WeaponType, string> = {
   oneHandedSword: 'smallSword', rapier: 'thinRapier', dagger: 'shortDagger', mace: 'woodenMace', spear: 'shortSpear',

@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
 import type { ItemInfoView, ShopItemView, WeaponType } from '@aincrad/shared';
-import { BALANCE, STARTER_KIT, STARTER_WEAPON, getItem, shopStock, weaponSkillFor } from '@aincrad/game-data';
+import { BALANCE, enhanceable, enhancedWeapon, enhanceStep, STARTER_KIT, STARTER_WEAPON, getItem, shopStock, weaponSkillFor } from '@aincrad/game-data';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterSkills, characters, inventoryItems } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
@@ -10,19 +10,30 @@ import { addEvent, audit } from './events.ts';
 
 export type InventoryRow = typeof inventoryItems.$inferSelect;
 
+/** What sets one weapon apart from another of its kind. It goes along wherever the weapon goes. */
+export type Condition = Pick<InventoryRow, 'durability' | 'enhance' | 'enhanceUsed'>;
+/** The weapon of a row as it strikes, with its enhancement. */
+export const weaponOf = (row: Pick<InventoryRow, 'itemId' | 'enhance'>) => {
+  const d = getItem(row.itemId);
+  return d?.weapon ? enhancedWeapon(d, row.enhance) : undefined;
+};
+const enhancedName = (nameKo: string, level: number) => (level > 0 ? `${nameKo} +${level}` : nameKo);
+
 /** Public item facts for items the character holds or the town shop sells. */
-export function itemInfo(itemId: string, durability: number = BALANCE.weapon.maxDurability): ItemInfoView {
+export function itemInfo(itemId: string, { durability = BALANCE.weapon.maxDurability, enhance = 0, enhanceUsed = 0 }: Partial<Condition> = {}): ItemInfoView {
   const d = getItem(itemId);
   if (!d) return { itemId, nameKo: itemId, kind: 'material', descKo: '', sell: 0 };
+  const taken = enhanceable(d, enhance, enhanceUsed);
   return {
-    itemId, nameKo: d.nameKo, kind: d.kind, descKo: d.descKo, sell: d.sell,
-    ...(d.weapon ? { weapon: { type: d.weapon.type, atk: d.weapon.atk, intervalMs: d.weapon.intervalMs, strengthScale: d.weapon.strengthScale, durability } } : {}),
+    itemId, nameKo: enhancedName(d.nameKo, enhance), kind: d.kind, descKo: d.descKo, sell: d.sell,
+    ...(d.weapon ? { weapon: { type: d.weapon.type, atk: enhancedWeapon(d, enhance).atk, intervalMs: d.weapon.intervalMs, strengthScale: d.weapon.strengthScale, durability } } : {}),
     ...(d.armor ? { armor: { def: d.armor.def } } : {}),
     ...(d.gear ? { gear: { ...d.gear } } : {}),
+    ...(taken ? { enhance: { ...taken, perLevel: enhanceStep(d) } } : {}),
   };
 }
 
-export const itemName = (itemId: string) => getItem(itemId)?.nameKo ?? itemId;
+export const itemName = (itemId: string, level = 0) => enhancedName(getItem(itemId)?.nameKo ?? itemId, level);
 
 /** Every floor's shop has its own line of equipment (A42): one buys it there (A43). */
 export const shopView = (floor: number): ShopItemView[] => shopStock(floor).map((id) => ({ ...itemInfo(id), price: getItem(id)!.buy! }));
@@ -32,7 +43,7 @@ export async function inventoryOf(db: Db | Tx, characterId: string): Promise<Inv
 }
 
 /** Adds stackable items (upsert on the partial unique index) or one row per non-stackable item. */
-export async function grantItem(tx: Tx, characterId: string, itemId: string, quantity: number, equippedSlot: 'weapon' | 'armor' | null = null, durability: number = BALANCE.weapon.maxDurability) {
+export async function grantItem(tx: Tx, characterId: string, itemId: string, quantity: number, equippedSlot: 'weapon' | 'armor' | null = null, { durability, enhance, enhanceUsed }: Partial<Condition> = {}) {
   const def = getItem(itemId);
   if (!def || quantity <= 0) return;
   if (def.stackable) {
@@ -45,7 +56,7 @@ export async function grantItem(tx: Tx, characterId: string, itemId: string, qua
     return;
   }
   for (let i = 0; i < quantity; i++) {
-    await tx.insert(inventoryItems).values({ characterId, itemId, quantity: 1, stackable: false, durability, equippedSlot: i === 0 ? equippedSlot : null });
+    await tx.insert(inventoryItems).values({ characterId, itemId, quantity: 1, stackable: false, durability, enhance, enhanceUsed, equippedSlot: i === 0 ? equippedSlot : null });
   }
 }
 

@@ -146,6 +146,13 @@ engine (Milestone 4) consumes the rest. Documentation of each formula lives next
   thresholds are original adaptation). Sword Skills change combat behaviour (startup, reach, hits, post-motion
   delay) — they are not plain multipliers.
 
+#### Enhancing weapons (A51)
+What Col is for once the floor's gear is bought. At the smithy a weapon goes up a level at a time; every weapon bears a set number
+of tries (4 for a starter blade, 6 from a shop, 8 from a workshop), and a miss spends one too. Odds fall from 95 % to 50 %, cost rises
+from 8 % to 110 % of the floor's shop weapon, and from +5 on a miss takes a level. Smithing proficiency opens the levels and improves the
+odds; the smith in town does the first three for half as much again. Nothing breaks, and a weapon taken as far as it goes is still
+behind the next floor's shop. Rules, tables and measurements: [LIFE_SKILLS.md](LIFE_SKILLS.md).
+
 ### 4.6 Starting weapons (Milestone 1)
 One-Handed Sword, Rapier, Dagger, One-Handed Mace, Two-Handed Spear. Each starts its matching weapon skill at
 proficiency 0 in slot 1. Choice is cosmetic-free and build-relevant only.

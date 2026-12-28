@@ -281,6 +281,9 @@ export const inventoryItems = pgTable('inventory_items', {
   itemId: text('item_id').notNull(),
   quantity: integer('quantity').notNull(),
   durability: integer('durability').notNull().default(100),
+  /** weapons: level of enhancement, and the tries spent on it (A51) */
+  enhance: integer('enhance').notNull().default(0),
+  enhanceUsed: integer('enhance_used').notNull().default(0),
   stackable: boolean('stackable').notNull(),
   equippedSlot: text('equipped_slot', { enum: ['weapon', 'armor'] }),
   acquiredAt: ts('acquired_at').notNull().defaultNow(),
@@ -289,6 +292,7 @@ export const inventoryItems = pgTable('inventory_items', {
   uniqueIndex('inventory_stack_unique').on(t.characterId, t.itemId).where(sql`stackable`),
   uniqueIndex('inventory_equipped_unique').on(t.characterId, t.equippedSlot).where(sql`equipped_slot IS NOT NULL`),
   check('inventory_durability_range', sql`${t.durability} BETWEEN 0 AND 100`),
+  check('inventory_enhance_range', sql`${t.enhance} >= 0 AND ${t.enhance} <= ${t.enhanceUsed}`),
   check('inventory_qty_positive', sql`${t.quantity} > 0`),
   check('inventory_nonstack_single', sql`${t.stackable} OR ${t.quantity} = 1`),
 ]);
@@ -319,6 +323,8 @@ export const auctions = pgTable('auctions', {
   itemId: text('item_id').notNull(),
   quantity: integer('quantity').notNull(),
   durability: integer('durability').notNull().default(100),
+  enhance: integer('enhance').notNull().default(0),
+  enhanceUsed: integer('enhance_used').notNull().default(0),
   startPrice: integer('start_price').notNull(),
   buyoutPrice: integer('buyout_price'),
   currentBid: integer('current_bid'),
@@ -332,6 +338,7 @@ export const auctions = pgTable('auctions', {
   index('auctions_open_idx').on(t.status, t.endsAt),
   index('auctions_seller_idx').on(t.sellerCharacterId),
   check('auctions_durability_range', sql`${t.durability} BETWEEN 0 AND 100`),
+  check('auctions_enhance_range', sql`${t.enhance} >= 0 AND ${t.enhance} <= ${t.enhanceUsed}`),
   check('auctions_qty_positive', sql`${t.quantity} > 0`),
   check('auctions_prices', sql`${t.startPrice} > 0 AND (${t.buyoutPrice} IS NULL OR ${t.buyoutPrice} >= ${t.startPrice})`),
 ]);

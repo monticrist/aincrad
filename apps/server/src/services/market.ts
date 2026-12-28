@@ -50,14 +50,14 @@ async function settleAuction(tx: Tx, a: AuctionRow, at: Date) {
   if (a.bidderCharacterId && a.currentBid !== null) {
     const [buyer] = await tx.select({ status: characters.status }).from(characters).where(eq(characters.id, a.bidderCharacterId));
     // A winner who died meanwhile gets nothing; the sale still completes (completed trades are not reversed).
-    if (buyer?.status === 'alive') await grantItem(tx, a.bidderCharacterId, a.itemId, a.quantity, null, a.durability);
+    if (buyer?.status === 'alive') await grantItem(tx, a.bidderCharacterId, a.itemId, a.quantity, null, a);
     await credit(tx, a.sellerCharacterId, a.currentBid - fee(a.currentBid, M.auctionFeeRate));
     await tx.update(auctions).set({ status: 'sold', settledAt: at }).where(eq(auctions.id, a.id));
     await addEvent(tx, a.sellerCharacterId, 'auction_sold', { itemId: a.itemId, quantity: a.quantity, price: a.currentBid }, at);
     await addEvent(tx, a.bidderCharacterId, 'auction_won', { itemId: a.itemId, quantity: a.quantity, price: a.currentBid }, at);
   } else {
     const [seller] = await tx.select({ status: characters.status }).from(characters).where(eq(characters.id, a.sellerCharacterId));
-    if (seller?.status === 'alive') await grantItem(tx, a.sellerCharacterId, a.itemId, a.quantity, null, a.durability);
+    if (seller?.status === 'alive') await grantItem(tx, a.sellerCharacterId, a.itemId, a.quantity, null, a);
     await tx.update(auctions).set({ status: 'expired', settledAt: at }).where(eq(auctions.id, a.id));
     await addEvent(tx, a.sellerCharacterId, 'auction_expired', { itemId: a.itemId, quantity: a.quantity }, at);
   }
@@ -104,7 +104,7 @@ export async function createAuction(db: Db, accountId: string, req: CreateAuctio
     if (row.quantity === req.quantity) await tx.delete(inventoryItems).where(eq(inventoryItems.id, row.id));
     else await tx.update(inventoryItems).set({ quantity: row.quantity - req.quantity }).where(eq(inventoryItems.id, row.id));
     const [a] = await tx.insert(auctions).values({
-      sellerCharacterId: ch.id, itemId: row.itemId, durability: row.durability, quantity: req.quantity, startPrice: req.startPrice,
+      sellerCharacterId: ch.id, itemId: row.itemId, durability: row.durability, enhance: row.enhance, enhanceUsed: row.enhanceUsed, quantity: req.quantity, startPrice: req.startPrice,
       buyoutPrice: req.buyoutPrice, endsAt: new Date(now.getTime() + req.hours * 3_600_000), createdAt: now,
     }).returning();
     await addEvent(tx, ch.id, 'auction_listed', { itemId: row.itemId, quantity: req.quantity, startPrice: req.startPrice }, now);
@@ -157,7 +157,7 @@ export async function cancelAuction(db: Db, accountId: string, auctionId: string
     if (!a || a.sellerCharacterId !== ch.id) throw new GameError('not_found');
     if (a.status !== 'open') throw new GameError('auction_closed');
     if (a.bids > 0) throw new GameError('auction_has_bids');
-    await grantItem(tx, ch.id, a.itemId, a.quantity, null, a.durability);
+    await grantItem(tx, ch.id, a.itemId, a.quantity, null, a);
     await tx.update(auctions).set({ status: 'cancelled', settledAt: now }).where(eq(auctions.id, a.id));
   });
 }
@@ -291,7 +291,7 @@ async function sellerNames(db: Db | Tx, characterIds: string[], accountIds: stri
 
 function auctionView(a: AuctionRow, me: string | null, names: Map<string, string>): AuctionView {
   return {
-    id: a.id, item: itemInfo(a.itemId, a.durability), quantity: a.quantity, sellerName: names.get(a.sellerCharacterId) ?? '—',
+    id: a.id, item: itemInfo(a.itemId, a), quantity: a.quantity, sellerName: names.get(a.sellerCharacterId) ?? '—',
     startPrice: a.startPrice, buyoutPrice: a.buyoutPrice, currentBid: a.currentBid, minBid: minNextBid(a), bids: a.bids,
     endsAt: a.endsAt.toISOString(), status: a.status, mine: a.sellerCharacterId === me, leading: a.bidderCharacterId !== null && a.bidderCharacterId === me,
   };
@@ -351,7 +351,7 @@ export async function marketView(db: Db, accountId: string, now: Date): Promise<
     myAuctions: mineRows.map((a) => auctionView(a, me, byChar)),
     infoListings: await Promise.all(listings.filter((l) => l.sellerAccountId !== accountId).map(infoView)),
     myInfoListings: await Promise.all(myListings.map(infoView)),
-    sellableItems: inv.filter((i) => !i.equippedSlot && getItem(i.itemId)).map((i) => ({ ...itemInfo(i.itemId, i.durability), id: i.id, quantity: i.quantity, equippedSlot: null })),
+    sellableItems: inv.filter((i) => !i.equippedSlot && getItem(i.itemId)).map((i) => ({ ...itemInfo(i.itemId, i), id: i.id, quantity: i.quantity, equippedSlot: null })),
     sellableSubjects,
     fees: { auction: M.auctionFeeRate, info: M.infoFeeRate },
   };

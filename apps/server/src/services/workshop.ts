@@ -1,12 +1,13 @@
-import { and, eq } from 'drizzle-orm';
-import { activeSkill, canUseChild, affordable, BALANCE, lifeGrowth, lifeSkill, MEALS, RECIPES, type Recipe } from '@aincrad/game-data';
+import { randomInt } from 'node:crypto';
+import { and, eq, sql } from 'drizzle-orm';
+import { activeSkill, canUseChild, affordable, BALANCE, enhanceable, enhanceGrowth, enhancePlan, enhanceResult, getItem, lifeGrowth, lifeSkill, MEALS, RECIPES, type Recipe } from '@aincrad/game-data';
 import { currentStress, enterTown } from '@aincrad/game-engine';
 import type { LifeAction } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characters, characterSkills } from '../db/schema.ts';
+import { activities, characters, characterSkills, inventoryItems } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { lockLivingCharacter, type CharacterRow } from './characters.ts';
-import { addEvent } from './events.ts';
+import { addEvent, audit } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, itemName } from './inventory.ts';
 import { runningBattleOf } from './party.ts';
 import { townOf } from './towns.ts';
@@ -26,6 +27,36 @@ async function relieve(tx: Tx, ch: CharacterRow, at: Date, amount: number) {
   return before - stress;
 }
 
+/**
+ * One try at a better edge (A51). The order names how many tries had been spent when it was given: sent twice, or after
+ * the weapon was worked on elsewhere, it does nothing. Weapon, Col, material and what the smith learns change together.
+ */
+async function enhance(tx: Tx, accountId: string, ch: CharacterRow, action: Extract<LifeAction, { kind: 'enhance' }>, now: Date) {
+  const [row] = await tx.select().from(inventoryItems).where(and(eq(inventoryItems.id, action.id), eq(inventoryItems.characterId, ch.id)));
+  if (!row) throw new GameError('not_found');
+  const weapon = enhanceable(getItem(row.itemId), row.enhance, row.enhanceUsed);
+  if (!weapon) throw new GameError('not_equippable');
+  if (row.enhanceUsed !== action.used) throw new GameError('enhance_stale');
+  const own = action.by === 'self';
+  const smithing = and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, 'smithing'));
+  const [skill] = own ? await tx.select().from(characterSkills).where(smithing) : [];
+  if (own && (!skill || !activeSkill(skill))) throw new GameError('skill_not_slotted');
+  const plan = enhancePlan(weapon, skill?.proficiency ?? null, action.extra);
+  if (!plan) throw new GameError(own ? 'enhance_spent' : 'enhance_beyond_town');
+  if (skill && skill.proficiency < plan.need) throw new GameError('smithing_low');
+  const paid = await tx.update(characters).set({ col: sql`${characters.col} - ${plan.col}`, version: ch.version + 1 })
+    .where(and(eq(characters.id, ch.id), sql`${characters.col} >= ${plan.col}`)).returning({ col: characters.col });
+  if (!paid.length) throw new GameError('insufficient_col');
+  for (const [id, n] of Object.entries(plan.inputs)) await consumeStack(tx, ch.id, id, n);
+  const { level, ok } = enhanceResult(row.enhance, plan, randomInt(1_000_000) / 1_000_000);
+  await tx.update(inventoryItems).set({ enhance: level, enhanceUsed: row.enhanceUsed + 1 }).where(eq(inventoryItems.id, row.id));
+  const proficiency = skill ? enhanceGrowth(skill.proficiency, plan) : 0;
+  if (skill) await tx.update(characterSkills).set({ proficiency }).where(smithing);
+  await addEvent(tx, ch.id, 'weapon_enhanced', { itemId: row.itemId, name: itemName(row.itemId), ok, from: row.enhance, level, cost: plan.col,
+    gain: skill ? proficiency - skill.proficiency : 0 }, now);
+  await audit(tx, accountId, 'life.enhance', { characterId: ch.id, itemId: row.itemId, by: action.by, extra: action.extra, ok, from: row.enhance, level, chance: plan.chance, cost: plan.col });
+}
+
 /** Caller first settles elapsed work. Learn without auto-equipping or evicting an existing skill. */
 export async function workshop(db: Db, accountId: string, action: LifeAction, now: Date) {
   return db.transaction(async tx => {
@@ -42,6 +73,8 @@ export async function workshop(db: Db, accountId: string, action: LifeAction, no
       await addEvent(tx, ch.id, 'life_meal', { name: meal.name, relief }, now);
       return;
     }
+    // a blow at the anvil takes no hours: it can be had between whatever else is done in town
+    if (action.kind === 'enhance') return enhance(tx, accountId, ch, action, now);
     if (active) throw new GameError('activity_busy');
     const skills = await tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id));
     if (action.kind === 'learn') {

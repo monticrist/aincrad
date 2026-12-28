@@ -10,7 +10,7 @@ const PAGES: [path: string, act?: RegExp][] = [
   ['/', /^(훈련 시작|사냥터 고르기|성장 고르기)$/], ['/hunting', /^사냥 시작$/], ['/hunting?view=report'], ['/hunting?view=monsters'], ['/hunting#doctrine-swords'],
   ['/character'], ['/character?view=nature'], ['/character#familiarity'], ['/character?view=mastery'],
   // on a phone the technique opens a dialog with the training button
-  ['/skills', /단련하기$|^슬랜트/], ['/skills#workshop'], ['/equipment', /^(장착|해제)$/], ['/inventory', /^(구입|장착|해제|판매)$/], ['/inventory#shop', /^구입$/],
+  ['/skills', /단련하기$|^슬랜트/], ['/skills#workshop'], ['/skills?view=workshop&enhance=first', /^\+\d 강화/], ['/equipment', /^(장착|해제)$/], ['/inventory', /^(구입|장착|해제|판매)$/], ['/inventory#shop', /^구입$/],
   ['/quests'], ['/quests?view=heard'], ['/quests?view=errands'], ['/quests?view=board'], ['/climb'], ['/world'], ['/bestiary'],
   ['/knowledge'], ['/knowledge?view=effects'], ['/knowledge?view=all'],
   ['/party', /^파티 만들기$/], ['/party#party-hire'], ['/raid', /^(레이드 결성|파티 꾸리기)$/], ['/market'], ['/market#info'],

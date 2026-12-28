@@ -17,7 +17,7 @@ import { eachInTurn, inTurns, Turnstile } from '../turns.ts';
 import { campReportView, createPendingChoices, lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { killCharacter } from './death.ts';
 import { addEvent } from './events.ts';
-import { consumeStack, grantItem, inventoryOf, saveWeaponWear } from './inventory.ts';
+import { consumeStack, grantItem, inventoryOf, saveWeaponWear, weaponOf } from './inventory.ts';
 import { addObservations, learnBossTraces, type KnownFact, fieldKnowledge, requireFloor } from './knowledge.ts';
 import { runningBattleOf } from './party.ts';
 import { calledHome, departureOf } from './raidRoster.ts';
@@ -121,7 +121,7 @@ export async function loadHuntState(
     tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id)),
   ]);
   const weaponRow = inv.find((i) => i.equippedSlot === 'weapon');
-  const weapon = weaponRow ? getItem(weaponRow.itemId)?.weapon : undefined;
+  const weapon = weaponRow && weaponOf(weaponRow);
   if (!weaponRow || !weapon) return null;
   const armorRow = inv.find((i) => i.equippedSlot === 'armor');
   const slotted = (id: string): HuntSkill | null => {

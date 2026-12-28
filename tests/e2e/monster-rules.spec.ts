@@ -8,6 +8,7 @@ import { advancePinned, openSetting, openSpecies, openView, pickGround, pinOrigi
 const SCOUT_SEED = 51;
 
 test('scout first, then set, save and clear a discovered species exception', async ({ page }, info) => {
+  test.setTimeout(90_000); // some forty steps on one page: more than half a minute on a busy machine
   const project = info.project.name;
   await page.goto('/');
   await page.getByLabel('개발용 표시 이름').fill(`scout-${project}-${Date.now()}`);

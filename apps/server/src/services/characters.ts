@@ -254,7 +254,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
       }),
     pendingChoices: pending.map((p) => ({ id: p.id, level: p.level, options: p.options })),
     activity: a ? activityView(a, ch, a.type === 'hunting' && sub.interest === 'stage' ? await fragmentSet(db, ch.accountId) : new Set(), inv, sub) : null,
-    inventory: inv.map((i) => ({ ...itemInfo(i.itemId, i.durability), id: i.id, quantity: i.quantity, equippedSlot: i.equippedSlot })),
+    inventory: inv.map((i) => ({ ...itemInfo(i.itemId, i), id: i.id, quantity: i.quantity, equippedSlot: i.equippedSlot })),
     huntingPolicy: normalizePolicy(ch.huntingPolicy ?? STARTING_POLICY),
     // by when it happened: a long absence is settled at once, and its scenes are written down after its result
     recentEvents: events.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id - a.id).map((e) => ({ id: e.id, type: e.type, payload: withTownName(e.payload), createdAt: e.createdAt.toISOString() })),

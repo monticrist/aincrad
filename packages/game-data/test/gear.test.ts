@@ -70,3 +70,13 @@ describe('equipment by floor (A42)', () => {
     for (const n of NPC_ADVENTURERS) for (const id of [n.item, n.armor]) expect(getItem(id)!.gear!.level).toBeLessThanOrEqual(n.level);
   });
 });
+
+describe('making and selling', () => {
+  it('a workshop turns out equipment to wear, not Col: an hour of it earns less than an hour in the field', () => {
+    for (const r of RECIPES.filter((x) => x.gear)) {
+      const worth = Object.entries(r.inputs).reduce((sum, [id, n]) => sum + getItem(id)!.sell * n, 0);
+      // the poorest hour a lone hunter of level 5 has is about 150 Col (docs/FIRST_FLOOR_FIELD.md)
+      expect(((getItem(r.output)!.sell - worth) * 60) / r.minutes, r.id).toBeLessThan(150);
+    }
+  });
+});
