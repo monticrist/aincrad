@@ -94,7 +94,9 @@ describe('each player chooses the floor they stand on (A43)', () => {
     // the first floor's grounds and quest are the first floor's; a floor nobody has opened is not admitted to
     expect(await p.hunt('f1-west-field')).toBe('other_floor');
     expect(await p.hunt('f3-mist')).toBe('area_unknown');
-    expect(await p.quests()).toEqual([]);
+    const here = await p.quests();
+    expect(here.length).toBeGreaterThan(0);
+    expect(here.every((q) => q.floor === 2)).toBe(true);
     expect(await p.says('/api/quests/f1-strategy/accept')).toBe('other_floor');
   });
 
@@ -102,7 +104,9 @@ describe('each player chooses the floor they stand on (A43)', () => {
     const p = await player('quest1');
     expect(await p.says('/api/quests/f1-strategy/accept')).toBe('ok');
     await p.travel(2);
-    expect(await p.quests()).toMatchObject([{ id: 'f1-strategy', floor: 1, status: 'active' }]);
+    const log = await p.quests();
+    expect(log.filter((q) => q.floor === 1)).toMatchObject([{ id: 'f1-strategy', floor: 1, status: 'active' }]);
+    expect(log.filter((q) => q.floor !== 1).every((q) => q.floor === 2 && q.status === 'available')).toBe(true);
     expect(await p.says('/api/quests/f1-strategy/advance')).toBe('other_floor');
     await p.travel(1);
     expect(await p.says('/api/quests/f1-strategy/advance')).not.toBe('other_floor');

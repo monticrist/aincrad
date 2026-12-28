@@ -20,7 +20,8 @@ describe('enhancing weapons (A51)', () => {
       const e = enhanceable(def)!, type = def.weapon!.type;
       expect(enhanceStep(def), def.id).toBeGreaterThan(0);
       const full = enhancedWeapon(def, enhanceTries(e.line));
-      expect(full.atk, def.id).toBeLessThan(e.line === 'starter' ? iron(type) : nextOf(type, e.floor, e.line === 'crafted'));
+      // a town's own weapon is quicker or slower than the common one: what counts then is what a blow does for its time
+      expect(full.atk / (def.line?.pace ?? 1), def.id).toBeLessThan(e.line === 'starter' ? iron(type) : nextOf(type, e.floor, e.line === 'crafted'));
       expect(full).toEqual({ ...def.weapon, atk: full.atk });
       expect(enhancedWeapon(def, 0)).toBe(def.weapon);
     }

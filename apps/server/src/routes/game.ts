@@ -12,19 +12,19 @@ import {
   type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, stopActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
-  type PresetsResponse, type PresetApplyResult,
+  type PresetsResponse, type PresetApplyResult, type ShopResponse, type WorldNewsResponse, thanksSchema,
 } from '@aincrad/shared';
 import type { AppContext } from '../app.ts';
 import { requireAccount } from '../auth/sessions.ts';
 import { accountKnowledge, activities, characters, inventoryItems, partyMembers, worldFloors } from '../db/schema.ts';
-import { BALANCE, getHuntingArea, getItem } from '@aincrad/game-data';
-import { factKind, maxHpFor } from '@aincrad/game-engine';
+import { BALANCE, getHuntingArea, getItem, incident } from '@aincrad/game-data';
+import { factKind, getTown, maxHpFor } from '@aincrad/game-engine';
 import { GameError } from '../errors.ts';
-import { devAdvance, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
+import { devAdvance, keepWorld, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
 import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOrigin, findLivingCharacter, readOrigin, redrawOrigin, setSkillSlot } from '../services/characters.ts';
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
-import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
+import { buyItem, equipItem, grantItem, repairWeapon, sellItem, unequip } from '../services/inventory.ts';
 import { addObservations, fieldKnowledge } from '../services/knowledge.ts';
 import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
 import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
@@ -36,7 +36,8 @@ import { bookRaid, createRaid, devDepart, joinRaid, keepAppointments, leaveRaid,
 import { departureOf } from '../services/raidRoster.ts';
 import { raidPathResponse } from '../services/raidPath.ts';
 import { devOpenFloors, floorsResponse, travel } from '../services/travel.ts';
-import { townViews, whereabouts } from '../services/towns.ts';
+import { townOf, townViews, whereabouts } from '../services/towns.ts';
+import { devThanks, devWorld, shopItems, takeThanks, worldMarks, worldNewsOf, worldView } from '../services/world.ts';
 import { applyPresetInBattle, applyPresetToParty, createPreset, deletePreset, presetsResponse } from '../services/presets.ts';
 import { buyInfo, cancelAuction, closeInfoListing, createAuction, createInfoListing, marketView, placeBid } from '../services/market.ts';
 
@@ -70,6 +71,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       battleId: ch ? await runningBattleOf(db, ch.id) : null,
       departure: raid ? { raidName: raid.name, startsAt: raid.startsAt.toISOString() } : null,
       quests: ch ? await questGlance(db, ch, t) : null,
+      around: ch ? await worldView(db, ch, t) : null,
     };
   }
 
@@ -97,7 +99,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   app.addHook('preHandler', async req => {
     if (req.method !== 'POST' || !req.account) return;
     const path = req.url.split('?')[0]!;
-    if (!/^\/api\/(party|raid|quests|errands|presets|activity|hunting|market|knowledge)(\/|$)/.test(path)) return;
+    if (!/^\/api\/(party|raid|quests|errands|presets|activity|hunting|market|knowledge|world)(\/|$)/.test(path)) return;
     const at = now();
     await settleAccount(db, req.account.id, at);
     await settleBattlesOf(db, req.account.id, at);
@@ -515,12 +517,12 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const ch = await findLivingCharacter(db, account.id);
     if (!ch) throw new GameError('no_character');
     const [at, seenAt, marks] = await Promise.all([whereabouts(db, ch), knowledgeSeenAt(db, account.id), questMarks(db, ch, now())]);
-    const errands = await errandMarks(db, ch, at.facts);
+    const [errands, world] = await Promise.all([errandMarks(db, ch, at.facts), worldMarks(db, ch, now())]);
     return {
       areas: areaViews(at.facts, ch.level, ch.floor, seenAt, at.here, at.told).map((a) => {
         const spared = marks.spared(a.id);
         return {
-          ...a, ...(marks.areas.has(a.id) && { stories: marks.areas.get(a.id) }), ...(errands.areas.has(a.id) && { errands: errands.areas.get(a.id) }),
+          ...a, ...(marks.areas.has(a.id) && { stories: marks.areas.get(a.id) }), ...(errands.areas.has(a.id) && { errands: errands.areas.get(a.id) }), now: world.ground(a.id),
           // said only of a creature the player already knows by name
           ...(spared.size > 0 && { knownMonsters: a.knownMonsters.map((m) => ({ ...m, ...(spared.has(m.id) && { sparedFor: spared.get(m.id) }) })) }),
         };
@@ -528,7 +530,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       towns: townViews(at, ch.level).map((t) => {
         const traces = [...(marks.traces.get(t.id) ?? []), ...(errands.traces.get(t.id) ?? [])];
         return {
-          ...t, ...(marks.towns.has(t.id) && { stories: marks.towns.get(t.id) }), ...(errands.towns.has(t.id) && { errands: errands.towns.get(t.id) }),
+          ...t, ...(marks.towns.has(t.id) && { stories: marks.towns.get(t.id) }), ...(errands.towns.has(t.id) && { errands: errands.towns.get(t.id) }), now: world.town(t.id),
           ...(traces.length > 0 && { traces }),
         };
       }),
@@ -546,17 +548,34 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     return dashboard(account.id);
   });
 
-  app.get('/api/shop', async (req) => {
-    const ch = await findLivingCharacter(db, requireAccount(req).id);
+  app.get('/api/shop', async (req): Promise<ShopResponse> => {
+    const account = requireAccount(req), t = now();
+    await keepWorld(db, t);
+    const ch = await findLivingCharacter(db, account.id);
     if (!ch) throw new GameError('no_character');
-    return { floor: ch.floor, items: shopView(ch.floor) };
+    const town = townOf(ch), [items, world] = await Promise.all([shopItems(db, ch, t), worldMarks(db, ch, t)]);
+    return { floor: ch.floor, townKo: town.nameKo, now: world.town(town.id) ?? null, items };
+  });
+
+  /* ---------------------------------------------------------------- the world goes on (A55) */
+  app.get('/api/world/news', async (req): Promise<WorldNewsResponse> => {
+    const account = requireAccount(req), t = now();
+    await settleAccount(db, account.id, t);
+    const ch = await findLivingCharacter(db, account.id);
+    if (!ch) throw new GameError('no_character');
+    return worldNewsOf(db, ch, t);
+  });
+  app.post('/api/world/thanks', mutateLimit, async (req): Promise<{ dashboard: DashboardResponse; rewardKo: string }> => {
+    const account = requireAccount(req);
+    const { rewardKo } = await takeThanks(db, account.id, parse(thanksSchema, req.body).id, now());
+    return { dashboard: await dashboard(account.id), rewardKo };
   });
 
   app.post('/api/shop/buy', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    const { itemId, quantity } = parse(buySchema, req.body);
+    const { itemId, quantity, price } = parse(buySchema, req.body);
     await settleAccount(db, account.id, now());
-    await buyItem(db, account.id, itemId, quantity, now());
+    await buyItem(db, account.id, itemId, quantity, now(), price);
     return dashboard(account.id);
   });
 
@@ -633,6 +652,21 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     app.post('/api/dev/floor', async (req) => {
       requireAccount(req);
       await devOpenFloors(db, parse(z.object({ frontier: z.number().int().min(1).max(5) }), req.body).frontier, now());
+      return { ok: true };
+    });
+    /** QA only: how the world stands on the caller's floor in this step (see devWorld), and thanks that wait for the caller */
+    app.post('/api/dev/world', async (req) => {
+      const account = requireAccount(req), known = z.string().refine((id) => !!incident(id));
+      const { thanks, ...as } = parse(z.object({
+        pressure: z.record(z.string().refine((id) => !!getHuntingArea(id)), z.number().min(0).max(100)).optional(), going: z.array(known).max(3).optional(),
+        won: z.array(known).max(3).optional(), lost: z.array(known).max(3).optional(), trader: z.string().refine((id) => !!getTown(id)).nullable().optional(),
+        thanks: z.object({ id: known, kills: z.number().int().min(BALANCE.world.incident.thanks.from).max(999) }).optional(),
+      }), req.body);
+      const ch = await findLivingCharacter(db, account.id);
+      if (!ch) throw new GameError('no_character');
+      await keepWorld(db, now());
+      await devWorld(db, ch.floor, now(), as);
+      if (thanks) await devThanks(db, ch.id, thanks.id, thanks.kills, now());
       return { ok: true };
     });
     /** QA only: pin the origin (attributes, features, character seed) of the next character this account creates */

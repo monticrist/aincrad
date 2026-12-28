@@ -1,19 +1,33 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { CalendarClock, FlaskConical, PackageCheck, ScrollText, Shield, Sparkles, Swords, type LucideIcon } from 'lucide-react';
+import { CalendarClock, FlaskConical, HandHeart, PackageCheck, ScrollText, Shield, Sparkles, Swords, type LucideIcon } from 'lucide-react';
 import { ko, type CharacterView } from '@aincrad/shared';
 import { activeSkill, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
+import { api } from '../../api/client.ts';
 import { appointment, timeLeft } from '../../lib/format.ts';
 import { potionsLeft } from '../../lib/policy.ts';
+import { Button } from '../ui/Button.tsx';
 import { Plate } from '../ui/Plate.tsx';
+import { StatusLine } from '../ui/StatusLine.tsx';
 
-const W = ko.dashboard.waiting;
+const W = ko.dashboard.waiting, T = ko.world.thanks;
 type Item = { icon: LucideIcon; text: string; to: string; go: string; pressing?: boolean };
 
 /** Everything that waits for the player, a line each with the way to it; the most pressing first. */
 export function Waiting({ c }: { c: CharacterView }) {
-  const { data, now } = useGame();
+  const { data, now, mutate } = useGame();
+  const [taking, setTaking] = useState<string | null>(null);
+  const [said, setSaid] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   if (!data) return null;
+  const take = async (id: string) => {
+    setTaking(id);
+    let got = '';
+    const err = await mutate(() => api.takeThanks(id).then((r) => { got = r.rewardKo; return r.dashboard; }));
+    setTaking(null);
+    setSaid(err ? { tone: 'danger', text: (ko.errors as Record<string, string>)[err] ?? ko.errors.generic } : { tone: 'success', text: T.got(got) });
+  };
+  const thanks = data.around?.thanks ?? [];
   const out = data.departure && Date.parse(data.departure.startsAt);
   const stories = data.quests?.going.filter((m) => m.ready) ?? [];
   const errands = data.quests?.errands.filter((m) => m.ready) ?? [];
@@ -38,13 +52,22 @@ export function Waiting({ c }: { c: CharacterView }) {
   ];
   return (
     <Plate id="waiting" title={W.title} flush>
-      {items.length ? (
+      {said && <div className="waiting-said"><StatusLine tone={said.tone} role="status">{said.text}</StatusLine></div>}
+      {items.length || thanks.length ? (
         <ul className="waiting">
           {items.map((it) => (
             <li key={it.text} data-pressing={it.pressing ? '' : undefined}>
               <it.icon aria-hidden="true" strokeWidth={1.75} />
               <span>{it.text}</span>
               <Link className="btn" data-kind="secondary" data-size="sm" to={it.to}>{it.go}</Link>
+            </li>
+          ))}
+          {thanks.map((t) => (
+            <li key={t.id}>
+              <HandHeart aria-hidden="true" strokeWidth={1.75} />
+              <span>{t.ready ? T.ready(t.nameKo) : T.waits(t.nameKo, t.townKo)} <span className="muted num">{t.payKo}</span></span>
+              {t.ready ? <Button size="sm" busy={taking === t.id} onClick={() => void take(t.id)}>{T.take}</Button>
+                : t.townKo && !c.activity && <Link className="btn" data-kind="secondary" data-size="sm" to="/hunting">{W.go.town}</Link>}
             </li>
           ))}
         </ul>

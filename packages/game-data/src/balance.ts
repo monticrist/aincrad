@@ -639,6 +639,49 @@ export const BALANCE = {
     /** a bed of each crop: what sowing it costs, the hours it takes and how much it bears */
     crops: { rye: { col: 12, hours: 4, bears: 3 }, fieldPotato: { col: 24, hours: 6, bears: 3 }, calmLeaf: { col: 45, hours: 9, bears: 3 } },
   },
+  /**
+   * The world goes on by itself (A55, docs/WORLD.md). It takes a step every `stepHours`, at the same hours of the day in Korea;
+   * what a step has settled is never changed again, so a hunt comes to the same whenever it is worked out.
+   */
+  world: {
+    stepHours: 6, utcOffsetHours: 9,
+    /** steps worked out after a long silence; what lies further back is as if nothing had been going on */
+    catchUp: 28,
+    /** how full a ground is of what lives there, 0 to 100 */
+    pressure: {
+      start: [12, 38], rises: [4, 24], hired: [3, 20],
+      /** from here on a ground stirs, and swarms; a town minds the grounds nearest to it, all of them together, by the same measure */
+      stir: 40, swarm: 70,
+      /** where it swarms, the hired hands of the floor come out in force: how often in a step, and what they take off */
+      muster: { chance: 0.4, takes: 45 },
+      /** taken off by players: this much for the kills one lone hunter makes in a step, and never more in one step */
+      perHunter: 22, hunterKills: 250, atMost: 60,
+    },
+    /** what a ground's state does to a hunt there: more is met, and the town pays for every kill (share of what a creature carries) */
+    ground: { calm: { met: 1, bounty: 0 }, stir: { met: 1, bounty: 0.2 }, swarm: { met: 1.1, bounty: 0.5 } },
+    /** supplies in a town cost this much of their usual price */
+    prices: { easy: 0.9, uneasy: 1, dire: 1.15 },
+    incident: {
+      /** kills asked of everybody together for each step it lasts: for one hunter, and rising with how many are out by this power */
+      kills: 170, perHunters: 0.7,
+      /** the share of them that hired hands see to, whoever else comes: now and then all there is to do, or little is done with nobody to help */
+      hired: [0.5, 1.15],
+      /** how often one begins in a step that has room for it, less often where there are few of them; what follows from another begins at once */
+      begins: { wide: 0.55, other: 0.3 },
+      /** how full the ground is at the start, after a good end and after a bad one; and for how many steps it is felt */
+      starts: 78, won: 10, lost: 92, felt: 2,
+      /** how many go on at once: on a floor with so many grounds, and on any other */
+      atOnce: { wide: 2, grounds: 10, other: 1 },
+      /** troubles that do not come back until so many others have been, of all the floor has: some of them must be left to begin */
+      remembered: 0.6,
+      /** thanks for lending a hand: from so many kills on, Col for each (times what a creature of the ground carries), up to so many */
+      thanks: { from: 15, share: 0.5, upTo: 160, potions: 2 },
+    },
+    /** a trader on every floor, in another town with every step; its shelf changes too */
+    caravan: { dishes: 3, dishPerRelief: 4, weapons: 1.6 },
+    /** steps told of on the news page */
+    told: 5,
+  },
   /** errands: small favours asked for again and again (A49); what each takes and gives is in ERRAND_LOTS below */
   errand: {
     /** people who speak to one about something in the pack, when coming into their town */
@@ -1266,6 +1309,10 @@ export const ERRAND_LOTS = {
   'f1-nametags': { wants: { goatHorn: 6 }, gives: { col: 135 } },
   'f1-dike': { wants: { trapCord: 4 }, gives: { col: 90, items: { mistChowder: 2 } } },
   'f1-quills': { wants: { crowFeather: 8 }, gives: { col: 150 } },
+  'f1-lampshades': { wants: { newtSlough: 6 }, gives: { col: 135 } },
+  'f1-floats': { wants: { heronPlume: 6 }, gives: { col: 104, items: { saltTrout: 3 } } },
+  'f1-bellows': { wants: { batWing: 6 }, gives: { col: 142 } },
+  'f1-picks': { wants: { moleClaw: 5 }, gives: { col: 60, items: { healingPotion: 2 } } },
   // the second floor (A54): its materials bring 8 Col each
   'f2-wedges': { wants: { corkVineMaterial: 12 }, gives: { col: 125 } },
   'f2-brushes': { wants: { ledgeJackalMaterial: 12 }, gives: { col: 20, items: { healingPotion: 2 } } },

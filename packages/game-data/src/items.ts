@@ -3,6 +3,7 @@ import { armorTier, gearLevel, weaponTier } from './gear.ts';
 import { FORGE, FORGE_LINES, MEALS, NEEDLE_LINES, RECIPES } from './life.ts';
 import { enhanceTries, type Enhanceable } from './enhance.ts';
 import { UPPER_ITEMS } from './upperFloors.ts';
+import { TOWN_WEAPONS } from './townWeapons.ts';
 import type { WeaponType } from '@aincrad/shared';
 
 export type ItemKind = 'weapon' | 'armor' | 'consumable' | 'material';
@@ -28,6 +29,11 @@ export interface ItemDef {
   sell: number;
   weapon?: WeaponStats;
   armor?: { def: number };
+  /**
+   * A weapon that not every shop has (A56): the smith of one town makes it, or the trader on the road carries it. `pace`: how long
+   * it takes over a blow against the common blade of its kind; enhancement makes the blow as much heavier as it is slower, no more.
+   */
+  line?: { town: string | null; pace: number };
   /** weapons and armour: the floor whose line it belongs to, and the level it takes to put it on (A42) */
   gear?: { floor: number; level: number };
   consumable?: { effect: 'potion' | 'teleportCrystal' };
@@ -104,6 +110,10 @@ export const ITEMS: Record<string, ItemDef> = {
   dustCrystal: { id: 'dustCrystal', nameKo: '먼지 결정', kind: 'material', stackable: true, sell: 24, descKo: '흙먼지가 굳어 생긴 거친 결정.', canon: false },
   lootedTrinket: { id: 'lootedTrinket', nameKo: '주인 잃은 장신구', kind: 'material', stackable: true, sell: 30, descKo: '누군가 성채터에 두고 간 물건. 이름은 닳아 읽을 수 없다.', canon: false },
   trapCord: { id: 'trapCord', nameKo: '갈대 올가미', kind: 'material', stackable: true, sell: 23, descKo: '물에 불려 꼰 튼튼한 끈.', canon: false },
+  newtSlough: { id: 'newtSlough', nameKo: '미끈한 허물', kind: 'material', stackable: true, sell: 18, descKo: '물에 젖지 않고 빛이 비치는 얇은 허물.', canon: false },
+  heronPlume: { id: 'heronPlume', nameKo: '긴 물새깃', kind: 'material', stackable: true, sell: 17, descKo: '물에 던지면 곧게 서는 가벼운 깃.', canon: false },
+  batWing: { id: 'batWing', nameKo: '얇은 날개막', kind: 'material', stackable: true, sell: 19, descKo: '바람을 머금으면 북처럼 팽팽해진다.', canon: false },
+  moleClaw: { id: 'moleClaw', nameKo: '닳은 앞발톱', kind: 'material', stackable: true, sell: 26, descKo: '돌을 파느라 끝이 납작해진 굵은 발톱.', canon: false },
   oreShard: { id: 'oreShard', nameKo: '검은 광석 조각', kind: 'material', stackable: true, sell: 36, descKo: '미궁의 벽과 같은 색을 띤 무거운 조각.', canon: false },
   riverTrout: { id: 'riverTrout', nameKo: '강송어', kind: 'material', stackable: true, sell: 5, descKo: '소금구이와 차우더의 재료.', canon: false },
   silverChar: { id: 'silverChar', nameKo: '은빛 곤들매기', kind: 'material', stackable: true, sell: 15, descKo: '귀환 전골의 재료.', canon: false },
@@ -136,6 +146,15 @@ for (const { floor, key, title, armor: [id, nameKo, descKo] } of SHOP_LINES) {
   }
   ITEMS[id] = { id, nameKo, kind: 'armor', stackable: false, buy: price.armor, sell: Math.round(price.armor * 0.3), armor: { def: armorTier(floor) },
     gear: { floor, level: gearLevel('armor', floor) }, descKo, canon: false };
+}
+// The weapons of single towns and of the trader on the road (A56). They fill the way from the first blade to the iron one, and
+// beside a floor's common line they are another hand, not a better one: what is quicker strikes lighter, what is heavier slower.
+for (const { key, title, town, floor, level, tier, price, atk, interval, strength, descKo } of TOWN_WEAPONS) {
+  for (const [ironId] of FORGE) {
+    const iron = ITEMS[ironId]!, base = iron.weapon!, id = ironId.replace('iron', key);
+    ITEMS[id] = { ...w(id, iron.nameKo.replace('아이언', title), base.type, Math.round(base.atk * weaponTier(floor) * tier * atk), Math.round(base.intervalMs * interval / 10) * 10,
+      Math.round(base.strengthScale * strength * 1000) / 1000, price, descKo, { floor, level: level ?? gearLevel('weapon', floor) }), sell: Math.round(price * 0.3), line: { town, pace: interval } };
+  }
 }
 // Workshop lines. What they fetch at the shop is a craftsman's wage, not a share of their worth: they are made to be worn.
 for (const { id, name, floor } of NEEDLE_LINES) {
@@ -172,7 +191,7 @@ export function getItem(id: string): ItemDef | undefined {
 /** How a weapon takes to the hammer (A51): starter blades least, what the shops sell more, what a smith made most. */
 export function enhanceable(def: ItemDef | undefined, level = 0, used = 0): Enhanceable | null {
   if (!def?.weapon || !def.gear) return null;
-  return { line: !def.buy ? 'crafted' : def.gear.level > 1 ? 'shop' : 'starter', floor: def.gear.floor, level, used };
+  return { line: !def.buy ? 'crafted' : def.gear.level >= gearLevel('weapon', def.gear.floor) ? 'shop' : 'starter', floor: def.gear.floor, level, used };
 }
 /** Attack that one level adds: an even share of the way to the next weapon of its own kind. */
 export function enhanceStep(def: ItemDef): number {
@@ -180,7 +199,7 @@ export function enhanceStep(def: ItemDef): number {
   if (!e) return 0;
   const iron = shopWeapon(def.weapon!.type, 1)!.weapon!.atk;
   const next = e.line === 'starter' ? iron : Math.round(iron * weaponTier(e.floor + 1, e.line === 'crafted'));
-  return (next - def.weapon!.atk) * BALANCE.enhance.line[e.line].reach / enhanceTries(e.line);
+  return (next * (def.line?.pace ?? 1) - def.weapon!.atk) * BALANCE.enhance.line[e.line].reach / enhanceTries(e.line);
 }
 /** A weapon as it strikes with its enhancement. */
 export const enhancedWeapon = (def: ItemDef, level: number): WeaponStats =>
@@ -207,8 +226,12 @@ const FIRST_LINE = [
 ];
 /** What the shops of one floor sell: supplies, and the gear of that floor and no other (A42, A43). */
 export const shopStock = (floor: number): string[] => [
-  ...SUPPLIES, ...(floor === 1 ? FIRST_LINE : Object.values(ITEMS).filter((i) => i.buy && i.gear?.floor === floor).map((i) => i.id)),
+  ...SUPPLIES, ...(floor === 1 ? FIRST_LINE : Object.values(ITEMS).filter((i) => i.buy && !i.line && i.gear?.floor === floor).map((i) => i.id)),
 ];
+/** What the smith of this town makes and no other shop has. */
+export const townWeapons = (town: string): string[] => Object.values(ITEMS).filter((i) => i.line?.town === town).map((i) => i.id);
+/** What the trader on this floor's roads may carry. */
+export const roadWeapons = (floor: number): string[] => Object.values(ITEMS).filter((i) => i.line?.town === null && i.gear!.floor === floor).map((i) => i.id);
 /** The weapon of this type that a floor's shop sells: the measure of what one needs there. */
 export const shopWeapon = (type: WeaponType, floor: number): ItemDef | undefined =>
-  Object.values(ITEMS).find((i) => i.buy && i.weapon?.type === type && i.gear!.floor === floor && i.gear!.level > 1);
+  Object.values(ITEMS).find((i) => i.buy && !i.line && i.weapon?.type === type && i.gear!.floor === floor && i.gear!.level > 1);

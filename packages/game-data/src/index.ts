@@ -14,6 +14,7 @@ export * from './tactics.ts';
 export * from './encounters.ts';
 export * from './quests.ts';
 export * from './errands.ts';
+export * from './world.ts';
 export * from './canon.ts';
 export * from './monsterRoles.ts';
 export { FLOOR_BOSS_NOTES } from './upperFloors.ts';

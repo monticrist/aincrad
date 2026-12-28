@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 import { eq, sql } from 'drizzle-orm';
 import { BALANCE, getEncounter } from '@aincrad/game-data';
-import type { DashboardResponse, MarketResponse } from '@aincrad/shared';
+import type { DashboardResponse, MarketResponse, ShopResponse } from '@aincrad/shared';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
@@ -52,6 +52,8 @@ describe('the ledger of Col', () => {
   it('adds up to the balance through buying, selling, learning, enhancing and hunting', async () => {
     const p = await player('Ledger');
     expect(await p.lines()).toEqual({ start: BALANCE.creation.startingCol });
+    // what supplies cost goes with how the town fares (A55)
+    const { price } = ((await p.get('/api/shop')) as ShopResponse).items.find((i) => i.itemId === 'healingPotion')!;
     await p.post('/api/shop/buy', { itemId: 'healingPotion', quantity: 2 });
     await p.give('koboldScrap', 60);
     const scrap = (await p.me()).inventory.find((i) => i.itemId === 'koboldScrap')!;
@@ -61,7 +63,7 @@ describe('the ledger of Col', () => {
     await p.post('/api/character/life', { kind: 'enhance', id: sword.id, by: 'town', extra: false, used: 0 });
     await p.adds();
     const before = await p.lines();
-    expect(before).toMatchObject({ shop_buy: -100, shop_sell: 20 * scrap.sell, learn: -80, enhance: -110 });
+    expect(before).toMatchObject({ shop_buy: -2 * price, shop_sell: 20 * scrap.sell, learn: -80, enhance: -110 });
     // hunting is added up in one line a day, however often it is settled
     await p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: { potionAt: 60, disengageAt: 50, retreatAt: 35, crystalAt: null, swordSkills: 'balanced' } });
     for (let i = 0; i < 6; i++) { t += 10 * 60_000; await p.get('/api/dashboard'); }

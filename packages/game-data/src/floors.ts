@@ -95,6 +95,11 @@ export const FLOORS: Record<number, FloorDef> = {
         noteKo: '동쪽 돌산을 넘으면 나오는 마을. 산을 내려온 사람들이 여기서 짐을 고쳐 멘다.' },
       { id: 'f1-tolbana', nameKo: '톨바나', kind: 'town', safeZone: true, risk: 'safeZone', canon: true, canonRef: ['C03', 'C28'],
         noteKo: '골짜기에 풍차가 늘어선 마을. 미궁에 들어가기 전 마지막 거점이다.' },
+      // two small places of our own (A56), each at the far end of a road nobody has reason to take before they hear of it
+      { id: 'f1-reed-ferry', nameKo: '갈밭나루', kind: 'town', safeZone: true, risk: 'safeZone', canon: false, canonRef: ['A56'],
+        noteKo: '물 위에 말뚝을 박고 선 나루 마을. 옆집에 갈 때도 배를 탄다.' },
+      { id: 'f1-lamp-dell', nameKo: '등잔골', kind: 'town', safeZone: true, risk: 'safeZone', canon: false, canonRef: ['A56'],
+        noteKo: '바위 틈에 처마를 맞댄 광부들의 마을. 낮에도 등잔을 켜 둔다.' },
     ],
     activityLocations: [
       { id: 'f1-training-ground', nameKo: '시작의 도시 훈련장', kind: 'town', safeZone: true, risk: 'safeZone', canon: false, canonRef: ['A03'] },
@@ -104,7 +109,7 @@ export const FLOORS: Record<number, FloorDef> = {
 };
 
 const road = (town: string, bouts: number, cells = 0): AreaRoad => ({ town, bouts, cells });
-const BEGINNINGS = 'f1-town-of-beginnings', HORUNKA = 'f1-horunka', RAZEL = 'f1-razel', MEDAI = 'f1-medai', TOLBANA = 'f1-tolbana';
+const BEGINNINGS = 'f1-town-of-beginnings', HORUNKA = 'f1-horunka', RAZEL = 'f1-razel', MEDAI = 'f1-medai', TOLBANA = 'f1-tolbana', FERRY = 'f1-reed-ferry', LAMPS = 'f1-lamp-dell';
 
 /**
  * Floor 1 (A44): the five towns are C02-C04 and C28; the grounds between them, their maps, distances and who lives
@@ -149,7 +154,7 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
   'f1-east-pass': {
     id: 'f1-east-pass', floor: 1, nameKo: '동문 밖 돌산길', kind: 'field', safeZone: false, risk: 'uncertain',
     encounterChance: 0.68, surroundChance: 0.02, scene: 'crag', crystalAllowed: true, canon: false, canonRef: ['C28'],
-    roads: [road(MEDAI, 8, 4), road(BEGINNINGS, 9)],
+    roads: [road(MEDAI, 8, 4), road(BEGINNINGS, 9), road(LAMPS, 11, 9)],
     spawns: [
       { monsterId: 'cragGoat', weight: 0.5 },
       { monsterId: 'direWolf', weight: 0.3, with: [{ monsterId: 'cragGoat', chance: 0.2 }] },
@@ -242,7 +247,7 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
   'f1-reed-marsh': {
     id: 'f1-reed-marsh', floor: 1, nameKo: '갈대 습지', kind: 'field', safeZone: false, risk: 'high',
     trail: { from: 'f1-east-pass', cells: 5 }, scene: 'marsh', crystalAllowed: true,
-    roads: [road(MEDAI, 9, 3), road(TOLBANA, 13, 8), road(BEGINNINGS, 26)],
+    roads: [road(FERRY, 6, 5), road(MEDAI, 9, 3), road(TOLBANA, 13, 8), road(BEGINNINGS, 26)],
     encounterChance: 0.66, surroundChance: 0.03, canon: false, canonRef: ['C28'],
     spawns: [
       { monsterId: 'mireSlime', weight: 0.5 },
@@ -264,6 +269,32 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
     ],
     publicNoteKo: '평원 가운데 성벽만 남은 터. 밤이면 불빛이 옮겨 다니고, 두고 온 짐은 돌아오지 않는다.',
     map: ['RRPPPRRR', 'RDPRPPDR', 'EPPRRPPR', 'RRPPPRCR', 'RRRRPPDR'],
+  },
+  'f1-mist-lake': {
+    id: 'f1-mist-lake', floor: 1, nameKo: '안개 호수', kind: 'field', safeZone: false, risk: 'high',
+    trail: { from: 'f1-reed-marsh', cells: 6 }, scene: 'marsh', crystalAllowed: true,
+    roads: [road(FERRY, 4, 3), road(MEDAI, 14, 8), road(BEGINNINGS, 31)],
+    encounterChance: 0.66, surroundChance: 0.03, canon: false, canonRef: ['A56'],
+    spawns: [
+      { monsterId: 'mistNewt', weight: 0.5, with: [{ monsterId: 'mireSlime', chance: 0.25 }] },
+      { monsterId: 'spearHeron', weight: 0.35, with: [{ monsterId: 'mistNewt', chance: 0.3 }] },
+      { monsterId: 'mireSlime', weight: 0.15 },
+    ],
+    publicNoteKo: '바람이 없는 날에도 물결이 인다. 안개가 걷히면 건너편에 말뚝이 줄지어 보인다.',
+    map: ['GWWWWWGG', 'GPPWWPPD', 'EPGPPGWW', 'GDWWPPCG', 'WWWGGDWW'],
+  },
+  'f1-dim-mine': {
+    id: 'f1-dim-mine', floor: 1, nameKo: '등 꺼진 갱도', kind: 'dungeon', safeZone: false, risk: 'high',
+    trail: { from: 'f1-east-pass', cells: 8 }, scene: 'ruins', crystalAllowed: true,
+    roads: [road(LAMPS, 3, 2), road(MEDAI, 11, 7), road(BEGINNINGS, 20)],
+    encounterChance: 0.66, surroundChance: 0.04, canon: false, canonRef: ['A56'],
+    spawns: [
+      { monsterId: 'mineBat', weight: 0.5, with: [{ monsterId: 'oreMole', chance: 0.2 }] },
+      { monsterId: 'oreMole', weight: 0.4, with: [{ monsterId: 'mineBat', chance: 0.45 }] },
+      { monsterId: 'dustElemental', weight: 0.1 },
+    ],
+    publicNoteKo: '캐다 만 굴이 갈래갈래 뻗어 있다. 벽에 걸린 등잔은 모두 꺼졌고, 하나만 아직 따뜻하다.',
+    map: ['RRPPPRRR', 'RDPRPPDR', 'EPPRRPPR', 'RRPPPRCR', 'RRDRPPPR'],
   },
   'f1-windmill-vale': {
     id: 'f1-windmill-vale', floor: 1, nameKo: '풍차 골짜기', kind: 'field', safeZone: false, risk: 'uncertain',

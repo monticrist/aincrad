@@ -13,6 +13,7 @@ import { ProgressFeed } from '../components/game/ProgressFeed.tsx';
 import { RaidPath } from '../components/game/RaidPath.tsx';
 import { StoryGlance } from '../components/game/StoryMarks.tsx';
 import { Waiting } from '../components/game/Waiting.tsx';
+import { WorldGlance } from '../components/game/WorldNews.tsx';
 
 /** as many of the latest events as tell how it went while one was away */
 const LATEST = 6;
@@ -39,6 +40,7 @@ export function DashboardPage() {
       side={
         <div className="board-card">
           <Waiting c={c} />
+          <WorldGlance />
           <StoryGlance />
           <ErrandGlance />
           <Plate title={ko.dashboard.recent} id="recent" flush>

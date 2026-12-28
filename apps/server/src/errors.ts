@@ -11,7 +11,7 @@ export type ErrorCode =
   | 'not_raid_leader' | 'raid_full' | 'party_over_capacity' | 'raid_over_capacity' | 'in_raid' | 'not_in_raid' | 'raid_required' | 'quest_required' | 'boss_defeated'
   | 'quest_unmet' | 'quest_done' | 'quest_branch' | 'quest_away' | 'preset_limit' | 'hunt_together'
   | 'slot_taken' | 'slot_invalid' | 'raid_departing' | 'level_too_low' | 'floor_locked' | 'other_floor' | 'no_boss_yet' | 'town_unknown'
-  | 'enhance_spent' | 'enhance_beyond_town' | 'enhance_stale' | 'smithing_low' | 'garden_stale' | 'garden_unripe'
+  | 'enhance_spent' | 'enhance_beyond_town' | 'enhance_stale' | 'smithing_low' | 'garden_stale' | 'garden_unripe' | 'price_changed'
   | 'plan_invalid' | 'order_invalid' | 'order_conflict' | 'no_operation' | 'party_unavailable';
 
 const STATUS: Record<ErrorCode, number> = {
@@ -22,7 +22,7 @@ const STATUS: Record<ErrorCode, number> = {
   not_raid_leader: 403, raid_full: 409, party_over_capacity: 409, raid_over_capacity: 409, in_raid: 409, not_in_raid: 409, raid_required: 409, quest_required: 409, boss_defeated: 409,
   quest_unmet: 409, quest_done: 409, quest_branch: 400, quest_away: 409, preset_limit: 409, hunt_together: 409,
   slot_taken: 409, slot_invalid: 400, raid_departing: 409, level_too_low: 409, floor_locked: 409, other_floor: 409, no_boss_yet: 409, town_unknown: 404,
-  enhance_spent: 409, enhance_beyond_town: 409, enhance_stale: 409, smithing_low: 409, garden_stale: 409, garden_unripe: 409,
+  enhance_spent: 409, enhance_beyond_town: 409, enhance_stale: 409, smithing_low: 409, garden_stale: 409, garden_unripe: 409, price_changed: 409,
   plan_invalid: 400, order_invalid: 400, order_conflict: 409, no_operation: 409, party_unavailable: 409,
   battle_running: 409, battle_over: 409, party_not_ready: 409, in_battle: 409, market_limit: 409, auction_closed: 409, own_listing: 409, bid_too_low: 409,
   auction_has_bids: 409, nothing_to_sell: 409, nothing_new: 409, already_purchased: 409,

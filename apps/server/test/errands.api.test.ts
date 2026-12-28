@@ -298,8 +298,9 @@ describe('only handing it over takes the player (A49)', () => {
     expect(await p.act('f1-thread', 'take')).toBe('ok');
     await p.give('wormSilk', 10);
     await p.give('beetleShell', 1);
-    await devOpenFloors(handle.db, 2, new Date(t));
-    expect(await p.says('/api/travel', { floor: 2 })).toBe('ok');
+    // a floor on which nobody asks for anything
+    await devOpenFloors(handle.db, 3, new Date(t));
+    expect(await p.says('/api/travel', { floor: 3 })).toBe('ok');
     const up = await p.quests();
     expect(up.askedHere).toBe(false);
     expect(up.errands).toMatchObject([{ id: 'f1-thread', lots: 1, ready: false, awayKo: '제1층의 의뢰입니다. 그 층에서 건네줄 수 있습니다.' }]);

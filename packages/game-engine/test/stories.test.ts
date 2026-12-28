@@ -20,7 +20,7 @@ const rewards = (q: QuestDef): QuestReward[] => [...q.steps.flatMap((s) => [s.re
 
 describe('the stories (A46)', () => {
   it('are many, on the floor they say, and each is come upon rather than listed', () => {
-    expect(STORIES.length).toBeGreaterThanOrEqual(14);
+    expect(STORIES.length).toBeGreaterThanOrEqual(25);
     expect(new Set(QUESTS.map((q) => q.id)).size).toBe(QUESTS.length);
     // the floor's main quest is the only one everybody knows, and it stays first
     expect(QUESTS.filter((q) => !q.lead).map((q) => q.id)).toEqual(['f1-strategy']);

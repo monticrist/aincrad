@@ -58,7 +58,7 @@ const IN_FIELD = ['fight', 'report', 'doctrine', 'monsters'] as const;
 type View = (typeof IN_TOWN)[number] | (typeof IN_FIELD)[number];
 /** which view a link to a part of the page has to open */
 const homeOf = (id: string): View | undefined => (id.startsWith('doctrine-') || id === 'combat-doctrine' ? 'doctrine'
-  : id.startsWith('timetable-') || id === 'monster-rules' ? 'monsters' : undefined);
+  : id.startsWith('timetable-') || id === 'monster-rules' ? 'monsters' : id.startsWith('ground-') ? 'grounds' : undefined);
 
 export function HuntingPage() {
   const { data, mutate } = useGame();
@@ -91,6 +91,7 @@ export function HuntingPage() {
   useEffect(() => {
     if (hash.startsWith('#doctrine-')) setSetting(hash.slice(1));
     if (hash.startsWith('#timetable-')) setSpecies(hash.slice(1));
+    if (hash.startsWith('#ground-')) setAreaId(hash.slice('#ground-'.length));
   }, [hash]);
 
   const load = useCallback(async () => {
@@ -214,7 +215,7 @@ export function HuntingPage() {
                   const around = areas.filter((a) => (a.towns[0]?.id ?? places.towns[0]?.id) === t.id);
                   return (
                     <TownGrounds
-                      key={t.id} town={t} count={around.length} folds={!wide && !t.here} open={around.some((a) => a.id === area?.id)} busy={pending === t.id} blocked={weapon ? null : K.needWeapon}
+                      key={t.id} town={t} count={around.length} folds={!wide && !t.here} open={around.some((a) => a.id === area?.id)} trouble={around.some((a) => a.now?.trouble)} busy={pending === t.id} blocked={weapon ? null : K.needWeapon}
                       error={refused?.what === t.id ? refused.text : null} onTravel={() => askOrGo(t, isRisky(t.via!.risk))}
                     >
                       {around.map((a) => (

@@ -332,7 +332,7 @@ function activityView(
         .filter((v) => v.gain > 0).sort((a, b) => b.gain - a.gain),
       kills: Object.entries(st.kills ?? {}).map(([id, count]) => ({ id, nameKo: getMonster(id)?.nameKo ?? id, count })),
       drops: Object.entries(st.drops ?? {}).map(([id, count]) => ({ id, nameKo: itemName(id), count })),
-      potionsUsed: st.potionsUsed ?? 0,
+      potionsUsed: st.potionsUsed ?? 0, bounty: st.bounty ?? 0,
       allyDamageTaken: st.allyDamageTaken ?? 0,
       regeneration: st.regeneration ?? 0, allyRegeneration: st.allyRegeneration ?? 0,
       damageTaken: st.damageTaken ?? 0, minHpFraction: st.minHpFraction ?? 1,

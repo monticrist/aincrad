@@ -221,7 +221,10 @@ export type StartActivityRequest = z.infer<typeof startActivitySchema>;
 /** Calling a hunt (or a walk) home. Without a town: to the nearest one that is known. */
 export const stopActivitySchema = z.object({ town: z.string().min(1).max(64).optional() });
 
-export const buySchema = z.object({ itemId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(99) });
+/** `price`: what the buyer was shown for one. Prices move with the world (A55): nobody pays more than they agreed to. */
+export const buySchema = z.object({ itemId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(99), price: z.number().int().nonnegative().optional() });
+/** thanks for having helped with a trouble: which one, and the step it began with */
+export const thanksSchema = z.object({ id: z.string().regex(/^[a-z0-9-]{1,48}@\d{1,9}$/) });
 export const sellSchema = z.object({ inventoryId: z.string().uuid(), quantity: z.number().int().min(1).max(999) });
 export const equipSchema = z.object({ inventoryId: z.string().uuid() });
 export const unequipSchema = z.object({ slot: z.enum(['weapon', 'armor']) });
@@ -347,6 +350,8 @@ export interface HuntReportView {
   kills: CountView[];
   drops: CountView[];
   potionsUsed: number;
+  /** of the Col so far, what the towns paid on top (A55) */
+  bounty: number;
   damageTaken: number;
   allyDamageTaken: number;
   regeneration: number;
@@ -582,7 +587,74 @@ export interface InventoryItemView extends ItemInfoView {
 
 export interface ShopItemView extends ItemInfoView {
   price: number;
+  /** what it costs in ordinary times, where that is something else */
+  usual?: number;
+  /** every shop of the floor has it, only the smith of this town, or the trader while it is here */
+  shelf: 'common' | 'town' | 'road';
 }
+export interface ShopResponse {
+  floor: number;
+  townKo: string;
+  /** how the town fares: what keeps one alive costs more or less than usual (per cent) */
+  now: TownNowView | null;
+  items: ShopItemView[];
+}
+
+/* ------------------------------------------------------------ the world goes on (A55) */
+
+/** A ground at this hour: how full it is, what the towns pay on top of the Col a hunt brings in (per cent), and who else is out there. */
+export interface GroundNowView {
+  mood: 'calm' | 'stir' | 'swarm';
+  bounty: number;
+  others: number;
+  /** the trouble that goes on there */
+  trouble?: string;
+}
+export interface TownNowView {
+  mood: 'easy' | 'uneasy' | 'dire';
+  /** per cent on or off the price of supplies */
+  supplies: number;
+  trader?: true;
+}
+/** A trouble that everybody on the floor can lend a hand with, by hunting on its ground. */
+export interface IncidentView {
+  id: string;
+  nameKo: string;
+  textKo: string | null;
+  areaId: string;
+  areaKo: string;
+  /** null: a town the character has not found yet */
+  townKo: string | null;
+  endsAt: string;
+  done: number;
+  need: number;
+  /** the character's own part, and how much of one earns thanks */
+  mine: number;
+  asked: number;
+  others: number;
+}
+export interface ThanksView {
+  id: string;
+  nameKo: string;
+  textKo: string | null;
+  kills: number;
+  payKo: string;
+  townKo: string | null;
+  /** the character stands in that town */
+  ready: boolean;
+}
+export interface WorldNewsView { kind: 'incident' | 'ground' | 'town' | 'trader'; tone: 'good' | 'bad' | 'plain'; textKo: string }
+export interface WorldView {
+  floor: number;
+  /** when the world takes its next step */
+  nextAt: string;
+  incidents: IncidentView[];
+  thanks: ThanksView[];
+  news: WorldNewsView[];
+  /** the trader, where it is in a town one knows; `late`: it could not get where it wanted */
+  trader: { townKo: string; here: boolean; late: boolean } | null;
+}
+export interface WorldNewsResponse { floor: number; steps: { at: string; news: WorldNewsView[] }[] }
 
 /**
  * One move of a sighted monster as this account knows it (A29). Timing is a band when only observed, about 0.1 s when
@@ -654,6 +726,7 @@ export interface TownPlaceView extends TownDistance {
   errands?: ErrandMarkView[];
   /** what the character's own stories have left behind here */
   traces?: string[];
+  now?: TownNowView;
 }
 
 export interface HuntingAreasResponse {
@@ -667,6 +740,7 @@ export interface HuntingAreaView {
   stories?: QuestMarkView[];
   /** the errands it has taken on that it knows to be filled here */
   errands?: ErrandMarkView[];
+  now?: GroundNowView;
   trailHint?: string;
   /** the companion whose map shows the way here */
   toldBy?: string;
@@ -903,6 +977,8 @@ export interface DashboardResponse {
   departure: { raidName: string; startsAt: string } | null;
   /** the character's stories at a glance */
   quests: QuestGlanceView | null;
+  /** what goes on around it */
+  around: WorldView | null;
 }
 
 export interface ApiError {

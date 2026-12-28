@@ -15,6 +15,7 @@ import type { QuestAsk, QuestDef, QuestGoal } from './quests.ts';
 const BEGINNINGS = 'f1-town-of-beginnings', HORUNKA = 'f1-horunka', RAZEL = 'f1-razel', MEDAI = 'f1-medai', TOLBANA = 'f1-tolbana';
 const WEST = 'f1-west-field', NORTH = 'f1-north-plain', EAST = 'f1-east-pass', FOREST = 'f1-horunka-forest', OUTSKIRTS = 'f1-labyrinth-outskirts';
 const WIND = 'f1-wind-grassland', TERRACE = 'f1-barren-terrace', MARSH = 'f1-reed-marsh', KEEP = 'f1-fallen-keep', VALE = 'f1-windmill-vale', HALLS = 'f1-labyrinth-halls';
+const FERRY = 'f1-reed-ferry', LAMPS = 'f1-lamp-dell', LAKE = 'f1-mist-lake', MINE = 'f1-dim-mine';
 
 export const meet = (town: string): QuestAsk => ({ kind: 'meet', town });
 export const deliver = (itemId: string, quantity: number, town: string): QuestAsk => ({ kind: 'deliver', itemId, quantity, town });
@@ -649,6 +650,119 @@ export const STORIES: readonly QuestDef[] = [
         id: 'word', nameKo: '전해진 말', reward: { xp: 700, col: 600, knowledge: { 'monster:koboldLord:phase:weapon': 1, 'monster:koboldLord:ability:lordLeap': 1 } },
         textKo: '“보스의 등 뒤에 창이 한 자루 더 있습니다. 장식이 아닙니다.” 누가 보았느냐는 물음에는 여섯 사람이라고만 대답했다. 돌아오는 길에 테온이 말했다. “언젠가 제 입으로 하겠습니다.” 그날 밤 여섯 번째 등불은 아침까지 제자리에 있었다.',
         trace: { town: TOLBANA, textKo: '미궁 앞 계단의 여섯 번째 등불은 이제 움직이지 않는다.' },
+      },
+    ],
+  },
+  /* ------------------------------------------------------------ the trader, the ferry and the lamps (A56) */
+  {
+    id: 'f1-saddle', floor: 1, level: 4, nameKo: '빈 안장', canon: false,
+    summaryKo: '떠돌이 상단의 늙은 노새가 짐도 사람도 없이 메다이로 돌아왔다. 안장 끈은 풀린 것이 아니라 끌러져 있다.',
+    lead: { town: MEDAI, textKo: '메다이 문 앞에 노새 한 마리가 혼자 서 있었다. 안장이 비었고, 목에 건 방울을 누가 천으로 감싸 놓았다.' },
+    giver: { nameKo: '상단의 이베트', town: MEDAI },
+    steps: [
+      {
+        id: 'bell', nameKo: '감싼 방울', requirement: search(EAST, 35), requirementKo: '동문 밖 돌산길에서 노새가 온 길 되짚기',
+        textKo: '“방울을 감쌌다는 건 소리를 죽이고 싶었다는 거야.” 이베트가 노새의 목을 쓸었다. 심부름하는 아이 카이가 끌던 노새다. 짐은 약과 빵이었고, 라젤로 가는 길이었다. “그 애는 겁이 많아. 그런데 짐을 버릴 애는 아니야. 노새를 돌려보낸 건 그 애야.”',
+      },
+      {
+        id: 'ledge', nameKo: '바위 위의 짐',
+        textKo: '카이는 바위 턱 위에 있었다. 짐을 등으로 막고, 아래를 맴도는 것들을 사흘째 내려다보고 있다. “노새는 살려야 할 것 같아서요.” 입술이 말랐는데 물통에는 물이 남아 있다. 라젤에 갈 것이라 손대지 않았다고 한다. 메다이가 가깝고, 라젤은 멀다.',
+        branches: [
+          { id: 'home', nameKo: '카이를 먼저 데려간다', textKo: '짐은 다시 싣고 떠나면 된다.', next: 'home' },
+          { id: 'go', nameKo: '라젤까지 같이 간다', textKo: '여기까지 지킨 짐이다. 끝까지 가게 한다.', next: 'on' },
+        ],
+      },
+      {
+        id: 'home', nameKo: '내려오는 길', requirement: meet(MEDAI), requirementKo: '카이를 메다이로 데려가기', actionKo: '이베트에게 데려가기', next: 'end:rest',
+        textKo: '카이는 내려오는 동안 짐의 개수를 세 번 말했다. 약이 여덟, 빵이 스물. 한 번도 틀리지 않았다. 문이 보이자 말이 끊겼다. 울고 있는 줄 알았는데, 걸으면서 자고 있었다.',
+      },
+      {
+        id: 'on', nameKo: '끝까지 가는 짐', requirement: meet(RAZEL), requirementKo: '카이와 함께 라젤 마을에 짐 가져가기', actionKo: '짐 내려놓기', next: 'end:door',
+        textKo: '물을 마시게 하고 짐을 나누어 졌다. 카이는 앞서 걷겠다고 했다. 길을 아는 건 자기라고. 해가 지자 걸음이 느려졌지만 뒤를 돌아보지는 않았다. 멀리 밤번의 불이 보였을 때, 카이가 제 방울 끈을 풀어 이쪽 손에 쥐여 주었다. “소리 내도 돼요, 이제.”',
+      },
+    ],
+    endings: [
+      {
+        id: 'rest', nameKo: '이틀의 잠', reward: { xp: 190, col: 210, items: { healingPotion: 2 } },
+        textKo: '카이는 이틀을 잤다. 그동안 이베트가 직접 라젤에 다녀왔다. 돌아와서는 아이가 깰 때까지 아무 말도 하지 않다가, 깨자마자 등짝을 한 대 때리고 끌어안았다. “다음부터는 너도 같이 돌아와.” 노새의 방울에서 천을 풀었다.',
+        trace: { town: MEDAI, textKo: '문 앞에 노새의 물통이 놓였다. 상단이 없는 날에도 물이 차 있다.' },
+      },
+      {
+        id: 'door', nameKo: '열린 문', reward: { xp: 190, col: 210, items: { healingPotion: 2 } },
+        textKo: '밤에는 문을 열지 않는 마을이 문을 열었다. 약 여덟, 빵 스물. 카이가 하나씩 세어 건네는 동안 아무도 재촉하지 않았다. 마지막 빵을 받은 사람이 반을 떼어 카이에게 주었다. 며칠 뒤 상단의 장부에 새 이름이 올랐다. 심부름꾼이 아니라 길잡이로.',
+        trace: { town: RAZEL, textKo: '밤이 되어도 문 한쪽을 잠그지 않는다. 방울 소리가 나면 열러 나온다.' },
+      },
+    ],
+  },
+  {
+    id: 'f1-post', floor: 1, level: 5, nameKo: '떠내려간 집', canon: false,
+    summaryKo: '갈밭나루에서 말뚝이 빠져 집 한 채가 떠내려갔다. 우편배를 젓는 티모는 그 집 편지를 열네 통 쥐고 있다.',
+    lead: { town: FERRY, textKo: '갈밭나루의 말뚝 사이에 집 한 채만큼의 빈자리가 있었다. 우편배 한 척이 그 자리를 맴돈다.' },
+    giver: { nameKo: '우편배의 티모', town: FERRY },
+    steps: [
+      {
+        id: 'mist', nameKo: '안개 속의 지붕', requirement: search(LAKE, 40), requirementKo: '안개 호수에서 떠내려간 집 찾기',
+        textKo: '“보름 전에 물이 불었을 때 말뚝이 빠졌어요. 할머니가 안에 있었고요.” 티모는 매일 그 자리로 배를 저어 온다. 배달할 곳이 거기라서다. 열네 통 모두 한 사람에게서 왔다. “안개가 걷히는 날 지붕을 봤다는 사람이 있어요. 연기가 나더래요.”',
+      },
+      {
+        id: 'shore', nameKo: '연기 나는 지붕', requirement: slay(LAKE, 14), requirementKo: '안개 호수에서 집 둘레를 맴도는 것들 쫓기',
+        textKo: '집은 얕은 데 걸려 있었다. 기울었지만 멀쩡하다. 창으로 할머니가 손을 흔든다. 잘 지내는 사람의 손짓이다. 다만 배를 댈 수가 없다. 말뚝 둘레의 물이 자꾸 튄다. 티모가 노를 내려놓고 편지를 품에 넣었다. 젖으면 안 되니까.',
+      },
+      {
+        id: 'read', nameKo: '열네 통',
+        textKo: '할머니는 눈이 어두워 티모가 읽었다. 위층을 오르는 손자의 편지다. 첫 통은 길고 갈수록 짧아진다. 열네 번째에는 한 줄뿐이다. ‘할머니, 저 좀 쉬었다 갈게요.’ 할머니가 창밖을 보며 말했다. “여기 있으니 배가 하나도 안 지나가서 좋더라. 그런데 그 애가 오면 어디로 가겠니.”',
+        branches: [
+          { id: 'tow', nameKo: '집을 끌고 돌아간다', textKo: '손자가 아는 자리에 집이 있어야 한다.', next: 'end:back' },
+          { id: 'mark', nameKo: '여기에 등을 단다', textKo: '집은 그대로 두고, 찾아올 길을 만든다.', next: 'end:light' },
+        ],
+      },
+    ],
+    endings: [
+      {
+        id: 'back', nameKo: '제자리', reward: { xp: 230, col: 260, items: { mistChowder: 2 } },
+        textKo: '배 여섯 척이 집 한 채를 끌었다. 반나절이 걸렸고, 할머니는 그동안 마루에 앉아 국을 끓였다. 말뚝을 전보다 깊이 박았다. 티모는 답장을 받아 적었다. 할머니가 부른 말은 한 줄이었다. ‘오면 자는 방은 그대로다.’',
+        trace: { town: FERRY, textKo: '빈자리가 메워졌다. 그 집만 말뚝이 두 겹이다.' },
+      },
+      {
+        id: 'light', nameKo: '호수의 주소', reward: { xp: 230, col: 260, items: { mistChowder: 2 } },
+        textKo: '나루에서 집까지 물 위에 등을 여덟 개 띄웠다. 티모는 우편배의 길을 새로 그리고 맨 끝에 집을 하나 그려 넣었다. 할머니는 답장 대신 마른 갈대로 엮은 방석을 맡겼다. 앉을 자리가 있다는 뜻이라고 했다. 배달이 하나 늘었는데 티모는 신이 나 있다.',
+        trace: { town: FERRY, textKo: '우편배가 날마다 안개 속으로 나갔다가 온다. 물 위의 등은 여덟 개다.' },
+      },
+    ],
+  },
+  {
+    id: 'f1-tally', floor: 1, level: 6, party: 2, nameKo: '스무 번째 금', canon: false,
+    summaryKo: '등 꺼진 갱도의 벽에 날을 센 금이 열아홉 줄 있다. 등잔골 사람들은 그런 것을 새긴 적이 없다고 한다.',
+    lead: { town: LAMPS, map: { areaId: MINE, cells: 4 }, textKo: '갱도의 벽에 금이 열아홉 줄 그어져 있었다. 등잔골에서 물으니, 어제까지는 열여덟 줄이었다고 한다.' },
+    giver: { nameKo: '등잔지기 페르', town: LAMPS },
+    steps: [
+      {
+        id: 'lines', nameKo: '늘어나는 금', requirement: mapped(MINE, 14), requirementKo: '등 꺼진 갱도의 지도 14칸 그리기',
+        textKo: '“누가 안에 있다는 거예요. 날마다 하나씩 긋고 있으니까.” 페르는 갱도에 걸린 등잔의 기름을 채우는 사람이다. 며칠 전부터 가장 안쪽 등 하나가 늘 따뜻하다고 한다. 불러도 대답이 없다. 갈림길이 많아서, 어디까지 보았는지 그려 가며 들어가야 한다.',
+      },
+      {
+        id: 'wall', nameKo: '막은 쪽', requirement: slay(MINE, 12), requirementKo: '등 꺼진 갱도에서 굴을 막은 것들 물리치기',
+        textKo: '지도가 이어지자 비어 있는 데가 하나 드러났다. 돌을 쌓아 막은 굴이다. 안에서 쌓았다. 틈으로 불빛이 샌다. 가까이 가려 하자 벽 속에서 긁는 소리가 다가온다. 안에 있는 사람이 왜 막았는지, 왜 대답하지 않았는지 알 것 같다. 소리를 내면 저것들이 온다.',
+      },
+      {
+        id: 'twentieth', nameKo: '돌을 치우고',
+        textKo: '갱부 하나와 처음 보는 검사 하나가 있었다. 무너지던 날 검사가 뛰어들어 갱부를 끌어냈고, 둘 다 갇혔다. 물은 벽에서 떨어지고, 빵은 떨어진 지 나흘이다. 검사가 돌조각을 쥔 채로 말했다. “스무 줄까지만 세려고 했어요.” 바깥에서 페르가 등을 흔들고 있다.',
+        branches: [
+          { id: 'draw', nameKo: '스무 번째 금을 같이 긋는다', textKo: '나가는 날로 센다.', next: 'end:last' },
+          { id: 'stop', nameKo: '돌조각을 받아 든다', textKo: '이제 세지 않아도 된다.', next: 'end:enough' },
+        ],
+      },
+    ],
+    endings: [
+      {
+        id: 'last', nameKo: '나간 날', reward: { xp: 270, col: 330, items: { healingPotion: 2 } },
+        textKo: '스무 번째 금은 길고 곧았다. 넷이서 한 번씩 덧그었기 때문이다. 밖으로 나오자 검사는 해를 보고 한참 재채기를 했다. 이름을 묻자 가르쳐 주고는 덧붙였다. “검은 안에서 부러졌어요. 곡괭이로 썼거든요.” 헤르타가 말없이 제 곡괭이를 내주었다.',
+        trace: { town: LAMPS, textKo: '갱도의 벽에 금이 스무 줄 있다. 마지막 줄 옆에 이름이 넷이다.' },
+      },
+      {
+        id: 'enough', nameKo: '세지 않은 날', reward: { xp: 270, col: 330, items: { healingPotion: 2 } },
+        textKo: '검사는 손을 펴지 못해서 손가락을 하나씩 펴 주어야 했다. 돌조각은 끝이 둥글게 닳아 있었다. 등잔골에 온 뒤로 이틀 동안 그 사람은 해가 지는 것을 보러 나왔다. 사흘째에는 나오지 않았다. 페르가 들여다보니 깊이 자고 있었다. 날이 가는 것을 잊은 얼굴로.',
+        trace: { town: LAMPS, textKo: '갱도의 금은 열아홉 줄에서 멈춰 있다. 그 밑에 둥근 돌조각이 놓여 있다.' },
       },
     ],
   },

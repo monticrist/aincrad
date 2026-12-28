@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { sidewaysScroll } from './fixtures.ts';
-import { veteran } from './people.ts';
+import { post, veteran } from './people.ts';
 
 /**
  * The layout budget of docs/DESIGN.md §9, for a character with months behind it (the fullest pages there are): on a wide screen a
@@ -11,7 +11,7 @@ const PAGES: [path: string, act?: RegExp][] = [
   ['/character'], ['/character?view=nature'], ['/character#familiarity'], ['/character?view=mastery'],
   // on a phone the technique opens a dialog with the training button
   ['/skills', /단련하기$|^슬랜트/], ['/skills#workshop'], ['/skills?view=workshop&enhance=first', /^\+\d 강화/], ['/equipment', /^(장착|해제)$/], ['/inventory', /^(구입|장착|해제|판매)$/], ['/inventory#shop', /^구입$/],
-  ['/quests'], ['/quests?view=heard'], ['/quests?view=errands'], ['/quests?view=board'], ['/climb'], ['/world'], ['/bestiary'],
+  ['/inventory?view=shop'], ['/world?view=news'], ['/quests'], ['/quests?view=heard'], ['/quests?view=errands'], ['/quests?view=board'], ['/climb'], ['/world'], ['/bestiary'],
   ['/knowledge'], ['/knowledge?view=effects'], ['/knowledge?view=all'],
   ['/party', /^파티 만들기$/], ['/party#party-hire'], ['/raid', /^(레이드 결성|파티 꾸리기)$/], ['/market'], ['/market#info'],
 ];
@@ -19,6 +19,11 @@ const PAGES: [path: string, act?: RegExp][] = [
 test('every page keeps to the layout budget', async ({ page }) => {
   test.setTimeout(180_000);
   await veteran(page.request, 'Budget');
+  // as much going on in the world as there ever is at once
+  await post(page.request, '/api/dev/world', {
+    going: ['f1-boar-drive', 'f1-crow-bells'], won: ['f1-rockfall'], lost: ['f1-howling'], trader: 'f1-town-of-beginnings', thanks: { id: 'f1-keep-fires', kills: 64 },
+    pressure: { 'f1-reed-marsh': 90, 'f1-east-pass': 55, 'f1-barren-terrace': 82 },
+  });
   const { width, height } = page.viewportSize()!;
   const wide = width >= 1024;
   for (const [path, act] of PAGES) {

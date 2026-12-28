@@ -558,6 +558,37 @@ export const ko = {
     },
   },
   /** small favours asked for again and again (A49) */
+  /** the world goes on by itself (A55) */
+  world: {
+    title: '세상 소식', all: '지난 소식 보기', page: '소식', map: '지도',
+    pageLead: '이 층에서 요즘 들려온 이야기입니다. 아는 마을과 가 본 길의 소식만 들려옵니다.',
+    pageNone: '아직 들려온 소식이 없습니다.',
+    none: '들려오는 소식이 없습니다.',
+    next: (left: string) => `다음 소식까지 ${left}`,
+    trader: {
+      came: (town: string) => `떠돌이 상단이 ${town}에 짐을 풀었다.`, kept: (town: string) => `길이 막혀 떠돌이 상단이 ${town}에 닿지 못했다.`,
+      here: '떠돌이 상단이 이 마을에 있습니다.', at: (town: string) => `떠돌이 상단은 지금 ${town}에 있습니다.`, late: '길이 막혀 발이 묶였습니다.',
+      mark: '떠돌이 상단이 머무는 중', go: '보러 가기',
+    },
+    incident: {
+      where: (area: string) => area, left: (left: string) => `${left} 남음`, count: (done: string, need: string) => `모두 함께 ${done}/${need}마리`,
+      mine: (n: number) => `내가 도운 몫 ${n}마리`, mineEnough: (n: number, town: string | null) => `내가 도운 몫 ${n}마리 · 잘 끝나면 ${town ?? '도움받은 마을'}에서 보답합니다.`,
+      asked: (n: number) => `${n}마리부터 보답을 받습니다.`, others: (n: number) => `지금 ${n}명이 나가 있음`, enough: '곧 끝났다는 소식이 옵니다',
+      go: '도우러 가기', there: '돕는 중 ·',
+    },
+    ground: {
+      mood: { calm: '잠잠함', stir: '술렁임', swarm: '들끓음' }, bounty: (n: number) => `토벌 보상 콜 +${n}%`, others: (n: number) => `나가 있는 사람 ${n}명`, trouble: (name: string) => `「${name}」`,
+      paid: (col: string) => `이번 사냥의 토벌 보상 ${col}콜`,
+    },
+    town: {
+      mood: { easy: '평온함', uneasy: '뒤숭숭함', dire: '비상' },
+      supplies: (n: number) => (n < 0 ? `생필품 ${-n}% 쌈` : `생필품 ${n}% 비쌈`),
+    },
+    thanks: {
+      ready: (name: string) => `「${name}」의 보답을 받을 수 있습니다.`, waits: (name: string, town: string | null) => `「${name}」의 보답이 ${town ?? '아직 모르는 마을'}에서 기다립니다.`,
+      take: '보답 받기', got: (pay: string) => `고맙다는 인사와 함께 받았습니다: ${pay}`,
+    },
+  },
   errand: {
     title: '되풀이 의뢰', open: '의뢰 보기', bar: (n: number) => `건네줄 의뢰 ${n}`,
     lead: '마을 사람들이 거듭 부탁하는 일입니다. 한 번 맡아 두면 사냥에서 얻은 재료로 채워지고, 건네준 뒤에도 이어집니다. 기한은 없습니다.',
@@ -1127,7 +1158,8 @@ export const ko = {
       then: { out: '도착하면 바로 사냥을 시작합니다.', home: '걷는 동안에도 습격당할 수 있습니다.', trip: '걷는 동안에도 습격당할 수 있습니다.' },
     },
     towns: {
-      grounds: (n: number) => `아는 사냥터 ${n}곳`, groundsOf: (town: string, n: number) => `${town} 주변 아는 사냥터 ${n}곳`,
+      storiesHere: (n: number) => `이야기 ${n}`, errandsHere: (n: number) => `건네줄 의뢰 ${n}`, troubleNear: '소동',
+      groundsOf: (town: string, n: number) => `${town} 주변 아는 사냥터 ${n}곳`,
       here: '지금 있는 마을',
       away: (n: number) => `걸어서 약 ${n}분`,
       via: (name: string | null) => (name ? `가는 길 · ${name}` : '가는 길 · 이름 모를 땅'),
@@ -1491,7 +1523,7 @@ export const ko = {
     views: { bag: '소지품', shop: '상점' },
     owned: (n: number) => `보유 ${n}`,
     gearShown: '보여 줄 장비', gearMine: '내 무기와 방어구', gearAll: '모든 장비',
-    shopSupplies: '소모품', shopFloor: (floor: number) => `제${floor}층 장비`,
+    shopSupplies: '소모품', shopTown: (town: string) => `${town}의 대장간`, shopRoad: '떠돌이 상단', shopRoadNote: '여섯 시간마다 마을을 옮기며 물건도 달라집니다.', usual: (n: number) => `평소 ${n.toLocaleString('ko-KR')}`, shopFloor: (floor: number) => `제${floor}층 장비`,
     shopClosed: '사냥 중에는 상점을 이용할 수 없습니다. 먼저 귀환하세요.',
     empty: '소지품이 없습니다. 상점에서 회복 포션을 구입할 수 있습니다.',
     buy: '구입',
@@ -1736,7 +1768,7 @@ export const ko = {
       errand: (name: string) => `「${name}」 의뢰를 건넬 수 있습니다.`, errands: (n: number) => `의뢰 ${n}개를 건넬 수 있습니다.`,
       broken: '무기 내구도가 바닥났습니다.', unarmed: '무기를 들고 있지 않습니다.', unslotted: '장착한 무기의 스킬이 슬롯에 없습니다.',
       noPotions: '회복 포션이 없습니다.',
-      go: { battle: '전투 보기', raid: '준비 보기', growth: '고르기', story: '이어 가기', errand: '건네기', gear: '장비 보기', skills: '스킬 보기', shop: '상점 보기' },
+      go: { town: '가는 길',  battle: '전투 보기', raid: '준비 보기', growth: '고르기', story: '이어 가기', errand: '건네기', gear: '장비 보기', skills: '스킬 보기', shop: '상점 보기' },
     },
     quests: '진행 중인 퀘스트',
     toNext: (xp: string) => `다음 레벨까지 ${xp}`,
@@ -1793,6 +1825,9 @@ export const ko = {
     errand_taken: (errand: string) => `의뢰를 맡음 · 「${errand}」`,
     errand_filled: (errand: string, town: string) => `「${errand}」에 건넬 것이 모임 · ${town}`,
     errand_handed: (errand: string, pay: string) => `「${errand}」에 건네줌 · ${pay}`,
+    incident_won: (name: string, kills: number) => `「${name}」 무사히 끝남 · 내가 도운 몫 ${kills}마리`,
+    incident_lost: (name: string, kills: number) => `「${name}」 막지 못함 · 내가 도운 몫 ${kills}마리`,
+    incident_thanked: (name: string, pay: string) => `「${name}」의 보답을 받음 · ${pay}`,
     battle_start: '전투 시작',
     battle_end: '토벌 종료',
     raid_joined: (party: string) => `파티 「${party}」 레이드 합류`,
@@ -1993,6 +2028,7 @@ export const ko = {
     enhance_beyond_town: '마을 대장장이가 맡을 수 있는 단계를 넘었습니다.',
     garden_stale: '그사이 텃밭이 달라졌습니다. 이랑을 확인하고 다시 심으세요.',
     garden_unripe: '아직 거둘 작물이 없습니다.',
+    price_changed: '그사이 값이 올랐습니다. 새 값을 보고 다시 골라 주세요.',
     enhance_stale: '그사이 무기가 달라졌습니다. 상태를 확인하고 다시 시도하세요.',
     smithing_low: '대장장이 숙련이 모자랍니다.',
     insufficient_items: '수량이 부족합니다.',

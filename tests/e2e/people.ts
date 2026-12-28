@@ -43,7 +43,7 @@ function lore(): Record<string, number> {
       counts[`monster:${m.monsterId}:habitat:${a.id}`] = 2 + (i % 5);
     }
   });
-  for (const id of ['f1-horunka', 'f1-razel', 'f1-medai', 'f1-tolbana']) counts[`town:${id}:place`] = 1;
+  for (const id of ['f1-horunka', 'f1-razel', 'f1-medai', 'f1-tolbana', 'f1-reed-ferry', 'f1-lamp-dell']) counts[`town:${id}:place`] = 1;
   [...met].forEach((id, i) => {
     const m = MONSTERS[id]!;
     const often = 1 + ((i * 3) % 11);

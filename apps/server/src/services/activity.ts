@@ -2,12 +2,12 @@ import { settleWorkshop } from './workshop.ts';
 import { recordCol } from './ledger.ts';
 import { activeSkill, canUseChild, LIFE, type LifeId } from '@aincrad/game-data';
 import { randomInt } from 'node:crypto';
-import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lte, or, sql } from 'drizzle-orm';
 import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getMonster, getNpc, getSkill, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
 import {
   addAttackStats, boutsToGround, characterFeatures, enterTown, getTown, leaveTown, setOut, setOutFor, townKnown, turnTo, maxHpFor, mergePartyPsycheReport, mergePsycheReport, npcAlly, playerAlly, huntInTurns, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
-  type HuntParty, type HuntSkill, type HuntState,
-  huntRules, moveConditions, fieldSuggestion, CAMP_FOOD, mergeCampReport,
+  type CampReport, type HuntParty, type HuntSkill, type HuntState,
+  huntRules, moveConditions, fieldSuggestion, CAMP_FOOD, mergeCampReport, bountyOn, groundMood, groundNow, worldStepAt, worldStepStart,
 } from '@aincrad/game-engine';
 import { ATTRIBUTE_KEYS, CHAIN_BASIC, CHAIN_WAIT, speciesTables, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
@@ -17,7 +17,7 @@ import { GameError } from '../errors.ts';
 import { eachInTurn, inTurns, Turnstile } from '../turns.ts';
 import { campReportView, createPendingChoices, lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { killCharacter } from './death.ts';
-import { addEvent } from './events.ts';
+import { addEvent, retellEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, saveWeaponWear, weaponOf } from './inventory.ts';
 import { addObservations, learnBossTraces, type KnownFact, fieldKnowledge, requireFloor } from './knowledge.ts';
 import { runningBattleOf } from './party.ts';
@@ -26,6 +26,7 @@ import { floorCleared } from './quests.ts';
 import { followHunt, quarryIn, sparedIn, storiesOf } from './questLog.ts';
 import { errandsOf, followErrands, hearErrands } from './errands.ts';
 import { estimateAreaRisk } from './hunting.ts';
+import { addDeeds, takeSteps, troubledGrounds, worldIn } from './world.ts';
 import { matesOf, partyWord, recallTo, sharedFacts, whereabouts } from './towns.ts';
 
 const BOUT_MS = BALANCE.activity.boutSeconds * 1000;
@@ -57,9 +58,21 @@ export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date, watching
   const elapsed = now.getTime() - act.checkpointAt.getTime();
   const bouts = Math.min(Math.floor(elapsed / boutMsFor(act.type)), BALANCE.activity.maxBoutsPerPass);
   if (bouts <= 0) return NONE;
-  if (!atOnce && act.type === 'hunting' && bouts > BALANCE.activity.longPassBouts) return { ...NONE, long: true };
-  return act.type === 'hunting' ? settleHunting(tx, ch, act, bouts, watching) : settleTraining(tx, ch, act, bouts, now);
+  if (act.type !== 'hunting') return settleTraining(tx, ch, act, bouts, now);
+  if (!atOnce && bouts > BALANCE.activity.longPassBouts) return { ...NONE, long: true };
+  // The world takes its steps at hours of its own (A55): what is hunted before one and after it is worked out apart.
+  const done: SettleResult = { bouts: 0, levelsGained: [] }, told: Told = {};
+  for (let who = ch, hunt = act; ;) {
+    const r = await settleHunting(tx, who, hunt, Math.min(bouts - done.bouts, boutsBeforeStep(hunt.checkpointAt)), watching, now, told);
+    done.bouts += r.bouts;
+    done.levelsGained.push(...r.levelsGained);
+    if (r.stopped || !r.bouts || done.bouts >= bouts) return { ...done, ...(r.stopped && { stopped: r.stopped }) };
+    [who] = (await tx.select().from(characters).where(eq(characters.id, ch.id))) as [CharacterRow];
+    [hunt] = (await tx.select().from(activities).where(eq(activities.characterId, ch.id))) as [ActivityRow];
+  }
 }
+/** The bouts that begin before the world takes its next step. */
+const boutsBeforeStep = (from: Date) => Math.max(1, Math.ceil((worldStepStart(worldStepAt(from.getTime()) + 1) - from.getTime()) / HUNT_BOUT_MS));
 
 async function settleTraining(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: number, now: Date): Promise<SettleResult> {
   const skillId = act.params.skillId ?? '';
@@ -215,7 +228,25 @@ async function huntPartyFor(
   return field.length ? { ...(command && { command }), leader: m.party.leaderCharacterId === ch.id, role: m.member.role, allies: field } : undefined;
 }
 
-async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: number, watching: boolean): Promise<SettleResult> {
+/** What the feed says of a hunt settled in one go: one line, however many steps of the world it went through. */
+interface Told { id?: number; sum?: { areaId: string; bouts: number; kills: number; xp: number; col: number; drops: Record<string, number>; potionsUsed: number; newFragments: number; upgradedFragments: number; minHp: number; predictedEvades: number }; camp?: CampReport }
+async function tellHunt(tx: Tx, characterId: string, told: Told, now: NonNullable<Told['sum']>, camp: CampReport, at: Date) {
+  const was = told.sum;
+  told.camp = mergeCampReport(told.camp, camp);
+  told.sum = !was ? now : {
+    ...now, bouts: was.bouts + now.bouts, kills: was.kills + now.kills, xp: was.xp + now.xp, col: was.col + now.col, drops: addCounts(was.drops, now.drops),
+    potionsUsed: was.potionsUsed + now.potionsUsed, newFragments: was.newFragments + now.newFragments, upgradedFragments: was.upgradedFragments + now.upgradedFragments,
+    minHp: Math.min(was.minHp, now.minHp), predictedEvades: was.predictedEvades + now.predictedEvades,
+  };
+  // Live progress is shown by the battle playback; the feed only summarizes catch-up after time away.
+  if (told.sum.bouts < BALANCE.hunting.feedSummaryBouts) return;
+  const payload = { ...told.sum, ...(told.camp.rests + told.camp.breaks + told.camp.rested > 0 && { camp: campReportView(told.camp) }) };
+  if (told.id === undefined) told.id = await addEvent(tx, characterId, 'hunt_settled', payload, at);
+  else await retellEvent(tx, told.id, payload, at);
+}
+
+/** `bouts` all begin within one step of the world. */
+async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: number, watching: boolean, now: Date, told: Told): Promise<SettleResult> {
   const area = getHuntingArea(act.params.areaId ?? '');
   const policy = act.params.policy;
   const stories = await storiesOf(tx, ch.id), errands = await errandsOf(tx, ch.id), quarry = quarryIn(stories, act.params.areaId ?? '');
@@ -229,13 +260,15 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   const party = await huntPartyFor(tx, ch, mates, area.id, loaded.state.phase === 'hunting', act.state.allyHp, { stress: act.state.allyStress, resting: act.state.restingAllies });
   if (party) loaded.state.party = party;
   if (mates) loaded.state.told = Object.fromEntries([...await partyWord(tx, ch.id, mates.rows, mates.careers, factsFor(area, quarry))].map(([id, t]) => [id, t.confidence]));
-  const r = await inTurns(huntInTurns(loaded.state, area, policy, bouts, act.rngState,
+  const step = worldStepAt(act.checkpointAt.getTime()), world = await worldIn(tx, area.floor, step), mood = world ? groundMood(world, area.id) : 'calm';
+  const r = await inTurns(huntInTurns(loaded.state, groundNow(area, mood), policy, bouts, act.rngState,
     { traceBouts: watching ? BALANCE.hunting.traceBouts : 0, tailOnly: true, deeds: stories.length + errands.length > 0 }));
   // A field bout is atomic in world time. Record lethal contact within it, capped at
   // the checkpoint for long chains whose local combat clock exceeds the field interval.
   const endMs = r.deathMs === undefined ? HUNT_BOUT_MS : Math.min(HUNT_BOUT_MS, r.deathMs);
   const settledTo = new Date(act.checkpointAt.getTime() + (r.boutsUsed - 1) * HUNT_BOUT_MS + endMs);
   const base = act.checkpointAt.getTime();
+  const bounty = bountyOn(r.col, mood, act.state.bountyRest), col = r.col + bounty.col;
   const trace = !watching ? undefined : [...(act.state.trace ?? []), ...r.trace.map((b) => ({ ...b, at: base + b.i * HUNT_BOUT_MS }))]
     .slice(-BALANCE.hunting.traceBouts);
 
@@ -297,6 +330,8 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     drops: addCounts(prev.drops, r.drops),
     potionsUsed: (prev.potionsUsed ?? 0) + r.potionsUsed,
     damageTaken: (prev.damageTaken ?? 0) + r.damageTaken,
+    bounty: (prev.bounty ?? 0) + bounty.col,
+    bountyRest: bounty.rest,
     allyRecovery: r.state.allyRecovery,
     allyDamageTaken: (prev.allyDamageTaken ?? 0) + r.allyDamageTaken,
     regeneration: (prev.regeneration ?? 0) + r.regeneration,
@@ -334,24 +369,21 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     await addEvent(tx, ch.id, 'npc_rest_requested', { name: a.nameKo, stress: Math.round(r.allyStress[a.key]!) }, settledTo);
   }
   const killsN = Object.values(r.kills).reduce((s, v) => s + v, 0);
-  // Live progress is shown by the battle playback; the feed only summarizes catch-up after time away.
-  if (r.boutsUsed >= BALANCE.hunting.feedSummaryBouts) {
-    await addEvent(tx, ch.id, 'hunt_settled', {
-      areaId: area.id, bouts: r.boutsUsed, kills: killsN, xp: r.xpGained, col: r.col, drops: r.drops,
-      potionsUsed: r.potionsUsed, newFragments, upgradedFragments: upgraded, minHp: Math.round(r.minHpFraction * 100),
-      predictedEvades: r.predictedEvades,
-      ...(r.camp.rests + r.camp.breaks + r.camp.rested > 0 && { camp: campReportView(r.camp) }),
-    }, settledTo);
-  }
+  await addDeeds(tx, ch.id, area.id, killsN, step, worldStepAt(now.getTime()));
+  await tellHunt(tx, ch.id, told, {
+    areaId: area.id, bouts: r.boutsUsed, kills: killsN, xp: r.xpGained, col, drops: r.drops,
+    potionsUsed: r.potionsUsed, newFragments, upgradedFragments: upgraded, minHp: Math.round(r.minHpFraction * 100), predictedEvades: r.predictedEvades,
+  }, r.camp, settledTo);
   for (const lv of r.levelsGained) await addEvent(tx, ch.id, 'level_up', { level: lv }, settledTo);
   for (const u of r.unlocks) await addEvent(tx, ch.id, 'sword_skill_unlocked', { ...u }, settledTo);
   await createPendingChoices(tx, ch, r.levelsGained, settledTo);
 
   if (r.outcome === 'dead') {
-    const final = { hp: 0, xp: r.state.xp, col: ch.col + r.col, maxHp: r.state.maxHp, attributes: r.state.attributes, familiarity: r.state.familiarity };
+    const final = { hp: 0, xp: r.state.xp, col: ch.col + col, maxHp: r.state.maxHp, attributes: r.state.attributes, familiarity: r.state.familiarity };
     await tx.update(characters).set(final)
       .where(eq(characters.id, ch.id));
     await recordCol(tx, ch.id, 'hunt', r.col, settledTo, area.floor);
+    await recordCol(tx, ch.id, 'bounty', bounty.col, settledTo, area.floor);
     await killCharacter(tx, { ...ch, ...final }, r.state.level, r.deathCause!, area.id, r.log, settledTo);
     return { bouts: r.boutsUsed, levelsGained: r.levelsGained, stopped: 'death' };
   }
@@ -365,17 +397,18 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     ? { ...r.state.familiarity, psyche: enterTown(r.state.familiarity.psyche, settledTo.getTime()) }
     : r.state.familiarity;
   const [after] = await tx.update(characters).set({
-    level: r.state.level, xp: r.state.xp, hp, maxHp: r.state.maxHp, col: ch.col + r.col,
+    level: r.state.level, xp: r.state.xp, hp, maxHp: r.state.maxHp, col: ch.col + col,
     version: ch.version + 1,
     attributes: r.state.attributes, familiarity, ...(reached && { town: reached.id }),
   }).where(eq(characters.id, ch.id)).returning();
   await recordCol(tx, ch.id, 'hunt', r.col, settledTo, area.floor);
+  await recordCol(tx, ch.id, 'bounty', bounty.col, settledTo, area.floor);
 
   const totals = {
     xp: act.totals.xp + r.xpGained,
     proficiency: act.totals.proficiency,
     bouts: act.totals.bouts + r.boutsUsed,
-    col: (act.totals.col ?? 0) + r.col,
+    col: (act.totals.col ?? 0) + col,
   };
   if (reached) {
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
@@ -399,6 +432,11 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
 
 /** Settles the account's living character up to `now` and returns the bouts it took. */
 export async function settleAccount(db: Db, accountId: string, now: Date, watching = false): Promise<number> {
+  await keepWorld(db, now);
+  return settleUpTo(db, accountId, now, watching);
+}
+
+async function settleUpTo(db: Db, accountId: string, now: Date, watching = false): Promise<number> {
   // A raid calls its hunters home at its own hour (A41), whoever asks first and however long the server slept.
   const [call] = await calledHome(db, now, accountId);
   if (!call) return catchUp(db, accountId, now, watching);
@@ -445,6 +483,31 @@ async function catchUp(db: Db, accountId: string, now: Date, watching: boolean):
   }
 }
 
+const turning = new WeakMap<Db, { step: number; done: Promise<number> }>();
+/**
+ * Lets the world take the steps that are due (A55), one after the other, and returns how many. Who is out where there is
+ * trouble is settled up to the end of a step before it is closed: what they did counts, whether or not anybody was looking and
+ * however long the server slept. Everyone who settles anything waits here, so that no hunt goes through a step unwritten.
+ */
+export function keepWorld(db: Db, now: Date, look = false): Promise<number> {
+  const step = worldStepAt(now.getTime()), on = turning.get(db);
+  if (on && on.step >= step && !look) return on.done;
+  const done = (on?.done ?? Promise.resolve(0)).catch(() => 0).then(() => takeSteps(db, now, async (areas, end) => {
+    const out = await db.select({ accountId: characters.accountId }).from(activities).innerJoin(characters, eq(characters.id, activities.characterId))
+      .where(and(huntingOn(areas), eq(characters.status, 'alive')));
+    // one hunt that cannot be worked out must not hold up the world for everybody
+    await eachInTurn(out, ({ accountId }) => settleUpTo(db, accountId, end).catch((err) => console.error('a hunt could not be settled for the world', err)));
+  }));
+  const mine = { step, done };
+  turning.set(db, mine);
+  done.catch(() => { if (turning.get(db) === mine) turning.delete(db); });
+  return done;
+}
+/** For the worker: also finds a floor that was opened since the last step. */
+export const turnWorld = (db: Db, now: Date) => keepWorld(db, now, true);
+
+const huntingOn = (areas: readonly string[]) => and(eq(activities.type, 'hunting'), inArray(sql`${activities.params} ->> 'areaId'`, [...areas]));
+
 /** Background worker pass: settles activities whose checkpoint is old enough. Restart-safe (state lives in DB). */
 export async function settleOverdue(db: Db, now: Date, limit = 200): Promise<number> {
   const threshold = new Date(now.getTime() - BALANCE.activity.workerMinSeconds * 1000);
@@ -453,11 +516,14 @@ export async function settleOverdue(db: Db, now: Date, limit = 200): Promise<num
     where character_id in (select character_id from activities
       where checkpoint_at <= ${threshold} and state ? 'trace' limit ${limit})
       and checkpoint_at <= ${threshold} and state ? 'trace'`));
+  const troubled = await troubledGrounds(db, now);
   const due = await db.select({ accountId: characters.accountId }).from(activities).innerJoin(characters, eq(characters.id, activities.characterId))
     .where(and(lte(activities.checkpointAt, threshold), or(
       // Private work has no external effect until its owner returns. Keeping long jobs
       // out of this queue prevents an unfinished batch starving due combat settlements.
       and(eq(activities.type, 'training'), sql`not (${activities.params} ? 'work')`),
+      // Everybody watches how a trouble goes (A55).
+      ...(troubled.length ? [huntingOn(troubled)] : []),
       // Defer private expeditions. Party and open auction state is externally visible.
       sql`exists (select 1 from party_members pm where pm.character_id = ${activities.characterId})`,
       sql`exists (select 1 from auctions a where (a.seller_character_id = ${activities.characterId} or a.bidder_character_id = ${activities.characterId}) and a.status = 'open')`,

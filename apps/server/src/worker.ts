@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { Db } from './db/client.ts';
 import { purgeExpiredSessions } from './auth/sessions.ts';
-import { settleOverdue } from './services/activity.ts';
+import { settleOverdue, turnWorld } from './services/activity.ts';
 import { settleDueAuctions } from './services/market.ts';
 import { keepReplays, settleDueBattles } from './services/battle.ts';
 import { settleNpcCareers } from './services/npcCareer.ts';
@@ -13,7 +13,7 @@ import { keepAppointments } from './services/raid.ts';
  */
 const STEPS: [string, (db: Db, now: Date) => Promise<number | void>][] = [
   ['battles', settleDueBattles], ['appointments', keepAppointments], ['auctions', settleDueAuctions], ['replays', keepReplays],
-  ['activities', settleOverdue], ['careers', settleNpcCareers],
+  ['world', turnWorld], ['activities', settleOverdue], ['careers', settleNpcCareers],
 ];
 
 /** Once through everything. A step that fails is reported and holds up none of the others: a raid sets out all the same. */

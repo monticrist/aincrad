@@ -60,7 +60,7 @@ describe('what the first floor comes to', () => {
     const lone = liveState({ level: 5, weapon: shopWeapon('oneHandedSword', 1).id, prof: 120, armorDef: BALANCE.gear.firstArmor, potions: 5 });
     const grounds = Object.values(HUNTING_AREAS).filter((a) => a.floor === 1 && !a.id.includes('labyrinth'));
     const deaths = Object.fromEntries(grounds.map((a) => [a.id, spend(lone, a.id, 8).deaths]));
-    expect(grounds).toHaveLength(10);
+    expect(grounds).toHaveLength(12);
     expect(Object.values(deaths).reduce((a, b) => a + b, 0), JSON.stringify(deaths)).toBeLessThanOrEqual(5);
   }, 60_000);
 

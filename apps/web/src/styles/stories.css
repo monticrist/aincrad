@@ -56,3 +56,25 @@ details[open] > summary > .story-fold { transform: rotate(180deg); }
 .errand-glance a { font-weight: var(--fw-semibold); }
 .errand-glance strong { color: var(--c-ivory); }
 .story-traces { gap: 2px; padding-left: var(--sp-3); border-left: 2px solid var(--c-rule-strong); font-size: var(--fs-xs); color: var(--c-ivory-2); }
+
+/* the world goes on by itself (A55, components/game/WorldNews.tsx) */
+.incidents, .world-news, .world-steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.incidents { gap: var(--sp-4); }
+.incident { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.incident-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--sp-3); }
+.incident-head strong { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-md); }
+.incident-head svg { color: var(--c-caution); }
+.incident-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-3); }
+.incident-foot .btn { text-decoration: none; }
+.incident-head svg, .world-news svg, .world-trader svg, .world-next svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.world-news { gap: var(--sp-2); font-size: var(--fs-sm); }
+.world-news li, .world-trader, .world-next { display: flex; align-items: baseline; gap: var(--sp-2); }
+.world-news svg, .world-trader svg, .world-next svg { align-self: flex-start; margin-top: 0.2em; color: var(--c-steel); }
+.world-news li[data-tone='bad'] svg { color: var(--c-caution); }
+.world-trader { font-size: var(--fs-sm); }
+.world-trader a { flex: none; }
+.world-next { font-size: var(--fs-xs); }
+.world-steps > li { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
+.world-steps > li + li { border-top: 1px solid var(--c-rule); }
+.world-steps h2 { font-size: var(--fs-sm); color: var(--c-ivory-2); }
+.mood[data-mood='swarm'], .mood[data-mood='dire'] { color: var(--c-caution); }

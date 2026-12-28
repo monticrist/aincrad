@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { and, eq, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
-import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse, ShopItemView } from '@aincrad/shared';
+import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse, ShopItemView, ShopResponse } from '@aincrad/shared';
 import { BALANCE, HUNTING_AREAS, getNpc } from '@aincrad/game-data';
 const NPC_NAME = (id: string) => getNpc(id)!.nameKo;
 import { createNpcCareer, Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
@@ -77,18 +77,21 @@ describe('starter kit, shop and equipment', () => {
   it('buys atomically and never lets Col go negative, even concurrently', async () => {
     const p = await player('shop1');
     const col0 = (await p.dash()).character!.col;
+    // what supplies cost goes with how the town fares (A55)
+    const price = ((await p.get('/api/shop')).json() as ShopResponse).items.find((i) => i.itemId === 'healingPotion')!.price;
     const ok = await p.post('/api/shop/buy', { itemId: 'healingPotion', quantity: 2 });
     expect(ok.statusCode).toBe(200);
     const d = ok.json() as DashboardResponse;
-    expect(d.character!.col).toBe(col0 - 100);
+    expect(d.character!.col).toBe(col0 - 2 * price);
     expect(d.character!.inventory.find((i) => i.itemId === 'healingPotion')?.quantity).toBe(5);
     expect((await p.post('/api/shop/buy', { itemId: 'ironSword', quantity: 1 })).statusCode).toBe(409);
     expect((await p.post('/api/shop/buy', { itemId: 'boarMeat', quantity: 1 })).statusCode).toBe(404);
-    // 400 Col left: 20 concurrent single-potion buys may succeed at most 8 times.
+    // what is left pays for fewer than ten: 20 concurrent single-potion buys may succeed no more often than that
     const results = await Promise.all(Array.from({ length: 20 }, () => p.post('/api/shop/buy', { itemId: 'healingPotion', quantity: 1 })));
     const succeeded = results.filter((r) => r.statusCode === 200).length;
     const after = (await p.dash()).character!;
-    expect(after.col).toBe(col0 - 100 - succeeded * 50);
+    expect(succeeded).toBe(Math.floor((col0 - 2 * price) / price));
+    expect(after.col).toBe(col0 - (2 + succeeded) * price);
     expect(after.col).toBeGreaterThanOrEqual(0);
     expect(after.inventory.find((i) => i.itemId === 'healingPotion')?.quantity).toBe(5 + succeeded);
   });
@@ -807,7 +810,8 @@ it('gates upper hunts and the atlas on world openings, then checks exploration s
     expect((await p.areas()).map(a => a.id)).not.toContain('f2-savanna');
     expect((await start('f2-savanna')).json().error).toBe('other_floor');
     expect((await p.post('/api/travel', { floor: 2 })).statusCode).toBe(200);
-    expect((await p.areas()).map(a => a.id)).toEqual(['f2-savanna']);
+    // the two grounds one comes out to first
+    expect((await p.areas()).map(a => a.id)).toEqual(['f2-savanna', 'f2-ledge-wood']);
     expect(await map()).toContain('f2-savanna');
     expect(await map()).not.toContain('f2-east-crags');
     expect((await start('f2-east-crags')).statusCode).toBe(404);

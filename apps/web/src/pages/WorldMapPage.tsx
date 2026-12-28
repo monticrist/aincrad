@@ -8,20 +8,33 @@ import { Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { Split, SplitNow } from '../components/ui/Split.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
-import { usePick } from '../lib/view.ts';
+import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
+import { WorldNewsPage } from '../components/game/WorldNews.tsx';
+import { usePick, useView } from '../lib/view.ts';
 
 const k = ko.knowledge;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 
-/** What one knows of every ground and what is still dark: the grounds in a list, the map of one beside it. */
+const VIEWS = ['map', 'news'] as const;
+
+/** The floor as one knows it, and what is told of it. */
 export function WorldMapPage() {
+  const [view, setView] = useView(VIEWS);
+  return (
+    <Board className="world">
+      <ViewTabs label={ko.nav.worldMap} value={view} onChange={setView} tabs={[{ id: 'map', label: ko.world.map }, { id: 'news', label: ko.world.page }]} />
+      <ViewPanel view={view}>{view === 'news' ? <WorldNewsPage /> : <Maps />}</ViewPanel>
+    </Board>
+  );
+}
+
+/** What one knows of every ground and what is still dark: the grounds in a list, the map of one beside it. */
+function Maps() {
   const { data, error, reload } = useKnowledge();
   const here = useGame().data?.character?.activity?.areaId;
   const [pick, setPick] = usePick(data !== null);
   const floors = (data?.areas.at(-1)?.floor ?? 1) > 1;
   return (
-    <Board className="world">
-      <div className="view-panel">
         <Plate id="kn-world" className="split-plate" title={ko.nav.worldMap} headingLevel="h1" flush meta={data ? <span className="num">{k.total(data.summary.total)}</span> : undefined}>
           <p className="fold-lead muted">{k.mapLead}</p>
           {error && (
@@ -48,7 +61,5 @@ export function WorldMapPage() {
             }))} />
           )}
         </Plate>
-      </div>
-    </Board>
   );
 }

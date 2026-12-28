@@ -123,7 +123,7 @@ export async function hasCompletedBossQuest(db: Db | Tx, characterId: string, fl
   return rows.some((r) => ids.includes(r.questId));
 }
 
-export async function grant(tx: Tx, ch: CharacterRow, r: QuestReward, now: Date, floor: number, cause: 'quest' | 'errand' = 'quest'): Promise<CharacterRow> {
+export async function grant(tx: Tx, ch: CharacterRow, r: QuestReward, now: Date, floor: number, cause: 'quest' | 'errand' | 'bounty' = 'quest'): Promise<CharacterRow> {
   if (r.knowledge) await addObservations(tx, ch.accountId, r.knowledge, 'quest', now);
   for (const [itemId, n] of Object.entries(r.items ?? {})) await grantItem(tx, ch.id, itemId, n);
   if (r.weaponLine) await grantItem(tx, ch.id, questWeapon(r.weaponLine, await weaponOf(tx, ch)), 1);

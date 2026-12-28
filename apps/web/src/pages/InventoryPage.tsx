@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ko, type ShopItemView } from '@aincrad/shared';
+import { ko, type ShopResponse } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { Button } from '../components/ui/Button.tsx';
 import { FloorPicker } from '../components/game/FloorPicker.tsx';
 import { InventoryMenu } from '../components/game/InventoryMenu.tsx';
+import { TownNow } from '../components/game/WorldNews.tsx';
 import { Skeleton } from '../components/ui/EmptyState.tsx';
 import { Board } from '../components/ui/Board.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
@@ -20,24 +21,25 @@ const KIND_ORDER = { consumable: 0, weapon: 1, armor: 2, material: 3 } as const;
 
 export function InventoryPage() {
   const { data, mutate } = useGame();
-  const [shop, setShop] = useState<ShopItemView[] | null>(null);
+  const [res, setShop] = useState<ShopResponse | null>(null);
   const [shopError, setShopError] = useState<string | null>(null);
   const [qty, setQty] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   const [allGear, setAllGear] = useState(false);
   const c = data?.character;
-  const [view, open] = useView(VIEWS, (id) => VIEWS.find((v) => v === id), !!c);
-  const floor = c?.floor;
+  const [view, open] = useView(VIEWS, (id) => (id.startsWith('shop-') ? 'shop' : VIEWS.find((v) => v === id)), !!c && !!res);
+  const town = c?.town.id, step = data?.around?.nextAt;
 
-  // the shop is the one of the floor one stands on
+  // the shop is the one of the town one stands in, at the prices of the hour (A55)
+  const [asked, ask] = useState(0);
+  useEffect(() => setShop(null), [town]);
   useEffect(() => {
     let live = true;
-    setShop(null);
     setShopError(null);
-    api.shop().then((r) => { if (live) setShop(r.items); }, (e) => { if (live) setShopError(errText(e instanceof ApiFailure ? e.code : 'generic')); });
+    api.shop().then((r) => { if (live) setShop(r); }, (e) => { if (live) setShopError(errText(e instanceof ApiFailure ? e.code : 'generic')); });
     return () => { live = false; };
-  }, [floor]);
+  }, [town, step, asked]);
 
   if (!c) return null;
   const away = c.activity?.type === 'hunting' ? ko.inventory.shopClosed : null;
@@ -46,15 +48,24 @@ export function InventoryPage() {
     setMsg(null);
     const err = await mutate(fn);
     setBusy(null);
+    if (err === 'price_changed' || err === 'not_for_sale') ask((n) => n + 1);
     setMsg(err ? { tone: 'danger', text: errText(err) } : { tone: 'success', text: ok });
   };
   // of the gear, first what goes with the weapon one fights with; every other kind is a press away
   const mine = c.inventory.find((i) => i.equippedSlot === 'weapon')?.weapon?.type ?? c.startingWeapon;
-  const gear = (shop ?? []).filter((it) => it.gear);
-  const shelves = [
-    { id: 'supplies', title: ko.inventory.shopSupplies, items: (shop ?? []).filter((it) => !it.gear) },
-    { id: 'gear', title: ko.inventory.shopFloor(c.floor), items: allGear ? gear : gear.filter((it) => !it.weapon || it.weapon.type === mine) },
-  ].filter((x) => x.items.length > 0);
+  const shop = res?.items, fits = (it: ShopResponse['items'][number]) => allGear || !it.weapon || it.weapon.type === mine;
+  const on = (shelf: ShopResponse['items'][number]['shelf']) => (shop ?? []).filter((it) => it.shelf === shelf && fits(it));
+  // what one uses up on one side, what one wears on the other
+  const sides = [
+    [
+      { id: 'supplies', title: ko.inventory.shopSupplies, items: on('common').filter((it) => !it.gear) },
+      { id: 'road', title: ko.inventory.shopRoad, items: on('road') },
+    ],
+    [
+      { id: 'town', title: ko.inventory.shopTown(c.town.nameKo), items: on('town') },
+      { id: 'gear', title: ko.inventory.shopFloor(c.floor), items: on('common').filter((it) => it.gear) },
+    ],
+  ].map((side) => side.filter((x) => x.items.length > 0));
   const items = [...c.inventory].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.nameKo.localeCompare(b.nameKo, 'ko'));
 
   return (
@@ -73,24 +84,27 @@ export function InventoryPage() {
       </div></div> : (
       <Plate id="shop" title={ko.inventory.shop(c.town.nameKo)} headingLevel="h1" meta={<><span className="num shop-col">{fmt(c.col)} {ko.character.col}</span><FloorPicker titled /></>} flush>
         <p className="muted item-note">{ko.inventory.shopNote}</p>
+        {res?.now && <p className="item-note hloc-facts"><TownNow at={res.now} /></p>}
         {away && <div className="item-note"><StatusLine tone="caution">{away}</StatusLine></div>}
         {shopError ? (
           <div className="item-note"><StatusLine tone="danger" role="alert">{shopError}</StatusLine></div>
         ) : !shop ? (
           <div className="item-note"><Skeleton rows={4} /></div>
         ) : (
-          <div className="shop-shelves">{shelves.map((shelf) => (
+          <div className="shop-shelves">{sides.map((side, i) => <div key={i} className="shop-side">
+            {i === 1 && (
+              <div className="shop-filter" role="group" aria-label={ko.inventory.gearShown}>
+                {[false, true].map((all) => (
+                  <button key={String(all)} type="button" className="chip-btn" aria-pressed={allGear === all} onClick={() => setAllGear(all)}>
+                    {all ? ko.inventory.gearAll : ko.inventory.gearMine}
+                  </button>
+                ))}
+              </div>
+            )}
+            {side.map((shelf) => (
             <section key={shelf.id} aria-labelledby={`shop-${shelf.id}`}>
               <h3 id={`shop-${shelf.id}`} className="shop-shelf">{shelf.title}</h3>
-              {shelf.id === 'gear' && (
-                <div className="shop-filter" role="group" aria-label={ko.inventory.gearShown}>
-                  {[false, true].map((all) => (
-                    <button key={String(all)} type="button" className="chip-btn" aria-pressed={allGear === all} onClick={() => setAllGear(all)}>
-                      {all ? ko.inventory.gearAll : ko.inventory.gearMine}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {shelf.id === 'road' && <p className="muted item-note">{ko.inventory.shopRoadNote}</p>}
               <ul className="item-list">
                 {shelf.items.map((it) => {
                   const stack = it.kind === 'consumable';
@@ -107,7 +121,7 @@ export function InventoryPage() {
                         <span className="item-desc muted">{it.descKo}</span>
                       </span>
                       <span className="item-side">
-                        <span className="num">{ko.inventory.price(it.price)}</span>
+                        <span className="num">{ko.inventory.price(it.price)}{it.usual !== undefined && <span className="faint"> · {ko.inventory.usual(it.usual)}</span>}</span>
                         {stack && (
                           <label className="item-qty-field">
                             <span className="sr-only">{it.nameKo} {ko.inventory.quantity}</span>
@@ -120,7 +134,7 @@ export function InventoryPage() {
                         <Button
                           size="sm" busy={busy === `b-${it.itemId}`}
                           disabledReason={away ?? (c.col < cost ? ko.inventory.notEnoughCol : null)}
-                          onClick={() => act(`b-${it.itemId}`, () => api.buy(it.itemId, n), ko.inventory.bought(it.nameKo, n))}
+                          onClick={() => act(`b-${it.itemId}`, () => api.buy(it.itemId, n, it.price), ko.inventory.bought(it.nameKo, n))}
                         >
                           {ko.inventory.buy}
                         </Button>
@@ -130,7 +144,8 @@ export function InventoryPage() {
                 })}
               </ul>
             </section>
-          ))}</div>
+            ))}
+          </div>)}</div>
         )}
       </Plate>)}
       </ViewPanel>

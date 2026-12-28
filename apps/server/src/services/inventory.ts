@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
-import type { ItemInfoView, ShopItemView, WeaponType } from '@aincrad/shared';
-import { BALANCE, enhanceable, enhancedWeapon, enhanceStep, STARTER_KIT, STARTER_WEAPON, getItem, shopStock, weaponSkillFor } from '@aincrad/game-data';
+import type { ItemInfoView, WeaponType } from '@aincrad/shared';
+import { BALANCE, enhanceable, enhancedWeapon, enhanceStep, STARTER_KIT, STARTER_WEAPON, getItem, weaponSkillFor } from '@aincrad/game-data';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterSkills, characters, inventoryItems } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
@@ -8,6 +8,7 @@ import { lockLivingCharacter } from './characters.ts';
 import { runningBattleOf } from './party.ts';
 import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
+import { shelvesFor } from './world.ts';
 
 export type InventoryRow = typeof inventoryItems.$inferSelect;
 
@@ -37,7 +38,6 @@ export function itemInfo(itemId: string, { durability = BALANCE.weapon.maxDurabi
 export const itemName = (itemId: string, level = 0) => enhancedName(getItem(itemId)?.nameKo ?? itemId, level);
 
 /** Every floor's shop has its own line of equipment (A42): one buys it there (A43). */
-export const shopView = (floor: number): ShopItemView[] => shopStock(floor).map((id) => ({ ...itemInfo(id), price: getItem(id)!.buy! }));
 
 export async function inventoryOf(db: Db | Tx, characterId: string): Promise<InventoryRow[]> {
   return db.select().from(inventoryItems).where(eq(inventoryItems.characterId, characterId));
@@ -102,14 +102,15 @@ export async function saveWeaponWear(tx: Tx, characterId: string, id: string, du
   ));
 }
 
-export async function buyItem(db: Db, accountId: string, itemId: string, quantity: number, now: Date) {
+export async function buyItem(db: Db, accountId: string, itemId: string, quantity: number, now: Date, agreed?: number) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     await assertInTown(tx, ch.id);
-    const def = getItem(itemId);
-    if (!def?.buy || !shopStock(ch.floor).includes(itemId)) throw new GameError('not_for_sale');
+    const def = getItem(itemId), offer = (await shelvesFor(tx, ch, now)).find((o) => o.itemId === itemId);
+    if (!def || !offer) throw new GameError('not_for_sale');
+    if (agreed !== undefined && offer.price > agreed) throw new GameError('price_changed');
     if (quantity > BALANCE.shop.maxQuantity || (!def.stackable && quantity > 5)) throw new GameError('invalid_request');
-    const cost = def.buy * quantity;
+    const cost = offer.price * quantity;
     if (ch.col < cost) throw new GameError('insufficient_col');
     // Conditional update: Col can never go negative even under concurrent requests (row is also locked).
     const updated = await tx.update(characters).set({ col: sql`${characters.col} - ${cost}`, version: ch.version + 1 })

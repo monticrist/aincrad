@@ -3,7 +3,7 @@ import {
   bigint, bigserial, boolean, check, customType, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, OperationPlan, RiskLevel, WeaponType } from '@aincrad/shared';
-import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, HuntState, Tactics, TraceBout, NpcCareer, QuestRun } from '@aincrad/game-engine';
+import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, HuntState, Tactics, TraceBout, NpcCareer, QuestRun, WorldState } from '@aincrad/game-engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 /** node-postgres hands bytes over as a Buffer, the embedded database as a Uint8Array */
@@ -133,6 +133,9 @@ export interface ActivityState {
   allyStress?: Record<string, number>;
   /** how dangerous the ground is by what is known of it, as of the last settlement: the same estimate the list of grounds shows */
   risk?: RiskLevel;
+  /** what the towns have paid on top for this hunt so far (A55), and the hundredths of a Col left over */
+  bounty?: number;
+  bountyRest?: number;
   /** Phase 13: hired NPCs that asked to rest and left this expedition, by ally key */
   restingAllies?: string[];
   /** a camp break in progress, and what the breaks of this hunt came to (A48) */
@@ -226,6 +229,34 @@ export const worldFloors = pgTable('world_floors', {
   openedAt: ts('opened_at'),
   bossDefeatedAt: ts('boss_defeated_at'),
 });
+
+/**
+ * The world as it stood in one of its steps (A55, services/world.ts). Written once, when the step before it is over, and never
+ * changed: whatever is settled later finds it as it was.
+ */
+export const worldSteps = pgTable('world_steps', {
+  floor: integer('floor').notNull(),
+  step: integer('step').notNull(),
+  state: jsonb('state').$type<WorldState>().notNull(),
+}, (t) => [primaryKey({ columns: [t.floor, t.step] })]);
+
+/** What a character hunted on a ground in a step of the world. `late`: hunted before it, and only known of now. */
+export const worldDeeds = pgTable('world_deeds', {
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  step: integer('step').notNull(),
+  areaId: text('area_id').notNull(),
+  kills: integer('kills').notNull(),
+  late: integer('late').notNull(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.step, t.areaId] }), index('world_deeds_step_idx').on(t.step, t.areaId)]);
+
+/** Thanks waiting in a town for whoever had a hand in ending its trouble. */
+export const worldThanks = pgTable('world_thanks', {
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  /** the trouble and the step it began with */
+  incident: text('incident').notNull(),
+  kills: integer('kills').notNull(),
+  claimedAt: ts('claimed_at'),
+}, (t) => [primaryKey({ columns: [t.characterId, t.incident] })]);
 
 /** One name on the monument, as it was that day */
 export interface MonumentName {

@@ -1,6 +1,6 @@
 import type {
   ApiError, ClimbResponse, FloorsResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreasResponse, HuntingPolicy, InfoPurchaseResult,
-  KnowledgeResponse, MarketResponse, MeResponse, ShopItemView, WeaponType, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
+  KnowledgeResponse, MarketResponse, MeResponse, ShopResponse, WorldNewsResponse, WeaponType, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
   QuestsResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
 } from '@aincrad/shared';
 
@@ -111,8 +111,11 @@ export const api = {
   huntingAreas: () => call<HuntingAreasResponse>('GET', '/api/hunting/areas'),
   floors: () => call<FloorsResponse>('GET', '/api/floors'),
   travel: (floor: number) => call<DashboardResponse>('POST', '/api/travel', { floor }),
-  shop: () => call<{ floor: number; items: ShopItemView[] }>('GET', '/api/shop'),
-  buy: (itemId: string, quantity: number) => call<DashboardResponse>('POST', '/api/shop/buy', { itemId, quantity }),
+  shop: () => call<ShopResponse>('GET', '/api/shop'),
+  /** `price`: the one on the screen; the shop never takes more */
+  buy: (itemId: string, quantity: number, price: number) => call<DashboardResponse>('POST', '/api/shop/buy', { itemId, quantity, price }),
+  worldNews: () => call<WorldNewsResponse>('GET', '/api/world/news'),
+  takeThanks: (id: string) => call<{ dashboard: DashboardResponse; rewardKo: string }>('POST', '/api/world/thanks', { id }),
   sell: (inventoryId: string, quantity: number) => call<DashboardResponse>('POST', '/api/shop/sell', { inventoryId, quantity }),
   repair: (inventoryId: string) => call<DashboardResponse>('POST', '/api/inventory/repair', { inventoryId }),
   equip: (inventoryId: string) => call<DashboardResponse>('POST', '/api/inventory/equip', { inventoryId }),

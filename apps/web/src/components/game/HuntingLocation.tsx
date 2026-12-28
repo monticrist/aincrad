@@ -5,6 +5,7 @@ import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { ErrandMarks } from './ErrandMarks.tsx';
 import { StoryMark } from './StoryMarks.tsx';
 import { ToldBy } from './TownGrounds.tsx';
+import { GroundIncident, GroundNow, GroundTrouble } from './WorldNews.tsx';
 
 const W = ko.hunting.walk;
 
@@ -17,7 +18,7 @@ export function HuntingLocation({ area, selected, onSelect, name, aside = false 
   area: HuntingAreaView; selected: boolean; onSelect: () => void; name: string; aside?: boolean;
 }) {
   return (
-    <li className="hloc" data-selected={selected ? '' : undefined}>
+    <li className="hloc" id={`ground-${area.id}`} data-selected={selected ? '' : undefined}>
       <label className="hloc-label">
         <input type="radio" name={name} value={area.id} checked={selected} onChange={onSelect} className="hloc-radio" aria-labelledby={`hloc-${area.id}`} aria-describedby={`hloc-${area.id}-risk`} />
         <span className="hloc-head">
@@ -26,10 +27,12 @@ export function HuntingLocation({ area, selected, onSelect, name, aside = false 
         </span>
         <span className="hloc-facts muted">
           <span className="num"><Footprints aria-hidden="true" strokeWidth={1.75} />{area.approachBouts ? W.far(walkMinutes(area.approachBouts)) : W.atOnce}</span>
+          <GroundNow at={area.now} />
           {!area.visited && <span><EyeOff aria-hidden="true" strokeWidth={1.75} />{ko.hunting.notVisited}</span>}
           {area.toldBy && <ToldBy name={area.toldBy} />}
           {(aside || !selected) && area.knownMonsters.length > 0 && <span>{area.knownMonsters.map((m) => m.nameKo).join(' · ')}</span>}
         </span>
+        <GroundTrouble at={area.now} />
         {area.stories?.map((m) => <StoryMark key={m.questId} m={m} />)}
         <ErrandMarks marks={area.errands} on="ground" />
       </label>
@@ -43,6 +46,7 @@ export function GroundDetail({ area }: { area: HuntingAreaView }) {
   return (
     <div className="ground">
       <p className="muted">{area.publicNoteKo}</p>
+      <GroundIncident areaId={area.id} />
       <p>{ko.hunting.fieldScale(area.referenceLevel)} · {ko.hunting.growthRate(area.growthRate, area.xpRate)}</p>
       {area.trailHint && <p>{area.trailHint}</p>}
       <p className="hloc-facts muted">

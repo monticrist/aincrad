@@ -33,11 +33,11 @@ describe('towns and hunting grounds (A44, A45)', () => {
     }
   });
 
-  it('gives the first floor five towns and a dozen grounds with something different on nearly every one', () => {
+  it('gives the first floor seven towns and fourteen grounds with something different on nearly every one', () => {
     const first = areas.filter((a) => a.floor === 1);
-    expect(FLOORS[1]!.towns.map((t) => t.nameKo)).toEqual(['시작의 도시', '호른카 마을', '라젤 마을', '메다이 마을', '톨바나']);
-    expect(first).toHaveLength(12);
-    expect(new Set(first.flatMap((a) => a.spawns.map((s) => s.monsterId))).size).toBeGreaterThanOrEqual(18);
+    expect(FLOORS[1]!.towns.map((t) => t.nameKo)).toEqual(['시작의 도시', '호른카 마을', '라젤 마을', '메다이 마을', '톨바나', '갈밭나루', '등잔골']);
+    expect(first).toHaveLength(14);
+    expect(new Set(first.flatMap((a) => a.spawns.map((s) => s.monsterId))).size).toBeGreaterThanOrEqual(22);
     // two kinds or more on every ground
     for (const a of first) expect(a.spawns.length, a.id).toBeGreaterThanOrEqual(2);
   });
