@@ -1,6 +1,6 @@
 // What a floor's stories take and give (A46, A47): the hunter each of them is meant for plays it through, every fork of it,
 // with the walks between towns and grounds. Whoever comes home hurt goes out again; whoever dies is counted and replaced.
-// All of it by the rules the server gives every new hunt (startActivity, combat-1.4).
+// All of it by the rules the server gives every new hunt (startActivity, `huntRules()`).
 // node --import tsx scripts/story-trials.mjs [lives per row] [story id part…]
 // SIZES=1,3   alone, and with companions (n in all)    LEVEL=+1   above the level a story is meant for    SCOUT=1   search by looking
 // DUEL=400    instead: how that many single meetings with each named monster end, at first sight and with all of it known
@@ -8,7 +8,7 @@
 // ERRANDS=5:1,5:3,8:6 [hours per row] [ground id part…]   instead: what errands (A49) come to for hunters of those levels, so many
 // in all, who just hunt on: how long a lot takes on each ground, and what being repaid adds to everything the hour brings
 import { BALANCE, ERRANDS, HUNTING_AREAS, NPC_ADVENTURERS, QUESTS, getItem, getMonster, shopWeapon } from '@aincrad/game-data';
-import { GUARD_RULES_VERSION, Rng, STARTING_POLICY, applyGrowth, characterFeatures, generateGrowthOptions, maxHpFor, startingAttributes, beginQuest, boutsTo, boutsToGround, cellFragment, goalOf, leadsTo, npcAlly, openStep, passTime, questStep, setOut, simulateHunting,
+import { huntRules, Rng, STARTING_POLICY, applyGrowth, characterFeatures, generateGrowthOptions, maxHpFor, startingAttributes, beginQuest, boutsTo, boutsToGround, cellFragment, goalOf, leadsTo, npcAlly, openStep, passTime, questStep, setOut, simulateHunting,
   stressOf, throughHunt, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
 import { makeState } from './packages/game-engine/test/hunting-helpers.ts';
 
@@ -34,7 +34,7 @@ const hunter = (level, size, floor) => ({
   ...makeState({ level, prof: PROF[Math.min(level, 10)], potions: level < 2 ? Math.min(3, potions) : potions, crystals,
     ...(level >= 3 && { armorDef: G.firstArmor }), ...(level >= 5 && { weapon: shopWeapon('oneHandedSword', 1).id }) }),
   ...(process.env.GROWN && person(level)),
-  combatRules: GUARD_RULES_VERSION, knowledge: known(floor), knowledgeCounts: {},
+  ...huntRules(), knowledge: known(floor), knowledgeCounts: {},
   ...(size > 1 && { party: { role: 'striker', leader: true, allies: structuredClone(TEAM.slice(0, size - 1)) } }),
 });
 const routes = (floor, here) => townRoutes(floor, here, () => true, () => true);

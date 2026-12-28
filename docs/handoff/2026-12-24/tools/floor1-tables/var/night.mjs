@@ -1,12 +1,12 @@
 // How a hunt goes while the player is away (A48): the same character hunts on for hours, learning as it goes. Whoever ends
 // up in a town stays there until the player comes back, so the hunt is over; REHUNT=60 sends it out again an hour later.
-// It fights by the rules the server gives every new hunt (startActivity, combat-1.4); without them a hunt runs on older ones.
+// It fights by the rules the server gives every new hunt (startActivity, `huntRules()`); without them a hunt runs on older ones.
 // node --import tsx scripts/endurance-trials.mjs [hours per life] [lives per row] [ground id part…]
 // CASES=lv2,lv5,lv5:3   hunters (`:n` = with companions, n in all)    POLICY='{"breakAt":45}'   added to the starting policy
 // RESTS=40,60,90   one row for each of these rest lines    PACK=10,1   potions and teleport crystals taken along
 // LIFE='{"cooking":100}'   slotted life skills    MEALS=3   carried ember skewers
 import { BALANCE, HUNTING_AREAS, NPC_ADVENTURERS, getItem, shopWeapon } from '@aincrad/game-data';
-import { GUARD_RULES_VERSION, STARTING_POLICY, npcAlly, simulateHunting, stressOf } from '@aincrad/game-engine';
+import { huntRules, STARTING_POLICY, npcAlly, simulateHunting, stressOf } from '@aincrad/game-engine';
 import { makeState } from './packages/game-engine/test/hunting-helpers.ts';
 
 const [hours = 8, lives = 40] = process.argv.slice(2, 4).map(Number);
@@ -27,7 +27,7 @@ const cases = (process.env.CASES ?? 'lv2,lv5,lv5:3').split(',').flatMap((c) => {
 const total = (o) => Object.values(o).reduce((a, b) => a + b, 0);
 
 function run(area, { hunter, size, restAt }, seed) {
-  let state = { ...HUNTERS[hunter](), combatRules: GUARD_RULES_VERSION, ...(pack && { potions: pack[0], crystals: pack[1] ?? 0 }), knowledge: {}, knowledgeCounts: {}, pantry: process.env.MEALS ? { emberSkewer: Number(process.env.MEALS) } : {}, ...(life && { life }),
+  let state = { ...HUNTERS[hunter](), ...huntRules(), ...(pack && { potions: pack[0], crystals: pack[1] ?? 0 }), knowledge: {}, knowledgeCounts: {}, pantry: process.env.MEALS ? { emberSkewer: Number(process.env.MEALS) } : {}, ...(life && { life }),
     ...(size > 1 && { party: { role: 'striker', leader: true, allies: structuredClone(TEAM.slice(0, size - 1)) } }) };
   const policy = { ...STARTING_POLICY, ...(restAt !== undefined && { restAt }), ...extra };
   let left = hours * HOUR, rng = seed * 104729;

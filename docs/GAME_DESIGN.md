@@ -220,16 +220,22 @@ Activity rules:
   openings + every 2nd attack, `finisher` only at ≤30% enemy HP. Being hit inside the delay is a counter-hit
   (`counterHitMult`), and the delay also pushes back the next swing (`swordSkillRecovery`). `lowHpSwordSkills`
   overrides the leaning under the disengage threshold. Per-technique weights (never/sometimes/often) expand into a
-  deterministic rotation, so choosing spends no randomness. Probe (Lv6 labyrinth outskirts): aggressive ≈ 20 s per
-  kill / 17% death, opportunistic ≈ 23 s / 8%, none ≈ 35 s / 13%.
+  deterministic rotation, so choosing spends no randomness.
+- An enemy's wind-up as an opening (A50, hunts from `hunt-2` on). Field monsters strike every 1.3–1.9 s, too often for most
+  techniques to fit in between. For `opportunistic`, and for whoever has a trait that would rather wait, it is an opening too when
+  the technique lands inside a wind-up they see, or expect from a rhythm they know, and is heavy enough to stop the blow.
+  Expecting it is a guess (`hunting.opening`): off by up to 0.9 s, less for whoever observes well. Enemy Sword Skills stay with
+  `interrupt`, and under the disengage threshold or shaken only an opening that lasts through the post-motion counts. Measured alone
+  at Lv5 on the labyrinth outskirts, 800 h a row, in XP an hour / deaths in 100 h: balanced 46 / 14, opportunistic 35 / 7 (57 / 7
+  once the rhythm is known), a patient trait 36 / 7 (71 / 10); by the rules before, the trait came to 17 / 7 (28 / 9).
 - Technique trade-offs (A28, also in party combat from rules `combat-0.2`): every Sword Skill has its own total
   `power` (× one basic attack), attack pattern, hit count, startup and post-motion. Longer techniques are more
   efficient per committed second (슬랜트 ≈ 1.8×/s … 호리즌탈 스퀘어 ≈ 2.0×/s, 보팔 스트라이크 ≈ 1.8×/s on one heavy
   hit) but expose the user longer: a hit **during startup breaks the technique off** (no damage, short stagger
   `cutStaggerMs`), a hit **during post-motion** is a counter-hit. Damage is split over the hits and each hit is
   reduced by defence separately, so multi-hit techniques suit soft targets and one heavy hit suits armour.
-  `opportunistic` therefore only ever fires techniques short enough to fit a gap; slow ones need `balanced` or
-  `aggressive` and their risk. Probe (Lv8, 700 proficiency, kobolds, balanced): 슬랜트 cut ≈ 13 %, 보팔 스트라이크 ≈ 52 %.
+  Slow techniques need `balanced` or `aggressive` and their risk. Probe (Lv8, 700 proficiency, kobolds, balanced): a 보팔
+  스트라이크 costs 56 HP a use, a 슬랜트 31. They are cut off nearly as often (16 and 12 %): only enemy Sword Skills cut.
 - Attack affinity (A27): monsters take ×0.6–1.4 damage by attack pattern (`MonsterDef.affinity`, server-only). Hitting
   with a pattern records `monster:<id>:affinity:<pattern>` once per fight; inferred knowledge makes the character
   prefer techniques the monster is weak to and skip ones it resists (party combat: the commanders' merged knowledge).
@@ -341,7 +347,11 @@ This is a survival game: what ends a hunt is wounds and nerves, not a clock. Rul
   for a potion thrown; it decays 6 %/s; tanks ×1.6, supports ×0.8. The monster aims at the top hate.
 - **Switch.** When a Sword Skill connects, the caller's partner steps in during the post-motion: the swing already
   winding up at the caller goes to the partner, the caller's hate halves and the monster's read resets. Modes: off /
-  receive only / mutual. Without a partner the Switch does nothing.
+  receive only / mutual. Without a partner the Switch does nothing. From `hunt-2` on (A50) a technique already prepared that a
+  partner comes in with rocks the enemy again even though it has only just been staggered. Hunters who keep time together
+  (`disciplined`) wait for this at most 0.5 s, in the ready stance of a hold step, and it relieves the caller of the whole
+  post-motion left; for the others that stays 0.25 s, since six who are all back at once draw blows and died twice as often. A pair at Lv6 on the labyrinth
+  outskirts takes as much damage a bout as without a Switch and brings down 8 % more (by the rules before: 21 % more damage).
 - **Real-time cycles.** The monster attacks on its own cycle (wind-up → blow → recovery, ≈ its interval) and the
   character on its own (swing interval, or a technique's startup + post-motion); neither waits for the other, so
   actions overlap. The replay plays them at one uniform speed and shows a battle timeline (나 / 적 / 동료 lanes) so
@@ -378,8 +388,8 @@ This is a survival game: what ends a hunt is wounds and nerves, not a clock. Rul
   is alive, set to 주고받기, free, and its next step is a technique due within 0.8 s (+ position window). It acts
   0.2 s later and takes the blow aimed at the caller; the caller halves its hate and gets its style's switch-out
   benefit. A technique's step is `max(interval, startup + post + interval × 0.5)` (`game-engine/timing.ts`).
-- **Sword Skill effects:** every technique has one (e.g. 슬랜트 stagger 0.25 s, 버티컬 quick Switch, 호리즌탈 taunt,
-  리니어 pierce 30 %, 쌍아 연격 bleed 40 % over 3 s, 파쇄 일격 crush, 지축 강타 stagger 0.8 s, 일직선 찌르기 guard stance).
+- **Sword Skill effects:** every technique has one (e.g. 슬랜트 and 지축 강타 more impact against the enemy's poise, 버티컬 quick Switch, 호리즌탈 taunt,
+  리니어 pierce 30 %, 쌍아 연격 bleed 40 % over 3 s, 파쇄 일격 crush, 일직선 찌르기 guard stance).
 - **Party timeline:** the web runs the same planner (`planTimetable`) over each member's public timeline (no monster)
   to show the opening, Switch connectors, exposed post-motion and all-locked time — on the hunting doctrine, the
   party page and the hire list (with a pre-hire preview).

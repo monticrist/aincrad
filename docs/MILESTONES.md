@@ -175,10 +175,26 @@ Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
       until it has its place in the list; whatever has none is still listed, as 그 밖의 지식.
 - [x] What an account knows of a ground, a monster or a story it has not come upon itself (bought, or public once a floor is
       broken through) is listed without a name and without a count of how many those are.
-- [ ] The link of a town leads to the world map, which shows no towns. The link of a ground opens the map page at its top, that
-      of a monster the bestiary at its first entry.
+- [x] The link of a monster opens its own entry in the bestiary (2026-12-28).
+- [ ] The link of a town leads to the world map, which shows no towns. The link of a ground opens the map page at its top.
 - [ ] Leaving the archive counts as having looked at everything, so whoever follows a link finds no 새로 발견 on the map or in
       the bestiary.
+
+## Hunting rules `hunt-2` (2026-12-28)
+Rules: [GAME_DESIGN §5.1](GAME_DESIGN.md), A50. A hunt under way keeps the rules it began with; `combat-1.4` and older replay unchanged.
+- [x] A trait that makes one wait for an opening no longer costs a third of the living. Such a hunter held still through every blow;
+      now they wait only for a wind-up their technique can stop. Alone at level 5, 800 hours each, XP an hour: 59 → 70 in the
+      west field, 76 → 83 in the forest, 17 → 36 on the labyrinth outskirts (without the trait 67, 82 and 46).
+- [x] `opportunistic` lets swords and maces use techniques: 12 an hour became 27 on the labyrinth outskirts for a sword that knows the enemy's rhythm,
+      3 became 17 for a mace. A mace that does not know it still finds no opening.
+- [x] A miss after a shared guard no longer turns the hunter's next hit into a clash at 65 % (11 to 13 times an hour in a party of four).
+- [x] A disciplined Switch between two costs no more damage than no Switch; it cost 21 % more. Six disciplined hunters earn 8 to 15 %
+      more. A weapon style's and a technique's stagger, shown on screen but without effect since `combat-1.4`, work again.
+- [x] Tried and left out: relieving the caller of all the post-motion in every party. Six hunters each acting for themselves died
+      10.5 times in 100 hours in the lower labyrinth instead of 5, so it is kept to those who keep time together.
+- [ ] A long technique is hardly more dangerous than a short one for each use in being cut off (16 % against 12 %), though it costs 56 HP
+      against 31. Making any hit break off long techniques lost two of three of them, which made them useless; left as it is.
+- [x] Moves on the hunting screen are numbered among those sent, and the archive's facts come in a fixed order.
 
 ## Milestone 5 known issues
 - Boss balance was tuned against NPC-filled parties in a probe; real player raids need live tuning.

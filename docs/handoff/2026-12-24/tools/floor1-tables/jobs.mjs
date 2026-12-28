@@ -36,7 +36,7 @@ export const SETS = {
   // QUESTS.md section 3 (a creature to be spared) and FIRST_FLOOR_FIELD.md (avoiding a species); docs/MILESTONES.md (one technique against the choice of one's own)
   spare: (kit) => [...[1, 3].flatMap((n) => [[`spare.wolf.x${n}`, ['spare', 'wind-grassland', 'direWolf', 4, n, 25]], [`spare.crow.x${n}`, ['spare', 'windmill-vale', 'valeCrow', 5, n, 25]]]),
     ['avoid.none', ['none', 'wind-grassland', 'direWolf', 5, 1, 25]], ['avoid.wolf', ['avoid', 'wind-grassland', 'direWolf', 5, 1, 25]], ['avoid.none.vale', ['none', 'windmill-vale', 'forestWolf', 5, 1, 25]], ['avoid.wolf.vale', ['avoid', 'windmill-vale', 'forestWolf', 5, 1, 25]]]
-    .map(([name, args]) => ({ name, stdin: `${kit}/var/spare.mjs`, args, env: { RULES: 'combat-1.4' } })),
+    .map(([name, args]) => ({ name, stdin: `${kit}/var/spare.mjs`, args, env: { RULES: 'hunt-2' } })),
   tech: (kit) => Array.from({ length: 10 }, (_, i) => i + 1).flatMap((seed) => [['auto', null], ['rage', 'rageSpike'], ['sonic', 'sonicLeap']].map(([name, id]) => ({ name: `${name}.${seed}`, stdin: `${kit}/var/ground.mjs`, args: [1, 100, 'labyrinth-halls'],
     env: { CASES: 'lv8:6', PROF: '230', TRAITS: '1', SEED: String(seed), ...(id && { POLICY: JSON.stringify({ swordSkillId: id }) }) } }))),
 };

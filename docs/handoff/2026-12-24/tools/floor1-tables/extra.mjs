@@ -5,7 +5,7 @@ const NAMES = { 'west-field': '서쪽 평원', 'north-plain': '북문 대평원'
   'windmill-vale': '풍차 골짜기', 'fallen-keep': '무너진 성채터', 'horunka-forest': '호른카 숲', 'barren-terrace': '메마른 단구', 'labyrinth-outskirts': '미궁 외곽', 'labyrinth-halls': '미궁 하층' };
 const row = (f) => { const m = text(f).match(/kills\/h\s*([\d.]+)\s+xp\/h\s*([\d.]+)\s+col\/h\s*([\d.]+)\s+dead\s*([\d.]+)/); return m ? m.slice(1).map((v) => Math.round(+v)) : null; };
 const cell = (r) => r ? r.map((v) => v.toLocaleString('en')).join(' · ') : '';
-console.log('\n### 둘이 갈 때와 A48 이전 (같은 전투 규칙 combat-1.4로 잰 값): 시간당 처치 · 경험치 · 콜 · 100시간당 사망\n\n| 사냥터 | 혼자 레벨 5, A48 이전 | 혼자 레벨 5, 지금 | 둘이 레벨 5, 지금 |\n|---|---:|---:|---:|');
+console.log('\n### 둘이 갈 때와 A48 이전 (「A48 이전」은 combat-1.4로 잰 값): 시간당 처치 · 경험치 · 콜 · 100시간당 사망\n\n| 사냥터 | 혼자 레벨 5, A48 이전 | 혼자 레벨 5, 지금 | 둘이 레벨 5, 지금 |\n|---|---:|---:|---:|');
 for (const [id, ko] of Object.entries(NAMES)) console.log(`| ${ko} | ${cell(row(`before-A48/${id}.lv5`))} | ${cell(row(`ground/${id}.lv5`))} | ${cell(row(`two/${id}.lv5x2`) ?? row(`two/${id}`))} |`);
 const story = (t) => t.split('\n').map((l) => l.match(/^(\S+)\s+(\S*)\s*→\s*\S+\s+lv(\d+)×(\d+) \| out\s*(\d+) \(\s*(\d+)\).*gather\s*(\d+) \(died\s*(\d+)%\) \| died\s*(\d+)%/)).filter(Boolean).map((m) => ({ id: m[1], way: m[2], lv: +m[3], n: +m[4], out: +m[5], gather: +m[7], lost: +m[8], died: +m[9] }));
 const all = ['stories', 'levels'].flatMap((s) => existsSync(`${dir}/${s}`) ? readdirSync(`${dir}/${s}`).flatMap((f) => story(readFileSync(`${dir}/${s}/${f}`, 'utf8'))) : []);

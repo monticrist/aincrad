@@ -2,7 +2,7 @@
 // its rests, and the way back to a known town, over and over. Everyone keeps the level, skill and gear they start with, so
 // what differs between two rows is the ground. They hunt as a new character does, and rest in the field (A48), so nothing
 // would ever send most of them home: after OUT=4 hours the player calls them back to stock up. They fight by the rules the
-// server gives every new hunt (startActivity, combat-1.4): a state without them runs on older ones, by which floor 1's monsters
+// server gives every new hunt (startActivity, `huntRules()`): a state without them runs on older ones, by which floor 1's monsters
 // strike less often and a Switch holds them still.
 // Companions tire as they do on the server: their stress stays with them for the whole outing, and they set out rested again.
 // Each bout is settled by itself, as while the player watches. The engine rounds companions' stress at every settlement, so a
@@ -11,7 +11,7 @@
 // CASES=lv5,lv5:3   which hunters (see HUNTERS; `:n` = with companions, n in all)      TOWNS=gate   only the gate town known
 // TRAITS=1   somebody else sets out each time, with two innate traits as every character has; without it nobody has any
 import { BALANCE, FLOORS, HUNTING_AREAS, NPC_ADVENTURERS, shopWeapon } from '@aincrad/game-data';
-import { GUARD_RULES_VERSION, STARTING_POLICY, boutsToGround, characterFeatures, gateTown, npcAlly, setOut, simulateHunting, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
+import { huntRules, STARTING_POLICY, boutsToGround, characterFeatures, gateTown, npcAlly, setOut, simulateHunting, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
 import { makeState } from './packages/game-engine/test/hunting-helpers.ts';
 
 const [floor = 1, hours = 60] = process.argv.slice(2, 4).map(Number);
@@ -49,7 +49,7 @@ const after = (r, party) => {
 };
 
 function trial(area, { hunter, size }) {
-  const fresh = { ...HUNTERS[hunter](), combatRules: GUARD_RULES_VERSION, told, ...(size > 1 && { party: { role: 'striker', leader: true, allies: TEAM.slice(0, size - 1) } }) };
+  const fresh = { ...HUNTERS[hunter](), ...huntRules(), told, ...(size > 1 && { party: { role: 'striker', leader: true, allies: TEAM.slice(0, size - 1) } }) };
   let born = 1000 * (Number(process.env.SEED ?? 1) - 1);
   /** a rested hunter leaving a town: near grounds at once, far ones on foot */
   const leave = (here) => {
