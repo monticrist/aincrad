@@ -20,7 +20,7 @@ import { bodyRadius, ringPlaces } from './occupancy.ts';
 import { adventurer } from './adventurers.ts';
 import type { NpcCareer } from './npcCareer.ts';
 import { featureDefersUnsafeCadence, featurePreference } from './features.ts';
-import { chooseSituationalTechnique, observationHoldMs, preferPartyCandidate, wantsReactiveCounter } from './featureDecision.ts';
+import { chooseSituationalTechnique, holdsForOpening, observationHoldMs, preferPartyCandidate, wantsReactiveCounter } from './featureDecision.ts';
 import { evolveFeatures } from './featureEvolution.ts';
 import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
 import type { NpcPlan } from '@aincrad/shared';
@@ -62,7 +62,18 @@ export const STARTING_POLICY: HuntingPolicy = { ...DEFAULT_POLICY, restAt: 80 };
  * The combat rules a hunt that starts now runs under, for `HuntState.combatRules`. The server gives them to every new hunt, and
  * whatever measures hunts has to take them from here as well: without them a hunt runs on rules nobody plays by any more.
  */
-export const huntRules = (): { combatRules?: string } => (BALANCE.combat.guardClash.enabled ? { combatRules: GUARD_RULES_VERSION } : {});
+export const huntRules = (): { combatRules?: string } => (BALANCE.combat.guardClash.enabled ? { combatRules: HUNT_RULES_VERSION } : {});
+
+/**
+ * Hunts from 2026-12-28 on (A50). Everything of 'combat-1.4' (the shared foundations), and:
+ * - an enemy's wind-up is an opening for whoever fights by openings or would rather wait (`BALANCE.hunting.opening`);
+ * - the technique of a prepared Switch rocks the enemy again, and where the two keep time together it relieves the first hunter
+ *   of the rest of the post-motion;
+ * - the pair waits for each other for a short time only, in a ready stance;
+ * - a clash happens only where a blow lands; the stagger of weapon styles works again.
+ * Hunts already under way keep the rules they started with.
+ */
+export const HUNT_RULES_VERSION = 'hunt-2';
 
 /** Older stored policies used 'conservative' for "finishers only". */
 export function normalizePolicy(p: HuntingPolicy): HuntingPolicy {
@@ -147,7 +158,7 @@ export interface HuntState {
   /**
    * R1.6b Phase D: the shared combat foundations this hunt runs under (set when the hunt starts; absent for hunts
    * started earlier, which keep their own rules to the end). 'combat-1.4': impact and poise, Switch without a stagger,
-   * engagement room from bodies and weapons, cooperative defensive clashes.
+   * engagement room from bodies and weapons, cooperative defensive clashes. 'hunt-2': HUNT_RULES_VERSION.
    */
   combatRules?: string;
   /** slotted skill matching the equipped weapon (null → no growth, no Sword Skills) */
@@ -535,6 +546,10 @@ class Pass {
   keepDecisions = 0;
   /** R1.6b Phase D: this hunt runs on the shared combat foundations (see HuntState.combatRules) */
   shared = false;
+  /** this hunt also counts the enemy's wind-up as an opening (see HUNT_RULES_VERSION) */
+  hunt2 = false;
+  /** whether this technique, begun now, should land in the enemy's wind-up and be heavy enough to stop the blow; null where that is no opening */
+  strikesFirst: ((skill: SwordSkillDef, startupMs: number) => boolean) | null = null;
   /** Record a decision. Pure bookkeeping: never reads or spends RNG, never changes state. */
   decide(d: Omit<Decision, 't'> & { t?: number }) {
     const rec: Decision = { ...d, t: this.tBase + (d.t ?? this.now) };
@@ -618,7 +633,8 @@ class Pass {
       this.s.weaponSkill = null;
     }
     this.rng = new Rng(rngState);
-    this.shared = state.combatRules === GUARD_RULES_VERSION;
+    this.hunt2 = state.combatRules === HUNT_RULES_VERSION;
+    this.shared = this.hunt2 || state.combatRules === GUARD_RULES_VERSION;
     this.r.minHpFraction = this.s.hp / this.s.maxHp;
     this.r.psyche.peakStress = stressOf(this.s.familiarity.psyche);
     const allies = this.s.party?.allies ?? [];
@@ -1205,12 +1221,12 @@ class Pass {
   }
   /** Which opening the character sees: clear of the next blow, or a wind-up it expects to break. */
   openingKind(skill: SwordSkillDef, t: number, threatAt: number, monId: string, marginAdjMs: number,
-    breaks: (startupMs: number) => boolean): 'safeOpening' | 'expectedBreak' | null {
+    breaks: (startupMs: number) => boolean): 'safeOpening' | 'expectedBreak' | 'windup' | null {
     const timing = swordSkillEffect(this.s.familiarity, skill);
     const confidence = this.known(`monster:${monId}:interval`);
     const margin = openingMargin(this.s.familiarity.abilityPractice, confidence, BALANCE.knowledge.openingMarginMs[confidence ?? 'unknown'], marginAdjMs);
     if (threatAt - t >= timing.startupMs + timing.postMotionDelayMs + margin) return 'safeOpening';
-    return breaks(timing.startupMs) ? 'expectedBreak' : null;
+    return breaks(timing.startupMs) ? 'expectedBreak' : this.strikesFirst?.(skill, timing.startupMs) ? 'windup' : null;
   }
 
   wantsSwordSkill(
@@ -1636,7 +1652,7 @@ class Pass {
     let waitUntil = 0;
     let castEnd: number | null = null;
     // ---- R1.6b Phase D adapter: the shared primitives on this bout timeline (hunts started under combat-1.4)
-    const shared = this.shared;
+    const shared = this.shared, hunt2 = this.hunt2;
     let prof = poiseProfile(mon.id, false);
     let poise = freshPoise();
     let monStunUntil = 0;
@@ -1800,18 +1816,23 @@ class Pass {
      * Phase D: a connected blow carries impact (weapon × technique × body × what the monster is doing) into its poise.
      * Only a broken poise staggers it, or breaks a breakable wind-up (a crushing technique breaks any). Damage plays no part.
      */
-    const impactHit = (i: number, skillId: string | null, crush: boolean): 'broke' | 'stagger' | null => {
+    const impactHit = (i: number, skillId: string | null, crush: boolean, linked = false): 'broke' | 'stagger' | null => {
       const sk = skillId ? SWORD_SKILLS.find((x) => x.id === skillId) ?? null : null;
       const winding = !!cast && t <= cast.landAt;
       if (winding && sk) this.addFragment(`monster:${mon.id}:break:${moveKey(cast!.ability)}`);
       const breakable = winding && (cast!.timing.breakable || crush);
       const value = weaponImpactOf(weaponOf(i)) * skillImpactOf(sk) * bodyImpactFactor(i ? undefined : a)
         * phaseFactor(winding ? { phase: 'prep', breakable } : { phase: 'idle' });
-      if (!applyImpact(poise, prof, t, value, t >= monStunUntil).breaks) return null;
+      // hunt-2: the prepared second technique of a Switch finds the enemy still off balance from the first, so it rocks it again.
+      const chained = hunt2 && linked && t <= relayUntil[i]!;
+      if (chained) poise.refractoryUntil = Math.min(poise.refractoryUntil, t);
+      if (!applyImpact(poise, prof, t, value, chained || t >= monStunUntil).breaks) return null;
       this.r.poiseBreaks = (this.r.poiseBreaks ?? 0) + 1;
-      monStunUntil = t + prof.staggerMs;
+      // hunt-2: a style that strengthens staggers makes those of its staggering techniques last longer
+      const stagger = prof.staggerMs * (hunt2 && sk?.effect.kind === 'stagger' ? 1 + (styles[i]!.boost?.stagger ?? 0) : 1);
+      monStunUntil = t + stagger;
       if (breakable && tryBreak(i, true)) return 'broke';
-      staggerMon(prof.staggerMs);
+      staggerMon(stagger);
       return 'stagger';
     };
 
@@ -1903,6 +1924,46 @@ class Pass {
     };
     let { chainMode, contextualFeatures, readRules, basePlan, deviations, reactiveEnabled } = orders();
     const readRng = new Rng(deriveSeed(this.rng.state, 0x637565));
+    // ---- hunt-2: the enemy's wind-up is an opening too. A blow that reaches it there strikes harder and surer, and may break it off.
+    const O = H.opening, onTick = (ms: number) => Math.ceil(ms / H.tickMs) * H.tickMs;
+    // Knowing how often it strikes is not knowing when: one guess for each blow, closer for whoever watches well.
+    const guessRng = new Rng(deriveSeed(this.rng.state, 0x67756573));
+    const guessSpread = Math.max(O.guessMinMs, O.guessMs - O.guessPerPoint * (d8(a.observation) + d8(a.combination)) / 2);
+    let guessFor = -1, guessErr = 0;
+    /** the wind-up of the next blow, as the character sees it or, knowing the rhythm, expects it; null: nothing to go by */
+    const nextWindup = (): { from: number; to: number } | null => {
+      // An enemy Sword Skill is for whoever has chosen to counter those (`interrupt`).
+      if (cast) return cast.landAt > t && cast.stage !== 'unnoticed' && !cast.ability?.swordSkill ? { from: t, to: cast.landAt } : null;
+      if (!this.known(`monster:${mon.id}:interval`)) return null;
+      if (guessFor !== monSeen) { guessFor = monSeen; guessErr = (guessRng.next() * 2 - 1) * guessSpread; }
+      const from = Math.max(t, monSeen + guessErr);
+      return { from: from + O.leadMs, to: from + mon.timing.windupMs };
+    };
+    const intoWindup = (startupMs: number) => {
+      const w = nextWindup(), at = onTick(t + startupMs);
+      return !!w && at >= w.from && at + O.marginMs <= w.to;
+    };
+    /**
+     * Only a blow that rocks the enemy stops its attack; after a lighter one the attack finds the character in post-motion. Judged by
+     * the weight of the technique, the blows the enemy has just taken, and what is known of this wind-up (unknown: it should give).
+     */
+    const rocks = (skill: SwordSkillDef, at: number) => {
+      const known = atLeast(this.known(`monster:${mon.id}:break:${moveKey(cast?.ability ?? null)}`), 'inferred');
+      const weight = weaponImpactOf(this.s.weapon.type) * skillImpactOf(skill) * bodyImpactFactor(a)
+        * phaseFactor({ phase: 'prep', breakable: !known || (cast?.timing ?? mon.timing).breakable });
+      return at >= poise.refractoryUntil && Math.max(0, poise.gauge - prof.regenPerSec * (at - poise.at) / 1000) + weight >= prof.max;
+    };
+    const waitsForOpening = () => contextualFeatures && holdsForOpening(this.s.features);
+    // In trouble or shaken, only an opening that lasts through the post-motion will do: a miss here is answered at once.
+    const calm = () => this.hpFrac * 100 > policy.disengageAt && this.condition() !== 'shaken';
+    this.strikesFirst = hunt2 ? (skill, startupMs) => calm() && (policy.swordSkills === 'opportunistic' || waitsForOpening()) && intoWindup(startupMs) && rocks(skill, t + startupMs) : null;
+    /** how long to hold an already-free action so that the technique meets the coming wind-up; 0 = act now */
+    const holdForWindup = (skill: SwordSkillDef) => {
+      const w = cast ? null : nextWindup(), { startupMs } = swordSkillEffect(this.s.familiarity, skill);
+      if (!w || !rocks(skill, w.from)) return 0;
+      const start = onTick(w.from) - onTick(startupMs);
+      return start > t && start - t <= O.holdMaxMs && start - t < iv() && start + onTick(startupMs) + O.marginMs <= w.to ? start - t : 0;
+    };
     let resume: { index: number; used: boolean; lag: number } | undefined;
     // A separate deterministic stream keeps the execution roll independent of hit and loot rolls.
     const precisionRoll = new Rng(deriveSeed(this.rng.state, 0x74494d));
@@ -2062,6 +2123,8 @@ class Pass {
         return startup ? { due: dueAt(i), startup, mode: switchMode(i), window: positions[i]!.windowMs ?? 0 } : null;
       });
       if (!pair) return;
+      const idle = Math.max(pair.first - onTick(Math.max(t, dueAt(pair.from))), pair.second - onTick(Math.max(t, dueAt(pair.to))));
+      if (hunt2 && idle > H.switch.relayIdleMs) return;
       // Do not expose both hunters to a blow that will arrive before the first impact.
       if (cast && (cast.tgt === pair.from || cast.tgt === pair.to)) {
         const impact = pair.first + Math.ceil(nextStartup(pair.from)! / H.tickMs) * H.tickMs;
@@ -2084,6 +2147,11 @@ class Pass {
         }
         if (i) allies[i - 1]!.next = at;
         else { charNext = at; forceSkill = true; }
+        // hunt-2: waiting for each other is a ready stance, like the wait step of a timeline
+        if (hunt2 && at > start) {
+          if (i) allies[i - 1]!.waitUntil = at;
+          else waitUntil = at;
+        }
       }
     };
     const callSwitch = (from: number, effect: SwordSkillEffect, chained: boolean) => {
@@ -2140,9 +2208,12 @@ class Pass {
         // the caller's hand-over: a cleaner exit by style and technique
         const out = styles[from]!.switchOut;
         const stiffLeft = from === 0 ? stiffUntil - t : allies[from - 1]!.stiff - t;
-        shortenStiff(from, (shared && incoming ? H.switch.relayCutMs : 0) +
+        // Relieved of all of it only where the two keep time together: six who each act for themselves would all be back
+        // at the enemy at once, and died twice as often in the labyrinth.
+        shortenStiff(from, (shared && incoming ? (hunt2 && policy.tempo === 'disciplined' ? Infinity : H.switch.relayCutMs) : 0) +
           (effect.kind === 'quickSwitch' ? effect.ms : 0) + Math.max(0, stiffLeft) * -(out?.post ?? 0));
-        if (out?.stagger && !shared) staggerMon(out.stagger);
+        // 'combat-1.4' lost this along with the general stun of a Switch, though four styles are made for it: hunt-2 has it back.
+        if (out?.stagger && (!shared || hunt2)) staggerMon(out.stagger);
         if (out?.counter) {
           hs[from]!.counterUntil = from === 0 ? stiffUntil : allies[from - 1]!.stiff;
           hs[from]!.counterMult = 1 + out.counter;
@@ -2590,6 +2661,8 @@ class Pass {
 
       // ---- Phase D: blades held into the bind, then the blow met together (before any technique lands this tick)
       if (shared) {
+        // A mark is for the blow of this very tick: whoever missed must not carry it into a later hit (hunt-2).
+        if (hunt2) groupMet.clear();
         holdIntoBind();
         if (meetTogether()) { this.ev({ t, k: 'dead' }); return end('dead'); }
       }
@@ -2614,7 +2687,7 @@ class Pass {
           this.ev({ t, k: 'hit', ...(swarm && { swarm }), pattern: p.pattern, ...bonus.event, dmg: Math.round(dmg), ss: p.ss.id, m: frac(), ...affFlag(p.pattern), fx: fx.kind, ...(p.sw ? { sw: 1 as const } : {}) });
           if (blow.resolve?.()) { this.ev({ t, k: 'dead' }); return end('dead'); }
           sideEffect(0, fx, dmg, p.ss.id, stiffUntil);
-          if ((shared ? impactHit(0, p.ss.id, p.crush || fx.kind === 'crush') === 'broke' : tryBreak(0, p.crush || fx.kind === 'crush')) && p.cue) p.cue.stage = 'broke';
+          if ((shared ? impactHit(0, p.ss.id, p.crush || fx.kind === 'crush', !!p.sw) === 'broke' : tryBreak(0, p.crush || fx.kind === 'crush')) && p.cue) p.cue.stage = 'broke';
           // Combination: an immediate follow-up after a connected Sword Skill.
           if (this.rng.next() < clamp(0.1 + 0.03 * d8(a.combination), 0, 0.6)) {
             this.practice!.add('combination');
@@ -2829,6 +2902,18 @@ class Pass {
             judge: (sk) => this.judgeSwordSkill(sk, attacks, t, threatAt(sk), monHp / maxMonHp, mon.id, usage, stance.marginMs, breaks, !forced),
             // A visible attack can justify waiting instead of a blind basic attack. Never override an explicit sequence.
             observationHold: () => {
+              if (hunt2) {
+                // Whoever likes to wait holds for the moment before the next wind-up, if a swing no longer fits in between. Once it
+                // has begun there is nothing to wait for: a plain blow does more there than after it.
+                if (!waitsForOpening() || !candidate || (mode !== 'balanced' && mode !== 'opportunistic') || !charTargeted || forced || returning
+                  || t <= reservedUntil || this.hpFrac * 100 <= policy.disengageAt) return 0;
+                const delay = holdForWindup(candidate);
+                if (delay) {
+                  this.practice?.add('judgment', 0.25);
+                  this.practice?.addAbility('attackRestraint', 0.5);
+                }
+                return delay;
+              }
               if (!cue || !contextualFeatures || cue.stage === 'unnoticed') return 0;
               const delay = observationHoldMs({features:this.s.features,mode,now:t,deadline:cue.landAt,tickMs:H.tickMs,
                 visible:cue.startedAt<=t && cue.landAt>t,targeted:cue.tgt===0,alreadyHeld:!!cue.featureHeld,
@@ -2936,7 +3021,7 @@ class Pass {
             blow.resolve?.();
             if (al.down) continue;
             sideEffect(i, fx, dmg, p.skill.id, al.stiff);
-            if (shared) impactHit(i, p.skill.id, p.crush || fx.kind === 'crush');
+            if (shared) impactHit(i, p.skill.id, p.crush || fx.kind === 'crush', !!p.sw);
             else tryBreak(i, p.crush || fx.kind === 'crush');
             callSwitch(i, fx, shared ? bonus.linked : !!p.sw);
           } else this.ev({ t, k: 'ally', i, ss: p.skill.id, dmg: 0, m: frac() });

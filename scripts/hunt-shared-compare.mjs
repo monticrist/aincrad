@@ -7,7 +7,7 @@ import { area, makeState } from '../packages/game-engine/test/hunting-helpers.ts
 
 const count = Number(process.argv[2] ?? 300);
 const team = ['npc-tank-1', 'npc-striker-1', 'npc-support-1', 'npc-striker-2', 'npc-tank-2'].map((id) => npcAlly(NPC_ADVENTURERS.find((n) => n.id === id)));
-for (const areaId of ['f1-west-field', 'f1-horunka-forest', 'f1-labyrinth-outskirts']) for (const size of [1, 4, 6]) for (const rules of [undefined, 'combat-1.4']) {
+for (const areaId of ['f1-west-field', 'f1-horunka-forest', 'f1-labyrinth-outskirts']) for (const size of [1, 4, 6]) for (const rules of [undefined, 'combat-1.4', 'hunt-2']) {
   const a = { n: 0, dead: 0, withdrawn: 0, kills: 0, taken: 0, allyTaken: 0, breaks: 0, poise: 0, switches: 0, linked: 0, gc: 0, gm: 0, mit: 0, waits: 0, ms: 0, fightMs: 0, clashes: 0, hits: 0, skills: 0 };
   for (let i = 1; i <= count; i++) {
     const attrs = startingAttributes('oneHandedSword', new Rng(i * 937));

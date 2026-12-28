@@ -194,7 +194,7 @@ export function planTimetable(hunters: PlanHunter[], spanMs: number, tempo: 'eff
               r.switchIn = true;
             }
             const prepared = !!r.pending;
-            const cut = Math.min(Math.max(0, s.stiff - t), p.quick + (prepared ? H.switch.relayCutMs : 0)
+            const cut = Math.min(Math.max(0, s.stiff - t), p.quick + (!prepared ? 0 : tempo === 'disciplined' ? Infinity : H.switch.relayCutMs)
               + Math.max(0, s.stiff - t) * -(h.switchOutPost ?? 0));
             s.stiff -= cut;
             s.next -= cut;

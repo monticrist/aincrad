@@ -77,7 +77,7 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   await page.getByLabel('휴식 시작').fill('0'); // this test watches fights; rests have a spec of their own
   await openSetting(page, '소드 스킬');
   await tactics.getByRole('radiogroup', { name: '사용 성향' }).getByRole('radio', { name: '기회 때만' }).check();
-  await expect(tactics.getByText('반격이 오지 않을 틈에만 · 가장 안전', { exact: false })).toBeVisible();
+  await expect(tactics.getByText('안전한 틈과 끊을 수 있는 준비 동작에만 · 가장 안전', { exact: false })).toBeVisible();
   await tactics.getByRole('radiogroup', { name: '위급할 때' }).getByRole('radio', { name: '사용 안 함' }).check();
   // per-technique frequencies only show in the manual mix mode (the default picks by situation and traits)
   await tactics.getByRole('radiogroup', { name: '기술 순서' }).getByRole('radio', { name: '빈도로 섞기' }).check();

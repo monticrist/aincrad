@@ -154,8 +154,8 @@ describe("reciprocal impacts, today's rules", () => {
   });
 
   // Whoever meets a blow together with others is marked for it (`groupMet`), and only a technique that connects takes the mark away.
-  // After a miss it stays, and the hunter's next hit, seconds later, counts as the clash: 35 % less damage and a point of wear for nothing.
-  it.fails('broken today: a weapon clashes only where a blow lands', () => {
+  // Until hunt-2 it stayed after a miss, and the hunter's next hit, seconds later, counted as the clash: 35 % less damage and wear for nothing.
+  it('a weapon clashes only where a blow lands', () => {
     const astray = Array.from({ length: 100 }, (_, i) => hunt(i + 1).trace.flatMap((b) => b.ev)).flatMap((ev) => clashesIn(ev).filter((e) => !blowLands(ev, e)));
     expect(astray).toEqual([]);
   });

@@ -15,7 +15,7 @@ export const secs = (ms: number) => String(Number((ms / 1000).toFixed(2)));
 
 export function effectLine(e: SwordSkillEffect): string {
   switch (e.kind) {
-    case 'stagger': return K.fxLine.stagger(secs(e.ms));
+    case 'stagger': return K.fxLine.stagger;
     case 'armorBreak': return K.fxLine.armorBreak(pct(e.pct), secs(e.ms));
     case 'bleed': return K.fxLine.bleed(pct(e.pct), secs(e.ms));
     case 'pierce': return K.fxLine.pierce(pct(e.pct));

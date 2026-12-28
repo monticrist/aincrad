@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, fieldInterval, getMonster, getNpc } from '@aincrad/game-data';
-import { DEFAULT_POLICY, npcAlly, simulateHunting, type HuntingPolicy } from '../src/index.ts';
-import { GUARD_RULES_VERSION } from '../src/guardClash.ts';
+import { DEFAULT_POLICY, HUNT_RULES_VERSION, npcAlly, simulateHunting, type HuntingPolicy } from '../src/index.ts';
 import { area, makeState, NO_POLICY } from './hunting-helpers.ts';
 
 const H = BALANCE.hunting;
 function hunt(offsetMs: number, duo: boolean, relay: boolean, seed: number) {
   const monsterId = duo ? 'ruinKoboldTrooper' : 'frenzyBoar';
   const state = makeState({ potions: 0 });
-  state.combatRules = GUARD_RULES_VERSION;
+  state.combatRules = HUNT_RULES_VERSION;
   state.knowledge = { [`monster:${monsterId}:sighted`]: 'verified' };
   if (duo) state.party = { role: 'striker', leader: true, allies: [
     { ...npcAlly(getNpc('npc-tank-1')!), chain: ['slant'], switch: 'mutual', position: 'pivot', delayMs: 0 },

@@ -1,13 +1,12 @@
 // node --import tsx scripts/timetable-balance.ts [sample size] [--trace]
 import { getNpc } from '@aincrad/game-data';
-import { DEFAULT_POLICY, npcAlly, simulateHunting, type HuntingPolicy } from '../packages/game-engine/src/index.ts';
-import { GUARD_RULES_VERSION } from '../packages/game-engine/src/guardClash.ts';
+import { DEFAULT_POLICY, HUNT_RULES_VERSION, npcAlly, simulateHunting, type HuntingPolicy } from '../packages/game-engine/src/index.ts';
 import { area, makeState, NO_POLICY } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const samples = Number(process.argv[2]) || 400;
 function trial(monsterId: string, offsetMs: number, duo = false, relay = false) {
   const state = makeState({ potions: 0 });
-  state.combatRules = GUARD_RULES_VERSION;
+  state.combatRules = HUNT_RULES_VERSION;
   state.knowledge = Object.fromEntries(['sighted', 'attack', 'interval'].map(k => [`monster:${monsterId}:${k}`, 'verified' as const]));
   if (duo) state.party = { role: 'striker', leader: true, allies: [
     { ...npcAlly(getNpc('npc-tank-1')!), chain: ['slant'], switch: 'mutual', position: 'pivot', delayMs: 0 },

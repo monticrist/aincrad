@@ -69,7 +69,7 @@ export type DecisionReason =
   | 'switchedIn'
   | 'enemySkillRecognized' | 'recognitionPending' | 'noFittingCounter'
   | 'visibleAttack'
-  | 'safeOpening' | 'expectedBreak' | 'cadence' | 'finisher' | 'restraint' | 'noOpening' | 'usageNone' | 'noTechnique'
+  | 'safeOpening' | 'expectedBreak' | 'windup' | 'cadence' | 'finisher' | 'restraint' | 'noOpening' | 'usageNone' | 'noTechnique'
   | 'lowHpPartner' | 'targetedPartner' | 'chainedHit' | 'woundedAlly'
   /** hybrid doctrine */
   | 'deviationInterrupt' | 'deviationDelay' | 'deviationExploit' | 'unsafeStep' | 'enemyRecovering' | 'knownBreakable'

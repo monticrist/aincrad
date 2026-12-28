@@ -136,8 +136,8 @@ describe("Sword Skill startup and post-motion, today's rules", () => {
     expect(careful.countered / careful.uses).toBeLessThan(forced.countered / forced.uses);
   });
 
-  // Slant takes 1.5 s, and 0.4 s of margin where the enemy's rhythm is not known yet: it never fits.
-  it.fails('broken today: a swordsman finds openings for the quickest cut as well', () => {
+  // Slant takes 1.5 s, and 0.4 s of margin where the enemy's rhythm is not known yet: that fits nowhere, but the cut lands in a wind-up.
+  it('a swordsman finds openings for the quickest cut as well', () => {
     expect(today('ironSword', 'slant', 'opportunistic')?.uses ?? 0).toBeGreaterThan(0);
   });
 
@@ -146,7 +146,15 @@ describe("Sword Skill startup and post-motion, today's rules", () => {
     expect(today('ironDagger', 'daggerEclipse', 'opportunistic')).toBeUndefined();
   });
 
-  // Over 400 hunts 11.9 % of the Slants and 14.2 % of the Vorpal Strikes are cut off; it was 4.5 % and 13.3 %. A short startup is hardly safer.
+  it('a long technique costs far more health for each use', () => {
+    const slant = today('ironSword', 'slant', 'balanced')!, vorpal = today('ironSword', 'vorpalStrike', 'balanced')!;
+    expect(vorpal.dmgTaken / vorpal.uses).toBeGreaterThan((slant.dmgTaken / slant.uses) * 1.5);
+    expect(vorpal.countered / vorpal.uses).toBeGreaterThan((slant.countered / slant.uses) * 1.3);
+  });
+
+  // Over 400 hunts 11.9 % of the Slants and 14.2 % of the Vorpal Strikes are cut off; it was 4.5 % and 13.3 %. A short startup is hardly
+  // safer: only an enemy Sword Skill cuts, and those are seldom. Letting any blow cut a startup of 0.9 s or more was tried for hunt-2:
+  // two of three Vorpal Strikes are lost then. What a long technique costs is the damage above.
   it.fails('broken today: a long startup is cut off far more often', () => {
     const slant = today('ironSword', 'slant', 'balanced')!, vorpal = today('ironSword', 'vorpalStrike', 'balanced')!;
     expect(vorpal.cut / vorpal.uses).toBeGreaterThan((slant.cut / slant.uses) * 2);

@@ -37,6 +37,13 @@ export function wantsReactiveCounter(features: readonly FeatureId[] | undefined,
   return explicit ?? !!features?.includes('counterattacker');
 }
 
+/** Whoever would rather wait for the right moment than press the attack. */
+export function holdsForOpening(features: readonly FeatureId[] | undefined): boolean {
+  const hold = featurePreference(features,'hold');
+  const press = Math.max(featurePreference(features,'short'),featurePreference(features,'heavy'),featurePreference(features,'basic'));
+  return hold>=2 && hold>=press;
+}
+
 /** A bounded, voluntary observation hold, not a dodge buff or an action reset.
  * Only an already-visible attack aimed at oneself is a reason to wait; one hold per cue.
  * Returning, fixed timelines, reserved relays, and emergency thresholds take precedence. */
@@ -55,9 +62,7 @@ export function observationHoldMs(input: {
   const {features,mode,now,deadline,tickMs}=input;
   if (input.constrained || input.alreadyHeld || input.safeTechnique || !input.visible || !input.targeted
       || (mode!=='balanced' && mode!=='opportunistic') || !(tickMs>0) || !(deadline>now)) return 0;
-  const hold = featurePreference(features,'hold');
-  const press = Math.max(featurePreference(features,'short'),featurePreference(features,'heavy'),featurePreference(features,'basic'));
-  if (hold<2 || hold<press) return 0;
+  if (!holdsForOpening(features)) return 0;
   const duration = (Math.ceil(deadline/tickMs)*tickMs+tickMs)-now;
   // Never stall through an arbitrarily long attack or repeatedly defer one cue.
   return duration>0 && duration<=5*tickMs ? duration : 0;

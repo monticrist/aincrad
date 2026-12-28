@@ -167,10 +167,13 @@ describe('party hunting: hate and Switch (A30)', () => {
       expect(sw.pair).toBeLessThan(off.pair * 0.8);
     });
 
-    // Over 400 hunts the pair takes 21 % more with it (33.1 -> 40.0 a bout); it was 4 % less. The two still wait for each other, but a
-    // Switch no longer stuns the enemy meanwhile, and the enemy strikes again sooner: a quarter more blows land for every second of fighting.
-    it.fails('broken today: makes the pair take less damage than without, whatever they have prepared', () => {
-      expect(duo({ tempo: 'disciplined' }, partner, 128).pair).toBeLessThan(duo({ switch: 'off' }, partner, 128).pair);
+    // By 'combat-1.4' the pair took 21 % more with it (33.1 -> 40.0 a bout). By 'hunt-2' it is a tie a bout over 1200 hunts (32.6 and 32.7),
+    // while the pair brings down 8 % more: so 7 % less for each kill.
+    it('makes the pair take less damage than without, whatever they have prepared', () => {
+      const sw = duo({ tempo: 'disciplined' }, partner, 128), off = duo({ switch: 'off' }, partner, 128);
+      expect(sw.pair).toBeLessThan(off.pair);
+      const perKill = (r: typeof sw) => r.sum((x) => x.damageTaken + x.allyDamageTaken) / r.sum((x) => Object.values(x.kills).reduce((a, b) => a + b, 0));
+      expect(perKill(sw)).toBeLessThan(perKill(off));
     });
   });
 

@@ -289,11 +289,18 @@ export const BALANCE = {
      */
     learn: { perStack: 0.06, maxStacks: 3, fadeMs: 4000 },
     /** Switch timing in ms. The overlap planner delays starts without resetting cooldowns. */
-    switch: { hateDrop: 0.5, staggerMs: 750, windowMs: 800, relayGapMs: 500, relayPower: 1.65, relayCutMs: 250 },
+    switch: { hateDrop: 0.5, staggerMs: 750, windowMs: 800, relayGapMs: 500, relayIdleMs: 500, relayPower: 1.65, relayCutMs: 250 },
     hitStaggerMs: 250,
     startupHitMult: 1.5,
     // Fractions of maximum HP per second. Targeted recovery uses the separate trained rate.
     regen: { free: 0.016, relieved: 0.055, reliefMs: 4000, focusMs: 2500, rotateBelow: 0.82, gap: 0.12 },
+    /**
+     * The enemy's wind-up as an opening for a Sword Skill (hunts from 'hunt-2' on, A50), for whoever fights by openings only or
+     * would rather wait. `leadMs`: how far into an expected wind-up the technique should land; `marginMs`: how long before the
+     * blow; `holdMaxMs`: the longest wait for it. The guess at the next wind-up of an enemy whose pace is known is off by up to
+     * `guessMs`, `guessPerPoint` less for each point of observation and combination above average, at least `guessMinMs`.
+     */
+    opening: { leadMs: 250, marginMs: 0, holdMaxMs: 1250, guessMs: 900, guessPerPoint: 30, guessMinMs: 600 },
     punish: { windup: 1.6, swordWindup: 2.4, accuracy: 0.2, technique: 2.35, interrupt: 2.8, combinedCap: 3.2 },
     /** a monster this many levels above the character counts as "strong" for the engage rule */
     strongLevelGap: 2,
@@ -378,8 +385,8 @@ export const BALANCE = {
     /** level to wear the first floor's shop line; from the second floor on, this far above the floor's reference level */
     firstLevel: { weapon: 5, armor: 3 }, levelAboveReference: 6,
     /**
-     * Col for a floor's shop weapon and armour. Measured alone, in last floor's gear: a weapon is about four to seven
-     * hours of hunting in the floor's best-paying field. The harder fields pay less.
+     * Col for a floor's shop weapon and armour. Measured alone, in last floor's gear: a weapon is about four and a half
+     * (floor 2) to eight hours (floor 5) of hunting in the floor's best-paying field. The harder fields pay less.
      */
     price: {
       1: { weapon: 900, armor: 450 }, 2: { weapon: 1500, armor: 700 }, 3: { weapon: 1800, armor: 850 }, 4: { weapon: 2100, armor: 1000 }, 5: { weapon: 2400, armor: 1150 },
