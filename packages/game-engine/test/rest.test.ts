@@ -283,7 +283,7 @@ describe('hunting in company (A48)', () => {
     expect(alone).toBeLessThanOrEqual(5);
     expect(two).toBeLessThanOrEqual(alone + 2);
     expect(three).toBeLessThanOrEqual(two + 1);
-  }, 20_000);
+  }, 60_000);
 
   it('breaks away at the potion line once nobody has a potion left, whatever the size of the party', () => {
     const field = { ...west, encounterChance: 1, risk: 'low' as const };

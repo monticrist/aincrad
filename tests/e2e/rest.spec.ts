@@ -167,12 +167,15 @@ test('a party rests together, by its average', async ({ page }, info) => {
     policy: { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: null, swordSkills: 'balanced', restAt: 80, breakAt: 60, recoverIn: 'field' } });
   // the one who asks for the rest is a companion: the hunter alone would have gone on
   const average = (c: CharacterView) => { const all = [c.hp / c.maxHp, ...c.activity!.companions.map((m) => m.hp / m.maxHp)]; return all.reduce((a, b) => a + b, 0) / all.length; };
-  await until(page, 'resting for a companion', (c) => c.activity!.camp?.reason === 'rest' && rested(c) && c.hp / c.maxHp > average(c) + 0.05);
-  await page.goto('/hunting');
   const camp = page.locator('.camp');
-  await expect(camp).toContainText('나와 파티 평균 HP가 모두 95%가 되면 사냥을 이어 갑니다.');
-  await expect(camp).toContainText(/파티 평균 HP \d+%/);
-  await expect(page.locator('.stage-now')).toHaveText('쉬면서 HP를 회복하는 중');
+  // Such a rest has fifteen seconds left, or thirty: where it ends while the page opens, all of it is asked of the next one.
+  await expect(async () => {
+    await until(page, 'resting for a companion', (c) => c.activity!.camp?.reason === 'rest' && rested(c) && c.hp / c.maxHp > average(c) + 0.05);
+    await page.goto('/hunting');
+    await expect(camp).toContainText('나와 파티 평균 HP가 모두 95%가 되면 사냥을 이어 갑니다.', { timeout: 4000 });
+    await expect(camp).toContainText(/파티 평균 HP \d+%/, { timeout: 1000 });
+    await expect(page.locator('.stage-now')).toHaveText('쉬면서 HP를 회복하는 중', { timeout: 4000 });
+  }).toPass({ timeout: 70_000 });
   await noOverflow(page);
   await page.screenshot({ path: `test-results/screens/${info.project.name}/rest-party.png`, fullPage: true });
   await page.locator('figure.stage').screenshot({ path: `test-results/screens/${info.project.name}/rest-party-stage.png` });
