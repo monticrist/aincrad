@@ -12,6 +12,7 @@ import {
   type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, stopActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
+  answerLetterSchema, invitePlayerSchema, leadPartySchema, partyNoticeSchema, seekPartySchema,
   type PresetsResponse, type PresetApplyResult,
 } from '@aincrad/shared';
 import type { AppContext } from '../app.ts';
@@ -27,7 +28,8 @@ import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, repairWeapon, sellItem, shopView, unequip } from '../services/inventory.ts';
 import { addObservations, fieldKnowledge } from '../services/knowledge.ts';
 import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
-import { membershipOf, createParty, dismissMember, hireNpc, joinParty, leaveParty, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
+import { membershipOf, createParty, dismissMember, hireNpc, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
+import { answerLetter, askToJoin, endParty, handLead, invitePlayer, joinParty, leaveParty, letterParties, postNotice, seekParty, waitingLetters, wasSeen } from '../services/partyPeople.ts';
 import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
 import { acceptQuest, advanceQuest, copyNotice, publishQuest, pursueQuest, questGlance, questMarks, questsResponse, readQuest, seeQuests, settleQuests } from '../services/questLog.ts';
 import { errandMarks, handErrand, leaveErrand, takeErrand } from '../services/errands.ts';
@@ -62,6 +64,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     ]);
     const frontier = floors.filter((f) => f.state !== 'locked').reduce((m, f) => Math.max(m, f.floor), 1);
     const raid = ch ? await departureOf(db, ch.id) : null;
+    if (ch) await wasSeen(db, ch, t);
     return {
       character: ch ? await buildCharacterView(db, ch, t, sub) : null,
       death: ch ? null : await pendingDeathView(db, accountId),
@@ -69,6 +72,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       knowledge: { fragments: Number(knowledge[0]?.n ?? 0) },
       battleId: ch ? await runningBattleOf(db, ch.id) : null,
       departure: raid ? { raidName: raid.name, startsAt: raid.startsAt.toISOString() } : null,
+      partyLetters: ch ? await waitingLetters(db, ch.id, t) : 0,
       quests: ch ? await questGlance(db, ch, t) : null,
     };
   }
@@ -106,6 +110,12 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!ch) return;
       const ids = (await db.select({ id: partyMembers.partyId }).from(partyMembers)
         .where(eq(partyMembers.characterId, ch.id))).map(p => p.id);
+      const answering = path.match(/^\/api\/party\/letters\/([^/]+)\/answer$/);
+      const letter = answering && z.string().uuid().safeParse(answering[1]).success ? await letterParties(db, answering[1]!) : null;
+      if (letter) {
+        ids.push(letter.partyId);
+        if (letter.accountId !== req.account.id) await settleAccount(db, letter.accountId, at);
+      }
       const joining = path.match(/^\/api\/party\/([^/]+)\/join$/);
       if (joining && z.string().uuid().safeParse(joining[1]).success) ids.push(joining[1]!);
       if (ids.length) await settleMembers(db, ids, at);
@@ -237,13 +247,13 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   /* ---------------------------------------------------------------- party + battle (M4) */
-  const encQuery = z.object({ encounter: z.string().max(32).optional() });
-  const partyOut = (accountId: string, encounter?: string) => partyResponse(db, accountId, encounter);
+  const encQuery = z.object({ encounter: z.string().max(32).optional(), floor: z.coerce.number().int().min(0).max(100).optional() });
+  const partyOut = (accountId: string, encounter?: string) => partyResponse(db, accountId, now(), { encounter });
   app.get('/api/party', async (req): Promise<PartyResponse> => {
     const account = requireAccount(req);
     await settleAccount(db, account.id, now());
     await settleBattlesOf(db, account.id, now());
-    return partyOut(account.id, parse(encQuery, req.query).encounter);
+    return partyResponse(db, account.id, now(), parse(encQuery, req.query));
   });
   // A member may follow a teammate's resolved field encounter in which they participated.
   // Only the owner settles it. Reuse its committed trace, never run a second fight for a viewer.
@@ -293,7 +303,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/api/party', mutateLimit, async (req) => {
     const account = requireAccount(req);
     const body = parse(createPartySchema, req.body);
-    await createParty(db, account.id, body.name, body.role);
+    await createParty(db, account.id, body.name, body.role, { ...(body.purpose && { purpose: body.purpose }), ...(body.entry && { entry: body.entry }) });
     return partyOut(account.id);
   });
   app.post('/api/party/:id/join', mutateLimit, async (req) => {
@@ -303,12 +313,48 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   });
   app.post('/api/party/leave', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    await leaveParty(db, account.id);
+    await leaveParty(db, account.id, now());
+    return partyOut(account.id);
+  });
+  /* people finding each other (A56) */
+  app.post('/api/party/disband', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await endParty(db, account.id, now());
+    return partyOut(account.id);
+  });
+  app.post('/api/party/notice', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await postNotice(db, account.id, parse(partyNoticeSchema, req.body));
+    return partyOut(account.id);
+  });
+  app.post('/api/party/:id/ask', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await askToJoin(db, account.id, parse(idParam, req.params).id, parse(joinPartySchema, req.body).role, now());
+    return partyOut(account.id);
+  });
+  app.post('/api/party/invite', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await invitePlayer(db, account.id, parse(invitePlayerSchema, req.body).name, now());
+    return partyOut(account.id);
+  });
+  app.post('/api/party/letters/:id/answer', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await answerLetter(db, account.id, parse(idParam, req.params).id, parse(answerLetterSchema, req.body), now());
+    return partyOut(account.id);
+  });
+  app.post('/api/party/lead', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await handLead(db, account.id, parse(leadPartySchema, req.body).memberId, now());
+    return partyOut(account.id);
+  });
+  app.post('/api/party/seek', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await seekParty(db, account.id, parse(seekPartySchema, req.body).seeking);
     return partyOut(account.id);
   });
   app.post('/api/party/hire', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    await hireNpc(db, account.id, parse(hireNpcSchema, req.body).npcId);
+    await hireNpc(db, account.id, parse(hireNpcSchema, req.body).npcId, now());
     return partyOut(account.id);
   });
   app.post('/api/party/field-command', mutateLimit, async req => {
@@ -324,7 +370,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   });
   app.post('/api/party/members/:id/dismiss', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    await dismissMember(db, account.id, parse(idParam, req.params).id);
+    await dismissMember(db, account.id, parse(idParam, req.params).id, now());
     return partyOut(account.id);
   });
   app.post('/api/party/role', mutateLimit, async (req) => {

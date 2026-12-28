@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { and, count, eq, isNotNull, isNull, ne } from 'drizzle-orm';
+import { and, count, eq, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import { BALANCE, NPC_ADVENTURERS } from '@aincrad/game-data';
 import type { DashboardResponse } from '@aincrad/shared';
 import { Rng } from '@aincrad/game-engine';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
-import { auctions, battles, characterQuests, characters, infoListings, inventoryItems, parties, partyMembers, raids } from '../src/db/schema.ts';
+import { auctions, battles, characterQuests, characters, infoListings, inventoryItems, parties, partyLetters, partyMembers, raids } from '../src/db/schema.ts';
 import { seedWorld } from '../src/db/seed.ts';
 import { grantItem } from '../src/services/inventory.ts';
 import { addObservations } from '../src/services/knowledge.ts';
@@ -84,6 +84,8 @@ async function around() {
     tales: ids(await db.select({ id: infoListings.id }).from(infoListings).where(eq(infoListings.status, 'open'))),
     bags: await db.select().from(inventoryItems).where(eq(inventoryItems.stackable, true)),
     members: await db.select({ id: partyMembers.id, who: partyMembers.characterId, leader: parties.leaderCharacterId }).from(partyMembers).innerJoin(parties, eq(parties.id, partyMembers.partyId)),
+    letters: ids(await db.select({ id: partyLetters.id }).from(partyLetters)),
+    names: (await db.select({ name: characters.name }).from(characters).where(eq(characters.status, 'alive'))).map((x) => x.name),
     fights: ids(await db.select({ id: battles.id }).from(battles).where(eq(battles.status, 'running'))),
   };
 }
@@ -100,6 +102,13 @@ const DEEDS: Record<string, [number, (p: Player, w: World) => Promise<Answer> | 
   foundParty: [4, (p) => p.post('/api/party', { name: `P${p.i}`, role: 'striker' })],
   joinParty: [9, (p, w) => one(w.parties, (id) => p.post(`/api/party/${id}/join`, { role: 'tank' }))],
   leaveParty: [2, (p) => p.post('/api/party/leave')],
+  askParty: [5, (p, w) => one(w.parties, (id) => p.post(`/api/party/${id}/ask`, { role: 'support' }))],
+  invite: [5, (p, w) => one(w.names, (name) => p.post('/api/party/invite', { name }))],
+  answer: [9, (p, w) => one(w.letters, (id) => p.post(`/api/party/letters/${id}/answer`, { accept: rng.int(0, 3) > 0, role: 'tank' }))],
+  notice: [3, (p) => p.post('/api/party/notice', { purpose: 'hunt', entry: rng.pick(['open', 'open', 'ask', 'closed']), areaId: null, minLevel: 1, roles: [] })],
+  handLead: [3, (p, w) => one(w.members.filter((m) => m.leader === p.id && m.who && m.who !== p.id), (m) => p.post('/api/party/lead', { memberId: m.id }))],
+  endParty: [1, (p) => p.post('/api/party/disband')],
+  seekParty: [2, (p) => p.post('/api/party/seek', { seeking: { role: 'tank', purpose: 'hunt' } })],
   hire: [7, (p) => p.post('/api/party/hire', { npcId: companion() })],
   dismiss: [2, (p, w) => one(w.members.filter((m) => m.leader === p.id && m.who !== p.id), (m) => p.post(`/api/party/members/${m.id}/dismiss`))],
   command: [4, (p, w) => one(w.fights, (id) => p.post(`/api/battles/${id}/command`, { category: 'withdrawal', directiveId: rng.pick(['early', 'individual', 'together']) }))],
@@ -152,18 +161,20 @@ it('a crowd doing everything at once gets an answer every time', async () => {
   }
   expect(wrong).toEqual([]);
   // the common ones came off, so there was something to get in the way of
-  if (SIDE_BY_SIDE) expect(['joinParty', 'hire', 'joinRaid', 'book', 'bid', 'buyout', 'listen', 'hunt', 'dismiss'].filter((what) => !done[what]), JSON.stringify(done)).toEqual([]);
+  if (SIDE_BY_SIDE) expect(['joinParty', 'hire', 'joinRaid', 'book', 'bid', 'buyout', 'listen', 'hunt', 'dismiss', 'askParty', 'invite', 'answer', 'handLead'].filter((what) => !done[what]), JSON.stringify(done)).toEqual([]);
 
   // and nobody slipped in past a limit while somebody else was looking the other way
   const sizes = await handle.db.select({ n: count() }).from(partyMembers).groupBy(partyMembers.partyId);
   expect(Math.max(0, ...sizes.map((x) => x.n))).toBeLessThanOrEqual(BALANCE.capacity.partyMembers);
   const lanes = await handle.db.select({ n: count() }).from(parties).where(and(isNotNull(parties.raidId), ne(parties.status, 'disbanded'))).groupBy(parties.raidId);
   expect(Math.max(0, ...lanes.map((x) => x.n))).toBeLessThanOrEqual(BALANCE.capacity.raidParties);
-  // a party ends with its leader: none is left behind without one
+  // a party goes on under somebody who is alive and in it, or it has ended (A56)
   const headless = await handle.db.select({ name: parties.name }).from(parties).innerJoin(characters, eq(characters.id, parties.leaderCharacterId))
     .leftJoin(partyMembers, and(eq(partyMembers.partyId, parties.id), eq(partyMembers.characterId, parties.leaderCharacterId)))
-    .where(and(eq(parties.status, 'forming'), eq(characters.status, 'alive'), isNull(partyMembers.id)));
+    .where(and(eq(parties.status, 'forming'), or(ne(characters.status, 'alive'), isNull(partyMembers.id))));
   expect(headless).toEqual([]);
+  // whoever has found a party has no letter left to answer
+  expect(await handle.db.select({ id: partyLetters.id }).from(partyLetters).innerJoin(partyMembers, eq(partyMembers.characterId, partyLetters.characterId))).toEqual([]);
 }, 300_000);
 
 // The embedded database has a single connection, so there everybody waits for everybody.

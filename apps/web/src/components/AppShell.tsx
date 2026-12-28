@@ -87,10 +87,12 @@ export function AppShell() {
   const tactical = pathname === '/raid' || pathname.startsWith('/battle/');
   const { data, refreshMe } = useGame();
   const pending = data?.character?.pendingChoices.length ?? 0;
+  const letters = data?.partyLetters ?? 0;
   const news = questNews(data?.quests);
   /** what waits on a page, for the mark beside its name */
   const waits: Record<string, { n: number; label: string }> = {
     '/character': { n: pending, label: ko.levelUp.pending(pending) },
+    '/party': { n: letters, label: ko.party.people.letters(letters) },
     '/quests': { n: news, label: ko.quest.story.news(news) },
   };
   const group = groupOf(pathname);

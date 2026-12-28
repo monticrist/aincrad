@@ -117,7 +117,7 @@ export async function createCharacter(db: Db, accountId: string, input: CreateCh
       const { attributes } = profileOf(origin);
       const maxHp = maxHpFor(1, attributes);
       const [row] = await tx.insert(characters).values({
-        accountId, name, startingWeapon, attributes, rngSeed: seed, hp: maxHp, maxHp, col: BALANCE.creation.startingCol,
+        accountId, name, startingWeapon, attributes, rngSeed: seed, hp: maxHp, maxHp, col: BALANCE.creation.startingCol, lastSeenAt: now,
       }).returning({ id: characters.id });
       const id = row!.id;
       await tx.insert(characterSkills).values([

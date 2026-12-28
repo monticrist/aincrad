@@ -1,5 +1,5 @@
-import { ERRANDS, FLOORS, HUNTING_AREAS, MONSTERS, QUESTS, type HuntingAreaDef } from '@aincrad/game-data';
-import { errandFragment, questFragment, townFragment } from '@aincrad/game-engine';
+import { ERRANDS, FLOORS, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, QUESTS, type HuntingAreaDef } from '@aincrad/game-data';
+import { errandFragment, metFragment, questFragment, townFragment } from '@aincrad/game-engine';
 import { ko, type RecentKnowledgeView } from '@aincrad/shared';
 import type { KnownFact } from './knowledge.ts';
 
@@ -40,6 +40,7 @@ export function recentKnowledge(known: Map<string, KnownFact>, seenAt: Date | nu
   list('quest', 'quest', QUESTS, (q) => known.has(questFragment.lead(q.id)));
   list('errand', 'errand', ERRANDS, (e) => known.has(errandFragment(e.id)));
   list('monster', 'monster', Object.values(MONSTERS), (m) => known.has(`monster:${m.id}:sighted`));
+  list('companion', 'npc', NPC_ADVENTURERS, (n) => known.has(metFragment(n.id)));
   // of something the game no longer has, or does not list here yet
   add('other', null, ko.knowledge.unnamed.other, left);
   return recent;

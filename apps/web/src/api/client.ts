@@ -1,6 +1,6 @@
 import type {
   ApiError, ClimbResponse, FloorsResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreasResponse, HuntingPolicy, InfoPurchaseResult,
-  KnowledgeResponse, MarketResponse, MeResponse, ShopItemView, WeaponType, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
+  KnowledgeResponse, MarketResponse, MeResponse, ShopItemView, WeaponType, PartyEntry, PartyNotice, PartyPurpose, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
   QuestsResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
 } from '@aincrad/shared';
 
@@ -58,8 +58,16 @@ export const api = {
   deletePreset: (id: string) => call<PresetsResponse>('POST', `/api/presets/${encodeURIComponent(id)}/delete`, {}),
   applyPresetToParty: (presetId: string, encounterId?: string) => call<PresetApplyResult>('POST', '/api/party/preset', { presetId, encounterId }),
   applyPresetInBattle: (battleId: string, presetId: string) => call<PresetApplyResult>('POST', `/api/battles/${encodeURIComponent(battleId)}/preset`, { presetId }),
-  party: (encounter?: string) => call<PartyResponse>('GET', `/api/party${encounter ? `?encounter=${encodeURIComponent(encounter)}` : ''}`),
-  createParty: (name: string, role: RoleId) => call<PartyResponse>('POST', '/api/party', { name, role }),
+  /** `floor`: where to look for parties and people; null: the character's own, 0: every open floor */
+  party: (floor: number | null = null) => call<PartyResponse>('GET', `/api/party${floor === null ? '' : `?floor=${floor}`}`),
+  createParty: (name: string, role: RoleId, notice: { purpose?: PartyPurpose; entry?: PartyEntry } = {}) => call<PartyResponse>('POST', '/api/party', { name, role, ...notice }),
+  postNotice: (notice: PartyNotice) => call<PartyResponse>('POST', '/api/party/notice', notice),
+  askParty: (id: string, role: RoleId) => call<PartyResponse>('POST', `/api/party/${encodeURIComponent(id)}/ask`, { role }),
+  invitePlayer: (name: string) => call<PartyResponse>('POST', '/api/party/invite', { name }),
+  answerLetter: (id: string, answer: { accept: boolean; role?: RoleId }) => call<PartyResponse>('POST', `/api/party/letters/${encodeURIComponent(id)}/answer`, answer),
+  leadParty: (memberId: string) => call<PartyResponse>('POST', '/api/party/lead', { memberId }),
+  endParty: () => call<PartyResponse>('POST', '/api/party/disband', {}),
+  seekParty: (seeking: { role: RoleId; purpose: PartyPurpose } | null) => call<PartyResponse>('POST', '/api/party/seek', { seeking }),
   joinParty: (id: string, role: RoleId) => call<PartyResponse>('POST', `/api/party/${encodeURIComponent(id)}/join`, { role }),
   leaveParty: () => call<PartyResponse>('POST', '/api/party/leave', {}),
   hireNpc: (npcId: string) => call<PartyResponse>('POST', '/api/party/hire', { npcId }),

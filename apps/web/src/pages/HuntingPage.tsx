@@ -65,7 +65,9 @@ export function HuntingPage() {
   const c = data?.character;
   const [places, setPlaces] = useState<HuntingAreasResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [areaId, setAreaId] = useState<string | null>(null);
+  const { hash, search } = useLocation();
+  // a link from the party page names the ground a member is on
+  const [areaId, setAreaId] = useState<string | null>(() => new URLSearchParams(search).get('area'));
   const [policy, setPolicy] = useState<HuntingPolicy | null>(c?.huntingPolicy ?? null);
   /** a lethal departure waiting for a yes: into the chosen ground, or on foot to a town */
   const [confirm, setConfirm] = useState<'hunt' | TownPlaceView | null>(null);
@@ -83,7 +85,6 @@ export function HuntingPage() {
   const loadId = useRef(0);
   const wide = useWide();
   const navigate = useNavigate();
-  const { hash } = useLocation();
   const [view, setView] = useView<View>(huntingNow ? IN_FIELD : IN_TOWN, homeOf, places !== null);
   /** the one setting whose controls are open, and the one species; a link may ask for either */
   const [setting, setSetting] = useState<string | null>(null);

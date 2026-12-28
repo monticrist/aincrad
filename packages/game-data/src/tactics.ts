@@ -1,4 +1,4 @@
-import type { AttributeKey, WeaponType } from '@aincrad/shared';
+import type { WeaponType } from '@aincrad/shared';
 
 /**
  * Tactical (party) combat content. Original rules (adaptations A20–A22): roles, NPC adventurers, directive catalog,
@@ -76,39 +76,12 @@ export function getDirective(category: string, id: string): DirectiveDef | undef
   return DIRECTIVES.find((x) => x.category === category && x.id === id);
 }
 
-/** Stable recruitment IDs survive old saves. Each profile describes a plausible growth path on its floor. */
-export interface NpcAdventurerDef {
-  id: string;
-  nameKo: string;
-  floor: number;
-  seed: number;
-  focus: AttributeKey[];
-  weapon: WeaponType;
-  item: string;
-  armor: string;
-  level: number;
-  proficiency: number;
-  fee: number;
-  supplies: number;
-  noteKo: string;
-}
-
-export const NPC_ADVENTURERS: readonly NpcAdventurerDef[] = [
-  { id: 'npc-tank-1', nameKo: '바렌', floor: 1, seed: 73, level: 3, weapon: 'oneHandedSword', item: 'smallSword', armor: 'leatherCoat',
-    focus: ['guarding', 'endurance', 'parrying'], proficiency: 60, fee: 40, supplies: 0, noteKo: '서쪽 평원에서 동료의 빈틈을 메우며 지냈다.' },
-  { id: 'npc-tank-2', nameKo: '도르카', floor: 1, seed: 44, level: 5, weapon: 'mace', item: 'woodenMace', armor: 'leatherCoat',
-    focus: ['endurance', 'guarding', 'strength'], proficiency: 105, fee: 70, supplies: 0, noteKo: '미궁 입구까지 보급대를 호위했다.' },
-  { id: 'npc-striker-1', nameKo: '리안', floor: 1, seed: 56, level: 3, weapon: 'rapier', item: 'thinRapier', armor: 'clothTunic',
-    focus: ['agility', 'accuracy', 'evasion'], proficiency: 72, fee: 35, supplies: 0, noteKo: '호른카 숲에서 짧은 교전을 반복했다.' },
-  { id: 'npc-striker-2', nameKo: '카이엔', floor: 1, seed: 72, level: 5, weapon: 'oneHandedSword', item: 'ironSword', armor: 'clothTunic',
-    focus: ['strength', 'skillExecution', 'combination'], proficiency: 130, fee: 60, supplies: 0, noteKo: '미궁 정찰대에서 연계 기술을 익혔다.' },
-  { id: 'npc-support-1', nameKo: '미오', floor: 1, seed: 85, level: 3, weapon: 'dagger', item: 'shortDagger', armor: 'clothTunic',
-    focus: ['cooperation', 'agility', 'reaction'], proficiency: 52, fee: 30, supplies: 6, noteKo: '시작의 도시에서 구조대와 함께 활동했다.' },
-  { id: 'npc-support-2', nameKo: '세라', floor: 1, seed: 97, level: 5, weapon: 'spear', item: 'shortSpear', armor: 'leatherCoat',
-    focus: ['positioning', 'cooperation', 'reaction'], proficiency: 100, fee: 55, supplies: 9, noteKo: '호른카 숲을 오가는 원정대의 귀환을 도왔다.' },
+/**
+ * The drawn figures of the stage, by the companions they were drawn after: everybody in the gate town has seen these six.
+ * All other companions are the server's to tell of (companions.ts), so the client carries nobody its player has not met.
+ */
+export const STAGE_FIGURES: readonly { nameKo: string; armor: string; weapon: WeaponType }[] = [
+  { nameKo: '바렌', armor: 'leatherCoat', weapon: 'oneHandedSword' }, { nameKo: '도르카', armor: 'leatherCoat', weapon: 'mace' },
+  { nameKo: '리안', armor: 'clothTunic', weapon: 'rapier' }, { nameKo: '카이엔', armor: 'clothTunic', weapon: 'oneHandedSword' },
+  { nameKo: '미오', armor: 'clothTunic', weapon: 'dagger' }, { nameKo: '세라', armor: 'leatherCoat', weapon: 'spear' },
 ];
-
-export function getNpc(id: string): NpcAdventurerDef | undefined {
-  return NPC_ADVENTURERS.find((n) => n.id === id);
-}
-

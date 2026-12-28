@@ -1,9 +1,9 @@
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import {
-  BALANCE, DEFAULT_DIRECTIVES, DIRECTIVE_CATEGORIES, DIRECTIVES, ENCOUNTERS, NPC_ADVENTURERS, getDirective, getEncounter, getHuntingArea,
+  BALANCE, DEFAULT_DIRECTIVES, HUNTING_AREAS, DIRECTIVE_CATEGORIES, DIRECTIVES, ENCOUNTERS, getDirective, getEncounter, getHuntingArea,
   getMonster, getNpc, stylesFor, type DirectiveCategory, type DirectiveDef, type EncounterDef,
 } from '@aincrad/game-data';
-import { STARTING_POLICY, adventurer, attackIntervalMs, atLeast, npcAlly, playerAlly, type Confidence, type Tactics } from '@aincrad/game-engine';
+import { STARTING_POLICY, adventurer, atLeast, followsLeader, npcAlly, playerAlly, townKnown, type Confidence, type Tactics } from '@aincrad/game-engine';
 import { CHAIN_BASIC, CHAIN_WAIT, type MemberTimelineView, type NpcPlan } from '@aincrad/shared';
 import { loadHuntState, settleLocked } from './activity.ts';
 import { DIRECT_ORDER_MIN, NPC_COMMAND_MIN, type FieldCommandRequest } from '@aincrad/shared';
@@ -11,15 +11,20 @@ import { fieldSuggestion, npcLeadership } from '@aincrad/game-engine';
 import { timelineOf } from './timeline.ts';
 import { hiredNpcIds, lockNpcCareer, readNpcCareer, readNpcCareers } from './npcCareer.ts';
 import {
-  ko, type DirectiveCategoryView, type EncounterView, type PartyMemberView, type PartyResponse, type PartyView, type RoleId,
+  ko, type DirectiveCategoryView, type EncounterView, type PartyEntry, type PartyMemberView, type PartyPurpose, type PartyResponse, type PartyView, type RoleId,
 } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, battleParticipants, battles, characters, inventoryItems, parties, partyMembers } from '../db/schema.ts';
+import { activities, battleParticipants, battles, characters, inventoryItems, parties, partyLetters, partyMembers } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { addEvent, audit } from './events.ts';
 import { findLivingCharacter, lockLivingCharacter } from './characters.ts';
-import { knowledgeMap } from './knowledge.ts';
+import { knowledgeMap, openFieldFloor, type Facts } from './knowledge.ts';
+import { agreedFee, askingFee, companionViews, getToKnow } from './companions.ts';
+import { groundName, leaderAway, leadsRaid, myLetters, openParties, partyLettersOf, seekers } from './partyPeople.ts';
+import { takeOut } from './partyRoster.ts';
+import { sharedFacts, whereabouts } from './towns.ts';
 
+const HUNTING_GROUNDS = Object.values(HUNTING_AREAS);
 type PartyRow = typeof parties.$inferSelect;
 const isRaidCategory = (c: string) => (BALANCE.raid.raidCategories as readonly string[]).includes(c);
 type MemberRow = typeof partyMembers.$inferSelect;
@@ -50,45 +55,16 @@ async function members(db: Db | Tx, partyId: string) {
   return db.select().from(partyMembers).where(eq(partyMembers.partyId, partyId)).orderBy(partyMembers.joinedAt);
 }
 
-export async function createParty(db: Db, accountId: string, name: string, role: RoleId) {
+export async function createParty(db: Db, accountId: string, name: string, role: RoleId, notice: { purpose?: PartyPurpose; entry?: PartyEntry } = {}) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     if (await membershipOf(tx, ch.id)) throw new GameError('already_in_party');
-    const [p] = await tx.insert(parties).values({ leaderCharacterId: ch.id, name, tactics: { ...DEFAULT_DIRECTIVES } }).returning();
+    const [p] = await tx.insert(parties).values({ leaderCharacterId: ch.id, name, tactics: { ...DEFAULT_DIRECTIVES }, ...notice }).returning();
     await tx.insert(partyMembers).values({ partyId: p!.id, characterId: ch.id, role });
+    await tx.update(characters).set({ seeking: null }).where(eq(characters.id, ch.id));
+    await tx.delete(partyLetters).where(eq(partyLetters.characterId, ch.id));
     await audit(tx, accountId, 'party.create', { partyId: p!.id });
   });
-}
-
-export async function joinParty(db: Db, accountId: string, partyId: string, role: RoleId, now: Date) {
-  return db.transaction(async (tx) => {
-    const ch = await lockLivingCharacter(tx, accountId);
-    const p = await lockParty(tx, partyId);
-    if (p.status !== 'forming') throw new GameError('battle_running');
-    if (await membershipOf(tx, ch.id)) throw new GameError('already_in_party');
-    if ((await members(tx, p.id)).length >= BALANCE.capacity.partyMembers) throw new GameError('party_full');
-    await tx.insert(partyMembers).values({ partyId: p.id, characterId: ch.id, role });
-    await addEvent(tx, p.leaderCharacterId, 'party_joined', { name: ch.name }, now);
-  });
-}
-
-export async function leaveParty(db: Db, accountId: string) {
-  return db.transaction(async (tx) => {
-    const ch = await lockLivingCharacter(tx, accountId);
-    const m = await membershipOf(tx, ch.id);
-    if (!m) throw new GameError('not_in_party');
-    const p = await lockParty(tx, m.party.id);
-    if (p.status === 'in_battle') throw new GameError('battle_running');
-    // a party in a raid leaves the raid first (the raid screen), so a raid never loses its leader silently
-    if (p.leaderCharacterId === ch.id && p.raidId) throw new GameError('in_raid');
-    if (p.leaderCharacterId === ch.id) await disband(tx, p.id);
-    else await tx.delete(partyMembers).where(eq(partyMembers.id, m.member.id));
-  });
-}
-
-export async function disband(tx: Tx, partyId: string) {
-  await tx.update(parties).set({ status: 'disbanded' }).where(eq(parties.id, partyId));
-  await tx.delete(partyMembers).where(eq(partyMembers.partyId, partyId));
 }
 
 async function leaderParty(tx: Tx, accountId: string) {
@@ -100,18 +76,24 @@ async function leaderParty(tx: Tx, accountId: string) {
   return { ch, p };
 }
 
-export async function hireNpc(db: Db, accountId: string, npcId: string) {
+export async function hireNpc(db: Db, accountId: string, npcId: string, now: Date) {
   return db.transaction(async (tx) => {
     const { p, ch } = await leaderParty(tx, accountId);
     if (p.status !== 'forming') throw new GameError('battle_running');
     const npc = getNpc(npcId);
     if (!npc || npc.floor > ch.floor) throw new GameError('not_found');
-    const career=(await lockNpcCareer(tx,npc,new Date())).career;
+    // nobody hires who they have not met: one meets a companion in the town it lives in
+    const { facts } = await sharedFacts(tx, ch, ['town:']);
+    if (!townKnown(npc.home, (f) => facts.has(f))) throw new GameError('not_found');
+    const career=(await lockNpcCareer(tx,npc,now)).career;
     if(career.activity==='dead')throw new GameError('not_found');
+    const build = adventurer(npc, career);
+    if (!followsLeader(build.level, ch.level)) throw new GameError('companion_unwilling');
     const ms = await members(tx, p.id);
     if (ms.some((m) => m.npcId === npcId)) throw new GameError('invalid_request');
     if (ms.length >= BALANCE.capacity.partyMembers) throw new GameError('party_full');
-    await tx.insert(partyMembers).values({ partyId: p.id, npcId, role: adventurer(npc,career).role });
+    await tx.insert(partyMembers).values({ partyId: p.id, npcId, role: build.role, fee: askingFee(npcId, career) });
+    await getToKnow(tx, p.id, now);
   });
 }
 
@@ -171,14 +153,18 @@ export async function changeFieldCommand(db: Db, accountId: string, req: FieldCo
   });
 }
 
-export async function dismissMember(db: Db, accountId: string, memberId: string) {
+export async function dismissMember(db: Db, accountId: string, memberId: string, now: Date) {
   return db.transaction(async (tx) => {
     const { ch, p } = await leaderParty(tx, accountId);
     if (p.status !== 'forming') throw new GameError('battle_running');
     const [m] = await tx.select().from(partyMembers).where(and(eq(partyMembers.id, memberId), eq(partyMembers.partyId, p.id)));
     if (!m || m.characterId === ch.id) throw new GameError('not_found');
     if (m.fieldDuty === 'captain') await tx.update(partyMembers).set({fieldDuty: null}).where(eq(partyMembers.partyId, p.id));
-    await tx.delete(partyMembers).where(eq(partyMembers.id, m.id));
+    if (m.characterId) {
+      const [who] = await tx.select({ id: characters.id, name: characters.name }).from(characters).where(eq(characters.id, m.characterId));
+      await takeOut(tx, p, [who!], 'dismissed', now);
+      await addEvent(tx, who!.id, 'party_dismissed', { party: p.name }, now);
+    } else await tx.delete(partyMembers).where(eq(partyMembers.id, m.id));
   });
 }
 
@@ -260,52 +246,47 @@ export function encounterView(enc: EncounterDef, known: Record<string, Confidenc
   };
 }
 
-export async function partyResponse(db: Db, accountId: string, encounterId?: string): Promise<PartyResponse> {
+/** `floor`: where to look for a party and for people; absent: the character's own, 0: every open floor. */
+export async function partyResponse(db: Db, accountId: string, now: Date, ask: { encounter?: string; floor?: number } = {}): Promise<PartyResponse> {
   const ch = await findLivingCharacter(db, accountId);
   const all = await knowledgeMap(db, accountId, ['monster:']);
   const known = Object.fromEntries([...all].map(([id, f]) => [id, f.confidence]));
   const floor = ch?.floor ?? 1;
   const encounters = ENCOUNTERS.filter((e) => e.floor <= floor).map((e) => encounterView(e, known));
-  const enc = getEncounter(encounterId ?? '') ?? ENCOUNTERS.find((e) => e.floor <= floor);
-  const m = ch ? await membershipOf(db, ch.id) : null;
-  let party: PartyView | null = null;
-  if (m && ch) party = await partyView(db, m.party, ch.id, accountId, enc);
-  const hired = new Map(party?.members.filter((x) => x.npcId).map((x) => [x.npcId, x.npcPlan]));
-  const [careers,occupied]=await Promise.all([readNpcCareers(db),hiredNpcIds(db)]);
-  const open = await db.select({ id: parties.id, name: parties.name, leader: characters.name, n: sql<number>`(select count(*)::int from party_members pm where pm.party_id = ${parties.id})` })
-    .from(parties).innerJoin(characters, eq(characters.id, parties.leaderCharacterId))
-    .where(and(eq(parties.status, 'forming'), eq(characters.floor, floor))).orderBy(desc(parties.createdAt)).limit(20);
+  const enc = getEncounter(ask.encounter ?? '') ?? ENCOUNTERS.find((e) => e.floor <= floor);
   const recent = ch
     ? await db.select({ id: battles.id, encounterId: battles.encounterId, status: battles.status, startedAt: battles.startedAt }).from(battleParticipants)
       .innerJoin(battles, eq(battles.id, battleParticipants.battleId)).where(eq(battleParticipants.characterId, ch.id))
       .orderBy(desc(battles.startedAt)).limit(5)
     : [];
-  const [act] = ch ? await db.select({ type: activities.type }).from(activities).where(eq(activities.characterId, ch.id)) : [];
+  const recentBattles = recent.map((r) => ({ id: r.id, encounterNameKo: getEncounter(r.encounterId)?.nameKo ?? '', status: r.status, startedAt: r.startedAt.toISOString() }));
+  const top = await openFieldFloor(db);
+  const floors = Array.from({ length: top }, (_, i) => top - i);
+  const none = { party: null, openParties: [], floors, floor, letters: [], seeking: null, seekers: [], grounds: [], npcs: [], encounters, recentBattles, inTown: true };
+  if (!ch) return none;
+  const looked = ask.floor === 0 ? floors : [ask.floor && ask.floor <= top ? ask.floor : floor];
+  const m = await membershipOf(db, ch.id);
+  const [{ facts }, careers, occupied, acts] = await Promise.all([
+    sharedFacts(db, ch, ['map:', 'town:', 'npc:']), readNpcCareers(db), hiredNpcIds(db),
+    db.select({ type: activities.type }).from(activities).where(eq(activities.characterId, ch.id)),
+  ]);
+  const party = m ? await partyView(db, m.party, ch.id, accountId, enc, facts, now) : null;
+  const hired = new Map(party?.members.flatMap((x) => (x.npcId ? [[x.npcId, { plan: x.npcPlan, fee: x.fee ?? 0 }] as const] : [])));
+  const [open, letters, people, at] = await Promise.all([
+    openParties(db, ch, party?.id ?? null, looked, facts, now),
+    party ? [] : myLetters(db, ch.id, now),
+    party?.isLeader ? seekers(db, party.id, looked, now) : [],
+    party?.isLeader ? whereabouts(db, ch) : null,
+  ]);
   return {
-    party,
-    openParties: open.filter((o) => o.id !== m?.party.id).map((o) => ({ id: o.id, name: o.name, leaderName: o.leader, members: o.n, maxMembers: BALANCE.capacity.partyMembers })),
-    npcs: NPC_ADVENTURERS.filter((n) => n.floor <= floor).map((n) => {
-      const career=careers.get(n.id);
-      const build = adventurer(n,career);
-      return {
-        id: n.id, role: build.role, nameKo: n.nameKo, floor: n.floor, level: build.level, hp: build.hp, fee: n.fee, noteKo: n.noteKo, hired: hired.has(n.id),
-        ...(career && {career:{activity:career.activity,areaId:career.areaId,areaNameKo:career.areaId?getHuntingArea(career.areaId)?.nameKo??null:null,paused:occupied.has(n.id),steps:career.steps,kills:career.kills,hp:career.hunt.hp,xp:career.hunt.xp}}),
-        features: build.features,
-        leadership: npcLeadership(n, career), ownPlan: build.plan,
-        acquiredFeatures: career?.hunt.familiarity.featureHistory?.acquired??[],
-        strengths: [...n.focus].filter(k => k !== 'positioning').sort((a, b) => build.attributes[b] - build.attributes[a]).slice(0, 2),
-        weapon: n.weapon, equipment: build.equipment, proficiency: build.proficiency, supplies: n.supplies, attributes: build.attributes,
-        intervalMs: attackIntervalMs(build.weapon, build.attributes), plan: hired.get(n.id) ?? build.plan,
-        skills: build.skills.map(({ id, nameKo, startupMs, postMotionDelayMs }) => ({ id, nameKo, startupMs, postMotionDelayMs })),
-      };
-    }),
-    encounters,
-    recentBattles: recent.map((r) => ({ id: r.id, encounterNameKo: getEncounter(r.encounterId)?.nameKo ?? '', status: r.status, startedAt: r.startedAt.toISOString() })),
-    inTown: act?.type !== 'hunting',
+    ...none, party, openParties: open, floor: ask.floor ?? floor, letters, seeking: ch.seeking, seekers: people,
+    grounds: at ? HUNTING_GROUNDS.filter((a) => a.floor === ch.floor && at.open(a.id)).map((a) => ({ id: a.id, nameKo: a.nameKo })) : [],
+    npcs: companionViews(ch, facts, careers, occupied, hired),
+    inTown: acts[0]?.type !== 'hunting',
   };
 }
 
-async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, enc: EncounterDef | undefined): Promise<PartyView | null> {
+async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, enc: EncounterDef | undefined, facts: Facts, now: Date): Promise<PartyView | null> {
   const ms = await members(db, p.id);
   const me = ms.find((m) => m.characterId === meId);
   if (!me) return null; // out of it since the caller looked: dead, dismissed or gone
@@ -345,17 +326,20 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
       return {
         id: m.id, npcId: n.id, npcPlan: m.npcPlan ?? undefined, kind: 'npc', name: n.nameKo, role: build.role, level: build.level,
         hp: build.hp, maxHp: build.hp, isLeader: false, isMe: false, timeline: timelines.get(m.id) ?? null,
-        fee: n.fee, retreatAt: null, potions: null, floor: null, ready: true, notReadyReason: null,
+        fee: agreedFee(m, careers), retreatAt: null, potions: null, floor: null, hunting: null, awayHours: null, ready: true, notReadyReason: null,
       };
     }
     const c = chars.find((x) => x.id === m.characterId)!;
-    const hunting = acts.some((a) => a.characterId === c.id && a.type === 'hunting');
+    const out = acts.find((a) => a.characterId === c.id && a.type === 'hunting'), hunting = Boolean(out);
+    const area = out?.params.areaId, ground = area ? groundName(area, facts) : null;
+    const away = Math.floor((now.getTime() - c.lastSeenAt.getTime()) / 3_600_000);
     const lowHp = c.hp < c.maxHp * BALANCE.combat.minHpToStart;
     const reason = c.status !== 'alive' ? P.notReady.dead : hunting ? P.notReady.hunting : lowHp ? P.notReady.hp : null;
     return {
       id: m.id, kind: 'player', name: c.name, role: m.role, level: c.level, hp: c.hp, maxHp: c.maxHp, isLeader: c.id === p.leaderCharacterId, isMe: c.id === meId,
       timeline: timelines.get(m.id) ?? null,
       fee: null, retreatAt: c.huntingPolicy?.retreatAt ?? 25, potions: potions.find((x) => x.characterId === c.id)?.quantity ?? 0, floor: c.floor,
+      hunting: hunting ? { areaId: ground ? area! : null, nameKo: ground } : null, awayHours: c.status === 'alive' && away >= BALANCE.party.awayHours ? away : null,
       ready: reason === null, notReadyReason: reason,
     };
   });
@@ -367,6 +351,9 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
     directives: directiveViews(p.tactics, enc, known), battleId: running?.id ?? null,
     totalFee: views.reduce((s, v) => s + (v.fee ?? 0), 0),
     raidId: p.raidId,
+    notice: { purpose: p.purpose, entry: p.entry, areaId: p.areaId, minLevel: p.minLevel, roles: p.wanted, areaNameKo: p.areaId ? groundName(p.areaId, facts) : null },
+    letters: isLeader ? await partyLettersOf(db, p.id, now) : [],
+    canTakeLead: !isLeader && p.status === 'forming' && leaderAway(chars.find((c) => c.id === p.leaderCharacterId && c.status === 'alive'), now) && !(await leadsRaid(db, p)),
     lockReasons: Object.fromEntries(DIRECTIVE_CATEGORIES.flatMap((c) =>
       p.raidId && isRaidCategory(c) ? [[c, ko.raid.raidLeaderOnly]] : !isLeader ? [[c, P.leaderOnly]] : [])),
   };

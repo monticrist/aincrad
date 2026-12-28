@@ -14,6 +14,7 @@ import { knowledgeMap, requireFloor } from './knowledge.ts';
 import { directiveUnlocked, directiveViews, encounterView, membershipOf } from './party.ts';
 import { bossRoomTaken, launch, settleMembers, sharedKnowledge } from './battle.ts';
 import { settleAccount } from './activity.ts';
+import { agreedFee } from './companions.ts';
 import { readNpcCareers } from './npcCareer.ts';
 import { bookings, calledHome, dissolveRaid, partyCount, tellRaid } from './raidRoster.ts';
 import { floorCleared, hasCompletedBossQuest, requireStandingBoss } from './quests.ts';
@@ -410,7 +411,7 @@ async function partyReadiness(db: Db | Tx, ps: PartyRow[]) {
   for (const p of ps) {
     const all = ms.filter((x) => x.m.partyId === p.id), alive = all.filter((x) => x.c?.status !== 'dead');
     const leader = alive.find((x) => x.c?.id === p.leaderCharacterId)?.c;
-    const fee = alive.reduce((n, x) => n + (x.m.npcId ? getNpc(x.m.npcId)?.fee ?? 0 : 0), 0);
+    const fee = alive.reduce((n, x) => n + agreedFee(x.m, careers), 0);
     const players = alive.flatMap((x) => (x.c ? [x.c] : []));
     const whyKo = !leader ? W.leader
       : alive.length > BALANCE.capacity.partyMembers ? W.size

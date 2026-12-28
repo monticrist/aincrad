@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { WEAPON_TYPES, ko } from '@aincrad/shared';
-import { NPC_ADVENTURERS, SWORD_SKILLS, WEAPON_SKILLS } from '@aincrad/game-data/public';
+import { STAGE_FIGURES, SWORD_SKILLS, WEAPON_SKILLS } from '@aincrad/game-data/public';
 import { stances, type RigWeapon } from '../components/game/weaponStances.ts';
 import { AvatarPreview, type PreviewAction } from '../components/game/AvatarPreview.tsx';
 import { armorNames, capeNames, defaultOutfit, type Armor, type Cape } from '../components/game/hunterRig.ts';
@@ -44,8 +44,8 @@ export default function PlayerLab() {
       {options[stance]&&<p className="pose-note"><strong>{options[stance].name}</strong> · {options[stance].hint}</p>}
       </div>
       <section className="rig-tools">
-        <label>캐릭터<select value={look} onChange={e=>{const i=+e.target.value;change(i);wear(defaultOutfit(i).armor);changeWeapon(NPC_ADVENTURERS[i-1]?.weapon??'oneHandedSword');}}>
-          <option value="0">플레이어</option>{NPC_ADVENTURERS.map((n,i)=><option key={n.id} value={i+1}>{n.nameKo}</option>)}</select></label>
+        <label>캐릭터<select value={look} onChange={e=>{const i=+e.target.value;change(i);wear(defaultOutfit(i).armor);changeWeapon(STAGE_FIGURES[i-1]?.weapon??'oneHandedSword');}}>
+          <option value="0">플레이어</option>{STAGE_FIGURES.map((n,i)=><option key={n.nameKo} value={i+1}>{n.nameKo}</option>)}</select></label>
         <label>무기<select value={weapon??''} onChange={e=>changeWeapon(e.target.value as RigWeapon || null)}>
           <option value="">맨손</option>{WEAPON_TYPES.map(w=><option key={w} value={w}>{ko.weapons[w]}</option>)}
           </select></label>

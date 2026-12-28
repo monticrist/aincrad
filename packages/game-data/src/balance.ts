@@ -74,6 +74,32 @@ export const BALANCE = {
     ] as ReadonlyArray<readonly [number, number]>,
   },
 
+  /** People finding each other (A56). */
+  party: {
+    /** an unanswered letter is thrown away after this, and nobody sends more than so many at a time */
+    letterHours: 72, asksPerCharacter: 5, invitesPerParty: 10,
+    /** the list of those looking for a party forgets who was not seen for so long */
+    seekingHours: 24,
+    /** members see that somebody is away after the first, and may take over from a leader after the second */
+    awayHours: 1, leadLapsesHours: 48,
+    /** last seen is written down at most this often */
+    seenEveryMinutes: 5,
+  },
+
+  /** Companions for hire (A53): their own lives, what they ask, and whom they follow. */
+  npc: {
+    /** share of its time that somebody of this way of life spends outside the walls, training included */
+    ways: { front: 0.6, hunter: 0.35, escort: 0.2, homebody: 0.08 },
+    /** out on the field it goes home by crystal at this HP %, once it could afford one */
+    crystalAt: 15,
+    /** a companion follows a leader at most this many levels below it */
+    followMargin: 4,
+    /** what it asks for a raid: by level and weapon proficiency, times what its character makes of that, in steps */
+    fee: { perLevel: 6, perLevelSquared: 1.2, perProficiency: 0.1, step: 5, profitSeeker: 1.3, frugal: 1.1, helper: 0.85, selfless: 0.85 },
+    /** how many levels wide the guess at a stranger's level is */
+    guessWidth: 2,
+  },
+
   practice: {
     halfGap: 5, tenthGap: 10,
     attributeLimit: 4.5, attributePerFloor: 1.5, pointsPerEncounter: 0.005,
@@ -596,6 +622,8 @@ export const BALANCE = {
       lead: [1, 1], step: [1, 1], ending: [1, 1],
       /** a favour somebody keeps asking for */
       heard: [1, 1],
+      /** a companion one has gone out with: from then on it is no stranger */
+      met: [1, 1],
     },
     /** opening judgment margin (ms) by how well the monster's recovery window is known */
     openingMarginMs: { unknown: 400, observed: 400, inferred: 250, verified: 120 },

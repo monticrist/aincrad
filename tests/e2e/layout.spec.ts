@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { sidewaysScroll } from './fixtures.ts';
-import { veteran } from './people.ts';
+import { fullParty, veteran } from './people.ts';
 
 /**
  * The layout budget of docs/DESIGN.md §9, for a character with months behind it (the fullest pages there are): on a wide screen a
@@ -21,7 +21,7 @@ test('every page keeps to the layout budget', async ({ page }) => {
   await veteran(page.request, 'Budget');
   const { width, height } = page.viewportSize()!;
   const wide = width >= 1024;
-  for (const [path, act] of PAGES) {
+  const look = async (pages: typeof PAGES) => { for (const [path, act] of pages) {
     await page.goto(path);
     await expect(page.locator('main .board')).toBeVisible();
     await expect(page.locator('main .skeleton')).toHaveCount(0);
@@ -40,5 +40,9 @@ test('every page keeps to the layout budget', async ({ page }) => {
       });
     }, act.source);
     await expect.poll(seen, { message: `${path}: ${act} on the first screen` }).toBe(true);
-  }
+  } };
+  await look(PAGES);
+  // the same character as the leader of a full party
+  await fullParty(page.request, '여섯이 함께');
+  await look([['/party', /^함께 사냥하러 가기$/], ['/party?view=people'], ['/party#party-notice'], ['/party?view=hire'], ['/party?view=plans']]);
 });

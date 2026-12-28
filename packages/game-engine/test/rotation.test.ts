@@ -11,7 +11,7 @@ const npc = (id: string) => npcAlly(NPC_ADVENTURERS.find(n => n.id === id)!);
 
 describe('field pressure and rotation', () => {
   it('uses the same group sizes for preview and engine without forcing packs when scouting', () => {
-    const team = { ...makeState(), party: { role: 'striker' as const, allies: NPC_ADVENTURERS.map(n => npcAlly(n)) } };
+    const team = { ...makeState(), party: { role: 'striker' as const, allies: NPC_ADVENTURERS.slice(0, 6).map(n => npcAlly(n)) } };
     for (const groupSearch of ['cautious', 'normal', 'packs'] as const) {
       const {min, max} = fieldPackRange(7, groupSearch);
       const seen = new Set<number>();
