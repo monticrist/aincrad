@@ -398,10 +398,12 @@ export const BALANCE = {
    */
   enhance: {
     /**
-     * `reach`: how much of the way to the next floor's shop weapon a blade goes with every try taken. Below 1, so that the
-     * next floor's gear always replaces it.
+     * `reach`: how much of the way to the next weapon of its own kind a blade goes with every try taken: a starter blade to
+     * the first iron one, a bought one to what the next floor's shop sells, a made one to what the next floor's smiths make.
+     * Below 1, so that the next one always replaces it; near 1, so that a made blade at +4 or +5 is worth more than the next
+     * floor's shop weapon, or nobody would pay for it (docs/ENHANCEMENT_REFERENCES.md).
      */
-    line: { starter: { tries: 4, reach: 0.6 }, shop: { tries: 6, reach: 0.6 }, crafted: { tries: 8, reach: 0.9 } },
+    line: { starter: { tries: 4, reach: 0.95 }, shop: { tries: 6, reach: 0.95 }, crafted: { tries: 8, reach: 0.95 } },
     /** at exactly the smithing a level needs */
     chance: [0.95, 0.9, 0.85, 0.78, 0.7, 0.62, 0.56, 0.5], maxChance: 0.95,
     /** smithing for each level, on top of what forging a weapon of that floor takes */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WEAPON_TYPES } from '@aincrad/shared';
+import { WEAPON_TYPES, type WeaponType } from '@aincrad/shared';
 import {
   BALANCE, FORGE_LINES, ITEMS, MATERIAL_LABELS, enhanceGrowth, enhancePlan, enhanceResult, enhanceStep, enhanceTries, enhanceable, enhancedWeapon, getItem,
   shopWeapon, weaponTier, WEAPON_NEED, type EnhanceLine,
@@ -11,18 +11,30 @@ const weapons = Object.values(ITEMS).filter((i) => i.weapon);
 const LINES = Object.keys(E.line) as EnhanceLine[];
 
 describe('enhancing weapons (A51)', () => {
-  it('leaves every weapon behind the next one a shop sells, however often it takes', () => {
+  /** the next weapon of the same kind: what the next floor's shop sells for a bought one, what its smiths make for a made one */
+  const iron = (type: WeaponType) => shopWeapon(type, 1)!.weapon!.atk;
+  const nextOf = (type: WeaponType, floor: number, crafted: boolean) => Math.round(iron(type) * weaponTier(floor + 1, crafted));
+
+  it('leaves every weapon behind the next one of its kind, however often it takes', () => {
     for (const def of weapons) {
-      const e = enhanceable(def)!, next = e.line === 'starter' ? shopWeapon(def.weapon!.type, 1)!.weapon!.atk
-        : shopWeapon(def.weapon!.type, e.floor + 1)?.weapon!.atk ?? Math.round(shopWeapon(def.weapon!.type, 1)!.weapon!.atk * weaponTier(e.floor + 1));
+      const e = enhanceable(def)!, type = def.weapon!.type;
       expect(enhanceStep(def), def.id).toBeGreaterThan(0);
       const full = enhancedWeapon(def, enhanceTries(e.line));
-      expect(full.atk, def.id).toBeLessThan(next);
+      expect(full.atk, def.id).toBeLessThan(e.line === 'starter' ? iron(type) : nextOf(type, e.floor, e.line === 'crafted'));
       expect(full).toEqual({ ...def.weapon, atk: full.atk });
       expect(enhancedWeapon(def, 0)).toBe(def.weapon);
     }
     expect(enhanceable(getItem('leatherCoat'))).toBeNull();
     expect(enhanceable(getItem('koboldScrap'))).toBeNull();
+  });
+
+  it('is worth its Col: a made blade passes what the next floor sells by +6, and falls behind the shop after that', () => {
+    for (const def of weapons.filter((d) => enhanceable(d)!.line === 'crafted')) {
+      const { floor } = enhanceable(def)!, type = def.weapon!.type;
+      expect(def.weapon!.atk, def.id).toBeLessThan(nextOf(type, floor, false));
+      expect(enhancedWeapon(def, 6).atk, def.id).toBeGreaterThanOrEqual(nextOf(type, floor, false));
+      expect(enhancedWeapon(def, enhanceTries('crafted')).atk, def.id).toBeLessThan(nextOf(type, floor + 1, false));
+    }
   });
 
   it('a made weapon bears more than a bought one, and stays ahead of it at every level', () => {

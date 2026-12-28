@@ -9,10 +9,11 @@
 // SIZE=3     with hired companions, n in all, who tire along with the hunter. They keep the gear they come with; MATES=floor puts
 //            them in what the floor's shop sells
 // ENHANCE=5 the weapon enhanced that far (A51)
+// BLADE=1   the weapon alone from that floor, whatever the armour; MADE=1 what its smiths make instead of what its shop sells
 // SETTLE=1   settle every bout by itself, as while the player watches, and not five minutes at a time, as while they are away
 //            (it should make no difference)
 // Trial strengths of a floor step for the hunter alone: WEAPON=0.25 ARMOR=3
-import { BALANCE, FLOORS, HUNTING_AREAS, NPC_ADVENTURERS, enhanceStep, gearLevel, getItem, shopStock, shopWeapon } from '@aincrad/game-data';
+import { BALANCE, FLOORS, FORGE_LINES, HUNTING_AREAS, NPC_ADVENTURERS, enhancedWeapon, gearLevel, getItem, shopStock, shopWeapon } from '@aincrad/game-data';
 import { STARTING_POLICY, boutsToGround, npcAlly, setOut, simulateHunting, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
 import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
@@ -20,7 +21,10 @@ const hours = Number(process.argv[2] ?? 60), wanted = process.argv.slice(3);
 const { WEAPON, ARMOR, GEAR, LEVEL, MATES } = process.env, size = Number(process.env.SIZE ?? 1);
 const G = BALANCE.gear, HOUR = 3600 / BALANCE.hunting.boutSeconds, longest = Number(process.env.OUT ?? 4) * HOUR;
 const settle = Number(process.env.SETTLE ?? BALANCE.activity.workerMinSeconds / BALANCE.hunting.boutSeconds);
-const enhance = Number(process.env.ENHANCE ?? 0);
+const enhance = Number(process.env.ENHANCE ?? 0), { BLADE, MADE } = process.env;
+/** the blade itself, when one is asked for */
+const made = (tier) => getItem(tier === 1 ? 'annealSword' : FORGE_LINES.find((l) => l.floor === tier).key + 'ironSword');
+const blade = (tier) => enhancedWeapon(MADE ? made(Number(BLADE ?? tier)) : shopWeapon('oneHandedSword', Number(BLADE ?? tier)), enhance);
 const weaponStep = Number(WEAPON ?? G.weaponPerFloor), armorStep = Number(ARMOR ?? G.armorPerFloor);
 const iron = shopWeapon('oneHandedSword', 1);
 const TEAM = ['npc-tank-1', 'npc-support-1', 'npc-striker-1', 'npc-tank-2', 'npc-striker-2'].slice(0, size - 1)
@@ -32,7 +36,7 @@ function hunter(floor, level, tier) {
   const s = liveState(tier ? { ...kit, weapon: iron.id, armorDef: G.firstArmor + armorStep * (tier - 1) } : kit);
   const mates = TEAM.map((n) => npcAlly(MATES === 'floor' ? { ...n, item: shopWeapon(n.weapon, floor).id, armor: shopStock(floor).find((id) => getItem(id).armor) } : n));
   return { ...s, told: Object.fromEntries(FLOORS[floor].towns.map((t) => [townFragment(t.id), 'verified'])),
-    ...(tier && { weapon: { ...iron.weapon, atk: Math.round(iron.weapon.atk * (1 + weaponStep * (tier - 1))) + enhance * enhanceStep(shopWeapon('oneHandedSword', tier)) } }),
+    ...(tier && { weapon: WEAPON ? { ...iron.weapon, atk: Math.round(iron.weapon.atk * (1 + weaponStep * (tier - 1))) } : { ...iron.weapon, atk: blade(tier).atk } }),
     ...(tier > floor && { xpMult: BALANCE.frontier.clearedFloorXpMult }),
     ...(mates.length && { party: { role: 'striker', leader: true, allies: mates } }) };
 }
