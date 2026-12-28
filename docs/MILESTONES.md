@@ -180,6 +180,18 @@ Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
 - [ ] Leaving the archive counts as having looked at everything, so whoever follows a link finds no 새로 발견 on the map or in
       the bestiary.
 
+## A world that moves, and a fuller first floor (A55, A56, 2026-12-29)
+Until the first raid people live on floor 1 for a long time. There is more of it now, and it does not stand still.
+- [x] A step every six hours: grounds stir, swarm and calm, towns fare accordingly and their prices follow, a trader changes towns.
+      Bounties where it swarms decide where a hunt pays best. Rules, numbers and measurements: [WORLD.md](WORLD.md).
+- [x] Nineteen troubles that everybody on a floor fights together, each with two aftermaths; what is hunted with the window closed counts.
+- [x] Two towns, two grounds, four species, three stories and four errands on floor 1; every town's smith sells weapons of its own
+      ([FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md), [QUESTS.md](QUESTS.md)).
+- [x] A hunt is the same whether it is settled every hour or in one go, across steps of the world as well; migration `0029`.
+- [x] Pages: 세상 소식 on the dashboard, marks on grounds and towns, a shop by town, 소식 under the world map. On a phone the towns one is
+      not in are folded to two lines, so that seven of them fit the layout budget.
+- [ ] Floors 3 to 5 have no troubles of their own. Towns have no place on the world map.
+
 ## The Col ledger (2026-12-29)
 - [x] Every change of anybody's Col is written down by cause, added up by character, day and floor, in the same transaction (`services/ledger.ts`,
       migration `0026`). For every character the lines add up to the balance; a test holds each file that changes Col to it.

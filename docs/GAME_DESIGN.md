@@ -424,17 +424,22 @@ bestiary keeps the boss's attacks and phases for every account that was there ([
 One persistent world. Floor states: `locked`, `open_unexplored`, `frontier`, `boss_discovered`, `boss_defeated`.
 Floor unlock is atomic and idempotent (conditional update + unique first-clear record).
 
+A floor lives on by itself (A55). Every six hours its grounds fill with monsters or calm down, answering to what everybody has hunted
+there, and its towns fare accordingly: supplies cost less or more, and where it swarms the towns pay a bounty on every kill. Troubles
+come up that everybody hunting there ends together or fails to, each with two aftermaths, and whoever lent a hand is thanked. A trader goes
+from town to town with weapons sold nowhere else. News is told only of places one knows, and nobody is ranked. [WORLD.md](WORLD.md)
+
 ## 9. Quests (A46, A47, A49)
 Stories are come upon, not listed: by mapping a ground, coming into a town, finding something, or ending another story. A new
 player sees the strategy quest alone, and nothing says that there is more. What they ask for fills by itself during ordinary
 hunts, scenes open while the player is away, and only choices, handing over and visits wait for a person. What one learns of
-a story can be told to the party, sold at the market or put up on the notice board. Floor 1 has fourteen, seven of them
+a story can be told to the party, sold at the market or put up on the notice board. Floor 1 has eighteen, seven of them
 parts of one affair. Rules, stories and measured lengths: [QUESTS.md](QUESTS.md).
 
 Beside the stories there are errands: small favours the people of a town keep asking for, which give a use to materials only
 the shop would take. One is told of them on coming into the town with something they want in the pack, takes each on once, and
 hands over whatever hunts have brought home by then. There is no deadline, no daily count and no experience in them. A lot
-repays a little more than the shop does, which adds at most 9 % to an hour's income. Floor 1 has two in each of its five towns.
+repays a little more than the shop does, which adds at most 9 % to an hour's income. Floor 1 has two in each of its seven towns.
 
 ## 10. Out of scope (explicit)
 Monetization, guilds (extension points only), housing, PvP, combat magic, manual character control in raids.
