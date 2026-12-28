@@ -180,6 +180,12 @@ Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
 - [ ] Leaving the archive counts as having looked at everything, so whoever follows a link finds no 새로 발견 on the map or in
       the bestiary.
 
+## The Col ledger (2026-12-29)
+- [x] Every change of anybody's Col is written down by cause, added up by character, day and floor, in the same transaction (`services/ledger.ts`,
+      migration `0026`). For every character the lines add up to the balance; a test holds each file that changes Col to it.
+- [x] `npm run col -w apps/server` prints what came in and what left, by cause. First measure of how much of the Col leaves again, before
+      anything else is priced ([ECONOMY_REFERENCES.md](ECONOMY_REFERENCES.md)).
+
 ## Enhancing weapons (A51, 2026-12-29)
 Col piled up with nothing to buy. Weapons can now be enhanced at the smithy: a set number of tries, falling odds, rising cost, a level lost on a
 miss from +5 on. Rules and measurements in [LIFE_SKILLS.md](LIFE_SKILLS.md), what they rest on in

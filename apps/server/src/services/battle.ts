@@ -22,6 +22,7 @@ import { eachInTurn } from '../turns.ts';
 import { addEvent, audit } from './events.ts';
 import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { killCharacter } from './death.ts';
+import { recordCol } from './ledger.ts';
 import { consumeStack, grantItem, saveWeaponWear, weaponOf } from './inventory.ts';
 import { engrave } from './climb.ts';
 import { floorCleared } from './quests.ts';
@@ -106,6 +107,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
     const paid = await tx.update(characters).set({ col: sql`${characters.col} - ${fee}` })
       .where(and(eq(characters.id, p.leaderCharacterId), sql`${characters.col} >= ${fee}`)).returning({ id: characters.id });
     if (paid.length === 0) throw new GameError('insufficient_col');
+    await recordCol(tx, p.leaderCharacterId, 'hire', -fee, now, enc.floor);
     feeTotal += fee;
   }
 
@@ -412,6 +414,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
       level: xp.level, xp: xp.xp, maxHp, hp: hpEnd, attributes, familiarity, col: sql`${characters.col} + ${col}`,
       version: c.version + 1,
     }).where(eq(characters.id, c.id));
+    await recordCol(tx, c.id, 'raid', col, at, enc.floor);
     const bag = items.get(c.id) ?? {};
     // the Last Attack bonus: one per floor, to the player who landed it. A companion who lands it keeps it.
     if (breaksThrough && enc.lastAttackItem && raidResult?.lastAttack?.characterId === c.id) bag[enc.lastAttackItem] = 1;

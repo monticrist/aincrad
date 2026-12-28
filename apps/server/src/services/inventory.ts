@@ -6,6 +6,7 @@ import { activities, characterSkills, characters, inventoryItems } from '../db/s
 import { GameError } from '../errors.ts';
 import { lockLivingCharacter } from './characters.ts';
 import { runningBattleOf } from './party.ts';
+import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
 
 export type InventoryRow = typeof inventoryItems.$inferSelect;
@@ -114,6 +115,7 @@ export async function buyItem(db: Db, accountId: string, itemId: string, quantit
     const updated = await tx.update(characters).set({ col: sql`${characters.col} - ${cost}`, version: ch.version + 1 })
       .where(and(eq(characters.id, ch.id), sql`${characters.col} >= ${cost}`)).returning({ col: characters.col });
     if (updated.length === 0) throw new GameError('insufficient_col');
+    await recordCol(tx, ch.id, 'shop_buy', -cost, now, ch.floor);
     await grantItem(tx, ch.id, itemId, quantity);
     await addEvent(tx, ch.id, 'shop_buy', { itemId, quantity, cost }, now);
     await audit(tx, accountId, 'shop.buy', { characterId: ch.id, itemId, quantity, cost });
@@ -134,6 +136,7 @@ export async function sellItem(db: Db, accountId: string, inventoryId: string, q
     if (row.quantity === quantity) await tx.delete(inventoryItems).where(eq(inventoryItems.id, row.id));
     else await tx.update(inventoryItems).set({ quantity: row.quantity - quantity }).where(eq(inventoryItems.id, row.id));
     await tx.update(characters).set({ col: sql`${characters.col} + ${gain}`, version: ch.version + 1 }).where(eq(characters.id, ch.id));
+    await recordCol(tx, ch.id, 'shop_sell', gain, now, ch.floor);
     await addEvent(tx, ch.id, 'shop_sell', { itemId: row.itemId, quantity, gain }, now);
     await audit(tx, accountId, 'shop.sell', { characterId: ch.id, itemId: row.itemId, quantity, gain });
   });

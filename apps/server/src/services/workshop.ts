@@ -7,6 +7,7 @@ import type { Db, Tx } from '../db/client.ts';
 import { activities, characters, characterSkills, inventoryItems } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { lockLivingCharacter, type CharacterRow } from './characters.ts';
+import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, itemName } from './inventory.ts';
 import { runningBattleOf } from './party.ts';
@@ -47,6 +48,7 @@ async function enhance(tx: Tx, accountId: string, ch: CharacterRow, action: Extr
   const paid = await tx.update(characters).set({ col: sql`${characters.col} - ${plan.col}`, version: ch.version + 1 })
     .where(and(eq(characters.id, ch.id), sql`${characters.col} >= ${plan.col}`)).returning({ col: characters.col });
   if (!paid.length) throw new GameError('insufficient_col');
+  await recordCol(tx, ch.id, 'enhance', -plan.col, now, weapon.floor);
   for (const [id, n] of Object.entries(plan.inputs)) await consumeStack(tx, ch.id, id, n);
   const { level, ok } = enhanceResult(row.enhance, plan, randomInt(1_000_000) / 1_000_000);
   await tx.update(inventoryItems).set({ enhance: level, enhanceUsed: row.enhanceUsed + 1 }).where(eq(inventoryItems.id, row.id));
@@ -83,6 +85,7 @@ export async function workshop(db: Db, accountId: string, action: LifeAction, no
       if (ch.col < def.cost) throw new GameError('insufficient_col');
       if (def.proof) await consumeStack(tx, ch.id, def.proof, def.count);
       await tx.update(characters).set({ col: ch.col - def.cost }).where(eq(characters.id, ch.id));
+      await recordCol(tx, ch.id, 'learn', -def.cost, now);
       await tx.insert(characterSkills).values({ characterId: ch.id, skillId: def.id, slot: null });
       await addEvent(tx, ch.id, 'life_learned', { skillId: def.id, cost: def.cost }, now);
       return;

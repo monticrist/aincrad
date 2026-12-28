@@ -6,6 +6,7 @@ import type { Db, Tx } from '../db/client.ts';
 import { activities, characterDeaths, characterSkills, characters, inventoryItems, raids } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import type { CharacterRow } from './characters.ts';
+import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
 import { fragmentSet } from './knowledge.ts';
 import { cancelAuctionsOnDeath } from './market.ts';
@@ -37,6 +38,7 @@ export async function killCharacter(
   await tx.delete(activities).where(eq(activities.characterId, ch.id));
   await tx.update(characters).set({ status: 'dead', hp: 0, col: 0, level, diedAt: at, version: ch.version + 1 })
     .where(eq(characters.id, ch.id));
+  await recordCol(tx, ch.id, 'death', -ch.col, at);
   // a raid still gathering ends with its leader, and the hour it had booked is free again (one in battle: battle.ts)
   for (const r of await tx.select({ id: raids.id, name: raids.name }).from(raids).where(and(eq(raids.leaderCharacterId, ch.id), eq(raids.status, 'forming')))) {
     await tellRaid(tx, r.id, 'raid_lapsed', { raid: r.name, why: 'leaderDied' }, at);

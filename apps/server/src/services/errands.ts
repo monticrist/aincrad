@@ -101,7 +101,7 @@ export async function handErrand(db: Db, accountId: string, errandId: string, no
     if (!lots) throw new GameError('quest_unmet');
     for (const [itemId, n] of Object.entries(manyLots(e.wants, lots))) await consumeStack(tx, ch.id, itemId, n);
     const pay = payFor(e, lots), rewardKo = payText(pay);
-    await grant(tx, ch, pay, now, e.floor);
+    await grant(tx, ch, pay, now, e.floor, 'errand');
     await tx.update(characterErrands).set({ visits: visitsMade(e, row.visits) }).where(rowOf(ch.id, e.id));
     await addEvent(tx, ch.id, 'errand_handed', { errandId: e.id, errandKo: e.nameKo, payKo: rewardKo }, now);
     await audit(tx, accountId, 'errand.hand', { characterId: ch.id, errandId: e.id, lots });

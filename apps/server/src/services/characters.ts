@@ -11,6 +11,7 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterEvents, characterOrigins, characterSkills, characters, inventoryItems, levelUpChoices, type ActivityState } from '../db/schema.ts';
 import { GameError, mapDbError } from '../errors.ts';
+import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
 import { familiarityView } from './familiarity.ts';
 import { grantStarterKit, itemInfo, itemName } from './inventory.ts';
@@ -122,6 +123,7 @@ export async function createCharacter(db: Db, accountId: string, input: CreateCh
         { characterId: id, skillId: weaponSkillFor(startingWeapon), slot: skillSlotRule(weaponSkillFor(startingWeapon))?.cost === 1 ? 0 : null },
         ...STARTING_UTILITY_SKILLS.map((skillId) => ({ characterId: id, skillId, slot: null })),
       ]);
+      await recordCol(tx, id, 'start', BALANCE.creation.startingCol, now);
       await grantStarterKit(tx, id, startingWeapon);
       await tx.delete(characterOrigins).where(eq(characterOrigins.accountId, accountId));
       await addEvent(tx, id, 'character_created', { name, startingWeapon }, now);

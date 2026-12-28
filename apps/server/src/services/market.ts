@@ -10,6 +10,7 @@ import { accounts, activities, auctions, characters, infoListings, infoPurchases
 import { GameError } from '../errors.ts';
 import { eachInTurn } from '../turns.ts';
 import { settleAccount } from './activity.ts';
+import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
 import { findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { grantItem, itemInfo } from './inventory.ts';
@@ -32,17 +33,20 @@ async function assertInTown(db: Db | Tx, characterId: string) {
 }
 
 /** Col credit that never fails (refunds, proceeds). Dead characters keep nothing (their Col is zeroed on death). */
-async function credit(tx: Tx, characterId: string, amount: number) {
-  if (amount <= 0) return;
-  await tx.update(characters).set({ col: sql`${characters.col} + ${amount}` })
-    .where(and(eq(characters.id, characterId), eq(characters.status, 'alive')));
+async function credit(tx: Tx, characterId: string, amount: number, at: Date, taken = 0) {
+  const rows = await tx.update(characters).set({ col: sql`${characters.col} + ${amount - taken}` })
+    .where(and(eq(characters.id, characterId), eq(characters.status, 'alive'))).returning({ id: characters.id });
+  if (!rows.length) return;
+  await recordCol(tx, characterId, 'trade', amount, at);
+  await recordCol(tx, characterId, 'fee', -taken, at);
 }
 /** Conditional debit: Col never goes negative, even under concurrent requests. */
-async function debit(tx: Tx, characterId: string, amount: number) {
+async function debit(tx: Tx, characterId: string, amount: number, at: Date) {
   const rows = await tx.update(characters).set({ col: sql`${characters.col} - ${amount}` })
     .where(and(eq(characters.id, characterId), eq(characters.status, 'alive'), sql`${characters.col} >= ${amount}`))
     .returning({ id: characters.id });
   if (rows.length === 0) throw new GameError('insufficient_col');
+  await recordCol(tx, characterId, 'trade', -amount, at);
 }
 
 /** Settles one locked auction whose time is up (or that was just bought out). */
@@ -51,7 +55,7 @@ async function settleAuction(tx: Tx, a: AuctionRow, at: Date) {
     const [buyer] = await tx.select({ status: characters.status }).from(characters).where(eq(characters.id, a.bidderCharacterId));
     // A winner who died meanwhile gets nothing; the sale still completes (completed trades are not reversed).
     if (buyer?.status === 'alive') await grantItem(tx, a.bidderCharacterId, a.itemId, a.quantity, null, a);
-    await credit(tx, a.sellerCharacterId, a.currentBid - fee(a.currentBid, M.auctionFeeRate));
+    await credit(tx, a.sellerCharacterId, a.currentBid, at, fee(a.currentBid, M.auctionFeeRate));
     await tx.update(auctions).set({ status: 'sold', settledAt: at }).where(eq(auctions.id, a.id));
     await addEvent(tx, a.sellerCharacterId, 'auction_sold', { itemId: a.itemId, quantity: a.quantity, price: a.currentBid }, at);
     await addEvent(tx, a.bidderCharacterId, 'auction_won', { itemId: a.itemId, quantity: a.quantity, price: a.currentBid }, at);
@@ -135,11 +139,11 @@ export async function placeBid(db: Db, accountId: string, auctionId: string, amo
     // Character rows are updated in id order to avoid deadlocks between concurrent bids. A refund to the same
     // character (raising one's own bid) goes first, so only the difference needs to be available.
     if (prev && (prev.id === ch.id || prev.id < ch.id)) {
-      await credit(tx, prev.id, prev.amount);
-      await debit(tx, ch.id, final);
+      await credit(tx, prev.id, prev.amount, now);
+      await debit(tx, ch.id, final, now);
     } else {
-      await debit(tx, ch.id, final);
-      if (prev) await credit(tx, prev.id, prev.amount);
+      await debit(tx, ch.id, final, now);
+      if (prev) await credit(tx, prev.id, prev.amount, now);
     }
     const [updated] = await tx.update(auctions)
       .set({ currentBid: final, bidderCharacterId: ch.id, bids: a.bids + 1 })
@@ -167,7 +171,7 @@ export async function cancelAuctionsOnDeath(tx: Tx, characterId: string, at: Dat
   const open = await tx.select().from(auctions)
     .where(and(eq(auctions.sellerCharacterId, characterId), eq(auctions.status, 'open'))).for('no key update');
   for (const a of open) {
-    if (a.bidderCharacterId && a.currentBid !== null) await credit(tx, a.bidderCharacterId, a.currentBid);
+    if (a.bidderCharacterId && a.currentBid !== null) await credit(tx, a.bidderCharacterId, a.currentBid, at);
     await tx.update(auctions).set({ status: 'cancelled', settledAt: at }).where(eq(auctions.id, a.id));
   }
 }
@@ -231,10 +235,10 @@ export async function buyInfo(db: Db, accountId: string, listingId: string, now:
     const inserted = await tx.insert(infoPurchases).values({ listingId: l.id, buyerAccountId: accountId, price: l.price, newFragments: cmp.newCount, createdAt: now })
       .onConflictDoNothing().returning({ id: infoPurchases.listingId });
     if (inserted.length === 0) throw new GameError('already_purchased');
-    await debit(tx, ch.id, l.price);
+    await debit(tx, ch.id, l.price, now);
     const seller = await findLivingCharacter(tx, l.sellerAccountId);
     if (seller) {
-      await credit(tx, seller.id, l.price - fee(l.price, M.infoFeeRate));
+      await credit(tx, seller.id, l.price, now, fee(l.price, M.infoFeeRate));
       await addEvent(tx, seller.id, 'info_sold', { price: l.price }, now);
     }
     await tx.update(infoListings).set({ sales: l.sales + 1 }).where(eq(infoListings.id, l.id));

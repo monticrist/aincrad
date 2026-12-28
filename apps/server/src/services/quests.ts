@@ -5,6 +5,7 @@ import { ko, type QuestRequirementView, type QuestStepView, type QuestView, type
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterEvents, characterQuests, characters, inventoryItems, worldFloors } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
+import { recordCol } from './ledger.ts';
 import { addEvent } from './events.ts';
 import { createPendingChoices } from './characters.ts';
 import { grantItem, inventoryOf, itemName } from './inventory.ts';
@@ -122,7 +123,7 @@ export async function hasCompletedBossQuest(db: Db | Tx, characterId: string, fl
   return rows.some((r) => ids.includes(r.questId));
 }
 
-export async function grant(tx: Tx, ch: CharacterRow, r: QuestReward, now: Date, floor: number): Promise<CharacterRow> {
+export async function grant(tx: Tx, ch: CharacterRow, r: QuestReward, now: Date, floor: number, cause: 'quest' | 'errand' = 'quest'): Promise<CharacterRow> {
   if (r.knowledge) await addObservations(tx, ch.accountId, r.knowledge, 'quest', now);
   for (const [itemId, n] of Object.entries(r.items ?? {})) await grantItem(tx, ch.id, itemId, n);
   if (r.weaponLine) await grantItem(tx, ch.id, questWeapon(r.weaponLine, await weaponOf(tx, ch)), 1);
@@ -131,6 +132,7 @@ export async function grant(tx: Tx, ch: CharacterRow, r: QuestReward, now: Date,
   const [updated] = await tx.update(characters).set({
     level: xp.level, xp: xp.xp, maxHp, hp: Math.min(ch.hp, maxHp), col: ch.col + (r.col ?? 0), version: ch.version + 1,
   }).where(eq(characters.id, ch.id)).returning();
+  await recordCol(tx, ch.id, cause, r.col ?? 0, now, floor);
   for (const lv of xp.levelsGained) await addEvent(tx, ch.id, 'level_up', { level: lv }, now);
   await createPendingChoices(tx, updated!, xp.levelsGained, now);
   return updated!;

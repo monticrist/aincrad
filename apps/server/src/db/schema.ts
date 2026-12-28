@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  bigint, bigserial, boolean, check, customType, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+  bigint, bigserial, boolean, check, customType, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, OperationPlan, RiskLevel, WeaponType } from '@aincrad/shared';
 import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, HuntState, Tactics, TraceBout, NpcCareer, QuestRun } from '@aincrad/game-engine';
@@ -197,6 +197,17 @@ export const characterEvents = pgTable('character_events', {
   payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
   createdAt: ts('created_at').notNull().defaultNow(),
 }, (t) => [index('character_events_char_idx').on(t.characterId, t.id)]);
+
+/** What Col came from and went to, added up by character, day, cause and floor (services/ledger.ts). */
+export const colLedger = pgTable('col_ledger', {
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  day: date('day').notNull(),
+  cause: text('cause').notNull(),
+  /** 0: not a matter of a floor */
+  floor: integer('floor').notNull(),
+  amount: bigint('amount', { mode: 'number' }).notNull(),
+  times: integer('times').notNull(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.day, t.cause, t.floor] }), index('col_ledger_day_idx').on(t.day)]);
 
 export const accountKnowledge = pgTable('account_knowledge', {
   accountId: uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),

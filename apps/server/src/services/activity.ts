@@ -1,4 +1,5 @@
 import { settleWorkshop } from './workshop.ts';
+import { recordCol } from './ledger.ts';
 import { activeSkill, canUseChild, LIFE, type LifeId } from '@aincrad/game-data';
 import { randomInt } from 'node:crypto';
 import { and, asc, eq, lte, or, sql } from 'drizzle-orm';
@@ -350,6 +351,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     const final = { hp: 0, xp: r.state.xp, col: ch.col + r.col, maxHp: r.state.maxHp, attributes: r.state.attributes, familiarity: r.state.familiarity };
     await tx.update(characters).set(final)
       .where(eq(characters.id, ch.id));
+    await recordCol(tx, ch.id, 'hunt', r.col, settledTo, area.floor);
     await killCharacter(tx, { ...ch, ...final }, r.state.level, r.deathCause!, area.id, r.log, settledTo);
     return { bouts: r.boutsUsed, levelsGained: r.levelsGained, stopped: 'death' };
   }
@@ -367,6 +369,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     version: ch.version + 1,
     attributes: r.state.attributes, familiarity, ...(reached && { town: reached.id }),
   }).where(eq(characters.id, ch.id)).returning();
+  await recordCol(tx, ch.id, 'hunt', r.col, settledTo, area.floor);
 
   const totals = {
     xp: act.totals.xp + r.xpGained,
