@@ -32,11 +32,11 @@ function species(floor: number, id: string, nameKo: string, sprite: MonsterDef['
   UPPER_ITEMS[itemId] = { id: itemId, nameKo: material, kind: 'material', stackable: true, sell: 4 + floor * 2,
     descKo: nameKo + '에게서 얻은 소재.', canon: false };
   // authored against first-floor gear; met in the gear of their own floor (A42). XP keeps to the authored size.
-  const { weaponPerFloor, armorPerFloor, monsterHp, monsterAtk } = BALANCE.gear, above = floor - 1;
+  const { weaponPerFloor, armorPerFloor, monsterHp, monsterAtk, monsterCol } = BALANCE.gear, above = floor - 1;
   UPPER_MONSTERS[id] = {
     id, nameKo, sprite, role, stats, def, intervalMs, level: floor, nativeFloor: floor, hintKo,
     hp: Math.round(hp * (1 + weaponPerFloor * above * monsterHp)), atk: atk + Math.round(armorPerFloor * above * monsterAtk),
-    evasion: 0.02, pursuit: stats.footwork / 65, xp: Math.round(hp * 0.35), col: [4 + floor, 9 + floor * 2],
+    evasion: 0.02, pursuit: stats.footwork / 65, xp: Math.round(hp * 0.35), col: [...monsterCol[floor]!],
     drops: [{ itemId, chance: 0.3 }], attack: { pattern, weapon }, affinity,
     timing: { windupMs: Math.round(intervalMs / 5), recoverMs: 400, breakable: false },
     abilities: [ability], canon: false,

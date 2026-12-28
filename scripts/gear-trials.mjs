@@ -8,6 +8,7 @@
 //            Gear of a floor above means this floor's boss has fallen: its XP counts half as much again (A26)
 // SIZE=3     with hired companions, n in all, who tire along with the hunter. They keep the gear they come with; MATES=floor puts
 //            them in what the floor's shop sells
+// DROPS=1   count what is left behind at the shop's price as well
 // ENHANCE=5 the weapon enhanced that far (A51)
 // BLADE=1   the weapon alone from that floor, whatever the armour; MADE=1 what its smiths make instead of what its shop sells
 // SETTLE=1   settle every bout by itself, as while the player watches, and not five minutes at a time, as while they are away
@@ -55,7 +56,7 @@ function trial(area, level, tier) {
     rng = r.rngState;
     used += r.boutsUsed; out += r.boutsUsed;
     sum.kills += Object.values(r.kills).reduce((a, b) => a + b, 0);
-    sum.col += r.col; sum.xp += r.xpGained; sum.rest += r.camp.settled + r.camp.rested;
+    sum.col += r.col + (process.env.DROPS ? Object.entries(r.drops).reduce((a, [id, k]) => a + k * getItem(id).sell, 0) : 0); sum.xp += r.xpGained; sum.rest += r.camp.settled + r.camp.rested;
     if (r.outcome !== 'continue') {
       sum.dead += +(r.outcome === 'dead');
       state = leave(r.arrivedAt ?? home);

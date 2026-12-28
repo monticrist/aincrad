@@ -386,11 +386,17 @@ export const BALANCE = {
     firstLevel: { weapon: 5, armor: 3 }, levelAboveReference: 6,
     /**
      * Col for a floor's shop weapon and armour. Measured alone, in last floor's gear: a weapon is about four and a half
-     * (floor 2) to eight hours (floor 5) of hunting in the floor's best-paying field. The harder fields pay less.
+     * (floor 2) to seven hours (floor 5) of hunting in the floor's best-paying field. The harder fields pay less.
      */
     price: {
-      1: { weapon: 900, armor: 450 }, 2: { weapon: 1500, armor: 700 }, 3: { weapon: 1800, armor: 850 }, 4: { weapon: 2100, armor: 1000 }, 5: { weapon: 2400, armor: 1150 },
+      1: { weapon: 900, armor: 450 }, 2: { weapon: 2200, armor: 1050 }, 3: { weapon: 3300, armor: 1550 }, 4: { weapon: 5600, armor: 2650 }, 5: { weapon: 7300, armor: 3450 },
     } as Record<number, { weapon: number; armor: number }>,
+    /**
+     * Col an upper floor's monsters carry, least and most (before `hunting.lootScale`). Measured (scripts/gear-trials.mjs) so
+     * that whoever has a floor's gear earns most on that floor, what is left behind included: with less, the same gear earned up to 2.5 times as much on the
+     * first floor, in no danger. The prices above rise along with it, and with them what enhancing takes.
+     */
+    monsterCol: { 2: [10, 18], 3: [17, 31], 4: [26, 48], 5: [33, 61] } as Record<number, [number, number]>,
   },
   /**
    * Enhancing weapons (A51): what Col is for once the floor's gear is bought. Every weapon bears a set number of tries, a

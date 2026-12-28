@@ -23,6 +23,20 @@ describe('equipment by floor (A42)', () => {
     }
   });
 
+  it('monsters of a floor above carry more, and its gear never costs more hours for it than the climb is worth', () => {
+    const { price, monsterCol } = BALANCE.gear;
+    const middle = (floor: number) => (monsterCol[floor]![0] + monsterCol[floor]![1]) / 2;
+    for (const floor of FLOORS.slice(1)) {
+      const own = Object.values(MONSTERS).filter((m) => m.nativeFloor === floor);
+      expect(own.length).toBeGreaterThan(0);
+      for (const m of own.filter((x) => !x.boss)) expect(m.col, m.id).toEqual(monsterCol[floor]);
+      if (floor === 2) continue;
+      expect(middle(floor)).toBeGreaterThan(middle(floor - 1) * 1.2);
+      // prices rise no faster than pay does, give or take a fifth
+      expect((price[floor]!.weapon / price[floor - 1]!.weapon) / (middle(floor) / middle(floor - 1))).toBeLessThan(1.2);
+    }
+  });
+
   it('a floor above is always worth the climb: more attack, more defence, a higher price and level', () => {
     for (const floor of FLOORS.slice(1)) {
       for (const type of WEAPON_TYPES) {
