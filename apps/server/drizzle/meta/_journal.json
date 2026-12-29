@@ -218,6 +218,13 @@
       "when": 1798554598211,
       "tag": "0030_opening",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798564459299,
+      "tag": "0031_away",
+      "breakpoints": true
     }
   ]
 }

@@ -1,10 +1,11 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import type { DeathView } from '@aincrad/shared';
 import { attackNameKo, getHuntingArea, getMonster } from '@aincrad/game-data';
 import type { DeathCause } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characterDeaths, characterSkills, characters, gardenPlots, inventoryItems, raids } from '../db/schema.ts';
+import { absences, activities, characterDeaths, characterSkills, characters, gardenPlots, inventoryItems, raids } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
+import { lastFight } from './absence.ts';
 import type { CharacterRow } from './characters.ts';
 import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
@@ -61,8 +62,10 @@ export async function pendingDeathView(db: Db, accountId: string): Promise<Death
   const { d, c } = row;
   const monster = getMonster(d.cause.monsterId);
   const known = await fragmentSet(db, accountId);
+  const [told] = await db.select({ peril: absences.peril }).from(absences).where(and(eq(absences.characterId, c.id), isNotNull(absences.moment)));
   return {
     characterId: c.id,
+    scene: lastFight(told),
     characterName: c.name,
     level: d.lost.level,
     diedAt: d.diedAt.toISOString(),
@@ -91,4 +94,5 @@ export async function acknowledgeDeath(db: Db, accountId: string, now: Date) {
   const view = await pendingDeathView(db, accountId);
   if (!view) throw new GameError('no_death');
   await db.update(characters).set({ deathAcknowledgedAt: now }).where(eq(characters.id, view.characterId));
+  await db.delete(absences).where(eq(absences.characterId, view.characterId));
 }

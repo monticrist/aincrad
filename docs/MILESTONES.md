@@ -203,6 +203,16 @@ Until the first raid people live on floor 1 for a long time. There is more of it
       not in are folded to two lines, so that seven of them fit the layout budget.
 - [x] Floors 3 to 5 have troubles of their own, and towns their place on the world map (next section).
 
+## Coming back to a scene (A62, 2026-12-30)
+Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), problem 3: a night's hunting came back as totals. Rules: [GAME_DESIGN.md](GAME_DESIGN.md) 3.0b.
+- [x] The engine names the bout of a settlement that came nearest to a death (`closestMoment`, `closest` in `huntInTurns`). It only looks on:
+      a hunt comes out the same with it and without it, at no cost that could be measured.
+- [x] What was hunted while nobody looked is added up as it is settled, also by a party member or the world (`services/absence.ts`).
+- [x] The dashboard begins with that fight, played as it was fought, and the few lines it comes down to; the sums stand below it.
+- [x] The page of a death begins with the last fight, and names the blow as the record beside it does.
+- [x] Migration `0031_away`: one new table, empty for everybody.
+- [ ] Known limit: an absence is told by one moment. What else was close in it is only in the report of the hunt.
+
 ## The first quarter of an hour, and what a raid is told (A61, 2026-12-29)
 Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), problems 1, 2 and 4. Rules and measurements: [QUESTS.md](QUESTS.md) 7-0.
 - [x] A new character is asked along at the gate; first fight, first fork, first level and first growth choice happen inside one story, in about
@@ -214,7 +224,7 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), problems 1, 2 and 4. Rules and measurem
       The record is taken beside the fight: all ten old rule sets replay as before (`flow-fingerprint.mjs --check`).
 - [x] Migration `0030_opening`: one new column, empty for everybody alive.
 - [ ] Whether people who do not know the game enjoy it more: nobody has been asked. How to find out is in the critique, section 7.
-- [ ] Left of the critique: the return as a scene instead of totals, three attitudes before the hunting settings, a way for a lone player into the
+- [ ] Left of the critique (the return as a scene is done, A62): three attitudes before the hunting settings, a way for a lone player into the
       raid, the boss of floor 2, and what to take out (its section 6, but for the training button).
 
 ## What the handover left open, and floors 3 to 5 made wide (A59, A60, 2026-12-29)

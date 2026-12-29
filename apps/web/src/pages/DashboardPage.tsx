@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { Board } from '../components/ui/Board.tsx';
@@ -6,6 +6,7 @@ import { Button } from '../components/ui/Button.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { ActivityPanel } from '../components/game/ActivityPanel.tsx';
 import { AdventurerPortrait } from '../components/game/AdventurerPortrait.tsx';
+import { AwayScene } from '../components/game/AwayScene.tsx';
 import { XpLine } from '../components/game/CharacterSummary.tsx';
 import { ErrandGlance } from '../components/game/ErrandMarks.tsx';
 import { FloorPicker } from '../components/game/FloorPicker.tsx';
@@ -22,7 +23,13 @@ const LATEST = 6;
 export function DashboardPage() {
   const { data, now } = useGame();
   const [allEvents, setAllEvents] = useState(false);
-  const c = data?.character;
+  const c = data?.character, away = data?.away ?? null;
+  // once the absence has been read, one goes on where it stood
+  const main = useRef<HTMLDivElement>(null), was = useRef(away);
+  useEffect(() => {
+    if (was.current && !away) main.current?.focus({ preventScroll: true });
+    was.current = away;
+  }, [away]);
   if (!c || !data) return null;
   const location = c.activity?.locationNameKo ?? (c.activity?.type === 'training' ? ko.activity.trainingAt(c.town.nameKo) : c.town.nameKo);
   const events = c.recentEvents, more = events.length - LATEST;
@@ -52,9 +59,11 @@ export function DashboardPage() {
         </div>
       }
     >
-      <div className="view-panel">
-        <Plate title={ko.dashboard.currentActivity} id="activity"><ActivityPanel c={c} /></Plate>
-        <RaidPath brief />
+      <div className="view-panel" ref={main} tabIndex={-1}>
+        {away ? <AwayScene mark={away} c={c} /> : <>
+          <Plate title={ko.dashboard.currentActivity} id="activity"><ActivityPanel c={c} /></Plate>
+          <RaidPath brief />
+        </>}
       </div>
     </Board>
   );

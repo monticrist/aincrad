@@ -1,7 +1,7 @@
 import type {
   ApiError, ClimbResponse, FloorsResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreasResponse, HuntingPolicy, InfoPurchaseResult,
   KnowledgeResponse, MarketResponse, MeResponse, ShopResponse, WorldNewsResponse, WeaponType, PartyEntry, PartyNotice, PartyPurpose, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
-  OpeningAnswer, QuestsResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
+  AwayView, OpeningAnswer, QuestsResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
 } from '@aincrad/shared';
 
 export class ApiFailure extends Error {
@@ -136,5 +136,7 @@ export const api = {
   /** training and work end at once; a hunt turns home, to the nearest known town or the one named */
   stopActivity: (town?: string) => call<DashboardResponse>('POST', '/api/activity/stop', { town }),
   updateHuntPolicy: (policy: HuntingPolicy, saveOnly = false) => call<DashboardResponse>('POST', '/api/hunting/policy', { policy, saveOnly }),
+  away: () => call<{ away: AwayView | null }>('GET', '/api/away').then((r) => r.away),
+  awayRead: () => call<DashboardResponse>('POST', '/api/away/read', {}),
   devAdvance: (minutes: number) => call<DashboardResponse>('POST', '/api/dev/advance', { minutes }),
 };

@@ -37,6 +37,7 @@ import { decideIntervention, emptyPartyPsycheReport, leaderCoordination, rallySh
 import { abilityRating } from './abilityPractice.ts';
 import { CAMP_FOOD, campDish, campFishing, canMake, carriedMeal, emptyCampReport, getRecipe, mealRelief, recipeBouts, type CampReason, type CampReport, type CampState } from './camp.ts';
 import { breaksAt, calmLine, restHp, restsBelow, sharedWatch } from './restRules.ts';
+import { closestMoment } from './closest.ts';
 import { addStress, RECENT_SHOCKS, emptyPsycheReport, judgeShock, lethalRiskSeen, shockSeverity, shockStress, stressOf, worse, type PsycheReport, type PsychCondition } from './psyche.ts';
 import { decideDeviation, effectiveDoctrine, MAX_STEP_DELAYS, decideEmergency, emptyDecisionSummary, recordDecision, selectAutomaticAction, takeTimetableStep, type Decision, type DecisionSummary, type ReactiveAssessment, type TechniqueJudgment } from './decision.ts';
 import { attackBonus, learnAttack, learnRegeneration, regenerationEffect, swordSkillEffect, type AttackFamiliarity, type FamiliarityStat } from './familiarity.ts';
@@ -515,6 +516,8 @@ export interface HuntResult {
   deeds?: HuntDeed[];
   /** the last `traceBouts` bouts actually played, oldest first (empty when tracing is off) */
   trace: TraceBout[];
+  /** the bout of this pass that came nearest to a death (only when requested, and only if anybody was hurt); `weapon`: in hand as it began */
+  closest?: { bout: TraceBout; peril: number; weapon: WeaponType | null };
   /** Local combat clock within the lethal bout, including earlier fights. */
   deathMs?: number;
   rngState: number;
@@ -3770,7 +3773,7 @@ export function simulateHunting(...hunt: Parameters<typeof huntInTurns>): HuntRe
 export function* huntInTurns(
   state: HuntState, area: HuntingAreaDef, policy: HuntingPolicy, bouts: number, rngState: number,
   opts: { traceBouts?: number; tailOnly?: boolean; /** keep the last N decisions in `decisionLog` */ decisionLog?: number;
-    /** list what every bout came to */ deeds?: boolean } = {},
+    /** list what every bout came to */ deeds?: boolean; /** keep the bout nearest to a death */ closest?: boolean } = {},
 ): Generator<void, HuntResult, void> {
   const p = new Pass(state, area, policy, rngState);
   p.keepDecisions = Math.max(0, Math.floor(opts.decisionLog ?? 0));
@@ -3785,7 +3788,8 @@ export function* huntInTurns(
     const before = p.r.deeds && { ground: p.s.phase === 'hunting', kills: { ...p.r.kills }, drops: { ...p.r.drops }, cells: p.newCells };
     // Tracing only observes; it never consumes randomness, so results are identical with or without it.
     // Only build the requested tail. A terminal settlement uses its durable death/return report.
-    p.cur = keep > 0 && (!opts.tailOnly || used >= bouts - keep) ? {
+    const traced = keep > 0 && (!opts.tailOnly || used >= bouts - keep), weapon = p.s.bare ? null : p.s.weapon.type;
+    p.cur = traced || opts.closest ? {
       slots: [...p.s.formation!.slots],
       i: used, phase: p.s.phase, dur: 0, h0: Math.round(p.s.hp), maxHp: p.s.maxHp, ev: [],
       ...(p.s.party?.allies.length && {
@@ -3808,7 +3812,9 @@ export function* huntInTurns(
     }
     if (p.cur) {
       p.cur.ev.sort((a, b) => a.t - b.t);
-      p.r.trace.push(p.cur);
+      const peril = opts.closest ? closestMoment(p.cur)?.peril ?? 0 : 0;
+      if (peril > (p.r.closest?.peril ?? 0)) p.r.closest = { bout: p.cur, peril, weapon };
+      if (traced) p.r.trace.push(p.cur);
       if (p.r.trace.length > keep) p.r.trace.shift();
     }
     yield;

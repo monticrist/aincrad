@@ -173,7 +173,8 @@ describe('the first quarter of an hour (A61)', () => {
     expect(await p.says('/api/activity/start', { type: 'hunting', areaId: WEST, policy: STARTING_POLICY, acknowledgeRisk: true })).toBe('ok');
     expect((await p.dash()).opening).toBeNull();
     await p.sure();
-    t += 10 * MINUTE;
+    // it is heard of by whoever has two cells of the plain on the map: after ten minutes one in five has not, after an hour everybody has
+    t += 60 * MINUTE;
     await p.dash();
     expect(await p.says('/api/activity/stop')).toBe('ok');
     for (let i = 0; i < 6 && (await p.dash()).character!.activity; i++) t += 8 * BOUT;

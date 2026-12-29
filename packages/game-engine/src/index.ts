@@ -26,6 +26,7 @@ export * from './attributes.ts';
 export * from './hunting.ts';
 export * from './camp.ts';
 export * from './restRules.ts';
+export * from './closest.ts';
 export * from './knowledge.ts';
 export * from './quests.ts';
 export * from './errands.ts';

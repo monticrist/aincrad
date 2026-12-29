@@ -98,11 +98,16 @@ function groupNames(first: string, others: readonly { name: string }[] | undefin
 
 const easeOut = (k: number) => 1 - (1 - Math.min(1, Math.max(0, k))) ** 3;
 
-export function HuntingStage({ stage, areaName, phase, trip = false, glance = false, companions, hp, maxHp, preview, outfit }: {
+export function HuntingStage({ stage, areaName, phase, trip = false, glance = false, companions, hp, maxHp, preview, outfit, onTell }: {
   /** for a look in passing: the scene alone, without the lanes, the hate and the log under it */
   glance?: boolean; outfit?: Outfit; preview?: { current: number }; companions: import('@aincrad/shared').CompanionView[]; hp: number; maxHp: number; stage: StageView; areaName: string; phase: HuntPhase;
   /** walking from town to town: nobody turned back, so the figure does not either */
-  trip?: boolean }) {
+  trip?: boolean;
+  /**
+   * One recorded fight, played once and then left standing (A62): it tells how far it has come, in fight time, to whatever
+   * is said about it beside the stage. That takes the place of the caption.
+   */
+  onTell?: (t: number) => void }) {
   const idle = trip ? ko.hunting.walk.heading.trip : CAPTION[phase], returning = phase === 'returning' && !trip;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -148,6 +153,8 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
   });
   st.current.returning = returning;
   st.current.idle = idle;
+  const tell = useRef(onTell);
+  tell.current = onTell;
 
   // Enqueue newly settled bouts. On first sight (and when catching up after time away) start from the most
   // recent bout that contained a fight, instead of replaying history or opening on an empty walk.
@@ -1074,6 +1081,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
             apply(p.bout.ev[p.next]!,p.next,at);
             p.next++;
           } while(p.next<p.bout.ev.length && p.start+p.times[p.next]! === at);
+          tell.current?.(p.bout.ev[p.next-1]!.t);
           if(!preview && (s.freezeUntil>oldFreeze||s.slowUntil>oldSlow)) { now=s.clk=Math.max(before,at); break; }
           s.clk=now;
         }
@@ -1093,7 +1101,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
       const act = s.act && now < s.act.start + s.act.dur ? s.act : null;
       const phase: Phase = !act ? 'ready' : act.a === 'wait' ? 'hold'
         : act.a === 'skill' ? (now < act.start + act.startup ? 'charge' : 'stiff') : 'ready';
-      const running = !s.monster && !s.dead && !s.gone && !s.camp;
+      const running = !s.monster && !s.dead && !s.gone && !s.camp && !(tell.current && p && now >= p.end);
       if (running && !reduced && !preview) {
         s.scroll += dt * 0.14 * (s.returning ? -1 : 1);
         if (Math.random() < dt / 140) burst('dust', charX() - 8 * (s.returning ? -1 : 1), layout.hunter(0).y - 2, 1, pal.ruleStrong);
@@ -1123,10 +1131,10 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
   return (
     <figure className="stage" ref={wrapRef}>
       <canvas ref={canvasRef} className="stage-canvas" role="img" aria-label={`${ko.hunting.stage.label(areaName)} — ${caption}`} />
-      <figcaption className="stage-caption">
+      {!onTell && <figcaption className="stage-caption">
         <span className="stage-now">{caption}</span>
         {!glance && <span className="faint stage-note">{ko.hunting.stage.replayNote}</span>}
-      </figcaption>
+      </figcaption>}
       {/* on the ground they stay between fights: what lies below, the recall too, must not move under the hand */}
       {!glance && hate && (phase === 'hunting' || hate.v.some((x) => x > 0)) && <HateBars names={hate.names} values={hate.v} />}
       {/* history below the caption; the newest line is already the caption, so it is not repeated */}

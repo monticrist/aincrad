@@ -1,5 +1,5 @@
-import { Link } from 'react-router';
-import { CalendarClock, Menu, PackageCheck, ScrollText, Sparkles, Swords, WifiOff } from 'lucide-react';
+import { Link, useLocation } from 'react-router';
+import { CalendarClock, History, Menu, PackageCheck, ScrollText, Sparkles, Swords, WifiOff } from 'lucide-react';
 import { ko } from '@aincrad/shared';
 import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
@@ -16,6 +16,7 @@ const tellHeight = tellHeightAs('--abar-h');
 
 export function ActivityBar() {
   const { data, connection, lastUpdated, now } = useGame();
+  const { pathname } = useLocation();
   const c = data?.character;
   if (!c) return null;
   const a = c.activity;
@@ -61,6 +62,12 @@ export function ActivityBar() {
         <Link to="/raid" className="abar-raid" data-soon={soon ? '' : undefined} title={out.name}>
           <CalendarClock aria-hidden="true" strokeWidth={1.75} />
           <span className="num">{out.at > now ? ko.raid.booking.bar(appointment(out.at, now), timeLeft(out.at - now)) : ko.raid.booking.barSoon}</span>
+        </Link>
+      )}
+      {data.away && !data.opening && pathname !== '/' && (
+        <Link to="/" className="abar-pending">
+          <History aria-hidden="true" strokeWidth={1.75} />
+          <span>{ko.away.bar}</span>
         </Link>
       )}
       {pending > 0 && (

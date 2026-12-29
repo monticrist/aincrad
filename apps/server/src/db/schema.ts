@@ -184,6 +184,10 @@ export interface ActivityState {
   /** last few bouts for the battle playback; `at` = real start time (epoch ms) */
   trace?: (TraceBout & { at: number })[];
 }
+/** What an absence came to (A62), added up over the hunts settled in it. */
+export interface AbsenceSums { bouts: number; kills: number; xp: number; col: number; levels: number; learned: number; potions: number }
+export interface HuntEnd { at: number; how: 'withdrawn' | 'escaped'; town: string; reason: string | null }
+
 export interface ActivityTotals {
   xp: number;
   proficiency: number;
@@ -201,6 +205,22 @@ export const activities = pgTable('activities', {
   rngState: bigint('rng_state', { mode: 'number' }).notNull(),
   totals: jsonb('totals').$type<ActivityTotals>().notNull(),
 }, (t) => [index('activities_checkpoint_idx').on(t.checkpointAt)]);
+
+/**
+ * The hunting done while a character's player was away (A62, services/absence.ts), and the one bout of it that came nearest to
+ * a death. A table of its own: a recorded bout is large, and a character is read many times where nobody asks for it.
+ */
+export const absences = pgTable('absences', {
+  characterId: uuid('character_id').primaryKey().references(() => characters.id, { onDelete: 'cascade' }),
+  /** when the player was last seen, and when they were back; null while they are still away */
+  fromAt: ts('from_at').notNull(),
+  backAt: ts('back_at'),
+  sums: jsonb('sums').$type<AbsenceSums>().notNull(),
+  /** how the hunt ended, if it did */
+  ending: jsonb('ending').$type<HuntEnd>(),
+  peril: doublePrecision('peril').notNull().default(0),
+  moment: jsonb('moment').$type<{ bout: TraceBout; at: number; areaId: string; weapon: WeaponType | null }>(),
+});
 
 export const characterEvents = pgTable('character_events', {
   id: bigserial('id', { mode: 'number' }).primaryKey(),

@@ -226,6 +226,13 @@ export const BALANCE = {
     traceBouts: 8,
     /** a settlement covering at least this many bouts (5 min) writes a summary line to the progress feed */
     feedSummaryBouts: 20,
+    /**
+     * Coming back after having been away (A62): what one is shown is the bout of the absence that came nearest to a death.
+     * `afterMinutes`: how long an absence is worth telling of; `unseenMinutes`: from when on nobody is looking, longer than
+     * `party.seenEveryMinutes`. A companion's danger weighs less than one's own, and to have needed a crystal weighs more than
+     * the HP says.
+     */
+    away: { afterMinutes: 15, unseenMinutes: 6, companionWeight: 0.75, crystalPeril: 0.2 },
     /** simulation tick inside a fight */
     tickMs: 250,
     /** a single fight is abandoned (monster resets) after this long */

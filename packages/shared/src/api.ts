@@ -779,6 +779,8 @@ export interface HuntingAreaView {
 
 export interface DeathView {
   characterId: string;
+  /** its last fight was written down and can be asked for (GET /api/away) */
+  scene: boolean;
   characterName: string;
   level: number;
   diedAt: string;
@@ -1011,6 +1013,24 @@ export interface DashboardResponse {
   around: WorldView | null;
   /** somebody walks along with a new character: until they part, the first page tells of nothing else (A61) */
   opening: OpeningView | null;
+  /** something happened while the player was away, and has not been read yet (A62): GET /api/away has it */
+  away: AwayMark | null;
+}
+
+/** An absence there is something to tell of: when the player was last there, and since when they are back. */
+export interface AwayMark {
+  from: string;
+  until: string;
+}
+/** What happened while the player was away (A62); after a death, the last fight and what led up to it. */
+export interface AwayView extends AwayMark {
+  /** the ground the fight was on */
+  areaKo: string;
+  /** the one bout that came nearest to a death, to be played as it was fought */
+  stage: StageView;
+  sums: { minutes: number; kills: number; xp: number; col: number; levels: number; learned: number; potions: number };
+  /** how and where the hunt ended; null while it goes on. `reason`: as in the event of it, or 'trip' for a walk that has arrived */
+  ending: { at: string; how: 'withdrawn' | 'escaped'; townKo: string; reason: string | null } | null;
 }
 
 /** The first quarter of an hour of a character (A61). */

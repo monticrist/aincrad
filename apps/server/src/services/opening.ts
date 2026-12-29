@@ -5,6 +5,7 @@ import { ko, type OpeningAnswer, type OpeningView } from '@aincrad/shared';
 import type { Db } from '../db/client.ts';
 import { characters } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
+import { closeAbsence } from './absence.ts';
 import { startActivity } from './activity.ts';
 import { findLivingCharacter, lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { addEvent } from './events.ts';
@@ -79,6 +80,8 @@ export async function answerOpening(db: Db, accountId: string, answer: OpeningAn
     const locked = await lockLivingCharacter(tx, accountId);
     if (locked.opening !== ch.opening) throw new GameError('opening_over');
     await tx.update(characters).set({ opening }).where(eq(characters.id, ch.id));
+    // the story has told what happened on the way: nothing is told of it a second time (A62)
+    await closeAbsence(tx, ch.id);
     if (!heard) return;
     await addFragments(tx, accountId, [questFragment.lead(STORY.id)], 'quest', now);
     await addEvent(tx, ch.id, 'quest_lead', { questId: STORY.id, questKo: STORY.nameKo }, now);

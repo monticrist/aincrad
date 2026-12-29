@@ -79,6 +79,50 @@ details[open] > summary > .story-fold { transform: rotate(180deg); }
 .world-steps h2 { font-size: var(--fs-sm); color: var(--c-ivory-2); }
 .mood[data-mood='swarm'], .mood[data-mood='dire'] { color: var(--c-caution); }
 
+/* ---------- Coming back (A62, components/game/AwayScene.tsx) ---------- */
+.dash .view-panel:focus { outline: none; }
+.scene { display: grid; gap: var(--sp-2) var(--sp-4); }
+.scene-head { display: grid; gap: 2px; }
+.scene-head p { font-size: var(--fs-sm); }
+.scene-head h3 { font-size: var(--fs-xl); line-height: var(--lh-tight); text-wrap: balance; }
+.scene-told { display: grid; align-content: start; gap: var(--sp-1); }
+.scene-told > p { font-size: var(--fs-xs); }
+.scene-lines { list-style: none; margin: 0; padding: 0; display: grid; align-content: start; font-size: var(--fs-sm); }
+.scene-lines li { display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: var(--sp-3); padding: 3px var(--sp-2); border-left: 2px solid var(--c-rule); color: var(--c-ivory-2); }
+.scene-lines li[data-now] { border-left-color: var(--c-bronze); background: var(--c-bronze-wash); color: var(--c-ivory); }
+.scene-lines strong { text-align: right; color: var(--c-ivory); }
+.scene-lines strong[data-low] { color: var(--c-danger); }
+.scene-foot { display: grid; gap: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--c-rule); }
+.scene-sums { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: 0; font-size: var(--fs-sm); }
+.scene-sums > div { display: flex; gap: var(--sp-1); align-items: baseline; }
+.scene-sums dt { color: var(--c-ivory-3); }
+.scene-sums dd { margin: 0; font-weight: var(--fw-semibold); }
+.scene-end { display: flex; align-items: flex-start; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--c-ivory-2); }
+.scene-end svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); margin-top: 0.2em; color: var(--c-steel); }
+.last-fight { display: grid; gap: var(--sp-3); align-content: start; justify-items: start; min-width: 0; }
+.last-fight > .scene, .last-fight > .skeleton { width: 100%; }
+.death-told { display: grid; gap: var(--sp-5); }
+@media (min-width: 1024px) {
+  /* the fight and what is told of it side by side, the sums and the way on in one line under both */
+  .away .scene { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .away .scene-head { grid-column: 1 / -1; }
+  .away > .plate-inner > .plate-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; align-content: start; }
+  .away > .plate-inner > .plate-body > :not(.scene-foot, .activity-actions) { grid-column: 1 / -1; }
+  .away .scene-foot { border: 0; padding: 0; }
+  .death-told { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .death-told .death-split { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 1440px) { .scene-lines { font-size: var(--fs-md); } }
+@media (max-width: 1023px) {
+  /* what has happened comes before everything else, and the way on is always in reach */
+  .dash #away { order: 1; }
+  .away .activity-actions {
+    position: sticky; bottom: 0; z-index: 4; margin: 0 calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-2) var(--sp-4);
+    background: var(--c-plate); border-top: 1px solid var(--c-rule);
+  }
+}
+@media (max-width: 767px) { .away .activity-actions { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); } }
+
 /* ---------- The first quarter of an hour (pages/OpeningPage.tsx) ---------- */
 .opening-meet { display: grid; gap: var(--sp-3); max-width: 760px; margin: var(--sp-5) auto; padding: 0 var(--sp-4); }
 .opening-meet:focus { outline: none; }

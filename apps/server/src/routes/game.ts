@@ -24,6 +24,7 @@ import { GameError } from '../errors.ts';
 import { devAdvance, headHome, keepWorld, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
 import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOrigin, findLivingCharacter, readOrigin, redrawOrigin, setSkillSlot } from '../services/characters.ts';
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
+import { awayMark, awayView, cameBack, readAbsence } from '../services/absence.ts';
 import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, lendWeapon, repairWeapon, sellItem, unequip } from '../services/inventory.ts';
 import { addObservations, fieldKnowledge } from '../services/knowledge.ts';
@@ -66,6 +67,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     ]);
     const frontier = floors.filter((f) => f.state !== 'locked').reduce((m, f) => Math.max(m, f.floor), 1);
     const raid = ch ? await departureOf(db, ch.id) : null;
+    if (ch) await cameBack(db, ch, t);
     if (ch) await wasSeen(db, ch, t);
     return {
       character: ch ? await buildCharacterView(db, ch, t, sub) : null,
@@ -78,6 +80,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       quests: ch ? await questGlance(db, ch, t) : null,
       around: ch ? await worldView(db, ch, t) : null,
       opening: ch ? await openingView(db, ch, t) : null,
+      away: ch ? await awayMark(db, ch.id) : null,
     };
   }
 
@@ -98,6 +101,14 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/api/dashboard', async (req, reply) => {
     const sub = parse(subscription, req.query);
     return packed(req, reply, await dashboard(requireAccount(req).id, sub));
+  });
+
+  /** What happened while one was away, with the fight that came nearest to a death (A62); null when there is nothing to tell. */
+  app.get('/api/away', async (req, reply) => packed(req, reply, { away: await awayView(db, requireAccount(req).id) }));
+  app.post('/api/away/read', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await readAbsence(db, account.id);
+    return dashboard(account.id);
   });
 
   // Progress is committed before validation or mutation can roll its transaction back.
@@ -745,9 +756,9 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     });
     app.post('/api/dev/advance', async (req) => {
       const account = requireAccount(req);
-      const { minutes, rngState } = parse(z.object({ minutes: z.number().int().min(1).max(60 * 24 * 7),
-        rngState: z.number().int().min(0).max(2 ** 31 - 1).optional() }), req.body);
-      await devAdvance(db, account.id, minutes, rngState);
+      const { minutes, rngState, away } = parse(z.object({ minutes: z.number().int().min(1).max(60 * 24 * 7),
+        rngState: z.number().int().min(0).max(2 ** 31 - 1).optional(), away: z.boolean().optional() }), req.body);
+      await devAdvance(db, account.id, minutes, rngState, away);
       return dashboard(account.id);
     });
   }

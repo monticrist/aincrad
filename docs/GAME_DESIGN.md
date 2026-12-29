@@ -46,6 +46,22 @@ hunt has brought; the walk home, the ending and a word at parting follow. Then t
 again for as long as one is away. One can refuse, or go one's own way at any point, and loses nothing by it. The settings are the
 ordinary starting ones and are shown before setting out. Steps and measurements: [QUESTS.md](QUESTS.md) 7-0.
 
+### 3.0b Coming back (A62)
+A hunt goes on while nobody looks. Who comes back after a quarter of an hour or more is shown one moment of that time before anything
+else: the fight that came nearest to a death, played as it was fought, with what it came down to beside it: who came at them, how low
+the HP got and by which blow, who stepped in front, who threw a potion, who ended it. What the time came to (kills, Col, levels) stands
+below it. The scene takes the place of 현재 활동 until it is read, and can be played again; on other pages a mark in the status bar leads to it.
+
+- **Which moment.** The blow that left somebody with the smallest share of their HP. A companion's danger counts three quarters of one's
+  own, having needed a crystal counts for more than the bar says, and a death for more than everything (`BALANCE.hunting.away`).
+- **Nothing is made up.** Every line is read out of the server's record of that fight. Where nobody fell under 60 % it says that there was no
+  narrow escape. An ability the account has not made out is a 특수 공격 here as everywhere.
+- **When.** Nobody is looking once six minutes have passed since the last look. What is settled then belongs to the absence, whoever settles it.
+  An absence that has not been read goes on into the next one; a new hunt or training closes it.
+- **A death** shows the last fight above its record, also when somebody was looking on.
+
+It changes nothing in a hunt: the same hunt comes out the same with the record or without it.
+
 ### 3.1 One flow: hunting → exploration → growth → raid
 
 What the routine side earns is what the boss raid is prepared with:

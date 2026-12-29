@@ -76,6 +76,10 @@ They fail at `browserContext.newPage` when Playwright's ffmpeg (`ms-playwright\f
 npx playwright install ffmpeg
 ```
 
+## Time passed unseen (A62)
+`POST /api/dev/advance` moves the hunt's clock only: for the server somebody has been looking on all the while, and the dashboard shows what it always
+does. With `away: true` nobody was looking for as long, and the next visit to `/` begins with the scene of the absence (`away.spec.ts`).
+
 ## A new character is spoken to at the gate (A61)
 Whoever opens `/` with a new character is asked along by Mio first. A test that is about something else answers with `goAlone(page)` on the page or
 `answerAlone(request)` without one (`tests/e2e/fixtures.ts`). That makes one story known. A test that needs a character who knows of nothing

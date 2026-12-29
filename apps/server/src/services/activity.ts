@@ -27,6 +27,7 @@ import { followHunt, quarryIn, sparedIn, storiesOf } from './questLog.ts';
 import { errandsOf, followErrands, hearErrands } from './errands.ts';
 import { estimateAreaRisk, needsWord } from './hunting.ts';
 import { addDeeds, takeSteps, troubledGrounds, worldIn } from './world.ts';
+import { closeAbsence, noteAbsence } from './absence.ts';
 import { matesOf, partyWord, recallTo, sharedFacts, whereabouts } from './towns.ts';
 
 const BOUT_MS = BALANCE.activity.boutSeconds * 1000;
@@ -267,7 +268,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   if (mates) loaded.state.told = Object.fromEntries([...await partyWord(tx, ch.id, mates.rows, mates.careers, factsFor(area, quarry))].map(([id, t]) => [id, t.confidence]));
   const step = worldStepAt(act.checkpointAt.getTime()), world = await worldIn(tx, area.floor, step), mood = world ? groundMood(world, area.id) : 'calm';
   const r = await inTurns(huntInTurns(loaded.state, groundNow(area, mood), policy, bouts, act.rngState,
-    { traceBouts: watching ? BALANCE.hunting.traceBouts : 0, tailOnly: true, deeds: stories.length + errands.length > 0 }));
+    { traceBouts: watching ? BALANCE.hunting.traceBouts : 0, tailOnly: true, deeds: stories.length + errands.length > 0, closest: true }));
   // A field bout is atomic in world time. Record lethal contact within it, capped at
   // the checkpoint for long chains whose local combat clock exceeds the field interval.
   const endMs = r.deathMs === undefined ? HUNT_BOUT_MS : Math.min(HUNT_BOUT_MS, r.deathMs);
@@ -386,6 +387,16 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   for (const u of r.unlocks) await addEvent(tx, ch.id, 'sword_skill_unlocked', { ...u }, settledTo);
   await createPendingChoices(tx, ch, r.levelsGained, settledTo);
 
+  const backInTown = r.outcome === 'withdrawn' || r.outcome === 'escaped';
+  const reached = backInTown ? getTown(r.arrivedAt!)! : null;
+  // Home for a repair only (A58): the weapon is seen to, and the hunt goes on where it was.
+  const goesOn = r.outcome === 'withdrawn' && report.stopReason === 'worn' && !act.params.travelTo && inHand ? inHand : null;
+  await noteAbsence(tx, ch, now, {
+    sums: { bouts: r.boutsUsed, kills: killsN, xp: r.xpGained, col, levels: r.levelsGained.length, learned: newFragments, potions: r.potionsUsed },
+    areaId: area.id, from: base, boutMs: HUNT_BOUT_MS, closest: r.closest, dead: r.outcome === 'dead',
+    end: reached && !goesOn ? { at: settledTo.getTime(), how: backInTown && r.outcome === 'escaped' ? 'escaped' : 'withdrawn', town: reached.id, reason: act.params.travelTo ? 'trip' : report.stopReason ?? null } : null,
+  });
+
   if (r.outcome === 'dead') {
     const final = { hp: 0, xp: r.state.xp, col: ch.col + col, maxHp: r.state.maxHp, attributes: r.state.attributes, familiarity: r.state.familiarity };
     await tx.update(characters).set(final)
@@ -396,10 +407,6 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     return { bouts: r.boutsUsed, levelsGained: r.levelsGained, stopped: 'death' };
   }
 
-  const backInTown = r.outcome === 'withdrawn' || r.outcome === 'escaped';
-  const reached = backInTown ? getTown(r.arrivedAt!)! : null;
-  // Home for a repair only (A58): the weapon is seen to, and the hunt goes on where it was.
-  const goesOn = r.outcome === 'withdrawn' && report.stopReason === 'worn' && !act.params.travelTo && inHand ? inHand : null;
   // A night at the inn restores HP in any town. Stress only eases with time spent where the crime-prevention code holds.
   // (never above the maximum: what was stored may come from a time when the same level had more HP)
   const hp = backInTown ? r.state.maxHp : Math.min(r.state.hp, r.state.maxHp);
@@ -619,6 +626,7 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
       }
       // Mutually exclusive: starting replaces whatever was running (already settled above).
       await replaceActivity(tx, ch, now);
+      await closeAbsence(tx, ch.id);
       await tx.insert(activities).values({
         characterId: ch.id, type: 'training',
         params: { skillId: req.skillId, swordSkillId: req.swordSkillId, opponentWeapon: req.opponentWeapon, locationId: TRAINING_LOCATION_ID },
@@ -656,6 +664,8 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     const risk = estimateAreaRisk(area, at.facts, ch.level);
     if (needsWord(risk) && !req.acknowledgeRisk) throw new GameError('risk_not_acknowledged');
     await replaceActivity(tx, ch, now);
+    // what became of the last hunt has had its time once the next one begins (A62)
+    await closeAbsence(tx, ch.id);
     // Near grounds are reached at once; a far one is walked to, and the hunt begins there by itself (A44).
     const far = route ? 0 : boutsToGround(area, at.here, at.routes);
     const road: ActivityState = route ? { phase: 'returning', returnLeft: route.bouts, walk: setOutFor(area, at.here, route.town, route.bouts) }
@@ -754,7 +764,7 @@ export async function updateHuntPolicy(db: Db, accountId: string, policy: Huntin
  * QA only: shift the current activity into the past. `rngState` pins the activity's random state so a test fixture
  * replays exactly under the normal rules; it is refused once any bout has been settled (no mid-activity reseeding).
  */
-export async function devAdvance(db: Db, accountId: string, minutes: number, rngState?: number) {
+export async function devAdvance(db: Db, accountId: string, minutes: number, rngState?: number, away = false) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     const [act] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
@@ -766,6 +776,8 @@ export async function devAdvance(db: Db, accountId: string, minutes: number, rng
       checkpointAt: new Date(act.checkpointAt.getTime() - shift),
       ...(rngState !== undefined && { rngState }),
     }).where(eq(activities.characterId, ch.id));
+    // nobody was looking for as long, where that is what is to be tried out (A62)
+    if (away) await tx.update(characters).set({ lastSeenAt: new Date(ch.lastSeenAt.getTime() - shift) }).where(eq(characters.id, ch.id));
     // the clocks of its stories run with the hunt's, and the news so far is as much older
     const back = sql.raw(`interval '${shift} milliseconds'`);
     await tx.update(gardenPlots).set({ sownAt: sql`${gardenPlots.sownAt} - ${back}`, readyAt: sql`${gardenPlots.readyAt} - ${back}` }).where(eq(gardenPlots.characterId, ch.id));
