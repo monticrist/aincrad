@@ -10,6 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate-cli.ts",
+    "db:backup": "tsx src/db/backup-cli.ts backup",
+    "db:restore": "tsx src/db/backup-cli.ts restore",
     "col": "tsx src/db/col-report.ts"
   },
   "dependencies": {

@@ -23,7 +23,9 @@
     "balance:status": "node --import tsx scripts/status-balance.mjs",
     "test:e2e": "playwright test",
     "db:generate": "npm run db:generate --workspace=@aincrad/server",
-    "db:migrate": "npm run db:migrate --workspace=@aincrad/server"
+    "db:migrate": "npm run db:migrate --workspace=@aincrad/server",
+    "db:backup": "npm run db:backup --workspace=@aincrad/server",
+    "db:restore": "npm run db:restore --workspace=@aincrad/server --"
   },
   "devDependencies": {
     "typescript": "^6.0.3",
