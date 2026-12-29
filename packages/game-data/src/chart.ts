@@ -2,7 +2,7 @@
  * Where the places of a floor lie on its chart: percent from the west and from the north. Only a drawing: how long a walk
  * takes stands with the roads (floors.ts). Server-only, a place goes to the browser once the account knows it.
  *
- * What is told of the floors decides the directions (C28, C36, A44): the Town of Beginnings at the southern edge, the forest
+ * What is told of the floors decides the directions (C28, C36, C37, A44): the Town of Beginnings at the southern edge, the forest
  * of Horunka in the west with Razel to the south-west of it, Medai past the mountains in the east, the plain and Tolbana to the
  * north, the labyrinth beyond. The rest is ours. `chart.test.ts` keeps the names from lying on each other.
  */
@@ -18,7 +18,8 @@ export const CHART: Record<string, { x: number; y: number }> = {
   'f2-urbus': { x: 20, y: 50 }, 'f2-ledge-wood': { x: 24, y: 72 }, 'f2-savanna': { x: 44, y: 56 }, 'f2-marome': { x: 52, y: 78 }, 'f2-east-crags': { x: 68, y: 60 },
   'f2-horn-gorge': { x: 72, y: 38 }, 'f2-taran': { x: 54, y: 24 }, 'f2-labyrinth': { x: 80, y: 14 },
 
-  'f3-zumfut': { x: 48, y: 80 }, 'f3-mist': { x: 40, y: 54 }, 'f3-thicket': { x: 60, y: 26 },
+  'f3-zumfut': { x: 40, y: 84 }, 'f3-mist': { x: 46, y: 62 }, 'f3-goat-ridge': { x: 18, y: 70 }, 'f3-kiln-hollow': { x: 17, y: 48 },
+  'f3-thicket': { x: 52, y: 38 }, 'f3-breathing-marsh': { x: 80, y: 56 }, 'f3-dessel': { x: 78, y: 32 }, 'f3-labyrinth': { x: 56, y: 12 },
   'f4-rovia': { x: 48, y: 80 }, 'f4-bear-wood': { x: 40, y: 54 }, 'f4-sunken': { x: 60, y: 26 },
   'f5-karluin': { x: 48, y: 80 }, 'f5-undercity': { x: 40, y: 54 }, 'f5-stone-hall': { x: 60, y: 26 },
 };

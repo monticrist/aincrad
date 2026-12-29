@@ -25,6 +25,7 @@ export interface IncidentDef {
 
 const CITY = 'f1-town-of-beginnings', HORUNKA = 'f1-horunka', RAZEL = 'f1-razel', MEDAI = 'f1-medai', TOLBANA = 'f1-tolbana', FERRY = 'f1-reed-ferry', LAMPS = 'f1-lamp-dell';
 const URBUS = 'f2-urbus', MAROME = 'f2-marome', TARAN = 'f2-taran';
+const ZUMFUT = 'f3-zumfut', KILN = 'f3-kiln-hollow', DESSEL = 'f3-dessel';
 
 export const INCIDENTS: readonly IncidentDef[] = [
   {
@@ -160,6 +161,41 @@ export const INCIDENTS: readonly IncidentDef[] = [
     won: { textKo: '발자국이 다시 탑 쪽으로 돌아섰다. 들것 셋이 벽에 나란히 서 있다.' },
     lost: { textKo: '탑 앞의 야영지를 버렸다. 불씨만 겨우 들고 나왔다고 한다.' },
   },
+  {
+    id: 'f3-fog-tide', floor: 3, nameKo: '지붕을 넘은 안개', areaId: 'f3-mist', town: ZUMFUT, steps: 2,
+    startKo: '안개가 줌푸트의 셋째 층까지 찼다. 숲에서 걷는 소리가 나는데 사람 걸음이 아니다.',
+    laterKo: '아래층 사람들이 위층으로 옮겼다. 계단에 앉아서 자는 사람이 많다.',
+    won: { textKo: '안개가 숲으로 물러났다. 계단에 두고 간 담요를 서로 찾아 준다.' },
+    lost: { textKo: '아래 세 층의 문을 못질했다. 나머지 층에 두 배로 모여 산다.' },
+  },
+  {
+    id: 'f3-white-lines', floor: 3, nameKo: '한곳에 모이는 실', areaId: 'f3-thicket', town: ZUMFUT, steps: 2,
+    startKo: '수림의 흰 실이 하룻밤 사이에 길 쪽으로 옮겨 왔다. 길이 하얗게 막혔다.',
+    laterKo: '나무꾼들이 도끼를 두고 돌아왔다. 도끼가 실에 붙어 떨어지지 않는다고 한다.',
+    won: { textKo: '실을 걷어 낸 자리에 길이 다시 났다. 도끼 다섯 자루가 모두 돌아왔다.', then: 'f3-tower-roots' },
+    lost: { textKo: '수림을 지나는 길을 버렸다. 데셀까지 가는 데 이틀이 더 걸린다.' },
+  },
+  {
+    id: 'f3-stone-night', floor: 3, nameKo: '능선이 구르는 밤', areaId: 'f3-goat-ridge', town: KILN, steps: 2,
+    startKo: '능선에서 밤새 돌이 굴러 내린다. 숯막골 사람들이 가마 앞에 통나무를 쌓았다.',
+    laterKo: '통나무가 두 줄 무너졌다. 가마의 연기가 자꾸 끊긴다.',
+    won: { textKo: '능선이 조용해졌다. 굴러온 돌로 가마에 새 담을 둘렀다.' },
+    lost: { textKo: '가마 하나가 무너졌다. 안개 위로 오르는 연기가 절반이 되었다.', then: 'f3-fog-tide' },
+  },
+  {
+    id: 'f3-deep-breath', floor: 3, nameKo: '늪이 내쉰 것', areaId: 'f3-breathing-marsh', town: DESSEL, steps: 2,
+    startKo: '늪의 안개가 때가 되어도 내려가지 않는다. 데셀의 문이 온종일 닫혀 있다.',
+    laterKo: '집집마다 문틈을 젖은 천으로 막았다. 기침 소리가 담을 넘는다.',
+    won: { textKo: '안개가 제때 내려갔다. 데셀의 문이 한꺼번에 열렸다.' },
+    lost: { textKo: '우물 뚜껑을 못질했다. 물을 끓이지 않고는 마시지 못한다.' },
+  },
+  {
+    id: 'f3-tower-roots', floor: 3, nameKo: '문을 감은 뿌리', areaId: 'f3-labyrinth', town: DESSEL, steps: 3,
+    startKo: '탑의 뿌리가 데셀 쪽으로 자란다. 어제 박은 말뚝이 오늘은 뿌리 밑에 있다.',
+    laterKo: '동쪽 문짝에 뿌리가 닿았다. 밤낮으로 도끼 소리가 난다.',
+    won: { textKo: '뿌리가 탑 쪽으로 오그라들었다. 동쪽 문에 도끼 자국만 남았다.' },
+    lost: { textKo: '동쪽 문을 열 수 없게 되었다. 탑에 가려면 담을 넘어야 한다.' },
+  },
 ];
 
 /** What is said of a ground that swarms, and of one that has gone quiet. Without a line of its own a ground gets a common one. */
@@ -183,6 +219,11 @@ const GROUND_LINES: Readonly<Record<string, readonly [swarmKo: string, calmKo: s
   'f2-east-crags': ['바위산에서 날개 소리가 그치지 않는다.', '바위산을 짐꾼들이 오르내린다.'],
   'f2-horn-gorge': ['협곡에서 채찍 소리가 겹쳐 울린다.', '협곡에서 물소리가 들린다.'],
   'f2-labyrinth': ['탑 둘레의 안개 속에서 쇠 부딪는 소리가 난다.', '탑 앞 야영지에 불이 켜져 있다.'],
+  'f3-mist': ['안개 숲에서 나무가 갈라지는 소리가 이어진다.', '안개 숲에 햇살이 줄을 그으며 든다.'],
+  'f3-thicket': ['수림의 나무마다 흰 실이 새로 걸렸다.', '수림에서 새소리가 난다.'],
+  'f3-goat-ridge': ['능선에서 뿔 부딪는 소리가 밤새 난다.', '능선 위로 멀리 탑이 보인다.'],
+  'f3-breathing-marsh': ['늪의 안개가 노랗게 뜬다.', '늪의 물이 하늘을 비춘다.'],
+  'f3-labyrinth': ['탑 둘레의 뿌리가 눈에 띄게 꿈틀거린다.', '탑 앞의 안개가 걷혀 벽이 다 보인다.'],
 };
 const ANY_GROUND = { swarm: '사냥터가 들끓고 있다.', stir: '평소보다 기척이 많다.', calm: '한동안 조용하다.' } as const;
 
@@ -198,6 +239,9 @@ const TOWN_LINES: Readonly<Record<string, readonly [easyKo: string, uneasyKo: st
   [URBUS]: ['창마다 빨래가 널려 있다.', '아래쪽 문에 파수를 세웠다.', '복도에 피난 온 사람들이 앉아 있다.'],
   [MAROME]: ['아침부터 우유 통 부딪는 소리가 난다.', '소들을 안쪽 울타리로 옮겼다.', '울타리에 사람들이 기대어 밤을 새운다.'],
   [TARAN]: ['광장 벽에 들것이 나란히 서 있다.', '종을 치는 간격이 짧아졌다.', '광장에 앉을 자리가 없다.'],
+  [ZUMFUT]: ['층마다 창을 열어 두고 아래층과 이야기한다.', '아래층 창에 덧문을 달았다.', '맨 위층까지 사람이 가득하다.'],
+  [KILN]: ['가마마다 연기가 곧게 오른다.', '장작을 지키는 사람을 따로 세웠다.', '가마 하나에만 불이 있고 모두 그 옆에서 잔다.'],
+  [DESSEL]: ['동쪽 문이 활짝 열려 있다.', '문을 두드리면 이름부터 묻는다.', '문을 못질하고 담 위로만 드나든다.'],
 };
 const ANY_TOWN = ['사람들이 한가하게 오간다.', '사람들이 문단속을 서두른다.', '밤새 불을 끄지 않는다.'] as const;
 

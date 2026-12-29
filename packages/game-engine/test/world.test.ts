@@ -70,7 +70,7 @@ describe('the world goes on by itself (A55)', () => {
   });
 
   it('lets every trouble have its turn, on a ground of its own, and what follows does follow', () => {
-    for (const floor of [1, 2]) {
+    for (const floor of [1, 2, 3]) {
       const s = run(floor, 900, () => 100);
       const all = INCIDENTS.filter((i) => i.floor === floor);
       expect(new Set(s.flatMap((x) => x.going.map((g) => g.id))).size).toBe(all.length);
@@ -82,7 +82,7 @@ describe('the world goes on by itself (A55)', () => {
       }
     }
     // and it goes on so: the last months bring as many of them as the first
-    for (const floor of [1, 2]) {
+    for (const floor of [1, 2, 3]) {
       const s = run(floor, 900), begun = (from: number) => s.slice(from, from + 300).reduce((n, x) => n + x.going.filter((g) => g.left === incident(g.id)!.steps).length, 0);
       expect(begun(600), String(floor)).toBeGreaterThan(begun(0) * 0.7);
     }
@@ -107,9 +107,9 @@ describe('the world goes on by itself (A55)', () => {
     expect(kept.length).toBeGreaterThan(5);
     for (const x of kept) expect(townMood(x, x.trader.kept!)).toBe('dire');
     // where there is one town it comes and goes
-    const one = run(3, 100).map((x) => x.trader.town);
+    const one = run(4, 100).map((x) => x.trader.town);
     expect(one).toContain(null);
-    expect(one).toContain('f3-zumfut');
+    expect(one).toContain('f4-rovia');
   });
 });
 
@@ -167,13 +167,13 @@ describe('the smiths of single towns (A56)', () => {
     }
   });
   it('offer another hand on the floor’s level, not a better one', () => {
-    for (const town of ['f1-reed-ferry', 'f1-lamp-dell', 'f2-marome', 'f2-taran']) for (const id of townWeapons(town)) {
+    for (const town of ['f1-reed-ferry', 'f1-lamp-dell', 'f2-marome', 'f2-taran', 'f3-kiln-hollow', 'f3-dessel']) for (const id of townWeapons(town)) {
       const common = shopWeapon(getItem(id)!.weapon!.type, getItem(id)!.gear!.floor)!;
       expect(dps(id) / dps(common.id), id).toBeGreaterThan(0.94);
       expect(dps(id) / dps(common.id), id).toBeLessThan(1.08);
     }
     // each town its own, and none of them in the common shop
-    for (const floor of [1, 2]) for (const t of FLOORS[floor]!.towns) for (const id of townWeapons(t.id)) expect(shopStock(floor)).not.toContain(id);
+    for (const floor of [1, 2, 3]) for (const t of FLOORS[floor]!.towns) for (const id of townWeapons(t.id)) expect(shopStock(floor)).not.toContain(id);
   });
 });
 
@@ -202,6 +202,6 @@ describe('the words of the world', () => {
       for (const then of [d.won.then, d.lost.then]) if (then) expect(incident(then)!.floor, d.id).toBe(d.floor);
     }
     // on the floors that are played, every ground gets its turn
-    for (const a of Object.values(HUNTING_AREAS)) if (a.floor <= 2) expect(INCIDENTS.some((d) => d.areaId === a.id), a.id).toBe(true);
+    for (const a of Object.values(HUNTING_AREAS)) if (a.floor <= 3) expect(INCIDENTS.some((d) => d.areaId === a.id), a.id).toBe(true);
   });
 });

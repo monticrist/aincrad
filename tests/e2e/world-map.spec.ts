@@ -28,26 +28,28 @@ test('a newcomer sees the town one starts in and the ways out of it, and nothing
   await shot(page, 'map-newcomer', info.project.name);
 });
 
+/** names that lie on each other or run off the chart */
+const crossed = (page: Page) => chart(page).evaluate((el) => {
+  const inside = el.getBoundingClientRect();
+  const all = [...el.querySelectorAll('.chart-place')].map((p) => ({ name: p.querySelector('.chart-name')!.textContent, parts: [...p.children].map((c) => c.getBoundingClientRect()) }));
+  const cut = all.filter((p) => p.parts.some((r) => r.left < inside.left - 8 || r.right > inside.right + 8 || r.top < inside.top - 1 || r.bottom > inside.bottom + 1)).map((p) => `${p.name} leaves the chart`);
+  return [...cut, ...all.flatMap((a, i) => all.slice(i + 1).filter((b) => a.parts.some((r) => b.parts.some((q) =>
+    Math.min(r.right, q.right) - Math.max(r.left, q.left) > 2 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 2))).map((b) => `${a.name} × ${b.name}`))];
+});
+
 test('a floor one knows all of: every place has room for its name, and opens', async ({ page }, info) => {
   await newcomer(page.request, 'mapa');
   await learn(page, Object.assign({}, ...GROUNDS.map((id, i) => ({ [`map:${id}:visited`]: 1, ...cells(id, 40 - i * 2) })), ...TOWNS.map((id) => ({ [id]: 1 }))));
   await page.goto('/world');
   await expect(chart(page).getByRole('button')).toHaveCount(21);
-  const crossed = () => chart(page).evaluate((el) => {
-    const inside = el.getBoundingClientRect();
-    const all = [...el.querySelectorAll('.chart-place')].map((p) => ({ name: p.querySelector('.chart-name')!.textContent, parts: [...p.children].map((c) => c.getBoundingClientRect()) }));
-    const cut = all.filter((p) => p.parts.some((r) => r.left < inside.left - 8 || r.right > inside.right + 8 || r.top < inside.top - 1 || r.bottom > inside.bottom + 1)).map((p) => `${p.name} leaves the chart`);
-    return [...cut, ...all.flatMap((a, i) => all.slice(i + 1).filter((b) => a.parts.some((r) => b.parts.some((q) =>
-      Math.min(r.right, q.right) - Math.max(r.left, q.left) > 2 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 2))).map((b) => `${a.name} × ${b.name}`))];
-  });
   await shot(page, 'map-floor', info.project.name);
-  expect(await crossed()).toEqual([]);
+  expect(await crossed(page)).toEqual([]);
   expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
 
   for (const town of ['호른카 마을', '라젤 마을', '메다이 마을', '갈밭나루', '등잔골', '톨바나']) {
     await chart(page).getByRole('button', { name: new RegExp(`^${town}`) }).click();
     await expect(chart(page).getByRole('button', { name: new RegExp(`^${town}`) })).toHaveAttribute('aria-pressed', 'true');
-    expect(await crossed(), `with ${town} open`).toEqual([]);
+    expect(await crossed(page), `with ${town} open`).toEqual([]);
   }
   await expect(page.getByRole('region', { name: '톨바나', exact: true })).toContainText('골짜기에 풍차가 늘어선 마을');
   await shot(page, 'map-town', info.project.name);
@@ -102,3 +104,27 @@ test('looking at the monsters alone does not make the news of the map go away', 
   await page.goto('/knowledge');
   await expect(page.getByRole('main').getByRole('link', { name: '호른카 마을', exact: true })).toBeVisible();
 });
+
+// the floors above are wide since A54 and A59; what lies on them is told by their ids alone here
+for (const { floor, grounds, towns, open } of [
+  { floor: 2, grounds: ['savanna', 'ledge-wood', 'east-crags', 'horn-gorge', 'labyrinth'], towns: ['marome', 'taran'], open: ['울바스', '마로메', '타란'] },
+  { floor: 3, grounds: ['mist', 'thicket', 'goat-ridge', 'breathing-marsh', 'labyrinth'], towns: ['kiln-hollow', 'dessel'], open: ['줌푸트', '숯막골', '데셀'] },
+]) {
+  test(`floor ${floor}, all of it known: every place has room for its name`, async ({ page }, info) => {
+    await newcomer(page.request, `map${'abcd'[floor]}x`);
+    await post(page.request, '/api/dev/floor', { frontier: floor });
+    await post(page.request, '/api/travel', { floor });
+    await learn(page, Object.assign({}, ...grounds.map((id, i) => ({ [`map:f${floor}-${id}:visited`]: 1, ...cells(`f${floor}-${id}`, 40 - i * 4) })), ...towns.map((id) => ({ [`town:f${floor}-${id}:place`]: 1 }))));
+    await page.goto('/world');
+    await expect(chart(page).getByRole('button')).toHaveCount(grounds.length + towns.length + 1);
+    await shot(page, `map-floor-${floor}`, info.project.name);
+    expect(await crossed(page)).toEqual([]);
+    for (const town of open) {
+      await chart(page).getByRole('button', { name: new RegExp(`^${town}`) }).click();
+      await expect(page.getByRole('region', { name: town, exact: true })).toBeVisible();
+      expect(await crossed(page), `with ${town} open`).toEqual([]);
+    }
+    expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+    await post(page.request, '/api/dev/floor', { frontier: 1 });
+  });
+}

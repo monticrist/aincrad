@@ -7,7 +7,7 @@
 // PACK=5,0    potions and teleport crystals taken along    POLICY='{"restAt":60}'   added to the starting policy
 // ERRANDS=5:1,5:3,8:6 [hours per row] [ground id part…]   instead: what errands (A49) come to for hunters of those levels, so many
 // in all, who just hunt on: how long a lot takes on each ground, and what being repaid adds to everything the hour brings
-import { BALANCE, ERRANDS, HUNTING_AREAS, NPC_ADVENTURERS, QUESTS, getItem, getMonster, shopWeapon } from '@aincrad/game-data';
+import { BALANCE, ERRANDS, HUNTING_AREAS, NPC_ADVENTURERS, QUESTS, armorTier, getItem, getMonster, shopWeapon } from '@aincrad/game-data';
 import { STARTING_POLICY, beginQuest, boutsTo, boutsToGround, cellFragment, goalOf, leadsTo, npcAlly, openStep, passTime, questStep, setOut, simulateHunting,
   stressOf, throughHunt, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
 import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
@@ -20,9 +20,11 @@ const H = BALANCE.hunting, G = BALANCE.gear, BOUT = H.boutSeconds * 1000, MIN = 
 const PROF = [0, 0, 30, 60, 90, 120, 145, 170, 200, 230, 260];
 const TEAM = ['npc-tank-1', 'npc-support-1', 'npc-striker-1', 'npc-tank-2', 'npc-striker-2'].map((id) => npcAlly(NPC_ADVENTURERS.find((n) => n.id === id)));
 const known = (floor) => Object.fromEntries([...new Set(Object.values(HUNTING_AREAS).filter((a) => a.floor === floor).flatMap((a) => a.roads.map((r) => r.town)))].map((t) => [townFragment(t), 'verified']));
+/** whoever has just come up a floor still wears what the last one sold */
+const from = (floor) => Math.max(1, floor - 1);
 const hunter = (level, size, floor) => ({
   ...liveState({ level, prof: PROF[Math.min(level, 10)], potions: level < 2 ? Math.min(3, potions) : potions, crystals,
-    ...(level >= 3 && { armorDef: G.firstArmor }), ...(level >= 5 && { weapon: shopWeapon('oneHandedSword', 1).id }) }),
+    ...(level >= 3 && { armorDef: armorTier(from(floor)) }), ...(level >= 5 && { weapon: shopWeapon('oneHandedSword', from(floor)).id }) }),
   knowledge: known(floor), knowledgeCounts: {},
   ...(size > 1 && { party: { role: 'striker', leader: true, allies: structuredClone(TEAM.slice(0, size - 1)) } }),
 });
@@ -152,7 +154,7 @@ const stories = QUESTS.filter((q) => q.endings && (!wanted.length || wanted.some
 if (process.env.ERRANDS) {
   const cases = process.env.ERRANDS.split(',').map((c) => c.split(':').map(Number));
   console.log(`${lives} hours a row, potions ${potions}. Hours a lot takes; Col an hour: from kills + everything sold = in all, and what errands add to it; deaths per 100 h`);
-  for (const area of Object.values(HUNTING_AREAS).filter((a) => a.floor === 1 && (!wanted.length || wanted.some((w) => a.id.includes(w))))) {
+  for (const area of Object.values(HUNTING_AREAS).filter((a) => (wanted.length ? wanted.some((w) => a.id.includes(w)) : a.floor === 1))) {
     for (const [level, size = 1] of cases) {
       const h = haul(area, level, size, lives), lots = ERRANDS.map((e) => ({ e, perHour: Math.min(...Object.entries(e.wants).map(([id, k]) => (h.drops[id] ?? 0) / k)) })).filter((l) => l.perHour > 0);
       const more = lots.reduce((v, { e, perHour }) => v + perHour * (repaid(e.gives) - sold(e.wants)), 0), all = h.col + h.sold;

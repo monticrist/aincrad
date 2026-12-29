@@ -1362,14 +1362,22 @@ export const ERRAND_LOTS = {
   'f2-buttons': { wants: { lesserTaurusStrikerMaterial: 8 }, gives: { col: 60, items: { cream: 5 } } },
   'f2-hoops': { wants: { taurusRingHurlerMaterial: 10 }, gives: { col: 55, items: { blackBread: 4 } } },
   'f2-litters': { wants: { taurusIronGuardMaterial: 10 }, gives: { col: 105 } },
+  // the third floor (A59): its materials bring 10 Col each
+  'f3-treads': { wants: { barkBulwarkMaterial: 10 }, gives: { col: 130 } },
+  'f3-needles': { wants: { raftSpiderMaterial: 10 }, gives: { col: 25, items: { healingPotion: 2 } } },
+  'f3-horns': { wants: { bighornGoatMaterial: 10 }, gives: { col: 130 } },
+  'f3-tinder': { wants: { mistRootGuardMaterial: 10 }, gives: { col: 65, items: { blackBread: 5 } } },
+  'f3-hooks': { wants: { kopisSpiderMaterial: 10 }, gives: { col: 130 } },
+  'f3-masks': { wants: { fogBellowMaterial: 10 }, gives: { col: 100, items: { cream: 6 } } },
   'f1-chalk': { wants: { oreShard: 18 }, gives: { items: { teleportCrystal: 1 } } },
 } as const;
 
 /**
- * Who carries more Col than its floor's share (`gear.monsterCol`): what stands on the harder of floor 2's grounds (A54), or
- * nobody would go there. Not in BALANCE, which goes to the browser: these are names of creatures.
+ * Who carries more Col than its floor's share (`gear.monsterCol`): what stands on the harder grounds of floors 2 and 3 (A54,
+ * A59), or nobody would go there. Not in BALANCE, which goes to the browser: these are names of creatures.
  */
-export const MONSTER_DEARER: Readonly<Record<string, number>> = { hornDrover: 1.5, lesserTaurusStriker: 1.7, taurusRingHurler: 1.5, taurusIronGuard: 1.7 };
+export const MONSTER_DEARER: Readonly<Record<string, number>> = { hornDrover: 1.5, lesserTaurusStriker: 1.7, taurusRingHurler: 1.5, taurusIronGuard: 1.7,
+  fogBellow: 1.1, kopisSpider: 1.1, mistRootGuard: 1.4, barkBulwark: 1.5, raftSpider: 1.35 };
 
 /** A search order changes which groups hunters approach. Surprise attacks are rolled separately. */
 export function fieldPackRange(hunters: number, search: 'cautious' | 'normal' | 'packs' = 'normal') {

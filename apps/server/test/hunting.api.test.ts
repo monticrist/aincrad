@@ -18,8 +18,8 @@ import { seedWorld } from '../src/db/seed.ts';
 import { activities, characterEvents, characters, characterSkills, inventoryItems, npcCareers, worldFloors } from '../src/db/schema.ts';
 
 const config = loadConfig({
-  // This suite now creates more than twenty independent test accounts.
-  AUTH_RATE_MAX: '40', NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
+  // This suite now creates some forty independent test accounts.
+  AUTH_RATE_MAX: '60', NODE_ENV: 'test', DEV_LOGIN: 'true', PUBLIC_ORIGIN: 'http://localhost:5173', SESSION_SECRET: 'test-secret-test-secret',
 } as NodeJS.ProcessEnv);
 
 const SAFE: HuntingPolicy = { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'balanced' };

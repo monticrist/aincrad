@@ -205,7 +205,8 @@ describe('how a boss changes, after a raid', () => {
       labelKo: '기본 공격', state: confidenceFor(fact('ability:lordSlash'), swings), valueKo: expect.stringMatching(/^도끼 휘두르기/), observations: swings, isNew: true,
     });
     // the one who stayed away: the very same answer as before the raid
-    expect((await away.archive()).body).toBe(heard);
+    const timeless = (body: string) => body.replace(/"asOf":"[^"]+"/, '');
+    expect(timeless((await away.archive()).body)).toBe(timeless(heard));
 
     // it stays with the account when the character is gone
     await handle.db.update(characters).set({ status: 'dead', diedAt: new Date(t) }).where(eq(characters.id, lead.id));

@@ -49,8 +49,8 @@ describe('persistent autonomous NPC careers',()=>{
       if(x.home!=='f1-town-of-beginnings')expect(homeGrounds(x.home,areas),x.id).toContain(goes.id);
     }
   });
-  it('leaves no town of the first two floors without somebody to hire',()=>{
-    for(const floor of [1,2])for(const town of FLOORS[floor]!.towns)
+  it('leaves no town of the first three floors without somebody to hire',()=>{
+    for(const floor of [1,2,3])for(const town of FLOORS[floor]!.towns)
       expect(NPC_ADVENTURERS.filter(x=>x.home===town.id).length,town.id).toBeGreaterThanOrEqual(2);
   });
   it('does not revive or advance the dead',()=>{
