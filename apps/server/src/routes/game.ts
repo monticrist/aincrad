@@ -25,7 +25,7 @@ import { devAdvance, keepWorld, settleAccount, startActivity, stopActivity, upda
 import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOrigin, findLivingCharacter, readOrigin, redrawOrigin, setSkillSlot } from '../services/characters.ts';
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
-import { buyItem, equipItem, grantItem, repairWeapon, sellItem, unequip } from '../services/inventory.ts';
+import { buyItem, equipItem, grantItem, lendWeapon, repairWeapon, sellItem, unequip } from '../services/inventory.ts';
 import { addObservations, fieldKnowledge } from '../services/knowledge.ts';
 import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
 import { membershipOf, createParty, dismissMember, hireNpc, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
@@ -633,6 +633,13 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     return dashboard(account.id);
   });
 
+  app.post('/api/inventory/basic-weapon', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    await lendWeapon(db, account.id, now());
+    return dashboard(account.id);
+  });
+
   app.post('/api/inventory/repair', mutateLimit, async (req) => {
     const account = requireAccount(req);
     const { inventoryId } = parse(equipSchema, req.body);
@@ -667,7 +674,9 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     /** QA only: put a character at a level and give items, so later content can be reached quickly */
     app.post('/api/dev/character', async (req) => {
       const account = requireAccount(req);
-      const body = parse(z.object({ level: z.number().int().min(1).max(BALANCE.xp.maxLevel).optional(), items: z.record(z.string().max(40), z.number().int().min(1).max(99)).optional() }), req.body);
+      const body = parse(z.object({ level: z.number().int().min(1).max(BALANCE.xp.maxLevel).optional(), items: z.record(z.string().max(40), z.number().int().min(1).max(99)).optional(),
+        /** how worn the weapon in its hand is */
+        durability: z.number().int().min(1).max(BALANCE.weapon.maxDurability).optional() }), req.body);
       const ch = await findLivingCharacter(db, account.id);
       if (!ch) throw new GameError('no_character');
       await db.transaction(async (tx) => {
@@ -675,6 +684,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
           const maxHp = maxHpFor(body.level, ch.attributes);
           await tx.update(characters).set({ level: body.level, xp: 0, maxHp, hp: maxHp }).where(eq(characters.id, ch.id));
         }
+        if (body.durability) await tx.update(inventoryItems).set({ durability: body.durability }).where(and(eq(inventoryItems.characterId, ch.id), eq(inventoryItems.equippedSlot, 'weapon')));
         for (const [itemId, q] of Object.entries(body.items ?? {})) if (getItem(itemId)) await grantItem(tx, ch.id, itemId, q);
       });
       return { ok: true };

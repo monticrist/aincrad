@@ -7,7 +7,7 @@ import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getMonster, get
 import {
   addAttackStats, boutsToGround, characterFeatures, enterTown, getTown, leaveTown, setOut, setOutFor, townKnown, turnTo, maxHpFor, mergePartyPsycheReport, mergePsycheReport, npcAlly, playerAlly, huntInTurns, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
   type CampReport, type HuntParty, type HuntSkill, type HuntState,
-  huntRules, moveConditions, fieldSuggestion, CAMP_FOOD, mergeCampReport, bountyOn, groundMood, groundNow, worldStepAt, worldStepStart,
+  huntRules, repairLine, moveConditions, fieldSuggestion, CAMP_FOOD, mergeCampReport, bountyOn, groundMood, groundNow, worldStepAt, worldStepStart,
 } from '@aincrad/game-engine';
 import { ATTRIBUTE_KEYS, CHAIN_BASIC, CHAIN_WAIT, speciesTables, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
@@ -18,7 +18,7 @@ import { eachInTurn, inTurns, Turnstile } from '../turns.ts';
 import { campReportView, createPendingChoices, lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { killCharacter } from './death.ts';
 import { addEvent, retellEvent } from './events.ts';
-import { consumeStack, grantItem, inventoryOf, saveWeaponWear, weaponOf } from './inventory.ts';
+import { consumeStack, grantItem, inventoryOf, itemName, repairAll, settleWeapons, spareWeapons, weaponOf } from './inventory.ts';
 import { addObservations, learnBossTraces, type KnownFact, fieldKnowledge, requireFloor } from './knowledge.ts';
 import { runningBattleOf } from './party.ts';
 import { calledHome, departureOf } from './raidRoster.ts';
@@ -129,14 +129,16 @@ const factsFor = (area: HuntingAreaDef, quarry: readonly string[] = []) =>
 export async function loadHuntState(
   tx: Tx | Db, ch: CharacterRow, act: ActivityRow | null, withKnowledge = true,
   /** what the character's stories have it go after there, and leave alone */ { quarry = [], spare = [] }: { quarry?: string[]; spare?: string[] } = {},
-): Promise<{ weaponId: string; state: HuntState; skillRows: Map<string, HuntSkill> } | null> {
+): Promise<{ weaponId: string | null; state: HuntState; skillRows: Map<string, HuntSkill> } | null> {
   const [inv, skills] = await Promise.all([
     inventoryOf(tx, ch.id),
     tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id)),
   ]);
   const weaponRow = inv.find((i) => i.equippedSlot === 'weapon');
   const weapon = weaponRow && weaponOf(weaponRow);
-  if (!weaponRow || !weapon) return null;
+  // Its last weapon may have broken on this very hunt (A58): it is on its way home with bare hands.
+  if (!weapon && act?.type !== 'hunting') return null;
+  const { bareHands } = BALANCE.weapon;
   const armorRow = inv.find((i) => i.equippedSlot === 'armor');
   const slotted = (id: string): HuntSkill | null => {
     const s = skills.find((x) => x.skillId === id && activeSkill(x));
@@ -155,12 +157,15 @@ export async function loadHuntState(
     ...(area && await floorCleared(tx, area.floor) ? { xpMult: BALANCE.frontier.clearedFloorXpMult } : {}),
     level: ch.level, xp: ch.xp, hp: ch.hp, maxHp: ch.maxHp, attributes: ch.attributes,
     familiarity: ch.familiarity,
-    weapon, weaponDurability: weaponRow.durability, armorDef: armorRow ? getItem(armorRow.itemId)?.armor?.def ?? 0 : 0,
+    ...(weaponRow && weapon ? { weapon, weaponDurability: weaponRow.durability, carried: { id: weaponRow.id, itemId: weaponRow.itemId } }
+      : { bare: true, weapon: { type: 'oneHandedSword' as const, atk: bareHands.atk, intervalMs: bareHands.intervalMs, strengthScale: bareHands.strengthScale } }),
+    spares: spareWeapons(inv, ch.level, slotted),
+    armorDef: armorRow ? getItem(armorRow.itemId)?.armor?.def ?? 0 : 0,
     life: Object.fromEntries(LIFE.flatMap(s => {
       const row = slotted(s.id);
       return row ? [[s.id, row.proficiency]] : [];
     })),
-    weaponSkill: slotted(weaponSkillFor(weapon.type)), searching: slotted('searching'), hiding: slotted('hiding'),
+    weaponSkill: weapon ? slotted(weaponSkillFor(weapon.type)) : null, searching: slotted('searching'), hiding: slotted('hiding'),
     potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0,
     crystals: inv.find((i) => i.itemId === 'teleportCrystal')?.quantity ?? 0,
     ...(st.combatRules ? { combatRules: st.combatRules } : {}),
@@ -174,7 +179,7 @@ export async function loadHuntState(
   };
   const skillRows = new Map<string, HuntSkill>();
   for (const s of [state.weaponSkill, state.searching, state.hiding]) if (s) skillRows.set(s.id, s);
-  return { weaponId: weaponRow.id, state, skillRows };
+  return { weaponId: weaponRow?.id ?? null, state, skillRows };
 }
 
 const addCounts = (a: Record<string, number> = {}, b: Record<string, number>) => {
@@ -273,10 +278,13 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     .slice(-BALANCE.hunting.traceBouts);
 
   // The inventory row is authoritative across sessions, including unwatched settlements.
-  if (r.state.weaponDurability != null && r.state.weaponDurability !== loaded.state.weaponDurability) {
-    await saveWeaponWear(tx, ch.id, loaded.weaponId, r.state.weaponDurability);
+  const inHand = r.state.carried && { id: r.state.carried.id, durability: r.state.weaponDurability! };
+  if (r.broken.length || (inHand && inHand.durability !== loaded.state.weaponDurability)) {
+    await settleWeapons(tx, ch.id, r.broken.map((b) => b.weapon.id), inHand ?? null);
   }
-  for (const sk of [r.state.weaponSkill, r.state.searching, r.state.hiding]) {
+  for (const b of r.broken) await addEvent(tx, ch.id, 'weapon_broke', { name: itemName(b.weapon.itemId), next: b.next && itemName(b.next.itemId), areaId: area.id }, settledTo);
+  const { [r.state.weaponSkill?.id ?? '']: _, ...laidAside } = r.state.laidAside ?? {};
+  for (const sk of [r.state.weaponSkill, ...Object.values(laidAside), r.state.searching, r.state.hiding]) {
     if (!sk) continue;
     await tx.update(characterSkills).set({ proficiency: sk.proficiency, recentUse: sk.recent })
       .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, sk.id)));
@@ -390,10 +398,12 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
 
   const backInTown = r.outcome === 'withdrawn' || r.outcome === 'escaped';
   const reached = backInTown ? getTown(r.arrivedAt!)! : null;
+  // Home for a repair only (A58): the weapon is seen to, and the hunt goes on where it was.
+  const goesOn = r.outcome === 'withdrawn' && report.stopReason === 'worn' && !act.params.travelTo && inHand ? inHand : null;
   // A night at the inn restores HP in any town. Stress only eases with time spent where the crime-prevention code holds.
   // (never above the maximum: what was stored may come from a time when the same level had more HP)
   const hp = backInTown ? r.state.maxHp : Math.min(r.state.hp, r.state.maxHp);
-  const familiarity = reached?.safeZone && r.state.familiarity.psyche
+  const familiarity = reached?.safeZone && !goesOn && r.state.familiarity.psyche
     ? { ...r.state.familiarity, psyche: enterTown(r.state.familiarity.psyche, settledTo.getTime()) }
     : r.state.familiarity;
   const [after] = await tx.update(characters).set({
@@ -410,7 +420,9 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     bouts: act.totals.bouts + r.boutsUsed,
     col: (act.totals.col ?? 0) + col,
   };
-  if (reached) {
+  if (goesOn) await repairAll(tx, ch.id);
+  if (goesOn) await addEvent(tx, ch.id, 'weapon_repaired', { name: itemName(r.state.carried!.itemId), town: reached!.id, areaId: area.id, from: goesOn.durability }, settledTo);
+  if (reached && !goesOn) {
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
     await addEvent(tx, ch.id, r.outcome === 'escaped' ? 'hunt_escaped' : 'hunt_withdrawn', {
       areaId: area.id, town: reached.id, ...(act.params.travelTo && { travelTo: act.params.travelTo }),
@@ -421,6 +433,19 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   await followHunt(tx, after!, stories, hunt, reached?.id ?? null);
   await followErrands(tx, after!, errands, hunt);
   if (reached) await hearErrands(tx, after!, reached.id, settledTo);
+  if (goesOn) {
+    const at = await whereabouts(tx, after!), far = boutsToGround(area, at.here, at.routes);
+    const { allyHp: _hp, allyRecovery: _supplies, ...told } = report;
+    await tx.update(activities).set({
+      checkpointAt: settledTo, rngState: r.rngState, totals,
+      state: {
+        ...told, stopReason: null, ...huntRules(), formation: r.state.formation, trace,
+        companions: report.companions?.map((c) => ({ ...c, hp: c.maxHp })),
+        ...(far > 0 ? { phase: 'approach' as const, walk: setOut(at.here, far) } : { phase: 'hunting' as const }),
+      },
+    }).where(eq(activities.characterId, ch.id));
+    return { bouts: r.boutsUsed, levelsGained: r.levelsGained };
+  }
   if (reached) return { bouts: r.boutsUsed, levelsGained: r.levelsGained, stopped: r.outcome };
   await tx.update(activities).set({
     checkpointAt: settledTo, rngState: r.rngState, totals,
@@ -625,6 +650,8 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     }
     const loaded = await loadHuntState(tx, ch, null);
     if (!loaded) throw new GameError('no_weapon');
+    // It would turn round after the first fight, or lose the weapon in it (A58). Repairs are free in every town.
+    if (loaded.state.weaponDurability! <= repairLine(req.policy)) throw new GameError('weapon_worn');
     checkHuntChoices(req.policy, loaded.state.weaponSkill, at.facts, ch.huntingPolicy);
     const risk = estimateAreaRisk(area, at.facts, ch.level);
     if ((risk === 'high' || risk === 'uncertain' || risk === 'immediate') && !req.acknowledgeRisk) {
@@ -670,12 +697,17 @@ export async function stopActivity(db: Db, accountId: string, now: Date, reason:
       const { state } = existing, area = getHuntingArea(existing.params.areaId ?? '');
       const trip = state.walk?.trip;
       // already on the way home: without another town named there is nothing to change
-      if (!area || (state.phase === 'returning' && !trip && !town)) return;
+      if (!area) return;
+      if (state.phase === 'returning' && !trip && !town) {
+        // On its way to have the weapon repaired (A58): called back, it stays in town.
+        if (state.stopReason === 'worn') await tx.update(activities).set({ state: { ...state, stopReason: reason } }).where(eq(activities.characterId, ch.id));
+        return;
+      }
       const goal = recallTo(area, state, ch.attributes, town);
       if (!goal) throw new GameError('town_unknown');
       const mark = { ...(town && { named: true as const }), ...(trip && { trip }) };
       const turned = state.walk?.to === goal ? { walk: { ...state.walk, ...mark } } : turnTo(area, goal, { walk: state.walk, attributes: ch.attributes }, mark);
-      await tx.update(activities).set({ state: { ...state, ...turned, stopReason: state.stopReason ?? reason } }).where(eq(activities.characterId, ch.id));
+      await tx.update(activities).set({ state: { ...state, ...turned, stopReason: state.stopReason === 'worn' ? reason : state.stopReason ?? reason } }).where(eq(activities.characterId, ch.id));
       if (state.walk?.to !== goal) await addEvent(tx, ch.id, 'hunt_recall', { areaId: area.id, reason, town: goal }, now);
       return;
     }

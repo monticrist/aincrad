@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { and, eq, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse, ShopItemView, ShopResponse } from '@aincrad/shared';
-import { BALANCE, HUNTING_AREAS, getNpc } from '@aincrad/game-data';
+import { BALANCE, HUNTING_AREAS, STARTER_WEAPON, getItem, getNpc } from '@aincrad/game-data';
 const NPC_NAME = (id: string) => getNpc(id)!.nameKo;
 import { createNpcCareer, Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
 import { area, makeState, singleClashSeed } from '../../../packages/game-engine/test/hunting-helpers.ts';
@@ -11,10 +11,11 @@ import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
 import { loadHuntState, settleOverdue } from '../src/services/activity.ts';
+import { grantItem } from '../src/services/inventory.ts';
 import { areaViews, estimateAreaRisk } from '../src/services/hunting.ts';
 import { fieldKnowledge, knowledgeMap, mergeObservations } from '../src/services/knowledge.ts';
 import { seedWorld } from '../src/db/seed.ts';
-import { activities, characters, characterSkills, inventoryItems, npcCareers, worldFloors } from '../src/db/schema.ts';
+import { activities, characterEvents, characters, characterSkills, inventoryItems, npcCareers, worldFloors } from '../src/db/schema.ts';
 
 const config = loadConfig({
   // This suite now creates more than twenty independent test accounts.
@@ -181,8 +182,8 @@ describe('offline hunting', () => {
     const loaded = await loadHuntState(handle.db, current!, activity!);
     expect(loaded).not.toBeNull();
     // R1.6b Phase D: a hunt started now runs on the shared combat foundations, and its saved state says so
-    expect(activity!.state.combatRules).toBe('hunt-2');
-    expect(loaded!.state.combatRules).toBe('hunt-2');
+    expect(activity!.state.combatRules).toBe('hunt-3');
+    expect(loaded!.state.combatRules).toBe('hunt-3');
     const seed = singleClashSeed(loaded!.state, HUNTING_AREAS['f1-labyrinth-outskirts']!, activity!.params.policy!);
     await seedHunt(p, seed);
     t += 15000;
@@ -197,6 +198,111 @@ describe('offline hunting', () => {
     expect(persisted!.durability).toBe(99);
     expect((await p.dash()).character!.inventory.find(i => i.id === weapon.id)!.weapon?.durability).toBe(99);
     expect((await p.post('/api/inventory/repair', { inventoryId: weapon.id })).json().error).toBe('not_in_town');
+  });
+
+  // ---- A58: weapons break
+  /** a trained swordsman in Tolbana with a sword as worn as told, facing armed kobolds next door */
+  async function swordsman(name: string, durability: number) {
+    const p = await player(name), ch = (await p.dash()).character!;
+    // far more HP than anybody has: these tests are about the weapon, and the kobolds must not end them first
+    const hero = { ...makeState({ level: 12, prof: 90, armorDef: 4, weapon: 'ironSword' }), maxHp: 5000 };
+    await handle.db.update(characters).set({ level: 12, attributes: hero.attributes, hp: hero.maxHp, maxHp: hero.maxHp, rngSeed: 5, town: 'f1-tolbana' }).where(eq(characters.id, ch.id));
+    const weapon = ch.inventory.find((i) => i.equippedSlot === 'weapon')!;
+    await handle.db.update(inventoryItems).set({ itemId: 'ironSword', durability }).where(eq(inventoryItems.id, weapon.id));
+    await handle.db.update(characterSkills).set({ proficiency: 90 }).where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, 'oneHandedSword')));
+    const hunt = (policy: Partial<HuntingPolicy>) => p.post('/api/activity/start', { type: 'hunting', areaId: 'f1-labyrinth-outskirts', acknowledgeRisk: true,
+      policy: { ...RECKLESS, chain: ['slant', 'basic'], defenseStyle: 'balanced', ...policy } });
+    const feed = async (type: string) => (await handle.db.select().from(characterEvents).where(eq(characterEvents.characterId, ch.id))).filter((e) => e.type === type).map((e) => e.payload);
+    /** on, a minute at a time and back at full HP, until something has happened */
+    const until = async (done: () => Promise<boolean>) => {
+      for (let i = 0; i < 240; i++) {
+        t += 15_000 * 4;
+        await handle.db.update(characters).set({ hp: hero.maxHp }).where(and(eq(characters.id, ch.id), eq(characters.status, 'alive')));
+        await p.dash();
+        if (await done()) return;
+      }
+      throw new Error('nothing happened');
+    };
+    return { p, id: ch.id, weapon, hunt, feed, until, me: async () => (await p.dash()).character! };
+  }
+
+  it('a weapon that breaks is gone for good, and the hunt goes on with one from the pack', async () => {
+    const s = await swordsman('breaks1', 1);
+    await handle.db.transaction((tx) => grantItem(tx, s.id, 'smallSword', 1));
+    const spare = (await s.me()).inventory.find((i) => i.itemId === 'smallSword')!;
+    expect((await s.hunt({ repairAt: 0 })).statusCode).toBe(200);
+    await s.until(async () => (await s.feed('weapon_broke')).length > 0);
+    expect((await s.feed('weapon_broke'))[0]).toMatchObject({ name: '아이언 소드', next: '스몰 소드' });
+    const c = await s.me();
+    expect(c.inventory.some((i) => i.id === s.weapon.id)).toBe(false);
+    expect(c.inventory.find((i) => i.equippedSlot === 'weapon')?.id).toBe(spare.id);
+    expect(c.activity?.type).toBe('hunting');
+  });
+
+  it('without another weapon the hunter flees to town with bare hands, and stays there', async () => {
+    const s = await swordsman('breaks2', 1);
+    expect((await s.hunt({ repairAt: 0 })).statusCode).toBe(200);
+    await s.until(async () => (await s.feed('weapon_broke')).length > 0);
+    let c = await s.me();
+    expect(c.inventory.some((i) => i.weapon)).toBe(false);
+    if (c.activity) expect(c.activity).toMatchObject({ phase: 'returning', weaponCall: 'unarmed' });
+    await s.until(async () => !(await s.me()).activity);
+    c = await s.me();
+    expect((await s.feed('hunt_withdrawn'))[0]).toMatchObject({ reason: 'unarmed' });
+    expect((await s.hunt({})).json().error).toBe('no_weapon');
+  });
+
+  it('nobody is stuck without a weapon: who cannot pay for one is given the simplest, once a day', async () => {
+    const s = await swordsman('stuck', 30), ask = () => s.p.post('/api/inventory/basic-weapon', {});
+    const poor = () => handle.db.update(characters).set({ col: BALANCE.weapon.lend.belowCol - 1 }).where(eq(characters.id, s.id));
+    expect(BALANCE.weapon.lend.belowCol).toBe(getItem(STARTER_WEAPON.oneHandedSword)!.buy);
+    await poor();
+    expect((await ask()).json().error).toBe('weapon_not_needed');
+    await handle.db.delete(inventoryItems).where(eq(inventoryItems.id, s.weapon.id));
+    await handle.db.update(characters).set({ col: BALANCE.weapon.lend.belowCol }).where(eq(characters.id, s.id));
+    expect((await ask()).json().error).toBe('weapon_not_needed');
+    await poor();
+    expect((await ask()).statusCode).toBe(200);
+    const given = (await s.me()).inventory.find((i) => i.weapon)!;
+    expect(given).toMatchObject({ itemId: 'smallSword', equippedSlot: 'weapon' });
+    // selling it again and again is no way to earn
+    await s.p.post('/api/inventory/unequip', { slot: 'weapon' });
+    expect((await s.p.post('/api/shop/sell', { inventoryId: given.id, quantity: 1 })).statusCode).toBe(200);
+    await poor();
+    expect((await ask()).json().error).toBe('weapon_given_today');
+    advance(24 * 60 + 1);
+    expect((await ask()).statusCode).toBe(200);
+  });
+
+  it('goes home at the line, has the weapon repaired and hunts on; called back meanwhile, it stays', async () => {
+    const s = await swordsman('repairs', 53);
+    await handle.db.transaction((tx) => grantItem(tx, s.id, 'smallSword', 1, null, { durability: 7 }));
+    expect((await s.hunt({ repairAt: 50 })).statusCode).toBe(200);
+    await s.until(async () => (await s.me()).activity?.weaponCall === 'worn');
+    expect((await s.me()).inventory.find((i) => i.id === s.weapon.id)!.weapon!.durability).toBeLessThanOrEqual(50);
+    await s.until(async () => (await s.feed('weapon_repaired')).length > 0);
+    const c = await s.me();
+    expect(c.activity).toMatchObject({ type: 'hunting', weaponCall: null });
+    expect(c.inventory.find((i) => i.itemId === 'smallSword')!.weapon!.durability).toBe(100);
+    expect(c.inventory.find((i) => i.id === s.weapon.id)!.weapon!.durability).toBeGreaterThan(50);
+    expect(await s.feed('hunt_withdrawn')).toHaveLength(0);
+    // again, but now the player wants it back
+    await handle.db.update(inventoryItems).set({ durability: 51 }).where(eq(inventoryItems.id, s.weapon.id));
+    await s.until(async () => (await s.me()).activity?.weaponCall === 'worn');
+    expect((await s.p.post('/api/activity/stop', {})).statusCode).toBe(200);
+    await s.until(async () => !(await s.me()).activity);
+    expect((await s.feed('hunt_withdrawn'))[0]).toMatchObject({ reason: 'player' });
+    expect(await s.feed('weapon_repaired')).toHaveLength(1);
+  });
+
+  it('does not set out with a weapon at or under the line, nor with a used-up one from before', async () => {
+    const s = await swordsman('wornOut', 20);
+    expect((await s.hunt({})).json().error).toBe('weapon_worn');
+    expect((await s.hunt({ repairAt: 19 })).statusCode).toBe(200);
+    const o = await swordsman('usedUp', 0);
+    expect((await o.hunt({ repairAt: 0 })).json().error).toBe('weapon_worn');
+    expect((await o.p.post('/api/inventory/repair', { inventoryId: o.weapon.id })).statusCode).toBe(200);
+    expect((await o.hunt({})).statusCode).toBe(200);
   });
 
   it('defers private hunts, sends committed deltas once, and never grants extra loot or mastery on replay', async () => {

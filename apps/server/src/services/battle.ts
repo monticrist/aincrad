@@ -23,7 +23,7 @@ import { addEvent, audit } from './events.ts';
 import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { killCharacter } from './death.ts';
 import { recordCol } from './ledger.ts';
-import { consumeStack, grantItem, saveWeaponWear, weaponOf } from './inventory.ts';
+import { consumeStack, grantItem, itemName, settleWeapons, spareWeapons, weaponOf } from './inventory.ts';
 import { engrave } from './climb.ts';
 import { floorCleared } from './quests.ts';
 import { dissolveRaid, tellRaid } from './raidRoster.ts';
@@ -155,10 +155,21 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       const unlocked = skill && activeSkill(skill) ? unlockedSwordSkills(skill.skillId, skill.proficiency) : [];
       const policy = normalizePolicy(c.huntingPolicy ?? { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'opportunistic' });
       const technique = battleTechniques(policy, unlocked);
+      const skillRows = await tx.select().from(characterSkills).where(eq(characterSkills.characterId, c.id));
+      const spares = policy.spareWeapons === false ? [] : spareWeapons(inv, c.level, (id) => {
+        const row = skillRows.find((x) => x.skillId === id && activeSkill(x));
+        return row ? { id: row.skillId, proficiency: row.proficiency, recent: row.recentUse } : null;
+      }).slice(0, BALANCE.weapon.sparesInBattle).map((w) => {
+        const own = battleTechniques(policy, w.skill ? unlockedSwordSkills(w.skill.id, w.skill.proficiency) : []);
+        return {
+          weapon: w.stats, weaponId: w.id, weaponDurability: w.durability, proficiency: w.skill?.proficiency ?? 0,
+          swordSkills: own.skills.map((x) => ({ ...x, ...swordSkillEffect(c.familiarity, x) })), ...(own.plan ? { plan: own.plan } : {}),
+        };
+      });
       combatants.push(playerCombatant({
         id: unitId, nameKo: c.name, role: mem.role, partyId: p.id, accountId: c.accountId, characterId: c.id, level: c.level, hp: c.hp, maxHp: c.maxHp,
         regeneration: c.familiarity.regeneration,
-        proficiency: skill && activeSkill(skill) ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, weaponDurability: weaponRow.durability, armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
+        proficiency: skill && activeSkill(skill) ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, spares, weaponDurability: Math.max(1, weaponRow.durability), armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
         swordSkills: technique.skills.map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })), ...(technique.plan ? { plan: technique.plan } : {}),
         ...(mem.seeksLast && enc.boss ? { seeksLast: true } : {}),
         potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0, retreatAt: Math.max(0.1, policy.retreatAt / 100),
@@ -387,18 +398,27 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
       await tx.delete(partyMembers).where(eq(partyMembers.characterId, c.id));
       continue;
     }
-    if (u.weaponId && u.weaponDurability != null && u.weaponDurability !== b.init.combatants.find(x => x.id === u.id)?.weaponDurability) {
-      await saveWeaponWear(tx, c.id, u.weaponId, u.weaponDurability);
+    const entered = b.init.combatants.find(x => x.id === u.id);
+    const gone = u.brokenWeapons ?? [], inHand = u.weaponId && u.weaponDurability != null ? { id: u.weaponId, durability: u.weaponDurability } : null;
+    if (gone.length || (inHand && inHand.durability !== entered?.weaponDurability)) {
+      const names = (await tx.select().from(inventoryItems).where(eq(inventoryItems.characterId, c.id)));
+      const itemOf = (id?: string) => names.find((x) => x.id === id)?.itemId;
+      await settleWeapons(tx, c.id, gone, inHand);
+      for (const [i, id] of gone.entries()) {
+        const itemId = itemOf(id), drawn = itemOf(gone[i + 1] ?? inHand?.id);
+        if (itemId) await addEvent(tx, c.id, 'weapon_broke', { name: itemName(itemId), next: drawn ? itemName(drawn) : null, encounterId: enc.id }, at);
+      }
     }
     const xpTotal = defeated.reduce((sum, mon) =>
       sum + mon.xp * killXpMultiplier(enc.floor, c.level, mon.level), 0);
     const offeredXp = Math.round(Math.round(xpTotal * C.xpScale) * fieldXpScale(enc.floor, c.level));
     const xp = applyFloorXp(enc.floor, c.level, c.xp, offeredXp);
     const earnedXp = xp.credited;
-    const [equipped] = u.weaponType ? await tx.select().from(characterSkills)
-      .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, weaponSkillFor(u.weaponType)))) : [];
+    const weaponType = entered?.weaponType;
+    const [equipped] = weaponType ? await tx.select().from(characterSkills)
+      .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, weaponSkillFor(weaponType)))) : [];
     const { attributes, familiarity, skill } = battlePractice(s, events, u.id, enc.floor, c.attributes, c.familiarity,
-      equipped && activeSkill(equipped) ? { id: equipped.skillId, proficiency: equipped.proficiency, recent: equipped.recentUse } : undefined, b.init.growthVersion);
+      equipped && activeSkill(equipped) ? { id: equipped.skillId, proficiency: equipped.proficiency, recent: equipped.recentUse } : undefined, b.init.growthVersion, weaponType);
     if (skill && equipped && skill.proficiency > equipped.proficiency) {
       await tx.update(characterSkills).set({ proficiency: skill.proficiency, recentUse: skill.recent })
         .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, skill.id)));
@@ -754,6 +774,8 @@ export function viewEvent(
       return { t: e.t, k: e.k, u: e.u, until: e.until, res: e.reason };
     case 'down':
       return { t: e.t, k: e.k, u: e.u, by: e.by, ...(e.skill ? { skillId: e.skill, nameKo: SKILL_NAME(e.skill) } : {}) };
+    case 'broke':
+      return { t: e.t, k: e.k, u: e.u, res: e.spare ? 'spare' : 'bare' };
     case 'teleport':
     case 'withdraw':
     case 'withdrawn':

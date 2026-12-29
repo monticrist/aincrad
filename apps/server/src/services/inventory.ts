@@ -1,8 +1,9 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import type { ItemInfoView, WeaponType } from '@aincrad/shared';
 import { BALANCE, enhanceable, enhancedWeapon, enhanceStep, STARTER_KIT, STARTER_WEAPON, getItem, weaponSkillFor } from '@aincrad/game-data';
+import type { HuntSkill, SpareWeapon } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characterSkills, characters, inventoryItems } from '../db/schema.ts';
+import { activities, characterEvents, characterSkills, characters, inventoryItems } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { lockLivingCharacter } from './characters.ts';
 import { runningBattleOf } from './party.ts';
@@ -95,11 +96,61 @@ export async function repairWeapon(db: Db, accountId: string, inventoryId: strin
   });
 }
 
+/** The way out for whoever has lost every weapon and cannot pay for the simplest one (A58): the kind it is best at, new, in its hand. */
+export async function lendWeapon(db: Db, accountId: string, now: Date) {
+  await db.transaction(async (tx) => {
+    const ch = await lockLivingCharacter(tx, accountId), { belowCol, everyHours } = BALANCE.weapon.lend;
+    await assertInTown(tx, ch.id);
+    if (ch.col >= belowCol || (await inventoryOf(tx, ch.id)).some((i) => getItem(i.itemId)?.weapon)) throw new GameError('weapon_not_needed');
+    const [lately] = await tx.select({ id: characterEvents.id }).from(characterEvents).where(and(eq(characterEvents.characterId, ch.id),
+      eq(characterEvents.type, 'weapon_given'), gt(characterEvents.createdAt, new Date(now.getTime() - everyHours * 3_600_000)))).limit(1);
+    if (lately) throw new GameError('weapon_given_today');
+    const skills = new Map((await tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id))).map((s) => [s.skillId, s.proficiency]));
+    const skilled = (type: WeaponType) => skills.get(weaponSkillFor(type)) ?? -1;
+    const type = (Object.keys(STARTER_WEAPON) as WeaponType[]).reduce((a, b) => (skilled(b) > skilled(a) ? b : a), ch.startingWeapon as WeaponType);
+    await grantItem(tx, ch.id, STARTER_WEAPON[type], 1, 'weapon');
+    await addEvent(tx, ch.id, 'weapon_given', { name: itemName(STARTER_WEAPON[type]), town: ch.town }, now);
+    await audit(tx, accountId, 'weapon.given', { characterId: ch.id, itemId: STARTER_WEAPON[type] });
+  });
+}
+
 /** Only settle the weapon locked in for this character. Caller holds the character lock. */
 export async function saveWeaponWear(tx: Tx, characterId: string, id: string, durability: number) {
   await tx.update(inventoryItems).set({ durability }).where(and(
     eq(inventoryItems.characterId, characterId), eq(inventoryItems.id, id), eq(inventoryItems.equippedSlot, 'weapon'),
   ));
+}
+
+/** Home for a repair (A58): it costs nothing, so the spares in the pack are seen to as well. Only weapons ever wear. */
+export async function repairAll(tx: Tx, characterId: string) {
+  const full = BALANCE.weapon.maxDurability;
+  await tx.update(inventoryItems).set({ durability: full }).where(and(eq(inventoryItems.characterId, characterId), lt(inventoryItems.durability, full)));
+}
+
+/** What a hunt or a battle did to the weapons: those that broke are gone, the one drawn last is in hand now, as worn as it is (A58). */
+export async function settleWeapons(tx: Tx, characterId: string, broken: readonly string[], inHand: { id: string; durability: number } | null) {
+  if (!broken.length) {
+    if (inHand) await saveWeaponWear(tx, characterId, inHand.id, inHand.durability);
+    return;
+  }
+  await tx.delete(inventoryItems).where(and(eq(inventoryItems.characterId, characterId), inArray(inventoryItems.id, [...broken])));
+  if (!inHand) return;
+  const [row] = await tx.update(inventoryItems).set({ equippedSlot: 'weapon', durability: inHand.durability })
+    .where(and(eq(inventoryItems.characterId, characterId), eq(inventoryItems.id, inHand.id))).returning();
+  const type = row && getItem(row.itemId)?.weapon?.type;
+  if (type) await tx.insert(characterSkills).values({ characterId, skillId: weaponSkillFor(type), slot: null }).onConflictDoNothing();
+}
+
+/**
+ * What else the character could take in hand, in the order it would (A58): weapons it has trained for first, then the stronger.
+ * The order does not hang on the weapon in hand, so it is the same however often a hunt is settled.
+ */
+export function spareWeapons(inv: readonly InventoryRow[], level: number, skillOf: (skillId: string) => HuntSkill | null): SpareWeapon[] {
+  return inv.flatMap((row) => {
+    const stats = row.equippedSlot || row.durability <= 0 ? undefined : weaponOf(row);
+    if (!stats || level < (getItem(row.itemId)?.gear?.level ?? 1)) return [];
+    return [{ id: row.id, itemId: row.itemId, stats, durability: row.durability, skill: skillOf(weaponSkillFor(stats.type)) }];
+  }).sort((a, b) => Number(!!b.skill) - Number(!!a.skill) || b.stats.atk - a.stats.atk || (a.id < b.id ? -1 : 1));
 }
 
 export async function buyItem(db: Db, accountId: string, itemId: string, quantity: number, now: Date, agreed?: number) {

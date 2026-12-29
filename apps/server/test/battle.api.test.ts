@@ -6,7 +6,7 @@ import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
 import { seedWorld } from '../src/db/seed.ts';
-import { accountKnowledge, battles, characters, parties } from '../src/db/schema.ts';
+import { inventoryItems, accountKnowledge, battles, characters, parties } from '../src/db/schema.ts';
 import { launch } from '../src/services/battle.ts';
 import { grantItem } from '../src/services/inventory.ts';
 import { DEFAULT_POLICY } from '@aincrad/game-engine';
@@ -130,6 +130,33 @@ describe('parties', () => {
     expect(evs.filter(e => e.k === 'guardClash')).toHaveLength(1);
     await p.get('/api/battles/' + id);
     expect((await p.dash()).character!.inventory.find(i => i.id === weapon.id)!.weapon?.durability).toBe(99);
+  });
+
+  it('a weapon that breaks in battle is gone, and the one drawn is in hand afterwards (A58)', async () => {
+    const p = await player('raidBreaks');
+    await p.post('/api/party', { name: '파손', role: 'striker' });
+    const [team] = await handle.db.select().from(parties).where(eq(parties.leaderCharacterId, p.characterId));
+    const weapon = (await p.dash()).character!.inventory.find((i) => i.weapon)!;
+    await handle.db.update(inventoryItems).set({ durability: 1 }).where(eq(inventoryItems.id, weapon.id));
+    await handle.db.transaction((tx) => grantItem(tx, p.characterId, 'smallSword', 1));
+    const spare = (await p.dash()).character!.inventory.find((i) => i.weapon && i.id !== weapon.id)!;
+    const id = await handle.db.transaction((tx) => launch(tx, p.accountId, [team!], getEncounter('f1-e1')!, null, new Date(t)));
+    const [battle] = await handle.db.select().from(battles).where(eq(battles.id, id));
+    const init = battle!.init, hero = init.combatants[0]!, enemy = init.combatants[1]!;
+    expect(hero.hands).toHaveLength(2);
+    expect(hero.hands!.at(-1)).toMatchObject({ bare: true, skills: [] });
+    init.combatants = [hero, enemy];
+    init.tactics[team!.id]!.swordSkill = 'aggressive';
+    hero.skills[0]!.startupMs = 400;
+    Object.assign(enemy, { pos: { ...hero.pos }, hp: 1, evade: 0, atk: 2, abilities: [] });
+    await handle.db.update(battles).set({ init }).where(eq(battles.id, id));
+    advanceSec(8);
+    const replay = await p.get('/api/battles/' + id);
+    expect((replay.json() as BattleView).events.filter((e) => e.k === 'broke')).toMatchObject([{ u: hero.id, res: 'spare' }]);
+    expect(replay.body).not.toContain(spare.id);
+    const inv = (await p.dash()).character!.inventory;
+    expect(inv.some((i) => i.id === weapon.id)).toBe(false);
+    expect(inv.find((i) => i.equippedSlot === 'weapon')?.id).toBe(spare.id);
   });
 
   it('identifies hired adventurers by catalogue ID and saves only the leader’s valid timetable', async () => {

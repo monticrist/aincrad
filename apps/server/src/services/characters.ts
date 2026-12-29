@@ -315,6 +315,8 @@ function activityView(
     areaId: area?.id ?? null,
     policy,
     phase: hunting ? st.phase ?? 'hunting' : null,
+    weaponCall: !hunting || st.phase !== 'returning' ? null
+      : !inv.some((i) => i.equippedSlot === 'weapon') ? 'unarmed' : st.stopReason === 'worn' ? 'worn' : null,
     walk: walkView(st, area),
     recall: area ? retreats(area, st, ch.attributes) : [],
     camp: hunting && st.camp && (st.phase ?? 'hunting') === 'hunting' ? {
@@ -418,6 +420,10 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
       }
       case 'hit': return {
         t: e.t, k: 'hit', ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),
+      };
+      case 'broke': return {
+        t: e.t, k: 'broke', weaponKo: e.weapon ? itemName(e.weapon) : '무기', nextKo: e.next && itemName(e.next),
+        weapon: getItem(e.next ?? '')?.weapon?.type ?? null,
       };
       case 'cut': return { t: e.t, k: 'cut', skill: swordSkillName(e.ss) ?? '', ...(e.i ? { i: e.i } : {}) };
       case 'miss': return { t: e.t, k: 'miss', skill: swordSkillName(e.ss) };
