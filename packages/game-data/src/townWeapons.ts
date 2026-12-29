@@ -33,6 +33,10 @@ export const TOWN_WEAPONS: readonly TownWeaponLine[] = [
   { floor: 2, tier: 1, ...HEAVY, key: 'bell', title: '종장이의', town: 'f2-taran', price: price(2, 1.05), descKo: '종을 부어 만들고 남은 쇠로 벼린 무거운 날.' },
   { floor: 3, tier: 1, ...HEAVY, key: 'kiln', title: '숯장이의', town: 'f3-kiln-hollow', price: price(3, 1.05), descKo: '사흘 타는 불에 달군 날. 식는 데 하루가 걸려 그만큼 무겁다.' },
   { floor: 3, tier: 1, ...QUICK, key: 'rope', title: '줄잡이의', town: 'f3-dessel', price: price(3, 1.05), descKo: '한 손에 밧줄을 쥔 채 휘두르는 날. 짧게 치고 곧 거둔다.' },
+  { floor: 4, tier: 1, ...HEAVY, key: 'sluice', title: '수문지기의', town: 'f4-sluice-dell', price: price(4, 1.05), descKo: '수문 바퀴를 돌리던 쇠막대로 만든 날. 물을 이긴 무게다.' },
+  { floor: 4, tier: 1, ...QUICK, key: 'skiff', title: '뱃사공의', town: 'f4-usco', price: price(4, 1.05), descKo: '노를 젓듯이 쓰는 날. 밀고 당기는 사이에 쉬는 때가 없다.' },
+  { floor: 5, tier: 1, ...HEAVY, key: 'mason', title: '돌담장이의', town: 'f5-moss-wall', price: price(5, 1.05), descKo: '돌을 쪼개던 날. 한 번에 갈라지지 않으면 두 번도 소용없다고 한다.' },
+  { floor: 5, tier: 1, ...QUICK, key: 'spiral', title: '돌림계단의', town: 'f5-mananarena', price: price(5, 1.05), descKo: '좁은 돌림계단에서 쓰는 날. 크게 휘두를 자리가 없어 짧고 빠르다.' },
   // the trader's: between what a floor's shop sells and what its smiths make, and dear
   ...(['길손의', '고갯길의', '안개길의', '물길의', '잿길의'] as const).map((title, i) => {
     const floor = i + 1;

@@ -11,6 +11,9 @@ describe('first floor adventurers', () => {
       'tank', 'striker', 'support', 'striker', 'support', 'tank', 'striker',
       'tank', 'striker', 'support', 'striker', 'tank', 'striker', 'support', 'tank', 'striker',
       'striker', 'support', 'tank', 'tank', 'striker', 'tank', 'support',
+      // Rovia, the locks, Usco; Karluin, the old wall, Mananarena (A60)
+      'striker', 'striker', 'support', 'tank', 'striker', 'striker', 'support',
+      'striker', 'striker', 'tank', 'tank', 'striker', 'striker', 'support',
     ]);
     for (const n of NPC_ADVENTURERS) {
       const role = adventurer(n).role;

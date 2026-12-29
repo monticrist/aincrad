@@ -26,6 +26,8 @@ export interface IncidentDef {
 const CITY = 'f1-town-of-beginnings', HORUNKA = 'f1-horunka', RAZEL = 'f1-razel', MEDAI = 'f1-medai', TOLBANA = 'f1-tolbana', FERRY = 'f1-reed-ferry', LAMPS = 'f1-lamp-dell';
 const URBUS = 'f2-urbus', MAROME = 'f2-marome', TARAN = 'f2-taran';
 const ZUMFUT = 'f3-zumfut', KILN = 'f3-kiln-hollow', DESSEL = 'f3-dessel';
+const ROVIA = 'f4-rovia', SLUICE = 'f4-sluice-dell', USCO = 'f4-usco';
+const KARLUIN = 'f5-karluin', MOSS = 'f5-moss-wall', MANANA = 'f5-mananarena';
 
 export const INCIDENTS: readonly IncidentDef[] = [
   {
@@ -196,6 +198,76 @@ export const INCIDENTS: readonly IncidentDef[] = [
     won: { textKo: '뿌리가 탑 쪽으로 오그라들었다. 동쪽 문에 도끼 자국만 남았다.' },
     lost: { textKo: '동쪽 문을 열 수 없게 되었다. 탑에 가려면 담을 넘어야 한다.' },
   },
+  {
+    id: 'f4-high-water', floor: 4, nameKo: '숲까지 찬 물', areaId: 'f4-bear-wood', town: ROVIA, steps: 2,
+    startKo: '강이 넘쳐 곰의 숲이 잠겼다. 갈 데를 잃은 것들이 로비아 쪽 둑으로 올라온다.',
+    laterKo: '물가의 집들이 짐을 지붕에 올렸다. 배를 탄 채로 자는 사람이 많다.',
+    won: { textKo: '물이 숲으로 돌아갔다. 지붕에 올렸던 짐을 내리며 서로 거든다.' },
+    lost: { textKo: '물가의 골목 셋을 비웠다. 거기까지는 아직 배로만 갈 수 있다.' },
+  },
+  {
+    id: 'f4-corridor-claws', floor: 4, nameKo: '계단을 오르는 집게', areaId: 'f4-sunken', town: ROVIA, steps: 2,
+    startKo: '물에 잠긴 회랑에서 딱딱한 것들이 줄을 지어 올라온다. 로비아의 우물마다 거품이 인다.',
+    laterKo: '우물에 뚜껑을 덮고 돌을 얹었다. 밤이면 뚜껑이 들썩거린다.',
+    won: { textKo: '우물물이 맑아졌다. 회랑의 안쪽 문이 처음으로 드러났다.', then: 'f4-rising-tower' },
+    lost: { textKo: '우물 넷을 메웠다. 마실 물을 배로 실어 온다.' },
+  },
+  {
+    id: 'f4-jammed-gates', floor: 4, nameKo: '돌지 않는 수문', areaId: 'f4-otter-rapids', town: SLUICE, steps: 2,
+    startKo: '여울의 것들이 수문마다 끼어들었다. 수문골의 바퀴가 하나도 돌지 않는다.',
+    laterKo: '물금이 문턱까지 올랐다. 바퀴에 여덟 사람이 매달려도 꿈쩍하지 않는다.',
+    won: { textKo: '바퀴가 한꺼번에 돌았다. 그 소리에 온 골짜기가 깼다가 도로 잠들었다.' },
+    lost: { textKo: '수문 하나가 터졌다. 넘친 물이 아래로, 아래로 내려간다.', then: 'f4-high-water' },
+  },
+  {
+    id: 'f4-drifting-seeds', floor: 4, nameKo: '물에 뜬 씨앗', areaId: 'f4-crescent-lake', town: USCO, steps: 2,
+    startKo: '호수에 씨주머니가 가득 떠서 우스코 쪽으로 밀려온다. 건드리면 터진다.',
+    laterKo: '마을을 띄운 통나무에까지 뿌리가 붙었다. 우스코가 한쪽으로 기울었다.',
+    won: { textKo: '호수가 다시 하늘빛이다. 우스코가 반듯하게 떴다.' },
+    lost: { textKo: '뿌리가 붙은 다리 둘을 끊어 떠나보냈다. 우스코가 그만큼 작아졌다.' },
+  },
+  {
+    id: 'f4-rising-tower', floor: 4, nameKo: '탑이 토하는 물', areaId: 'f4-labyrinth', town: USCO, steps: 3,
+    startKo: '탑의 문에서 물이 쏟아진다. 물과 함께 걸어 나오는 것들이 있다.',
+    laterKo: '나루의 배를 모두 안쪽에 묶었다. 등지기가 밤새 불을 끄지 못한다.',
+    won: { textKo: '탑의 물이 그쳤다. 젖은 계단이 마르기를 기다리는 배가 줄을 섰다.' },
+    lost: { textKo: '탑으로 가는 나루가 떠내려갔다. 새로 놓을 때까지 멀리 돌아간다.' },
+  },
+  {
+    id: 'f5-wailing-streets', floor: 5, nameKo: '골목에 든 울음', areaId: 'f5-undercity', town: KARLUIN, steps: 2,
+    startKo: '유적 밑의 울음이 카를루인의 골목까지 올라왔다. 이름을 부르는 소리 같다고들 한다.',
+    laterKo: '문마다 솜을 끼웠다. 밤길에 혼자 나선 사람이 아침에 유적 입구에 서 있었다.',
+    won: { textKo: '골목이 조용해졌다. 밤에 창을 여는 집이 하나둘 늘어난다.' },
+    lost: { textKo: '유적 입구에 쇠사슬을 걸었다. 안에서 울음이 사슬을 흔든다.' },
+  },
+  {
+    id: 'f5-empty-plinths', floor: 5, nameKo: '비어 버린 받침대', areaId: 'f5-stone-hall', town: KARLUIN, steps: 2,
+    startKo: '석상 회랑의 받침대가 하룻밤 새 절반이나 비었다. 무거운 발자국이 문 쪽으로 이어진다.',
+    laterKo: '카를루인의 광장에 밤사이 석상 하나가 와서 서 있었다. 아무도 옮길 엄두를 못 낸다.',
+    won: { textKo: '받침대가 도로 찼다. 광장에 온 석상 하나는 그대로 두기로 했다.', then: 'f5-tower-fists' },
+    lost: { textKo: '회랑으로 가는 길에 석상이 줄지어 서 있다. 모두 이쪽을 본다.' },
+  },
+  {
+    id: 'f5-falling-stairs', floor: 5, nameKo: '구르는 층계', areaId: 'f5-root-stairs', town: MOSS, steps: 2,
+    startKo: '숲의 돌계단이 밤마다 저절로 굴러 내린다. 이끼담의 옛 벽에 금이 갔다.',
+    laterKo: '집집마다 침대를 벽에서 떼어 놓았다. 담이 우는 소리가 난다고 한다.',
+    won: { textKo: '숲이 멎었다. 굴러온 층계로 마을 뒤에 새 계단을 놓았다.' },
+    lost: { textKo: '옛 담의 한쪽이 무너졌다. 그 자리로 유적의 바람이 들어온다.', then: 'f5-wailing-streets' },
+  },
+  {
+    id: 'f5-sand-breath', floor: 5, nameKo: '골목을 채운 모래', areaId: 'f5-niche-lane', town: MANANA, steps: 2,
+    startKo: '벽감마다 모래가 쏟아져 골목을 메운다. 마나레나의 계단에도 고운 모래가 쌓인다.',
+    laterKo: '맨 밑의 집들이 문을 위로 냈다. 하루에 한 칸씩 모래가 오른다.',
+    won: { textKo: '모래가 그쳤다. 퍼 올린 모래로 아이들이 광장에 산을 쌓았다.' },
+    lost: { textKo: '맨 밑의 두 층을 모래에 내주었다. 광장이 두 칸 높아졌다.' },
+  },
+  {
+    id: 'f5-tower-fists', floor: 5, nameKo: '맞부딪는 주먹', areaId: 'f5-labyrinth', town: MANANA, steps: 3,
+    startKo: '미궁 앞의 거상들이 주먹을 맞부딪는다. 한 번 칠 때마다 마나레나의 벽에서 흙이 떨어진다.',
+    laterKo: '벽에 붙은 집마다 버팀목을 세웠다. 밥그릇이 상 위에서 저 혼자 걷는다.',
+    won: { textKo: '주먹 소리가 멎었다. 버팀목을 헐어 광장에 긴 의자를 만들었다.' },
+    lost: { textKo: '벽의 집 다섯 채를 비웠다. 떨어진 흙이 계단을 반쯤 덮었다.' },
+  },
 ];
 
 /** What is said of a ground that swarms, and of one that has gone quiet. Without a line of its own a ground gets a common one. */
@@ -224,6 +296,16 @@ const GROUND_LINES: Readonly<Record<string, readonly [swarmKo: string, calmKo: s
   'f3-goat-ridge': ['능선에서 뿔 부딪는 소리가 밤새 난다.', '능선 위로 멀리 탑이 보인다.'],
   'f3-breathing-marsh': ['늪의 안개가 노랗게 뜬다.', '늪의 물이 하늘을 비춘다.'],
   'f3-labyrinth': ['탑 둘레의 뿌리가 눈에 띄게 꿈틀거린다.', '탑 앞의 안개가 걷혀 벽이 다 보인다.'],
+  'f4-bear-wood': ['숲의 나무마다 새 발톱 자국이 났다.', '숲에서 톱질하는 소리가 난다.'],
+  'f4-otter-rapids': ['여울에서 물 튀는 소리가 밤새 이어진다.', '여울의 물이 바닥까지 들여다보인다.'],
+  'f4-sunken': ['잠긴 회랑에서 거품이 줄지어 오른다.', '잠긴 회랑의 물이 거울처럼 잔잔하다.'],
+  'f4-crescent-lake': ['호수의 갈대가 바람 없이 흔들린다.', '호수에 낚싯배가 여럿 떠 있다.'],
+  'f4-labyrinth': ['탑의 계단에 젖은 발자국이 늘었다.', '탑의 계단이 마른 채로 있다.'],
+  'f5-undercity': ['유적 밑에서 우는 소리가 겹쳐 들린다.', '유적 밑에서 물 떨어지는 소리만 난다.'],
+  'f5-root-stairs': ['숲에서 돌 구르는 소리가 그치지 않는다.', '숲의 계단에 이끼가 새로 앉았다.'],
+  'f5-stone-hall': ['회랑의 발소리가 밖에서도 들린다.', '회랑의 석상이 모두 제자리에 서 있다.'],
+  'f5-niche-lane': ['골목의 벽감이 거의 다 차 있다.', '골목의 벽감에 새가 둥지를 틀었다.'],
+  'f5-labyrinth': ['미궁 앞의 땅이 하루에도 몇 번씩 울린다.', '미궁 앞의 먼지에 발자국이 하나도 없다.'],
 };
 const ANY_GROUND = { swarm: '사냥터가 들끓고 있다.', stir: '평소보다 기척이 많다.', calm: '한동안 조용하다.' } as const;
 
@@ -242,6 +324,12 @@ const TOWN_LINES: Readonly<Record<string, readonly [easyKo: string, uneasyKo: st
   [ZUMFUT]: ['층마다 창을 열어 두고 아래층과 이야기한다.', '아래층 창에 덧문을 달았다.', '맨 위층까지 사람이 가득하다.'],
   [KILN]: ['가마마다 연기가 곧게 오른다.', '장작을 지키는 사람을 따로 세웠다.', '가마 하나에만 불이 있고 모두 그 옆에서 잔다.'],
   [DESSEL]: ['동쪽 문이 활짝 열려 있다.', '문을 두드리면 이름부터 묻는다.', '문을 못질하고 담 위로만 드나든다.'],
+  [ROVIA]: ['물길마다 배가 노래를 부르며 지난다.', '배를 문 앞에 바짝 붙여 묶어 둔다.', '아래층을 비우고 위층 창으로 드나든다.'],
+  [SLUICE]: ['바퀴 도는 소리가 고르게 난다.', '물금을 보는 사람이 둘로 늘었다.', '온 마을이 바퀴 옆에서 잔다.'],
+  [USCO]: ['뜬 다리에 앉아 발을 담그고 논다.', '배마다 등을 하나씩 더 달았다.', '마을을 묶은 밧줄을 두 겹으로 감았다.'],
+  [KARLUIN]: ['노점이 골목 끝까지 늘어섰다.', '해가 지면 노점을 바로 걷는다.', '유적 쪽 문을 돌로 막아 두었다.'],
+  [MOSS]: ['담 밑에 앉아 저녁을 먹는다.', '담에 귀를 대 보고 나서 문을 연다.', '담 안쪽에 통나무를 한 겹 더 세웠다.'],
+  [MANANA]: ['계단마다 화분이 나와 있다.', '맨 밑의 아이들을 위층에서 재운다.', '모두 맨 위의 계단에 모여 있다.'],
 };
 const ANY_TOWN = ['사람들이 한가하게 오간다.', '사람들이 문단속을 서두른다.', '밤새 불을 끄지 않는다.'] as const;
 

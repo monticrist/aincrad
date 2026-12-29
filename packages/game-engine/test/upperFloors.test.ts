@@ -22,7 +22,7 @@ it('links every upper field spawn to its habitat, materials and traversable map 
       seen.add(monsterId);
     }
   }
-  expect(seen.size).toBe(28);
+  expect(seen.size).toBe(40);
 });
 
 /** `seed`: a fight in which the ability is actually used. */

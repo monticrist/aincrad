@@ -99,6 +99,20 @@ species(4, 'scuttleCrab', '스커틀 크랩', 'insect', 'bulwark', ratings(6,9,8
 species(4, 'fallenElvenGuard', '타락한 엘프 경비병', 'humanoid', 'bulwark', ratings(9,8,13,8,11,10), 85,29,3,2150,
   'slash','blade',{ strike: 1.3, thrust: 0.9 }, move('lunge','방패 뒤 찌르기','thrust',700,1.5,'방패 아래에서 짧게 찌른다. 끊기보다 방어가 유리하다.'), '녹슨 방패 장식');
 
+// the rapids below the locks, the crescent lake and the foot of the tower (A60)
+species(4, 'currentOtter', '물살 수달', 'beast', 'skirmisher', ratings(13,15,8,9,4,6), 66,25,1,1850,
+  'bite','fangs',{ sweep: 1.35, charge: 1.1, strike: 0.9 }, move('flank','발치 솟기','bite',600,1.4,'물속으로 사라졌다가 발치에서 솟는다. 준비가 짧아 끊을 수 없지만, 솟기 직전에 수면이 먼저 부풀어 휩쓸기에 걸린다.'), '수달 물갈퀴');
+species(4, 'fordSkipper', '여울 뛰치', 'beast', 'charger', ratings(13,11,7,6,7,11), 82,27,1,2150,
+  'thrust','fangs',{ slash: 1.25, sweep: 1.1, thrust: 0.85 }, move('charge','수면 가르기','charge',1000,1.6,'물을 두 줄로 가르며 곧게 뛰어든다. 준비 중에 소드 스킬로 끊을 수 있고, 얕은 데로 나오면 한동안 버둥거린다.'), '젖은 지느러미');
+species(4, 'reedLurker', '갈대 잠복자', 'humanoid', 'stinger', ratings(13,12,14,15,5,10), 74,29,1,2000,
+  'thrust','blade',{ thrust: 1.3, sweep: 1.2, slam: 0.85 }, move('reedThrust','갈대 찌르기','thrust',600,1.5,'갈대가 흔들리지 않는 자리에서 짧게 찌른다. 준비가 짧아 끊을 수 없고, 찌른 팔을 거두는 동안 비어 있다.'), '젖은 칼집','바람이 부는데 흔들리지 않는 갈대를 먼저 찌르세요.');
+species(4, 'weirBloom', '물목 독주머니', 'plant', 'sprayer', ratings(4,1,10,13,8,7), 84,28,1,2500,
+  'sweep','vine',{ slash: 1.3, sweep: 1.1, strike: 0.8 }, move('acidSpit','물보라 뿜기','spray',1050,1.4,'둘레의 물이 한꺼번에 차오르면 물보라를 뿜는다. 물보라는 가드를 통과한다. 기술 추론 후 회피 위주로 싸우면 물보라의 피해가 절반이 된다.','foam'), '물목 씨주머니','물이 차오르면 막지 말고 비키세요.');
+species(4, 'lockShell', '갑문 딱지', 'insect', 'bulwark', ratings(5,6,9,4,18,10), 108,29,4,2550,
+  'strike',null,{ strike: 1.5, slam: 1.2, slash: 0.75, sweep: 0.85 }, move('shove','딱지 밀치기','strike',950,1.45,'넓은 딱지를 문처럼 세운 뒤 온몸으로 민다. 준비 중에 소드 스킬로 끊을 수 있다.'), '갑문 딱지 조각');
+species(4, 'ichthyoidCultivator', '익티오이드 컬티베이터', 'humanoid', 'bruiser', ratings(8,10,10,7,14,14), 102,31,3,2600,
+  'slash','blade',{ thrust: 1.25, strike: 1.1, slash: 0.8 }, move('heavyCleave','물칼 내려찍기','slam',800,1.7,'물 묻은 긴 칼을 머리 위로 들었다가 내려찍는다. 준비가 짧아 끊을 수 없지만, 칼끝이 바닥에 닿은 뒤에는 옆구리가 빈다.'), '물비늘 조각','칼이 올라가면 막거나 물러서고, 바닥을 친 뒤에 찌르세요.');
+
 species(5, 'mournfulWraith', '몬풀 레이스', 'humanoid', 'skirmisher', ratings(9,11,7,16,3,8), 73,28,1,2100,
   'sweep',null,{ sweep: 1.3 }, move('lure','통곡의 유인','spray',1150,1.05,'통곡에 밀려 함정을 밟으면 행동이 지연된다. 기술 추론 후 방어 위주로 자리를 지키면 지연되지 않는다.','lure'), '잿빛 수의');
 species(5, 'slyShrewman', '슬라이 슈루맨', 'humanoid', 'skirmisher', ratings(14,15,9,15,3,4), 62,24,1,1700,
@@ -108,7 +122,21 @@ species(5, 'moldyMummy', '몰디 머미', 'humanoid', 'bruiser', ratings(3,3,8,6
 species(5, 'ruinGolem', '유적 골렘', 'humanoid', 'bulwark', ratings(3,2,7,3,17,16), 115,34,4,2850,
   'strike',null,{ strike: 1.5, thrust: 0.7 }, move('collapse','석주 낙하','slam',1600,2,'두 주먹을 맞대면 돌기둥이 떨어진다. 준비가 길고 타격에 취약하다.'), '각인 석편');
 
-/** The main town of each floor (C28): where the teleport gate stands. From the fourth floor on it is the only town so far. */
+// the stairs under the trees, the lane of niches and the foot of the tower (A60)
+species(5, 'stepCharger', '층계 돌진석', 'humanoid', 'charger', ratings(9,6,7,3,14,15), 92,29,3,2500,
+  'strike',null,{ strike: 1.3, charge: 1.15, thrust: 0.75 }, move('charge','층계 들이받기','charge',1050,1.6,'몸을 낮춘 뒤 층계를 따라 한 줄로 구르듯 달린다. 준비 중에 소드 스킬로 끊을 수 있고, 벽에 닿기 전에는 방향을 바꾸지 못한다.'), '닳은 층계 돌');
+species(5, 'echoStone', '메아리 배회석', 'humanoid', 'skirmisher', ratings(11,14,8,12,5,6), 76,28,1,2000,
+  'sweep',null,{ sweep: 1.35, slash: 1.1, strike: 0.9 }, move('echoStep','메아리 걸음','sweep',650,1.4,'발소리가 두 번 들린다. 뒤에 난 소리 쪽에서 휘두른다. 준비가 짧아 끊을 수 없지만 휩쓸기로 두 자리를 함께 덮을 수 있다.'), '울림 돌조각');
+species(5, 'nicheStinger', '벽감 잠복석', 'humanoid', 'stinger', ratings(14,11,15,15,7,11), 82,31,2,2050,
+  'thrust','blade',{ thrust: 1.3, sweep: 1.15, slam: 0.85 }, move('nicheThrust','벽감 찌르기','thrust',600,1.5,'벽감에서 먼지가 떨어지면 곧바로 짧게 찌른다. 준비가 짧아 끊을 수 없고, 다시 벽감으로 물러설 때 등을 보인다.'), '벽감 칼집','먼지가 떨어지는 벽감을 먼저 찌르세요.');
+species(5, 'dustSprayer', '회랑 모래숨', 'humanoid', 'sprayer', ratings(6,3,11,14,10,8), 90,30,2,2450,
+  'sweep',null,{ slash: 1.25, sweep: 1.15, strike: 0.85 }, move('acidSpit','모래 뿜기','spray',1000,1.35,'가슴의 틈이 열리면 모래를 부채꼴로 뿜는다. 모래는 가드를 통과한다. 기술 추론 후 회피 위주로 싸우면 모래의 피해가 절반이 된다.','foam'), '고운 회랑 모래','가슴의 틈이 열리면 막지 말고 비키세요.');
+species(5, 'hallPillarGuard', '회랑 기둥지기', 'humanoid', 'bruiser', ratings(4,3,10,6,18,17), 118,34,4,2800,
+  'strike',null,{ strike: 1.35, slam: 1.2, slash: 0.8 }, move('heavyCleave','기둥 맞대기','slam',1450,1.95,'두 주먹을 머리 위에서 맞대면 기둥째 내려앉는다. 긴 준비 중에 소드 스킬을 맞히면 끊긴다.'), '금 간 주먹돌','주먹이 머리 위에서 만나기 전에 소드 스킬로 끊으세요.');
+species(5, 'glyphBulwark', '문양 방패석', 'humanoid', 'bulwark', ratings(5,5,10,4,19,10), 120,30,5,2650,
+  'strike',null,{ strike: 1.5, thrust: 1.1, slash: 0.7, sweep: 0.8 }, move('shove','문양 밀치기','strike',950,1.45,'가슴의 문양이 빛나면 앞으로 세우고 온몸으로 민다. 준비 중에 소드 스킬로 끊을 수 있다.'), '빛바랜 문양 조각');
+
+/** The main town of each floor (C28): where the teleport gate stands. */
 const GATES: Record<number, { id: string; nameKo: string; noteKo: string }> = {
   2: { id: 'f2-urbus', nameKo: '울바스', noteKo: '탁자 모양 산을 파내어 만든 2층의 거점.' },
   3: { id: 'f3-zumfut', nameKo: '줌푸트', noteKo: '커다란 나무 속을 파고 층층이 쌓아 올린 3층의 거점.' },
@@ -230,14 +258,100 @@ UPPER_MONSTERS.houseTree = {
     factKo: '집을 받치지 않은 가지를 높이 들어 내려친다. 준비가 길어 소드 스킬로 끊을 수 있고, 내려친 뒤에는 집이 흔들리지 않게 한참 멈춰 선다.', chance: 0.3, power: 1.8,
     telegraphed: true, timing: { windupMs: 1300, recoverMs: 1800, breakable: true } }],
 };
+const ROVIA = GATES[4]!.id, SLUICE = 'f4-sluice-dell', USCO = 'f4-usco';
 const bear = zone(4,'bear-wood','곰의 숲','forest',{ forestBear: 55, gaudyNepent: 45 },
-  '강을 따라가면 물 아래로 이어지는 계단이 보인다.', ['TTTWWTTG','TGCWGGDT','EPPPPPGT','TGWWTPGT','TTWWWTGT']);
-zone(4,'sunken','수몰 회랑','ruins',{ scuttleCrab: 70, fallenElvenGuard: 30 },
-  '침수된 회랑에서 지면을 덮는 거품이 보인다.', ['RRWWWDRR','RPPPPPRW','EPWWRPCW','RRDPPPRW','WWWRRRRW'],bear);
+  '강을 따라가면 물 아래로 이어지는 계단이 보인다.', ['TTTWWTTG','TGCWGGDT','EPPPPPGT','TGWWTPGT','TTWWWTGT'], undefined,
+  { roads: [road(ROVIA, 10), road(SLUICE, 13, 5)] });
+const sunken = zone(4,'sunken','수몰 회랑','ruins',{ scuttleCrab: 70, fallenElvenGuard: 30 },
+  '침수된 회랑에서 지면을 덮는 거품이 보인다.', ['RRWWWDRR','RPPPPPRW','EPWWRPCW','RRDPPPRW','WWWRRRRW'],bear,
+  { roads: [road(USCO, 10, 5), road(ROVIA, 20)] });
+/**
+ * Floor 4 made wide (A60): the village on the crescent lake (C38) and one of our own at the locks, who let the water in and out.
+ * The rapids, what lives on the lake, maps, distances and who lives where are ours.
+ */
+UPPER_FLOORS[4]!.towns.push(
+  { id: SLUICE, nameKo: '수문골', kind: 'town', safeZone: true, risk: 'safeZone', canon: false,
+    noteKo: '물길을 여닫는 사람들이 사는 골짜기. 밤에도 바퀴 돌리는 소리가 나고, 그 소리가 그치면 모두 잠에서 깬다.' },
+  { id: USCO, nameKo: '우스코', kind: 'town', safeZone: true, risk: 'safeZone', canon: true, canonRef: ['C38'],
+    noteKo: '초승달 모양 호수 위에 뜬 작은 마을. 미궁으로 가는 사람들이 여기서 배를 갈아탄다.' },
+);
+const rapids = zone(4,'otter-rapids','수달 여울','marsh',{},
+  '물이 얕아지는 자리마다 물고기 뼈가 가지런히 쌓여 있다. 누가 먹고 치운 것 같다.', ['GWWPPGWG','GGWPWDPG','EPPPWWPG','GDWCPPGG','GWWWGPPW'],undefined,
+  { roads: [road(SLUICE, 6, 3), road(ROVIA, 11)], surroundChance: 0.012, encounterChance: 0.68, spawns: [
+    { monsterId: 'currentOtter', weight: 0.6, with: [{ monsterId: 'fordSkipper', chance: 0.12 }] },
+    { monsterId: 'fordSkipper', weight: 0.4, with: [{ monsterId: 'currentOtter', chance: 0.15 }] }] });
+zone(4,'crescent-lake','초승달 호수','marsh',{},
+  '바람이 부는데 갈대밭 한쪽만 흔들리지 않는다. 물 위에는 씨앗 같은 것이 떠 있다.', ['WWWGGPDW','WWPPGGPG','EPPWWPCG','WPDWWPPW','WWGPPWWW'],rapids,
+  { trail: { from: rapids, cells: 12 }, roads: [road(USCO, 6, 4), road(ROVIA, 24)], encounterChance: 0.66, surroundChance: 0.025, spawns: [
+    { monsterId: 'reedLurker', weight: 0.45, with: [{ monsterId: 'weirBloom', chance: 0.3 }] },
+    { monsterId: 'weirBloom', weight: 0.4, with: [{ monsterId: 'reedLurker', chance: 0.35 }] },
+    { monsterId: 'scuttleCrab', weight: 0.15 }] });
+zone(4,'labyrinth','물목 미궁 외곽','ruins',{},
+  '계단 아래로 물소리가 나고 발판이 중간중간 끊긴다. 젖은 발자국은 계단을 오르기만 한다.', ['RRWWRDWR','RPPPRPCR','EPPWPPPR','RPWRRDPR','RRWPPDWR'],sunken,
+  { roads: [road(USCO, 7, 2), road(ROVIA, 32)], encounterChance: 0.66, surroundChance: 0.045, spawns: [
+    { monsterId: 'ichthyoidCultivator', weight: 0.45, with: [{ monsterId: 'weirBloom', chance: 0.3 }] },
+    { monsterId: 'lockShell', weight: 0.35, with: [{ monsterId: 'ichthyoidCultivator', chance: 0.35 }] },
+    { monsterId: 'weirBloom', weight: 0.2, with: [{ monsterId: 'lockShell', chance: 0.4 }] }] });
+
+/** The named one of floor 4's stories (A60): it took every oar of the village to stop a leak nobody else had seen. */
+UPPER_MONSTERS.damKeeper = {
+  named: { company: 'currentOtter' }, role: 'bruiser', id: 'damKeeper', nameKo: '둑의 주인', sprite: 'beast', canon: false, nativeFloor: 4, level: 4,
+  stats: ratings(10,9,11,8,16,16), hp: 480, atk: 45, def: 4, intervalMs: 2500, evasion: 0.02, pursuit: 0.08,
+  xp: 330, col: [150, 220], drops: [{ itemId: 'fordSkipperMaterial', chance: 1 }],
+  attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 600, recoverMs: 700, breakable: true },
+  affinity: { thrust: 1.2, sweep: 1.15, strike: 0.85 },
+  hintKo: '둑에서 물이 새는 소리가 나면 돌아봅니다. 그때 다가서세요.',
+  abilities: [{ id: 'heavyCleave', kind: 'heavyCleave', attack: { pattern: 'slam', weapon: null }, nameKo: '꼬리 내려치기',
+    factKo: '넓은 꼬리를 등 뒤로 높이 말았다가 내려친다. 준비가 길어 소드 스킬로 끊을 수 있고, 친 뒤에는 둑이 무너지지 않았는지 살피느라 한참 멈춘다.', chance: 0.3, power: 1.8,
+    telegraphed: true, timing: { windupMs: 1300, recoverMs: 1800, breakable: true } }],
+};
+const KARLUIN = GATES[5]!.id, MOSS = 'f5-moss-wall', MANANA = 'f5-mananarena';
 const ruins = zone(5,'undercity','지하 유적','ruins',{ mournfulWraith: 35, slyShrewman: 35, moldyMummy: 30 },
-  '울음소리를 따라가던 탐험가가 바닥의 발판을 밟았다.', ['RPRRRDPR','RPPPRRPR','EPRPPPPR','RCRPRRDR','RRRPPPRR']);
-zone(5,'stone-hall','미궁 석상 회랑','ruins',{ ruinGolem: 65, moldyMummy: 35 },
-  '텅 빈 복도에 무거운 발자국만 깊게 파였다.', ['RRRDPRRR','RPRRPRCR','EPPPPPPR','RPRRDRPR','RRPPPPPR'],ruins);
+  '울음소리를 따라가던 탐험가가 바닥의 발판을 밟았다.', ['RPRRRDPR','RPPPRRPR','EPRPPPPR','RCRPRRDR','RRRPPPRR'], undefined,
+  { roads: [road(KARLUIN, 10), road(MOSS, 12, 5)] });
+const hall = zone(5,'stone-hall','미궁 석상 회랑','ruins',{ ruinGolem: 65, moldyMummy: 35 },
+  '텅 빈 복도에 무거운 발자국만 깊게 파였다.', ['RRRDPRRR','RPRRPRCR','EPPPPPPR','RPRRDRPR','RRPPPPPR'],ruins,
+  { roads: [road(MANANA, 11, 5), road(KARLUIN, 20)] });
+/**
+ * Floor 5 made wide (A60): the village dug into the middle of the floor (C39) and one of our own behind an old wall. The
+ * stairs, the lane of niches, maps, distances and who lives where are ours.
+ */
+UPPER_FLOORS[5]!.towns.push(
+  { id: MOSS, nameKo: '이끼담', kind: 'town', safeZone: true, risk: 'safeZone', canon: false,
+    noteKo: '무너진 담에 기대어 지은 숲속 마을. 집집마다 벽 하나는 누가 쌓았는지 아무도 모른다.' },
+  { id: MANANA, nameKo: '마나레나', kind: 'town', safeZone: true, risk: 'safeZone', canon: true, canonRef: ['C39'],
+    noteKo: '땅을 둥글게 파 내려간 마을. 집은 벽에 층층이 붙어 있고, 맨 밑의 광장에는 해가 한낮에만 든다.' },
+);
+zone(5,'root-stairs','뿌리 계단','forest',{},
+  '숲이 돌계단을 삼켰다. 계단은 아무 데도 닿지 않고, 그런데도 밟힌 자국이 새것이다.', ['TTRPPTGT','TGPPRTDT','EPPRTGPT','TDPPPCGT','TTGRPPTT'],undefined,
+  { roads: [road(MOSS, 6, 3), road(KARLUIN, 11)], surroundChance: 0.012, encounterChance: 0.68, spawns: [
+    { monsterId: 'echoStone', weight: 0.55, with: [{ monsterId: 'stepCharger', chance: 0.12 }] },
+    { monsterId: 'stepCharger', weight: 0.45, with: [{ monsterId: 'echoStone', chance: 0.15 }] }] });
+zone(5,'niche-lane','벽감 골목','ruins',{},
+  '벽감이 줄지어 있다. 비어 있는 것과 비어 있지 않은 것의 수가 갈 때마다 다르다.', ['RRPRRPDR','RPPPRPPR','EPRPPPRR','RCRRPRPR','RPPDPPRR'],ruins,
+  { trail: { from: ruins, cells: 12 }, roads: [road(MANANA, 8, 4), road(KARLUIN, 24)], encounterChance: 0.66, surroundChance: 0.025, spawns: [
+    { monsterId: 'nicheStinger', weight: 0.45, with: [{ monsterId: 'dustSprayer', chance: 0.3 }] },
+    { monsterId: 'dustSprayer', weight: 0.4, with: [{ monsterId: 'nicheStinger', chance: 0.35 }] },
+    { monsterId: 'slyShrewman', weight: 0.15 }] });
+zone(5,'labyrinth','거상 미궁 외곽','ruins',{},
+  '빈 받침대마다 먼지가 새로 쌓여 있다. 발소리가 한 박자 늦게, 조금 더 무겁게 돌아온다.', ['RRRDPRRR','RPRRPRCR','EPPPPPPR','RPRRDRPR','RRPDPPPR'],hall,
+  { roads: [road(MANANA, 7, 2), road(KARLUIN, 32)], encounterChance: 0.66, surroundChance: 0.045, spawns: [
+    { monsterId: 'hallPillarGuard', weight: 0.45, with: [{ monsterId: 'dustSprayer', chance: 0.3 }] },
+    { monsterId: 'glyphBulwark', weight: 0.35, with: [{ monsterId: 'hallPillarGuard', chance: 0.35 }] },
+    { monsterId: 'dustSprayer', weight: 0.2, with: [{ monsterId: 'glyphBulwark', chance: 0.4 }] }] });
+
+/** The named one of floor 5's stories (A60): a watchman of stone whom nobody has ever come to relieve. */
+UPPER_MONSTERS.lastWatch = {
+  named: { company: 'moldyMummy' }, role: 'bulwark', id: 'lastWatch', nameKo: '교대 없는 파수석', sprite: 'humanoid', canon: false, nativeFloor: 5, level: 5,
+  stats: ratings(5,3,12,5,20,18), hp: 600, atk: 52, def: 5, intervalMs: 2800, evasion: 0.01, pursuit: 0.02,
+  xp: 400, col: [200, 290], drops: [{ itemId: 'ruinGolemMaterial', chance: 1 }],
+  attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 700, recoverMs: 800, breakable: true },
+  affinity: { strike: 1.35, slam: 1.15, thrust: 0.8 },
+  hintKo: '문 앞을 떠나지 않습니다. 지치면 물러섰다가 다시 다가서세요.',
+  abilities: [{ id: 'heavyCleave', kind: 'heavyCleave', attack: { pattern: 'slam', weapon: null }, nameKo: '문 닫기',
+    factKo: '창을 가로로 들어 문을 막듯이 내리누른다. 준비가 길어 소드 스킬로 끊을 수 있고, 내리누른 뒤에는 자세를 고쳐 설 때까지 움직이지 않는다.', chance: 0.3, power: 1.85,
+    telegraphed: true, timing: { windupMs: 1400, recoverMs: 1900, breakable: true } }],
+};
 
 // Encounter planning only. Never included in field spawns or registered as playable raids.
 export const FLOOR_BOSS_NOTES = {

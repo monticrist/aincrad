@@ -42,7 +42,7 @@ describe('the world goes on by itself (A55)', () => {
       expect(share('swarm'), String(floor)).toBeLessThan(0.45);
       // hardly a step without something to tell
       const told = s.slice(1).filter((x, i) => worldNews(floor, x, s[i]!).length > 0).length / (s.length - 1);
-      expect(told, String(floor)).toBeGreaterThan(floor < 3 ? 0.95 : 0.5);
+      expect(told, String(floor)).toBeGreaterThan(floor < 3 ? 0.95 : 0.8);
     }
   });
 
@@ -70,7 +70,7 @@ describe('the world goes on by itself (A55)', () => {
   });
 
   it('lets every trouble have its turn, on a ground of its own, and what follows does follow', () => {
-    for (const floor of [1, 2, 3]) {
+    for (const floor of [1, 2, 3, 4, 5]) {
       const s = run(floor, 900, () => 100);
       const all = INCIDENTS.filter((i) => i.floor === floor);
       expect(new Set(s.flatMap((x) => x.going.map((g) => g.id))).size).toBe(all.length);
@@ -82,7 +82,7 @@ describe('the world goes on by itself (A55)', () => {
       }
     }
     // and it goes on so: the last months bring as many of them as the first
-    for (const floor of [1, 2, 3]) {
+    for (const floor of [1, 2, 3, 4, 5]) {
       const s = run(floor, 900), begun = (from: number) => s.slice(from, from + 300).reduce((n, x) => n + x.going.filter((g) => g.left === incident(g.id)!.steps).length, 0);
       expect(begun(600), String(floor)).toBeGreaterThan(begun(0) * 0.7);
     }
@@ -106,8 +106,11 @@ describe('the world goes on by itself (A55)', () => {
     const kept = s.filter((x) => x.trader.kept);
     expect(kept.length).toBeGreaterThan(5);
     for (const x of kept) expect(townMood(x, x.trader.kept!)).toBe('dire');
-    // where there is one town it comes and goes
+    // where there is one town it comes and goes; every floor has had more since A60, so one is left with its first here
+    const floor = FLOORS[4]!, towns = floor.towns;
+    floor.towns = towns.slice(0, 1);
     const one = run(4, 100).map((x) => x.trader.town);
+    floor.towns = towns;
     expect(one).toContain(null);
     expect(one).toContain('f4-rovia');
   });
@@ -173,7 +176,7 @@ describe('the smiths of single towns (A56)', () => {
       expect(dps(id) / dps(common.id), id).toBeLessThan(1.08);
     }
     // each town its own, and none of them in the common shop
-    for (const floor of [1, 2, 3]) for (const t of FLOORS[floor]!.towns) for (const id of townWeapons(t.id)) expect(shopStock(floor)).not.toContain(id);
+    for (const floor of [1, 2, 3, 4, 5]) for (const t of FLOORS[floor]!.towns) for (const id of townWeapons(t.id)) expect(shopStock(floor)).not.toContain(id);
   });
 });
 

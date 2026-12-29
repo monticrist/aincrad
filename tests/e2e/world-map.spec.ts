@@ -105,13 +105,15 @@ test('looking at the monsters alone does not make the news of the map go away', 
   await expect(page.getByRole('main').getByRole('link', { name: '호른카 마을', exact: true })).toBeVisible();
 });
 
-// the floors above are wide since A54 and A59; what lies on them is told by their ids alone here
+// the floors above are wide since A54, A59 and A60; what lies on them is told by their ids alone here
 for (const { floor, grounds, towns, open } of [
   { floor: 2, grounds: ['savanna', 'ledge-wood', 'east-crags', 'horn-gorge', 'labyrinth'], towns: ['marome', 'taran'], open: ['울바스', '마로메', '타란'] },
   { floor: 3, grounds: ['mist', 'thicket', 'goat-ridge', 'breathing-marsh', 'labyrinth'], towns: ['kiln-hollow', 'dessel'], open: ['줌푸트', '숯막골', '데셀'] },
+  { floor: 4, grounds: ['bear-wood', 'sunken', 'otter-rapids', 'crescent-lake', 'labyrinth'], towns: ['sluice-dell', 'usco'], open: ['로비아', '수문골', '우스코'] },
+  { floor: 5, grounds: ['undercity', 'stone-hall', 'root-stairs', 'niche-lane', 'labyrinth'], towns: ['moss-wall', 'mananarena'], open: ['카를루인', '이끼담', '마나레나'] },
 ]) {
   test(`floor ${floor}, all of it known: every place has room for its name`, async ({ page }, info) => {
-    await newcomer(page.request, `map${'abcd'[floor]}x`);
+    await newcomer(page.request, `map${'abcdef'[floor]}x`);
     await post(page.request, '/api/dev/floor', { frontier: floor });
     await post(page.request, '/api/travel', { floor });
     await learn(page, Object.assign({}, ...grounds.map((id, i) => ({ [`map:f${floor}-${id}:visited`]: 1, ...cells(`f${floor}-${id}`, 40 - i * 4) })), ...towns.map((id) => ({ [`town:f${floor}-${id}:place`]: 1 }))));

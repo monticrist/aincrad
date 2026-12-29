@@ -1369,15 +1369,29 @@ export const ERRAND_LOTS = {
   'f3-tinder': { wants: { mistRootGuardMaterial: 10 }, gives: { col: 65, items: { blackBread: 5 } } },
   'f3-hooks': { wants: { kopisSpiderMaterial: 10 }, gives: { col: 130 } },
   'f3-masks': { wants: { fogBellowMaterial: 10 }, gives: { col: 100, items: { cream: 6 } } },
+  // the fourth and fifth (A60): 12 and 14 Col each
+  'f4-vests': { wants: { weirBloomMaterial: 10 }, gives: { col: 155 } },
+  'f4-hulls': { wants: { lockShellMaterial: 10 }, gives: { col: 45, items: { healingPotion: 2 } } },
+  'f4-fins': { wants: { currentOtterMaterial: 10 }, gives: { col: 155 } },
+  'f4-paddles': { wants: { fordSkipperMaterial: 10 }, gives: { col: 85, items: { blackBread: 5 } } },
+  'f4-tubes': { wants: { reedLurkerMaterial: 10 }, gives: { col: 155 } },
+  'f4-mirrors': { wants: { ichthyoidCultivatorMaterial: 10 }, gives: { col: 130, items: { cream: 6 } } },
+  'f5-canes': { wants: { nicheStingerMaterial: 10 }, gives: { col: 180 } },
+  'f5-glasses': { wants: { dustSprayerMaterial: 10 }, gives: { col: 75, items: { healingPotion: 2 } } },
+  'f5-querns': { wants: { stepChargerMaterial: 10 }, gives: { col: 120, items: { blackBread: 5 } } },
+  'f5-ears': { wants: { echoStoneMaterial: 10 }, gives: { col: 180 } },
+  'f5-warmers': { wants: { hallPillarGuardMaterial: 10 }, gives: { col: 180 } },
+  'f5-glyphs': { wants: { glyphBulwarkMaterial: 10 }, gives: { col: 155, items: { cream: 6 } } },
   'f1-chalk': { wants: { oreShard: 18 }, gives: { items: { teleportCrystal: 1 } } },
 } as const;
 
 /**
- * Who carries more Col than its floor's share (`gear.monsterCol`): what stands on the harder grounds of floors 2 and 3 (A54,
- * A59), or nobody would go there. Not in BALANCE, which goes to the browser: these are names of creatures.
+ * Who carries more Col than its floor's share (`gear.monsterCol`): what stands on the harder grounds of floors 2 to 5 (A54,
+ * A59, A60), or nobody would go there. Not in BALANCE, which goes to the browser: these are names of creatures.
  */
 export const MONSTER_DEARER: Readonly<Record<string, number>> = { hornDrover: 1.5, lesserTaurusStriker: 1.7, taurusRingHurler: 1.5, taurusIronGuard: 1.7,
-  fogBellow: 1.1, kopisSpider: 1.1, mistRootGuard: 1.4, barkBulwark: 1.5, raftSpider: 1.35 };
+  fogBellow: 1.1, kopisSpider: 1.1, mistRootGuard: 1.4, barkBulwark: 1.5, raftSpider: 1.35,
+  scuttleCrab: 1.25, fallenElvenGuard: 1.25, currentOtter: 1.05, fordSkipper: 1.05, reedLurker: 1.1, weirBloom: 1.2, ichthyoidCultivator: 1.4, lockShell: 1.5, ruinGolem: 1.2, nicheStinger: 1.1, dustSprayer: 1.2, hallPillarGuard: 1.4, glyphBulwark: 1.5 };
 
 /** A search order changes which groups hunters approach. Surprise attacks are rolled separately. */
 export function fieldPackRange(hunters: number, search: 'cautious' | 'normal' | 'packs' = 'normal') {

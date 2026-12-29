@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { and, asc, eq } from 'drizzle-orm';
 import type { DashboardResponse, HuntingAreasResponse, HuntingPolicy, PartyResponse, QuestAdvanceResult, QuestsResponse } from '@aincrad/shared';
-import { BALANCE, ERRANDS, getErrand } from '@aincrad/game-data';
+import { BALANCE, ERRANDS, getErrand, type ErrandDef } from '@aincrad/game-data';
 import { Rng, errandFragment, startingAttributes, townFragment } from '@aincrad/game-engine';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -298,10 +298,14 @@ describe('only handing it over takes the player (A49)', () => {
     expect(await p.act('f1-thread', 'take')).toBe('ok');
     await p.give('wormSilk', 10);
     await p.give('beetleShell', 1);
-    // a floor on which nobody asks for anything
     await devOpenFloors(handle.db, 4, new Date(t));
     expect(await p.says('/api/travel', { floor: 4 })).toBe('ok');
+    expect((await p.quests()).askedHere).toBe(true);
+    // a floor on which nobody asks for anything: every floor there is has had errands since A60, so its own are taken away here
+    const all = ERRANDS as ErrandDef[], kept = [...all];
+    all.splice(0, all.length, ...kept.filter((e) => e.floor !== 4));
     const up = await p.quests();
+    all.splice(0, all.length, ...kept);
     expect(up.askedHere).toBe(false);
     expect(up.errands).toMatchObject([{ id: 'f1-thread', lots: 1, ready: false, awayKo: '제1층의 의뢰입니다. 그 층에서 건네줄 수 있습니다.' }]);
     expect(await p.act('f1-thread', 'hand')).toBe('quest_away');

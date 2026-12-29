@@ -20,6 +20,10 @@ export const CHART: Record<string, { x: number; y: number }> = {
 
   'f3-zumfut': { x: 40, y: 84 }, 'f3-mist': { x: 46, y: 62 }, 'f3-goat-ridge': { x: 18, y: 70 }, 'f3-kiln-hollow': { x: 17, y: 48 },
   'f3-thicket': { x: 52, y: 38 }, 'f3-breathing-marsh': { x: 80, y: 56 }, 'f3-dessel': { x: 78, y: 32 }, 'f3-labyrinth': { x: 56, y: 12 },
-  'f4-rovia': { x: 48, y: 80 }, 'f4-bear-wood': { x: 40, y: 54 }, 'f4-sunken': { x: 60, y: 26 },
-  'f5-karluin': { x: 48, y: 80 }, 'f5-undercity': { x: 40, y: 54 }, 'f5-stone-hall': { x: 60, y: 26 },
+
+  'f4-rovia': { x: 20, y: 62 }, 'f4-bear-wood': { x: 45, y: 53 }, 'f4-otter-rapids': { x: 38, y: 80 }, 'f4-sluice-dell': { x: 64, y: 82 },
+  'f4-crescent-lake': { x: 80, y: 60 }, 'f4-sunken': { x: 50, y: 28 }, 'f4-usco': { x: 80, y: 35 }, 'f4-labyrinth': { x: 68, y: 10 },
+
+  'f5-karluin': { x: 78, y: 62 }, 'f5-undercity': { x: 53, y: 58 }, 'f5-root-stairs': { x: 74, y: 84 }, 'f5-moss-wall': { x: 46, y: 82 },
+  'f5-niche-lane': { x: 22, y: 60 }, 'f5-stone-hall': { x: 48, y: 33 }, 'f5-mananarena': { x: 19, y: 35 }, 'f5-labyrinth': { x: 34, y: 11 },
 };
