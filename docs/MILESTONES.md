@@ -180,6 +180,16 @@ Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
 - [ ] Leaving the archive counts as having looked at everything, so whoever follows a link finds no 새로 발견 on the map or in
       the bestiary.
 
+## Weapons that break (A58, 2026-12-29)
+Until now a weapon at 0 durability only struck 25 % weaker. Rules and measurements: [GAME_DESIGN.md](GAME_DESIGN.md#weapons-that-break-a58).
+- [x] A used-up weapon is destroyed, on hunts (`hunt-3`) and in raids; a spare is drawn, or bare hands hold out until a town is reached.
+- [x] A repair line of its own in the safety settings; the hunt goes on by itself after the repair, unless the player says to stay.
+- [x] The start button gives way to 무료로 수리 while the weapon is too worn, and to 기본 무기 받기 for whoever has none and cannot pay for one.
+- [x] The stage shows the break and fights on with what is in hand; the progress feed and the battle log say so.
+- [x] Measured: 33 companions over 30 days by these rules, none died.
+- [x] Tests: `weaponBreak.test.ts`, `hunting.api.test.ts`, `battle.api.test.ts`, `weapon-break.spec.ts` in four sizes. No migration.
+- [ ] Hired companions still keep a worn-out weapon.
+
 ## A world that moves, and a fuller first floor (A55, A56, 2026-12-29)
 Until the first raid people live on floor 1 for a long time. There is more of it now, and it does not stand still.
 - [x] A step every six hours: grounds stir, swarm and calm, towns fare accordingly and their prices follow, a trader changes towns.
@@ -326,7 +336,7 @@ Rules: [GAME_DESIGN §5.1](GAME_DESIGN.md), A50. A hunt under way keeps the rule
 - Battle playback runs ~15–30 s behind the live HP bar (it replays settled bouts). The dev 60-min skip jumps the
   playback to the newest fight.
 - Death time "생존 기간" is distorted by the dev-only time-skip button (it shifts checkpoints backwards).
-- Items have no durability yet; armor is a flat damage reduction.
+- Armor has no durability; it is a flat damage reduction.
 - Personal combat ratings (A12) use provisional growth rates and caps. See [Game design §4.7](GAME_DESIGN.md#47-personal-combat-ratings-a12).
 
 ## Milestone 1 known issues

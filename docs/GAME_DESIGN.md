@@ -240,6 +240,20 @@ Activity rules:
   `interrupt`, and under the disengage threshold or shaken only an opening that lasts through the post-motion counts. Measured alone
   at Lv5 on the labyrinth outskirts, 800 h a row, in XP an hour / deaths in 100 h: balanced 46 / 14, opportunistic 35 / 7 (57 / 7
   once the rhythm is known), a patient trait 36 / 7 (71 / 10); by the rules before, the trait came to 17 / 7 (28 / 9).
+- <a id="weapons-that-break-a58"></a>**Weapons that break (A58, hunts from `hunt-3` on; numbers in `BALANCE.weapon`).** Whoever meets a blow with a blow loses a
+  point of durability. At 0 the weapon is destroyed at once: its row is deleted, enhancements and all.
+  - With spares allowed (`spareWeapons`, on by default) the next weapon of the pack is drawn in 2 s: kinds the character has trained first, then
+    the strongest it may wear. What was learnt with the old kind is kept.
+  - Without one it has bare hands: 3 attack every 1.4 s whatever its Strength, no Sword Skills, no style, no parry, no clash. Armour still counts. It runs
+    from the fight at full HP and walks to the nearest town known (stop reason `unarmed`). In 1,088 breaks forced by measurement five hunters died on the way.
+  - The repair line (`repairAt`, 20 when never set, 0 = off) is looked at after every fight, apart from all HP lines and from where one recovers. At or under
+    it the hunter goes home (`worn`), has the weapon and its spares repaired for nothing and goes out to the same ground again. Called back meanwhile, it stays in town.
+    Nobody sets out with a weapon at or under the line.
+  - From new to the line it takes 1.5 h on the west field at Lv6, 4 h on the labyrinth outskirts at Lv8, 8.5 h in the grove, 13 h in Horunka forest at Lv5 (medians).
+  - In raids and battles the weapon breaks by the same rule, with up to two spares fixed on entering; a full raid costs about 12 points at most. There is
+    no going home in them. Hired companions and other players' stand-ins do not lose weapons: at 0 theirs strike 25 % weaker, as before.
+  - Whoever has no weapon left and less than the price of a starter one is given one in town, once in 24 hours, so that nobody is stuck.
+  - Hunts and battles begun before keep the rules they began with. As long as no weapon breaks or reaches the line, `hunt-3` is `hunt-2` to the last roll (tested).
 - Technique trade-offs (A28, also in party combat from rules `combat-0.2`): every Sword Skill has its own total
   `power` (× one basic attack), attack pattern, hit count, startup and post-motion. Longer techniques are more
   efficient per committed second (슬랜트 ≈ 1.8×/s … 호리즌탈 스퀘어 ≈ 2.0×/s, 보팔 스트라이크 ≈ 1.8×/s on one heavy
