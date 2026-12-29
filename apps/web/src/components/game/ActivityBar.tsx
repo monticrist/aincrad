@@ -5,12 +5,15 @@ import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
 import { appointment, duration, fieldLabel, fmt, relativeTime, timeLeft } from '../../lib/format.ts';
 import { hpMarks, potionsLeft } from '../../lib/policy.ts';
+import { tellHeightAs } from '../../lib/view.ts';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { FloorPicker } from './FloorPicker.tsx';
 import { HealthBar } from './HealthBar.tsx';
 import { StressMeter, stressBand } from './StressMeter.tsx';
 
 /** Persistent across pages: who, how alive, doing what, how risky, what awaits a decision. */
+const tellHeight = tellHeightAs('--abar-h');
+
 export function ActivityBar() {
   const { data, connection, lastUpdated, now } = useGame();
   const c = data?.character;
@@ -23,7 +26,7 @@ export function ActivityBar() {
   const out = data.departure && { at: Date.parse(data.departure.startsAt), name: data.departure.raidName };
   const soon = out && out.at - now <= BALANCE.raid.booking.noticeMinutes * 60_000;
   return (
-    <div className="abar" role="region" aria-label="현재 상태">
+    <div className="abar" ref={tellHeight} role="region" aria-label="현재 상태">
       <div className="abar-who">
         <span className="abar-name title-face">{c.name}</span>
         <span className="abar-lv num">Lv {c.level}</span>

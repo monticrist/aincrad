@@ -153,8 +153,9 @@ function destLabel(d: PositionRef | undefined, zones: readonly ZoneDef[]) {
 let reqSeq = 0;
 const newRequestId = () => `o${Date.now().toString(36)}${(++reqSeq).toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-export function OrderForm({ op, picked, busy, onSend, tickMs }: {
-  op: BattleOperationView; picked: { x: number; y: number } | null; busy: boolean; tickMs: number;
+/** `short`: under the pinned battlefield of a narrow screen, where the choices come before what is to be said about them. */
+export function OrderForm({ op, picked, busy, onSend, tickMs, short }: {
+  op: BattleOperationView; picked: { x: number; y: number } | null; busy: boolean; tickMs: number; short?: boolean;
   onSend: (partyId: string, order: LiveOrder, requestId: string) => void;
 }) {
   const allowed = op.parties.filter((p) => p.orderLockKo === null);
@@ -179,7 +180,7 @@ export function OrderForm({ op, picked, busy, onSend, tickMs }: {
   const isRaid = !op.parties.find((p) => p.partyId === partyId)?.isMine;
   return (
     <form className="op-form" onSubmit={(e) => { e.preventDefault(); if (!why) onSend(partyId, order, newRequestId()); }}>
-      <p className="faint">{O.orderLead}</p>
+      {!short && <p className="faint">{O.orderLead}</p>}
       <div className="op-form-grid">
         <label htmlFor="op-party">{O.orderTarget}</label>
         <select id="op-party" className="select" value={partyId} onChange={(e) => setPartyId(e.target.value)}>
@@ -218,6 +219,7 @@ export function OrderForm({ op, picked, busy, onSend, tickMs }: {
         <Button kind="secondary" type="submit" busy={busy} disabledReason={why} icon={<Send aria-hidden="true" strokeWidth={1.75} />}>{O.orderSend}</Button>
         {!lock && <span className="faint num">{O.orderDelay(sec(isRaid ? op.orderTicks.raid : op.orderTicks.party, tickMs))}</span>}
       </div>
+      {short && <p className="faint op-help">{O.orderLead}</p>}
     </form>
   );
 }

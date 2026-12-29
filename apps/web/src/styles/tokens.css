@@ -67,6 +67,8 @@
 
   --rail-w: 206px;
   --tabbar-h: 57px;
+  /* the status bar's own height, kept true by ActivityBar */
+  --abar-h: 52px;
   --rail-surface: rgb(232 233 231 / 94%);
   --rail-text: #34373b;
   --rail-secondary: #555a5d;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Scan, ZoomIn, ZoomOut } from 'lucide-react';
 import { ko, type BattleEventView, type BattleFrame, type BattleUnitView } from '@aincrad/shared';
 import { buildMotionScript } from './motionScript.ts';
@@ -39,6 +39,10 @@ interface StageProps {
   onPickPoint: ((p: { x: number; y: number }) => void) | null;
   /** px of the window's height taken by what stands around the stage, when it is to fit the window with it */
   around?: number;
+  /** or the share of the window's height it may take at most, where a command stands under it */
+  share?: number;
+  /** more for the row over the stage */
+  tools?: ReactNode;
   /** Raid laboratory only; opt-in, no change to ordinary battles. */
   riggedBoss?: boolean;
   /** Settled raid-lab replay only. tick can advance past the authoritative end for the visual tail. */
@@ -113,7 +117,8 @@ export function CombatStage(props: StageProps) {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [lod, setLod] = useState<Lod>('nearby');
   const tall = typeof window === 'undefined' ? 900 : window.innerHeight;
-  const height = Math.round(Math.min(Math.max(width * (width < 560 ? 0.82 : 0.56), 280), Math.max(320, props.around ? tall - props.around : tall * 0.72)));
+  const height = Math.round(props.share ? Math.min(width * (width < 560 ? 0.82 : 0.56), tall * props.share)
+    : Math.min(Math.max(width * (width < 560 ? 0.82 : 0.56), 280), Math.max(320, props.around ? tall - props.around : tall * 0.72)));
   const script = useMemo(() => buildMotionScript(props.units, props.events, props.tickMs), [props.units, props.events, props.tickMs]);
   // each telegraph's authoritative life (its impact, or the event that ended its wind-up first)
   const spans = useMemo(() => telegraphSpans(props.events), [props.events]);
@@ -389,6 +394,7 @@ export function CombatStage(props: StageProps) {
           </button>
         </div>
         <span className="stg-lod faint">{S.detail(S.lod[lod])}{props.riggedBoss ? ` · 3D ${rigStatus === 'ready' ? '준비됨' : rigStatus === 'fallback' ? 'Canvas 대체' : '로딩'}` : ''}</span>
+        {props.tools}
       </div>
       <div ref={wrapRef} className="stg-wrap">
         <canvas

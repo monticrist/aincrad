@@ -157,6 +157,21 @@ test('raid operation: mission assignment, live mission status and an authorized 
   await form.getByLabel('임무', { exact: true }).selectOption('hold');
   await expect(form.getByLabel('목적지')).toHaveValue('point');
   await noHorizontalOverflow(page);
+  if (page.viewportSize()!.width < 1024) {
+    // on a narrow screen a press on 작전 brings the field and the whole command under it into one look, and they stay there
+    await openView(page, '작전');
+    const send = form.getByRole('button', { name: '명령 내리기' });
+    await expect(canvas).toBeInViewport({ ratio: 0.95 });
+    await expect(send).toBeInViewport({ ratio: 1 });
+    const under = await page.evaluate(() => {
+      const top = (q: string) => document.querySelector(q)!.getBoundingClientRect();
+      return { bar: top('.abar').bottom, field: top('.bt-pin canvas').top, tabs: top('.bt-pin .views').bottom, form: top('form.op-form').top, send: top('form.op-form button[type=submit]').bottom, tabbar: (document.querySelector('.tabbar')?.getBoundingClientRect().height ? top('.tabbar').top : innerHeight) };
+    });
+    expect(under.field, 'the field starts under the status bar').toBeGreaterThanOrEqual(under.bar - 2);
+    expect(under.form).toBeGreaterThanOrEqual(under.tabs - 1);
+    expect(under.send, 'the button is over the tab bar').toBeLessThanOrEqual(under.tabbar);
+    await page.screenshot({ path: `test-results/screens/${p}/op-battle-pinned.png` });
+  }
   await shot(page, 'op-battle-raid-leader', p);
   // R1.5: the same overlays (zones, destinations, picked point) on the animated stage and on the tactical map
   const fieldRegion = page.getByRole('region', { name: '전장' });

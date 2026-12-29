@@ -16,7 +16,7 @@ import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
-import { useWide } from '../lib/view.ts';
+import { tellHeightAs, useWide } from '../lib/view.ts';
 import { fmt } from '../lib/format.ts';
 
 const B = ko.battle;
@@ -26,9 +26,13 @@ const POLL_MS = 1000;
 const LIVE_LAG = 12;
 
 type Main = 'field' | 'timeline' | 'report';
-type Panel = 'operation' | 'party' | 'tactics' | 'log';
+type Panel = 'operation' | 'party' | 'tactics' | 'log' | 'timeline';
 /** px of the window's height that the bars around the battlefield take on a wide screen */
 const AROUND_FIELD = 350;
+/** share of the window's height for the battlefield where it stays in sight over the commands, on a narrow screen */
+const FIELD_SHARE = 0.36;
+
+const tellPin = tellHeightAs('--pin-h');
 
 export function BattlePage() {
   const { id = '' } = useParams();
@@ -54,6 +58,7 @@ export function BattlePage() {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [watched, setWatched] = useState(false);
   const wide = useWide();
+  const commanding = useRef<HTMLDivElement>(null);
   const last = useRef(-1);
   const request = useRef(0);
   const status = useRef<BattleView['status'] | null>(null);
@@ -189,11 +194,49 @@ export function BattlePage() {
   const mains: Main[] = view.report ? ['report', 'field', 'timeline'] : ['field', 'timeline'];
   // whoever saw the end is not taken away from the field; whoever comes later reads the report
   const at = main ?? (view.report && !watched ? 'report' : 'field');
-  const panels: Panel[] = op ? ['operation', 'party', 'tactics', 'log'] : ['party', 'tactics', 'log'];
-  const beside = panel ?? panels[0]!;
+  /** on a narrow screen a running fight stays in sight at the top, and everything else goes by under it */
+  const pinned = running && !wide;
+  const panels: Panel[] = [...(op ? ['operation'] as const : []), 'party', 'tactics', 'log', ...(pinned ? ['timeline'] as const : [])];
+  const beside = panel && panels.includes(panel) ? panel : panels[0]!;
+  const openPanel = (id: Panel) => {
+    setPanel(id);
+    // the field up to the bar, and what was asked for right under it
+    if (pinned) commanding.current?.scrollIntoView({ block: 'start' });
+  };
+  const views = (
+    <div className="stg-views" role="group" aria-label={ko.stage.viewLabel}>
+      {(['stage', 'tactical'] as const).map((v) => (
+        <button key={v} type="button" className="chip-btn" aria-pressed={fieldView === v} title={ko.stage.viewHelp[v]} onClick={() => setFieldView(v)}>
+          {ko.stage.views[v]}
+        </button>
+      ))}
+    </div>
+  );
+  const field = (
+    <Plate id="battle-field" className="bt-field" title={B.field} flush bare={pinned} meta={views}>
+      {fieldView === 'stage' ? (
+        <CombatStage outfit={data?.character ? equippedLook(data.character) : undefined}
+          field={view.field} scene={view.scene ?? 'ruins'} units={view.units} frames={frames} events={events} tick={head} tickMs={view.tickMs}
+          highlight={hl} onHover={setHl} myPartyId={view.partyId} parties={view.raid?.parties ?? []}
+          overlay={overlay} onPickPoint={canOrder ? setPicked : null} around={wide ? AROUND_FIELD : undefined}
+          share={pinned ? FIELD_SHARE : undefined} tools={pinned ? views : undefined}
+        />
+      ) : <>
+        {pinned && <div className="stg-bar">{views}</div>}
+        <TacticalBattlefield field={view.field} units={view.units} frames={frames} events={events} tick={head} tickMs={view.tickMs} highlight={hl} onHover={setHl} myPartyId={view.partyId}
+          overlay={overlay} onPickPoint={canOrder ? setPicked : null} />
+      </>}
+    </Plate>
+  );
+  const timeline = (
+    <Plate id="battle-timeline" title={B.timeline}>
+      <CombatTimeline units={view.units} events={events} tick={tick} highlight={hl} onHover={setHl} />
+    </Plate>
+  );
+  const panelTabs = <ViewTabs name="panel" label={B.title} value={beside} onChange={openPanel} tabs={panels.map((id) => ({ id, label: B.panels[id] }))} />;
 
   return (
-    <Board className="battle" head={
+    <Board className={pinned ? 'battle battle-pinned' : 'battle'} head={
         <header id="battle-head" className="page-line bt-head">
           <h1>{view.encounterNameKo}</h1>
           <span className="bt-status" data-status={view.status}>{running && <Radio aria-hidden="true" strokeWidth={1.75} />}{B.outcome[view.status]}</span>
@@ -224,12 +267,14 @@ export function BattlePage() {
           {offline ? <StatusLine tone="caution" role="status">{B.reconnecting} · {B.dataAge(age)}</StatusLine> : null}
         </header>
     } side={<>
-      <ViewTabs name="panel" label={B.title} value={beside} onChange={setPanel} tabs={panels.map((id) => ({ id, label: B.panels[id] }))} />
+      {!pinned && panelTabs}
       <ViewPanel name="panel" view={beside}>
         {beside === 'operation' && op && (
-          <Plate id="battle-operation" title={ko.operation.title}>
+          <Plate id="battle-operation" title={ko.operation.title} bare={pinned}>
             {opMsg && <StatusLine tone={opMsg.tone} role={opMsg.tone === 'danger' ? 'alert' : 'status'}>{opMsg.text}</StatusLine>}
-            {canOrder ? (
+            {canOrder && pinned ? (
+              <OrderForm op={op} picked={picked} busy={ordering} tickMs={view.tickMs} onSend={(p, o, r) => void sendOrder(p, o, r)} short />
+            ) : canOrder ? (
               <details className="op-order" open>
                 <summary>{ko.operation.orderTitle}</summary>
                 <OrderForm op={op} picked={picked} busy={ordering} tickMs={view.tickMs} onSend={(p, o, r) => void sendOrder(p, o, r)} />
@@ -259,6 +304,7 @@ export function BattlePage() {
             </Plate>
           )}
         </>}
+        {beside === 'timeline' && timeline}
         {beside === 'log' && (
           <Plate id="battle-log" title={B.log}>
             <CombatEventLog units={view.units} events={events} tick={tick} tickMs={view.tickMs} highlight={hl} onHover={setHl} partyName={partyName} />
@@ -266,41 +312,18 @@ export function BattlePage() {
         )}
       </ViewPanel>
     </>}>
-      <ViewTabs name="field" label={view.encounterNameKo} value={at} onChange={setMain}
-        tabs={mains.map((id) => ({ id, label: B.fields[id], news: id === 'report' && at !== 'report' && main === null ? 1 : 0, newsLabel: B.reportNew }))} />
-      <ViewPanel name="field" view={at}>
-        {at === 'report' && <BattleReport view={view} />}
-        {at === 'field' && (
-          <Plate
-            id="battle-field" className="bt-field" title={B.field} flush
-            meta={(
-              <div className="stg-views" role="group" aria-label={ko.stage.viewLabel}>
-                {(['stage', 'tactical'] as const).map((v) => (
-                  <button key={v} type="button" className="chip-btn" aria-pressed={fieldView === v} title={ko.stage.viewHelp[v]} onClick={() => setFieldView(v)}>
-                    {ko.stage.views[v]}
-                  </button>
-                ))}
-              </div>
-            )}
-          >
-            {fieldView === 'stage' ? (
-              <CombatStage outfit={data?.character ? equippedLook(data.character) : undefined}
-                field={view.field} scene={view.scene ?? 'ruins'} units={view.units} frames={frames} events={events} tick={head} tickMs={view.tickMs}
-                highlight={hl} onHover={setHl} myPartyId={view.partyId} parties={view.raid?.parties ?? []}
-                overlay={overlay} onPickPoint={canOrder ? setPicked : null} around={wide ? AROUND_FIELD : undefined}
-              />
-            ) : (
-              <TacticalBattlefield field={view.field} units={view.units} frames={frames} events={events} tick={head} tickMs={view.tickMs} highlight={hl} onHover={setHl} myPartyId={view.partyId}
-                overlay={overlay} onPickPoint={canOrder ? setPicked : null} />
-            )}
-          </Plate>
-        )}
-        {at === 'timeline' && (
-          <Plate id="battle-timeline" title={B.timeline}>
-            <CombatTimeline units={view.units} events={events} tick={tick} highlight={hl} onHover={setHl} />
-          </Plate>
-        )}
-      </ViewPanel>
+      {pinned ? <>
+        <div ref={commanding} className="bt-mark" />
+        <div className="bt-pin" ref={tellPin}>{field}{panelTabs}</div>
+      </> : <>
+        <ViewTabs name="field" label={view.encounterNameKo} value={at} onChange={setMain}
+          tabs={mains.map((id) => ({ id, label: B.fields[id], news: id === 'report' && at !== 'report' && main === null ? 1 : 0, newsLabel: B.reportNew }))} />
+        <ViewPanel name="field" view={at}>
+          {at === 'report' && <BattleReport view={view} />}
+          {at === 'field' && field}
+          {at === 'timeline' && timeline}
+        </ViewPanel>
+      </>}
     </Board>
   );
 }

@@ -414,6 +414,31 @@
 @media (max-width: 1023px) {
   .battle .bps, .battle .tl-rows, .battle .br-table-wrap { max-height: 62svh; overflow: auto; }
   .bt-head > .bt-raid { font-size: var(--fs-xs); }
+  /*
+   * A running fight on a narrow screen: the battlefield stays at the top while the commands go by under it, so that a point is
+   * picked and the order sent with both in sight. The row of the camera goes under the status bar with it.
+   */
+  :root:has(.battle-pinned) {
+    --field-tools: 52px;
+    /* whatever is scrolled to or tabbed to comes to stand between the field and the tab bar */
+    scroll-padding: calc(var(--abar-h) - var(--field-tools) + var(--pin-h, 0px) + var(--sp-2)) 0 calc(var(--tabbar-h) + var(--sp-2));
+  }
+  .bt-pin { position: sticky; top: calc(var(--abar-h) - var(--field-tools)); z-index: 15; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--c-night); }
+  .bt-mark { height: 0; margin-bottom: calc(-1 * var(--sp-3)); scroll-margin-top: calc(-1 * var(--pin-h, 0px) - var(--sp-2)); }
+  .bt-pin .stg-bar { flex-wrap: nowrap; height: var(--field-tools); padding-block: 0; }
+  .bt-pin .stg { position: relative; }
+  .bt-pin .stg-cam { flex: 1 1 auto; }
+  .bt-pin .stg-cam > span, .bt-pin .stg-lod, .bt-pin .stg-hint { display: none; }
+  .bt-pin .stg-cam select { width: 100%; min-height: var(--hit-min); }
+  .bt-pin .stg-views { flex: none; margin-left: auto; }
+  .bt-pin .stg-zoom { position: absolute; top: calc(var(--field-tools) + var(--sp-2)); right: var(--sp-2); }
+  .bt-pin .plate-inner { border-bottom: 0; }
+  .battle-pinned .bt-head { gap: var(--sp-1) var(--sp-3); }
+  .battle-pinned .bt-head h1 { flex: 1 1 auto; }
+  .battle-pinned .bt-raid { flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .battle-pinned .op-form { padding-bottom: var(--sp-3); }
+  .battle-pinned .op-form-grid { grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--sp-2) var(--sp-3); }
+  .battle-pinned .bt-scrub { flex: 1 1 8rem; }
 }
 @media (max-width: 1023px) {
   /* what is missing for the raid comes before what is there */

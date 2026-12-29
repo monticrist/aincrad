@@ -52,7 +52,7 @@ export function InventoryPage() {
     request.done(err);
     setBusy(null);
     if (err === 'price_changed' || err === 'not_for_sale') ask((n) => n + 1);
-    setMsg(err ? { tone: 'danger', text: errText(err) } : { tone: 'success', text: ok });
+    setMsg(err ? { tone: 'danger', text: err === 'network' && /^[bs]-/.test(key) ? ko.inventory.unanswered : errText(err) } : { tone: 'success', text: ok });
   };
   // of the gear, first what goes with the weapon one fights with; every other kind is a press away
   const mine = c.inventory.find((i) => i.equippedSlot === 'weapon')?.weapon?.type ?? c.startingWeapon;

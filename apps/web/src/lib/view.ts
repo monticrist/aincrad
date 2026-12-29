@@ -44,3 +44,12 @@ const subscribe = (tell: () => void) => {
 };
 /** Whether details have a column of their own, or belong under the row they explain. */
 export const useWide = () => useSyncExternalStore(subscribe, () => window.matchMedia(WIDE).matches);
+
+/** A `ref` that keeps the styles told how high an element is just now, for what has to stay clear of it. */
+export const tellHeightAs = (name: `--${string}`) => (el: HTMLElement | null) => {
+  if (!el) return;
+  const root = document.documentElement;
+  const seen = new ResizeObserver(() => root.style.setProperty(name, `${el.offsetHeight}px`));
+  seen.observe(el);
+  return () => { seen.disconnect(); root.style.removeProperty(name); };
+};
