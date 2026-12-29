@@ -1,0 +1,14 @@
+- [Handover of 2026-12-29](handoff-2026-12-29.md) — everything is in the branch `upper-floors`, not deployed; fetch and pull first, then read docs/HANDOFF_2026-12-29.md
+- [Page layout](page-layout.md) — pages show little at once: one screen on a PC, at most three on a phone; things are seen as scenes; show pictures of a changed page
+- [R2 handoff](r2-handoff.md) — raid R2 continues from docs/HANDOFF_R2.md on feature/raid-operation
+- [Raid baseline is full size](raid-full-size-baseline.md) — balance raids at 8 parties; one party failing is intended
+- [Climbing direction](climbing-competition.md) — pick a floor, hunt or raid there; raids compete, players are never ranked; gear per floor; companions don't grow with the player
+- [Cursor drafts, Claude refines](cursor-drafts.md) — floor data starts as docs/drafts/floor-NN.json written by Cursor from CURSOR_BRIEF.md; the old desktop game is not material
+- [Wide floors](wide-floors.md) — several towns, many grounds and mixed species per floor, all through the one hunt button; retreat to the nearest known town
+- [Quest direction](quest-direction.md) — anime-like stories, idle-friendly, found bit by bit, shareable; 18 floor-1 and 7 floor-2 stories, 20 errands, known gaps
+- [Survival hunting](survival-hunting.md) — stress limits a hunt, resting takes preparation, a high rest line must cost, potions not healing crystals, honour the player's settings
+- [Hunt measurement rules](hunt-measurement-rules.md) — judge hunting only by liveState/huntRules (hunt-2 since 2026-12-28); party deaths need 1,000 hours a cell
+- [Render deployment](render-deployment.md) — live at https://saotrpg.online since 2026-12-24 and played on; a push to `render` deploys it; free database ends 2027-01-22; races only show on a real PostgreSQL
+- [Col economy](col-economy.md) — enhancement and food exist to use up Col; aim 70–85 % spent; database stays free; hired companions' share still undecided
+- [Companions and parties](companions-and-parties.md) — one shared level per companion, strangers are guesses until met; player parties by notice and letters; the dead are not replaced, undecided
+- [Moving world](moving-world.md) — the owner wants floor 1 full and the world felt moving; pay through towns, not monsters; measure with world-trials

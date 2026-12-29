@@ -72,14 +72,18 @@ of parties, and passes on or ends those a dead character led.
 Nobody measured here carries an enhanced weapon, so the stronger enhancement (A51) leaves these numbers as they are: with it in place, five of the
 hunting cells and eight of the raids were run again on the same seeds and came out the same.
 
-**Lives** (`DAYS=30 scripts/career-trials.mjs`, one run a person). Nobody died; close calls 0–4 each. After 30 days:
+**Lives** (`DAYS=30 scripts/career-trials.mjs`, one run a person). Nobody died; close calls 0–4 each. Run again on
+2026-12-29 with the fuller floors 1 and 2 ([FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md)): floor 1 came out the same, floor 2 as below. The tables of hunting and raids are from before that.
+브람 alone died there, on his first day: three around him, three failed retreats, a fight that ended so in none of 20,000 other runs of the same
+moment. A life follows from its seed, so he would have been dead for everybody. He has another run of the dice now (`life`), and is who he was.
+Whoever dies later is gone for good, and nobody takes the place: for the user to decide. After 30 days:
 
 | Home | Level at the start → after 30 days (limit) |
 |---|---|
 | 시작의 도시 | 타비 1→3 (3), 하린 1→4 (4), 마르타 2→4 (4), 오드 2→5 (5), 그렌 4→5 (5), 미오 3→5 (5), 바렌 3→6 (6), 도르카 5→6 (8), 세라 5→7 (7), 리안 3→7 (7), 카이엔 5→8 (10) |
 | 호른카 · 라젤 · 메다이 | 이벨 4→7 (7), 로스크 6→9 (9), 네리 5→6 (6), 파로스 6→8 (8), 카드린 5→6 (8), 소렐 7→7 (9) |
 | 톨바나 | 브람 8→10 (11), 에카 7→9 (10), 유테 7→7 (8) |
-| 우르바스 (2층) | 토르벤 10 (14), 베카 10 (13), 아니카 9 (12), 덴 9 (11), 우르카 8 (9), all still where they began |
+| 우르바스 (2층) | 토르벤 10→11 (14), 베카 10→11 (13), 아니카 9→10 (12), 덴 9 (11), 우르카 8 (9) |
 
 **Hunting** (`CREW=… scripts/ground-trials.mjs`, rules of the server, 1,000 hours a cell, every town known). "Before": the old first five as they
 ended up, Lv 8–9 for everybody. "Strongest" and "weakest": the best and the least of those who would come along with a hunter of that level, after 30 days.
