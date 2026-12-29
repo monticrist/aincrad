@@ -32,3 +32,8 @@ Bears on [[climbing-competition]] (on the free plan a booked raid needs somebody
 Since 2026-12-24 the address is https://saotrpg.online (the owner's own domain). `PUBLIC_ORIGIN` is set to it, so sign-in and orders from
 aincrad-game.onrender.com are refused: run `production-check.mjs` against https://saotrpg.online. `www` does not lead there yet (its CNAME is the
 owner's to change). A domain does not prolong the free database: the 2027-01-22 end stands.
+
+Before a deployment with migrations, take a backup (the free plan makes none): `npm run db:backup`, docs/DEPLOYMENT.md. The owner said "do it
+yourself" on 2026-12-29, and this split worked: Claude adds this computer's address under the database's Inbound IP Rules, starts the command in a
+terminal tab and removes the address afterwards; the owner copies the External Database URL and pastes it into that terminal, never into the chat.
+Then restore the file into a local folder and start the new version on it: a rehearsal with the real characters.

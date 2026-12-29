@@ -1,4 +1,4 @@
-- [Handover of 2026-12-29](handoff-2026-12-29.md) — everything is in the branch `upper-floors`, not deployed; fetch and pull first, then read docs/HANDOFF_2026-12-29.md
+- [Handover of 2026-12-29](handoff-2026-12-29.md) — everything is in the branch `upper-floors`, live since that afternoon; fetch and pull first, then read docs/HANDOFF_2026-12-29.md
 - [Page layout](page-layout.md) — pages show little at once: one screen on a PC, at most three on a phone; things are seen as scenes; show pictures of a changed page
 - [R2 handoff](r2-handoff.md) — raid R2 continues from docs/HANDOFF_R2.md on feature/raid-operation
 - [Raid baseline is full size](raid-full-size-baseline.md) — balance raids at 8 parties; one party failing is intended
