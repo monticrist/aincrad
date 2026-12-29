@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NPC_ADVENTURERS, HUNTING_AREAS } from '@aincrad/game-data';
-import { advanceNpcCareer, adventurer, chooseNpcArea, createNpcCareer, npcAlly, npcCareerPolicy } from '../src/index.ts';
+import { FLOORS, NPC_ADVENTURERS, HUNTING_AREAS } from '@aincrad/game-data';
+import { advanceNpcCareer, adventurer, chooseNpcArea, createNpcCareer, homeGrounds, npcAlly, npcCareerPolicy } from '../src/index.ts';
 
 describe('persistent autonomous NPC careers',()=>{
   const n=NPC_ADVENTURERS[0]!;
@@ -31,6 +31,27 @@ describe('persistent autonomous NPC careers',()=>{
     c.hunt.features=['adventurous','wanderer'];
     expect(chooseNpcArea(c,Object.values(HUNTING_AREAS),1)?.risk).toBe('uncertain');
     expect(npcCareerPolicy(['survivalist']).disengageAt).toBeGreaterThan(npcCareerPolicy(['heavyHitter']).disengageAt);
+  });
+  it('has ground of its own to live on in every town, even where all beside it is too dangerous to enter alone',()=>{
+    const areas=Object.values(HUNTING_AREAS);
+    // the marsh and the lake lie at the ferry, the mine at the lamp dell: the way to all of them leaves from the pass
+    for(const home of ['f1-reed-ferry','f1-lamp-dell'])expect(homeGrounds(home,areas),home).toContain('f1-east-pass');
+    expect(homeGrounds('f2-taran',areas)).toContain('f2-savanna');
+    // a town with a ground one can enter alone keeps to that, and to those beside it
+    expect([...homeGrounds('f1-medai',areas)]).toEqual(['f1-east-pass']);
+    expect(homeGrounds('f1-horunka',areas)).toEqual(new Set(['f1-horunka-forest','f1-nepent-grove']));
+    for(const x of NPC_ADVENTURERS){
+      const c=createNpcCareer(x);
+      // whoever is past the first levels and not given to roaming goes out near home
+      if(x.level<5||c.hunt.features!.some(f=>['pioneer','wanderer','adventurous','tracker','collector','researcher'].includes(f)))continue;
+      const goes=chooseNpcArea(c,areas,x.floor,x)!;
+      expect(['low','uncertain'],x.id).toContain(goes.risk);
+      if(x.home!=='f1-town-of-beginnings')expect(homeGrounds(x.home,areas),x.id).toContain(goes.id);
+    }
+  });
+  it('leaves no town of the first two floors without somebody to hire',()=>{
+    for(const floor of [1,2])for(const town of FLOORS[floor]!.towns)
+      expect(NPC_ADVENTURERS.filter(x=>x.home===town.id).length,town.id).toBeGreaterThanOrEqual(2);
   });
   it('does not revive or advance the dead',()=>{
     const c=createNpcCareer(n);

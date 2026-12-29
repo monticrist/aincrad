@@ -194,14 +194,15 @@ Until the first raid people live on floor 1 for a long time. There is more of it
 
 ## Companions with lives of their own, parties of people (A53, A57, 2026-12-29)
 Rules, reasons and measurements: [COMPANIONS_AND_PARTIES.md](COMPANIONS_AND_PARTIES.md).
-- [x] Twenty-five companions in six towns instead of six in one. Their levels come from where they started, how they live and how far they mean
+- [x] Thirty-three companions in ten towns instead of six in one: no town of floors 1 and 2 is without. Their levels come from where they started, how they live and how far they mean
       to get; the server lives their lives minute by minute, and nothing of it grows with the player.
 - [x] One meets those of the towns one knows. A stranger is a guess until hired; what was learnt then stays. The fee follows strength and is
       fixed on hiring. Nobody follows a leader more than four levels below them.
 - [x] Parties are found by floor and purpose; one can ask, be invited, say what one looks for. Every letter needs the other side's yes.
 - [x] The lead can be handed over, passes on when a leader leaves or dies, and can be taken after 48 hours of silence.
 - [x] Migration `0028_party_people`: living characters, parties and hired companions stay as they were.
-- [ ] A raid of eight parties fells the first boss in 4–6 minutes instead of ten, as it did before with companions grown on. For the user to decide.
+- [ ] A raid of eight parties fells the first boss in 4–6 minutes instead of ten, as it did before with companions grown on. Measured with enhanced weapons too;
+      2.5 instead of 1.5 for `pacing.bossHp` is what we would take. For the user to decide.
 - [ ] The tests with many acting at once run side by side only on a real PostgreSQL (the workflow), not on the computer this was written on.
 
 ## The Col ledger (2026-12-29)

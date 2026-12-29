@@ -33,9 +33,14 @@ nothing that could be told as a reason. What does differ from player to player i
 | What do they ask? | `6 × level + 1.2 × level² + 0.1 × proficiency`, in fives; 30 % more from who lives for money, 15 % less from who lives to help | Fees follow strength. Lv 1 asks 10 Col, Lv 5 about 85, Lv 10 about 210 a raid |
 | When is the fee fixed? | On hiring (`party_members.fee`) | A deal is a deal, though the companion grew since |
 
-Twenty-five people: eleven in the Town of Beginnings, two each in Horunka, Razel and Medai, three in Tolbana, five in Urbus on floor 2
-(`packages/game-data/src/companions.ts`). The first six keep their ids, their equipment and what they have lived through. The list is
+Thirty-three people: eleven in the Town of Beginnings, three in Tolbana, two each in Horunka, Razel, Medai, 갈밭나루 and 등잔골; on floor 2 five in Urbus,
+two each in Marome and Taran (`packages/game-data/src/companions.ts`). The last eight, in the four towns that had nobody, came later on 2026-12-29. The first six keep their ids, their equipment and what they have lived through. The list is
 server-only; before, the web bundle carried it to everybody.
+
+**Where they hunt.** Nobody goes alone into a ground whose risk is told as high. At 갈밭나루, 등잔골 and Taran every ground beside the town is one of
+those, so their people live on the ground from which the way there leaves (`homeGrounds`): the eastern pass on floor 1, the savanna on floor 2.
+
+**Names.** A companion must not carry the name of somebody else in a story: the stonemason of 울바스 was called 브람 like the scout of Tolbana, and is 홀름 now.
 
 **Kept as it was:** the same companion can be hired by several parties at once. Exclusive hiring would let the first eleven players leave none for
 the twelfth.
@@ -83,7 +88,12 @@ Whoever dies later is gone for good, and nobody takes the place: for the user to
 | 시작의 도시 | 타비 1→3 (3), 하린 1→4 (4), 마르타 2→4 (4), 오드 2→5 (5), 그렌 4→5 (5), 미오 3→5 (5), 바렌 3→6 (6), 도르카 5→6 (8), 세라 5→7 (7), 리안 3→7 (7), 카이엔 5→8 (10) |
 | 호른카 · 라젤 · 메다이 | 이벨 4→7 (7), 로스크 6→9 (9), 네리 5→6 (6), 파로스 6→8 (8), 카드린 5→6 (8), 소렐 7→7 (9) |
 | 톨바나 | 브람 8→10 (11), 에카 7→9 (10), 유테 7→7 (8) |
+| 갈밭나루 · 등잔골 | 카렐 5→8 (8), 브레나 5→7 (7), 호게 6→7 (9), 민나 5→6 (6) |
 | 우르바스 (2층) | 토르벤 10→11 (14), 베카 10→11 (13), 아니카 9→10 (12), 덴 9 (11), 우르카 8 (9) |
+| 마로메 · 타란 (2층) | 로완 8→9 (11), 엘케 8 (10), 가렛 10→11 (13), 시그룬 9→10 (13) |
+
+**Half a year** (`DAYS=180`, one run each, 2026-12-29): all thirty-three lived. Close calls: 12 for 엘케, 9 for 오드, 5 for 카이엔, 0–3 for the rest. Death is
+possible, but at this rate the world does not run out of people. A life goes otherwise once somebody has been hired, since it stands still meanwhile.
 
 **Hunting** (`CREW=… scripts/ground-trials.mjs`, rules of the server, 1,000 hours a cell, every town known). "Before": the old first five as they
 ended up, Lv 8–9 for everybody. "Strongest" and "weakest": the best and the least of those who would come along with a hunter of that level, after 30 days.
@@ -114,6 +124,21 @@ known of the boss, two rosters, three seeds each):
 | Before: the same ones at Lv 8–9 | 6 of 6 | 5.4–6.1 | 2–5 | 0–1 |
 | Now, the strongest of floor 1 (Lv 6–10) | 6 of 6 | 3.9–4.7 | 0–6 | 0–1 |
 | Now, the weakest (Lv 3–5) | 6 of 6 | 5.0–6.4 | 4–12 | 0–2 |
+
+**With enhanced weapons, and by the health of the boss** (2026-12-29, companions after 30 days, players Lv 8 as above, two rosters, three new seeds each, six
+raids a cell; "+8" is a 어닐 블레이드 +8 for all eight players, as if by `ATK=25.65`). Mean minutes, and the range:
+
+| Companions, players' sword | 1.5 (now) | 2.2 | 2.5 | 2.8 |
+|---|---|---|---|---|
+| Strongest (브람, 에카, 로스크, 카이엔, 소렐), iron | 4.0 (3.6–4.5) | 6.0 (5.7–6.4) | 6.7 (6.3–7.0) | 7.6 (7.2–8.1) |
+| — +8 | 3.8 (3.4–4.1) | 5.6 (5.4–5.9) | 6.2 (5.9–6.6) | 7.0 (6.8–7.4) |
+| With the new ones (호게, 카렐, 브람, 브레나, 민나), iron | 4.3 (3.6–4.7) | 6.1 (5.8–6.5) | 7.3 (7.0–7.6) | 8.0 (7.6–8.5) |
+| — +8 | 3.7 (3.3–4.0) | 5.7 (5.3–6.2) | 6.3 (6.0–6.7) | 7.0 (6.4–7.4) |
+| Weakest (타비, 마르타, 하린, 오드, 그렌), iron | 5.5 (4.9–6.4) | 8.2 (7.4–9.6) | 10.1 (8.9–11.8) | 10.6 (9.5–12.0) |
+| — +8 | 4.8 (4.0–5.3) | 7.0 (6.5–7.4) | 7.8 (7.0–8.6) | 9.5 (8.4–11.1) |
+
+143 of the 144 were won; the one lost ran out of time at 2.8 with the weakest and iron swords. Eight enhanced swords shorten a raid by 5–23 %, less than the choice of
+companions does. **2.5 is what we would take**: everybody still wins, the weakest in about ten minutes, the others in six to seven and a half.
 
 **Open, for the user to decide.** The raid is over in half the ten minutes it is meant to take. That is not new: the health of the
 boss was set with companions as they are born, and they have always gone on living since. How much of it is level, how much proficiency was not

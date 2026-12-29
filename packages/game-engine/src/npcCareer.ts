@@ -48,6 +48,17 @@ export function createNpcCareer(n:NpcAdventurerDef):NpcCareer {
 }
 const has=(f:readonly FeatureId[],...ids:FeatureId[])=>ids.some(id=>f.includes(id));
 
+/** The grounds somebody of this town calls their own: those beside it. Where every one of them is too dangerous to enter alone, it is
+ * the ground from which the way there leads. */
+export function homeGrounds(home:string,areas:readonly HuntingAreaDef[]):Set<string>{
+  let own=areas.filter(a=>a.roads[0]?.town===home);
+  const alone=(a:HuntingAreaDef)=>a.risk==='low'||a.risk==='uncertain';
+  while(own.length&&!own.some(alone)){
+    const before=new Set(own.flatMap(a=>a.trail?.from??[]));
+    own=areas.filter(a=>before.has(a.id));
+  }
+  return new Set(own.map(a=>a.id));
+}
 /** Only public area risk and personal experience; never inspect hidden spawn statistics to choose a destination.
  * V1 solo expeditions never enter a publicly high/immediate-risk area. */
 export function chooseNpcArea(c:NpcCareer, areas:readonly HuntingAreaDef[], floor:number, who?:Pick<NpcAdventurerDef,'home'|'way'>):HuntingAreaDef|undefined {
@@ -55,7 +66,8 @@ export function chooseNpcArea(c:NpcCareer, areas:readonly HuntingAreaDef[], floo
   const cautious=has(f,'survivalist','cautious','prepared','ironWall');
   const explore=has(f,'pioneer','wanderer','adventurous','tracker','collector','researcher');
   // the grounds one lives next to are no unknown country, and come first
-  const near=(a:HuntingAreaDef)=>!!who&&a.roads[0]?.town===who.home;
+  const own=who?homeGrounds(who.home,areas):null;
+  const near=(a:HuntingAreaDef)=>!!own?.has(a.id);
   const eligible=areas.filter(a=>a.floor<=floor&&(a.risk==='low'||(a.risk==='uncertain'&&(c.hunt.level>=3&&!cautious||c.hunt.level>=5&&near(a)))));
   const score=(a:HuntingAreaDef)=>{
     const visits=c.visits[a.id]??0;
