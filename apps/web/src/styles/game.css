@@ -235,7 +235,10 @@
 @media (max-width: 767px) {
   .activity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .skill-row { grid-template-columns: minmax(0, 1fr); }
-  .activity-start .field, .activity-start .field:has(#train-skill), .activity-start .field:nth-child(2) { flex-basis: 100%; }
+  .activity-start .field { flex-basis: 100%; }
+  /* what is practised, in one line: the skill, and which of its techniques */
+  .activity-start .field:has(#train-skill) { flex: 2 1 0; min-width: 0; }
+  .activity-start .field:has(#train-skill) + .field { flex: 3 1 0; min-width: 0; }
 }
 
 /* Skill list, selected weapon and individual techniques */

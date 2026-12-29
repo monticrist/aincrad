@@ -33,6 +33,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const watch = pathname === '/' || pathname === '/hunting';
   const cursor = useRef<number | undefined>(undefined);
   const serial = useRef(0);
+  /** how often the server could not be reached */
+  const failures = useRef(0);
 
   const accept = useCallback((d: DashboardResponse) => {
     cursor.current = d.character?.activity?.stage?.cursor;
@@ -43,10 +45,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshMe = useCallback(async () => {
+    const before = failures.current;
     try {
       setMe(await api.me());
-      setConnection('ok');
+      // an answer to a question asked before something failed does not say that the connection is back
+      if (failures.current === before) setConnection('ok');
     } catch {
+      failures.current++;
       setConnection('reconnecting');
     }
   }, []);
@@ -62,6 +67,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         await refreshMe();
         return;
       }
+      failures.current++;
       setConnection('reconnecting');
     }
   }, [accept, refreshMe, watch]);
@@ -74,7 +80,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       return null;
     } catch (e) {
       if (e instanceof ApiFailure) {
-        if (e.status === 0) setConnection('reconnecting');
+        if (e.status === 0) {
+          failures.current++;
+          setConnection('reconnecting');
+        }
         return e.code;
       }
       return 'generic';
