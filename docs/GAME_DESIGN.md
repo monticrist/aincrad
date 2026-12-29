@@ -376,6 +376,8 @@ This is a survival game: what ends a hunt is wounds and nerves, not a clock. Rul
   wind-up if known) on the same scale and marks read stages by the A31 rule.
 - **Learning (A31).** The same hunter repeating the same Sword Skill is read: −6 % hit chance per stage (max 3),
   fading one stage per 4 s. Basic attacks in between do not reset it; a different technique or a Switch does.
+- **Who comes along.** Companions are people of the towns one knows, each with a level, a way of life and a limit of their own (A53);
+  players find each other by notice, question and invitation (A57): [COMPANIONS_AND_PARTIES.md](COMPANIONS_AND_PARTIES.md).
 - **Companions.** Hired NPCs of the character's party always hunt along; party members who are hunting the same
   area join as stand-ins (their real HP and fate are settled in their own hunt). Companions carry HP between fights,
   are knocked down rather than killed, rejoin next fight at 30 %, and supports throw potions below 50 % HP. Kill

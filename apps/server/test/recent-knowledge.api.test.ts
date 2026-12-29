@@ -82,6 +82,7 @@ const EVERY_KIND: Record<FactKind, { id: string; after?: string; under: Omit<Rec
   step: { id: 'quest:f1-runaway:step:rock', after: heard, under: story },
   ending: { id: 'quest:f1-runaway:ending:home', after: heard, under: story },
   heard: { id: 'errand:f1-thread:heard', under: { kind: 'errand', id: 'f1-thread', nameKo: '첫 싸움에 입을 옷' } },
+  met: { id: 'npc:npc-tank-1:met', under: { kind: 'companion', id: 'npc-tank-1', nameKo: '바렌' } },
   sighted: { id: sighted, under: lord },
   habitat: { id: 'monster:koboldLord:habitat:f1-labyrinth-outskirts', after: sighted, under: lord },
   attack: { id: 'monster:koboldLord:attack', after: sighted, under: lord },
@@ -117,6 +118,7 @@ describe('what is new to an account', () => {
     expect(all.summary.newCount).toBe(all.summary.total);
     expect(all.recent).toEqual([
       { ...west, count: 2 }, { ...EVERY_KIND.place.under, count: 1 }, { ...story, count: 3 }, { ...EVERY_KIND.heard.under, count: 1 }, { ...lord, count: 11 },
+      { ...EVERY_KIND.met.under, count: 1 },
     ]);
     await p.look();
     expect((await p.archive()).recent).toEqual([]);

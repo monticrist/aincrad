@@ -942,7 +942,7 @@ export interface MonsterKnowledgeView {
 
 /** What is new about one thing since the archive was last viewed. */
 export interface RecentKnowledgeView {
-  kind: 'area' | 'town' | 'quest' | 'errand' | 'monster' | 'other';
+  kind: 'area' | 'town' | 'quest' | 'errand' | 'monster' | 'companion' | 'other';
   /** null for whatever of this kind the account has not come upon itself: one entry for all of it, and no page to look it up on */
   id: string | null;
   nameKo: string;
@@ -966,6 +966,8 @@ export interface KnowledgeResponse {
 }
 
 export interface DashboardResponse {
+  /** letters about a party that wait for this character's answer (A57) */
+  partyLetters: number;
   character: CharacterView | null;
   /** most recent death not yet acknowledged (shown before creating a new character) */
   death: DeathView | null;
@@ -1079,7 +1081,26 @@ export type RoleId = (typeof ROLE_IDS)[number];
 export const DIRECTIVE_CATEGORY_IDS = ['formation', 'offense', 'defense', 'targetPriority', 'switch', 'swordSkill', 'mechanic', 'recovery', 'withdrawal', 'timing'] as const;
 export type DirectiveCategoryId = (typeof DIRECTIVE_CATEGORY_IDS)[number];
 
-export const createPartySchema = z.object({ name: z.string().trim().min(1).max(24), role: z.enum(ROLE_IDS) });
+/** What a party is out for, and how one gets in: at once, after the leader's yes, or by invitation only (A57). */
+export const PARTY_PURPOSES = ['hunt', 'raid', 'story'] as const;
+export type PartyPurpose = (typeof PARTY_PURPOSES)[number];
+export const PARTY_ENTRIES = ['open', 'ask', 'closed'] as const;
+export type PartyEntry = (typeof PARTY_ENTRIES)[number];
+/** The notice a leader puts up. `areaId`: a ground the leader knows the way to. */
+export const partyNoticeSchema = z.object({
+  purpose: z.enum(PARTY_PURPOSES), entry: z.enum(PARTY_ENTRIES), areaId: z.string().min(1).max(40).nullable(),
+  minLevel: z.number().int().min(1).max(99), roles: z.array(z.enum(ROLE_IDS)).max(3),
+}).strict();
+export type PartyNotice = z.infer<typeof partyNoticeSchema>;
+export const createPartySchema = z.object({
+  name: z.string().trim().min(1).max(24), role: z.enum(ROLE_IDS),
+  purpose: z.enum(PARTY_PURPOSES).optional(), entry: z.enum(PARTY_ENTRIES).optional(),
+});
+export const invitePlayerSchema = z.object({ name: z.string().trim().min(1).max(24) }).strict();
+export const answerLetterSchema = z.object({ accept: z.boolean(), role: z.enum(ROLE_IDS).optional() }).strict();
+export const leadPartySchema = z.object({ memberId: z.string().uuid() }).strict();
+/** Being found by leaders looking for people; null: no longer. */
+export const seekPartySchema = z.object({ seeking: z.object({ role: z.enum(ROLE_IDS), purpose: z.enum(PARTY_PURPOSES) }).strict().nullable() }).strict();
 export const joinPartySchema = z.object({ role: z.enum(ROLE_IDS) });
 export const hireNpcSchema = z.object({ npcId: z.string().min(1).max(32) });
 export const npcPlanSchema = z.object({
@@ -1120,7 +1141,7 @@ export interface PartyMemberView {
   maxHp: number;
   isLeader: boolean;
   isMe: boolean;
-  /** NPC hire fee per battle */
+  /** what this companion asked for a raid when it was hired */
   fee: number | null;
   /** the member's field timeline, style and position (null when it cannot be built, e.g. no weapon) */
   timeline: MemberTimelineView | null;
@@ -1129,6 +1150,10 @@ export interface PartyMemberView {
   potions: number | null;
   /** player members: the floor they stand on (null: a hired companion goes where the leader goes) */
   floor: number | null;
+  /** player members: out hunting, and where, if the viewer knows the ground */
+  hunting: { areaId: string | null; nameKo: string | null } | null;
+  /** player members: how long nobody has seen them (null: they are about) */
+  awayHours: number | null;
   ready: boolean;
   notReadyReason: string | null;
 }
@@ -1168,32 +1193,50 @@ export interface EncounterView {
   boss: boolean;
 }
 
-export interface NpcHireView {
-  leadership: number;
-  ownPlan: NpcPlan;
+export const NPC_WAY_IDS = ['front', 'hunter', 'escort', 'homebody'] as const;
+export type NpcWayId = (typeof NPC_WAY_IDS)[number];
+
+/** What everybody in its town can tell of a companion (A53). */
+interface NpcStrangerView {
   id: string;
   role: RoleId;
   nameKo: string;
   floor: number;
-  strengths: AttributeKey[];
-  features?: FeatureId[];
-  acquiredFeatures?: FeatureId[];
-  /** Solo career state; hired combat remains a separate projection. */
-  career?: {activity:'town'|'training'|'hunting'|'dead';areaId:string|null;areaNameKo:string|null;paused:boolean;steps:number;kills:number;hp:number;xp:number};
-  attributes: Attributes;
+  /** the town it lives in, and how it lives */
+  home: { id: string; nameKo: string };
+  way: NpcWayId;
+  noteKo: string;
   weapon: WeaponType;
   equipment: string;
+  strengths: AttributeKey[];
+  /** what it asks for a raid, agreed on when it is hired */
+  fee: number;
+  hired: boolean;
+  /** it would not follow this leader: the character's level is too far below its own */
+  unwilling: boolean;
+}
+/** Someone the account has not gone out with yet: how strong it is can only be guessed. */
+interface NpcUnknownView { known: false; levelFrom: number; levelTo: number }
+/** Someone one has gone out with: what it can do, and what it has lived through. */
+export interface NpcProfileView {
+  known: true;
+  level: number;
+  leadership: number;
+  ownPlan: NpcPlan;
+  features: FeatureId[];
+  acquiredFeatures: FeatureId[];
+  /** its own life; while it is hired it stands still, and what it does in a party stays with the party */
+  career: { activity: 'town' | 'training' | 'hunting' | 'dead'; areaNameKo: string | null; paused: boolean; days: number; kills: number; scares: number; settled: boolean };
+  attributes: Attributes;
   proficiency: number;
   supplies: number;
   intervalMs: number;
   skills: { id: string; nameKo: string; startupMs: number; postMotionDelayMs: number }[];
   plan: NpcPlan;
-  level: number;
   hp: number;
-  fee: number;
-  noteKo: string;
-  hired: boolean;
 }
+export type NpcHireView = NpcStrangerView & (NpcUnknownView | NpcProfileView);
+export type KnownNpcView = NpcStrangerView & NpcProfileView;
 
 export interface PartyView {
   fieldSuggestion?: FieldSuggestion;
@@ -1209,21 +1252,69 @@ export interface PartyView {
   totalFee: number;
   /** the raid this party belongs to */
   raidId: string | null;
+  notice: PartyNotice & { areaNameKo: string | null };
+  /** who has asked to join and who was invited: for the leader to answer or take back */
+  letters: PartyLetterView[];
+  /** a member may take the lead: the leader has been away too long */
+  canTakeLead: boolean;
   /** categories this viewer cannot change here, with the reason */
   lockReasons: Partial<Record<DirectiveCategoryId, string>>;
+}
+
+/** Somebody asks to join a party, or is asked to (A57). It waits for the other side's answer. */
+export interface PartyLetterView {
+  id: string;
+  kind: 'ask' | 'invite';
+  /** the player it is about */
+  name: string;
+  level: number;
+  floor: number;
+  role: RoleId | null;
+  at: string;
 }
 
 export interface OpenPartyView {
   id: string;
   name: string;
   leaderName: string;
+  leaderLevel: number;
+  floor: number;
   members: number;
+  /** how many of them are hired companions: they make room for a person */
+  companions: number;
+  /** what those in it do, players and companions alike */
+  roles: RoleId[];
   maxMembers: number;
+  purpose: PartyPurpose;
+  entry: PartyEntry;
+  minLevel: number;
+  wanted: RoleId[];
+  /** the ground it is meant for: named only to who knows it. Null: none was named */
+  area: { nameKo: string | null } | null;
+  /** how this character gets in now: 'join' at once, 'ask' the leader, or not, because … */
+  way: 'join' | 'ask' | 'asked' | 'invited' | null;
+  /** what speaks against joining at once */
+  whyKo: string | null;
 }
+
+/** Someone who wants to be found by a party. */
+export interface SeekerView { characterId: string; name: string; level: number; floor: number; role: RoleId; purpose: PartyPurpose; invited: boolean }
+
+/** What waits for this character: invitations it got, and what it asked for itself. */
+export interface MyLetterView { id: string; kind: 'ask' | 'invite'; at: string; party: { id: string; name: string; leaderName: string; leaderLevel: number; floor: number; members: number; maxMembers: number; purpose: PartyPurpose } }
 
 export interface PartyResponse {
   party: PartyView | null;
   openParties: OpenPartyView[];
+  /** open floors one can look for a party on, highest first */
+  floors: number[];
+  floor: number;
+  letters: MyLetterView[];
+  seeking: { role: RoleId; purpose: PartyPurpose } | null;
+  /** for a leader: people on these floors who look for a party */
+  seekers: SeekerView[];
+  /** for a leader's notice: the grounds the party knows the way to */
+  grounds: { id: string; nameKo: string }[];
   npcs: NpcHireView[];
   encounters: EncounterView[];
   recentBattles: { id: string; encounterNameKo: string; status: string; startedAt: string }[];

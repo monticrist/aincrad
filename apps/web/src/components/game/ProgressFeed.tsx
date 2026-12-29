@@ -43,6 +43,16 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'hunt_recall': return E.hunt_recall(town, p.reason === 'raid');
     case 'npc_rest_requested': return E.npc_rest_requested(String(p.name ?? '동료'), p.atDeparture === true);
     case 'town_found': return E.town_found(town, String(p.by), p.turned === true);
+    case 'party_joined': return E.party_joined(String(p.name));
+    case 'party_left': return E.party_left(String(p.name), String(p.how));
+    case 'party_led': return E.party_led(String(p.name), String(p.party));
+    case 'party_ended': return E.party_ended(String(p.party));
+    case 'party_dismissed': return E.party_dismissed(String(p.party));
+    case 'party_asked': return E.party_asked(String(p.name), Number(p.level));
+    case 'party_invited': return E.party_invited(String(p.name), String(p.party));
+    case 'party_accepted': return E.party_accepted(String(p.party));
+    case 'party_refused': return E.party_refused(String(p.party));
+    case 'party_declined': return E.party_declined(String(p.name));
     case 'raid_joined': return E.raid_joined(String(p.party));
     case 'raid_booked': return E.raid_booked(String(p.raid), appointment(Date.parse(String(p.startsAt)), now));
     case 'raid_unbooked': return E.raid_unbooked(String(p.raid));

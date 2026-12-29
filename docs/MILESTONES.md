@@ -192,6 +192,18 @@ Until the first raid people live on floor 1 for a long time. There is more of it
       not in are folded to two lines, so that seven of them fit the layout budget.
 - [ ] Floors 3 to 5 have no troubles of their own. Towns have no place on the world map.
 
+## Companions with lives of their own, parties of people (A53, A57, 2026-12-29)
+Rules, reasons and measurements: [COMPANIONS_AND_PARTIES.md](COMPANIONS_AND_PARTIES.md).
+- [x] Twenty-five companions in six towns instead of six in one. Their levels come from where they started, how they live and how far they mean
+      to get; the server lives their lives minute by minute, and nothing of it grows with the player.
+- [x] One meets those of the towns one knows. A stranger is a guess until hired; what was learnt then stays. The fee follows strength and is
+      fixed on hiring. Nobody follows a leader more than four levels below them.
+- [x] Parties are found by floor and purpose; one can ask, be invited, say what one looks for. Every letter needs the other side's yes.
+- [x] The lead can be handed over, passes on when a leader leaves or dies, and can be taken after 48 hours of silence.
+- [x] Migration `0028_party_people`: living characters, parties and hired companions stay as they were.
+- [ ] A raid of eight parties fells the first boss in 4–6 minutes instead of ten, as it did before with companions grown on. For the user to decide.
+- [ ] The tests with many acting at once run side by side only on a real PostgreSQL (the workflow), not on the computer this was written on.
+
 ## The Col ledger (2026-12-29)
 - [x] Every change of anybody's Col is written down by cause, added up by character, day and floor, in the same transaction (`services/ledger.ts`,
       migration `0026`). For every character the lines add up to the balance; a test holds each file that changes Col to it.

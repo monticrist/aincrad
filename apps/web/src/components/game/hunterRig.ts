@@ -1,6 +1,6 @@
 import type { CharacterView } from '@aincrad/shared';
 import { readyStance, lengths, stances, type RigWeapon } from './weaponStances.ts';
-import { NPC_ADVENTURERS, type SkillMotionKind } from '@aincrad/game-data/public';
+import { STAGE_FIGURES, type SkillMotionKind } from '@aincrad/game-data/public';
 import { smooth, type attackCycle, type Pose } from './combatMotion.ts';
 import type { HunterPrepVisual } from './swordSkillPrep.ts';
 import { skillJoints } from './skillJoints.ts';
@@ -38,15 +38,15 @@ export function equippedLook(c: Pick<CharacterView, 'id' | 'inventory'>): Outfit
 export function lookFor(name: string, me = false) {
   if (me) return 0;
   const plain = name.replace(/^[A-Z]\s*·\s*/, '');
-  const known = NPC_ADVENTURERS.findIndex(n => n.nameKo === plain);
+  const known = STAGE_FIGURES.findIndex(n => n.nameKo === plain);
   if (known >= 0) return known + 1;
   let hash = 0;
   for (const ch of name) hash = (Math.imul(31, hash) + ch.charCodeAt(0)) >>> 0;
-  return 1 + hash % NPC_ADVENTURERS.length;
+  return 1 + hash % STAGE_FIGURES.length;
 }
 
 export function defaultOutfit(look: number): Outfit {
-  return { armor: armorLook(NPC_ADVENTURERS[look - 1]?.armor ?? 'clothTunic'), cape: 'none' };
+  return { armor: armorLook(STAGE_FIGURES[look - 1]?.armor ?? 'clothTunic'), cape: 'none' };
 }
 
 export type Joint = { x: number; y: number; z: number };

@@ -12,7 +12,8 @@ export type ErrorCode =
   | 'quest_unmet' | 'quest_done' | 'quest_branch' | 'quest_away' | 'preset_limit' | 'hunt_together'
   | 'slot_taken' | 'slot_invalid' | 'raid_departing' | 'level_too_low' | 'floor_locked' | 'other_floor' | 'no_boss_yet' | 'town_unknown'
   | 'enhance_spent' | 'enhance_beyond_town' | 'enhance_stale' | 'smithing_low' | 'garden_stale' | 'garden_unripe' | 'price_changed'
-  | 'plan_invalid' | 'order_invalid' | 'order_conflict' | 'no_operation' | 'party_unavailable';
+  | 'plan_invalid' | 'order_invalid' | 'order_conflict' | 'no_operation' | 'party_unavailable'
+  | 'companion_unwilling' | 'party_level' | 'party_asks' | 'party_closed' | 'already_asked' | 'already_invited' | 'already_in_party_other' | 'player_unknown' | 'letter_limit';
 
 const STATUS: Record<ErrorCode, number> = {
   unauthorized: 401, forbidden: 403, origin_mismatch: 403, not_found: 404, no_character: 404, skill_unknown: 404,
@@ -23,7 +24,9 @@ const STATUS: Record<ErrorCode, number> = {
   quest_unmet: 409, quest_done: 409, quest_branch: 400, quest_away: 409, preset_limit: 409, hunt_together: 409,
   slot_taken: 409, slot_invalid: 400, raid_departing: 409, level_too_low: 409, floor_locked: 409, other_floor: 409, no_boss_yet: 409, town_unknown: 404,
   enhance_spent: 409, enhance_beyond_town: 409, enhance_stale: 409, smithing_low: 409, garden_stale: 409, garden_unripe: 409, price_changed: 409,
-  plan_invalid: 400, order_invalid: 400, order_conflict: 409, no_operation: 409, party_unavailable: 409,
+  plan_invalid: 400, order_invalid: 400, order_conflict: 409,
+  companion_unwilling: 409, party_level: 409, party_asks: 409, party_closed: 409, already_asked: 409, already_invited: 409, already_in_party_other: 409, player_unknown: 404, letter_limit: 409,
+  no_operation: 409, party_unavailable: 409,
   battle_running: 409, battle_over: 409, party_not_ready: 409, in_battle: 409, market_limit: 409, auction_closed: 409, own_listing: 409, bid_too_low: 409,
   auction_has_bids: 409, nothing_to_sell: 409, nothing_new: 409, already_purchased: 409,
   insufficient_col: 409, insufficient_items: 409, not_for_sale: 404, not_in_town: 409, item_equipped: 409, not_equippable: 400,
@@ -49,5 +52,8 @@ export function mapDbError(err: unknown): GameError | null {
   if (constraint.includes('one_living') || text.includes('characters_one_living_per_account')) return new GameError('living_character_exists');
   if (constraint.includes('living_name') || text.includes('characters_living_name_ci')) return new GameError('name_taken');
   if (constraint.includes('raids_slot') || text.includes('raids_slot_uq')) return new GameError('slot_taken');
+  // two letters between the same two at once, or two parties giving one character a place
+  if (constraint.includes('party_letters_pair') || text.includes('party_letters_pair_uq')) return new GameError('already_asked');
+  if (constraint.includes('party_members_character') || text.includes('party_members_character_uq')) return new GameError('already_in_party');
   return null;
 }

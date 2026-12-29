@@ -1,21 +1,17 @@
 import { CHAIN_BASIC, type NpcPlan, type RoleId, type FeatureId } from '@aincrad/shared';
-import { getItem, weaponSkillFor, type NpcAdventurerDef } from '@aincrad/game-data';
+import { BALANCE, getItem, weaponSkillFor, type NpcAdventurerDef } from '@aincrad/game-data';
 import { startingAttributes, maxHpFor } from './character.ts';
 import { generateGrowthOptions, applyGrowth } from './growth.ts';
 import { unlockedSwordSkills } from './proficiency.ts';
-import { Rng } from './rng.ts';
-import { characterFeatures, chooseFeatureGrowth, preferredTechnique, featurePreference } from './features.ts';
+import { deriveSeed, Rng } from './rng.ts';
+import { chooseFeatureGrowth, preferredTechnique, featurePreference } from './features.ts';
 import type { NpcCareer } from './npcCareer.ts';
 import { swordSkillEffect } from './familiarity.ts';
 import type { FieldSuggestion } from '@aincrad/shared';
 import { abilityRating } from './abilityPractice.ts';
 
-// Initial field experience. Persistent leadership practice can overtake it.
-const commandExperience: Record<string, number> = {
-  'npc-tank-1': 3, 'npc-tank-2': 2, 'npc-striker-1': 1, 'npc-striker-2': 4, 'npc-support-1': 2, 'npc-support-2': 5,
-};
 export function npcLeadership(npc: NpcAdventurerDef, career?: NpcCareer) {
-  return Math.max(commandExperience[npc.id] ?? 0, abilityRating(career?.hunt.familiarity.abilityPractice?.leadership));
+  return Math.max(npc.command, abilityRating(career?.hunt.familiarity.abilityPractice?.leadership));
 }
 export function fieldSuggestion(npc: NpcAdventurerDef, role: RoleId, career?: NpcCareer): FieldSuggestion {
   const lead = adventurer(npc, career);
@@ -27,17 +23,29 @@ export function fieldSuggestion(npc: NpcAdventurerDef, role: RoleId, career?: Np
   };
 }
 
-const NPC_FEATURES: Record<string, readonly FeatureId[]> = {
-  'npc-tank-1': ['ironWall','protector'], 'npc-tank-2': ['heavyHitter','prepared'],
-  'npc-striker-1': ['dancer','firstStrike'], 'npc-striker-2': ['comboLover','switchLover'],
-  'npc-support-1': ['helper','survivalist'], 'npc-support-2': ['counterattacker','protector'],
-};
+const B = BALANCE.npc;
+/**
+ * What a companion asks to go along on a raid (A53): it follows what it can do now, and what it makes of that. Agreed on
+ * when it is hired; a companion that grows afterwards asks more of the next party.
+ */
+export function npcFee(level: number, proficiency: number, features: readonly FeatureId[]): number {
+  const f = B.fee, has = (id: FeatureId) => features.includes(id);
+  const asks = (has('profitSeeker') ? f.profitSeeker : has('frugal') ? f.frugal : 1) * (has('helper') ? f.helper : has('selfless') ? f.selfless : 1);
+  return Math.max(f.step, Math.round((f.perLevel * level + f.perLevelSquared * level * level + f.perProficiency * proficiency) * asks / f.step) * f.step);
+}
+/** Nobody risks their life under somebody far below them. The leader's level decides whom they can win over, never how strong that one is. */
+export const followsLeader = (npcLevel: number, leaderLevel: number) => npcLevel <= leaderLevel + B.followMargin;
+/** What one can tell of a stranger's level: a range that holds it, the same for everybody who asks. */
+export function guessedLevel(n: NpcAdventurerDef, level: number): { from: number; to: number } {
+  const from = Math.max(1, level - deriveSeed(n.seed, 0x6c76) % (B.guessWidth + 1));
+  return { from, to: from + B.guessWidth };
+}
 
 /** One deterministic, legal player career. The same build feeds recruitment, field combat and raids. */
 export function adventurer(n: NpcAdventurerDef, career?: NpcCareer) {
   const rng = new Rng(n.seed);
   let attributes = startingAttributes(n.weapon, rng);
-  const features = [...(career?.hunt.features ?? NPC_FEATURES[n.id] ?? characterFeatures(n.seed))];
+  const features = [...(career?.hunt.features ?? n.features)];
   for (let level = 2; level <= n.level; level++) {
     const choice = chooseFeatureGrowth(generateGrowthOptions(rng), features, n.focus);
     attributes = applyGrowth(attributes, choice!);

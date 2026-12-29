@@ -1,5 +1,5 @@
 import {
-  CHAIN_BASIC, CHAIN_WAIT, ko, type DefenseStyle, type HuntingPolicy, type MemberTimelineView, type NpcHireView, type NpcPlan, type RoleId,
+  CHAIN_BASIC, CHAIN_WAIT, ko, type DefenseStyle, type HuntingPolicy, type MemberTimelineView, type KnownNpcView, type NpcPlan, type RoleId,
   type SwordMasteryView, type TimelineStepView, type WeaponType,
 } from '@aincrad/shared';
 import {
@@ -105,7 +105,7 @@ const step = (id: string, nameKo: string, startupMs: number, postMs: number, bas
 };
 
 /** A hired (or candidate) adventurer's timeline under a plan, as the field simulation will run it. */
-export function npcTimeline(n: NpcHireView, plan: NpcPlan = n.plan): MemberTimelineView {
+export function npcTimeline(n: KnownNpcView, plan: NpcPlan = n.plan): MemberTimelineView {
   const style = styleFor(n.weapon, plan.style, n.role);
   const pos = positionFor(plan.position, n.role, true);
   const basicMs = n.intervalMs * (1 + (style.base.interval ?? 0));

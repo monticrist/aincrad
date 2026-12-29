@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Eye } from 'lucide-react';
 import { DIRECT_ORDER_MIN, NPC_COMMAND_MIN, PARTY_ORDER_INFO, type PartyView, type FieldCommandRequest } from '@aincrad/shared';
-import { ATTRIBUTE_KEYS, FEATURES, POSITION_IDS, ko, type AttributeKey, type NpcHireView, type NpcPlan, type PositionId } from '@aincrad/shared';
+import { ATTRIBUTE_KEYS, FEATURES, POSITION_IDS, ko, type AttributeKey, type KnownNpcView, type NpcHireView, type NpcPlan, type PositionId } from '@aincrad/shared';
 import { SKILLS, positionFor, styleFor, stylesFor, weaponSkillFor } from '@aincrad/game-data/public';
+import { usePick } from '../../lib/view.ts';
 import { npcTimeline, positionLines, styleLines } from '../../lib/kit.ts';
 import { Button } from '../ui/Button.tsx';
 import { Plate } from '../ui/Plate.tsx';
+import { StatusLine } from '../ui/StatusLine.tsx';
+import { EmptyState } from '../ui/EmptyState.tsx';
 import { Split, SplitNow, type Picked } from '../ui/Split.tsx';
 import { AttributeTable } from './AttributeTable.tsx';
 import { PartyTimeline, type PartyLane } from './PartyTimeline.tsx';
@@ -14,22 +17,35 @@ import { SkillTimeline } from './SkillTimeline.tsx';
 const P = ko.party;
 const L = P.recruit;
 const seconds = (ms: number) => (ms / 1000).toFixed(2);
-const ownSequence = (n: NpcHireView) => n.ownPlan.steps.map(id =>
+const C = P.companion;
+/** The level as far as it is known, and what to sort by. */
+const levelText = (n: NpcHireView) => (n.known ? `Lv ${n.level}` : C.guess(n.levelFrom, n.levelTo));
+const levelOf = (n: NpcHireView) => (n.known ? n.level : (n.levelFrom + n.levelTo) / 2);
+const isDead = (n: NpcHireView) => n.known && n.career.activity === 'dead';
+const ownSequence = (n: KnownNpcView) => n.ownPlan.steps.map(id =>
   n.skills.find(s => s.id === id)?.nameKo ?? (id === 'wait' ? '대기' : '평타')).join(' → ');
 const stats: AttributeKey[] = ['strength', 'agility', 'endurance', 'guarding', 'evasion', 'reaction'];
 
-export function Adventurers({ npcs, blocked, busy, hire, lanes }: {
+export function Adventurers({ npcs, here, blocked, busy, hire, lanes }: {
+  /** the town one stands in: its people are the ones shown first */
+  here: string;
   npcs: NpcHireView[]; blocked: string | null; busy: string | null; hire?: (id: string) => void;
   /** the party as it is, to try a candidate in (omitted: there is no party yet) */
   lanes?: PartyLane[];
 }) {
-  const [open, setOpen] = useState<Picked>();
+  const [open, setOpen] = usePick();
   /** the candidate shown among the party before hiring */
   const [preview, setPreview] = useState<string | null>(null);
-  const [sort, setSort] = useState<AttributeKey | 'fee' | 'interval'>('fee');
-  const criteria = sort === 'interval' || sort === 'fee' ? stats : [sort, ...stats.filter((key) => key !== sort)].slice(0, 6);
-  const sorted = [...npcs].sort((a, b) => sort === 'fee' ? a.fee - b.fee : sort === 'interval'
-    ? a.intervalMs - b.intervalMs : b.attributes[sort] - a.attributes[sort]);
+  const [sort, setSort] = useState<AttributeKey | 'fee' | 'level'>('fee');
+  const towns = [...new Map(npcs.map((n) => [n.home.id, n.home.nameKo]))];
+  // a link to somebody from elsewhere opens the whole list
+  const linked = npcs.find((n) => `adv-${n.id}` === open)?.home.id;
+  const [chosen, setTown] = useState<string>();
+  const town = chosen ?? (towns.some(([id]) => id === here) && (!linked || linked === here) ? here : '');
+  const criteria = sort === 'level' || sort === 'fee' ? stats : [sort, ...stats.filter((key) => key !== sort)].slice(0, 6);
+  // a stranger's abilities are not known: they stand behind those that can be compared
+  const worth = (n: NpcHireView) => sort === 'fee' ? -n.fee : sort === 'level' ? levelOf(n) : n.known ? n.attributes[sort] : -1;
+  const sorted = npcs.filter((n) => !town || n.home.id === town || n.hired).sort((a, b) => worth(b) - worth(a));
   return (
     <Plate title={P.hireTitle} id="party-hire" className="split-plate" flush>
       <div className="adv-tools">
@@ -37,64 +53,85 @@ export function Adventurers({ npcs, blocked, busy, hire, lanes }: {
         <label>{L.sort}
           <select value={sort} className="select" onChange={(e) => setSort(e.target.value as typeof sort)}>
             <option value="fee">{L.lowFee}</option>
-            <option value="interval">{L.fast}</option>
+            <option value="level">{L.strong}</option>
             {ATTRIBUTE_KEYS.filter(k => k !== 'positioning').map((k) => <option key={k} value={k}>{ko.attributes[k]}</option>)}
           </select>
         </label>
+        {towns.length > 1 && <label>{C.town}
+          <select value={town} className="select" onChange={(e) => setTown(e.target.value)}>
+            <option value="">{C.allTowns}</option>
+            {towns.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>}
       </div>
+      {sorted.length === 0 && <EmptyState>{C.noOne}</EmptyState>}
       <Split open={open} onOpen={setOpen} items={sorted.map((n) => ({
         id: `adv-${n.id}`, title: n.nameKo, set: n.hired,
         now: (
           <SplitNow>
-            <span>Lv {n.level} · {ko.weapons[n.weapon]}{sort !== 'fee' && sort !== 'interval' && ` · ${ko.attributes[sort]} ${n.attributes[sort]}`}</span>
+            <span>{levelText(n)} · {ko.weapons[n.weapon]}{n.known && sort !== 'fee' && sort !== 'level' && ` · ${ko.attributes[sort]} ${n.attributes[sort]}`}</span>
             {n.hired && <strong className="chip" data-on="">{P.hired}</strong>}
           </SplitNow>
         ),
         body: (
           <div className="adv-one">
             <div className="adv-head">
-              <span className="muted">Lv {n.level} · {ko.weapons[n.weapon]} · HP {n.hp}</span>
+              <span className="muted">{levelText(n)} · {ko.weapons[n.weapon]}{n.known && ` · HP ${n.hp}`}</span>
               <div><span className="num">{P.fee(String(n.fee))}</span>
                 {!n.hired && hire &&
-                  <Button size="sm" kind="primary" busy={busy === 'hire-' + n.id} disabled={!!blocked || !!busy || n.career?.activity==='dead'} onClick={() => hire(n.id)}>{P.hire}</Button>}
+                  <Button size="sm" kind="primary" busy={busy === 'hire-' + n.id} disabled={!!blocked || !!busy} disabledReason={blocked ? null : isDead(n) ? P.notReady.dead : n.unwilling ? C.unwilling : null} onClick={() => hire(n.id)}>{P.hire}</Button>}
               </div>
             </div>
-            <dl className="adv-stats">{criteria.map((k) => (
-              <div data-focus={sort === k ? '' : undefined} key={k}><dt>{ko.attributes[k]}</dt><dd className="num">{n.attributes[k]}</dd></div>
-            ))}</dl>
-            <p><strong>통솔력 {n.leadership}{n.leadership >= NPC_COMMAND_MIN && ' · 지휘 가능'}</strong>　자율 전술 · {ownSequence(n)}</p>
-            <p><strong>{n.strengths.map((k) => `${ko.attributes[k]} ${n.attributes[k]}`).join(' · ')}</strong>　{L.interval(seconds(n.intervalMs))}{n.supplies ? ' · ' + L.supplies(n.supplies) : ''}</p>
-            {n.career && <p className="field-hint">{n.career.activity==='dead'?'사망':n.career.paused?'고용 중 · 자율 활동 정지':n.career.activity==='training'?'훈련 중':n.career.activity==='hunting'?(n.career.areaNameKo??'필드')+' 탐험 중':'마을에서 휴식'} · 자율 활동 {n.career.steps}회 · 처치 {n.career.kills}회</p>}
-            {!!n.features?.length && <p className="adv-kit">{n.features.map(id => <span key={id} className="chip" title={FEATURES[id].description}>{FEATURES[id].name}{n.acquiredFeatures?.includes(id)?' · 후천적':''}</span>)}</p>}
-            <p className="adv-kit">
-              <span className="chip" data-on="">{positionFor(n.plan.position, n.role, true).nameKo}</span>
-              <span className="chip">{styleFor(n.weapon, n.plan.style, n.role).nameKo}</span>
-              <span className="faint">{positionLines(positionFor(n.plan.position, n.role, true))[0]}</span>
-            </p>
-            <PartyTimeline lanes={[{ key: n.id, name: n.nameKo, timeline: npcTimeline(n) }]} spanMs={6000} bare />
-            {lanes && !n.hired && (
-              <Button size="sm" kind="quiet" icon={<Eye aria-hidden="true" strokeWidth={1.75} />} aria-pressed={preview === n.id}
-                onClick={() => setPreview(preview === n.id ? null : n.id)}>
-                {preview === n.id ? P.previewing : P.preview}
-              </Button>
-            )}
-            {lanes && !n.hired && preview === n.id && (
-              <section aria-label={ko.kit.party}>
-                <PartyTimeline lanes={[...lanes, { key: `preview-${n.id}`, name: n.nameKo, preview: true, timeline: npcTimeline(n) }]} />
-              </section>
-            )}
-            <details>
-              <summary>{L.more}</summary>
-              <p>{L.floor(n.floor)} · {n.noteKo}</p>
-              <p>{n.equipment} · {L.prof(n.proficiency)}</p>
-              {n.skills.map((skill) => <p key={skill.id}><b>{skill.nameKo}</b> · {L.time(seconds(skill.startupMs), seconds(skill.postMotionDelayMs))}</p>)}
-              <AttributeTable attributes={n.attributes} />
-            </details>
+            <p className="adv-kit"><span className="chip" data-on="">{C.ways[n.way]}</span><span className="chip">{C.from(n.home.nameKo)}</span><span className="faint">{C.wayNote[n.way]}</span></p>
+            <p>{n.noteKo}</p>
+            {n.known ? <Known n={n} criteria={criteria} sort={sort} lanes={lanes} preview={preview} setPreview={setPreview} /> : <>
+              <p>{L.good} <strong>{n.strengths.map((k) => ko.attributes[k]).join(' · ')}</strong> · {n.equipment}</p>
+              <StatusLine tone="info">{C.stranger}</StatusLine>
+            </>}
           </div>
         ),
       }))} />
+      <p className="mk-note faint">{towns.length > 1 && town ? C.elsewhere : C.more}</p>
     </Plate>
   );
+}
+
+/** Someone one has gone out with: what it can do, how it lives, how it fights. */
+function Known({ n, criteria, sort, lanes, preview, setPreview }: {
+  n: KnownNpcView; criteria: AttributeKey[]; sort: string; lanes?: PartyLane[]; preview: string | null; setPreview: (id: string | null) => void;
+}) {
+  return <>
+    <dl className="adv-stats">{criteria.map((k) => (
+      <div data-focus={sort === k ? '' : undefined} key={k}><dt>{ko.attributes[k]}</dt><dd className="num">{n.attributes[k]}</dd></div>
+    ))}</dl>
+    <p><strong>통솔력 {n.leadership}{n.leadership >= NPC_COMMAND_MIN && ' · 지휘 가능'}</strong>　자율 전술 · {ownSequence(n)}</p>
+    <p><strong>{n.strengths.map((k) => `${ko.attributes[k]} ${n.attributes[k]}`).join(' · ')}</strong>　{L.interval(seconds(n.intervalMs))}{n.supplies ? ' · ' + L.supplies(n.supplies) : ''}</p>
+    <p className="field-hint">{(!n.career.paused || n.career.activity === 'dead') && `${C.now(n.career.areaNameKo, n.career.activity)} · `}{C.life(n.career.days, n.career.kills.toLocaleString('ko-KR'), n.career.scares)}<br />{n.career.paused ? C.paused : n.career.settled ? C.settled : C.growing}</p>
+    {!!n.features?.length && <p className="adv-kit">{n.features.map(id => <span key={id} className="chip" title={FEATURES[id].description}>{FEATURES[id].name}{n.acquiredFeatures?.includes(id)?' · 후천적':''}</span>)}</p>}
+    <p className="adv-kit">
+      <span className="chip" data-on="">{positionFor(n.plan.position, n.role, true).nameKo}</span>
+      <span className="chip">{styleFor(n.weapon, n.plan.style, n.role).nameKo}</span>
+      <span className="faint">{positionLines(positionFor(n.plan.position, n.role, true))[0]}</span>
+    </p>
+    <PartyTimeline lanes={[{ key: n.id, name: n.nameKo, timeline: npcTimeline(n) }]} spanMs={6000} bare />
+    {lanes && !n.hired && (
+      <Button size="sm" kind="quiet" icon={<Eye aria-hidden="true" strokeWidth={1.75} />} aria-pressed={preview === n.id}
+        onClick={() => setPreview(preview === n.id ? null : n.id)}>
+        {preview === n.id ? P.previewing : P.preview}
+      </Button>
+    )}
+    {lanes && !n.hired && preview === n.id && (
+      <section aria-label={ko.kit.party}>
+        <PartyTimeline lanes={[...lanes, { key: `preview-${n.id}`, name: n.nameKo, preview: true, timeline: npcTimeline(n) }]} />
+      </section>
+    )}
+    <details>
+      <summary>{L.more}</summary>
+      <p>{n.equipment} · {L.prof(n.proficiency)}</p>
+      {n.skills.map((skill) => <p key={skill.id}><b>{skill.nameKo}</b> · {L.time(seconds(skill.startupMs), seconds(skill.postMotionDelayMs))}</p>)}
+      <AttributeTable attributes={n.attributes} />
+    </details>
+  </>;
 }
 
 /**
@@ -112,7 +149,8 @@ export function CompanionPlans({ npcs, readOnly, busy, save, party, command, dra
   save: (id: string, plan: NpcPlan) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState<Picked>();
-  const rows = npcs.filter((n) => n.hired);
+  // who is in the party is known to everybody in it
+  const rows = npcs.filter((n): n is KnownNpcView => n.hired && n.known);
   const lead = party.fieldSuggestion;
   const direct = party.myLeadership >= DIRECT_ORDER_MIN;
   if (rows.length === 0) return null;

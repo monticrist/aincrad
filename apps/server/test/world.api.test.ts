@@ -110,9 +110,12 @@ describe('a hunt in a world that goes on', () => {
     expect(await often.col('bounty')).toBe(await once.col('bounty'));
     expect(await once.col('bounty')).toBeGreaterThan(0);
     // the world hears of a kill in the step it was made in, or late: what came in while it was already in the next one
-    const deeds = (await w.db.select().from(worldDeeds)).filter((d) => d.characterId === often.id);
-    expect(deeds.length).toBeGreaterThanOrEqual(3);
-    for (const d of deeds) expect(d.kills).toBeGreaterThan(d.late);
+    const deeds = (await w.db.select().from(worldDeeds)).filter((d) => d.characterId === often.id).sort((x, y) => x.step - y.step);
+    expect(deeds.map((d) => d.step - w.base)).toEqual([0, 1, 2, 3]);
+    // five hours of a whole step are heard of in time and the hour before it late; of the last step only one hour has passed
+    for (const d of deeds.slice(0, 3)) expect(d.kills).toBeGreaterThan(d.late);
+    expect(deeds[0]!.late).toBe(0);
+    for (const d of deeds.slice(1)) expect(Math.min(d.kills, d.late)).toBeGreaterThan(0);
     const heard = (await w.db.select().from(worldDeeds)).filter((d) => d.characterId === once.id);
     expect(heard).toHaveLength(1);
     expect(heard[0]!.late).toBeGreaterThan(heard[0]!.kills);

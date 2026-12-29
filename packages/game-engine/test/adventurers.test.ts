@@ -6,6 +6,9 @@ describe('first floor adventurers', () => {
   it('preserves authored recruitment responsibilities independently of growth-package preferences', () => {
     expect(NPC_ADVENTURERS.map(n => adventurer(n).role)).toEqual([
       'tank', 'tank', 'striker', 'striker', 'support', 'support',
+      // the rest of the gate town, Horunka, Razel, Medai, Tolbana, Urbus (A53)
+      'support', 'tank', 'striker', 'striker', 'tank', 'striker', 'striker', 'support', 'striker', 'tank', 'support',
+      'tank', 'striker', 'support', 'tank', 'striker', 'support', 'striker', 'tank',
     ]);
     for (const n of NPC_ADVENTURERS) {
       const role = adventurer(n).role;

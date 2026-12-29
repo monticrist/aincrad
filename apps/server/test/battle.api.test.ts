@@ -42,6 +42,13 @@ async function player(name: string) {
   return { get, post, dash, party, characterId: d.character!.id, accountId: row!.accountId };
 }
 
+/** A companion that is or was in the player's party: all of it is known. */
+const acquainted = (r: PartyResponse, id: string) => {
+  const n = r.npcs.find((x) => x.id === id)!;
+  if (!n.known) throw new Error(`${id} is a stranger`);
+  return n;
+};
+
 describe('parties', () => {
   it('delegates only field command, keeps consent personal, and gates full rewrites by leadership', async () => {
     const owner = await player('fieldLead'), member = await player('fieldMember');
@@ -59,7 +66,7 @@ describe('parties', () => {
       abilityPractice: { leadership: { value: 2, encounters: 12 } } } }).where(eq(characters.id, owner.characterId));
     expect((await submit()).statusCode).toBe(200);
     expect((await owner.post(url, { action:'reset', npcId })).statusCode).toBe(200);
-    const hired = (await owner.party()).npcs.find(n => n.id === npcId)!;
+    const hired = acquainted(await owner.party(), npcId);
     expect(hired.plan).toEqual(hired.ownPlan);
     expect((await member.post(url, {action:'appoint', npcId})).json().error).toBe('not_leader');
     expect((await owner.post(url, {action:'appoint', npcId:'npc-striker-1'})).json().error).toBe('leadership_required');
@@ -143,13 +150,13 @@ describe('parties', () => {
     expect((await p.post(url, { npcId, plan: { ...plan, steps: ['slant', 'basic', 'horizontal'] } })).json().error).toBe('sword_skill_unavailable');
     expect((await p.post(url, { npcId, plan })).statusCode).toBe(200);
     const saved = await p.party();
-    expect(saved.npcs.find((n) => n.id === npcId)!.plan).toEqual(plan);
+    expect(acquainted(saved, npcId).plan).toEqual(plan);
     const member = saved.party!.members.find((m) => m.npcId === npcId)!;
     expect(member.id).not.toBe(npcId);
     expect((await p.post(`/api/party/members/${member.id}/dismiss`)).statusCode).toBe(200);
     expect((await p.party()).npcs.some((n) => n.hired)).toBe(false);
     expect((await p.post('/api/party/hire', { npcId })).statusCode).toBe(200);
-    expect((await p.party()).npcs.find((n) => n.id === npcId)!.plan.delayMs).toBe(0);
+    expect(acquainted(await p.party(), npcId).plan.delayMs).toBe(0);
   });
 
   it('forms a party with NPC adventurers; knowledge-gated directives stay locked', async () => {
@@ -159,7 +166,9 @@ describe('parties', () => {
     await p.post('/api/party/hire', { npcId: 'npc-tank-1' });
     const res = (await (await p.post('/api/party/hire', { npcId: 'npc-support-1' })).json()) as PartyResponse;
     expect(res.party!.members.map((m) => m.role).sort()).toEqual(['striker', 'support', 'tank']);
-    expect(res.party!.totalFee).toBe(70);
+    // what each of them asks follows its strength: Lv 3 with 60 and with 52 proficiency, the second one a helper (A53)
+    expect(res.party!.members.map((m) => m.fee).filter((f) => f !== null)).toEqual([35, 30]);
+    expect(res.party!.totalFee).toBe(65);
 
     // encounter list names nothing unseen
     const view = await p.get('/api/party?encounter=f1-e3');

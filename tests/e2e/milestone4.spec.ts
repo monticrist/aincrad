@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ko } from '@aincrad/shared';
 import { gotoNav, openEntry, openMembers, openSetting, openView, sidewaysScroll } from './fixtures.ts';
 
 /**
@@ -47,13 +48,17 @@ test('party: timelines, positions, styles, directives and hunting together', asy
   await openView(page, '모험가');
   const hire = page.getByRole('region', { name: 'NPC 모험가 고용' });
   await hire.getByLabel('비교 기준').selectOption('accuracy');
-  await expect(hire.getByRole('listitem').first()).toContainText('리안');
+  // strangers cannot be compared by what they can do (A53): no number of theirs is shown
+  await expect(hire.getByText(ko.attributes.accuracy + ' ', { exact: false }).filter({ hasText: /\d/ })).toHaveCount(0);
   const baren = hire.getByRole('listitem').filter({ hasText: '바렌' });
   await expect(baren).not.toContainText('방패병');
   await openEntry(page, '바렌');
   await baren.getByRole('button', { name: '고용' }).click();
   await expect(page.getByText('모험가를 고용했습니다.')).toBeVisible();
   await expect(baren.getByText('고용 중', { exact: true })).toBeVisible();
+  // whoever has gone along can be: first in the list, with the number it was sorted by
+  await expect(hire.getByRole('listitem').first()).toContainText('바렌');
+  await expect(hire.getByRole('listitem').first()).toContainText(new RegExp(`${ko.attributes.accuracy} \\d+`));
   await openEntry(page, '미오');
   await hire.getByRole('listitem').filter({ hasText: '미오' }).getByRole('button', { name: '고용' }).click();
   await openMembers(page);
@@ -89,7 +94,12 @@ test('party: timelines, positions, styles, directives and hunting together', asy
   await plan.screenshot({ ...hideChrome, path: `test-results/screens/${p}/npc-timetable.png` });
 
   // Candidates show their position and timeline, and can be previewed in the party timeline before hiring.
+  // Only of somebody one has gone out with: how a stranger fights is not known (A53).
   await openView(page, '모험가');
+  await openEntry(page, '세라');
+  await expect(hire.getByRole('button', { name: '파티 타임라인에서 보기' })).toHaveCount(0);
+  expect((await page.request.post('/api/dev/knowledge', { data: { counts: { 'npc:npc-support-2:met': 1 } } })).ok()).toBe(true);
+  await page.reload();
   await openEntry(page, '세라');
   const candidate = hire.getByRole('listitem').filter({ has: page.getByRole('button', { name: '파티 타임라인에서 보기' }) }).first();
   await candidate.getByRole('button', { name: '파티 타임라인에서 보기' }).click();
@@ -114,7 +124,7 @@ test('party: timelines, positions, styles, directives and hunting together', asy
   const member = await ctx.newPage();
   await newCharacter(member, `m4m-${p}-${Date.now()}`);
   await member.goto('/party');
-  await member.getByRole('region', { name: '열린 파티' }).getByRole('listitem').filter({ hasText: partyName })
+  await member.getByRole('region', { name: '사람을 찾는 파티' }).getByRole('listitem').filter({ hasText: partyName })
     .getByRole('button', { name: '들어가기' }).click();
   await expect(member.getByText('파티에 들어갔습니다.')).toBeVisible();
   await openView(member, '전술 지시');

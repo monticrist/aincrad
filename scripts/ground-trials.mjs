@@ -5,7 +5,9 @@
 // Everybody fights by the server's rules (`liveState`). Companions tire for as long as an outing lasts and set out rested again.
 // node --import tsx scripts/ground-trials.mjs [floor] [hours per row] [ground id part…]      e.g. 1 60 marsh keep
 // CASES=lv5,lv5:3   which hunters (see HUNTERS; `:n` = with companions, n in all)      TOWNS=gate   only the gate town known
+// CREW=file.json[:id,id…]   companions as career-trials.mjs saved them (OUT=…), in this order, instead of the first floor's six
 // TRAITS=1   somebody else sets out each time, with two innate traits as every character has; without it nobody has any
+import { readFileSync } from 'node:fs';
 import { BALANCE, FLOORS, HUNTING_AREAS, NPC_ADVENTURERS, shopWeapon } from '@aincrad/game-data';
 import { STARTING_POLICY, boutsToGround, characterFeatures, gateTown, npcAlly, setOut, simulateHunting, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
 import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
@@ -26,7 +28,9 @@ const HUNTERS = {
   lv4: () => liveState({ level: 4, prof: 90, armorDef: G.firstArmor, potions: 5 }),
   lv5: () => geared(5, 120), lv6: () => geared(6, 150), lv8: () => geared(8, 200), lv10: () => geared(10, 260),
 };
-const TEAM = ['npc-tank-1', 'npc-support-1', 'npc-striker-1', 'npc-tank-2', 'npc-striker-2']
+const [crewFile, crewIds] = (process.env.CREW ?? '').split(/:(?=npc-)/);
+const crew = crewFile && JSON.parse(readFileSync(crewFile, 'utf8'));
+const TEAM = crew ? (crewIds?.split(',') ?? Object.keys(crew)).map((id) => npcAlly(NPC_ADVENTURERS.find((n) => n.id === id), null, { ...crew[id], hunt: { ...crew[id].hunt, familiarity: { ...crew[id].hunt.familiarity, psyche: undefined }, weaponDurability: 100 } })) : ['npc-tank-1', 'npc-support-1', 'npc-striker-1', 'npc-tank-2', 'npc-striker-2']
   .map((id) => npcAlly(NPC_ADVENTURERS.find((n) => n.id === id)));
 const cases = (process.env.CASES ?? 'lv1,lv3,lv5,lv8,lv5:3,lv8:6').split(',').map((c) => { const [hunter, size = '1'] = c.split(':'); return { hunter, size: Number(size) }; });
 

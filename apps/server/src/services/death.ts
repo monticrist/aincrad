@@ -11,6 +11,7 @@ import { addEvent, audit } from './events.ts';
 import { fragmentSet } from './knowledge.ts';
 import { cancelAuctionsOnDeath } from './market.ts';
 import { itemName } from './inventory.ts';
+import { buryMember } from './partyRoster.ts';
 import { dissolveRaid, tellRaid } from './raidRoster.ts';
 
 /**
@@ -45,6 +46,7 @@ export async function killCharacter(
     await tellRaid(tx, r.id, 'raid_lapsed', { raid: r.name, why: 'leaderDied' }, at);
     await dissolveRaid(tx, r.id);
   }
+  await buryMember(tx, ch, at);
   await addEvent(tx, ch.id, 'death', { monsterId: cause.monsterId, abilityId: cause.abilityId, areaId }, at);
   await audit(tx, ch.accountId, 'character.death', { characterId: ch.id, areaId, cause });
 }

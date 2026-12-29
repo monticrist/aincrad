@@ -28,7 +28,9 @@ import { engrave } from './climb.ts';
 import { floorCleared } from './quests.ts';
 import { dissolveRaid, tellRaid } from './raidRoster.ts';
 import { addObservations, fieldKnowledge, mergeObservations, seenEnemyHp } from './knowledge.ts';
-import { commanderKnowledge, directiveUnlocked, directiveViews, disband, membershipOf } from './party.ts';
+import { commanderKnowledge, directiveUnlocked, directiveViews, membershipOf } from './party.ts';
+import { agreedFee } from './companions.ts';
+import { playersOf, takeOut } from './partyRoster.ts';
 import { EncounterCache } from './encounterCache.ts';
 import { keepReplay, keptReplay } from './replays.ts';
 import { settleAccount } from './activity.ts';
@@ -101,8 +103,9 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   }
   // each party leader pays their own NPC fees
   let feeTotal = 0;
+  const careers=await readNpcCareers(tx);
   for (const p of ps) {
-    const fee = ms.filter((x) => x.partyId === p.id).reduce((s, x) => s + (x.npcId ? getNpc(x.npcId)?.fee ?? 0 : 0), 0);
+    const fee = ms.filter((x) => x.partyId === p.id).reduce((s, x) => s + agreedFee(x, careers), 0);
     if (fee === 0) continue;
     const paid = await tx.update(characters).set({ col: sql`${characters.col} - ${fee}` })
       .where(and(eq(characters.id, p.leaderCharacterId), sql`${characters.col} >= ${fee}`)).returning({ id: characters.id });
@@ -121,7 +124,6 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   const flowRules = C.flow.enabled;
   // a floor boss raid runs the paced combat-1.9 fight: raid health, guard waves, Switch moments, morale
   const paced = Boolean(flowRules && bossRules && raidId && opts.operation && C.calibration.enabled);
-  const careers=await readNpcCareers(tx);
   const combatants: CombatantInit[] = [];
   const participants: { characterId: string; accountId: string; unitId: string }[] = [];
   for (const [pi, p] of ps.entries()) {
@@ -426,7 +428,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
   }
   const result: BattleResult = { outcome: s.outcome!, endTick: s.tick, causes: analyzeCombat(b.init, s), rewards, ...(raidResult ? { raid: raidResult } : {}) };
   await tx.update(battles).set({ status: s.outcome!, endedAt: at, result }).where(eq(battles.id, b.id));
-  // every party goes back to forming (or disbands if its leader died); a raid ends after a victory or its leader's
+  // every party goes back to forming (or ends if nobody of it is left); a raid ends after a victory or its leader's
   // death, and otherwise has to book the boss room again
   const partyIds = Object.keys(b.init.tactics);
   const ps = partyIds.length ? await tx.select().from(parties).where(inArray(parties.id, partyIds)).orderBy(parties.id).for('no key update') : [];
@@ -435,8 +437,9 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
   if (raid && rewards[raid.leaderCharacterId]?.died) raidOver = true;
   for (const p of ps) {
     if (p.status !== 'in_battle') continue;
-    if (rewards[p.leaderCharacterId]?.died) await disband(tx, p.id);
-    else await tx.update(parties).set({ status: 'forming', tactics: s.tactics[p.id] ?? p.tactics, ...(raid && raidOver ? { raidId: null } : {}) }).where(eq(parties.id, p.id));
+    // the fallen are no longer in it; whoever has been in it longest leads those who are left (A57)
+    const fallen = (await playersOf(tx, p.id)).filter((x) => x.status === 'dead');
+    if (await takeOut(tx, p, fallen, 'died', at)) await tx.update(parties).set({ status: 'forming', tactics: s.tactics[p.id] ?? p.tactics, ...(raid && raidOver ? { raidId: null } : {}) }).where(eq(parties.id, p.id));
   }
   if (raid) {
     if (raidOver) await dissolveRaid(tx, raid.id);

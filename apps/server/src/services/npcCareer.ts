@@ -1,6 +1,6 @@
 import { and, eq, lte, ne } from 'drizzle-orm';
 import { NPC_ADVENTURERS, getNpc, type NpcAdventurerDef } from '@aincrad/game-data';
-import { advanceNpcCareer, createNpcCareer, NPC_CAREER_STEP_MS, type NpcCareer } from '@aincrad/game-engine';
+import { advanceNpcCareer, createNpcCareer, NPC_CAREER_STEP_MS, npcStepMs, type NpcCareer } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
 import { npcCareers, parties, partyMembers, worldFloors } from '../db/schema.ts';
 
@@ -53,7 +53,9 @@ export async function settleNpcCareers(db:Db,now:Date):Promise<number>{
       if(row.nextAt.getTime()>now.getTime())return 0;
       const paused=row.career.activity==='dead'||await isHired(tx,npcId);
       const career=paused?row.career:advanceNpcCareer(row.career,n);
-      await tx.update(npcCareers).set({career,updatedAt:now,nextAt:new Date(now.getTime()+NPC_CAREER_STEP_MS)})
+      await tx.update(npcCareers).set({career,updatedAt:now,
+        // at home there is nothing to work out: the next step comes when it goes out again
+        nextAt:new Date(now.getTime()+(paused?NPC_CAREER_STEP_MS:npcStepMs(career)))})
         .where(eq(npcCareers.npcId,npcId));
       return paused?0:1;
     });

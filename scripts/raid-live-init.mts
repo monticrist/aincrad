@@ -1,16 +1,17 @@
 // Writes the battle a real server creates for a full floor-1 raid (8 players, 40 companions, through the API on an
 // in-memory database), so balance is measured on what players will actually fight.
 // Usage: [WEAPON=ironSword] [ARMOR=leatherCoat] [CRYSTAL=1] node --import tsx scripts/raid-live-init.mts <level> <proficiency> <out.json> [roster=1]
+// CREW=file.json:id,id,…   other companions than the first floor's six, as scripts/career-trials.mjs saved them (OUT=…)
 // The same roster at two levels is the same eight people, later in their careers (level-up packages chosen in turn).
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { and, eq } from 'drizzle-orm';
-import { BALANCE } from '@aincrad/game-data';
+import { BALANCE, getNpc } from '@aincrad/game-data';
 import { PARTY6, Rng, applyGrowth, generateGrowthOptions, maxHpFor, startingAttributes } from '@aincrad/game-engine';
 import { buildApp } from '../apps/server/src/app.ts';
 import { loadConfig } from '../apps/server/src/config.ts';
 import { openDb } from '../apps/server/src/db/client.ts';
 import { seedWorld } from '../apps/server/src/db/seed.ts';
-import { battles, characters, characterSkills, inventoryItems } from '../apps/server/src/db/schema.ts';
+import { battles, characters, characterSkills, inventoryItems, npcCareers } from '../apps/server/src/db/schema.ts';
 import { grantItem } from '../apps/server/src/services/inventory.ts';
 
 const [level, proficiency, out, roster = '1'] = process.argv.slice(2);
@@ -19,6 +20,16 @@ const handle = await openDb('pglite://memory');
 await seedWorld(handle.db);
 const app = await buildApp({ db: handle.db, config, now: () => new Date('2026-12-01T00:00:00Z') });
 const must = async (r: Promise<{ statusCode: number; body: string; json(): any }>) => { const x = await r; if (x.statusCode >= 300) throw new Error(`${x.statusCode} ${x.body}`); return x.json(); };
+const [crewFile, crewIds] = (process.env.CREW ?? '').split(/:(?=npc-)/);
+const crew = crewIds?.split(',') ?? PARTY6;
+if (crewFile) {
+  const saved = JSON.parse(readFileSync(crewFile, 'utf8'));
+  const due = new Date('2027-12-01T00:00:00Z');
+  for (const id of crew) {
+    const career = { ...saved[id], activity: 'town' };
+    await handle.db.insert(npcCareers).values({ npcId: id, career, nextAt: due, updatedAt: due }).onConflictDoUpdate({ target: npcCareers.npcId, set: { career, nextAt: due } });
+  }
+}
 const players = [];
 for (let i = 0; i < 8; i++) {
   const login = await app.inject({ method: 'POST', url: '/api/auth/dev-login', payload: { name: `live${i}` } });
@@ -39,7 +50,8 @@ for (let i = 0; i < 8; i++) {
     if (itemId) await handle.db.update(inventoryItems).set({ itemId }).where(and(eq(inventoryItems.characterId, id), eq(inventoryItems.equippedSlot, slot)));
   }
   await post('/api/party', { name: `P${i}`, role: 'striker' });
-  for (const npcId of PARTY6) await post('/api/party/hire', { npcId });
+  await post('/api/dev/knowledge', { counts: Object.fromEntries(crew.map((id) => [`town:${getNpc(id)!.home}:place`, 1])) });
+  for (const npcId of crew) await post('/api/party/hire', { npcId });
   players.push({ get, post });
 }
 const lead = players[0]!;

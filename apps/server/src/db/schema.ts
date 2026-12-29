@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint, bigserial, boolean, check, customType, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, OperationPlan, RiskLevel, WeaponType } from '@aincrad/shared';
+import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, OperationPlan, PartyPurpose, RiskLevel, WeaponType } from '@aincrad/shared';
 import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, HuntState, Tactics, TraceBout, NpcCareer, QuestRun, WorldState } from '@aincrad/game-engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -55,6 +55,10 @@ export const characters = pgTable('characters', {
   startingWeapon: text('starting_weapon').notNull(),
   rngSeed: integer('rng_seed').notNull(),
   huntingPolicy: jsonb('hunting_policy').$type<HuntingPolicy>(),
+  /** when the player last looked in, to within a few minutes: a party can tell that somebody is away (A57) */
+  lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
+  /** wants to be found by a party (A57) */
+  seeking: jsonb('seeking').$type<{ role: 'tank' | 'striker' | 'support'; purpose: PartyPurpose }>(),
   diedAt: ts('died_at'),
   deathAcknowledgedAt: ts('death_acknowledged_at'),
   version: integer('version').notNull().default(0),
@@ -427,6 +431,12 @@ export const parties = pgTable('parties', {
   name: text('name').notNull(),
   status: text('status', { enum: ['forming', 'in_battle', 'disbanded'] }).notNull().default('forming'),
   tactics: jsonb('tactics').$type<Tactics>().notNull(),
+  /** the notice: what the party is out for, who may join and how (A57) */
+  purpose: text('purpose', { enum: ['hunt', 'raid', 'story'] }).notNull().default('hunt'),
+  entry: text('entry', { enum: ['open', 'ask', 'closed'] }).notNull().default('open'),
+  areaId: text('area_id'),
+  minLevel: integer('min_level').notNull().default(1),
+  wanted: jsonb('wanted').$type<('tank' | 'striker' | 'support')[]>().notNull().default([]),
   /** the raid this party has joined (M5) */
   raidId: uuid('raid_id'),
   createdAt: ts('created_at').notNull().defaultNow(),
@@ -508,6 +518,8 @@ export const partyMembers = pgTable('party_members', {
   characterId: uuid('character_id').references(() => characters.id, { onDelete: 'cascade' }),
   npcId: text('npc_id'),
   npcPlan: jsonb('npc_plan').$type<NpcPlan>(),
+  /** what a companion asked for a raid when it was hired (A53) */
+  fee: integer('fee'),
   fieldDuty: text('field_duty', { enum: ['captain', 'accepted', 'declined'] }),
   role: text('role', { enum: ['tank', 'striker', 'support'] }).notNull(),
   /** the player's own choice to go for the Last Attack in the next raid (A38); never a companion's */
@@ -518,6 +530,23 @@ export const partyMembers = pgTable('party_members', {
   // a character is in at most one party
   uniqueIndex('party_members_character_uq').on(t.characterId).where(sql`${t.characterId} IS NOT NULL`),
   check('party_members_one_kind', sql`(${t.characterId} IS NULL) <> (${t.npcId} IS NULL)`),
+]);
+
+/**
+ * A letter about a party (A57): a character asks to join, or the leader invites one. At most one between a party and a
+ * character, whoever wrote it. It ends with an answer, with either of them, or with time.
+ */
+export const partyLetters = pgTable('party_letters', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  partyId: uuid('party_id').notNull().references(() => parties.id, { onDelete: 'cascade' }),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  kind: text('kind', { enum: ['ask', 'invite'] }).notNull(),
+  /** the role the character asks for */
+  role: text('role', { enum: ['tank', 'striker', 'support'] }),
+  createdAt: ts('created_at').notNull(),
+}, (t) => [
+  uniqueIndex('party_letters_pair_uq').on(t.partyId, t.characterId),
+  index('party_letters_character_idx').on(t.characterId),
 ]);
 
 /**
