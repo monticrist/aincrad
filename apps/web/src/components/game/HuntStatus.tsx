@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { FastForward, Undo2 } from 'lucide-react';
+import { FastForward, Hammer, Sword, Undo2 } from 'lucide-react';
 import { ko, type ActivityView, type CharacterView, type DashboardResponse, type TownDistance } from '@aincrad/shared';
 import { BALANCE } from '@aincrad/game-data/public';
 import { breaksAt } from '@aincrad/game-engine/public';
@@ -16,7 +16,7 @@ import { HuntNumbers, PotionsLast } from './HuntReport.tsx';
 import { CampStatus } from './Rest.tsx';
 import { StressMeter } from './StressMeter.tsx';
 
-type Kind = 'start' | 'stop' | 'dev';
+type Kind = 'start' | 'stop' | 'dev' | 'repair';
 
 /** Sends one thing the character is told to do, and keeps what came of it: which of them is under way, and what was refused. */
 export function useOrder() {
@@ -31,6 +31,26 @@ export function useOrder() {
     if (err) setError((ko.errors as Record<string, string>)[err] ?? ko.errors.generic);
   };
   return { busy, error, run };
+}
+
+/** In the place of the button that sets out while the weapon is too worn for it (A58): one press, and the way is open. */
+export function RepairFirst({ weapon }: { weapon: CharacterView['inventory'][number] }) {
+  const { busy, error, run } = useOrder(), R = ko.hunting.repair;
+  return (<>
+    <StatusLine tone="caution">{R.first(weapon.weapon!.durability)}</StatusLine>
+    <Button kind="primary" icon={<Hammer aria-hidden="true" strokeWidth={1.75} />} busy={busy === 'repair'} onClick={() => void run('repair', () => api.repair(weapon.id))}>{R.now}</Button>
+    {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
+  </>);
+}
+
+/** For whoever lost the last weapon and cannot pay for another. */
+export function BasicWeapon() {
+  const { busy, error, run } = useOrder(), R = ko.hunting.repair;
+  return (<>
+    <StatusLine tone="caution">{R.none}</StatusLine>
+    <Button kind="primary" icon={<Sword aria-hidden="true" strokeWidth={1.75} />} busy={busy === 'repair'} onClick={() => void run('repair', () => api.basicWeapon())}>{R.give}</Button>
+    {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
+  </>);
 }
 
 /** What a hunt comes down to in a few seconds: where and how risky, how whole one is, what is to be feared, and what it has brought. */
@@ -60,6 +80,7 @@ export function HuntStatus({ c, a }: { c: CharacterView; a: ActivityView }) {
       {p && pct <= p.retreatAt && <StatusLine tone="danger" role="alert">{ko.hunting.belowRetreat}</StatusLine>}
       {p && pct > p.retreatAt && pct <= p.disengageAt && a.phase !== 'returning' && !a.camp
         && <StatusLine tone="caution">{ko.hunting.belowDisengage[a.walk ? 'town' : p.recoverIn ?? 'field']}</StatusLine>}
+      {a.weaponCall && <StatusLine tone={a.weaponCall === 'unarmed' ? 'danger' : 'caution'}>{ko.hunting.repair[a.weaponCall === 'unarmed' ? 'bare' : 'onWay']}</StatusLine>}
       <HuntNumbers a={a} />
       <PotionsLast a={a} potions={potions} />
     </div>
@@ -77,6 +98,8 @@ export function Recall({ a }: { a: ActivityView }) {
   const heading = a.walk && a.walk.kind !== 'out' ? a.walk.town : null;
   const towns = a.recall.filter((t) => t.id !== heading);
   const town = towns.find((t) => t.id === pick);
+  /** on its way to come back again: it can be told to stay */
+  const stay = a.weaponCall === 'worn' && !town;
   const line = (t: TownDistance) => ko.hunting.walk.town(t.nameKo, walkMinutes(t.bouts));
   return (
     <>
@@ -91,10 +114,10 @@ export function Recall({ a }: { a: ActivityView }) {
         )}
         <Button
           icon={<Undo2 aria-hidden="true" strokeWidth={1.75} />} busy={busy === 'stop'}
-          disabledReason={!heading || town ? null : towns.length ? K.changeWhy : ko.hunting.walk.heading.home}
+          disabledReason={!heading || town || stay ? null : towns.length ? K.changeWhy : ko.hunting.walk.heading.home}
           onClick={() => { void run('stop', () => api.stopActivity(town?.id)); setPick(''); }}
         >
-          {heading && towns.length ? K.change : ko.hunting.recall}
+          {stay ? ko.hunting.repair.stay : heading && towns.length ? K.change : ko.hunting.recall}
         </Button>
       </div>
       {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}

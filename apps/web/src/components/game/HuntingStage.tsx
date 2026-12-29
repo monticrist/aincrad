@@ -122,6 +122,8 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
     scroll: 0,
     charLungeAt: -1e9, charHurtAt: -1e9, slashAt: -1e9, slashSkill: false, dodgeAt: -1e9, knockAt: -1e9,
     dead: false, gone: false, crystalAt: -1e9,
+    /** in the character's hand: the one it has now, until the playback comes to where it breaks (A58) */
+    weapon: stage.weapon,
     camp: null as Camp | null, seat: { at: -1e9, from: AFOOT, to: AFOOT } as Seat, rises: [] as (Rise | undefined)[],
     flankAt: [] as number[], flankTargets: [] as number[],
     allies: companions.map((a) => ({ ...a, weapon: a.timeline?.weapon, down: a.hp<=0, lungeAt: -1e9, hurtAt: -1e9 })) as Ally[],
@@ -318,6 +320,16 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
           burst('spark', x, (p.y + layout.enemy(0).y) / 2 - 24, 16, pal.bronzeBright, 1.4);
           float(S.clash, pal.bronzeBright, x, 30, 16);
           pushLog(S.clashLog(who(e.i), e.durability));
+          break;
+        }
+        case 'broke': {
+          const p = hunterAt(0, now);
+          s.weapon = e.weapon;
+          hitStop(160);
+          slowBeat(220);
+          burst('spark', p.x, p.y - 26, 26, pal.bronzeBright, 1.7);
+          pop(S.weaponBroke, pal.hpLow);
+          pushLog(S.weaponBrokeLog(who(0), e.weaponKo, e.nextKo));
           break;
         }
         case 'flank': {
@@ -702,7 +714,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
         const stroke=activeStrike(s.playing?.motion.hunters[i],relative);
         const pose=strikePose(stroke,relative);
         const charge = i ? (s.allyCharge[i] ?? 0)>now : phase==='charge';
-        const weapon=a?.weapon??stage.weapon;
+        const weapon=a?a.weapon??stage.weapon:s.weapon;
         // Sword Skill Pre-Motion: skill-specific stance + Cardinal System weapon glow (presentation only)
         let prep = null as ReturnType<typeof sampleHunterPrepVisual>;
         if (charge && !reduced && !(a?.down ?? s.dead)) {
@@ -1106,7 +1118,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
     };
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); window.removeEventListener('resize', resize); };
-  }, [stage.boutMs, stage.scene, stage.weapon, preview, glance, outfit?.armor, outfit?.cape, outfit?.stance]);
+  }, [stage.boutMs, stage.scene, preview, glance, outfit?.armor, outfit?.cape, outfit?.stance]);
 
   return (
     <figure className="stage" ref={wrapRef}>

@@ -24,7 +24,7 @@ const rested = (c: CharacterView) => { const ev = c.activity?.stage?.bouts.at(-1
 async function until(page: Page, what: string, seen: (c: CharacterView) => boolean, far: (c: CharacterView) => boolean = () => false, rngState = 77) {
   let c = await character(page);
   for (let i = 0; i < 200; i++) {
-    await post(page, '/api/dev/advance', { minutes: far(c) ? 10 : 1, ...(i === 0 && { rngState }) });
+    await post(page, '/api/dev/advance', { minutes: far(c) ? 10 : 1, ...(!c.activity?.totals.bouts && { rngState }) });
     c = await character(page);
     expect(c?.activity, `${what}: no longer out hunting`).toBeTruthy();
     if (seen(c)) return c;

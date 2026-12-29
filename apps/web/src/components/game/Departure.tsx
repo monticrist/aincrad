@@ -1,8 +1,8 @@
 import { Link } from 'react-router';
 import { ko, type CharacterView, type HuntingAreaView, type HuntingPolicy } from '@aincrad/shared';
-import { breaksAt, restsBelow } from '@aincrad/game-engine/public';
+import { breaksAt, repairLine, restsBelow } from '@aincrad/game-engine/public';
 import { walkMinutes } from '../../lib/format.ts';
-import { hpMarks } from '../../lib/policy.ts';
+import { hpMarks, sparesOf } from '../../lib/policy.ts';
 import { Plate } from '../ui/Plate.tsx';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
@@ -31,6 +31,7 @@ const limits = (p: HuntingPolicy, potions: number) => {
     [H.disengageAt[home], R.at(p.disengageAt)],
     [H.retreatAt, R.at(p.retreatAt)],
     [H.crystalAt, p.crystalAt === null ? H.crystalOff : R.at(p.crystalAt)],
+    [H.repair.at, H.repair.line(repairLine(p))],
   ] as const;
 };
 
@@ -43,6 +44,7 @@ export function Departure({ c, area, policy, potions, crystals, mates, forecast,
   mates: { id: string; name: string; kind: string }[]; forecast: string | null; unslotted: boolean;
 }) {
   const weapon = c.inventory.find((i) => i.equippedSlot === 'weapon');
+  const spares = policy.spareWeapons === false ? 0 : sparesOf(c);
   const hired = mates.some((m) => m.kind === 'npc');
   return (
     <Plate title={H.prepare} id="departure" className="departure" meta={<Link to={`/hunting#${settingId('safety')}`}>{H.change}</Link>}>
@@ -54,10 +56,9 @@ export function Departure({ c, area, policy, potions, crystals, mates, forecast,
       <dl className="facts num">
         {limits(policy, potions).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
         <div><dt>{H.supplies}</dt><dd><Link to="/inventory#shop">{H.potions(potions)} · {H.crystals(crystals)}</Link></dd></div>
-        <div><dt>{H.weapon}</dt><dd>{weapon ? <>{weapon.nameKo}{weapon.weapon && <> · <Link to="/equipment">{ko.equipment.durability} {weapon.weapon.durability}/100</Link></>}</> : ko.equipment.none}</dd></div>
+        <div><dt>{H.weapon}</dt><dd>{weapon ? <>{weapon.nameKo}{weapon.weapon && <> · <Link to="/equipment">{ko.equipment.durability} {weapon.weapon.durability}/100</Link></>}{spares > 0 && <> · {H.repair.spares(spares)}</>}</> : ko.equipment.none}</dd></div>
         {area && <div><dt>{H.knownMonsters}</dt><dd>{area.knownMonsters.length ? area.knownMonsters.map((m) => m.nameKo).join(', ') : H.noneKnown}</dd></div>}
       </dl>
-      {weapon?.weapon?.durability === 0 && <StatusLine tone="caution">{ko.equipment.worn} · <Link to="/equipment">{ko.equipment.title}</Link></StatusLine>}
       {weapon && unslotted && <StatusLine tone="caution">{H.weaponUnslotted} <Link to="/skills">{ko.nav.skills}</Link></StatusLine>}
       {potions === 0 && <StatusLine tone="caution">{H.noPotions(policy.potionAt)} <Link to="/inventory#shop">{ko.inventory.shop(c.town.nameKo)}</Link></StatusLine>}
       <div className="departure-party">
@@ -71,5 +72,5 @@ export function Departure({ c, area, policy, potions, crystals, mates, forecast,
 
 /** The same limits in one line, for where the card itself is a scroll away. */
 export const LimitsLine = ({ policy, potions }: { policy: HuntingPolicy; potions: number }) => (
-  <p className="hunt-limits faint num">{ko.doctrine.summary.safetyLine(policy.potionAt, policy.recoverIn === 'town' ? policy.disengageAt : null, policy.retreatAt, policy.crystalAt)} · {H.potions(potions)}</p>
+  <p className="hunt-limits faint num">{ko.doctrine.summary.safetyLine(policy.potionAt, policy.recoverIn === 'town' ? policy.disengageAt : null, policy.retreatAt, policy.crystalAt, repairLine(policy))} · {H.potions(potions)}</p>
 );

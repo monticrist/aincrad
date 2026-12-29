@@ -6,7 +6,7 @@ import {
   type HuntingPolicy, type PartyResponse, type RiskLevel, type SpeciesTables, type SpeciesTimetable, type TownPlaceView,
 } from '@aincrad/shared';
 import { activeSkill, fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
-import { breaksAt, handlingMultiplier, restsBelow } from '@aincrad/game-engine/public';
+import { breaksAt, handlingMultiplier, repairLine, restsBelow } from '@aincrad/game-engine/public';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { Board } from '../components/ui/Board.tsx';
@@ -26,14 +26,14 @@ import { GroundDetail, HuntingLocation } from '../components/game/HuntingLocatio
 import { HuntingStage } from '../components/game/HuntingStage.tsx';
 import { HuntReport } from '../components/game/HuntReport.tsx';
 import { HuntSettings } from '../components/game/HuntSettings.tsx';
-import { HuntStatus, Recall, SkipTime } from '../components/game/HuntStatus.tsx';
+import { BasicWeapon, HuntStatus, Recall, RepairFirst, SkipTime } from '../components/game/HuntStatus.tsx';
 import { equippedLook } from '../components/game/hunterRig.ts';
 import { MonsterRules } from '../components/game/MonsterRules.tsx';
 import { PartyTimeline, type PartyLane } from '../components/game/PartyTimeline.tsx';
 import { StoryGlance } from '../components/game/StoryMarks.tsx';
 import { TownGrounds } from '../components/game/TownGrounds.tsx';
 import { myTimeline } from '../lib/kit.ts';
-import { potionsLeft } from '../lib/policy.ts';
+import { potionsLeft, weaponless } from '../lib/policy.ts';
 import { useView, useWide } from '../lib/view.ts';
 
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
@@ -45,7 +45,7 @@ const isRisky = (risk: RiskLevel) => ['high', 'uncertain', 'immediate'].includes
 function canon(p: HuntingPolicy): string {
   const full: Record<string, unknown> = {
     groupSearch: 'normal', tempo: 'efficient', scoutFocus: 'mixed', engage: 'all', lowHpSwordSkills: 'opportunistic', partyOrder:'formation', recoverIn: 'field', ...p,
-    breakAt: breaksAt(p), restAt: restLine(p), rest: undefined,
+    breakAt: breaksAt(p), restAt: restLine(p), rest: undefined, repairAt: repairLine(p), spareWeapons: p.spareWeapons !== false,
   };
   if (p.monsterRules) full.monsterRules = [...p.monsterRules].sort((a, b) => a.monsterId.localeCompare(b.monsterId));
   return JSON.stringify(full, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
@@ -318,7 +318,6 @@ export function HuntingPage() {
           <div><dt>{H.supplies}</dt><dd>{H.potions(potions)} · {H.crystals(crystals)}</dd></div>
           <div><dt>{H.weapon}</dt><dd>{weapon ? <>{weapon.nameKo}{weapon.weapon && <> · <Link to="/equipment">{ko.equipment.durability} {weapon.weapon.durability}/100</Link></>}</> : ko.equipment.none}</dd></div>
         </dl>
-        {weapon?.weapon?.durability === 0 && <StatusLine tone="caution">{ko.equipment.worn}</StatusLine>}
         {countRules(active) > 0 && <p><Link to="/hunting#monster-rules">{H.rules.count(countRules(active))}</Link></p>}
         <SkipTime minutes={[1, 60]} />
       </Plate>
@@ -347,12 +346,12 @@ export function HuntingPage() {
     <div className="board-act hunt-start">
       {area && <Target area={area} />}
       <LimitsLine policy={draft} potions={potions} />
-      <Button
+      {weapon?.weapon && weapon.weapon.durability <= repairLine(draft) ? <RepairFirst weapon={weapon} /> : weaponless(c) ? <BasicWeapon /> : <Button
         kind="primary" icon={<Swords aria-hidden="true" strokeWidth={1.75} />} busy={pending === 'hunt' && !confirm}
         disabledReason={disabledReason} onClick={() => askOrGo('hunt', needsConfirm)}
       >
         {H.start}
-      </Button>
+      </Button>}
       {refused?.what === 'hunt' && <StatusLine tone="danger" role="alert">{refused.text}</StatusLine>}
       {unsaved && <Button kind="quiet" size="sm" busy={applyState.busy} disabled={busy} onClick={() => void apply()}>{H.save}</Button>}
       {applyError}
@@ -384,6 +383,7 @@ export function HuntingPage() {
           <li>{policy.engage === 'scout' ? ko.doctrine.focus[policy.scoutFocus ?? 'mixed'] : ko.tactics.confirm(ko.tactics.usageOpts[policy.swordSkills])}</li>
           {countRules(draft) > 0 && <li>{ko.hunting.rules.count(countRules(draft))}</li>}
           <li>{ko.hunting.crystalAt}: {policy.crystalAt === null ? ko.hunting.crystalOff : `HP ${policy.crystalAt}% · ${ko.hunting.crystals(crystals)}`}</li>
+          <li>{H.repair.at}: {H.repair.line(repairLine(policy))}</li>
           {!trip && area && <li>{area.knownMonsters.length === 0 ? ko.hunting.noKnownMonsters : `${ko.hunting.knownMonsters}: ${area.knownMonsters.map((m) => m.nameKo).join(', ')}`}</li>}
         </ul>
         <p className="confirm-note">{ko.hunting.policyNote}</p>

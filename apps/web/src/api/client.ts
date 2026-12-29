@@ -125,6 +125,7 @@ export const api = {
   worldNews: () => call<WorldNewsResponse>('GET', '/api/world/news'),
   takeThanks: (id: string) => call<{ dashboard: DashboardResponse; rewardKo: string }>('POST', '/api/world/thanks', { id }),
   sell: (inventoryId: string, quantity: number) => call<DashboardResponse>('POST', '/api/shop/sell', { inventoryId, quantity }),
+  basicWeapon: () => call<DashboardResponse>('POST', '/api/inventory/basic-weapon', {}),
   repair: (inventoryId: string) => call<DashboardResponse>('POST', '/api/inventory/repair', { inventoryId }),
   equip: (inventoryId: string) => call<DashboardResponse>('POST', '/api/inventory/equip', { inventoryId }),
   unequip: (slot: 'weapon' | 'armor') => call<DashboardResponse>('POST', '/api/inventory/unequip', { slot }),

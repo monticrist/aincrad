@@ -7,7 +7,7 @@ import {
 import {
   BALANCE, BASIC_PATTERNS, basicMixLabel, PATTERN_NAMES, POSITIONS, positionFor, styleFor, stylesFor, swordSkillPattern, type SwordSkillDef,
 } from '@aincrad/game-data/public';
-import { breaksAt, restsBelow } from '@aincrad/game-engine/public';
+import { breaksAt, repairLine, restsBelow } from '@aincrad/game-engine/public';
 import { effectLine, positionLines, styleLines } from '../../lib/kit.ts';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { SkillTimeline, type EnemyRhythm } from './SkillTimeline.tsx';
@@ -141,7 +141,7 @@ export function doctrineLines({ policy, moves, potions, weapon = null, role = nu
     : !policy.swordSkillWeights && !policy.swordSkillId ? `${usage} · ${d.byTrait}`
     : `${usage} · ${often.length > 0 ? S.skillsOften(used.map((m) => m.nameKo).join('·')) : used.map((m) => m.nameKo).join('·')}`;
   return {
-    safety: S.safetyLine(policy.potionAt, policy.recoverIn === 'town' ? policy.disengageAt : null, policy.retreatAt, policy.crystalAt),
+    safety: S.safetyLine(policy.potionAt, policy.recoverIn === 'town' ? policy.disengageAt : null, policy.retreatAt, policy.crystalAt, repairLine(policy)),
     rest: S.restLine(restsBelow(policy, potions), breaksAt(policy), policy.recoverIn === 'town'),
     combat: [
       scout ? d.focus[policy.scoutFocus ?? 'mixed'] : `${d.engageOpts[policy.engage ?? 'all']} · ${d.searchModes[policy.groupSearch ?? 'normal']}`,

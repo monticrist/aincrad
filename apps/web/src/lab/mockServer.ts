@@ -1,11 +1,11 @@
 import { FIELD_VERSION, indexActions, type StageView, type StageEventView } from '@aincrad/shared';
 
-export const scenarios = ['solo','multi','clash','relay','cover','cut','death','rejoin','settle','hide','camp','found'] as const;
+export const scenarios = ['solo','multi','clash','broke','relay','cover','cut','death','rejoin','settle','hide','camp','found'] as const;
 export type Scenario = typeof scenarios[number];
 
 /** Deterministic, already committed fixture. No simulation code or server secrets in the browser. */
-export function mockPacket(scenario: Scenario, names: { foe: string; partner: string; skill: string; move: string; dish?: string }) {
-  const { foe, partner, skill, move, dish = '' } = names;
+export function mockPacket(scenario: Scenario, names: { foe: string; partner: string; skill: string; move: string; dish?: string; blade?: string }) {
+  const { foe, partner, skill, move, dish = '', blade = '' } = names;
   const ev: StageEventView[] = [{t:0,k:'enc',name:foe,sprite:'beast',amb:false}];
   const paired = scenario === 'relay' || scenario === 'cover' || scenario === 'rejoin' || scenario === 'camp';
   const act = { k:'act', a:'skill', skill, skillId:'slant', s:1100, d:2100 } as const;
@@ -23,6 +23,10 @@ export function mockPacket(scenario: Scenario, names: { foe: string; partner: st
     case 'clash':
       ev.push({t:500,...act},{t:650,...wind},{t:1600,...hit,dmg:20,m:0.8},
         {t:1600,k:'clash',i:0,durability:99,action:1},{t:1600,...mon,dmg:26,h:74});
+      break;
+    case 'broke':
+      ev.push({t:500,...act},{t:650,...wind},{t:1600,...hit,dmg:20,m:0.8},{t:1600,k:'clash',i:0,durability:0,action:1},
+        {t:1600,k:'broke',weaponKo:blade,nextKo:null,weapon:null},{t:1600,...mon,dmg:26,h:74},{t:3400,k:'act',a:'basic',d:1400},{t:3400,k:'hit',skill:null,dmg:3,m:0.77});
       break;
     case 'relay':
     case 'rejoin':

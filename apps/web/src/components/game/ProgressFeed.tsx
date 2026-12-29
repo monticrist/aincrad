@@ -42,6 +42,9 @@ export function describe(e: CharacterEventView, now: number): string {
         + (Number(p.predictedEvades) > 0 ? ` · ${ko.familiarity.predicted(Number(p.predictedEvades))}` : '');
     case 'hunt_recall': return E.hunt_recall(town, p.reason === 'raid');
     case 'npc_rest_requested': return E.npc_rest_requested(String(p.name ?? '동료'), p.atDeparture === true);
+    case 'weapon_broke': return E.weapon_broke(String(p.name), typeof p.next === 'string' ? p.next : null);
+    case 'weapon_given': return E.weapon_given(String(p.name), town);
+    case 'weapon_repaired': return E.weapon_repaired(String(p.name), town);
     case 'town_found': return E.town_found(town, String(p.by), p.turned === true);
     case 'party_joined': return E.party_joined(String(p.name));
     case 'party_left': return E.party_left(String(p.name), String(p.how));

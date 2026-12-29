@@ -365,7 +365,7 @@ const FILTERS: Record<Filter, (e: BattleEventView) => boolean> = {
   hits: (e) => e.k === 'hit' || e.k === 'switch' || e.k === 'telegraph' || e.k === 'trample' || e.k === 'shockwave' || e.k === 'fall' || (e.k === 'knock' && thrownM(e) >= THROWN_LINE_M),
   defense: (e) => e.k === 'avoid' || e.k === 'cut' || e.k === 'guardClash' || e.k === 'clash' || (e.k === 'hit' && (e.res === 'guard' || e.res === 'counter' || e.res === 'clash' || e.res === 'met' || e.res === 'deflect')),
   tactics: (e) => e.k === 'brace' || e.k === 'tactic' || e.k === 'tacticApplied' || e.k === 'mission' || e.k === 'order' || e.k === 'relief' || e.k === 'rout',
-  status: (e) => ['down', 'withdraw', 'withdrawn', 'crystal', 'teleport', 'fallback', 'nerve', 'desert', 'rout', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k) || (e.k === 'bound' && Boolean(e.bound?.crash)),
+  status: (e) => ['down', 'withdraw', 'withdrawn', 'crystal', 'teleport', 'fallback', 'nerve', 'broke', 'desert', 'rout', 'potion', 'heal', 'summon', 'phase', 'end'].includes(e.k) || (e.k === 'bound' && Boolean(e.bound?.crash)),
 };
 
 export function eventLine(e: BattleEventView, name: (id?: string) => string): string | null {
@@ -396,6 +396,7 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
     case 'crystal': return E.crystal(name(e.u), e.res);
     case 'teleport': return E.teleport(name(e.u));
     case 'fallback': return E.fallback(name(e.u));
+    case 'broke': return E.broke(name(e.u), e.res === 'spare');
     case 'desert': return E.desert(name(e.u));
     case 'relief': return E.relief(e.party ?? '', e.res ?? 'request', e.byParty ?? '');
     case 'rout': return E.rout(e.party ?? '');

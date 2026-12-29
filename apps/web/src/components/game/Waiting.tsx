@@ -6,6 +6,7 @@ import { activeSkill, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
 import { appointment, timeLeft } from '../../lib/format.ts';
+import { repairLine } from '@aincrad/game-engine/public';
 import { potionsLeft } from '../../lib/policy.ts';
 import { Button } from '../ui/Button.tsx';
 import { Plate } from '../ui/Plate.tsx';
@@ -37,7 +38,7 @@ export function Waiting({ c }: { c: CharacterView }) {
     ...(data.battleId ? [{ icon: Swords, text: W.battle, to: `/battle/${data.battleId}`, go: W.go.battle, pressing: true }] : []),
     ...(!data.battleId && out ? [{ icon: CalendarClock, text: out > now ? W.raid(appointment(out, now), timeLeft(out - now)) : W.raidNow, to: '/raid', go: W.go.raid }] : []),
     ...(!weapon ? [{ icon: Shield, text: W.unarmed, to: '/equipment', go: W.go.gear, pressing: true }] : []),
-    ...(weapon?.weapon?.durability === 0 ? [{ icon: Shield, text: W.broken, to: '/equipment', go: W.go.gear, pressing: true }] : []),
+    ...(weapon?.weapon && c.activity?.type !== 'hunting' && weapon.weapon.durability <= repairLine(c.huntingPolicy ?? {}) ? [{ icon: Shield, text: W.broken(weapon.weapon.durability), to: '/equipment', go: W.go.gear, pressing: true }] : []),
     ...(skillId && !c.skills.some((s) => s.skillId === skillId && activeSkill(s)) ? [{ icon: Sparkles, text: W.unslotted, to: '/skills', go: W.go.skills, pressing: true }] : []),
     ...(potionsLeft(c) === 0 ? [{ icon: FlaskConical, text: W.noPotions, to: '/inventory#shop', go: W.go.shop, pressing: true }] : []),
     ...(c.pendingChoices.length ? [{ icon: Sparkles, text: W.growth(c.pendingChoices.length), to: '/character#growth', go: W.go.growth }] : []),

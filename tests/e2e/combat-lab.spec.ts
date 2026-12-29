@@ -26,7 +26,7 @@ test('isolated lab replays every packet, steps, drops and resyncs', async ({ pag
   await scene.scrollIntoViewIfNeeded();
   await expect.poll(()=>scene.evaluate(el=>(el as HTMLCanvasElement).getContext('2d')!.getImageData(20,20,1,1).data[3])).toBe(255);
   await page.screenshot({path:'test-results/screens/'+info.project.name+'/combat-lab.png',fullPage:true});
-  for (const [id, count] of [['solo',5],['multi',6],['clash',6],['cover',4],['cut',5],['death',6],['settle',2],['hide',2],['camp',2],['found',8],['rejoin',9]] as const) {
+  for (const [id, count] of [['solo',5],['multi',6],['clash',6],['broke',9],['cover',4],['cut',5],['death',6],['settle',2],['hide',2],['camp',2],['found',8],['rejoin',9]] as const) {
     await choose.selectOption(id);
     await expect(page.locator('.lab-events button')).toHaveCount(count);
     if (id === 'clash') {
@@ -34,6 +34,14 @@ test('isolated lab replays every packet, steps, drops and resyncs', async ({ pag
       await expect(page.locator('pre').first()).toContainText('"durability": 99');
     }
     await expect(scene).toBeVisible();
+    if (id === 'broke') {
+      await page.locator('.lab-events button').nth(5).click();
+      await expect(page.locator('pre').first()).toContainText('"k": "broke"');
+      for (let i = 0; i < 6; i++) await button('한 프레임').click();
+      await page.screenshot({path:'test-results/screens/'+info.project.name+'/combat-lab-broke.png'});
+      await page.locator('.lab-events button').nth(8).click();
+      await page.screenshot({path:'test-results/screens/'+info.project.name+'/combat-lab-bare.png'});
+    }
     if (id==='rejoin') {
       await expect(button('재접속')).toBeVisible();
       await expect(page.locator('summary')).toContainText('다시 동기화 1');

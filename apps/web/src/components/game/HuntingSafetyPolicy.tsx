@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { ko, type HuntingPolicy } from '@aincrad/shared';
+import { repairLine } from '@aincrad/game-engine/public';
 import { hpMarks } from '../../lib/policy.ts';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { HealthBar } from './HealthBar.tsx';
@@ -47,6 +48,7 @@ export function HuntingSafetyPolicy({
     if (k === 'disengageAt' && v < next.retreatAt) next.retreatAt = v;
     onChange(next);
   };
+  const R = ko.hunting.repair, repairAt = repairLine(policy);
   const crystalOn = policy.crystalAt !== null, home = policy.recoverIn ?? 'field';
   return (
     <div className="policy">
@@ -71,6 +73,14 @@ export function HuntingSafetyPolicy({
           {crystalOn && <Threshold label={ko.hunting.crystalAt} value={policy.crystalAt ?? 0} onChange={(v) => onChange({ ...policy, crystalAt: v })} />}
           {crystalOn && crystals === 0 && <StatusLine tone="caution">{ko.hunting.noCrystal}</StatusLine>}
         </div>
+        <div className="policy-row">
+          <Threshold label={R.at} value={repairAt} text={R.line(repairAt)} onChange={(v) => onChange({ ...policy, repairAt: v })} />
+          {repairAt === 0 && <StatusLine tone="caution">{R.off}</StatusLine>}
+          <label className="check">
+            <input type="checkbox" checked={policy.spareWeapons !== false} onChange={(e) => onChange({ ...policy, spareWeapons: e.target.checked })} />
+            {R.spare}
+          </label>
+        </div>
       </fieldset>
       <Why label={ko.hunting.thresholdsWhy}>
         <ul className="tac-explain-list">
@@ -78,6 +88,9 @@ export function HuntingSafetyPolicy({
           <li>{ko.hunting.disengageAtHint[home]}</li>
           <li>{ko.hunting.retreatAtHint}</li>
           <li>{ko.hunting.crystalAtHint}</li>
+          <li>{R.atHint}</li>
+          <li>{R.spareHint}</li>
+          <li>{R.bareHint}</li>
         </ul>
       </Why>
     </div>

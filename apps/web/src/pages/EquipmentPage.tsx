@@ -11,6 +11,8 @@ import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { EquippedAvatar } from '../components/game/AvatarPreview.tsx';
 import { WeaponGlyph } from '../components/game/WeaponGlyph.tsx';
+import { BasicWeapon } from '../components/game/HuntStatus.tsx';
+import { weaponless } from '../lib/policy.ts';
 
 type Item = Omit<InventoryItemView, 'id' | 'quantity' | 'equippedSlot'>;
 
@@ -137,7 +139,7 @@ export function EquipmentPage() {
           </ul>
         </div>
         <p className="muted item-note">{ko.equipment.clashRule}</p>
-        {!c.inventory.some((i) => i.equippedSlot === 'weapon') && <StatusLine tone="caution">{ko.hunting.noWeapon}</StatusLine>}
+        {weaponless(c) && !locked ? <BasicWeapon /> : !c.inventory.some((i) => i.equippedSlot === 'weapon') && <StatusLine tone="caution">{ko.hunting.noWeapon}</StatusLine>}
       </Plate>
       </div>
     </Board>
