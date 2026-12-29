@@ -176,9 +176,9 @@ Rules: [R1.6 §9](raid/R1_6_BOSS_COMBAT.md).
 - [x] What an account knows of a ground, a monster or a story it has not come upon itself (bought, or public once a floor is
       broken through) is listed without a name and without a count of how many those are.
 - [x] The link of a monster opens its own entry in the bestiary (2026-12-28).
-- [ ] The link of a town leads to the world map, which shows no towns. The link of a ground opens the map page at its top.
-- [ ] Leaving the archive counts as having looked at everything, so whoever follows a link finds no 새로 발견 on the map or in
-      the bestiary.
+- [x] The link of a town or a ground opens its own entry on the world map, which has towns now (2026-12-29).
+- [x] Leaving the archive no longer counts as having looked at everything. 새로 발견 stands until all that is new has been shown and the
+      player leaves the knowledge pages; what came after the page was loaded stays new (2026-12-29).
 
 ## Weapons that break (A58, 2026-12-29)
 Until now a weapon at 0 durability only struck 25 % weaker. Rules and measurements: [GAME_DESIGN.md](GAME_DESIGN.md#weapons-that-break-a58).
@@ -200,7 +200,17 @@ Until the first raid people live on floor 1 for a long time. There is more of it
 - [x] A hunt is the same whether it is settled every hour or in one go, across steps of the world as well; migration `0029`.
 - [x] Pages: 세상 소식 on the dashboard, marks on grounds and towns, a shop by town, 소식 under the world map. On a phone the towns one is
       not in are folded to two lines, so that seven of them fit the layout budget.
-- [ ] Floors 3 to 5 have no troubles of their own. Towns have no place on the world map.
+- [x] Floors 3 to 5 have troubles of their own, and towns their place on the world map (next section).
+
+## What the handover left open, and floors 3 to 5 made wide (A59, A60, 2026-12-29)
+- [x] A purchase or sale is named by the press of its button. Asked for again after a lost answer, it is done once. `shop-once.spec.ts`.
+- [x] The world map draws a floor: known towns and grounds where they lie, the ways between them, minutes on foot from the open town.
+      Of places not known, neither name nor position is sent. `world-map.spec.ts` looks at floors 1 to 5 in four sizes and
+      finds no two names on top of each other.
+- [x] On a narrow screen the battlefield is pinned over the commands while a fight runs, so that a point is picked and the order sent in one look.
+- [x] Floors 3, 4 and 5 have three towns, five grounds, seven stories, six errands, five troubles and seven people for hire each, and a
+      weapon line for every new town. Measurements: [floors-2-5.md](floors-2-5.md), [QUESTS.md](QUESTS.md) 7-3 to 7-5.
+- [ ] Nobody can get there yet: floor 3 opens when the boss of floor 2 falls, and that one is not built. The bosses of floors 3 to 5 are plans only.
 
 ## Companions with lives of their own, parties of people (A53, A57, 2026-12-29)
 Rules, reasons and measurements: [COMPANIONS_AND_PARTIES.md](COMPANIONS_AND_PARTIES.md).

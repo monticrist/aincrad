@@ -74,7 +74,10 @@ async function scrub(page: Page, tick: number) {
 async function play(page: Page, ticks: number) {
   await page.getByRole('button', { name: '재생' }).click();
   await page.waitForTimeout(Math.max(500, ticks * 100));
-  await page.getByRole('button', { name: '일시 정지' }).click();
+  // on a busy computer a recording may have come to its end first; then it stands there, and there is nothing to pause
+  const ended = page.getByRole('button', { name: '재생' });
+  await page.getByRole('button', { name: '일시 정지' }).or(ended).waitFor();
+  if (!await ended.isVisible()) await page.getByRole('button', { name: '일시 정지' }).click({ timeout: 2_000 }).catch(() => expect(ended).toBeVisible());
 }
 
 const BOSS = '일루팡 더 코볼트 로드';

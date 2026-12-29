@@ -129,6 +129,8 @@ outline + "추정"), verified (solid ivory text + bronze lozenge "확인"). See 
 - App shell: left rail navigation (≥1024px), persistent **Activity Bar** at top of the content column, content max
   width 1280px (1440px from 1700px on; a battle takes the whole width). Rail groups: 성장 (캐릭터, 사냥, 스킬, 장비, 인벤토리) · 세계 (월드맵, 퀘스트, 몬스터 도감, 지식 보관소) ·
   교류 (거래소, 파티, 레이드).
+- Below 1024px a running fight keeps its battlefield pinned under the status bar, with the tabs of the commands: choosing a point and
+  sending the order need both in one look. Whatever is scrolled or tabbed to stops clear of what is pinned.
 - 768–1023px: rail collapses to icons with accessible names; Activity Bar wraps to two rows.
 - <768px: bottom tab bar (현황, 사냥, 성장, 세계, 교류) with the pages of a group named above the page, Activity Bar condensed to
   name · HP · activity · pending badge.

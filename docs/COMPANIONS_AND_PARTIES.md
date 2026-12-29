@@ -34,7 +34,9 @@ nothing that could be told as a reason. What does differ from player to player i
 | When is the fee fixed? | On hiring (`party_members.fee`) | A deal is a deal, though the companion grew since |
 
 Thirty-three people: eleven in the Town of Beginnings, three in Tolbana, two each in Horunka, Razel, Medai, 갈밭나루 and 등잔골; on floor 2 five in Urbus,
-two each in Marome and Taran (`packages/game-data/src/companions.ts`). The last eight, in the four towns that had nobody, came later on 2026-12-29. The first six keep their ids, their equipment and what they have lived through. The list is
+two each in Marome and Taran (`packages/game-data/src/companions.ts`). The last eight, in the four towns that had nobody, came later on 2026-12-29.
+Floors 3 to 5 have seven people each since the same evening (A59, A60): three at the gate town, two in each of the others, Lv 9 to 13; they live only once their floor is
+open. Each of the twenty-one lived thirty days in a trial, and all of them came through. The first six keep their ids, their equipment and what they have lived through. The list is
 server-only; before, the web bundle carried it to everybody.
 
 **Where they hunt.** Nobody goes alone into a ground whose risk is told as high. At 갈밭나루, 등잔골 and Taran every ground beside the town is one of

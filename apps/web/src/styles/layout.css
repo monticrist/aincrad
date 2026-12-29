@@ -423,6 +423,8 @@
     /* whatever is scrolled to or tabbed to comes to stand between the field and the tab bar */
     scroll-padding: calc(var(--abar-h) - var(--field-tools) + var(--pin-h, 0px) + var(--sp-2)) 0 calc(var(--tabbar-h) + var(--sp-2));
   }
+  /* the row of the camera stands behind the status bar: it must not show through */
+  :root:has(.battle-pinned) .abar { background: var(--hud-solid); }
   .bt-pin { position: sticky; top: calc(var(--abar-h) - var(--field-tools)); z-index: 15; display: grid; grid-template-columns: minmax(0, 1fr); background: var(--c-night); }
   .bt-mark { height: 0; margin-bottom: calc(-1 * var(--sp-3)); scroll-margin-top: calc(-1 * var(--pin-h, 0px) - var(--sp-2)); }
   .bt-pin .stg-bar { flex-wrap: nowrap; height: var(--field-tools); padding-block: 0; }
