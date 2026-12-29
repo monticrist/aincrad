@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import type { Tx } from '../db/client.ts';
 import { auditLog, characterEvents } from '../db/schema.ts';
 
@@ -14,6 +14,18 @@ export async function addEvent(tx: Tx, characterId: string, type: string, payloa
       )`);
   }
   return id;
+}
+
+/**
+ * Whether what this press of a button asked for has been done already: its answer got lost, and it was asked for again.
+ * The character must be locked, so that two of them cannot both find nothing.
+ */
+export async function doneBefore(tx: Tx, characterId: string, type: string, request: string | undefined): Promise<boolean> {
+  if (!request) return false;
+  // whoever asks again does so at once: it is among the latest news, however long the whole list has become
+  const latest = await tx.select({ type: characterEvents.type, payload: characterEvents.payload }).from(characterEvents)
+    .where(eq(characterEvents.characterId, characterId)).orderBy(desc(characterEvents.id)).limit(60);
+  return latest.some((e) => e.type === type && e.payload.request === request);
 }
 
 /** The same news, gone on: what was told is now this, as of then. */

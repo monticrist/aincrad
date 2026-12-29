@@ -883,7 +883,12 @@ export const ko = {
     newCount: (n: number) => `새로 발견 ${n}개`,
     noMonsters: '아직 확인한 몬스터가 없습니다. 사냥터에서 마주치면 도감에 기록됩니다.',
     known: (n: number, total: number) => `${total}칸 중 ${n}칸 확인`,
-    mapLead: '사냥터를 돌아다닌 칸만 지도에 드러납니다. 둥지와 야영지는 여러 번 지나가 봐야 알아볼 수 있습니다.',
+    mapLead: '아는 마을과 사냥터만 나타납니다. 사냥터의 칸은 돌아다닌 만큼 드러나고, 둥지와 야영지는 여러 번 지나가 봐야 알아볼 수 있습니다.',
+    chart: {
+      name: (floor: string) => `${floor} 지도`, floors: '볼 층', here: '지금 여기', town: '마을', gate: '전이문이 있는 마을', safe: '안전권 안', unsafe: '안전권 밖',
+      none: '이 마을에서 이어지는 사냥터는 아직 모릅니다.', towns: '걸어갈 수 있는 마을',
+      walk: (n: number) => `약 ${n}분`, legend: '굵은 길 끝의 사냥터는 이 마을에서 바로 사냥할 수 있습니다. 동그라미는 돌아본 만큼 채워지고, 점선은 다른 사냥터에서 찾아낸 길입니다.', open: (town: string) => `${town} 자리 보기`,
+    },
     monstersKnown: (n: number) => `확인한 몬스터 ${n}종`,
     entries: '기록된 몬스터',
     archiveLead: '계정에 쌓인 지식입니다. 지도·몬스터 지식은 사냥을 더 안전하고 빠르게 만들고, 거래소에서 사고팔 수 있습니다.',

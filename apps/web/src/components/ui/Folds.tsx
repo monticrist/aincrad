@@ -8,6 +8,8 @@ export interface Fold {
   now?: ReactNode;
   /** a mark that this one was set apart from the rest */
   set?: boolean;
+  /** belongs to the entry above it */
+  sub?: boolean;
   body: ReactNode;
 }
 
@@ -24,7 +26,7 @@ export function Folds({ items, open, onOpen, label, level = 'h3' }: {
       {items.map((it) => {
         const on = it.id === open;
         return (
-          <li key={it.id} id={it.id} className="fold" data-open={on ? '' : undefined} data-set={it.set ? '' : undefined}>
+          <li key={it.id} id={it.id} className="fold" data-open={on ? '' : undefined} data-set={it.set ? '' : undefined} data-sub={it.sub ? '' : undefined}>
             <H className="fold-title">
               <button type="button" id={`${it.id}-head`} aria-expanded={on} aria-controls={on ? `${it.id}-body` : undefined} onClick={() => onOpen(on ? null : it.id)}>
                 <span className="fold-name" id={`${it.id}-name`}>{it.title}</span>

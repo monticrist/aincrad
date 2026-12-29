@@ -8,7 +8,7 @@ import { GameError } from '../errors.ts';
 import { lockLivingCharacter } from './characters.ts';
 import { runningBattleOf } from './party.ts';
 import { recordCol } from './ledger.ts';
-import { addEvent, audit } from './events.ts';
+import { addEvent, audit, doneBefore } from './events.ts';
 import { shelvesFor } from './world.ts';
 
 export type InventoryRow = typeof inventoryItems.$inferSelect;
@@ -153,9 +153,10 @@ export function spareWeapons(inv: readonly InventoryRow[], level: number, skillO
   }).sort((a, b) => Number(!!b.skill) - Number(!!a.skill) || b.stats.atk - a.stats.atk || (a.id < b.id ? -1 : 1));
 }
 
-export async function buyItem(db: Db, accountId: string, itemId: string, quantity: number, now: Date, agreed?: number) {
+export async function buyItem(db: Db, accountId: string, itemId: string, quantity: number, now: Date, agreed?: number, request?: string) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
+    if (await doneBefore(tx, ch.id, 'shop_buy', request)) return;
     await assertInTown(tx, ch.id);
     const def = getItem(itemId), offer = (await shelvesFor(tx, ch, now)).find((o) => o.itemId === itemId);
     if (!def || !offer) throw new GameError('not_for_sale');
@@ -169,14 +170,15 @@ export async function buyItem(db: Db, accountId: string, itemId: string, quantit
     if (updated.length === 0) throw new GameError('insufficient_col');
     await recordCol(tx, ch.id, 'shop_buy', -cost, now, ch.floor);
     await grantItem(tx, ch.id, itemId, quantity);
-    await addEvent(tx, ch.id, 'shop_buy', { itemId, quantity, cost }, now);
+    await addEvent(tx, ch.id, 'shop_buy', { itemId, quantity, cost, ...(request && { request }) }, now);
     await audit(tx, accountId, 'shop.buy', { characterId: ch.id, itemId, quantity, cost });
   });
 }
 
-export async function sellItem(db: Db, accountId: string, inventoryId: string, quantity: number, now: Date) {
+export async function sellItem(db: Db, accountId: string, inventoryId: string, quantity: number, now: Date, request?: string) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
+    if (await doneBefore(tx, ch.id, 'shop_sell', request)) return;
     await assertInTown(tx, ch.id);
     const [row] = await tx.select().from(inventoryItems)
       .where(and(eq(inventoryItems.id, inventoryId), eq(inventoryItems.characterId, ch.id)));
@@ -189,7 +191,7 @@ export async function sellItem(db: Db, accountId: string, inventoryId: string, q
     else await tx.update(inventoryItems).set({ quantity: row.quantity - quantity }).where(eq(inventoryItems.id, row.id));
     await tx.update(characters).set({ col: sql`${characters.col} + ${gain}`, version: ch.version + 1 }).where(eq(characters.id, ch.id));
     await recordCol(tx, ch.id, 'shop_sell', gain, now, ch.floor);
-    await addEvent(tx, ch.id, 'shop_sell', { itemId: row.itemId, quantity, gain }, now);
+    await addEvent(tx, ch.id, 'shop_sell', { itemId: row.itemId, quantity, gain, ...(request && { request }) }, now);
     await audit(tx, accountId, 'shop.sell', { characterId: ch.id, itemId: row.itemId, quantity, gain });
   });
 }

@@ -85,6 +85,50 @@
 .map-legend li { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .map-legend .map-cell { width: 16px; }
 
+/* The chart of a floor: what is known of it, where it lies. Ways are lines, a ground is filled as far as it was explored. */
+.chart {
+  position: relative; aspect-ratio: 16 / 9; border: 1px solid var(--c-rule-strong);
+  background: repeating-linear-gradient(135deg, var(--c-night) 0 6px, var(--c-rule) 6px 8px);
+}
+.chart ellipse { fill: var(--c-plate-raised); }
+.chart > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+.chart line { stroke: var(--c-rule-strong); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.chart line[data-way='trail'] { stroke-dasharray: 3 5; }
+.chart line[data-way='open'] { stroke: var(--c-bronze); stroke-width: 3; }
+/* the mark itself lies on the place; its name hangs below it */
+.chart-place {
+  position: absolute; transform: translate(-50%, -14px); display: grid; justify-items: center; gap: 1px; width: max-content; min-width: var(--hit-min); max-width: 9em; min-height: var(--hit-min); padding: 0;
+  background: none; border: 0; color: var(--c-ivory); font-size: var(--fs-xs); line-height: 1.25; text-align: center; cursor: pointer;
+}
+.chart-ground { width: 22px; height: 22px; margin: 3px; border: 2px solid var(--c-steel); border-radius: 50%; background: conic-gradient(var(--c-steel) var(--share), var(--c-plate) 0); }
+.chart-town { display: grid; place-items: center; width: 28px; height: 28px; background: var(--c-plate); border: 2px solid var(--c-steel); }
+.chart-town svg { width: var(--icon-md); height: var(--icon-md); }
+.chart-place[aria-pressed='true'] .chart-town { background: var(--c-bronze-wash); border-color: var(--c-bronze); }
+.chart-name, .chart-walk, .chart-here { padding: 0 3px; background: color-mix(in srgb, var(--c-plate-raised) 82%, transparent); }
+.chart-place[data-kind='town'] .chart-name, .chart-place[data-near] .chart-name { font-weight: var(--fw-semibold); }
+.chart-place:hover .chart-name { text-decoration: underline; }
+.chart-walk, .chart-here { display: inline-flex; align-items: center; gap: 2px; color: var(--c-bronze-bright); white-space: nowrap; }
+.chart-walk svg, .chart-here svg { width: var(--icon-sm); height: var(--icon-sm); }
+.chart-new { position: absolute; top: 0; left: calc(50% + 13px); width: var(--icon-sm); height: var(--icon-sm); color: var(--c-caution); }
+.kn-town { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.split .fold-title .kn-town svg:last-child { width: var(--icon-md); height: var(--icon-md); transform: none; }
+.fold[data-sub] .fold-title > button { padding-left: var(--sp-6); }
+.kn-floors { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--c-rule); }
+.kn-note { margin: 0; font-size: var(--fs-xs); }
+@media (min-width: 1024px) {
+  .kn-ground { grid-template-columns: minmax(0, 520px) minmax(180px, 1fr); gap: var(--sp-5); align-items: start; }
+}
+.kn-ways ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.kn-ways .chip-btn { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.kn-ways svg { width: var(--icon-sm); height: var(--icon-sm); }
+@media (max-width: 1023px) {
+  .chart { aspect-ratio: 4 / 3; }
+}
+@media (max-width: 767px) {
+  .chart { aspect-ratio: 5 / 8; margin-inline: calc(-1 * var(--sp-2)); }
+  .chart-place { max-width: 6.2em; }
+}
+
 /* ---------- Market ---------- */
 .mk { display: grid; gap: var(--sp-5); }
 .mk-tabs { display: flex; gap: 2px; margin: var(--sp-2) 0; border-bottom: 1px solid var(--c-rule-strong); flex-wrap: wrap; }

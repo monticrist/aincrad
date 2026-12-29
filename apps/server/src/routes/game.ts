@@ -12,7 +12,7 @@ import {
   type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, stopActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
-  answerLetterSchema, invitePlayerSchema, leadPartySchema, partyNoticeSchema, seekPartySchema,
+  knowledgeSeenSchema, answerLetterSchema, invitePlayerSchema, leadPartySchema, partyNoticeSchema, seekPartySchema,
   type PresetsResponse, type PresetApplyResult, type ShopResponse, type WorldNewsResponse, thanksSchema,
 } from '@aincrad/shared';
 import type { AppContext } from '../app.ts';
@@ -189,13 +189,14 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/api/knowledge', async (req): Promise<KnowledgeResponse> => {
     const account = requireAccount(req);
     await settleAccount(db, account.id, now());
-    return knowledgeView(db, account.id);
+    return knowledgeView(db, account.id, now());
   });
 
-  /** Clears "새로 발견" markers: the client calls this after showing the archive views. */
+  /** Clears "새로 발견" markers of what had been shown by then: the client calls this once the player turns to something else. */
   app.post('/api/knowledge/seen', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    await markKnowledgeSeen(db, account.id, now());
+    const { until } = parse(knowledgeSeenSchema, req.body ?? {}), at = now();
+    await markKnowledgeSeen(db, account.id, until && Date.parse(until) < at.getTime() ? new Date(until) : at);
     return { ok: true };
   });
 
@@ -619,17 +620,17 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post('/api/shop/buy', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    const { itemId, quantity, price } = parse(buySchema, req.body);
+    const { itemId, quantity, price, request } = parse(buySchema, req.body);
     await settleAccount(db, account.id, now());
-    await buyItem(db, account.id, itemId, quantity, now(), price);
+    await buyItem(db, account.id, itemId, quantity, now(), price, request);
     return dashboard(account.id);
   });
 
   app.post('/api/shop/sell', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    const { inventoryId, quantity } = parse(sellSchema, req.body);
+    const { inventoryId, quantity, request } = parse(sellSchema, req.body);
     await settleAccount(db, account.id, now());
-    await sellItem(db, account.id, inventoryId, quantity, now());
+    await sellItem(db, account.id, inventoryId, quantity, now(), request);
     return dashboard(account.id);
   });
 

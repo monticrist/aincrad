@@ -226,10 +226,14 @@ export type StartActivityRequest = z.infer<typeof startActivitySchema>;
 export const stopActivitySchema = z.object({ town: z.string().min(1).max(64).optional() });
 
 /** `price`: what the buyer was shown for one. Prices move with the world (A55): nobody pays more than they agreed to. */
-export const buySchema = z.object({ itemId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(99), price: z.number().int().nonnegative().optional() });
+/** `until`: what was known by then has been shown. Left out: everything. */
+export const knowledgeSeenSchema = z.object({ until: z.string().datetime().optional() });
+
+/** `request` names one press of the button: whoever got no answer asks again with the same one, and it is done once */
+export const buySchema = z.object({ itemId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(99), price: z.number().int().nonnegative().optional(), request: z.string().min(8).max(64).optional() });
 /** thanks for having helped with a trouble: which one, and the step it began with */
 export const thanksSchema = z.object({ id: z.string().regex(/^[a-z0-9-]{1,48}@\d{1,9}$/) });
-export const sellSchema = z.object({ inventoryId: z.string().uuid(), quantity: z.number().int().min(1).max(999) });
+export const sellSchema = z.object({ inventoryId: z.string().uuid(), quantity: z.number().int().min(1).max(999), request: z.string().min(8).max(64).optional() });
 export const equipSchema = z.object({ inventoryId: z.string().uuid() });
 export const unequipSchema = z.object({ slot: z.enum(['weapon', 'armor']) });
 
@@ -958,6 +962,19 @@ export interface RecentKnowledgeView {
   count: number;
 }
 
+/** Where a place stands on the chart of its floor: percent from the west and from the north. */
+export interface ChartPoint { x: number; y: number }
+/** A known town, as the world map shows it. */
+export interface MapTownView { id: string; nameKo: string; floor: number; noteKo: string; safeZone: boolean; isNew: boolean; at: ChartPoint }
+/** A ground one knows the way to: its own map, and where it lies. */
+export interface MapGroundView extends AreaMapView {
+  at: ChartPoint;
+  /** the known towns with a road from here, nearest first */
+  towns: TownDistance[];
+  /** the ground whose map showed the way here */
+  from?: string;
+}
+
 export interface KnowledgeResponse {
   summary: {
     total: number;
@@ -965,9 +982,12 @@ export interface KnowledgeResponse {
     /** all of `recent` together */
     newCount: number;
     seenAt: string | null;
+    /** when this was so: whoever has been shown it has seen nothing that came later */
+    asOf: string;
   };
   recent: RecentKnowledgeView[];
-  areas: AreaMapView[];
+  areas: MapGroundView[];
+  towns: MapTownView[];
   monsters: MonsterKnowledgeView[];
   /** what is known of the stories, in numbers: the quest page tells them */
   stories: { heard: number; steps: number; endings: number };

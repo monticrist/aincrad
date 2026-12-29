@@ -12,6 +12,7 @@ import { Plate } from '../components/ui/Plate.tsx';
 import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { fmt } from '../lib/format.ts';
+import { useRequest } from '../lib/request.ts';
 import { useView } from '../lib/view.ts';
 import { ItemStats } from './EquipmentPage.tsx';
 
@@ -20,7 +21,8 @@ const VIEWS = ['bag', 'shop'] as const;
 const KIND_ORDER = { consumable: 0, weapon: 1, armor: 2, material: 3 } as const;
 
 export function InventoryPage() {
-  const { data, mutate } = useGame();
+  const { data, mutate, lastUpdated } = useGame();
+  const request = useRequest(lastUpdated);
   const [res, setShop] = useState<ShopResponse | null>(null);
   const [shopError, setShopError] = useState<string | null>(null);
   const [qty, setQty] = useState<Record<string, number>>({});
@@ -47,6 +49,7 @@ export function InventoryPage() {
     setBusy(key);
     setMsg(null);
     const err = await mutate(fn);
+    request.done(err);
     setBusy(null);
     if (err === 'price_changed' || err === 'not_for_sale') ask((n) => n + 1);
     setMsg(err ? { tone: 'danger', text: errText(err) } : { tone: 'success', text: ok });
@@ -78,7 +81,7 @@ export function InventoryPage() {
         <InventoryMenu key={c.id} c={c} items={items} errands={data?.quests?.errands??[]} busy={!!busy} away={away}
           locked={away ?? (data?.battleId ? ko.equipment.lockedWhileFighting : null)}
           eat={it=>act('eat-'+it.id,()=>api.life({kind:'eat',id:it.itemId}),it.nameKo+' \uC2DD\uC0AC \uC644\uB8CC')}
-          sell={it=>act(`s-${it.id}`,()=>api.sell(it.id,it.quantity),ko.inventory.sold(it.nameKo,it.quantity))}
+          sell={it=>act(`s-${it.id}`,()=>api.sell(it.id,it.quantity,request.name(`s-${it.id}-${it.quantity}`)),ko.inventory.sold(it.nameKo,it.quantity))}
           equip={it=>act(it.id,()=>it.equippedSlot?api.unequip(it.equippedSlot):api.equip(it.id),
             it.nameKo+(it.equippedSlot?' 장착을 해제했습니다.':' 장착을 완료했습니다.'))}/>
       </div></div> : (
@@ -134,7 +137,7 @@ export function InventoryPage() {
                         <Button
                           size="sm" busy={busy === `b-${it.itemId}`}
                           disabledReason={away ?? (c.col < cost ? ko.inventory.notEnoughCol : null)}
-                          onClick={() => act(`b-${it.itemId}`, () => api.buy(it.itemId, n, it.price), ko.inventory.bought(it.nameKo, n))}
+                          onClick={() => act(`b-${it.itemId}`, () => api.buy(it.itemId, n, it.price, request.name(`b-${it.itemId}-${n}`)), ko.inventory.bought(it.nameKo, n))}
                         >
                           {ko.inventory.buy}
                         </Button>

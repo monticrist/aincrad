@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { gotoNav, sidewaysScroll } from './fixtures.ts';
 
 /**
  * The archive lists whatever an account has come to know since it last looked, of whatever kind, and leads to where that is
@@ -57,7 +57,7 @@ const ALONE = [
   { what: 'an errand', name: 'errand', learnt: { 'errand:f1-thread:heard': 1 }, entry: ['의뢰', '첫 싸움에 입을 옷', '새로 발견 1개'],
     to: '/quests#errand-f1-thread', there: (page: Page) => expect(page.locator('#errand-f1-thread')).toBeInViewport() },
   { what: 'a town', name: 'town', learnt: { 'town:f1-razel:place': 1 }, entry: ['마을', '라젤 마을', '새로 발견 1개'],
-    to: '/world', there: (page: Page) => expect(page.getByRole('heading', { level: 1, name: '월드맵' })).toBeVisible() },
+    to: '/world#town-f1-razel', there: (page: Page) => expect(page.getByRole('region', { name: '라젤 마을', exact: true }).getByText('흙먼지 이는 벌판 끝')).toBeVisible() },
   { what: 'how a boss changes', name: 'boss', knows: { 'monster:koboldLord:sighted': 1 }, learnt: { 'monster:koboldLord:phase:guards': 1 }, entry: ['몬스터', LORD, '새로 발견 1개'],
     to: '/bestiary#monster-koboldLord', there: (page: Page) => expect(page.getByRole('region', { name: LORD, exact: true }).getByText('단계 변화')).toBeVisible() },
 ];
@@ -99,10 +99,12 @@ test('everything new stands together, by kind, until one has looked', async ({ p
   await expect(rows(page).getByRole('link')).toHaveCount(9);
   await shot(page, 'recent-all', info.project.name);
 
-  // whoever leaves the page has looked
+  // whoever follows it to the map is still looking; whoever then turns to something else has looked
   const looked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/knowledge/seen');
   await rows(page).getByRole('link', { name: '시작의 도시 서쪽 평원' }).click();
   await expect(page).toHaveURL('/world#map-f1-west-field');
+  await expect(page.getByRole('region', { name: '시작의 도시 서쪽 평원' }).getByText('새로 발견 2개')).toBeVisible();
+  await gotoNav(page, '퀘스트');
   await looked;
   await archive(page);
   await nothingNew(page);

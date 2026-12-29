@@ -97,6 +97,26 @@ describe('starter kit, shop and equipment', () => {
     expect(after.inventory.find((i) => i.itemId === 'healingPotion')?.quantity).toBe(5 + succeeded);
   });
 
+  it('buys and sells once for one press, however often it is asked for', async () => {
+    const p = await player('once');
+    const pack = async () => { const c = (await p.dash()).character!, i = c.inventory.find((x) => x.itemId === 'healingPotion')!; return { col: c.col, id: i.id, n: i.quantity }; };
+    const start = await pack(), buy = { itemId: 'healingPotion', quantity: 1, request: 'press-one' };
+    // the answer to the first one was lost, and two impatient presses came after it
+    for (const r of await Promise.all([1, 2, 3].map(() => p.post('/api/shop/buy', buy)))) expect(r.statusCode).toBe(200);
+    const one = await pack();
+    expect(one.n).toBe(start.n + 1);
+    expect(one.col).toBeLessThan(start.col);
+    expect((await p.post('/api/shop/buy', { ...buy, request: 'press-two' })).statusCode).toBe(200);
+    expect(await pack()).toMatchObject({ n: one.n + 1, col: one.col - (start.col - one.col) });
+    const sell = { inventoryId: one.id, quantity: 1, request: 'press-one' };
+    for (let i = 0; i < 2; i++) expect((await p.post('/api/shop/sell', sell)).statusCode).toBe(200);
+    expect((await pack()).n).toBe(one.n);
+    // all that was left: the second time there is nothing to find any more, and it is still no failure
+    const rest = { inventoryId: one.id, quantity: one.n, request: 'press-three' };
+    for (let i = 0; i < 2; i++) expect((await p.post('/api/shop/sell', rest)).statusCode).toBe(200);
+    expect((await p.dash()).character!.inventory.some((x) => x.itemId === 'healingPotion')).toBe(false);
+  });
+
   it('equipping a new weapon type teaches its weapon skill', async () => {
     const p = await player('equip1');
     const d1 = (await (await p.post('/api/shop/buy', { itemId: 'thinRapier', quantity: 1 })).json()) as DashboardResponse;

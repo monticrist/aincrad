@@ -1,9 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import {
   BOSS_BASICS, BOSS_PATTERNS, bossPhases, fieldInterval,
-  BALANCE, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterAbility, type MonsterDef,
+  BALANCE, CHART, FLOORS, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterAbility, type MonsterDef,
 } from '@aincrad/game-data';
-import { cellFragment, type Confidence } from '@aincrad/game-engine';
+import { cellFragment, getTown, townFragment, townKnown, townsAround, type Confidence } from '@aincrad/game-engine';
 import {
   ko, type AreaMapView, type FactCategory, type FactSlotView, type FragmentState, type KnowledgeResponse, type MapCellView,
   type MapTerrainView, type MonsterKnowledgeView,
@@ -200,7 +200,22 @@ export async function knowledgeSeenAt(db: Db | Tx, accountId: string) {
   return acc?.seenAt ?? null;
 }
 
-export async function knowledgeView(db: Db | Tx, accountId: string): Promise<KnowledgeResponse> {
+/** The places of every open floor that the account knows, and where they lie. Of the others nothing is told, not that they are there. */
+function floorCharts(open: HuntingAreaDef[], known: Map<string, KnownFact>, seenAt: Date | null, floor: number): Pick<KnowledgeResponse, 'areas' | 'towns'> {
+  const knows = (town: string) => townKnown(town, (f) => known.has(f)), ids = new Set(open.map((a) => a.id));
+  const fresh = (f: KnownFact | undefined) => !!f && (!seenAt || f.changedAt > seenAt);
+  return {
+    areas: open.map((a) => ({
+      ...areaMapView(a, known, seenAt), at: CHART[a.id]!,
+      towns: townsAround(a).filter((t) => knows(t.town)).map((t) => ({ id: t.town, nameKo: getTown(t.town)!.nameKo, bouts: t.bouts })),
+      ...(a.trail && ids.has(a.trail.from) && { from: a.trail.from }),
+    })),
+    towns: Object.values(FLOORS).filter((f) => f.floor <= floor).flatMap((f) => f.towns.filter((t) => knows(t.id)).map((t) => (
+      { id: t.id, nameKo: t.nameKo, floor: f.floor, noteKo: t.noteKo, safeZone: t.safeZone, isNew: fresh(known.get(townFragment(t.id))), at: CHART[t.id]! }))),
+  };
+}
+
+export async function knowledgeView(db: Db | Tx, accountId: string, now: Date): Promise<KnowledgeResponse> {
   const seenAt = await knowledgeSeenAt(db, accountId);
   const floor = await openFieldFloor(db);
   const known = await fieldKnowledge(db, accountId);
@@ -216,16 +231,18 @@ export async function knowledgeView(db: Db | Tx, accountId: string): Promise<Kno
   const recent = recentKnowledge(known, seenAt, areas);
   const told = (kind: 'lead' | 'step' | 'ending') => [...keys].filter((id) => /^quest:[^:]+:([a-z]+)/.exec(id)?.[1] === kind).length;
   return {
-    summary: { total: known.size, byState, newCount: recent.reduce((n, r) => n + r.count, 0), seenAt: seenAt?.toISOString() ?? null },
+    summary: { total: known.size, byState, newCount: recent.reduce((n, r) => n + r.count, 0), seenAt: seenAt?.toISOString() ?? null, asOf: now.toISOString() },
     recent,
     stories: { heard: told('lead'), steps: told('step'), endings: told('ending') },
-    areas: areas.map((a) => areaMapView(a, known, seenAt)),
+    ...floorCharts(areas, known, seenAt, floor),
     monsters: [...monsterIds].map((id) => getMonster(id)).filter((m): m is MonsterDef => Boolean(m)).map((m) => monsterView(m, known, seenAt)),
   };
 }
 
+/** What was known by then has been looked at. It only ever goes forward: an answer that was long under way takes nothing back. */
 export async function markKnowledgeSeen(db: Db, accountId: string, at: Date) {
-  await db.update(accounts).set({ knowledgeSeenAt: at }).where(eq(accounts.id, accountId));
+  await db.update(accounts).set({ knowledgeSeenAt: at })
+    .where(and(eq(accounts.id, accountId), or(isNull(accounts.knowledgeSeenAt), lt(accounts.knowledgeSeenAt, at))));
 }
 
 

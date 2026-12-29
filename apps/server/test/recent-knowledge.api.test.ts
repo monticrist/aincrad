@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
-import { BALANCE, HUNTING_AREAS, MONSTERS } from '@aincrad/game-data';
+import { BALANCE, CHART, FLOORS, HUNTING_AREAS, MONSTERS } from '@aincrad/game-data';
 import { factKind, type FactKind } from '@aincrad/game-engine';
 import { ko, type KnowledgeResponse, type RecentKnowledgeView } from '@aincrad/shared';
 import { buildApp } from '../src/app.ts';
@@ -45,9 +45,9 @@ async function player(name: string) {
     await handle.db.transaction((tx) => addObservations(tx, accountId, Object.fromEntries(ids.map((id) => [id, 1])), 'battle', new Date(t)));
   };
   /** Leaves the archive: whatever it showed has been looked at. */
-  const look = async () => {
+  const look = async (until?: string) => {
     t += 1000;
-    expect((await app.inject({ method: 'POST', url: '/api/knowledge/seen', headers: { cookie } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: '/api/knowledge/seen', headers: { cookie }, ...(until && { payload: { until } }) })).statusCode).toBe(200);
   };
   /** The archive as sent. Every time it is opened, its marker and its list are held against what is new by the records. */
   const archive = async () => {
@@ -165,6 +165,44 @@ describe('what is new to an account', () => {
     const { body, recent } = await p.archive();
     expect(recent).toEqual([{ kind: 'other', id: null, nameKo: unnamed.other, count: 3 }]);
     expect(body).not.toMatch(/retiredBeast|lost/);
+  });
+
+  it('counts as looked at only what had been shown, and never takes a look back', async () => {
+    const p = await player('KnUntil');
+    await p.learn('map:f1-west-field:visited');
+    const { asOf } = (await p.archive()).summary;
+    // found while the page stood open
+    await p.learn('town:f1-razel:place');
+    await p.look(asOf);
+    expect((await p.archive()).recent.map((r) => r.nameKo)).toEqual(['라젤 마을']);
+    await p.look();
+    expect((await p.archive()).recent).toEqual([]);
+    await p.look(asOf);
+    expect((await p.archive()).recent).toEqual([]);
+    // nor does a look reach further than now
+    await p.look(new Date(t + 9e9).toISOString());
+    await p.learn('town:f1-horunka:place');
+    expect((await p.archive()).recent.map((r) => r.nameKo)).toEqual(['호른카 마을']);
+  });
+
+  it('draws only the places one knows, and only the ways between them', async () => {
+    const p = await player('KnChart');
+    const chart = async () => { const { body } = await p.archive(); return { body, ...(JSON.parse(body) as KnowledgeResponse) }; };
+    const start = await chart();
+    expect(start.towns.map((x) => x.nameKo)).toEqual(['시작의 도시']);
+    expect(start.towns[0]).toMatchObject({ isNew: false, safeZone: true, at: CHART['f1-town-of-beginnings'] });
+    const hidden = [...FLOORS[1]!.towns.slice(1), ...Object.values(HUNTING_AREAS).filter((a) => a.floor === 1 && a.trail), ...FLOORS[2]!.towns];
+    for (const x of hidden) for (const trace of [`"${x.id}"`, x.nameKo]) expect(start.body, trace).not.toContain(trace);
+    // the ground every known way of which leads to the one known town
+    expect(start.areas.find((a) => a.id === 'f1-east-pass')).toMatchObject({ at: CHART['f1-east-pass'], towns: [{ id: 'f1-town-of-beginnings', bouts: 9 }] });
+
+    await p.learn('town:f1-medai:place', 'map:f1-east-pass:visited', ...[0, 1, 2, 3, 4].map((x) => `map:f1-east-pass:${x}.1`));
+    const on = await chart();
+    expect(on.towns.map((x) => [x.nameKo, x.isNew])).toEqual([['시작의 도시', false], ['메다이 마을', true]]);
+    expect(on.areas.find((a) => a.id === 'f1-east-pass')!.towns.map((x) => x.nameKo)).toEqual(['메다이 마을', '시작의 도시']);
+    expect(on.areas.find((a) => a.id === 'f1-reed-marsh')).toMatchObject({ from: 'f1-east-pass', towns: [{ id: 'f1-medai' }, { id: 'f1-town-of-beginnings' }] });
+    // the mine lies off the same ground, further than its map goes; the ferry at the end of the marsh nobody has told of
+    for (const trace of ['f1-dim-mine', '등잔골', 'f1-reed-ferry', '갈밭나루', 'f1-mist-lake']) expect(on.body, trace).not.toContain(trace);
   });
 
   it('includes what everybody learns when a floor is broken through', async () => {

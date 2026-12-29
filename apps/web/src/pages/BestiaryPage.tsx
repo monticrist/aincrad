@@ -11,11 +11,12 @@ import { usePick } from '../lib/view.ts';
 
 const k = ko.knowledge;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
+const SHOWN = ['monster'] as const;
 const STATES = ['unknown', 'observed', 'inferred', 'verified'] as const;
 
 /** How a monster fights, as far as one knows: the met ones in a list, the facts of one beside it. */
 export function BestiaryPage() {
-  const { data, error, reload } = useKnowledge();
+  const { data, error, reload } = useKnowledge(SHOWN);
   const [pick, setPick] = usePick(data !== null);
   const monsters = data?.monsters ?? [];
   return (

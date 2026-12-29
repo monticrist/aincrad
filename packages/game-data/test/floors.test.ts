@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FLOORS, HUNTING_AREAS, ITEMS, MAP_TERRAIN, MONSTERS, getHuntingArea } from '../src/index.ts';
+import { CHART, FLOORS, HUNTING_AREAS, ITEMS, MAP_TERRAIN, MONSTERS, getHuntingArea } from '../src/index.ts';
 
 const areas = Object.values(HUNTING_AREAS);
 const cells = (map: readonly string[]) => map.join('').length;
@@ -83,5 +83,23 @@ describe('towns and hunting grounds (A44, A45)', () => {
       expect(area.trail.cells).toBeLessThanOrEqual(cells(from!.map));
     }
     expect(area.canon || area.canonRef === undefined || area.canonRef.length > 0).toBe(true);
+  });
+});
+
+describe('the chart of a floor', () => {
+  it('has a place for every town and ground, and for nothing else', () => {
+    const places = [...Object.values(FLOORS).flatMap((f) => f.towns.map((t) => t.id)), ...areas.map((a) => a.id)];
+    expect(Object.keys(CHART).sort()).toEqual(places.sort());
+  });
+
+  // that the names fit as well is measured in the browser (tests/e2e/world-map.spec.ts)
+  it('keeps every place on the paper and apart from the others', () => {
+    for (const { floor } of Object.values(FLOORS)) {
+      const here = Object.entries(CHART).filter(([id]) => id.startsWith(`f${floor}-`));
+      for (const [id, a] of here) {
+        expect(Math.min(a.x - 8, 95 - a.x, a.y - 3, 90 - a.y), id).toBeGreaterThanOrEqual(0);
+        for (const [other, b] of here) if (id < other) expect(Math.abs(a.x - b.x) >= 20 || Math.abs(a.y - b.y) >= 12 || Math.abs(a.x - b.x) + Math.abs(a.y - b.y) >= 17, `${id} and ${other}`).toBe(true);
+      }
+    }
   });
 });

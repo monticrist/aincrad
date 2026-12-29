@@ -15,7 +15,7 @@ const errText = (code: string) => (ko.errors as Record<string, string>)[code] ??
 /** Where each kind of knowledge is looked up. */
 const PAGE: Record<RecentKnowledgeView['kind'], ((id: string) => string) | null> = {
   area: (id) => `/world#map-${id}`,
-  town: () => '/world',
+  town: (id) => `/world#town-${id}`,
   quest: (id) => `/quests#quest-${id}`,
   errand: (id) => `/quests#errand-${id}`,
   monster: (id) => `/bestiary#monster-${id}`,
