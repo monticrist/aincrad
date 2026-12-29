@@ -201,8 +201,8 @@ Rules, reasons and measurements: [COMPANIONS_AND_PARTIES.md](COMPANIONS_AND_PART
 - [x] Parties are found by floor and purpose; one can ask, be invited, say what one looks for. Every letter needs the other side's yes.
 - [x] The lead can be handed over, passes on when a leader leaves or dies, and can be taken after 48 hours of silence.
 - [x] Migration `0028_party_people`: living characters, parties and hired companions stay as they were.
-- [ ] A raid of eight parties fells the first boss in 4–6 minutes instead of ten, as it did before with companions grown on. Measured with enhanced weapons too;
-      2.5 instead of 1.5 for `pacing.bossHp` is what we would take. For the user to decide.
+- [x] A raid of eight parties felled the first boss in 4–6 minutes instead of ten, with companions grown on. Its health is 2.5 instead of 1.5 now
+      (`pacing.bossHp`): 6–8 minutes with strong companions, about ten with weak ones.
 - [ ] The tests with many acting at once run side by side only on a real PostgreSQL (the workflow), not on the computer this was written on.
 
 ## The Col ledger (2026-12-29)

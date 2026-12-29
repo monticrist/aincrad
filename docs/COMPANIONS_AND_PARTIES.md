@@ -128,7 +128,7 @@ known of the boss, two rosters, three seeds each):
 **With enhanced weapons, and by the health of the boss** (2026-12-29, companions after 30 days, players Lv 8 as above, two rosters, three new seeds each, six
 raids a cell; "+8" is a 어닐 블레이드 +8 for all eight players, as if by `ATK=25.65`). Mean minutes, and the range:
 
-| Companions, players' sword | 1.5 (now) | 2.2 | 2.5 | 2.8 |
+| Companions, players' sword | 1.5 (before) | 2.2 | 2.5 | 2.8 |
 |---|---|---|---|---|
 | Strongest (브람, 에카, 로스크, 카이엔, 소렐), iron | 4.0 (3.6–4.5) | 6.0 (5.7–6.4) | 6.7 (6.3–7.0) | 7.6 (7.2–8.1) |
 | — +8 | 3.8 (3.4–4.1) | 5.6 (5.4–5.9) | 6.2 (5.9–6.6) | 7.0 (6.8–7.4) |
@@ -138,10 +138,14 @@ raids a cell; "+8" is a 어닐 블레이드 +8 for all eight players, as if by `
 | — +8 | 4.8 (4.0–5.3) | 7.0 (6.5–7.4) | 7.8 (7.0–8.6) | 9.5 (8.4–11.1) |
 
 143 of the 144 were won; the one lost ran out of time at 2.8 with the weakest and iron swords. Eight enhanced swords shorten a raid by 5–23 %, less than the choice of
-companions does. **2.5 is what we would take**: everybody still wins, the weakest in about ten minutes, the others in six to seven and a half.
+companions does. **2.5 it is, by the user's word (2026-12-29)**: everybody still wins, the weakest in about ten minutes, the others in six to seven and a half.
 
-**Open, for the user to decide.** The raid is over in half the ten minutes it is meant to take. That is not new: the health of the
-boss was set with companions as they are born, and they have always gone on living since. How much of it is level, how much proficiency was not
-taken apart. With `pacing.bossHp` 2.9 instead of 1.5 (three other seeds, same two rosters): the strongest win 6 of 6 in 7.6–8.3 minutes, the weakest 4 of 6
-in 10.7–11.9, two out of time. So no single number gives ten minutes for both.
-Not changed here: it nearly doubles the health of a boss that falls only once on the live server.
+**A world has to be a few days old for it.** The companions grow; the boss does not. The same raids at 2.5 by the age of the companions (players Lv 8, iron, six each):
+
+| Companions | on the day they are born | after 6 days (the live world then) | after 30 days |
+|---|---|---|---|
+| The five of the gate town | 0 of 6, boss at 16–28 % | 6 of 6, 9.7–11.3 min | not measured |
+| Strongest | 6 of 6, 9.3–10.3 min | 6 of 6, 6.7–7.9 min | 6 of 6, 6.3–7.0 min |
+| Weakest | 0 of 6, boss at 8–25 % | 6 of 6, 9.5–11.8 min | 6 of 6, 8.9–11.8 min |
+
+So in a new world the first boss waits for those who found Tolbana, or for about a week. Before (1.5) the gate town's five won on their first day in 9–11 minutes.

@@ -1108,7 +1108,7 @@ export const BALANCE = {
       },
       /** going for the Last Attack (A38): from this share of the boss's health; within this many of its own best blows it holds */
       lastAttack: { below: 0.04, holdBlows: 4 },
-      pacing: { bossHp: 1.5, swordSkillDamageMultiplier: 3.25, vulnerabilityMs: 2800, maxTicks: 7200, patternIntervalMult: 2.1 },
+      pacing: { bossHp: 2.5, swordSkillDamageMultiplier: 3.25, vulnerabilityMs: 2800, maxTicks: 7200, patternIntervalMult: 2.1 },
       clash: {
         /** full: × residual, then half the armour; partial: × partialMax (barely) … partialMin (nearly full), then armour */
         fullResidual: 0.333, partialMax: 0.58, partialMin: 0.48,
