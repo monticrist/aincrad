@@ -12,5 +12,7 @@ and how well they know them. Merged into `upper-floors` on 2026-12-29; design an
 **Why:** different levels per player would be dice with a longer seed, and people could not talk about the same companion.
 **How to apply:** new companions need a home town, a way of life and a `reach`; the list stays server-only (`packages/game-data/src/companions.ts`).
 Hired companions still take no share of hunting Col: the owner has not decided, see [[col-economy]]. Raids at 8 parties: [[raid-full-size-baseline]].
-A companion who dies is gone for everybody and is not replaced: undecided too. Changing a ground or creature changes their fixed lives, so run
+A companion who dies is gone for everybody and is not replaced: undecided, but not urgent, since all 33 lived through half a year each when measured
+(2026-12-29, later that day, when every town of floors 1 and 2 got two people of its own). Check a new companion's name against the stories: some
+are taken, among them by the dead. Changing a ground or creature changes their fixed lives, so run
 `scripts/career-trials.mjs` over 30 days afterwards. Growth with the player stays forbidden: [[climbing-competition]].
