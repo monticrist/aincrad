@@ -156,6 +156,10 @@ export const huntingPolicySchema = z.object({
   breakAt: z.number().int().min(30).max(85).nullable().optional(),
   /** Hurt after a fight: recover out here, or go home to a town. Omitted = 'field'. */
   recoverIn: z.enum(['field', 'town']).optional(),
+  /** Weapon durability at or under which the character goes home to have it repaired (A58); 0 = never. Omitted = 20. */
+  repairAt: z.number().int().min(0).max(90).optional(),
+  /** Go on with another weapon from the pack when the one in hand breaks (A58). Omitted = yes. */
+  spareWeapons: z.boolean().optional(),
   /** Legacy single-technique choice. Omit to automatically use the most recently unlocked technique. */
   swordSkillId: z.string().min(1).max(64).optional(),
   /**
@@ -449,6 +453,8 @@ type StagePayload =
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
   /** `aff`: +1 / −1 only when this account already knows the monster is weak / strong against that attack type */
   | { t: number; k: 'clash'; i: number; durability: number }
+  /** the character's weapon broke (A58); `next`: the one drawn from the pack, null when there is none */
+  | { t: number; k: 'broke'; weaponKo: string; nextKo: string | null; weapon: WeaponType | null }
   | { t: number; k: 'hit'; swarm?: number; dmg: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
   /** bleeding damage over the last second (companion `i`; omitted = the character's) */
   | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
@@ -550,6 +556,8 @@ export interface ActivityView {
   /** resting at a camp instead of hunting (A48); null or absent while hunting */
   camp?: CampView | null;
   /** on the road: out to the ground, home from it, or between two towns (null while hunting) */
+  /** set while it goes home for its weapon's sake (A58): to have it repaired and come back, or because it has none left */
+  weaponCall: 'worn' | 'unarmed' | null;
   walk: {
     kind: 'out' | 'home' | 'trip';
     /** the ground or the town at the end of the walk */

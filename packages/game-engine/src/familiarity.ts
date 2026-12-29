@@ -123,7 +123,7 @@ export function combatBonuses(learned: AttackFamiliarity, anticipation: number, 
 }
 
 type Practice =
-  | { side: 'use'; attack: { weapon: WeaponType; pattern: AttackPattern }; swordSkillId?: string }
+  | { side: 'use'; attack: { weapon: WeaponType | null; pattern: AttackPattern }; swordSkillId?: string }
   | { side: 'face'; attack: AttackProfile };
 
 /** Count one executed action, not individual hits in a multi-hit skill. No RNG or kill required. */

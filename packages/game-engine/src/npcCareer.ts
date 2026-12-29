@@ -124,6 +124,11 @@ export function advanceNpcCareer(initial:NpcCareer,n:NpcAdventurerDef,areas:read
     }
     // Same free town repair rule as player inventory.
     h.weaponDurability=BALANCE.weapon.maxDurability;
+    // It goes home for a repair long before that; should its weapon break all the same, it does not go out again without one.
+    if(h.bare){
+      delete h.bare;h.weapon=adventurer(n,c).weapon;
+      h.weaponSkill=h.laidAside?.[weaponSkillFor(n.weapon)]??h.weaponSkill;delete h.laidAside;
+    }
     const price=getItem('healingPotion')?.buy??50;
     const target=has(f,'frugal')?1:3;
     const buy=Math.max(0,Math.min(target-h.potions,Math.floor(c.col/price)));

@@ -10,3 +10,4 @@ export { handlingMultiplier, selfCareMultiplier } from './statusRules.ts';
 export * from './restRules.ts';
 /** combat-1.7 attack trajectories: the shared path definition the telegraph renderer draws (pure maths, nothing hidden) */
 export * from './trajectory.ts';
+export { repairLine } from './weapon.ts';

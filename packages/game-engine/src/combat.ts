@@ -95,9 +95,32 @@ export interface CombatPhase {
   summon?: { key: string; count: number; gates?: { x: number; y: number }[] };
 }
 
+/** What a fighter's weapon makes of it: everything that changes when another one, or none, is in its hand. */
+export interface Hand {
+  weaponId?: string;
+  weaponDurability?: number;
+  weaponType?: WeaponStats['type'];
+  weaponMastery?: number;
+  /** no weapon at all: fists, and nothing an item would give */
+  bare?: boolean;
+  atk: number;
+  intervalMs: number;
+  reach: number;
+  parry: number;
+  pattern?: AttackPattern;
+  skills: CombatSkill[];
+  npcPlan?: NpcPlan;
+}
+
 export interface CombatantInit {
   weaponId?: string;
   weaponDurability?: number;
+  bare?: boolean;
+  /**
+   * What it fights on with when its weapon breaks (A58): the spares in its pack in order, bare hands last. Frozen at entry; absent
+   * for companions and in battles begun before weapons broke, where a worn-out weapon only strikes more weakly.
+   */
+  hands?: Hand[];
   /** Optional for old replays. Timing starts at first contact, never during approach. */
   npcPlan?: NpcPlan;
   id: string;
@@ -377,6 +400,8 @@ export interface UnitStats {
 
 export interface Unit extends CombatantInit {
   crystalUntil?: number;
+  /** weapons it has broken in this battle, by inventory id */
+  brokenWeapons?: string[];
   sunder?: { pct: number; until: number };
   sidestep?: { pct: number; until: number };
   wounds?: { by: string; skill: string; start: number; duration: number; damage: number; paid: number }[];
@@ -466,6 +491,8 @@ export type CombatEvent =
   | { t: number; k: 'leap'; u: string; x: number; y: number; impact?: { x:number; y:number; radius:number } }
   | { t: number; k: 'switch'; u: string; partner: string; target: string; dmg: number }
   | { t: number; k: 'heal'; u: string; target: string; amount: number; overMs?: number }
+  /** a fighter's weapon broke (A58); `spare`: it has drawn another one, otherwise it is left with its bare hands */
+  | { t: number; k: 'broke'; u: string; spare: boolean }
   | { t: number; k: 'potion'; u: string; amount: number; overMs?: number }
   | { t: number; k: 'taunt'; u: string }
   | { t: number; k: 'dodgeStart'; u: string }
@@ -558,6 +585,8 @@ export interface PlayerCombatInput {
   swordSkills: SwordSkillDef[];
   /** the character's own timeline (battleTechniques); absent = no fixed order */
   plan?: NpcPlan;
+  /** other weapons in its pack, in the order it would draw them; given (also empty), its weapons can break (A58) */
+  spares?: Pick<PlayerCombatInput, 'weapon' | 'weaponId' | 'weaponDurability' | 'proficiency' | 'swordSkills' | 'plan'>[];
   seeksLast?: boolean;
   potions: number;
   crystal?: CombatantInit['crystal'];
@@ -567,7 +596,21 @@ export interface PlayerCombatInput {
 /** `snapshot`: freeze the attributes into the init (combat-1.0 only, so older rules versions stay byte-identical). */
 export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot?: boolean; techniqueEffects?: boolean } = {}): CombatantInit {
   const a = p.attributes;
+  const parry = clamp(H.parryBase + H.perPointParry * d8(parryRating(a)), 0, 0.4);
+  const masteryOf = (proficiency?: number) => opts.snapshot && proficiency !== undefined ? { weaponMastery: clamp(proficiency / BALANCE.combat.assault.masteryAt, 0, 1) } : {};
+  const { bareHands } = BALANCE.weapon;
+  const hands: Hand[] | undefined = p.spares && [
+    ...p.spares.map((s): Hand => ({
+      weaponId: s.weaponId, weaponDurability: s.weaponDurability, weaponType: s.weapon.type, ...masteryOf(s.proficiency),
+      atk: baseDamage(s.weapon, a, s.proficiency), intervalMs: attackIntervalMs(s.weapon, a), reach: C.reach[s.weapon.type], parry,
+      pattern: playerAttack(s.weapon.type).pattern, skills: s.swordSkills.map((x) => combatSkill(s.weapon.type, x, opts.techniqueEffects)),
+      ...(s.plan && { npcPlan: s.plan }),
+    })),
+    { bare: true, atk: baseDamage({ type: p.weapon.type, ...bareHands }, a), intervalMs: attackIntervalMs({ type: p.weapon.type, ...bareHands }, a),
+      reach: bareHands.reach, parry: 0, pattern: 'strike', skills: [], ...masteryOf(0) },
+  ];
   return {
+    ...(hands && { hands }),
     id: p.id, side: 'ally', kind: 'player', role: p.role, nameKo: p.nameKo, partyId: p.partyId, accountId: p.accountId,
     weaponId: p.weaponId, weaponDurability: p.weaponDurability,
     characterId: p.characterId, monsterId: null, level: p.level, hp: p.hp, maxHp: p.maxHp,
@@ -695,7 +738,7 @@ type PartsOf<T> = { [K in keyof Required<T>]: NonNullable<T[K]> extends object ?
 /** What a copy of a fighter shares with the original, because nothing in a battle ever changes it, and what it has of its own. */
 const UNIT_PARTS: Record<PartsOf<Unit>, 'shared' | 'own'> = {
   skills: 'shared', abilities: 'shared', phases: 'shared', patterns: 'shared', bossBasic: 'shared', npcPlan: 'shared', attributes: 'shared',
-  affinity: 'shared', sidestepProfile: 'shared', crystal: 'shared',
+  affinity: 'shared', sidestepProfile: 'shared', crystal: 'shared', hands: 'shared', brokenWeapons: 'shared',
   pos: 'own', act: 'own', stats: 'own', flow: 'own', skillReady: 'own', threat: 'own', dodgeTo: 'own', cue: 'own', regeneration: 'own', boost: 'own',
   focus: 'own', wounds: 'own', sunder: 'own', sidestep: 'own', parryPlan: 'own', sweepDefense: 'own', counterCue: 'own', boss: 'own', poise: 'own',
   rhythm: 'own', attention: 'own',
@@ -747,6 +790,7 @@ function toUnit(c: CombatantInit): Unit {
     stats: { dmgDealt: 0, dmgTaken: 0, healed: 0, kills: 0, potionsUsed: 0, suppliesUsed: 0, skillsUsed: 0, switches: 0, dodges: 0, hitByTelegraph: 0, counterHitsTaken: 0, guarded: 0 },
     flow: undefined, cue: undefined, boost: undefined, focus: undefined, relievedUntil: undefined, naturalCarry: undefined, crystalUntil: undefined,
     planStep: undefined, reserve: undefined, parryPlan: undefined, sweepDefense: undefined, counterCue: undefined, sunder: undefined, sidestep: undefined,
+    bare: o.bare, hands: o.hands, brokenWeapons: undefined,
     wounds: undefined, boss: undefined, poise: undefined, rhythm: undefined, attention: undefined, attnTarget: undefined,
   };
   return unit;
@@ -1925,6 +1969,7 @@ class Sim {
     else if (enemySkill) dmg *= target.act?.phase === 'prep' ? H.startupHitMult : H.counterHitMult;
     else if (punish) dmg *= 1.3;
     if (this.v8) dmg *= weaponImpact(u, clash !== false);
+    const worn = !!u.hands?.length && !u.bare && (u.weaponDurability ?? 1) <= 0;
     const bossRules = this.v10 && isBossUnit(target);
     // combat-1.7: a Sword Skill landing while the boss is off balance after a full clash (never the one that opened it:
     // that resolved at the clash, before the window)
@@ -1961,6 +2006,7 @@ class Sim {
     const res = clash === 'group' && this.v17 ? 'met' as const : clash ? 'clash' as const : punish ? 'punish' as const : 'hit' as const;
     this.ev({ t, k: 'hit', u: u.id, target: target.id, dmg, res, ...(act.skill ? { skill: act.skill.id } : {}), ...(vuln > 1 ? { vuln: true } : {}) });
     target.threat[u.id] = (target.threat[u.id] ?? 0) + dmg * (u.role === 'tank' ? 1.6 : 1);
+    if (worn) this.breakWeapon(u);
     if (fx && target.state === 'active') {
       // Stagger and crush use the existing impact/poise model. Bosses retain their interrupt rules.
       const threat = target.threat[u.id] ?? 0;
@@ -2225,6 +2271,29 @@ class Sim {
     return { phase: 'prep', breakable: e.monsterId ? MONSTERS[e.monsterId]?.timing?.breakable ?? true : true };
   }
 
+  /** The weapon in hand is used up (A58): it is gone, and the fighter goes on with the next thing it has. */
+  breakWeapon(u: Unit) {
+    const [next, ...rest] = u.hands!, t = this.t;
+    if (u.weaponId) u.brokenWeapons = [...u.brokenWeapons ?? [], u.weaponId];
+    u.weaponId = next!.weaponId;
+    u.weaponDurability = next!.weaponDurability;
+    u.weaponType = next!.weaponType;
+    u.weaponMastery = next!.weaponMastery;
+    u.bare = next!.bare;
+    u.atk = next!.atk;
+    u.intervalMs = next!.intervalMs;
+    u.reach = next!.reach;
+    u.parry = next!.parry;
+    u.pattern = next!.pattern;
+    u.skills = next!.skills;
+    u.npcPlan = next!.npcPlan;
+    u.hands = rest;
+    u.reserve = undefined;
+    // No technique before the new weapon is out and ready.
+    for (const s of u.skills) u.skillReady[s.id] = Math.max(u.skillReady[s.id] ?? 0, t + ticks(BALANCE.weapon.drawMs));
+    this.ev({ t, k: 'broke', u: u.id, spare: !next!.bare });
+  }
+
   /**
    * combat-1.3 impact: weapon × technique × the body behind it × what the enemy is doing, absorbed by its poise.
    * Damage plays no part. A broken poise staggers an ordinary enemy (cutting a breakable wind-up); a boss only
@@ -2234,7 +2303,7 @@ class Sim {
     const t = this.t;
     const prof = poiseProfile(e.monsterId ?? null, boss);
     const phase = this.enemyPhase(e);
-    const value = weaponImpactOf(u.weaponType) * skillImpactOf(act.skill) * bodyImpactFactor(u.attributes) * phaseFactor(phase);
+    const value = weaponImpactOf(u.bare ? 'bareHands' : u.weaponType) * skillImpactOf(act.skill) * bodyImpactFactor(u.attributes) * phaseFactor(phase);
     e.poise ??= freshPoise();
     const immune = boss && t < (e.boss?.immuneUntil ?? 0);
     const r = applyImpact(e.poise, prof, t * TICK, value, !immune && t >= e.staggerUntil);

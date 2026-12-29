@@ -65,6 +65,8 @@ export type DecisionReason =
   | 'crystalLine' | 'retreatLine' | 'returning' | 'scoutWithdraw' | 'potionLine'
   /** alone, with more on their way than it could face (A48) */
   | 'swarmed'
+  /** the last weapon is broken (A58) */
+  | 'unarmed'
   | 'timetableStep' | 'timetableWait' | 'timetableBasic' | 'skillNotUnlocked' | 'skillsDisallowed'
   | 'switchedIn'
   | 'enemySkillRecognized' | 'recognitionPending' | 'noFittingCounter'
@@ -150,6 +152,8 @@ export interface EmergencyInput {
   caught?: boolean;
   /** alone, and others have been called in: it leaves whatever its HP (A48) */
   swarmed?: boolean;
+  /** its weapon is broken and there is no other: it makes for a town whatever its HP (A58) */
+  unarmed?: boolean;
   /** Panicked: use an enabled crystal or flee at once. */
   panicked?: boolean;
   /** Phase 12: composed, and a blow already taken this encounter could kill now. Acted on even against orders:
@@ -178,7 +182,7 @@ export interface EmergencyDecision {
  */
 export function decideEmergency(x: EmergencyInput): EmergencyDecision | null {
   const retreatLine = x.retreatAt > 0 && x.hpPct <= x.retreatAt;
-  const retreat = x.returning || retreatLine || !!x.swarmed;
+  const retreat = x.returning || retreatLine || !!x.swarmed || !!x.unarmed;
   if (x.crystalAt !== null && x.crystals > 0 && x.crystalAllowed &&
       (x.hpPct <= x.crystalAt || x.panicked || x.lethalRisk) && x.react(true)) {
     if (x.hpPct <= x.crystalAt) return { action: 'crystal', source: 'emergency', reasons: ['crystalLine'] };
@@ -191,7 +195,7 @@ export function decideEmergency(x: EmergencyInput): EmergencyDecision | null {
   const canDrink = x.potions > 0 && !x.potionActive;
   if (retreat && x.react(true)) {
     return x.caught && canDrink && x.potionAt > 0 && x.hpPct <= x.potionAt ? { action: 'potion', source: 'emergency', reasons: ['potionLine'] }
-      : { action: 'retreat', source: 'emergency', reasons: [x.returning ? 'returning' : retreatLine ? 'retreatLine' : 'swarmed'] };
+      : { action: 'retreat', source: 'emergency', reasons: [x.returning ? 'returning' : retreatLine ? 'retreatLine' : x.unarmed ? 'unarmed' : 'swarmed'] };
   }
   if (x.potionAt > 0 && x.hpPct <= x.potionAt && canDrink && x.react(false)) {
     return { action: 'potion', source: 'emergency', reasons: ['potionLine'] };

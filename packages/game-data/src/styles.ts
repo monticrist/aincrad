@@ -34,6 +34,9 @@ export interface StyleDef {
 
 const st = (s: Omit<StyleDef, 'canon'>): StyleDef => ({ ...s, canon: false });
 
+/** No weapon in hand, no weapon style: nothing is better or worse for it (A58). The weapon named here plays no part. */
+export const BARE_HANDS: StyleDef = st({ id: 'bareHands', weapon: 'dagger', nameKo: '맨손', fit: 'both', base: {} });
+
 export const STYLES: readonly StyleDef[] = [
   st({ id: 'swordShield', weapon: 'oneHandedSword', nameKo: '검과 방패', fit: 'team',
     base: { guard: 0.15, parry: 0.03, dmg: -0.1, hate: 1.3 }, switchIn: { guard: true } }),

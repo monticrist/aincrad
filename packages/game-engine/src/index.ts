@@ -6,6 +6,7 @@ export * from './npcCareer.ts';
 export * from './features.ts';
 export * from './featureDecision.ts';
 export * from './decision.ts';
+export { repairLine } from './weapon.ts';
 export * from './psyche.ts';
 export * from './origin.ts';
 export * from './weaponFit.ts';

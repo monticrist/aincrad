@@ -1,10 +1,10 @@
 import { monsterDefense, sidestep } from './monsterDefense.ts';
-import { weaponImpact } from './weapon.ts';
+import { repairLine, weaponImpact } from './weapon.ts';
 import {
   CHAIN_BASIC, CHAIN_MAX, CHAIN_WAIT, FEATURES, effectivePartyOrder, type Attributes, type HuntingPolicy, type PositionId, type RoleId, type SwitchMode, type SwordSkillUsage, type WeaponType, type FeatureId,
 } from '@aincrad/shared';
 import {
-  getItem, lifeGrowth, lifePercent, type LifeId, type Recipe, BALANCE, SWORD_SKILLS, fieldPackRange, basicAttack, affinityBand, getMonster, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
+  BARE_HANDS, getItem, lifeGrowth, lifePercent, type LifeId, type Recipe, BALANCE, SWORD_SKILLS, fieldPackRange, basicAttack, affinityBand, getMonster, playerAttack, positionFor, styleFor, weaponSkillFor, type AttackPattern, type HuntingAreaDef,
   type MonsterAbility, type MonsterDef, type MoveTiming, type NpcAdventurerDef, type PositionDef, type StyleDef, type SwordSkillDef,
   fieldInterval, type SwordSkillEffect, type WeaponStats,
 } from '@aincrad/game-data';
@@ -73,7 +73,14 @@ export const huntRules = (): { combatRules?: string } => (BALANCE.combat.guardCl
  * - a clash happens only where a blow lands; the stagger of weapon styles works again.
  * Hunts already under way keep the rules they started with.
  */
-export const HUNT_RULES_VERSION = 'hunt-2';
+const OPENING_RULES_VERSION = 'hunt-2';
+/**
+ * Hunts from the breaking of weapons on (A58). Everything of 'hunt-2', and:
+ * - the character's weapon breaks when its durability is used up: it is gone, not just weaker;
+ * - another one is drawn from the pack if there is one and the policy allows it, otherwise the character makes for a town;
+ * - at a durability the policy names, the character goes home for a repair before it comes to that.
+ */
+export const HUNT_RULES_VERSION = 'hunt-3';
 
 /** Older stored policies used 'conservative' for "finishers only". */
 export function normalizePolicy(p: HuntingPolicy): HuntingPolicy {
@@ -142,7 +149,24 @@ export interface AllyRecovery {
   hotRate: number;
 }
 
+/** A weapon in hand or in the pack, as the inventory knows it. */
+export interface CarriedWeapon { id: string; itemId: string }
+/** One that could be drawn if the one in hand breaks (A58). */
+export interface SpareWeapon extends CarriedWeapon {
+  stats: WeaponStats;
+  durability: number;
+  /** slotted skill matching it */
+  skill: HuntSkill | null;
+}
+
 export interface HuntState {
+  /** the weapon in hand; `spares`: what else there is to draw, in this order (A58) */
+  carried?: CarriedWeapon;
+  spares?: SpareWeapon[];
+  /** nothing in hand: `weapon` then holds what bare hands can do, its type plays no part */
+  bare?: boolean;
+  /** weapon skills laid aside with a weapon of another type during this pass, as they stood */
+  laidAside?: Record<string, HuntSkill>;
   life?: Partial<Record<LifeId, number>>;
   features?: readonly FeatureId[];
   weaponDurability?: number;
@@ -158,7 +182,7 @@ export interface HuntState {
   /**
    * R1.6b Phase D: the shared combat foundations this hunt runs under (set when the hunt starts; absent for hunts
    * started earlier, which keep their own rules to the end). 'combat-1.4': impact and poise, Switch without a stagger,
-   * engagement room from bodies and weapons, cooperative defensive clashes. 'hunt-2': HUNT_RULES_VERSION.
+   * engagement room from bodies and weapons, cooperative defensive clashes. 'hunt-2', 'hunt-3': HUNT_RULES_VERSION.
    */
   combatRules?: string;
   /** slotted skill matching the equipped weapon (null → no growth, no Sword Skills) */
@@ -301,6 +325,8 @@ export type HuntOutcome = 'continue' | 'withdrawn' | 'escaped' | 'dead';
  */
 export type TraceEvent =
   | { t: number; k: 'clash'; i: number; durability: number }
+  /** the character's weapon broke; item ids of it and of the one drawn in its place (A58) */
+  | { t: number; k: 'broke'; weapon: string | null; next: string | null }
   /** `others`: who waits behind the front enemy, in order, when a group is of more than one species (A45) */
   | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; mon: string; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; others?: string[] }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
@@ -421,8 +447,9 @@ export interface HuntResult {
   timetableLate?: number;
   state: HuntState;
   outcome: HuntOutcome;
-  /** why the character left the field (disengage threshold, potions exhausted, fled, at its stress limit, crystal) */
-  stopReason: 'disengage' | 'exhausted' | 'fled' | 'limit' | 'crystal' | 'death' | null;
+  /** why the character left the field (disengage threshold, potions exhausted, fled, at its stress limit, crystal,
+   * weapon worn down to the policy's line, no weapon left) */
+  stopReason: 'worn' | 'unarmed' | 'disengage' | 'exhausted' | 'fled' | 'limit' | 'crystal' | 'death' | null;
   /** the town reached, when the outcome is 'withdrawn' or 'escaped' */
   arrivedAt?: string;
   /** towns whose place this pass brought to light: by the map, on the road, or by walking in on a companion's word */
@@ -433,6 +460,8 @@ export interface HuntResult {
   col: number;
   drops: Record<string, number>;
   kills: Record<string, number>;
+  /** weapons that broke, in order, and what was drawn in their place (A58) */
+  broken: { weapon: CarriedWeapon; next: CarriedWeapon | null }[];
   potionsUsed: number;
   crystalsUsed: number;
   damageTaken: number;
@@ -536,7 +565,7 @@ class Pass {
   s: HuntState;
   rng: Rng;
   r: Omit<HuntResult, 'state' | 'rngState' | 'outcome' | 'boutsUsed'> = {
-    stopReason: null, xpGained: 0, levelsGained: [], col: 0, drops: {}, kills: {}, potionsUsed: 0, crystalsUsed: 0,
+    stopReason: null, xpGained: 0, levelsGained: [], col: 0, drops: {}, kills: {}, broken: [], potionsUsed: 0, crystalsUsed: 0,
     damageTaken: 0, allyDamageTaken: 0, regeneration: 0, allyRegeneration: 0, predictedEvades: 0, attackStats: {}, breaks: 0, readMisses: 0, switches: 0, linkedHits: 0, windowHits: 0, packs: 0, largestPack: 0, allyDmg: 0, aids: 0, aimed: [0, 0], allyHp: {},
     minHpFraction: 1, fragments: [], observations: {}, unlocks: [], log: [], deathCause: null, trace: [], townsFound: [],
     decisions: emptyDecisionSummary(), psyche: emptyPsycheReport(), partyPsyche: emptyPartyPsycheReport(), allyStress: {}, left: [], interrupts: emptyInterruptReport(),
@@ -548,6 +577,8 @@ class Pass {
   shared = false;
   /** this hunt also counts the enemy's wind-up as an opening (see HUNT_RULES_VERSION) */
   hunt2 = false;
+  /** weapons break in this hunt (see HUNT_RULES_VERSION) */
+  breakable = false;
   /** whether this technique, begun now, should land in the enemy's wind-up and be heavy enough to stop the blow; null where that is no opening */
   strikesFirst: ((skill: SwordSkillDef, startupMs: number) => boolean) | null = null;
   /** Record a decision. Pure bookkeeping: never reads or spends RNG, never changes state. */
@@ -629,11 +660,13 @@ class Pass {
     this.policy = normalizePolicy(policy);
     this.s = structuredClone(state);
     // Older saves may still contain a finite outdoor recovery budget. It no longer limits healing.
+    if (this.s.bare) this.s.weaponSkill = null;
     if (this.s.weaponSkill && this.s.weaponSkill.id !== weaponSkillFor(this.s.weapon.type)) {
       this.s.weaponSkill = null;
     }
     this.rng = new Rng(rngState);
-    this.hunt2 = state.combatRules === HUNT_RULES_VERSION;
+    this.breakable = state.combatRules === HUNT_RULES_VERSION;
+    this.hunt2 = this.breakable || state.combatRules === OPENING_RULES_VERSION;
     this.shared = this.hunt2 || state.combatRules === GUARD_RULES_VERSION;
     this.r.minHpFraction = this.s.hp / this.s.maxHp;
     this.r.psyche.peakStress = stressOf(this.s.familiarity.psyche);
@@ -942,7 +975,10 @@ class Pass {
   /** Between fights: is it time to rest? At the limit there is no staying. */
   takeStock() {
     if (this.s.camp) return;
-    if (this.atLimit()) this.startReturn('limit');
+    // A line raised in the middle of a hunt counts as well.
+    const weapon = this.weaponCalls();
+    if (weapon) this.startReturn(weapon);
+    else if (this.atLimit()) this.startReturn('limit');
     else if (this.overLine()) this.pitch('stress');
     else if (this.hurt()) this.pitch('rest');
   }
@@ -1643,6 +1679,17 @@ class Pass {
     const hpOf = (i: number) => (i === 0 ? this.hpFrac : allies[i - 1]!.hp / allies[i - 1]!.a.maxHp);
     const ivMult = (i: number) => (1 + (styles[i]!.base.interval ?? 0)) * (alone(i) ? 1 + (styles[i]!.alone?.interval ?? 0) : 1);
     let interval0 = attackIntervalMs(this.s.weapon, a) * stance.interval;
+    /** An ordinary blow of the character: with the weapon in hand, or with bare hands. */
+    const ownSwing = (): { weapon: WeaponType | null; pattern: AttackPattern } => this.s.bare ? { weapon: null, pattern: 'strike' } : swing(this.s.weapon.type, 0);
+    /** The weapon in hand has met a blow (its share of the exchange is settled): it may break (A58). */
+    const afterClash = () => {
+      if (!this.breakable || this.s.bare || this.s.weaponDurability! > 0) return;
+      this.breakWeapon(t);
+      emptyUntil = t + BALANCE.weapon.drawMs;
+      styles[0] = this.myStyle(policy);
+      interval0 = attackIntervalMs(this.s.weapon, a) * stance.interval;
+      if (!this.s.bare) busyUntil = Math.max(busyUntil, emptyUntil);
+    };
     const iv = () => interval0 * ivMult(0);
     // Each hunter's first move comes when its position opens (a hired companion may hold a little longer).
     let charNext = positions[0]!.openMs;
@@ -1650,6 +1697,8 @@ class Pass {
 
     let busyUntil = 0;
     let stiffUntil = 0;
+    /** its weapon has just broken: until then there is nothing in its hand to follow up with */
+    let emptyUntil = 0;
     /** the character holds (timeline wait step) until then: ready stance, better evasion */
     let waitUntil = 0;
     let castEnd: number | null = null;
@@ -1813,7 +1862,7 @@ class Pass {
       if (atLeast(c, 'inferred')) return cast.timing.breakable;
       return styleId === 'aggressive';
     };
-    const weaponOf = (i: number) => (i ? allies[i - 1]!.a.weapon : this.s.weapon.type);
+    const weaponOf = (i: number) => (i ? allies[i - 1]!.a.weapon : this.s.bare ? 'bareHands' : this.s.weapon.type);
     /**
      * Phase D: a connected blow carries impact (weapon × technique × body × what the monster is doing) into its poise.
      * Only a broken poise staggers it, or breaks a breakable wind-up (a crushing technique breaks any). Damage plays no part.
@@ -2307,9 +2356,10 @@ class Pass {
       if (groupMet.delete(i)) {
         // Phase D: this technique met the blow together with others; the blow itself is already settled
         const factor = weaponImpact(holder, true);
-        return { factor, resolve: () => { this.ev({ t, k: 'clash', i, durability: holder.weaponDurability! }); return false; } };
+        return { factor, resolve: () => { this.ev({ t, k: 'clash', i, durability: holder.weaponDurability! }); if (!i) afterClash(); return false; } };
       }
-      if (!cast || !overlaps(i, impactAt)) {
+      // Bare hands meet no blade: the blow they came in under is still on its way.
+      if (!cast || (!i && this.s.bare) || !overlaps(i, impactAt)) {
         return { factor: weaponImpact(holder, false) };
       }
       const { ability, timing } = cast;
@@ -2333,6 +2383,7 @@ class Pass {
         const dead = this.damage(dmg, mon, ability);
         if (scouting) scoutRetryAt = t;
         this.ev({ t, k: 'mon', res: 'hit', dmg, ab: ability?.id ?? null, h: Math.round(this.s.hp) });
+        afterClash();
         if (!dead) flinch(0, false);
         return dead;
       } };
@@ -2605,10 +2656,11 @@ class Pass {
         const p = policy;
         // Out of potions, the line at which it would have drunk one is where a hunter breaks away (A48).
         const retreatAt = this.s.potions === 0 && p.retreatAt > 0 ? Math.max(p.retreatAt, p.potionAt) : p.retreatAt;
-        const retreat = returning || swarmed || (retreatAt > 0 && pct <= retreatAt);
+        const unarmed = !!this.s.bare;
+        const retreat = returning || swarmed || unarmed || (retreatAt > 0 && pct <= retreatAt);
         const emergency = decideEmergency({
           hpPct: pct, returning, scouting, scoutRetryDue: t >= scoutRetryAt,
-          crystalAt: p.crystalAt, retreatAt, potionAt: p.potionAt, caught: failedFlights > 0, swarmed,
+          crystalAt: p.crystalAt, retreatAt, potionAt: p.potionAt, caught: failedFlights > 0, swarmed, unarmed,
           crystals: this.s.crystals, crystalAllowed: !!this.area.crystalAllowed, potions: this.s.potions, potionActive: this.s.hotMs > 0,
           panicked: this.condition() === 'panicked',
           lethalRisk,
@@ -2691,9 +2743,10 @@ class Pass {
           sideEffect(0, fx, dmg, p.ss.id, stiffUntil);
           if ((shared ? impactHit(0, p.ss.id, p.crush || fx.kind === 'crush', !!p.sw) === 'broke' : tryBreak(0, p.crush || fx.kind === 'crush')) && p.cue) p.cue.stage = 'broke';
           // Combination: an immediate follow-up after a connected Sword Skill.
-          if (this.rng.next() < clamp(0.1 + 0.03 * d8(a.combination), 0, 0.6)) {
+          // Not with a weapon that has just broken.
+          if (this.rng.next() < clamp(0.1 + 0.03 * d8(a.combination), 0, 0.6) && t >= emptyUntil) {
             this.practice!.add('combination');
-            const attack = swing(this.s.weapon.type, 0);
+            const attack = ownSwing();
             const basicPattern = attack.pattern;
             this.s.familiarity = learnAttack(this.s.familiarity, { side: 'use', attack }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
             learnAffinity(basicPattern);
@@ -2946,7 +2999,7 @@ class Pass {
         if (!holding) {
           const pen = this.composurePenalty();
           const { familiarity } = this.s;
-          const attack = ss ? playerAttack(this.s.weapon.type, ss.id) : swing(this.s.weapon.type, 0);
+          const attack = ss ? playerAttack(this.s.weapon.type, ss.id) : ownSwing();
           const bonus = attackBonus(this.s.familiarity, attack, 'use', a.anticipation);
           const adapt = this.knownBand(mon, attack.pattern) === 'weak' ? clamp(d8(a.adaptability) * 0.01, 0, 0.08) : 0;
           const base = H.hitBase + H.perPointAccuracy * d8(hitRating(a)) - pen + bonus + adapt + hitBonus(0);
@@ -3267,7 +3320,8 @@ class Pass {
           const scale = ability?.unblockable ? 0.5 : 1;
           // A guard style stepping in on a Switch meets the blow on its shield.
           const sure = covered && !!sd.switchIn?.guard && !ability?.unblockable;
-          const parryChance = clamp(H.parryBase + stance.parry + H.perPointParry * d8(parryRating(a)) - pen + (sd.base.parry ?? 0), 0, 0.5);
+          // There is nothing to parry with in bare hands.
+          const parryChance = this.s.bare ? 0 : clamp(H.parryBase + stance.parry + H.perPointParry * d8(parryRating(a)) - pen + (sd.base.parry ?? 0), 0, 0.5);
           // A feature changes the order of legal responses, not their success rating.
           const parryFirst = !scouting && !policy.defenseStyle && !sure && !ability?.unblockable
             && featurePreference(this.s.features, 'parry') > Math.max(0, featurePreference(this.s.features,'evade'), featurePreference(this.s.features,'guard'));
@@ -3330,6 +3384,7 @@ class Pass {
 
   /** the character's weapon style: the chosen one, else the default for hunting alone or the party role */
   myStyle(policy: HuntingPolicy = this.policy): StyleDef {
+    if (this.s.bare) return BARE_HANDS;
     const role = this.s.party?.allies.length ? this.s.party.role : null;
     return styleFor(this.s.weapon.type, policy.style, role);
   }
@@ -3433,13 +3488,49 @@ class Pass {
   }
 
   /** An automatic retreat goes to the nearest town anybody in the party knows (A44). */
-  startReturn(reason: 'disengage' | 'exhausted' | 'limit') {
+  startReturn(reason: 'disengage' | 'exhausted' | 'limit' | 'worn' | 'unarmed') {
     if (this.s.phase === 'returning') return;
     delete this.s.camp;
     this.makeFor(nearestTown(this.area, this.knowsTown, this.s.walk).town);
     this.r.stopReason = reason;
     this.log(reason === 'disengage' ? '교전 중지 기준 도달 — 마을로 귀환 시작'
-      : reason === 'limit' ? '긴장이 한계에 이름 — 마을로 귀환 시작' : '회복 수단 소진 — 마을로 귀환 시작');
+      : reason === 'limit' ? '긴장이 한계에 이름 — 마을로 귀환 시작'
+      : reason === 'worn' ? `무기 내구도 ${this.s.weaponDurability} — 수리하러 마을로 귀환 시작`
+      : reason === 'unarmed' ? '쓸 무기가 없음 — 마을로 귀환 시작' : '회복 수단 소진 — 마을로 귀환 시작');
+  }
+
+  /** What the state of its weapon tells the character to do, whatever its HP (A58): null = hunt on. */
+  weaponCalls(): 'worn' | 'unarmed' | null {
+    if (!this.breakable) return null;
+    if (this.s.bare) return 'unarmed';
+    return (this.s.weaponDurability ?? BALANCE.weapon.maxDurability) <= repairLine(this.policy) ? 'worn' : null;
+  }
+  /** The weapon in hand is used up. Another one is drawn from the pack, or the character is left with its bare hands (A58). */
+  breakWeapon(t: number) {
+    const s = this.s, old = s.carried;
+    const next = this.policy.spareWeapons === false ? undefined : s.spares?.shift();
+    const name = (w?: CarriedWeapon) => (w && getItem(w.itemId)?.nameKo) ?? '무기';
+    if (old) this.r.broken.push({ weapon: old, next: next ? { id: next.id, itemId: next.itemId } : null });
+    this.ev({ t, k: 'broke', weapon: old?.itemId ?? null, next: next?.itemId ?? null });
+    this.log(`${withParticle(name(old), '이', '가')} 부서짐 · ${next ? `${withParticle(name(next), '을', '를')} 꺼내 듦` : '남은 무기가 없어 맨손으로 물러남'}`);
+    // What was learnt with the old weapon stays learnt, also when the next one is of another kind.
+    const type = next?.stats.type;
+    if (s.weaponSkill && (!type || weaponSkillFor(type) !== s.weaponSkill.id)) {
+      (s.laidAside ??= {})[s.weaponSkill.id] = s.weaponSkill;
+      s.weaponSkill = null;
+    }
+    if (!next) {
+      const { atk, intervalMs, strengthScale } = BALANCE.weapon.bareHands;
+      s.weapon = { type: s.weapon.type, atk, intervalMs, strengthScale };
+      s.bare = true;
+      delete s.carried;
+      delete s.weaponDurability;
+      return;
+    }
+    s.weaponSkill ??= s.laidAside?.[weaponSkillFor(next.stats.type)] ?? next.skill;
+    s.weapon = next.stats;
+    s.weaponDurability = next.durability;
+    s.carried = { id: next.id, itemId: next.itemId };
   }
 
   /** Walking past a town nobody knew: it can come into sight when it lies nearer than where the walk is going. */
@@ -3485,7 +3576,7 @@ class Pass {
         if (res === 'dead') return 'dead';
         if (res === 'crystal') return this.teleport();
         // On a walk between towns the safety line still holds: hurt, one turns to whatever town is nearest.
-        if (s.walk?.trip && this.policy.disengageAt > 0 && this.hpFrac * 100 <= this.policy.disengageAt) {
+        if (s.walk?.trip && (this.weaponCalls() || (this.policy.disengageAt > 0 && this.hpFrac * 100 <= this.policy.disengageAt))) {
           const near = nearestTown(this.area, this.knowsTown, s.walk);
           if (near.bouts < s.returnLeft) this.makeFor(near.town);
         }
@@ -3565,6 +3656,7 @@ class Pass {
       this.tBase += this.lastFightMs;
       // Below the policy lines, stop looking for more this bout.
       if (this.policy.disengageAt > 0 && this.hpFrac * 100 <= this.policy.disengageAt) break;
+      if (this.weaponCalls()) break;
     }
     this.heedLines();
     return 'continue';
@@ -3584,6 +3676,8 @@ class Pass {
    * below them. Otherwise it recovers out here (A48, see `restBelow`).
    */
   heedLines() {
+    const weapon = this.weaponCalls();
+    if (weapon) return this.startReturn(weapon);
     const pct = this.hpFrac * 100;
     if (this.policy.disengageAt <= 0 || (this.policy.recoverIn !== 'town' && this.s.phase === 'hunting')) return;
     if (pct <= this.policy.disengageAt) this.startReturn('disengage');
@@ -3594,6 +3688,11 @@ class Pass {
    * after any other fight: a potion still at work may bring the character back over its rest line on the run (A48).
    */
   breakOff(): HuntOutcome {
+    const weapon = this.weaponCalls();
+    if (weapon) {
+      this.startReturn(weapon);
+      return 'continue';
+    }
     if (this.policy.recoverIn !== 'town' && this.s.phase === 'hunting' && !this.atLimit()) {
       delete this.s.camp;
       return 'continue';
@@ -3772,7 +3871,7 @@ export function playerAlly(key: string, nameKo: string, role: RoleId, state: Hun
     intervalMs: attackIntervalMs(state.weapon, a) * stance.interval,
     evade: clamp(H.evadeBase + stance.evade + H.perPointEvasion * d8(evadeRating(a)), 0, 0.6),
     guard: clamp(H.guardBase + stance.guard + H.perPointGuard * d8(guardActionRating(a)), 0, 0.7),
-    parry: clamp(H.parryBase + stance.parry + H.perPointParry * d8(parryRating(a)), 0, 0.5),
+    parry: state.bare ? 0 : clamp(H.parryBase + stance.parry + H.perPointParry * d8(parryRating(a)), 0, 0.5),
     read: clamp(H.telegraphAvoidBase + stance.telegraph + H.perPointReaction * d8(a.reaction), 0.05, 0.85),
     skills, chain, switch: policy.switch ?? 'mutual', supplies: 0,
     style: styleFor(state.weapon.type, policy.style, role).id, position: positionFor(policy.position, role).id,

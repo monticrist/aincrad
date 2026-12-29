@@ -11,7 +11,21 @@ export const BALANCE = {
   capacity: { partyMembers: 6, raidParties: 8, raidMembers: 48, legacyPartyMembers: 7 },
   version: 'balance-0.3',
 
-  weapon: { maxDurability: 100, clashWear: 1, clashDamage: 0.65, wornDamage: 0.75 },
+  weapon: {
+    maxDurability: 100, clashWear: 1, clashDamage: 0.65,
+    /** a worn-out weapon in hunts and battles begun before weapons broke, and in the hands of companions (A58) */
+    wornDamage: 0.75,
+    /** A58: durability at or under which a hunter goes home to have the weapon repaired, unless its policy names another line */
+    repairAt: 20,
+    /** taking another weapon out of the pack in the middle of a fight: nothing can be done or parried meanwhile */
+    drawMs: 2000,
+    /** spare weapons a fighter brings into a battle or raid (each is written into the battle's record) */
+    sparesInBattle: 2,
+    /** Whoever has no weapon left and not the Col for a starter one (its price) is given one in town, so that nobody is stuck. Once in so many hours. */
+    lend: { belowCol: 120, everyHours: 24 },
+    /** Without a weapon: fists and feet. None of what an item gives, whatever was in the hand before. */
+    bareHands: { atk: 3, intervalMs: 1400, strengthScale: 0, reach: 1.1 },
+  },
 
   xp: {
     /** XP needed to go from level L to L+1 = round(base * L^exponent) */
@@ -828,7 +842,7 @@ export const BALANCE = {
     },
     impact: {
       enabled: true,
-      weapon: { oneHandedSword: 1, rapier: 0.7, dagger: 0.6, mace: 1.45, greatsword: 1.42, scythe: 1.14, battleAxe: 1.55, curvedSword: 0.9, katana: 1.06, spear: 1.1 } as Record<string, number>,
+      weapon: { oneHandedSword: 1, rapier: 0.7, dagger: 0.6, mace: 1.45, greatsword: 1.42, scythe: 1.14, battleAxe: 1.55, curvedSword: 0.9, katana: 1.06, spear: 1.1, bareHands: 0.4 } as Record<string, number>,
       /** authored technique impact (relative to a basic blow); the rest derive from power, hits and effect shape */
       skill: { maceQuake: 3.2, maceShatter: 3.4, sonicLeap: 2.9, spearCharge: 2.8, vorpalStrike: 3.6 } as Record<string, number>,
       shape: { stagger: 1.35, crush: 1.5, opener: 1.15 },
