@@ -69,6 +69,8 @@ test('the shop has the line of the floor one stands on', async ({ page }, info) 
   try {
     expect((await page.request.post('/api/dev/floor', { data: { frontier: 2 } })).ok()).toBe(true);
     expect((await page.request.post('/api/travel', { data: { floor: 2 } })).ok()).toBe(true);
+    // a quiet day: whether the trader is in town depends on the hour the test runs at
+    expect((await page.request.post('/api/dev/world', { data: { trader: null } })).ok()).toBe(true);
     await page.goto('/inventory');
     await openView(page, '상점');
     const shop = page.locator('#shop');

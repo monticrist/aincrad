@@ -40,6 +40,8 @@ test('a player chooses a floor, and hunting, shop and raid are those of that flo
   await expect(gate).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: '울바스' })).toBeVisible();
   await expect(page.locator('.abar')).toContainText('제2층');
+  // a quiet day: whether the trader is in town depends on the hour the test runs at
+  expect((await page.request.post('/api/dev/world', { data: { trader: null } })).ok()).toBe(true);
   await shot('floor-town-2');
 
   // the hunting grounds are the second floor's, the first floor's are not on offer
