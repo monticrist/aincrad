@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { goAlone, pinOrigin, sidewaysScroll } from './fixtures.ts';
 
 /** Making a character: drawing until it pleases, what a status does, what a weapon asks for (docs/CHARACTER_ORIGINS.md, 6 and 7). */
 const enter = async (page: Page, seed?: number) => {
@@ -81,6 +81,7 @@ test('one draws until it pleases, and what was shown is what is made', async ({ 
   await expect(page.locator('.weapon-opt[data-on]')).toContainText('대낫');
 
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   const made = (await (await page.request.get('/api/dashboard')).json()).character;
   expect(made.attributes).toEqual(elsewhere.attributes);

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openView, sidewaysScroll } from './fixtures.ts';
+import { openView, sidewaysScroll, goAlone } from './fixtures.ts';
 
 test('inventory selection, equipment, rotation and local cape', async ({ page }, info) => {
   const id = Math.floor(Math.random() * 1e7);
@@ -10,6 +10,7 @@ test('inventory selection, equipment, rotation and local cape', async ({ page },
   await page.getByLabel('이름', { exact: true }).fill('아렌' + id);
   await page.getByText('한손검', { exact: true }).click();
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' })).toBeVisible();
 
   await page.goto('/inventory');

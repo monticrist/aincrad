@@ -346,7 +346,7 @@ function BattleReport({ view }: { view: BattleView }) {
         {r.lastAttack && <StatusLine tone={r.lastAttack.mine ? 'success' : 'info'}>{r.lastAttack.mine ? B.lastAttackMine : B.lastAttackBy(r.lastAttack.nameKo)}</StatusLine>}
         {r.causes.length === 0 ? <StatusLine tone="success">{B.noCauses}</StatusLine> : (
           <ul className="br-causes">
-            {r.causes.map((c) => <li key={c}><StatusLine tone="caution">{B.causes[c as keyof typeof B.causes]}</StatusLine></li>)}
+            {r.causes.map((c) => <li key={c}><StatusLine tone="caution">{c === 'numbers' && r.headcount ? B.causeNumbers(r.headcount.people, r.headcount.full) : B.causes[c as keyof typeof B.causes]}</StatusLine></li>)}
           </ul>
         )}
         <div className="br-table-wrap">

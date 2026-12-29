@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { goAlone } from './fixtures.ts';
 
 /**
  * R1.5 acceptance materials: short recordings and same-tick stills of every presentation mode, on the same
@@ -25,6 +26,7 @@ async function login(page: Page, user: string) {
   await page.getByLabel('이름', { exact: true }).fill(`R${Math.floor(Math.random() * 1e7)}`);
   await page.getByText('한손검', { exact: true }).click();
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' })).toBeVisible();
 }
 

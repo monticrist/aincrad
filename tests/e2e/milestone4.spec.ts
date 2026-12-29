@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ko } from '@aincrad/shared';
-import { gotoNav, openEntry, openMembers, openSetting, openView, sidewaysScroll } from './fixtures.ts';
+import { gotoNav, openEntry, openMembers, openSetting, openView, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /**
  * Milestone 4 browser verification (updated for A32): a party with NPC adventurers, every member's timeline on one
@@ -27,6 +27,7 @@ async function newCharacter(page: Page, user: string) {
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   return name;
 }

@@ -1,9 +1,12 @@
-import type { CharacterView, HuntingPolicy } from '@aincrad/shared';
+import type { CharacterView, HuntingPolicy, RiskLevel } from '@aincrad/shared';
 import { BALANCE } from '@aincrad/game-data/public';
 import { restsBelow, selfCareMultiplier } from '@aincrad/game-engine/public';
 import type { HpThresholds } from '../components/game/HealthBar.tsx';
 
 /** Policy settings as the screens show them. The server acts on the policy itself; nothing here decides anything. */
+
+/** Ground one sets foot on only after saying so. */
+export const isRisky = (risk: RiskLevel) => ['high', 'uncertain', 'immediate'].includes(risk);
 
 export const potionsLeft = (c: CharacterView) => c.inventory.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0;
 

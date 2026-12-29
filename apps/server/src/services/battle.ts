@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { and, eq, getTableColumns, inArray, isNull, lte, sql } from 'drizzle-orm';
 import {
-  activeSkill, ABILITY_SHAPES, BALANCE, BOSS_PATTERNS, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc, phaseNameKo,
+  activeSkill, ABILITY_SHAPES, attackNameKo, BALANCE, BOSS_PATTERNS, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc, phaseNameKo,
   weaponSkillFor, type DirectiveCategory,
 } from '@aincrad/game-data';
 import {
@@ -26,7 +26,7 @@ import { recordCol } from './ledger.ts';
 import { consumeStack, grantItem, itemName, settleWeapons, spareWeapons, weaponOf } from './inventory.ts';
 import { engrave } from './climb.ts';
 import { floorCleared } from './quests.ts';
-import { dissolveRaid, tellRaid } from './raidRoster.ts';
+import { dissolveRaid, isThin, tellRaid } from './raidRoster.ts';
 import { addObservations, fieldKnowledge, mergeObservations, seenEnemyHp } from './knowledge.ts';
 import { commanderKnowledge, directiveUnlocked, directiveViews, membershipOf } from './party.ts';
 import { agreedFee } from './companions.ts';
@@ -338,6 +338,9 @@ export async function bossRoomTaken(db: Db, encounterId: string, now: Date): Pro
   return (await db.select({ id: battles.id }).from(battles).where(here).limit(1)).length > 0;
 }
 
+/** how many of the blows before the end a death is told with */
+const LAST_BLOWS = 5;
+
 async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatEvent[], at: Date) {
   const enc = getEncounter(b.encounterId)!;
   const parts = await tx.select().from(battleParticipants).where(eq(battleParticipants.battleId, b.id));
@@ -349,10 +352,12 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
   const boss = enc.boss ? s.units.find((u) => u.monsterId === enc.enemies[0]!.monsterId) : undefined;
   const finisher = boss && s.outcome === 'won' ? s.units.find((u) => u.id === boss.lastHitBy && u.side === 'ally') : undefined;
   const raidResult: BattleResult['raid'] = boss && b.raidId ? {
+    people: b.init.combatants.filter((c) => c.side === 'ally').length,
     bossHpLeft: boss.state === 'down' ? 0 : boss.hp / boss.maxHp,
     lastAttack: finisher ? { unitId: finisher.id, nameKo: finisher.nameKo, kind: finisher.kind as 'player' | 'npc', characterId: finisher.characterId } : null,
     contributions: raidContributions(s),
   } : undefined;
+  const thin = Boolean(raidResult) && s.outcome !== 'won' && isThin(raidResult!.people!);
   // a boss falls once: this raid breaks through the floor, and its Last Attack is the only one there will ever be
   const breaksThrough = Boolean(raidResult) && s.outcome === 'won' && !(await floorCleared(tx, enc.floor));
   let colEach = 0;
@@ -389,12 +394,24 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     await consumeStack(tx, c.id, 'healingPotion', Math.min(used, potionRow?.quantity ?? 0));
     if (u.stats.crystalsUsed) await consumeStack(tx, c.id, 'teleportCrystal', u.stats.crystalsUsed);
     if (u.state === 'down') {
-      const lethal = events.find(e => e.k === 'down' && e.u === u.id);
+      const lethal = events.find((e): e is Extract<CombatEvent, { k: 'down' }> => e.k === 'down' && e.u === u.id);
       const deathAt = lethal ? new Date(b.startedAt.getTime() + lethal.t * C.tickMs) : at;
       const killer = s.units.find((x) => x.id === u.lastHitBy);
       rewards[c.id] = { xp: 0, col: 0, items: {}, died: true, hpEnd: 0, potionsUsed: used };
-      await killCharacter(tx, c, c.level, { monsterId: killer?.monsterId ?? 'unknown', abilityId: null, damage: 0, hpBefore: 0 }, enc.areaId,
-        [`${enc.nameKo} 토벌 중 쓰러짐`], deathAt);
+      const blows = events.filter((e): e is Extract<CombatEvent, { k: 'hit' }> => e.k === 'hit' && e.target === u.id && !!lethal && e.t <= lethal.t);
+      const last = blows.findLast((e) => e.u === u.lastHitBy);
+      const hpBefore = Math.round(u.hpAtFall ?? 0);
+      await killCharacter(tx, c, c.level, {
+        monsterId: killer?.monsterId ?? 'unknown', abilityId: last?.ability ?? null, damage: Math.max(hpBefore, Math.round(last?.dmg ?? 0)), hpBefore,
+      }, enc.areaId, [
+        // whoever dies in it never gets to the report
+        ...(thin ? [ko.battle.causeNumbers(raidResult!.people!, BALANCE.capacity.raidMembers)] : []),
+        ...blows.slice(-LAST_BLOWS).map((e) => {
+          const by = s.units.find((x) => x.id === e.u), what = attackNameKo(by?.monsterId ?? '', e.ability);
+          return `${by?.nameKo ?? ''}${what ? `의 ${what}` : ''}에 ${e.dmg} 피해`;
+        }),
+        `${enc.nameKo} 토벌 중 쓰러짐`,
+      ], deathAt);
       await tx.delete(partyMembers).where(eq(partyMembers.characterId, c.id));
       continue;
     }
@@ -446,7 +463,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     rewards[c.id] = { xp: earnedXp, col, items: bag, died: false, hpEnd, potionsUsed: used };
     await addEvent(tx, c.id, 'battle_end', { battleId: b.id, outcome: s.outcome, xp: earnedXp, col }, at);
   }
-  const result: BattleResult = { outcome: s.outcome!, endTick: s.tick, causes: analyzeCombat(b.init, s), rewards, ...(raidResult ? { raid: raidResult } : {}) };
+  const result: BattleResult = { outcome: s.outcome!, endTick: s.tick, causes: [...(thin ? ['numbers'] : []), ...analyzeCombat(b.init, s)], rewards, ...(raidResult ? { raid: raidResult } : {}) };
   await tx.update(battles).set({ status: s.outcome!, endedAt: at, result }).where(eq(battles.id, b.id));
   // every party goes back to forming (or ends if nobody of it is left); a raid ends after a victory or its leader's
   // death, and otherwise has to book the boss room again
@@ -843,6 +860,7 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
   return {
     outcome: b.status,
     causes: b.result?.causes ?? [],
+    ...(raidPart?.people && { headcount: { people: raidPart.people, full: BALANCE.capacity.raidMembers } }),
     units,
     ...(raidPart ? { lastAttack: raidPart.lastAttack ? { nameKo: raidPart.lastAttack.nameKo, kind: raidPart.lastAttack.kind, mine: raidPart.lastAttack.characterId === myCharacterId } : null } : {}),
     mine: rw ? {

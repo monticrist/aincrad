@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openView, sidewaysScroll } from './fixtures.ts';
+import { openView, sidewaysScroll, answerAlone } from './fixtures.ts';
 
 /**
  * Each player chooses the floor they stand on, and hunts, shops and raids there (A43). The second floor is opened for
@@ -12,6 +12,7 @@ async function enter(page: Page, prefix: string) {
   const id = Date.now().toString(36).slice(-6);
   expect((await page.request.post('/api/auth/dev-login', { data: { name: `${prefix}-${id}` } })).ok()).toBe(true);
   expect((await page.request.post('/api/characters', { data: { name: `${prefix[0]!.toUpperCase()}${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
+  await answerAlone(page.request);
 }
 
 test.afterEach(async ({ page }) => { expect((await frontier(page, 1)).ok()).toBe(true); });

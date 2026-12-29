@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { gotoNav, sidewaysScroll } from './fixtures.ts';
+import { gotoNav, sidewaysScroll, goAlone } from './fixtures.ts';
 
 test('skill selection opens the matching training setup without starting it', async ({ page }, info) => {
   test.setTimeout(90_000);
@@ -17,6 +17,7 @@ test('skill selection opens the matching training setup without starting it', as
   await page.getByLabel('이름', { exact: true }).fill(`하늘${project.split('-').pop()}`);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.locator('.adventurer-portrait img')).toBeVisible();
   await page.locator('.adventurer-portrait img').evaluate((el: HTMLImageElement) => el.decode());
   await capture('home');

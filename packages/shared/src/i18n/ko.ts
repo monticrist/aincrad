@@ -319,7 +319,7 @@ export const ko = {
     npc: 'NPC',
     hire: '고용',
     hireTitle: 'NPC 모험가 고용',
-    hireLead: '고용한 모험가는 사냥에 함께 나가 보상을 나눕니다. 고용비는 고용할 때 정해지고, 레이드에 나갈 때 파티장이 냅니다.',
+    hireLead: '고용한 모험가는 사냥에 함께 나갑니다. 함께일수록 같은 시간에 더 많이 잡고 더 많이 배우며, 사냥에는 삯을 받지 않습니다. 고용비는 고용할 때 정해지고, 레이드에 나갈 때만 파티장이 냅니다.',
     /** companions as people of the world (A53) */
     companion: {
       ways: { front: '최전선', hunter: '생업 사냥꾼', escort: '호위', homebody: '마을 사람' },
@@ -479,6 +479,8 @@ export const ko = {
       end: (o: string) => `전투 종료 · ${o}`,
       discovery: '새로 발견',
     },
+    /** a raid that went in too small, before any other reason (A61) */
+    causeNumbers: (n: number, full: number) => `인원: ${full}명을 기준으로 짜인 싸움에 ${n}명이 들어갔습니다. 다음에는 파티부터 더 모으세요.`,
     causes: {
       strategy: '전략: 방패병이 적을 붙잡지 못해 다른 동료가 많이 맞았습니다.',
       capability: '적이 파티보다 강했습니다. 무기 숙련도와 장비를 점검하세요.',
@@ -752,6 +754,12 @@ export const ko = {
     parties: '참가 파티',
     partiesCount: (n: number, max: number) => `${n}/${max}개 파티`,
     raidLeader: '레이드 리더',
+    /** how many go in, of how many the fight is made for (A61) */
+    strength: {
+      now: (n: number, full: number) => `지금 ${n}명 · 이 싸움은 ${full}명을 기준으로 짜여 있습니다.`,
+      thin: '이 인원으로는 이기기 어렵습니다. 파티를 더 모은 뒤에 떠나는 편이 낫습니다.',
+      lost: (n: number) => `이만한 인원이나 더 적은 인원으로 들어간 레이드 ${n}번은 모두 졌습니다.`,
+    },
     ready: '준비 완료',
     /** why a party would be left behind if the raid set out now */
     notReadyWhy: {
@@ -1297,7 +1305,8 @@ export const ko = {
     reportEmpty: '아직 보고할 것이 없습니다. 잠시 뒤 첫 결과가 여기에 쌓입니다.',
     save: '시간표와 사냥 설정 저장', saved: '다음 사냥에 사용할 설정을 저장했습니다.',
     supplies: '소모품',
-    soloWarning: '혼자 출발하면 세 마리에게 포위될 수 있습니다. 마음이 평온하면 대부분 미리 알아채고 빠져나오지만, 스트레스가 쌓일수록 놓치기 쉽습니다.',
+    soloWarning: '혼자면 세 마리에게 포위될 수 있습니다. 평온할 때는 대부분 미리 알아채고 빠져나오지만, 스트레스가 쌓일수록 놓치기 쉽습니다.',
+    soloHint: '동료와 나가면 더 안전하고 더 많이 배웁니다. 삯은 없습니다.', soloFind: '동료 구하기',
     groupWarning: '고용한 동료는 함께 출발합니다. 다른 플레이어는 같은 지역에서 사냥할 때 합류합니다.',
     exertion: (hp: number) => `전투 피로 · HP −${hp}`,
     recoveryNote: (floor: number) => `HP는 교전 사이에 저절로 회복되고, 휴식에 들어가면 훨씬 빨리 회복됩니다. 모든 기준을 0%로 두어도 HP ${floor}% 이하에서는 쉽니다.`,
@@ -1705,6 +1714,42 @@ export const ko = {
     aboutSlots: '슬롯과 숙련도',
     views: { combat: '전투 스킬', workshop: '생활 공방' },
     growthNote: '숙련도는 실제 사용으로만 오르며, 같은 상황을 반복하면 효율이 떨어집니다.',
+  },
+  /** the first quarter of an hour, with somebody at one's side (A61) */
+  opening: {
+    party: (name: string) => `${name}의 파티`,
+    gate: '서문 앞',
+    /** the scene in a sentence, for who cannot see it */
+    scene: {
+      meet: (who: string) => `서문 앞에서 ${subject(who)} 말을 걸어 온다`,
+      home: (who: string) => `${who}, 루카와 함께 서문 앞에 돌아와 서 있다`,
+      farewell: (who: string) => `서문 앞에서 ${withParticle(who, '과', '와')} 마주 서 있다`,
+      idle: (who: string) => `서문 앞에서 ${subject(who)} 기다린다`,
+    },
+    go: '같이 나간다',
+    alone: '혼자 먼저 둘러본다',
+    aloneNote: '거절해도 이 이야기는 퀘스트에 남습니다.',
+    facts: {
+      where: (area: string) => `지금 바로 ${withParticle(area, '으로', '로')} 나갑니다.`,
+      mate: (who: string) => `${subject(who)} 동료로 함께 싸웁니다. 사냥에는 삯을 받지 않습니다.`,
+      death: 'HP가 0이 되면 이 캐릭터는 영영 사라집니다. 그 전에 아래 선에서 스스로 물러납니다.',
+    },
+    says: (who: string) => `${who}의 말`,
+    elsewhere: (area: string) => `루카의 흔적은 ${area}에 있습니다. 다른 곳에서는 이야기가 나아가지 않습니다.`,
+    outAgain: (area: string) => `${withParticle(area, '으로', '로')} 다시 나간다`,
+    homeward: (town: string) => `고르면 ${withParticle(town, '으로', '로')} 걸어 돌아갑니다.`,
+    walking: (left: string) => `마을까지 ${left}`,
+    goesOn: '창을 닫아도 이어집니다. 고를 것이 생기면 돌아올 때까지 기다립니다.',
+    skip: '여기서부터는 알아서 한다',
+    farewell: {
+      title: '헤어지기 전에',
+      again: (who: string) => `${withParticle(who, '과', '와')} 다시 나간다`,
+      rest: '마을에 남는다',
+      where: (area: string) => `${withParticle(area, '으로', '로')} 나가 이어서 사냥합니다. 창을 닫아도 계속됩니다.`,
+      tired: '지치면 마을로 돌아와 기다립니다.',
+      more: '동료는 다섯까지 함께 다닙니다. 많을수록 같은 시간에 더 많이 배우고, 사냥에는 아무도 삯을 받지 않습니다.',
+      meet: '동료 더 만나기',
+    },
   },
   create: {
     title: '새 캐릭터',
@@ -2171,6 +2216,7 @@ export const ko = {
     town_unknown: '여기서는 갈 수 없는 마을입니다. 가는 길을 아는 마을만 고를 수 있습니다.',
     no_boss_yet: '이 층의 보스 레이드는 아직 준비 중입니다.',
     quest_unmet: '아직 조건을 채우지 못했습니다.',
+    opening_over: '이미 답한 말입니다.',
     quest_done: '이미 끝난 퀘스트입니다.',
     quest_branch: '진행할 길을 골라야 합니다.',
     quest_away: '그 일을 할 수 있는 마을에 서 있어야 합니다.',

@@ -13,6 +13,7 @@ const noOverflow = async (page: Page) => expect(await sidewaysScroll(page)).toBe
 const post = async (page: Page, url: string, data: object = {}) => { const r = await page.request.post(url, { data }); expect(r.ok(), `${url} ${await r.text()}`).toBe(true); return r; };
 const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 
+/** Nobody answers at the gate here (A61): each of these goes out by itself, and hears of its stories by walking about. */
 async function enter(page: Page, prefix: string) {
   const id = Date.now().toString(36).slice(-6);
   await post(page, '/api/auth/dev-login', { name: `${prefix}-${id}` });

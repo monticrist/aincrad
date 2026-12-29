@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
 /**
  * Dev-only QA fixtures (server routes exist only with DEV_LOGIN). They pin randomness; they never change rules:
@@ -8,6 +8,13 @@ import { expect, type Page } from '@playwright/test';
  */
 export async function pinOrigin(page: Page, seed: number) {
   expect((await page.request.post('/api/dev/origin', { data: { seed } })).ok()).toBe(true);
+}
+
+/** A new character is asked along at the gate (A61): it says that it goes alone, on the page and without one. */
+export const goAlone = (page: Page) => page.getByRole('button', { name: '혼자 먼저 둘러본다' }).click();
+export async function answerAlone(api: APIRequestContext) {
+  const res = await api.post('/api/opening', { data: { answer: 'alone' } });
+  if (!res.ok()) throw new Error(`/api/opening ${res.status()} ${await res.text()}`);
 }
 
 /** Skip time on the current activity from a pinned random state, then show the settled result. */

@@ -78,3 +78,31 @@ details[open] > summary > .story-fold { transform: rotate(180deg); }
 .world-steps > li + li { border-top: 1px solid var(--c-rule); }
 .world-steps h2 { font-size: var(--fs-sm); color: var(--c-ivory-2); }
 .mood[data-mood='swarm'], .mood[data-mood='dire'] { color: var(--c-caution); }
+
+/* ---------- The first quarter of an hour (pages/OpeningPage.tsx) ---------- */
+.opening-meet { display: grid; gap: var(--sp-3); max-width: 760px; margin: var(--sp-5) auto; padding: 0 var(--sp-4); }
+.opening-meet:focus { outline: none; }
+.opening-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--c-ivory-2); }
+.opening-facts li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-2); }
+.opening-facts svg { width: var(--icon-sm); height: var(--icon-sm); margin-top: 0.2em; color: var(--c-steel); }
+.opening-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+.opening-answers .btn, .opening-answers > span { width: 100%; }
+/* what is said keeps its two lines, so that nothing below moves when it changes */
+.opening-says { min-height: 2lh; font-size: var(--fs-md); line-height: var(--lh-body); }
+.opening .story-ways { grid-template-columns: minmax(0, 1fr); }
+.opening-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--c-rule); }
+.opening-foot p { flex: 1 0 100%; font-size: var(--fs-sm); }
+/* a growth that waits to be chosen comes before the scene, and where one reads from top to bottom, what is asked comes first of all */
+.opening #growth { order: -1; }
+@media (max-width: 1023px) {
+  .opening :is(.view-panel, .board-card) { display: contents; }
+  .opening-asks #opening-story { order: -2; }
+}
+@media (max-width: 767px) {
+  .opening-meet { margin: 0; padding: 0 0 var(--sp-3); gap: 0; }
+  .opening-answers { position: sticky; bottom: 0; padding-block: var(--sp-2); background: var(--c-plate); }
+}
+.opening-limits .hunt-limits { display: block; }
+.opening-meet .faint { font-size: var(--fs-xs); }
+.opening-limits { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.opening-limits p { margin: 0; font-size: var(--fs-xs); }

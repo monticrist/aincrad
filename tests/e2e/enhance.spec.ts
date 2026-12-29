@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openView, sidewaysScroll } from './fixtures.ts';
+import { openView, sidewaysScroll, answerAlone } from './fixtures.ts';
 
 /** Enhancing a weapon (A51): what a try costs and risks is said before it, the server decides, and the page shows what came of it. */
 test('a weapon is enhanced at the smithy, by the smith in town and by oneself', async ({ page }, info) => {
@@ -11,6 +11,7 @@ test('a weapon is enhanced at the smithy, by the smith in town and by oneself', 
   const find = async (itemId: string) => (await me()).inventory.find((i) => i.itemId === itemId)!;
   await post('/api/auth/dev-login', { name: `enh-${id}` });
   await post('/api/characters', { name: `E${id}`, startingWeapon: 'oneHandedSword' });
+  await answerAlone(page.request);
   await post('/api/dev/character', { level: 5, items: { ironSword: 1, koboldScrap: 99 } });
   await post('/api/inventory/equip', { inventoryId: (await find('ironSword')).id });
   await post('/api/shop/sell', { inventoryId: (await find('koboldScrap')).id, quantity: 60 });
@@ -66,6 +67,7 @@ test('from the fifth level on a miss takes a level, and that is asked about firs
   const post = async (url: string, data: unknown) => page.request.post(url, { data });
   await post('/api/auth/dev-login', { name: `risk-${id}` });
   await post('/api/characters', { name: `R${id}`, startingWeapon: 'oneHandedSword' });
+  await answerAlone(page.request);
   await post('/api/dev/character', { level: 5, items: { ironSword: 1 } });
   // a weapon far along takes luck to make: the page is given one, the server is not
   await page.route(/\/api\/dashboard/, async (route) => {

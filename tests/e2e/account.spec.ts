@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { sidewaysScroll, goAlone } from './fixtures.ts';
 
 /** The way in on a public server: make an account, leave, come back. (The dev login below the form exists only in development.) */
 const noOverflow = async (page: Page) => expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
@@ -48,6 +48,7 @@ test('an account is made, left and come back to', async ({ page }, info) => {
   await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
   await page.getByLabel('이름', { exact: true }).fill(hero);
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(hero)).toBeVisible();
 
   const leave = async () => {

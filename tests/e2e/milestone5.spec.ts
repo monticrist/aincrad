@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { gotoNav, openView, sidewaysScroll } from './fixtures.ts';
+import { gotoNav, openView, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /**
  * Milestone 5 browser verification: the branching floor quest, directive presets with a diff preview, a raid with a
@@ -25,6 +25,7 @@ async function newCharacter(page: Page, user: string) {
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   expect((await page.request.post('/api/dev/character', { data: { level: 6, items: { healingPotion: 6 } } })).ok()).toBe(true);
   return name;

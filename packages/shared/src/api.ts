@@ -1009,7 +1009,29 @@ export interface DashboardResponse {
   quests: QuestGlanceView | null;
   /** what goes on around it */
   around: WorldView | null;
+  /** somebody walks along with a new character: until they part, the first page tells of nothing else (A61) */
+  opening: OpeningView | null;
 }
+
+/** The first quarter of an hour of a character (A61). */
+export interface OpeningView {
+  /** asked along at the gate; out together; over, and parting for now */
+  phase: 'meet' | 'together' | 'farewell';
+  /** the companion, and what they say now */
+  nameKo: string;
+  saysKo: string | null;
+  /** what they say to a growth that waits to be chosen */
+  grownKo: string | null;
+  areaId: string;
+  areaKo: string;
+  /** as this character has to judge it: with what is known of the ground, not what it is said to be */
+  risk: RiskLevel;
+  /** the story the two of them are in, as the quest page has it */
+  quest: QuestView | null;
+}
+export const OPENING_ANSWERS = ['together', 'alone', 'rest'] as const;
+export type OpeningAnswer = (typeof OPENING_ANSWERS)[number];
+export const openingSchema = z.object({ answer: z.enum(OPENING_ANSWERS), acknowledgeRisk: z.boolean().default(false) }).strict();
 
 export interface ApiError {
   error: string;
@@ -1538,6 +1560,8 @@ export interface BattleView {
   report: {
     outcome: string;
     causes: string[];
+    /** floor boss raids: how many went in, of how many it is made for */
+    headcount?: { people: number; full: number };
     units: BattleUnitReport[];
     /** floor boss raids: who ended it */
     lastAttack?: { nameKo: string; kind: 'player' | 'npc'; mine: boolean } | null;
@@ -1714,6 +1738,8 @@ export interface RaidPartyView {
   isMine: boolean;
   isRaidLeaderParty: boolean;
 }
+/** How many would go in now, of how many the fight is made for (A61). `lostAlike`: raids no larger than this that have gone in against this boss; all of them lost. */
+export interface RaidStrength { people: number; full: number; thin: boolean; lostAlike: number }
 export interface RaidView {
   id: string;
   name: string;
@@ -1724,6 +1750,7 @@ export interface RaidView {
   isPartyLeader: boolean;
   parties: RaidPartyView[];
   maxParties: number;
+  strength: RaidStrength;
   encounter: EncounterView;
   /** raid-wide categories, editable by the raid leader only */
   directives: DirectiveCategoryView[];

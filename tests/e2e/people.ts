@@ -1,5 +1,6 @@
 import type { APIRequestContext } from '@playwright/test';
 import { ERRANDS, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, QUESTS } from '../../packages/game-data/src/index.ts';
+import { answerAlone } from './fixtures.ts';
 
 /**
  * Characters to look at whole pages with: somebody on their first day, and somebody with months behind them. How long a
@@ -18,8 +19,15 @@ export async function post(api: APIRequestContext, url: string, data: object = {
 export const get = async (api: APIRequestContext, url: string) => (await api.get(url)).json();
 
 let n = 0;
-/** an account and a character on its first day */
+/** an account and a character on its first day, who has gone its own way at the gate */
 export async function newcomer(api: APIRequestContext, prefix: string, seed = 11) {
+  const name = await born(api, prefix, seed);
+  await answerAlone(api);
+  return name;
+}
+
+/** an account and a character that has only just come in: somebody stands before it at the gate (A61) */
+export async function born(api: APIRequestContext, prefix: string, seed = 11) {
   const id = `${Date.now().toString(36).slice(-5)}${n++}`;
   await post(api, '/api/auth/dev-login', { name: `${prefix}-${id}` });
   await post(api, '/api/dev/origin', { seed });

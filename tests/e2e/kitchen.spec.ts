@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { sidewaysScroll, answerAlone } from './fixtures.ts';
 
 /** Bread with cream on it, and the garden behind it (A52): sown once, grown while one is away, baked, spread and eaten. */
 test('a garden is sown, grows while one is away, and ends as bread with cream on it', async ({ page }, info) => {
@@ -10,6 +10,7 @@ test('a garden is sown, grows while one is away, and ends as bread with cream on
   const have = async (itemId: string) => (await me()).inventory.find((i) => i.itemId === itemId)?.quantity ?? 0;
   await post('/api/auth/dev-login', { name: `kit-${id}` });
   await post('/api/characters', { name: `K${id}`, startingWeapon: 'oneHandedSword' });
+  await answerAlone(page.request);
   // level 6: three slots, one for the sword, one for the garden and one for the kitchen
   await post('/api/dev/character', { level: 6, items: { boarMeat: 4, cream: 2, slimeCore: 1 } });
 

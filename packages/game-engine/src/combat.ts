@@ -427,6 +427,8 @@ export interface Unit extends CombatantInit {
   swings: number;
   summoned: boolean;
   lastHitBy: string | null;
+  /** what it had left when the last blow fell, for the record of its end; no rule reads it */
+  hpAtFall?: number;
   /** boss phases already triggered */
   phaseCount: number;
   stats: UnitStats;
@@ -784,7 +786,7 @@ function toUnit(c: CombatantInit): Unit {
     retreatAt: o.retreatAt, seeksLast: o.seeksLast, abilities: o.abilities, pos: o.pos, phases: o.phases, pattern: o.pattern, npcPlan: o.npcPlan,
     weaponId: o.weaponId, weaponDurability: o.weaponDurability, weaponType: o.weaponType, weaponMastery: o.weaponMastery, attributes: o.attributes,
     regeneration: o.regeneration, regenChallenge: o.regenChallenge, affinity: o.affinity, sidestepProfile: o.sidestepProfile, patterns: o.patterns,
-    requiresSkillFinish: o.requiresSkillFinish, bossBasic: o.bossBasic,
+    requiresSkillFinish: o.requiresSkillFinish, bossBasic: o.bossBasic, hpAtFall: undefined,
     facing: o.side === 'ally' ? 0 : Math.PI, state: 'active', act: null, nextAttack: 0, skillReady: {}, healReady: 0, tauntReady: 0, threat: {},
     dodgeTo: null, holdUntil: 0, dodging: null, staggerUntil: 0, swings: 0, summoned: false, lastHitBy: null, phaseCount: 0,
     stats: { dmgDealt: 0, dmgTaken: 0, healed: 0, kills: 0, potionsUsed: 0, suppliesUsed: 0, skillsUsed: 0, switches: 0, dodges: 0, hitByTelegraph: 0, counterHitsTaken: 0, guarded: 0 },
@@ -2386,6 +2388,7 @@ class Sim {
     if (this.v17 && by.side === 'ally' && isBossUnit(target)) addAttention(target, by, dmg * BALANCE.combat.sweep.attention.damage);
     if (target.hp <= 0 && target.state === 'active') {
       target.state = 'down';
+      target.hpAtFall = hpBefore;
       this.rollCall();
       target.crystalUntil = undefined;
       target.act = null;

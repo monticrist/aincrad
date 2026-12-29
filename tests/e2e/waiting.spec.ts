@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { sidewaysScroll, answerAlone } from './fixtures.ts';
 
 /** On a small server the first answer after a long absence takes its time: whoever waits is told so, and what to do. */
 test('whoever waits long for the first answer is told what takes so long', async ({ page }, info) => {
@@ -7,6 +7,7 @@ test('whoever waits long for the first answer is told what takes so long', async
   const id = Date.now().toString(36).slice(-6);
   expect((await page.request.post('/api/auth/dev-login', { data: { name: `wait-${id}` } })).ok()).toBe(true);
   expect((await page.request.post('/api/characters', { data: { name: `W${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
+  await answerAlone(page.request);
 
   // each of the first two questions is held back until it has been looked at
   const doors = ['/api/me', '/api/dashboard'].map((path) => { let open = () => {}; const opened = new Promise<void>((r) => { open = r; }); return { path, opened, open }; });

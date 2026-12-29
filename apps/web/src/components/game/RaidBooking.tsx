@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarClock, FastForward, Swords } from 'lucide-react';
-import { ko, type RaidBookingView, type RaidTimetable, type RaidView } from '@aincrad/shared';
+import { ko, type RaidBookingView, type RaidStrength, type RaidTimetable, type RaidView } from '@aincrad/shared';
 import { appointment, clockTime, dayName, midnight, timeLeft } from '../../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
@@ -15,6 +15,16 @@ export function DepartureLine({ at, now, notice }: { at: number; now: number; no
     <StatusLine tone={at - now <= notice * MIN ? 'caution' : 'info'}>
       <strong><time className="num" dateTime={new Date(at).toISOString()}>{B.at(appointment(at, now))}</time></strong>
       {' · '}<span className="num">{at > now ? B.left(timeLeft(at - now)) : B.soon}</span>
+    </StatusLine>
+  );
+}
+
+/** How many would go in now, and what that means before a fight made for a full raid (A61). */
+export function StrengthLine({ s }: { s: RaidStrength }) {
+  const S = ko.raid.strength;
+  return (
+    <StatusLine tone={s.thin ? 'caution' : 'info'}>
+      <strong className="num">{S.now(s.people, s.full)}</strong>{s.thin && ` ${S.thin}`}{s.lostAlike > 0 && <> <span className="num">{S.lost(s.lostAlike)}</span></>}
     </StatusLine>
   );
 }
@@ -71,6 +81,7 @@ export function RaidBooking({ raid, table, now, busy, onBook, onCancel, onDevDep
   return (
     <div className="rb">
       {mine === null ? <StatusLine tone="info">{raid.isRaidLeader ? B.none : B.noneOther}</StatusLine> : <DepartureLine at={mine} now={now} notice={table.noticeMinutes} />}
+      <StrengthLine s={raid.strength} />
       <p className="muted">{B.rule(table.slotMinutes)}</p>
       <form className="rb-form" onSubmit={(e) => { e.preventDefault(); setAsking(true); }}>
         <div><label htmlFor="rb-day">{B.day}</label>
@@ -95,6 +106,7 @@ export function RaidBooking({ raid, table, now, busy, onBook, onCancel, onDevDep
       )}
       <ConfirmDialog open={asking && at !== null} title={at === null ? '' : B.confirmTitle(appointment(at, now))} confirmLabel={B.confirm} cancelLabel={ko.common.cancel} busy={busy === 'book'}
         onConfirm={() => { if (at !== null) void onBook(new Date(at).toISOString()).then(() => { setAsking(false); setPicked(null); setDay(null); }); }} onCancel={() => setAsking(false)}>
+        <StrengthLine s={raid.strength} />
         <p>{B.confirmBody}</p>
         <ul className="kn-recent">{raid.parties.map((p) => <li key={p.id}><span>{p.name}</span><span className="faint">{p.notReadyKo ?? ko.raid.ready} · {ko.party.membersCount(p.members, 6)}</span></li>)}</ul>
       </ConfirmDialog>

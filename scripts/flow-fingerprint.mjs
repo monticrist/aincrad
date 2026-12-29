@@ -42,8 +42,8 @@ const rules = freezeTo ? 'combat-1.8' : process.argv[2] ?? 'combat-1.1';
 // `calibratedPower`: a heavy attack's calibrated first-contact power, read only by the 1.9 calibration)
 const LATER = { trajectory: 'combat-1.7', weaponMastery: 'combat-1.8', calibratedPower: 'combat-1.9' };
 // display names (`nameKo`) are left out: renaming a technique does not change the battle
-// and so is a leap's `impact`, the landing circle added to the event for the renderer
-const hash = (v) => createHash('sha256').update(canonical(v, function (k, x) { return (k === 'nameKo' || (k === 'impact' && this.k === 'leap') || (Object.hasOwn(LATER, k) && rules < LATER[k]) ? undefined : x); })).digest('hex').slice(0, 16);
+// and so is a leap's `impact`, the landing circle added to the event for the renderer, and `hpAtFall`, kept for the record only
+const hash = (v) => createHash('sha256').update(canonical(v, function (k, x) { return (k === 'nameKo' || k === 'hpAtFall' || (k === 'impact' && this.k === 'leap') || (Object.hasOwn(LATER, k) && rules < LATER[k]) ? undefined : x); })).digest('hex').slice(0, 16);
 const rows = {};
 const record = (key, init) => {
   const r = runCombat(init, [], init.maxTicks, 1);

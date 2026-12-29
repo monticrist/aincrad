@@ -39,6 +39,13 @@ create character ─► train / hunt (idle, server-simulated) ─► level up �
        └─ retained: map + monster knowledge, unlocked tactical knowledge. Lost: everything else.
 ```
 
+### 3.0 The first quarter of an hour (A61)
+A new character is met at the west gate by a companion, Mio, who asks it along to look for a child. Who agrees is in a party, in a
+story and in a hunt with that one word. The first fork comes after about five minutes and the first level with it, whatever the
+hunt has brought; the walk home, the ending and a word at parting follow. Then the companion is still in the party and can go out
+again for as long as one is away. One can refuse, or go one's own way at any point, and loses nothing by it. The settings are the
+ordinary starting ones and are shown before setting out. Steps and measurements: [QUESTS.md](QUESTS.md) 7-0.
+
 ### 3.1 One flow: hunting → exploration → growth → raid
 
 What the routine side earns is what the boss raid is prepared with:
@@ -67,6 +74,11 @@ and twelve hunting grounds ([1층 필드와 마을](FIRST_FLOOR_FIELD.md)); floo
 **The boss room is booked (A41).** One raid per 30-minute slot, reserved by the raid leader 10 minutes to 7 days ahead.
 Hunters are called home 10 minutes before; at the hour the raid sets out by itself, parties that are not ready stay
 behind. A beaten boss can never be fought again: forming, joining and booking are refused and gathered raids called off.
+
+**A raid is told how few it is (A61).** The fight is made for 48, and one party failing is meant. So the raid page, the booking and its
+confirmation name the present number beside that one. Under three quarters of it (`BALANCE.raid.thinBelow`) they say that it is hard to win so,
+and how many raids of that size or smaller have all been lost, if any have. After a defeat with so few, the number is the first
+reason in the report, and the first line of the last record of whoever died. Nothing in the fight changes with it.
 
 What the raid gives back: Col, the same for every player who survives; experience, scaled by level; drops, each to one
 survivor at random; the Last Attack item; and the monument (`GET /api/climb?floor=`, 등반 page), which names the leaders
@@ -446,7 +458,7 @@ come up that everybody hunting there ends together or fails to, each with two af
 from town to town with weapons sold nowhere else. News is told only of places one knows, and nobody is ranked. [WORLD.md](WORLD.md)
 
 ## 9. Quests (A46, A47, A49)
-Stories are come upon, not listed: by mapping a ground, coming into a town, finding something, or ending another story. A new
+But for the one a new character is asked into (A61, 3.0), stories are come upon, not listed: by mapping a ground, coming into a town, finding something, or ending another story. A new
 player sees the strategy quest alone, and nothing says that there is more. What they ask for fills by itself during ordinary
 hunts, scenes open while the player is away, and only choices, handing over and visits wait for a person. What one learns of
 a story can be told to the party, sold at the market or put up on the notice board. Floor 1 has eighteen, seven of them

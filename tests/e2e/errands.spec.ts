@@ -14,6 +14,7 @@ const post = async (page: Page, url: string, data: object = {}) => { const r = a
 const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 const give = (page: Page, items: Record<string, number>) => post(page, '/api/dev/character', { items });
 
+/** Nobody answers at the gate here (A61): each of these goes out by itself, and knows of nothing yet. */
 async function enter(page: Page, prefix: string) {
   const id = Date.now().toString(36).slice(-6);
   await post(page, '/api/auth/dev-login', { name: `${prefix}-${id}` });

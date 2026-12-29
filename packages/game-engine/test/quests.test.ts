@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, type QuestDef } from '@aincrad/game-data';
+import { BALANCE, QUESTS, getNpc, type QuestDef } from '@aincrad/game-data';
 import {
-  beginQuest, deadlineOf, goalOf, goalProgress, leadsTo, openStep, passTime, pathsFrom, simulateHunting, throughHunt,
+  asLived, beginQuest, besideOf, deadlineOf, goalOf, goalProgress, leadsTo, openStep, passTime, pathsFrom, simulateHunting, throughHunt,
   type HuntAccount, type HuntDeed, type HuntingPolicy, type QuestRun,
 } from '../src/index.ts';
 import { area, makeState } from './hunting-helpers.ts';
@@ -156,3 +156,40 @@ describe('what a hunt tells its quests (A46, A47)', () => {
 /** kept as a type check: what the server stores is what the rules read */
 const stored: QuestRun = { step: 'look', startedAt: 0, stepAt: 0, have: 0, opened: [{ step: 'look', at: 0, choice: 'left' }] };
 void stored;
+
+/** A story gone through with a companion at one's side (A61) is the same story: what is written over it must fit what it is written over. */
+describe('a story with somebody at one\'s side', () => {
+  const told = QUESTS.filter((q) => q.beside);
+  it('exists, and names only steps, ways and endings that are there', () => {
+    expect(told.length).toBeGreaterThan(0);
+    for (const q of told) {
+      const steps = new Map(q.steps.map((s) => [s.id, s]));
+      for (const [id, over] of Object.entries(q.beside!.steps)) {
+        expect(steps.has(id), `${q.id} ${id}`).toBe(true);
+        for (const branch of Object.keys(over.branches ?? {})) expect(steps.get(id)!.branches!.map((b) => b.id), `${q.id} ${id} ${branch}`).toContain(branch);
+      }
+      for (const id of Object.keys(q.beside!.endings)) expect(q.endings!.map((e) => e.id), `${q.id} ${id}`).toContain(id);
+    }
+  });
+  it('keeps every step, way and ending, whoever it is, and calls them by their own name', () => {
+    for (const q of told) for (const by of q.beside!.who) {
+      const mine = besideOf(q, by), name = getNpc(by)!.nameKo, first = getNpc(q.beside!.who[0]!)!.nameKo;
+      expect(mine.steps.map((s) => [s.id, s.next, s.requirement?.kind, s.branches?.map((b) => [b.id, b.next])])).toEqual(q.steps.map((s) => [s.id, s.next, s.requirement?.kind, s.branches?.map((b) => [b.id, b.next])]));
+      expect(mine.endings!.map((e) => e.id)).toEqual(q.endings!.map((e) => e.id));
+      const text = JSON.stringify([mine.steps, mine.endings, mine.beside]);
+      expect(text).toContain(name);
+      if (name !== first) expect(text).not.toContain(first);
+      // the particles in the texts are those of a name that ends in a vowel
+      expect((name.charCodeAt(name.length - 1) - 0xac00) % 28, name).toBe(0);
+    }
+  });
+  it('is only for whoever began it so, and for the companions it was written for', () => {
+    for (const q of told) {
+      expect(asLived(q, beginQuest(q, 0))).toBe(q);
+      expect(asLived(q)).toBe(q);
+      expect(besideOf(q, 'npc-tank-1')).toBe(q);
+      const by = q.beside!.who[0]!;
+      expect(asLived(q, beginQuest(q, 0, by))).toBe(besideOf(q, by));
+    }
+  });
+});

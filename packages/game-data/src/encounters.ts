@@ -1,3 +1,5 @@
+import { getMonster } from './monsters.ts';
+
 /**
  * Server-only combat content: ability shapes name monster abilities and encounters name monsters, so neither may
  * reach the client bundle (see public.ts).
@@ -117,6 +119,11 @@ export const BOSS_BASICS: Record<string, BossBasicDef> = {
     shape: { shape: 'cone', radius: 2.9, angle: 120, windupMs: 450, recoverMs: 350 }, power: 0.9, gapMs: [500, 1100],
   },
 };
+
+/** What a creature's attack is called, a boss's among them; null for an ordinary blow. */
+export const attackNameKo = (monsterId: string, attackId: string | null | undefined): string | null => (attackId
+  ? getMonster(monsterId)?.abilities.find((a) => a.id === attackId)?.nameKo ?? BOSS_PATTERNS[monsterId]?.find((p) => p.id === attackId)?.nameKo
+    ?? (BOSS_BASICS[monsterId]?.id === attackId ? BOSS_BASICS[monsterId]!.nameKo : null) : null);
 
 export const BOSS_PATTERNS: Record<string, BossPatternDef[]> = {
   koboldLord: [

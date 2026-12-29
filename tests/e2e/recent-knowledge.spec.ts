@@ -11,7 +11,7 @@ const NOTHING = '확인하지 않은 새 지식이 없습니다.';
 const LORD = '일루팡 더 코볼트 로드';
 
 let n = 0;
-/** Signs a new account in, with a character. */
+/** Signs a new account in, with a character that has not answered at the gate (A61): it knows of nothing yet. */
 async function enter(api: APIRequestContext) {
   const id = Date.now().toString(36).slice(-6) + n++;
   await post(api, '/api/auth/dev-login', { name: `recent-${id}` });

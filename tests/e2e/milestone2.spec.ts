@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advancePinned, gotoNav, openSetting, openView, pickGround, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, gotoNav, openSetting, openView, pickGround, pinOrigin, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /**
  * Milestone 2 browser verification: offline hunting with a safety policy, low-HP warnings,
@@ -38,6 +38,7 @@ async function newCharacter(page: Page, user: string, originSeed?: number) {
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   return name;
 }

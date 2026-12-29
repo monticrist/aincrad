@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { gotoNav, openEntry, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { gotoNav, openEntry, pinOrigin, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /** Pinned characters and scouting trip (dev fixtures): the scout reaches town safely (checked by running this spec). */
 const SCOUT_SEED = 3;
@@ -29,6 +29,7 @@ async function newCharacter(page: Page, user: string) {
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   return name;
 }

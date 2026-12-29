@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openEntry, openView, sidewaysScroll } from './fixtures.ts';
+import { openEntry, openView, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /**
  * Raid Operation R1 in the browser: leaders assign party missions in raid preparation (within their authority), the
@@ -25,6 +25,7 @@ async function newCharacter(page: Page, user: string) {
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click();
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   expect((await page.request.post('/api/dev/character', { data: { level: 6, items: { healingPotion: 6 } } })).ok()).toBe(true);
   return name;

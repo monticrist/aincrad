@@ -38,6 +38,7 @@ Each milestone ships as an integrated, tested, committed feature set. Status is 
 | Booking the boss room, setting out, the beaten floor | Covered (`milestone5.spec.ts`, `raid-operation.spec.ts`, `climb.spec.ts`); the clock itself is tested on the server (`raid-booking.api.test.ts`) |
 | Finding a town, walking there and hunting from it; a far ground in one press; a companion's information; the way home chosen or changed | Covered (`tests/e2e/towns.spec.ts`). A retreat forced by low HP is covered on the server and in the engine (`towns.api.test.ts`, `ground.test.ts`) |
 | Mixed groups on the hunting stage | Covered (`tests/e2e/party-pack.spec.ts`) |
+| The first quarter of an hour with a companion, from the gate to going out again; refusing | Covered (`tests/e2e/opening.spec.ts`) |
 | Hearing of a story, taking it on, progress and new scenes from a hunt, a fork, an ending, passing it on | Covered (`tests/e2e/stories.spec.ts`) |
 | Resting in the field: its price in the settings, a rest and a camp under way, being found, stress, the report | Covered (`tests/e2e/rest.spec.ts`) |
 | Choosing a floor; hunting, shop, quests, party and raid there | Covered (`tests/e2e/floors.spec.ts`); a raid seen from another floor uses a changed response, since only floor 1 has a boss raid |
@@ -201,6 +202,20 @@ Until the first raid people live on floor 1 for a long time. There is more of it
 - [x] Pages: 세상 소식 on the dashboard, marks on grounds and towns, a shop by town, 소식 under the world map. On a phone the towns one is
       not in are folded to two lines, so that seven of them fit the layout budget.
 - [x] Floors 3 to 5 have troubles of their own, and towns their place on the world map (next section).
+
+## The first quarter of an hour, and what a raid is told (A61, 2026-12-29)
+Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), problems 1, 2 and 4. Rules and measurements: [QUESTS.md](QUESTS.md) 7-0.
+- [x] A new character is asked along at the gate; first fight, first fork, first level and first growth choice happen inside one story, in about
+      7 minutes instead of 22 to a fork without any level. Sixty characters with each of the four companions: none died, also not in the four hours after.
+- [x] Whoever refuses, walks past or goes their own way finds the dashboard as it was, and the story waits for them. Characters from before see nothing of it.
+- [x] The dashboard's one yellow button is 사냥터 고르기, no longer the training. A hunter alone is told that companions cost nothing on a hunt.
+- [x] A raid is told how few it is before it sets out, and first of all after a defeat.
+- [x] A death in a raid was recorded as "0 damage at 0 HP". It now names the blow, its damage and the HP it met, and keeps the last five blows.
+      The record is taken beside the fight: all ten old rule sets replay as before (`flow-fingerprint.mjs --check`).
+- [x] Migration `0030_opening`: one new column, empty for everybody alive.
+- [ ] Whether people who do not know the game enjoy it more: nobody has been asked. How to find out is in the critique, section 7.
+- [ ] Left of the critique: the return as a scene instead of totals, three attitudes before the hunting settings, a way for a lone player into the
+      raid, the boss of floor 2, and what to take out (its section 6, but for the training button).
 
 ## What the handover left open, and floors 3 to 5 made wide (A59, A60, 2026-12-29)
 - [x] A purchase or sale is named by the press of its button. Asked for again after a lost answer, it is done once. `shop-once.spec.ts`.

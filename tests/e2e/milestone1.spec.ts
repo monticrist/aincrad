@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openView, sidewaysScroll } from './fixtures.ts';
+import { openView, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /**
  * Milestone 1 browser verification: real interactions against an isolated server.
@@ -49,6 +49,7 @@ test('login → character creation → idle training → level-up choice → ski
   await noHorizontalOverflow(page);
   await shot(page, '02-create', p);
   await submit.click();
+  await goAlone(page);
 
   // Dashboard: activity bar shows identity, HP and safe-zone risk with text (not color only)
   const bar = page.getByRole('region', { name: '현재 상태' });
@@ -127,6 +128,7 @@ test('connection loss shows a reconnection state and recovers', async ({ page },
   await page.getByLabel('이름', { exact: true }).fill(`N${Math.floor(Math.random() * 1e6)}`);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('heading', { name: '현재 활동' })).toBeVisible();
 
   await page.route('**/api/**', (route) => route.abort('internetdisconnected'));
@@ -146,6 +148,7 @@ test('navigation adapts: rail on desktop, tab bar on mobile', async ({ page }, i
   await page.getByLabel('이름', { exact: true }).fill(`V${Math.floor(Math.random() * 1e6)}`);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('heading', { name: '현재 활동' })).toBeVisible();
   const mobile = info.project.name === 'mobile-390';
   await expect(page.getByRole('navigation', { name: '하단 메뉴' })).toBeVisible({ visible: mobile });

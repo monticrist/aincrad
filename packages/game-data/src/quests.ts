@@ -56,6 +56,8 @@ export interface QuestChoiceDef {
   reward?: QuestReward;
   rewardKo?: string;
   next?: QuestNext;
+  /** taking this way turns a hunt that is under way home to that town, and the choice says so */
+  homeward?: string;
 }
 
 export interface QuestStepDef {
@@ -74,6 +76,8 @@ export interface QuestStepDef {
   next?: QuestNext;
   /** what one is told as it opens, such as the way to a town (observations) */
   tells?: Record<string, number>;
+  /** what is said at one's side while it goes on, from its beginning to its end */
+  asidesKo?: string[];
 }
 
 export interface QuestEndingDef {
@@ -83,6 +87,24 @@ export interface QuestEndingDef {
   reward: QuestReward;
   /** what stays behind: a line about the town from then on */
   trace: { town: string; textKo: string };
+}
+
+/**
+ * The same story gone through with a companion at one's side (A61): its steps, forks and endings are the same ones; what reads
+ * otherwise, what goes quicker because somebody knows where to look, and what is given sooner is written over them.
+ */
+export interface QuestBeside {
+  /**
+   * The companions it can be, the first of them living the one it is. The texts are written with the name of the first; whoever
+   * steps in for them is put in its place, so all of these names end in a vowel.
+   */
+  who: string[];
+  /** what they say when they ask one along, when one has grown for the first time, and when it is over */
+  asksKo: string;
+  grownKo: string;
+  partsKo: string;
+  steps: Record<string, Partial<Pick<QuestStepDef, 'textKo' | 'requirement' | 'requirementKo' | 'asidesKo'>> & { branches?: Record<string, Pick<QuestChoiceDef, 'reward' | 'homeward'>> }>;
+  endings: Record<string, Partial<Pick<QuestEndingDef, 'textKo' | 'reward'>>>;
 }
 
 /** How one comes to hear of a story. Everything named has to hold at once. */
@@ -122,6 +144,7 @@ export interface QuestDef {
   party?: number;
   /** stories that belong together share one of these */
   arcKo?: string;
+  beside?: QuestBeside;
   canon: boolean;
   canonRef?: string[];
 }
@@ -180,6 +203,9 @@ export const QUESTS: readonly QuestDef[] = [
   ...STORIES_2,
   ...STORIES_3, ...STORIES_4, ...STORIES_5,
 ];
+
+/** The story every new character is asked into at the west gate, before anything else (A61). */
+export const OPENING_STORY = 'f1-runaway';
 
 export function getQuest(id: string): QuestDef | undefined {
   return QUESTS.find((q) => q.id === id);

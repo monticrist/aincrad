@@ -7,6 +7,9 @@ import { addEvent } from './events.ts';
 
 /** Who is in a raid, when it sets out, and what happens when it ends: shared by the raid and climb pages, a battle's end and a death. */
 
+/** Too few for a fight that is made for a full raid (A61). */
+export const isThin = (people: number) => people < BALANCE.capacity.raidMembers * BALANCE.raid.thinBelow;
+
 /** Puts one line in the feed of every player of the raid (or of one of its parties). */
 export async function tellRaid(tx: Tx, raidId: string, type: string, payload: Record<string, unknown>, at: Date, partyId?: string) {
   const ms = await tx.select({ id: partyMembers.characterId }).from(partyMembers).innerJoin(parties, eq(parties.id, partyMembers.partyId))

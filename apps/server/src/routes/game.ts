@@ -9,7 +9,7 @@ import { lifeActionSchema } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
+  type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, openingSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, stopActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
   knowledgeSeenSchema, answerLetterSchema, invitePlayerSchema, leadPartySchema, partyNoticeSchema, seekPartySchema,
@@ -21,7 +21,7 @@ import { accountKnowledge, activities, characters, inventoryItems, partyMembers,
 import { BALANCE, getHuntingArea, getItem, incident } from '@aincrad/game-data';
 import { factKind, getTown, maxHpFor } from '@aincrad/game-engine';
 import { GameError } from '../errors.ts';
-import { devAdvance, keepWorld, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
+import { devAdvance, headHome, keepWorld, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
 import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOrigin, findLivingCharacter, readOrigin, redrawOrigin, setSkillSlot } from '../services/characters.ts';
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { areaViews } from '../services/hunting.ts';
@@ -31,6 +31,7 @@ import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/k
 import { membershipOf, createParty, dismissMember, hireNpc, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
 import { answerLetter, askToJoin, endParty, handLead, invitePlayer, joinParty, leaveParty, letterParties, postNotice, seekParty, waitingLetters, wasSeen } from '../services/partyPeople.ts';
 import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
+import { answerOpening, openingView } from '../services/opening.ts';
 import { acceptQuest, advanceQuest, copyNotice, publishQuest, pursueQuest, questGlance, questMarks, questsResponse, readQuest, seeQuests, settleQuests } from '../services/questLog.ts';
 import { errandMarks, handErrand, leaveErrand, takeErrand } from '../services/errands.ts';
 import { climbResponse } from '../services/climb.ts';
@@ -76,6 +77,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       partyLetters: ch ? await waitingLetters(db, ch.id, t) : 0,
       quests: ch ? await questGlance(db, ch, t) : null,
       around: ch ? await worldView(db, ch, t) : null,
+      opening: ch ? await openingView(db, ch, t) : null,
     };
   }
 
@@ -103,7 +105,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   app.addHook('preHandler', async req => {
     if (req.method !== 'POST' || !req.account) return;
     const path = req.url.split('?')[0]!;
-    if (!/^\/api\/(party|raid|quests|errands|presets|activity|hunting|market|knowledge|world)(\/|$)/.test(path)) return;
+    if (!/^\/api\/(party|raid|quests|errands|presets|activity|hunting|market|knowledge|world|opening)(\/|$)/.test(path)) return;
     const at = now();
     await settleAccount(db, req.account.id, at);
     await settleBattlesOf(db, req.account.id, at);
@@ -436,8 +438,16 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const account = requireAccount(req);
     await settleAccount(db, account.id, now());
     await settleQuests(db, account.id, now());
-    const r = await advanceQuest(db, account.id, parse(questParam, req.params).id, parse(advanceQuestSchema, req.body).branch, now());
+    const { homeward, ...r } = await advanceQuest(db, account.id, parse(questParam, req.params).id, parse(advanceQuestSchema, req.body).branch, now());
+    if (homeward) await headHome(db, account.id, homeward, now());
     return { quests: await questsOut(account.id), ...r };
+  });
+  /** What a new character answers whoever stops it at the gate, and how the two of them part (A61). */
+  app.post('/api/opening', mutateLimit, async (req): Promise<DashboardResponse> => {
+    const account = requireAccount(req);
+    const { answer, acknowledgeRisk } = parse(openingSchema, req.body);
+    await answerOpening(db, account.id, answer, acknowledgeRisk, now());
+    return dashboard(account.id);
   });
   app.post('/api/quests/:id/pursue', mutateLimit, async (req): Promise<QuestsResponse> => {
     const account = requireAccount(req);

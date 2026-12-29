@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advancePinned, openSetting, openView, pickGround, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, openSetting, openView, pickGround, pinOrigin, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /** Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. */
 const PACK_SEED = 3;
@@ -17,6 +17,7 @@ test('a full party of six meets a full pack on the west field (A34 capacity)', a
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
 
 

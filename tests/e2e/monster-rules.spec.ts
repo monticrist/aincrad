@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advancePinned, openSetting, openSpecies, openView, pickGround, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, openSetting, openSpecies, openView, pickGround, pinOrigin, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /**
  * Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. Under this
@@ -20,6 +20,7 @@ test('scout first, then set, save and clear a discovered species exception', asy
   await page.getByLabel('이름', { exact: true }).fill(name);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' }).getByText(name)).toBeVisible();
   await page.goto('/hunting');
   await openView(page, '몬스터별');

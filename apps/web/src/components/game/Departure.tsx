@@ -1,8 +1,9 @@
 import { Link } from 'react-router';
-import { ko, type CharacterView, type HuntingAreaView, type HuntingPolicy } from '@aincrad/shared';
+import { ko, type CharacterView, type HuntingAreaView, type HuntingPolicy, type RiskLevel } from '@aincrad/shared';
 import { breaksAt, repairLine, restsBelow } from '@aincrad/game-engine/public';
 import { walkMinutes } from '../../lib/format.ts';
 import { hpMarks, sparesOf } from '../../lib/policy.ts';
+import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 import { Plate } from '../ui/Plate.tsx';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
@@ -62,11 +63,29 @@ export function Departure({ c, area, policy, potions, crystals, mates, forecast,
       {weapon && unslotted && <StatusLine tone="caution">{H.weaponUnslotted} <Link to="/skills">{ko.nav.skills}</Link></StatusLine>}
       {potions === 0 && <StatusLine tone="caution">{H.noPotions(policy.potionAt)} <Link to="/inventory#shop">{ko.inventory.shop(c.town.nameKo)}</Link></StatusLine>}
       <div className="departure-party">
-        <p><strong>{[c.name, ...mates.map((m) => m.name)].join(' · ')}</strong> <Link to="/party">{ko.nav.party}</Link></p>
+        <p><strong>{[c.name, ...mates.map((m) => m.name)].join(' · ')}</strong> <Link to="/party">{mates.length ? ko.nav.party : H.soloFind}</Link></p>
         {forecast && <p className="num">{forecast}</p>}
         <p className="muted">{hired ? H.groupWarning : H.soloWarning}</p>
+        {!mates.length && <p>{H.soloHint}</p>}
       </div>
     </Plate>
+  );
+}
+
+/** Said once more before a ground that is not known to be safe, where the whole card is not on the page. */
+export function ConfirmHunt({ open, areaKo, risk, policy, potions, busy, onCancel, onConfirm }: {
+  open: boolean; areaKo: string; risk: RiskLevel; policy: HuntingPolicy; potions: number; busy: boolean; onCancel: () => void; onConfirm: () => void;
+}) {
+  return (
+    <ConfirmDialog open={open} title={H.confirmTitle} confirmLabel={H.confirmGo} cancelLabel={H.cancel} busy={busy} onCancel={onCancel} onConfirm={onConfirm}>
+      <p className="confirm-target"><strong>{areaKo}</strong> <RiskBadge level={risk} /></p>
+      <p>{H.confirmBody}</p>
+      <ul className="confirm-list">
+        {limits(policy, potions).map(([name, value]) => <li key={name}>{name}: {value}</li>)}
+        <li>{H.supplies}: {H.potions(potions)}</li>
+      </ul>
+      <p className="confirm-note">{H.policyNote}</p>
+    </ConfirmDialog>
   );
 }
 

@@ -42,6 +42,10 @@ server-only; before, the web bundle carried it to everybody.
 **Where they hunt.** Nobody goes alone into a ground whose risk is told as high. At 갈밭나루, 등잔골 and Taran every ground beside the town is one of
 those, so their people live on the ground from which the way there leaves (`homeGrounds`): the eastern pass on floor 1, the savanna on floor 2.
 
+**The first one comes to you (A61).** A new character is asked along by Mio at the west gate, or by Tabi, Marta or Ode if Mio is dead or would not follow
+a Lv 1. It is an ordinary hire into an ordinary party of the new character: a hunt costs no fee, the companion's level is what their life has made it, and they can be let go
+like anybody. Before, nothing recommended going out with companions, and the line on the party page read as if it cost something; it now says what it brings.
+
 **Names.** A companion must not carry the name of somebody else in a story: the stonemason of 울바스 was called 브람 like the scout of Tolbana, and is 홀름 now.
 
 **Kept as it was:** the same companion can be hired by several parties at once. Exclusive hiring would let the first eleven players leave none for

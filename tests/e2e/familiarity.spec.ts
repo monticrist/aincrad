@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { advancePinned, openSetting, openView, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, openSetting, openView, pinOrigin, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /** Pinned character and hunt (dev fixtures): survives the one-minute hunt and is attacked by a fang (checked by running this spec). */
 const STUDY_SEED = 2;
@@ -19,6 +19,7 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   await page.getByLabel('이름', { exact: true }).fill(`연습${Date.now().toString().slice(-9)}`);
   await page.getByText('레이피어', { exact: true }).click();
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   const partner = page.getByLabel('대련 상대 무기', { exact: true });
   const technique = page.getByLabel('훈련할 소드 스킬', { exact: true });
   await expect(technique).toHaveValue('');
@@ -144,6 +145,7 @@ test('한손검 unlocks Vertical without inheriting Slant practice', async ({ pa
   // the weapon skill and the Sword Skill it brings are named before one goes in
   await expect(page.getByRole('region', { name: '한손검으로 싸우기' })).toContainText('첫 소드 스킬 ‘슬랜트’');
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   const weapon = page.getByLabel('단련할 무기 스킬');
   const technique = page.getByLabel('훈련할 소드 스킬');
   const start = page.getByRole('button', { name: '훈련 시작' });

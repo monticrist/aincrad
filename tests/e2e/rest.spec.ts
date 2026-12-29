@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { CharacterView } from '@aincrad/shared';
-import { openSetting, openView, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { openSetting, openView, pinOrigin, sidewaysScroll, answerAlone } from './fixtures.ts';
 
 /**
  * Rest and stress (A48): what a rest line costs is on the page where it is set; a resting hunter is seen resting, not
@@ -16,6 +16,7 @@ async function enter(page: Page, prefix: string, level: number, items: Record<st
   await post(page, '/api/auth/dev-login', { name: `${prefix}-${id}` });
   await pinOrigin(page, 11);
   await post(page, '/api/characters', { name: `${prefix[0]!.toUpperCase()}${id}`, startingWeapon: 'oneHandedSword' });
+  await answerAlone(page.request);
   await post(page, '/api/dev/character', { level, items });
 }
 /** The last fifteen seconds were a rest itself, not the settling in before it: that is what the stage has to show. */

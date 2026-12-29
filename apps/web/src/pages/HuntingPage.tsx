@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { Swords } from 'lucide-react';
 import {
   CHAIN_BASIC, CHAIN_WAIT, ko, PARTY_ORDERS, PARTY_ORDER_INFO, canUsePartyOrder, restLine, TABLE_SLOTS, type PartyOrder, type HuntingAreasResponse,
-  type HuntingPolicy, type PartyResponse, type RiskLevel, type SpeciesTables, type SpeciesTimetable, type TownPlaceView,
+  type HuntingPolicy, type PartyResponse, type SpeciesTables, type SpeciesTimetable, type TownPlaceView,
 } from '@aincrad/shared';
 import { activeSkill, fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
 import { breaksAt, handlingMultiplier, repairLine, restsBelow } from '@aincrad/game-engine/public';
@@ -33,13 +33,11 @@ import { PartyTimeline, type PartyLane } from '../components/game/PartyTimeline.
 import { StoryGlance } from '../components/game/StoryMarks.tsx';
 import { TownGrounds } from '../components/game/TownGrounds.tsx';
 import { myTimeline } from '../lib/kit.ts';
-import { potionsLeft, weaponless } from '../lib/policy.ts';
+import { isRisky, potionsLeft, weaponless } from '../lib/policy.ts';
 import { useView, useWide } from '../lib/view.ts';
 
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 const K = ko.hunting.towns;
-/** Ground one sets foot on only after saying so. */
-const isRisky = (risk: RiskLevel) => ['high', 'uncertain', 'immediate'].includes(risk);
 
 /** Policy with defaults filled and keys sorted, to tell whether local edits differ from the running hunt. */
 function canon(p: HuntingPolicy): string {

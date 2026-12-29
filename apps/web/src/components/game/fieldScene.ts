@@ -152,12 +152,13 @@ export function paintSky(c: Ctx, w: number, h: number, scene: Scene, scroll: num
   }
 }
 
-export function makeLandscape(scene: Scene) {
+/** The ground of a field under its sky; `sky: false` for a scene seen from nearer, which paints one of its own behind it. */
+export function makeLandscape(scene: Scene, sky = true) {
   const texture = groundTexture(scene);
   return (c: Ctx, l: Layout, scroll: number, direction: number) => {
     const { x, y, rx, ry, point } = l;
     const w = x * 2, h = y / 0.52;
-    paintSky(c, w, h, scene, scroll);
+    if (sky) paintSky(c, w, h, scene, scroll);
     const deep = Math.min(23, ry * 0.14);
     poly(c, '#456657', x - rx, y, x, y + ry, x, y + ry + deep, x - rx, y + deep);
     poly(c, '#344853', x, y + ry, x + rx, y, x + rx, y + deep, x, y + ry + deep);

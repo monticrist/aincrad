@@ -15,7 +15,7 @@ import type { Db, Tx } from '../db/client.ts';
 import { activities, characterEvents, characterQuests, characterSkills, characters, type ActivityState, gardenPlots } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { eachInTurn, inTurns, Turnstile } from '../turns.ts';
-import { campReportView, createPendingChoices, lockLivingCharacter, type CharacterRow } from './characters.ts';
+import { campReportView, createPendingChoices, findLivingCharacter, lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { killCharacter } from './death.ts';
 import { addEvent, retellEvent } from './events.ts';
 import { consumeStack, grantItem, inventoryOf, itemName, repairAll, settleWeapons, spareWeapons, weaponOf } from './inventory.ts';
@@ -25,7 +25,7 @@ import { calledHome, departureOf } from './raidRoster.ts';
 import { floorCleared } from './quests.ts';
 import { followHunt, quarryIn, sparedIn, storiesOf } from './questLog.ts';
 import { errandsOf, followErrands, hearErrands } from './errands.ts';
-import { estimateAreaRisk } from './hunting.ts';
+import { estimateAreaRisk, needsWord } from './hunting.ts';
 import { addDeeds, takeSteps, troubledGrounds, worldIn } from './world.ts';
 import { matesOf, partyWord, recallTo, sharedFacts, whereabouts } from './towns.ts';
 
@@ -654,9 +654,7 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     if (loaded.state.weaponDurability! <= repairLine(req.policy)) throw new GameError('weapon_worn');
     checkHuntChoices(req.policy, loaded.state.weaponSkill, at.facts, ch.huntingPolicy);
     const risk = estimateAreaRisk(area, at.facts, ch.level);
-    if ((risk === 'high' || risk === 'uncertain' || risk === 'immediate') && !req.acknowledgeRisk) {
-      throw new GameError('risk_not_acknowledged');
-    }
+    if (needsWord(risk) && !req.acknowledgeRisk) throw new GameError('risk_not_acknowledged');
     await replaceActivity(tx, ch, now);
     // Near grounds are reached at once; a far one is walked to, and the hunt begins there by itself (A44).
     const far = route ? 0 : boutsToGround(area, at.here, at.routes);
@@ -670,7 +668,8 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     const companions = (departure?.allies ?? []).map((a) => ({
       key: a.key, name: a.nameKo, role: a.role, kind: a.kind, hp: a.hp ?? a.maxHp, maxHp: a.maxHp, timeline: timelineOf(a),
     }));
-    await tx.update(characters).set({ huntingPolicy: req.policy }).where(eq(characters.id, ch.id));
+    // whoever goes out by itself has walked past the one at the gate, and whoever had parted there for now is out again (A61)
+    await tx.update(characters).set({ huntingPolicy: req.policy, ...(ch.opening && ch.opening !== 'together' && { opening: null }) }).where(eq(characters.id, ch.id));
     await tx.insert(activities).values({
       characterId: ch.id, type: 'hunting', params: { areaId: area.id, locationId: area.id, policy: req.policy, ...(route && { travelTo: route.town }) },
       startedAt: now, checkpointAt: now, rngState: randomInt(0, 2 ** 31 - 1),
@@ -714,6 +713,13 @@ export async function stopActivity(db: Db, accountId: string, now: Date, reason:
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
     await addEvent(tx, ch.id, 'activity_stopped', { reason: 'player', totals: existing.totals }, now);
   });
+}
+
+/** A choice that leads back to a town turns the hunt that is under way (A61); whoever is in a town already has nothing to turn. */
+export async function headHome(db: Db, accountId: string, town: string, now: Date) {
+  const ch = await findLivingCharacter(db, accountId);
+  const [act] = ch ? await db.select({ type: activities.type }).from(activities).where(eq(activities.characterId, ch.id)) : [];
+  if (act?.type === 'hunting') await stopActivity(db, accountId, now, 'player', town);
 }
 
 /**

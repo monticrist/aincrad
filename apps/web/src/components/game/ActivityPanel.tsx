@@ -59,7 +59,7 @@ function Idle({ c }: { c: CharacterView }) {
         <RiskBadge level={c.town.safeZone ? 'safeZone' : 'low'} />
       </div>
       <p className="activity-alt">
-        <Link className="btn" data-kind="secondary" data-size="md" to="/hunting"><Swords aria-hidden="true" strokeWidth={1.75} />{ko.activity.goHunting}</Link>
+        <Link className="btn" data-kind="primary" data-size="md" to="/hunting"><Swords aria-hidden="true" strokeWidth={1.75} />{ko.activity.goHunting}</Link>
         <span className="muted">{ko.activity.goHuntingHint}</span>
       </p>
       <section className="activity-train" aria-label={ko.activity.trainHere}>
@@ -89,7 +89,6 @@ function Idle({ c }: { c: CharacterView }) {
             </select>
           </div>
           <Button
-            kind="primary"
             icon={<Play aria-hidden="true" strokeWidth={1.75} />}
             onClick={() => run('start', () => api.startTraining(skillId, opponent || undefined, move?.id))}
             busy={busy === 'start'}

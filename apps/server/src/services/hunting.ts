@@ -21,6 +21,9 @@ export function estimateAreaRisk(area: HuntingAreaDef, known: Facts, level: numb
   return 'uncertain';
 }
 
+/** Ground one is let onto only after saying that one knows. */
+export const needsWord = (risk: RiskLevel) => risk === 'high' || risk === 'uncertain' || risk === 'immediate';
+
 /** Rounds to the nearest 100 ms ("about 1.0 s"). */
 const about = (ms: number) => Math.round(ms / 100) * 100;
 

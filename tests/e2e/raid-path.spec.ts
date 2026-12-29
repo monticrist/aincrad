@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { sidewaysScroll, goAlone } from './fixtures.ts';
 
 /** Hunting → exploration → growth → raid: the path shows one next step and follows what the player does. */
 test('the raid path leads from a new character to the quest and stays on the raid page', async ({ page }, info) => {
@@ -13,6 +13,7 @@ test('the raid path leads from a new character to the quest and stays on the rai
   await page.getByLabel('이름', { exact: true }).fill(`P${Math.floor(Math.random() * 1e7)}`);
   await page.getByText('한손검', { exact: true }).click();
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
 
   const path = page.getByRole('region', { name: '제1층 보스까지' });
   await expect(path.getByRole('listitem')).toHaveCount(7);

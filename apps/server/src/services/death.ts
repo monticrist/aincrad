@@ -1,6 +1,6 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { DeathView } from '@aincrad/shared';
-import { getHuntingArea, getMonster } from '@aincrad/game-data';
+import { attackNameKo, getHuntingArea, getMonster } from '@aincrad/game-data';
 import type { DeathCause } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterDeaths, characterSkills, characters, gardenPlots, inventoryItems, raids } from '../db/schema.ts';
@@ -70,7 +70,7 @@ export async function pendingDeathView(db: Db, accountId: string): Promise<Death
     areaName: d.areaId ? getHuntingArea(d.areaId)?.nameKo ?? null : null,
     cause: {
       monsterName: monster?.nameKo ?? d.cause.monsterId,
-      abilityName: d.cause.abilityId ? monster?.abilities.find((a) => a.id === d.cause.abilityId)?.nameKo ?? null : null,
+      abilityName: attackNameKo(d.cause.monsterId, d.cause.abilityId),
       combatMs: d.cause.combatMs,
       damage: d.cause.damage,
       hpBefore: d.cause.hpBefore,

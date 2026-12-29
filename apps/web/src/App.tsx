@@ -12,6 +12,7 @@ import { DashboardPage } from './pages/DashboardPage.tsx';
 import { CharacterPage } from './pages/CharacterPage.tsx';
 import { SkillsPage } from './pages/SkillsPage.tsx';
 import { MorePage } from './pages/MorePage.tsx';
+import { OpeningMeet, OpeningPage } from './pages/OpeningPage.tsx';
 import { DeathPage } from './pages/DeathPage.tsx';
 
 const HuntingPage = lazy(() => import('./pages/HuntingPage.tsx').then((m) => ({ default: m.HuntingPage })));
@@ -56,20 +57,29 @@ function Boot({ rows, slow }: { rows: number; slow: string }) {
   );
 }
 
+/** Where one starts: with whoever walks along with a new character, and from then on with how things stand. */
+function FirstPage() {
+  const { data } = useGame();
+  return data?.opening && data.character ? <OpeningPage o={data.opening} c={data.character} /> : <DashboardPage />;
+}
+
 function Gate() {
   const { me, data } = useGame();
+  const { pathname } = useLocation();
   const stage = !me?.account ? 'login' : !data?.character ? 'create' : 'game';
   if (!me) return <Boot rows={3} slow={ko.status.waking} />;
   if (!me.account) return <LoginPage />;
   if (!data) return <Boot rows={4} slow={ko.status.catchingUp} />;
   if (!data.character && data.death) return <><ScrollReset stage="death" /><DeathPage death={data.death} /></>;
   if (!data.character) return <CreateCharacterPage />;
+  // somebody stands before a new character: until that is answered, nothing else is asked of it here
+  if (data.opening?.phase === 'meet' && pathname === '/') return <><ScrollReset stage="meet" /><OpeningMeet o={data.opening} c={data.character} /></>;
   return (
     <>
     <ScrollReset stage={stage} />
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<DashboardPage />} />
+        <Route index element={<FirstPage />} />
         <Route path="character" element={<CharacterPage />} />
         <Route path="skills" element={<SkillsPage />} />
         <Route path="more" element={<MorePage />} />

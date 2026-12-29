@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { sidewaysScroll, goAlone } from './fixtures.ts';
 
 /**
  * R1.5 animated combat stage at the maximum raid size: 4 parties × 7 = 28 allies against the Floor 1 boss, its
@@ -32,6 +32,7 @@ async function login(page: Page, user: string) {
   await page.getByLabel('이름', { exact: true }).fill(`S${Math.floor(Math.random() * 1e7)}`);
   await page.getByText('한손검', { exact: true }).click();
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
+  await goAlone(page);
   await expect(page.getByRole('region', { name: '현재 상태' })).toBeVisible();
 }
 

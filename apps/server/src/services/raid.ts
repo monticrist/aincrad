@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, lte, ne, sql } from 'drizzle-or
 import { BALANCE, ENCOUNTERS, getDirective, getEncounter, getNpc, type DirectiveCategory } from '@aincrad/game-data';
 import type { Tactics } from '@aincrad/game-engine';
 import {
-  OPERATION_ZONES, WAVE_ZONES, floor1Template, ko, validateOperation, type MissionStep, type OperationPlan, type RaidOperationView, type RaidResponse, type RaidView,
+  OPERATION_ZONES, WAVE_ZONES, floor1Template, ko, validateOperation, type MissionStep, type OperationPlan, type RaidOperationView, type RaidResponse, type RaidStrength, type RaidView,
 } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, battles, characters, inventoryItems, parties, partyMembers, raids, worldFloors } from '../db/schema.ts';
@@ -16,7 +16,7 @@ import { bossRoomTaken, launch, settleMembers, sharedKnowledge } from './battle.
 import { settleAccount } from './activity.ts';
 import { agreedFee } from './companions.ts';
 import { readNpcCareers } from './npcCareer.ts';
-import { bookings, calledHome, dissolveRaid, partyCount, tellRaid } from './raidRoster.ts';
+import { bookings, calledHome, dissolveRaid, isThin, partyCount, tellRaid } from './raidRoster.ts';
 import { floorCleared, hasCompletedBossQuest, requireStandingBoss } from './quests.ts';
 
 const R = BALANCE.raid;
@@ -347,6 +347,14 @@ export async function raidResponse(db: Db, accountId: string, now: Date): Promis
   };
 }
 
+/** How a raid of so many stands before this boss: it is standing, so whoever has gone in has lost. */
+async function strengthOf(db: Db, encounterId: string, people: number): Promise<RaidStrength> {
+  const size = sql<number>`(${battles.result}->'raid'->>'people')::int`;
+  const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(battles)
+    .where(and(eq(battles.encounterId, encounterId), inArray(battles.status, ['lost', 'withdrawn', 'timeout']), sql`${size} <= ${people}`));
+  return { people, full: BALANCE.capacity.raidMembers, thin: isThin(people), lostAlike: row?.n ?? 0 };
+}
+
 async function raidView(db: Db, raidId: string, meId: string, myPartyId: string): Promise<RaidView | null> {
   const [r] = await db.select().from(raids).where(eq(raids.id, raidId));
   if (!r || r.status === 'disbanded') return null;
@@ -383,6 +391,7 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string)
       isMine: x.p.id === myPartyId, isRaidLeaderParty: x.p.leaderCharacterId === r.leaderCharacterId,
     })),
     maxParties: BALANCE.capacity.raidParties,
+    strength: await strengthOf(db, enc.id, [...ready.values()].reduce((n, p) => n + p.members, 0)),
     encounter: encounterView(enc, known),
     directives: directiveViews(leaderParty?.tactics ?? ps[0]!.p.tactics, enc, shared).filter((d) => isRaidCategory(d.category)),
     battleId: running?.id ?? null,

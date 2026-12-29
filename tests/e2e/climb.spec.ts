@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { sidewaysScroll } from './fixtures.ts';
+import { sidewaysScroll, answerAlone } from './fixtures.ts';
 
 /** A young world: what this floor can still give, no attempt yet, a blank stone. Nobody is ranked against anybody. */
 test('the climb page shows the limits of the floor, its gear, and a monument still blank', async ({ page }, info) => {
@@ -8,6 +8,7 @@ test('the climb page shows the limits of the floor, its gear, and a monument sti
   const id = Date.now().toString(36).slice(-6);
   expect((await page.request.post('/api/auth/dev-login', { data: { name: `climb-${id}` } })).ok()).toBe(true);
   expect((await page.request.post('/api/characters', { data: { name: `C${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
+  await answerAlone(page.request);
 
   await page.goto('/climb');
   await expect(page.getByRole('heading', { level: 1, name: '등반', exact: true })).toBeVisible();
@@ -34,6 +35,7 @@ test('the monument keeps the party leaders and the Last Attack of the raid that 
   const id = Date.now().toString(36).slice(-6);
   expect((await page.request.post('/api/auth/dev-login', { data: { name: `stone-${id}` } })).ok()).toBe(true);
   expect((await page.request.post('/api/characters', { data: { name: `S${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
+  await answerAlone(page.request);
   const own = await (await page.request.get('/api/climb')).json();
   const day = (n: number) => new Date(Date.UTC(2026, 10, n, 12)).toISOString();
   const soon = (h: number) => new Date(Math.ceil(Date.now() / 1_800_000) * 1_800_000 + h * 3_600_000).toISOString();
@@ -84,6 +86,7 @@ test('a beaten floor offers no raid any more', async ({ page }, info) => {
   const id = Date.now().toString(36).slice(-6);
   expect((await page.request.post('/api/auth/dev-login', { data: { name: `done-${id}` } })).ok()).toBe(true);
   expect((await page.request.post('/api/characters', { data: { name: `D${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
+  await answerAlone(page.request);
   await page.route('**/api/raid', (r) => r.fulfill({ json: { floor: 1, hasBoss: true, raid: null, openRaids: [], createBlockedKo: '이 층의 보스는 이미 쓰러졌습니다. 다시 도전할 수 없습니다.', joinBlockedKo: null, floorCleared: true, timetable: null } }));
   await page.route('**/api/raid-path', (r) => r.fulfill({ json: { floor: 1, cleared: true, openFloor: 2, steps: [], next: null } }));
   await page.goto('/raid');
@@ -99,6 +102,7 @@ test('a raid report shows each part without a ranking', async ({ page }, info) =
   const id = Date.now().toString(36).slice(-6);
   expect((await page.request.post('/api/auth/dev-login', { data: { name: `report-${id}` } })).ok()).toBe(true);
   expect((await page.request.post('/api/characters', { data: { name: `R${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
+  await answerAlone(page.request);
   await page.goto('/raid-lab?preset=party6&parties=2&sentinels=0&rules=combat-1.9&loadout=experienced&seed=5');
   const run = page.waitForResponse((r) => r.url().endsWith('/raid-lab/run'));
   await page.getByRole('button', { name: '새 레이드 시작' }).click();

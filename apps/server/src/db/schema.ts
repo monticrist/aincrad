@@ -55,6 +55,11 @@ export const characters = pgTable('characters', {
   startingWeapon: text('starting_weapon').notNull(),
   rngSeed: integer('rng_seed').notNull(),
   huntingPolicy: jsonb('hunting_policy').$type<HuntingPolicy>(),
+  /**
+   * How far the first story of a new character has come (A61): somebody stands before it and asks, it goes along with them, or it
+   * is over and they part for now. Null: there is nothing of the kind, as for every character made before.
+   */
+  opening: text('opening', { enum: ['meet', 'together', 'farewell'] }),
   /** when the player last looked in, to within a few minutes: a party can tell that somebody is away (A57) */
   lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
   /** wants to be found by a party (A57) */
@@ -591,6 +596,8 @@ export interface BattleResult {
   rewards: Record<string, { xp: number; col: number; items: Record<string, number>; died: boolean; hpEnd: number; potionsUsed: number }>;
   /** floor boss raids (A38): how far it got, who ended it, and everyone's part (by unit id) */
   raid?: {
+    /** how many went in; missing for the raids before that was kept (A61) */
+    people?: number;
     bossHpLeft: number;
     lastAttack: { unitId: string; nameKo: string; kind: 'player' | 'npc'; characterId: string | null } | null;
     contributions: Record<string, import('@aincrad/game-engine').Contribution>;

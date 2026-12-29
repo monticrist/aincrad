@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openView, sidewaysScroll } from './fixtures.ts';
+import { openView, sidewaysScroll, answerAlone } from './fixtures.ts';
 
 /** Gear by floor (A42): what a level may put on, what a floor's shop and forge offer, and nothing about the floors ahead. */
 
@@ -11,6 +11,7 @@ test('gear is bought ahead but worn from its level on', async ({ page }, info) =
   const id = Date.now().toString(36).slice(-6);
   expect((await page.request.post('/api/auth/dev-login', { data: { name: `gear-${id}` } })).ok()).toBe(true);
   expect((await page.request.post('/api/characters', { data: { name: `G${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
+  await answerAlone(page.request);
   expect((await page.request.post('/api/dev/character', { data: { items: { ironSword: 1, leatherCoat: 1, koboldScrap: 6 } } })).ok()).toBe(true);
 
   // level 1: the sword is in the bag, stronger than the one worn, and says what it takes
@@ -66,6 +67,7 @@ test('the shop has the line of the floor one stands on', async ({ page }, info) 
   const id = Date.now().toString(36).slice(-6);
   expect((await page.request.post('/api/auth/dev-login', { data: { name: `shelf-${id}` } })).ok()).toBe(true);
   expect((await page.request.post('/api/characters', { data: { name: `H${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
+  await answerAlone(page.request);
   try {
     expect((await page.request.post('/api/dev/floor', { data: { frontier: 2 } })).ok()).toBe(true);
     expect((await page.request.post('/api/travel', { data: { floor: 2 } })).ok()).toBe(true);

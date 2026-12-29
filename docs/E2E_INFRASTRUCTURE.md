@@ -75,3 +75,8 @@ They fail at `browserContext.newPage` when Playwright's ffmpeg (`ms-playwright\f
 ```powershell
 npx playwright install ffmpeg
 ```
+
+## A new character is spoken to at the gate (A61)
+Whoever opens `/` with a new character is asked along by Mio first. A test that is about something else answers with `goAlone(page)` on the page or
+`answerAlone(request)` without one (`tests/e2e/fixtures.ts`). That makes one story known. A test that needs a character who knows of nothing
+leaves the question open and does not visit `/` before the first hunt, or goes out through the API. `born()` in `people.ts` leaves it open, `newcomer()` answers.

@@ -1290,6 +1290,8 @@ export const BALANCE = {
   raid: {
     /** healing potions the raid path counts as supplied (what one member can expect to drink in a boss fight) */
     pathPotions: 3,
+    /** a raid smaller than this share of a full one is told so before it sets out, and first of all when it has lost (A61) */
+    thinBelow: 0.75,
     /** directive categories owned by the raid leader; the others belong to each party leader */
     raidCategories: ['formation', 'mechanic', 'withdrawal'] as const,
     /** boss fights may run longer than field fights */

@@ -8,7 +8,7 @@ import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
 import { OperationPlanEditor, type MissionDrafts } from '../components/game/RaidOperation.tsx';
 import { FloorPicker, TravelButton } from '../components/game/FloorPicker.tsx';
 import { RaidPath } from '../components/game/RaidPath.tsx';
-import { BookedRaids, DepartureLine, RaidBooking } from '../components/game/RaidBooking.tsx';
+import { BookedRaids, DepartureLine, RaidBooking, StrengthLine } from '../components/game/RaidBooking.tsx';
 import { describe } from '../components/game/ProgressFeed.tsx';
 import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -227,6 +227,7 @@ export function RaidPage() {
         {view === 'parties' && (
           <Plate id="raid-parties" title={raid.name} headingLevel="h1" meta={<span className="num">{K.partiesCount(raid.parties.length, raid.maxParties)}</span>} flush>
             {data?.character && data.character.floor !== raid.floor && <div className="hunt-lead"><StatusLine tone="info">{K.elsewhere(raid.floor)}</StatusLine></div>}
+            {!battling && <div className="hunt-lead"><StrengthLine s={raid.strength} /></div>}
             <ul className="mk-list">
               {raid.parties.map((p) => (
                 <li key={p.id} className="mk-row">

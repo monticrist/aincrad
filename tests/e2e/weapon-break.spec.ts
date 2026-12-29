@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { CharacterView } from '@aincrad/shared';
-import { gotoNav, openSetting, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { gotoNav, openSetting, pinOrigin, sidewaysScroll, answerAlone } from './fixtures.ts';
 
 /** Weapons break (A58): the line that sends a hunter home for a repair, the way back out, and what a break looks like. */
 const post = async (page: Page, url: string, data: object = {}) => { const r = await page.request.post(url, { data }); expect(r.ok(), `${url} ${await r.text()}`).toBe(true); return r; };
@@ -10,6 +10,7 @@ async function enter(page: Page, prefix: string, dev: object) {
   await post(page, '/api/auth/dev-login', { name: `${prefix}-${id}` });
   await pinOrigin(page, 11);
   await post(page, '/api/characters', { name: `${prefix[0]!.toUpperCase()}${id}`, startingWeapon: 'oneHandedSword' });
+  await answerAlone(page.request);
   await post(page, '/api/dev/character', dev);
 }
 async function until(page: Page, what: string, seen: (c: CharacterView) => boolean, rngState?: number) {

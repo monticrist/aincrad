@@ -6,8 +6,8 @@ import { Plate } from '../ui/Plate.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { LevelUpChoice } from './LevelUpChoice.tsx';
 
-/** The growth that waits to be chosen, the oldest level first. The one place for it: whatever tells of it leads here. */
-export function GrowthPanel({ c }: { c: CharacterView }) {
+/** The growth that waits to be chosen, the oldest level first. The one place for it: whatever tells of it leads here. `says`: what is said to it. */
+export function GrowthPanel({ c, says }: { c: CharacterView; says?: string | null }) {
   const { mutate } = useGame();
   const [busy, setBusy] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
@@ -27,7 +27,7 @@ export function GrowthPanel({ c }: { c: CharacterView }) {
       tone="caution"
       meta={<span className="num">{ko.levelUp.pending(c.pendingChoices.length)}</span>}
     >
-      <p className="muted">{ko.levelUp.explain}</p>
+      {says ? <p className="story-text">{says}</p> : <p className="muted">{ko.levelUp.explain}</p>}
       <LevelUpChoice choice={choice} attributes={c.attributes} onChoose={choose} busyIndex={busy} />
       {msg && <StatusLine tone={msg.tone} role="status">{msg.text}</StatusLine>}
     </Plate>

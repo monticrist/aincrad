@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { advancePinned, pickGround, pinOrigin, sidewaysScroll } from './fixtures.ts';
+import { advancePinned, pickGround, pinOrigin, sidewaysScroll, answerAlone } from './fixtures.ts';
 
 /**
  * Towns are found, walked between and fallen back to (A44), all from the hunting page: the list is grouped by known town,
@@ -15,6 +15,7 @@ async function enter(page: Page, prefix: string) {
   await pinOrigin(page, 11);
   const name = `${prefix[0]!.toUpperCase()}${id}`;
   expect((await page.request.post('/api/characters', { data: { name, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
+  await answerAlone(page.request);
   expect((await page.request.post('/api/dev/character', { data: { level: 12, items: { healingPotion: 20 } } })).ok()).toBe(true);
   return name;
 }

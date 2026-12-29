@@ -1,4 +1,4 @@
-import { BALANCE, type QuestDef, type QuestGoal, type QuestRequirement, type QuestStepDef } from '@aincrad/game-data';
+import { BALANCE, getNpc, type QuestDef, type QuestGoal, type QuestRequirement, type QuestStepDef } from '@aincrad/game-data';
 import type { HuntDeed } from './hunting.ts';
 
 /**
@@ -15,8 +15,8 @@ export interface QuestRun {
   stepAt: number;
   /** how far its goal has come: bouts of looking, or kills */
   have: number;
-  /** the steps that have opened, in order, and what was chosen there */
-  opened: { step: string; at: number; choice?: string }[];
+  /** the steps that have opened, in order, and what was chosen there; the first says which companion one goes through it with */
+  opened: { step: string; at: number; choice?: string; by?: string }[];
 }
 
 /** how many cells of a ground the account has mapped */
@@ -49,6 +49,33 @@ export const goalOf = (q: QuestDef, run: Pick<QuestRun, 'step'>): QuestGoal | un
   return isGoal(req) ? req : undefined;
 };
 
+const toldBeside = new Map<string, QuestDef>();
+/** The story as it is with one of its companions at one's side (A61): the same steps and ways, told and given differently. */
+export function besideOf(q: QuestDef, by: string): QuestDef {
+  const { beside } = q, who = beside?.who.includes(by) ? getNpc(by) : undefined, key = `${q.id}:${by}`;
+  if (!beside || !who) return q;
+  let told = toldBeside.get(key);
+  if (!told) {
+    const written: QuestDef = {
+      ...q,
+      steps: q.steps.map((s) => {
+        const { branches, ...over } = beside.steps[s.id] ?? {};
+        return { ...s, ...over, ...(s.branches && { branches: s.branches.map((b) => ({ ...b, ...branches?.[b.id] })) }) };
+      }),
+      ...(q.endings && { endings: q.endings.map((e) => ({ ...e, ...beside.endings[e.id] })) }),
+    };
+    // whoever steps in for the one it was written for goes by their own name in it
+    told = JSON.parse(JSON.stringify(written).replaceAll(getNpc(beside.who[0]!)!.nameKo, who.nameKo)) as QuestDef;
+    toldBeside.set(key, told);
+  }
+  return told;
+}
+/** The story as this character goes through it. */
+export const asLived = (q: QuestDef, run?: Pick<QuestRun, 'opened'>): QuestDef => {
+  const by = run?.opened[0]?.by;
+  return by ? besideOf(q, by) : q;
+};
+
 /** Where a step (or a choice made in it) leads: another step, an ending, or neither when the quest simply ends. */
 export function leadsTo(q: QuestDef, stepId: string, choice?: string): { step: string } | { ending: string } | null {
   const i = q.steps.findIndex((s) => s.id === stepId);
@@ -57,9 +84,9 @@ export function leadsTo(q: QuestDef, stepId: string, choice?: string): { step: s
   return next.startsWith('end:') ? { ending: next.slice(4) } : { step: next };
 }
 
-export function beginQuest(q: QuestDef, at: number): QuestRun {
+export function beginQuest(q: QuestDef, at: number, by?: string): QuestRun {
   const step = q.steps[0]!.id;
-  return { step, startedAt: at, stepAt: at, have: 0, opened: [{ step, at }] };
+  return { step, startedAt: at, stepAt: at, have: 0, opened: [{ step, at, ...(by && { by }) }] };
 }
 export const openStep = (run: QuestRun, step: string, at: number): QuestRun =>
   ({ ...run, step, stepAt: at, have: 0, opened: [...run.opened, { step, at }] });

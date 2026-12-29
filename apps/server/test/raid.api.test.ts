@@ -413,6 +413,42 @@ describe('raids', () => {
     expect(await lookBack()).toEqual(end);
   });
 
+  it('says how few it is before it sets out and first of all afterwards, and tells a death in it as it was (A61)', async () => {
+    const p = await player('few1', 6);
+    await handle.db.update(characters).set({ huntingPolicy: { potionAt: 0, disengageAt: 0, retreatAt: 0, crystalAt: null, swordSkills: 'balanced' } }).where(eq(characters.id, p.id));
+    await p.post('/api/party', { name: '적은 파티', role: 'striker' });
+    await finishQuest(p);
+    const alike = async () => ((await p.get('/api/raid')).json() as RaidResponse).raid!.strength;
+    expect((await p.post('/api/raid', { name: '적은 공략대' })).statusCode).toBe(200);
+    const before = await alike();
+    expect(before).toMatchObject({ people: 1, full: 48, thin: true });
+    // frail enough that the first blow is the last: what is told of it is the subject, not how one gets there
+    await handle.db.update(characters).set({ hp: 40, maxHp: 40 }).where(eq(characters.id, p.id));
+    const battleId = await setOut(p);
+    advanceSec(800);
+    const end = (await p.get(`/api/battles/${battleId}`)).json() as BattleView;
+    expect(end.status).not.toBe('won');
+    expect(end.report!.causes[0]).toBe('numbers');
+    expect(end.report!.headcount).toEqual({ people: 1, full: 48 });
+    expect(end.report!.mine!.died).toBe(true);
+    const { death } = (await p.get('/api/dashboard')).json() as DashboardResponse;
+    const { cause, finalLog } = death!;
+    expect(cause.hpBefore).toBeGreaterThan(0);
+    expect(cause.hpBefore).toBeLessThanOrEqual(40);
+    expect(cause.damage).toBeGreaterThanOrEqual(cause.hpBefore);
+    expect(cause.monsterName).not.toBe('unknown');
+    // the blow it died of is the last of those it was told with
+    expect(finalLog.at(-2)).toBe(`${cause.monsterName}${cause.abilityName ? `의 ${cause.abilityName}` : ''}에 ${cause.damage} 피해`);
+    expect(finalLog.at(-1)).toContain('토벌 중 쓰러짐');
+    expect(finalLog[0]).toContain('48명을 기준으로');
+    // the next raid no larger than this one hears of it
+    const next = await player('few2', 6);
+    await next.post('/api/party', { name: '다음 파티', role: 'striker' });
+    await finishQuest(next);
+    await next.post('/api/raid', { name: '다음 공략대' });
+    expect(((await next.get('/api/raid')).json() as RaidResponse).raid!.strength.lostAlike).toBe(before.lostAlike + 1);
+  });
+
   it('capacity (A34): a party holds 6; a party saved under the old limit keeps its 7 members but cannot enter a raid', async () => {
     const cap = BALANCE.capacity;
     expect([cap.partyMembers, cap.raidParties, cap.raidMembers]).toEqual([6, 8, 48]);

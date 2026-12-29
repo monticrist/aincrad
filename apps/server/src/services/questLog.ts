@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { BALANCE, ERRANDS, QUESTS, getHuntingArea, getMonster, getQuest, type QuestDef, type QuestLead, type QuestReward, type QuestStepDef } from '@aincrad/game-data';
+import { BALANCE, ERRANDS, OPENING_STORY, QUESTS, getHuntingArea, getMonster, getQuest, type QuestDef, type QuestLead, type QuestReward, type QuestStepDef } from '@aincrad/game-data';
 import {
-  beginQuest, deadlineOf, getTown, goalOf, goalProgress, isGoal, leadsTo, openStep, passTime, pathsFrom, questFragment as F, questStep, throughHunt,
+  asLived, beginQuest, besideOf, deadlineOf, getTown, goalOf, goalProgress, isGoal, leadsTo, openStep, passTime, pathsFrom, questFragment as F, questStep, throughHunt,
   type CellsOf, type HuntAccount, type QuestRun,
 } from '@aincrad/game-engine';
 import {
@@ -9,7 +9,7 @@ import {
   type QuestsResponse, type WeaponType,
 } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
-import { accounts, characterQuests, questNotices } from '../db/schema.ts';
+import { accounts, characterQuests, characters, partyMembers, questNotices } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { errandGlance, errandViews } from './errands.ts';
 import { findLivingCharacter, lockLivingCharacter, type CharacterRow } from './characters.ts';
@@ -27,6 +27,8 @@ import { sharedFacts } from './towns.ts';
 
 type Story = QuestDef & { lead: QuestLead };
 const isStory = (q: QuestDef): q is Story => !!q.lead;
+/** The story as this character goes through it, or went (A61). */
+const lived = <Q extends QuestDef>(q: Q, row?: Pick<QuestRow, 'opened'>) => asLived(q, row) as Q;
 const STORIES: readonly Story[] = QUESTS.filter(isStory);
 const Q = ko.quest;
 
@@ -38,7 +40,7 @@ const rowOf = (characterId: string, questId: string) => and(eq(characterQuests.c
 /** The stories a character has taken on and not finished. */
 export async function storiesOf(db: Db | Tx, characterId: string): Promise<Going[]> {
   const rows = await db.select().from(characterQuests).where(and(eq(characterQuests.characterId, characterId), eq(characterQuests.status, 'active')));
-  return STORIES.flatMap((quest) => rows.filter((row) => row.questId === quest.id).map((row) => ({ quest, row })));
+  return STORIES.flatMap((quest) => rows.filter((row) => row.questId === quest.id).map((row) => ({ quest: lived(quest, row), row })));
 }
 
 /** How much of the maps these stories ask for the account has: its own cells, and those that are common knowledge. */
@@ -157,7 +159,8 @@ export async function acceptQuest(db: Db, accountId: string, questId: string, no
     if (isStory(q) && !(await heardOf(tx, ch, q))) throw new GameError('not_found');
     await requireFloor(tx, ch, q.floor, 'not_found');
     if (q.giver && await standingIn(tx, ch) !== q.giver.town) throw new GameError('quest_away');
-    const { opened } = beginQuest(q, now.getTime());
+    const by = await companionFor(tx, ch, q);
+    const { opened } = beginQuest(q, now.getTime(), by);
     const inserted = await tx.insert(characterQuests).values({
       characterId: ch.id, questId: q.id, step: q.steps[0]!.id, startedAt: now, updatedAt: now, stepAt: now, opened, read: opened.length,
     }).onConflictDoNothing().returning();
@@ -166,18 +169,29 @@ export async function acceptQuest(db: Db, accountId: string, questId: string, no
     if (!isStory(q)) return;
     // on a companion's word one goes there, and then knows it oneself
     await addFragments(tx, accountId, [F.lead(q.id)], 'quest', now);
-    await learnStep(tx, ch, q, q.steps[0]!.id, now);
+    await learnStep(tx, ch, by ? besideOf(q, by) : q, q.steps[0]!.id, now);
   });
   await settleQuests(db, accountId, now);
 }
+/** The companion in the character's party with whom this story is lived differently (A61). */
+async function companionFor(tx: Tx, ch: CharacterRow, q: QuestDef): Promise<string | undefined> {
+  if (!q.beside) return undefined;
+  const own = tx.select({ id: partyMembers.partyId }).from(partyMembers).where(eq(partyMembers.characterId, ch.id));
+  const there = await tx.select({ npcId: partyMembers.npcId }).from(partyMembers).where(inArray(partyMembers.partyId, own));
+  return q.beside.who.find((id) => there.some((m) => m.npcId === id));
+}
 
-/** Does what the open step asks of the player, or takes a way at a fork: gives what is owed, and goes on. */
-export async function advanceQuest(db: Db, accountId: string, questId: string, branchId: string | undefined, now: Date): Promise<Omit<QuestAdvanceResult, 'quests'>> {
-  const q = getQuest(questId);
-  if (!q) throw new GameError('not_found');
+/**
+ * Does what the open step asks of the player, or takes a way at a fork: gives what is owed, and goes on. `homeward`: the way
+ * taken leads to this town, and a hunt that is under way turns round for it.
+ */
+export async function advanceQuest(db: Db, accountId: string, questId: string, branchId: string | undefined, now: Date): Promise<Omit<QuestAdvanceResult, 'quests'> & { homeward: string | null }> {
+  const def = getQuest(questId);
+  if (!def) throw new GameError('not_found');
   const result = await db.transaction(async (tx) => {
     let ch = await lockLivingCharacter(tx, accountId);
-    const [row] = await tx.select().from(characterQuests).where(rowOf(ch.id, q.id)).for('no key update');
+    const [row] = await tx.select().from(characterQuests).where(rowOf(ch.id, def.id)).for('no key update');
+    const q = lived(def, row);
     if (!row && isStory(q)) throw new GameError('not_found');
     await requireFloor(tx, ch, q.floor, 'not_found');
     if (!row) throw new GameError('not_found');
@@ -199,9 +213,9 @@ export async function advanceQuest(db: Db, accountId: string, questId: string, b
     for (const r of rewards) ch = await grant(tx, ch, r, now, q.floor);
 
     // whoever finished the last step of a quest begun before its scenes were kept has none to add to
-    const lived = row.opened.map((o, i) => (fork && i === row.opened.length - 1 ? { ...o, choice: fork.id } : o));
-    const next = to && 'step' in to ? openStep({ ...runOf(row), opened: lived }, to.step, now.getTime()) : null;
-    const opened = next?.opened ?? lived;
+    const done = row.opened.map((o, i) => (fork && i === row.opened.length - 1 ? { ...o, choice: fork.id } : o));
+    const next = to && 'step' in to ? openStep({ ...runOf(row), opened: done }, to.step, now.getTime()) : null;
+    const opened = next?.opened ?? done;
     await tx.update(characterQuests).set({
       step: next?.step ?? step.id, stepAt: next ? now : row.stepAt, have: 0, seeking: false, opened, read: opened.length,
       branch: fork?.id ?? row.branch, status: next ? 'active' : 'done', ending: ending?.id ?? null, updatedAt: now,
@@ -217,7 +231,9 @@ export async function advanceQuest(db: Db, accountId: string, questId: string, b
     await audit(tx, accountId, 'quest.advance', { questId: q.id, step: step.id, branch: fork?.id ?? null, ...(ending && { ending: ending.id }) });
     // one story can be the way into another
     if (ending) await hearOf(tx, ch, await standingIn(tx, ch), now);
-    return { rewardKo, completed: !next };
+    // whoever walked along with a new character parts from it here for now
+    if (ending && ch.opening === 'together' && q.id === OPENING_STORY) await tx.update(characters).set({ opening: 'farewell' }).where(eq(characters.id, ch.id));
+    return { rewardKo, completed: !next, homeward: fork?.homeward ?? null };
   });
   await settleQuests(db, accountId, now);
   return result;
@@ -320,8 +336,8 @@ function needOf(goal: QuestStepDef['requirement']): string | null {
     : goal?.kind === 'slay' ? N.slay(goal.count) : goal?.kind === 'wait' ? N.wait(goal.minutes) : null;
 }
 
-async function storyView(db: Db, q: Story, row: QuestRow | undefined, s: Sight): Promise<QuestView> {
-  const { ch, facts, now } = s;
+async function storyView(db: Db, def: Story, row: QuestRow | undefined, s: Sight): Promise<QuestView> {
+  const { ch, facts, now } = s, q = lived(def, row);
   const active = row?.status === 'active' ? row : undefined;
   const knows = (id: string) => facts.has(id);
   const step = active && questStep(q, active.step);
@@ -395,6 +411,16 @@ function noticesView(rows: (typeof questNotices.$inferSelect)[], s: Sight): Ques
   });
 }
 
+/** One story this character has taken on, for where it is told apart from the others. */
+export async function storyOf(db: Db, ch: CharacterRow, questId: string, now: Date): Promise<{ row: QuestRow; quest: QuestDef; view: QuestView } | null> {
+  const def = STORIES.find((q) => q.id === questId), [row] = await db.select().from(characterQuests).where(rowOf(ch.id, questId));
+  if (!def || !row) return null;
+  const quest = lived(def, row);
+  const [{ facts, told }, here, weapon, maps] = await Promise.all([
+    sharedFacts(db, ch, [`quest:${questId}:`]), standingIn(db, ch), weaponOf(db, ch), mapsFor(db, ch.accountId, [quest])]);
+  return { row, quest, view: await storyView(db, def, row, { ch, here, facts, told, now, weapon, posted: new Set(), seenAt: null, cells: cellsIn(maps) }) };
+}
+
 export async function questsResponse(db: Db, accountId: string, now: Date): Promise<QuestsResponse> {
   const ch = await findLivingCharacter(db, accountId);
   if (!ch) throw new GameError('no_character');
@@ -463,7 +489,7 @@ export async function questMarks(db: Db, ch: CharacterRow, now: Date) {
   for (const q of STORIES) {
     const row = rows.find((r) => r.questId === q.id);
     if (!row && q.giver && facts.has(F.lead(q.id))) push(towns, q.giver.town, q.nameKo);
-    const trace = row?.ending ? q.endings?.find((e) => e.id === row.ending)?.trace : undefined;
+    const trace = row?.ending ? lived(q, row).endings?.find((e) => e.id === row.ending)?.trace : undefined;
     if (trace) push(traces, trace.town, trace.textKo);
   }
   return { areas, towns, traces, spared: (areaId: string) => sparedIn(going, areaId) };
