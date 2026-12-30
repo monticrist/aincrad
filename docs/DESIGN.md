@@ -128,12 +128,13 @@ outline + "추정"), verified (solid ivory text + bronze lozenge "확인"). See 
 ## 9. Layout & responsive
 - App shell: left rail navigation (≥1024px), persistent **Activity Bar** at top of the content column, content max
   width 1280px (1440px from 1700px on; a battle takes the whole width). The rail and the phone's tab bar are the same five groups
-  (`NAV_GROUPS` in `AppShell.tsx`): 현황 · 사냥 · 성장 (캐릭터, 스킬, 장비, 인벤토리) · 세계 (퀘스트, 등반, 월드맵, 몬스터 도감, 지식 보관소) ·
+  (`NAV_GROUPS` in `AppShell.tsx`): 현황 · 사냥 · 성장 (캐릭터, 스킬, 장비, 인벤토리) · 세계 (퀘스트, 등반, 월드맵·도감) ·
   교류 (파티, 레이드, 거래소).
 - Below 1024px a running fight keeps its battlefield pinned under the status bar, with the tabs of the commands: choosing a point and
   sending the order need both in one look. Whatever is scrolled or tabbed to stops clear of what is pinned.
 - 768–1023px: rail collapses to icons with accessible names; Activity Bar wraps to two rows.
-- <768px: bottom tab bar (현황, 사냥, 성장, 세계, 교류) with the pages of a group named above the page, Activity Bar condensed to
+- <768px: bottom tab bar (현황, 사냥, 성장, 세계, 교류) with the pages of a group named above the page (the tab of a group leads back to the
+  page and the view one was on), Activity Bar condensed to
   name · HP · activity · pending badge.
 
 ### Layout budget (user direction, 2026-12-24)
@@ -158,8 +159,8 @@ away. `tests/e2e/layout.spec.ts` guards the numbers, `scripts/layout-report.mts`
 - **What one presses stands before what may get longer.** A hunt has more to tell while one rests, walks home or looks for a camp. The
   order to come home stands right under the scene (≥1024px) or in the foot of the page, so that no such notice moves it. The way to
   the hunting page is a link in the head of the dashboard's card (사냥 화면), not one more button beside that order.
-- **Nothing grows with the floors.** What one knows is shown a floor at a time, first the one where one stands (`FloorChips`: map,
-  bestiary, archive); with one floor known there is nothing to choose and nothing is shown. What is behind has a line a floor that
+- **Nothing grows with the floors.** What one knows is shown a floor at a time, first the one where one stands (`FloorChips`: map
+  and monsters, which share the chosen floor); with one floor known there is nothing to choose and nothing is shown. What is behind has a line a floor that
   opens (the monument). `layout.spec.ts` looks at these pages with five floors known.
 - **Nor with how many play.** Of what other people put in a list (parties, raids, letters, hours of the boss room) one column shows
   the first few: three that take several lines each, five people with a line or two. One button says how many more there are and
@@ -171,6 +172,10 @@ away. `tests/e2e/layout.spec.ts` guards the numbers, `scripts/layout-report.mts`
   hunting, when most buttons have a reason.
 - **One question per view.** A page with several subjects names them in `ViewTabs` (`?view=`); a link to a part of the page
   (`#quest-…`) opens the view that holds it. Never tabs within tabs.
+- **What is one subject is one page.** The map, the monsters and what one knows are views of 월드맵·도감 (`/world`, 2026-12-30): the
+  floor stays the same from one to the other, a ground and the monsters met on it lead to each other, and nothing is listed twice.
+  **The raid stays a page of its own, apart from the climb** (user decision, 2026-12-30: a raid is to be a very special
+  experience). Do not fold it into another page, nor another page into it.
 - **A list beside its entry.** Many entries of one kind are a `Split`: the list by name, the chosen one in full.
 - **Stage, do not delete.** Whatever is folded away stays reachable in at most two clicks from its page and says on its own line
   what it is set to now.

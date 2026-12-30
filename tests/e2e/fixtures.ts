@@ -57,7 +57,7 @@ export async function allRows(list: Locator) {
 
 /** The page groups of the phone's tab bar; on wider screens the rail names every page itself. */
 const GROUPS: Record<string, readonly string[]> = {
-  성장: ['캐릭터', '스킬', '장비', '인벤토리'], 세계: ['퀘스트', '등반', '월드맵', '몬스터 도감', '지식 보관소'], 교류: ['파티', '레이드', '거래소'],
+  성장: ['캐릭터', '스킬', '장비', '인벤토리'], 세계: ['퀘스트', '등반', '월드맵·도감'], 교류: ['파티', '레이드', '거래소'],
 };
 
 /** To a page by the menu: the rail, or on a phone the tab of its group and then its name above the page. */

@@ -372,24 +372,36 @@
   .split .fold-title > button { padding-inline: var(--sp-3); }
 }
 
-/* ---------- Map, bestiary, archive, climb ---------- */
+/* ---------- The world: map, monsters, what one knows; the climb ---------- */
 .kn-portrait { display: block; width: min(100%, 260px); margin: 0 auto var(--sp-3); }
 .kn-legend { padding: var(--sp-2) var(--sp-4); border-top: 0; border-bottom: 1px solid var(--c-rule); }
 .kn-legend .kn-states { margin: var(--sp-2) 0; }
-.archive .kn-counts li { grid-template-columns: 76px 3.5ch minmax(0, 1fr); }
-.archive .kn-lead, .climb .kn-lead { margin: 0; }
+.kn-known { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-content: start; }
+.kn-known .kn-counts li { grid-template-columns: 76px 3.5ch minmax(0, 1fr); }
+.kn-pad { display: grid; gap: var(--sp-3); padding: var(--sp-4); }
+.kn-told { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); font-size: var(--fs-sm); color: var(--c-ivory-2); }
+.kn-told > a { margin-left: auto; }
+.climb .kn-lead { margin: 0; }
 @media (min-width: 1024px) {
-  .bestiary .fact { grid-template-columns: 6em 70px minmax(0, 1fr); padding: var(--sp-2); }
+  #kn-bestiary .fact { grid-template-columns: 6em 70px minmax(0, 1fr); padding: var(--sp-2); }
+  /* what is new, and beside it what it is good for */
+  .kn-known { grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+  .kn-known > #kn-recent { grid-row: 1 / span 2; }
+  .kn-known > #kn-sum { grid-column: 2; grid-row: 1; }
 }
 @media (min-width: 1280px) {
-  .bestiary .fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .archive .kn-effects { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-6); }
-  .archive .kn-news { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-6); }
+  #kn-bestiary .fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-/* long lists stay within themselves, so that what stands under them can be reached */
+@media (max-width: 767px) {
+  /* a monster has a short name: with what one knows of it in the same line, the list and an open entry keep to three screens */
+  #kn-bestiary .split .fold-title > button { grid-template-columns: minmax(0, 1fr) auto auto; min-height: var(--hit-min); padding-block: 0; }
+  #kn-bestiary .split .fold-now { grid-column: 2; grid-row: 1; }
+  #kn-bestiary .split .fold-title svg { grid-column: 3; grid-row: 1; }
+  /* nothing is known: the mark says so */
+  #kn-bestiary .fact[data-state='unknown'] .fact-value { display: none; }
+}
 @media (max-width: 1023px) {
-  .archive :is(.kn-news, .kn-effects) { max-height: 62svh; overflow-y: auto; }
-  .bestiary .fact { padding: var(--sp-1) var(--sp-2); gap: 0 var(--sp-2); }
+  #kn-bestiary .fact { padding: var(--sp-1) var(--sp-2); gap: 0 var(--sp-2); }
 }
 
 /* ---------- Party, raid, market ---------- */

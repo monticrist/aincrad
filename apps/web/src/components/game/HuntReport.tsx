@@ -56,11 +56,11 @@ export function HuntReport({ a }: { a: ActivityView }) {
       {r.tableReads && Object.keys(r.tableReads).length > 0 && <p className="hreport-loot num">
         상황 판단 · 전환 {r.tableReads.used ?? 0}회 · 미감지 {r.tableReads.missed ?? 0}회 · 오판 {r.tableReads.wrong ?? 0}회 · 시간 부족 {r.tableReads.late ?? 0}회
       </p>}
-      <p className="hreport-loot num"><Link to="/knowledge">{ko.hunting.rules.gains(r.newFragments, r.upgradedFragments)}</Link></p>
+      <p className="hreport-loot num"><Link to="/world?view=known">{ko.hunting.rules.gains(r.newFragments, r.upgradedFragments)}</Link></p>
       <div className="field-notes">
         {(['area', 'monster'] as const).map((key) => {
           const v = r.research[key];
-          return <Link key={key} to={key === 'area' ? `/world#map-${a.areaId}` : '/bestiary'}>
+          return <Link key={key} to={key === 'area' ? `/world#map-${a.areaId}` : '/world?view=monsters'}>
             <strong>{key === 'area' ? ko.hunting.areaNotes : ko.hunting.foeNotes}</strong>
             <span className="num">{ko.hunting.notes(v.observations, v.added, v.upgraded)}</span>
           </Link>;

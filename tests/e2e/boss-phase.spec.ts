@@ -51,7 +51,7 @@ async function shot(page: Page, name: string, project: string) {
 
 test('the bestiary tells whoever saw the boss change what changes and when, as well as it is known', async ({ page }, info) => {
   await enter(page.request, { ...FOUGHT, ...PHASES });
-  await open(page, '/bestiary', '/api/knowledge');
+  await open(page, '/world?view=monsters', '/api/knowledge');
   await expect(changes(page)).toHaveCount(4);
   // seen ten times, three times, once: the number, about when, only which part of the fight
   await expect(changes(page).nth(0)).toContainText('확인근위병 호출 — 체력이 75% 남으면 북쪽과 남쪽 안쪽 통로로 근위병이 들어온다. (한 번에 3명)관찰 10회');
@@ -65,7 +65,7 @@ test('the bestiary tells whoever saw the boss change what changes and when, as w
 
 test('whoever has not seen it finds no trace of it, until they buy what others saw', async ({ page, playwright, baseURL }, info) => {
   await enter(page.request, FOUGHT);
-  await noTrace(page, await open(page, '/bestiary', '/api/knowledge'));
+  await noTrace(page, await open(page, '/world?view=monsters', '/api/knowledge'));
   await expect(entry(page)).toContainText('전방 휩쓸기');
   await shot(page, 'boss-phase-unseen', info.project.name);
 
@@ -90,7 +90,7 @@ test('whoever has not seen it finds no trace of it, until they buy what others s
   await expect(marked.nth(3)).toContainText('단계 변화관찰무기 교체 · 전투 후반');
   await shot(page, 'boss-phase-bought', info.project.name);
 
-  await open(page, '/bestiary', '/api/knowledge');
+  await open(page, '/world?view=monsters', '/api/knowledge');
   await expect(changes(page)).toHaveCount(4);
 });
 
@@ -98,7 +98,7 @@ test('its ordinary swing stands in the 기본 공격 slot of whoever met it, and
   const attack = entry(page).getByRole('listitem').filter({ hasText: '기본 공격' });
   const told = '도끼 휘두르기 — 틈틈이 도끼를 짧게 휘둘러 앞쪽 가까이를 넓게 벤다. 막거나 물러서면 덜 다친다.';
   await enter(page.request, FOUGHT);
-  const sent = await open(page, '/bestiary', '/api/knowledge');
+  const sent = await open(page, '/world?view=monsters', '/api/knowledge');
   await expect(attack).toHaveText('기본 공격미확인—');
   await noTrace(page, sent, ['lordSlash', '도끼 휘두르기']);
 
@@ -120,7 +120,7 @@ test('its ordinary swing stands in the 기본 공격 slot of whoever met it, and
 
   // the same page for somebody who was there themselves
   await enter(page.request, met);
-  await open(page, '/bestiary', '/api/knowledge');
+  await open(page, '/world?view=monsters', '/api/knowledge');
   await expect(attack).toContainText(`기본 공격확인${told} (예고 동작이 있음)관찰 60회`);
   await expect(attack).toContainText('예고 동작을 더 잘 피합니다 (+12%)');
   await shot(page, 'boss-swing-bestiary', info.project.name);

@@ -167,9 +167,8 @@ test('a story is heard of, goes on by itself, is decided and is passed on', asyn
   await expect(region(page, '끝난 이야기')).toContainText('고른 길: 언덕까지 같이 간다');
   await noOverflow(page);
   await shot(page, 'story-ended');
-  await page.goto('/knowledge');
-  await openView(page, '전체 목록');
-  await expect(region(page, '이야기')).toContainText('아는 결말');
+  await page.goto('/world?view=known');
+  await expect(region(page, '쌓인 지식')).toContainText('아는 결말');
   await page.goto('/market#info');
   await page.getByLabel('대상').selectOption({ label: '서문을 나간 아이 이야기 · 6조각' });
   await noOverflow(page);

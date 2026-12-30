@@ -203,6 +203,16 @@ Until the first raid people live on floor 1 for a long time. There is more of it
       not in are folded to two lines, so that seven of them fit the layout budget.
 - [x] Floors 3 to 5 have troubles of their own, and towns their place on the world map (next section).
 
+## One page for the world one knows (2026-12-30)
+Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and the archive told of the same things in three places.
+- [x] 월드맵·도감 (`/world`) in four views: 지도, 몬스터, 지식, 소식. The chosen floor stays from view to view; a ground and the
+      monsters met on it lead to each other, and the back button finds what one left. The list of all names is gone: map and monsters are that list.
+- [x] The server says of a monster on which grounds this account has met it (`places`), and of no other. No migration.
+- [x] Old addresses (`/bestiary`, `/knowledge`, with an entry or without) lead to the new place. 새로 발견 stays until one leaves the page.
+- [x] What is learnt meanwhile appears by itself; what stands there stays when the server cannot be reached.
+- [x] On a phone a group's tab leads back to the page and the view one was on, and an open monster among all of a floor keeps to three screens.
+- [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
+
 ## Ways of fighting instead of +1 (A67, 2026-12-30)
 Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), problem 2 and section 6: a level gave two +1s and nobody could feel them. Rules and measurements: [GAME_DESIGN.md](GAME_DESIGN.md) 4.4.
 - [x] Twelve ways, one of three chosen at level 2 and every third level after it, for life; each gives something at a moment and takes something always.

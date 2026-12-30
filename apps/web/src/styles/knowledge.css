@@ -1,31 +1,9 @@
-/* ---------- Knowledge (map, bestiary, archive) ---------- */
-.kn-page { display: grid; gap: var(--sp-5); }
+/* ---------- Knowledge (the world page: map, monsters, what one knows) ---------- */
 .kn-lead { margin: 0 0 var(--sp-3); font-size: var(--fs-sm); max-width: 72ch; }
-.kn-maps { display: grid; gap: var(--sp-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
 .kn-map-body { display: grid; gap: var(--sp-3); }
-.kn-map-notes { display: grid; gap: var(--sp-2); }
 .kn-effects { margin: 0; padding-left: var(--sp-5); font-size: var(--fs-sm); display: grid; gap: var(--sp-1); }
 .kn-states { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); font-size: var(--fs-xs); }
 .kn-states li { display: inline-flex; align-items: center; gap: var(--sp-2); }
-.kn-bestiary { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
-.kn-mlist { list-style: none; margin: 0; padding: 0; }
-.kn-mitem {
-  width: 100%; min-height: var(--hit-min); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3);
-  padding: var(--sp-3) var(--sp-4); background: none; border: 0; border-bottom: 1px solid var(--c-rule);
-  border-left: 3px solid transparent; text-align: left; cursor: pointer;
-}
-.kn-mitem:hover { background: var(--c-plate-raised); }
-.kn-mitem[aria-selected='true'] { border-left-color: var(--c-bronze); background: var(--c-bronze-wash); }
-.kn-mname { font-weight: var(--fw-semibold); flex: 1 1 auto; }
-.kn-survives { margin: var(--sp-3) 0 0; font-size: var(--fs-xs); }
-.kn-archive { display: grid; gap: var(--sp-5); padding: var(--sp-4); align-items: start; }
-.kn-part { display: grid; gap: var(--sp-3); min-width: 0; }
-.kn-part-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); font-size: var(--fs-sm); }
-.kn-part-head h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
-@media (min-width: 1024px) {
-  .kn-archive { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5) var(--sp-6); }
-  .kn-archive > #kn-monsters { grid-column: 2; grid-row: 1 / span 2; }
-}
 .kn-counts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .kn-counts li { display: grid; grid-template-columns: 76px 3ch minmax(0, 1fr); align-items: center; gap: var(--sp-3); font-size: var(--fs-sm); }
 .kn-count { font-weight: var(--fw-semibold); text-align: right; }
@@ -56,6 +34,10 @@
 .fact-label { font-weight: var(--fw-semibold); color: var(--c-ivory-2); }
 .fact-value { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 .fact-obs { font-size: var(--fs-xs); }
+/* a word of the fact that leads on: a line as high as the others, and room around it for a finger */
+.fact-go { position: relative; display: inline-flex; align-items: center; gap: 2px; padding: 0; border: 0; background: none; font: inherit; color: var(--c-steel-bright); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.fact-go::after { content: ''; position: absolute; inset: calc(-1 * var(--sp-2)) calc(-1 * var(--sp-1)); }
+.fact-go svg { width: var(--icon-sm); height: var(--icon-sm); }
 .fact-extra { grid-column: 3; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-xs); }
 .fact-effect { color: var(--c-bronze-bright); }
 
@@ -166,7 +148,7 @@
 .mk-form .btn, .mk-form > span { width: 100%; }
 
 @media (max-width: 960px) {
-  .mk-grid, .kn-bestiary { grid-template-columns: minmax(0, 1fr); }
+  .mk-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
   .fact { grid-template-columns: minmax(0, 1fr) auto; }

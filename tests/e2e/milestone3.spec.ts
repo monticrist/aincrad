@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { gotoNav, openEntry, pinOrigin, sidewaysScroll, goAlone } from './fixtures.ts';
+import { gotoNav, openEntry, openView, pinOrigin, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /** Pinned characters and scouting trip (dev fixtures): the scout reaches town safely (checked by running this spec). */
 const SCOUT_SEED = 3;
@@ -53,7 +53,7 @@ test('knowledge from hunting, information trading and auctions', async ({ page, 
   await scoutField(page);
 
   // Fog-of-war map: explored cells appear, unknown cells carry nothing but their position.
-  await gotoNav(page, '월드맵');
+  await gotoNav(page, '월드맵·도감');
   // the floor stands open around the town one is in: the ground is a press away on it
   await page.getByRole('group', { name: '제1층 지도' }).getByRole('button', { name: /^시작의 도시 서쪽 평원/ }).click();
   const field = page.getByRole('region', { name: '시작의 도시 서쪽 평원' });
@@ -62,7 +62,7 @@ test('knowledge from hunting, information trading and auctions', async ({ page, 
   await shot(page, 'm3-world-map', p);
 
   // Bestiary: the boar has fragments; monsters never met are absent from the page entirely.
-  await gotoNav(page, '몬스터 도감');
+  await openView(page, '몬스터');
   await openEntry(page, '프렌지 보어');
   await expect(page.getByRole('region', { name: '프렌지 보어' })).toBeVisible();
   await expect(page.getByRole('region', { name: '프렌지 보어' }).getByText('관찰').first()).toBeVisible();
@@ -71,7 +71,7 @@ test('knowledge from hunting, information trading and auctions', async ({ page, 
   await noHorizontalOverflow(page);
   await shot(page, 'm3-bestiary', p);
 
-  await gotoNav(page, '지식 보관소');
+  await openView(page, '지식');
   await expect(page.getByText('지식은 계정에 남습니다. 캐릭터가 죽어도 사라지지 않습니다.')).toBeVisible();
   await noHorizontalOverflow(page);
 

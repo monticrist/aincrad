@@ -35,6 +35,18 @@ export function usePick(ready = true): [string | null | undefined, (id: string |
   return [pick === undefined ? target || undefined : pick, setPick];
 }
 
+/**
+ * Goes from one entry of a page to another (`#id`), perhaps in another view. The one it was left from goes into the address
+ * first, so that the back button finds it open again.
+ */
+export function useFollow(): (from: string, to: string) => void {
+  const navigate = useNavigate();
+  return useCallback((from, to) => {
+    void navigate({ search: '', hash: from }, { replace: true });
+    void navigate({ search: '', hash: to });
+  }, [navigate]);
+}
+
 /** From this width on two columns stand side by side; below it a page is one column. Mirrored in styles/layout.css. */
 const WIDE = '(min-width: 1024px)';
 const subscribe = (tell: () => void) => {

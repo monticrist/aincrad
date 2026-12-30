@@ -25,8 +25,8 @@ export function NewMarker({ children = k.isNew }: { children?: ReactNode }) {
   );
 }
 
-/** One fact slot. An unknown slot shows only its server-given label; it has no value, no hint, no attributes. */
-export function FactSlot({ slot, changed, selected }: { slot: FactSlotView; changed?: boolean; selected?: boolean }) {
+/** One fact slot. An unknown slot shows only its server-given label; it has no value, no hint, no attributes. `value`: what stands in place of the server's words, once there are any. */
+export function FactSlot({ slot, changed, selected, value }: { slot: FactSlotView; changed?: boolean; selected?: boolean; value?: ReactNode }) {
   return (
     <li className="fact" data-state={slot.state} data-changed={changed ? '' : undefined}>
       <span className="fact-label">{slot.labelKo}{selected && <strong className="monster-match">{ko.hunting.rules.selected}</strong>}</span>
@@ -35,7 +35,7 @@ export function FactSlot({ slot, changed, selected }: { slot: FactSlotView; chan
         <span className="fact-value faint">—</span>
       ) : (
         <span className="fact-value">
-          {slot.valueKo}
+          {value ?? slot.valueKo}
           <span className="faint num fact-obs">{k.observations(slot.observations)}</span>
           {slot.isNew && <NewMarker />}
         </span>
@@ -45,11 +45,11 @@ export function FactSlot({ slot, changed, selected }: { slot: FactSlotView; chan
   );
 }
 
-/** Encyclopedia grid of fact slots for one sighted monster. */
-export function MonsterKnowledgeGrid({ monster, changed }: { monster: MonsterKnowledgeView; changed?: Set<string> }) {
+/** Encyclopedia grid of fact slots for one sighted monster. `habitat`: its grounds as something to press. */
+export function MonsterKnowledgeGrid({ monster, changed, habitat }: { monster: MonsterKnowledgeView; changed?: Set<string>; habitat?: ReactNode }) {
   return (
     <ul className="fact-grid" aria-label={`${monster.nameKo} ${k.known(monster.known, monster.slots.length)}`}>
-      {monster.slots.map((s) => <FactSlot key={s.key} slot={s} changed={changed?.has(s.key)} />)}
+      {monster.slots.map((s) => <FactSlot key={s.key} slot={s} changed={changed?.has(s.key)} value={s.key === 'habitat' ? habitat : undefined} />)}
     </ul>
   );
 }

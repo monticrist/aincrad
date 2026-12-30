@@ -21,8 +21,8 @@ interface GameState {
 }
 
 export type KnowledgeKind = RecentKnowledgeView['kind'];
-/** Where one looks up what one knows. Going from one of them to another is still the same look. */
-const LOOKING = ['/knowledge', '/world', '/bestiary'];
+/** Where one looks up what one knows. Going from one of its views to another is still the same look. */
+const LOOKING = '/world';
 
 const Ctx = createContext<GameState | null>(null);
 const POLL_MS = 15_000;
@@ -105,7 +105,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, []);
   // 새로 발견 stands until everything new has been shown and the player turns to something else: never before it was seen
   useEffect(() => {
-    if (LOOKING.includes(pathname)) return;
+    if (pathname === LOOKING) return;
     const { fresh, shown } = look.current, until = fresh.map((kind) => shown[kind]).sort()[0];
     if (!until || !fresh.every((kind) => shown[kind])) return;
     look.current = { fresh: [], shown: {} };

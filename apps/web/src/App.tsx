@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
 import { ko } from '@aincrad/shared';
 import { GameProvider, useGame } from './api/GameContext.tsx';
 import { AppShell } from './components/AppShell.tsx';
@@ -19,9 +19,7 @@ const HuntingPage = lazy(() => import('./pages/HuntingPage.tsx').then((m) => ({ 
 const EquipmentPage = lazy(() => import('./pages/EquipmentPage.tsx').then((m) => ({ default: m.EquipmentPage })));
 const InventoryPage = lazy(() => import('./pages/InventoryPage.tsx').then((m) => ({ default: m.InventoryPage })));
 const ClimbPage = lazy(() => import('./pages/ClimbPage.tsx').then((m) => ({ default: m.ClimbPage })));
-const WorldMapPage = lazy(() => import('./pages/WorldMapPage.tsx').then((m) => ({ default: m.WorldMapPage })));
-const BestiaryPage = lazy(() => import('./pages/BestiaryPage.tsx').then((m) => ({ default: m.BestiaryPage })));
-const KnowledgePage = lazy(() => import('./pages/KnowledgePage.tsx').then((m) => ({ default: m.KnowledgePage })));
+const WorldPage = lazy(() => import('./pages/WorldPage.tsx').then((m) => ({ default: m.WorldPage })));
 const MarketPage = lazy(() => import('./pages/MarketPage.tsx').then((m) => ({ default: m.MarketPage })));
 const PartyPage = lazy(() => import('./pages/PartyPage.tsx').then((m) => ({ default: m.PartyPage })));
 const BattlePage = lazy(() => import('./pages/BattlePage.tsx').then((m) => ({ default: m.BattlePage })));
@@ -63,6 +61,12 @@ function FirstPage() {
   return data?.opening && data.character ? <OpeningPage o={data.opening} c={data.character} /> : <DashboardPage />;
 }
 
+/** The bestiary and the archive had pages of their own once: an old link to one of them, or to an entry there, still finds it. */
+function NowInWorld({ view }: { view: string }) {
+  const { hash } = useLocation();
+  return <Navigate replace to={{ pathname: '/world', search: hash ? '' : `?view=${view}`, hash }} />;
+}
+
 function Gate() {
   const { me, data } = useGame();
   const { pathname } = useLocation();
@@ -87,9 +91,9 @@ function Gate() {
         <Route path="equipment" element={<EquipmentPage />} />
         <Route path="inventory" element={<InventoryPage />} />
         <Route path="climb" element={<ClimbPage />} />
-        <Route path="world" element={<WorldMapPage />} />
-        <Route path="bestiary" element={<BestiaryPage />} />
-        <Route path="knowledge" element={<KnowledgePage />} />
+        <Route path="world" element={<WorldPage />} />
+        <Route path="bestiary" element={<NowInWorld view="monsters" />} />
+        <Route path="knowledge" element={<NowInWorld view="known" />} />
         <Route path="market" element={<MarketPage />} />
         <Route path="party" element={<PartyPage />} />
         <Route path="battle/:id" element={<BattlePage />} />

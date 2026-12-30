@@ -14,8 +14,7 @@ const PAGES: [path: string, act?: RegExp][] = [
   ['/character'], ['/character?view=nature'], ['/character#familiarity'], ['/character?view=mastery'],
   // on a phone the technique opens a dialog with the training button
   ['/skills', /단련하기$|^슬랜트/], ['/skills#workshop'], ['/skills?view=workshop&enhance=first', /^\+\d 강화/], ['/equipment', /^(장착|해제)$/], ['/inventory', /^(구입|장착|해제|판매)$/], ['/inventory#shop', /^구입$/],
-  ['/inventory?view=shop'], ['/world?view=news'], ['/quests'], ['/quests?view=heard'], ['/quests?view=errands'], ['/quests?view=board'], ['/climb'], ['/world'], ['/bestiary'],
-  ['/knowledge'], ['/knowledge?view=effects'], ['/knowledge?view=all'],
+  ['/inventory?view=shop'], ['/world?view=news'], ['/quests'], ['/quests?view=heard'], ['/quests?view=errands'], ['/quests?view=board'], ['/climb'], ['/world'], ['/world?view=monsters'], ['/world?view=known'],
   ['/party', /^파티 만들기$/], ['/party#party-hire'], ['/raid', /^(레이드 결성|파티 꾸리기)$/], ['/market'], ['/market#info'],
 ];
 
@@ -78,7 +77,7 @@ test('every page keeps to the layout budget', async ({ page }) => {
   // a window that does not fill the screen: the narrowest that still gets two columns
   if (full.width !== 1366) return;
   await page.setViewportSize({ width: 1024, height: 768 });
-  await lookAt(page, [...field, ...party.slice(3), ['/bestiary'], ['/knowledge'], ['/knowledge?view=effects'], ['/world'], ['/quests'], ['/character']]);
+  await lookAt(page, [...field, ...party.slice(3), ['/world'], ['/world?view=monsters'], ['/world?view=known'], ['/quests'], ['/character']]);
 });
 
 test('nor do the pages grow with the floors one knows', async ({ page }) => {
@@ -87,7 +86,7 @@ test('nor do the pages grow with the floors one knows', async ({ page }) => {
   await climbed(page.request, 5);
   try {
     await lookAt(page, [
-      ['/'], ['/hunting', /^사냥 시작$/], ['/hunting?view=monsters'], ['/world'], ['/bestiary'], ['/knowledge?view=effects'], ['/knowledge?view=all'],
+      ['/'], ['/hunting', /^사냥 시작$/], ['/hunting?view=monsters'], ['/world'], ['/world#map-f1-horunka-forest'], ['/world?view=monsters'], ['/world#monster-frenzyBoar'], ['/world?view=known'],
       ['/quests'], ['/quests?view=heard'], ['/quests?view=errands'], ['/climb'], ['/market#info'],
     ]);
   } finally { await post(page.request, '/api/dev/floor', { frontier: 1 }); }

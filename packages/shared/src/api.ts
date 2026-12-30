@@ -995,6 +995,8 @@ export interface MonsterKnowledgeView {
   sprite: MonsterSprite;
   /** the floors this account has seen it on; none where it has only heard of it */
   floors: number[];
+  /** the grounds it has seen it on: what the slot of its habitat names */
+  places: { id: string; nameKo: string }[];
   isNew: boolean;
   slots: FactSlotView[];
   known: number;

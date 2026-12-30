@@ -4,7 +4,7 @@ import { StatusLine } from './ui/StatusLine.tsx';
 import { Skeleton } from './ui/EmptyState.tsx';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import {
-  Backpack, BookOpen, Castle, Compass, Gauge, Library, LogOut, Map as MapIcon, Mountain, ScrollText, Shield, Sparkles,
+  Backpack, Castle, Compass, Gauge, LogOut, Map as MapIcon, Mountain, ScrollText, Shield, Sparkles,
   Store, Swords, User, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -17,8 +17,6 @@ import { questNews } from './game/StoryMarks.tsx';
 export interface NavItem {
   to: string;
   label: string;
-  /** where there is no room for the whole name */
-  short?: string;
   icon: LucideIcon;
   milestone?: number;
 }
@@ -44,9 +42,7 @@ export const NAV_GROUPS: { id: string; label: string; icon: LucideIcon; items: N
     items: [
       { to: '/quests', label: ko.nav.quests, icon: ScrollText },
       { to: '/climb', label: ko.nav.climb, icon: Mountain },
-      { to: '/world', label: ko.nav.worldMap, icon: MapIcon },
-      { to: '/bestiary', label: ko.nav.bestiary, short: ko.nav.short.bestiary, icon: BookOpen },
-      { to: '/knowledge', label: ko.nav.knowledge, short: ko.nav.short.knowledge, icon: Library },
+      { to: '/world', label: ko.nav.world, icon: MapIcon },
     ],
   },
   {
@@ -83,7 +79,7 @@ class PageBoundary extends Component<{ children: ReactNode }> {
 }
 
 export function AppShell() {
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const tactical = pathname === '/raid' || pathname.startsWith('/battle/');
   const { data, refreshMe } = useGame();
   const pending = data?.character?.pendingChoices.length ?? 0;
@@ -96,9 +92,10 @@ export function AppShell() {
     '/quests': { n: news, label: ko.quest.story.news(news) },
   };
   const group = groupOf(pathname);
-  // a group's tab leads back to the page of it one was on last
+  // a group's tab leads back to the page of it one was on last, as one left it; a page alone in its group begins anew
+  const here = group && group.items.length > 1 ? pathname + search + hash : pathname;
   const last = useRef<Record<string, string>>({});
-  useEffect(() => { if (group?.items.some((it) => it.to === pathname)) last.current[group.id] = pathname; }, [group, pathname]);
+  useEffect(() => { if (group?.items.some((it) => it.to === pathname)) last.current[group.id] = here; }, [group, pathname, here]);
   const logout = async () => {
     await api.logout().catch(() => undefined);
     await refreshMe();
@@ -140,7 +137,7 @@ export function AppShell() {
           <nav className="strip" aria-label={ko.nav.pagesOf(group.label)}>
             {group.items.map((it) => (
               <NavLink key={it.to} to={it.to} className="strip-link" aria-label={it.label}>
-                {it.short ?? it.label}
+                {it.label}
                 {!!waits[it.to]?.n && <span className="tab-badge num" aria-hidden="true">{waits[it.to]!.n}</span>}
               </NavLink>
             ))}
@@ -160,7 +157,7 @@ export function AppShell() {
           const n = g.items.reduce((sum, it) => sum + (waits[it.to]?.n ?? 0), 0);
           return (
             <Link
-              key={g.id} to={on ? pathname : last.current[g.id] ?? g.items[0]!.to} className={on ? 'tab active' : 'tab'}
+              key={g.id} to={on ? here : last.current[g.id] ?? g.items[0]!.to} className={on ? 'tab active' : 'tab'}
               aria-current={on ? (g.items.length > 1 ? 'true' : 'page') : undefined}
             >
               <g.icon aria-hidden="true" strokeWidth={1.75} />

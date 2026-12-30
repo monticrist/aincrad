@@ -171,6 +171,13 @@ describe('the floors of a monster', () => {
     expect(floorsOf('tremblingCow', ['sighted', 'attack'])).toEqual([]);
   });
 
+  it('go with the grounds one has seen it on, and never with another', () => {
+    const view = (facts: string[]) => monsterView(MONSTERS.frenzyBoar!, new Map(facts.map((rest) =>
+      [`monster:frenzyBoar:${rest}`, { observations: 1, confidence: 'observed' as const, changedAt: now, acquiredAt: now, source: 'battle' }])), null).places;
+    expect(view(['sighted', 'habitat:f1-west-field'])).toEqual([{ id: 'f1-west-field', nameKo: '시작의 도시 서쪽 평원' }]);
+    expect(view(['sighted', 'attack'])).toEqual([]);
+  });
+
   it('of a floor boss and its guard are told to whoever has seen them, as the raid page does', () => {
     for (const id of ['koboldLord', 'ruinKoboldSentinel']) {
       expect(floorsOf(id, ['sighted'])).toEqual([1]);

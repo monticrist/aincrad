@@ -53,15 +53,14 @@ export const ko = {
     equipment: '장비',
     inventory: '인벤토리',
     climb: '등반',
+    /** the page of all one knows of the world; its map and its monsters by their own names */
+    world: '월드맵·도감',
     worldMap: '월드맵',
-    quests: '퀘스트',
     bestiary: '몬스터 도감',
-    knowledge: '지식 보관소',
+    quests: '퀘스트',
     market: '거래소',
     party: '파티',
     raid: '레이드',
-    /** where there is no room for the whole name */
-    short: { bestiary: '도감', knowledge: '지식' },
     pagesOf: (group: string) => `${group} 화면`,
     more: '전체 메뉴',
     logout: '로그아웃',
@@ -615,7 +614,7 @@ export const ko = {
   /** small favours asked for again and again (A49) */
   /** the world goes on by itself (A55) */
   world: {
-    title: '세상 소식', all: '지난 소식 보기', page: '소식', map: '지도',
+    title: '세상 소식', all: '지난 소식 보기',
     pageLead: '이 층에서 요즘 들려온 이야기입니다. 아는 마을과 가 본 길의 소식만 들려옵니다.',
     pageNone: '아직 들려온 소식이 없습니다.',
     none: '들려오는 소식이 없습니다.',
@@ -849,7 +848,7 @@ export const ko = {
       verified: '충분히 확인했습니다.',
     },
     legend: '확실성 표시 읽는 법',
-    views: { recent: '최근', effects: '사냥에 쓰이는 지식', all: '전체 목록' },
+    views: { map: '지도', monsters: '몬스터', known: '지식', news: '소식' },
     isNew: '새로 발견',
     observations: (n: number) => `관찰 ${n}회`,
     terrain: {
@@ -908,7 +907,8 @@ export const ko = {
     total: (n: number) => `지식 조각 ${n}개`,
     newCount: (n: number) => `새로 발견 ${n}개`,
     noMonsters: '아직 확인한 몬스터가 없습니다. 사냥터에서 마주치면 도감에 기록됩니다.',
-    known: (n: number, total: number) => `${total}칸 중 ${n}칸 확인`,
+    known: (n: number, total: number) => `${total}칸 중 ${n}칸 확인`, share: (n: number, total: number) => `${n}/${total}`,
+    metHere: '여기서 만난 몬스터', openMonster: (name: string) => `${name} 기록 보기`, openGround: (name: string) => `${name} 지도 보기`,
     mapLead: '아는 마을과 사냥터만 나타납니다. 사냥터의 칸은 돌아다닌 만큼 드러나고, 둥지와 야영지는 여러 번 지나가 봐야 알아볼 수 있습니다.',
     chart: {
       name: (floor: string) => `${floor} 지도`, floors: '볼 층', here: '지금 여기', town: '마을', gate: '전이문이 있는 마을', safe: '안전권 안', unsafe: '안전권 밖',
@@ -917,8 +917,7 @@ export const ko = {
     },
     monstersKnown: (n: number) => `확인한 몬스터 ${n}종`,
     entries: '기록된 몬스터', noFloor: '서식지 모름',
-    archiveLead: '계정에 쌓인 지식입니다. 지도·몬스터 지식은 사냥을 더 안전하고 빠르게 만들고, 거래소에서 사고팔 수 있습니다.',
-    byState: '확실성별 조각',
+    sum: '쌓인 지식',
     recent: '최근 달라진 지식',
     noRecent: '확인하지 않은 새 지식이 없습니다.',
     /** what new knowledge is about, and what stands for the name of a thing the account has not come upon itself */
@@ -927,10 +926,6 @@ export const ko = {
       area: '이름 모를 땅', town: '이름 모를 마을', quest: '아직 듣지 못한 이야기', errand: '아직 듣지 못한 의뢰',
       monster: '아직 확인하지 못한 몬스터', companion: '만난 적 없는 사람', other: '그 밖의 지식',
     },
-    openMap: '월드맵 보기',
-    openBestiary: '도감 보기',
-    mapsTitle: '지도 지식',
-    monstersTitle: '몬스터 지식',
     effectsTitle: '지금 사냥에 쓰이는 지식',
     noEffects: '아직 사냥에 영향을 주는 지식이 없습니다. 같은 몬스터를 여러 번 관찰하면 효과가 생깁니다.',
     lead: '사냥하며 본 것은 조각으로 기록됩니다. 같은 것을 여러 번 볼수록 관찰 → 추정 → 확인으로 확실해집니다.',

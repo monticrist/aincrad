@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { gotoNav, sidewaysScroll } from './fixtures.ts';
+import { gotoNav, openEntry, openView, sidewaysScroll } from './fixtures.ts';
 import { newcomer, post } from './people.ts';
 
 /**
@@ -63,7 +63,7 @@ test('a floor one knows all of: every place has room for its name, and opens', a
   await expect(chart(page).getByRole('button', { name: /^톨바나/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('a link from the archive opens the place, which is still marked as new until one turns to something else', async ({ page }) => {
+test('a link from what is new opens the place, which is still marked as new until one turns to something else', async ({ page }) => {
   await newcomer(page.request, 'mapl');
   await post(page.request, '/api/knowledge/seen');
   await learn(page, { 'town:f1-horunka:place': 1, 'map:f1-north-plain:visited': 1, 'map:f1-north-plain:1.1': 1, 'monster:frenzyBoar:sighted': 1 });
@@ -72,7 +72,7 @@ test('a link from the archive opens the place, which is still marked as new unti
   const main = page.getByRole('main');
   const entry = (name: string) => main.locator('.fold').filter({ has: page.getByRole('heading', { name: new RegExp(`^${name}`) }) });
 
-  await page.goto('/knowledge');
+  await page.goto('/world?view=known');
   await main.getByRole('link', { name: '호른카 마을', exact: true }).click();
   await expect(page.getByRole('region', { name: '호른카 마을', exact: true })).toBeVisible();
   await expect(entry('호른카 마을').getByText('새로 발견', { exact: true }).first()).toBeVisible();
@@ -97,27 +97,25 @@ test('looking at the monsters alone does not make the news of the map go away', 
   await newcomer(page.request, 'mapk');
   await post(page.request, '/api/knowledge/seen');
   await learn(page, { 'town:f1-horunka:place': 1, 'monster:frenzyBoar:sighted': 1 });
-  await page.goto('/bestiary');
-  await expect(page.getByRole('region', { name: '프렌지 보어', exact: true })).toBeVisible();
+  await page.goto('/world?view=monsters');
+  await openEntry(page, '프렌지 보어');
   await gotoNav(page, '퀘스트');
   await expect(page).toHaveURL(/quests/);
-  await page.goto('/knowledge');
+  await page.goto('/world?view=known');
   await expect(page.getByRole('main').getByRole('link', { name: '호른카 마을', exact: true })).toBeVisible();
 });
 
-test('the bestiary and the archive show a floor at a time, and a link finds its entry on any of them', async ({ page }) => {
+test('the monsters stand there a floor at a time, and a link finds its entry on any of them', async ({ page }) => {
   await newcomer(page.request, 'mapf');
   const floors = page.getByRole('group', { name: '볼 층' }), entry = (name: string) => page.getByRole('heading', { name: new RegExp(`^${name}`) });
   const met = (id: string, area: string) => ({ [`monster:${id}:sighted`]: 1, [`monster:${id}:habitat:${area}`]: 1 });
   await learn(page, met('frenzyBoar', 'f1-west-field'));
-  for (const path of ['/bestiary', '/knowledge?view=all']) {
-    await page.goto(path);
-    await expect(page.getByRole('main').getByText('프렌지 보어').first()).toBeVisible();
-    await expect(floors, 'with one floor there is nothing to choose').toHaveCount(0);
-  }
+  await page.goto('/world?view=monsters');
+  await expect(entry('프렌지 보어').first()).toBeVisible();
+  await expect(floors, 'with one floor there is nothing to choose').toHaveCount(0);
   // one met a floor up, one only heard of, and the boss of this floor, whom its raid page names to whoever has seen it
   await learn(page, { ...met('tremblingCow', 'f2-savanna'), 'monster:treantSapling:sighted': 1, 'monster:koboldLord:sighted': 1 });
-  await page.goto('/bestiary');
+  await page.goto('/world?view=monsters');
   await expect(floors.getByRole('button')).toHaveText(['제1층', '제2층', '서식지 모름']);
   await expect(floors.getByRole('button', { pressed: true })).toHaveText('제1층');
   for (const name of ['프렌지 보어', '일루팡 더 코볼트 로드']) await expect(entry(name)).toBeVisible();
@@ -127,17 +125,111 @@ test('the bestiary and the archive show a floor at a time, and a link finds its 
   await expect(entry('프렌지 보어')).toHaveCount(0);
   await floors.getByRole('button', { name: '서식지 모름' }).click();
   await expect(entry('트렌트 새플링')).toBeVisible();
-  await page.goto('/bestiary#monster-tremblingCow');
+  await page.goto('/world#monster-tremblingCow');
   await expect(floors.getByRole('button', { pressed: true })).toHaveText('제2층');
   await expect(page.getByRole('region', { name: '트렘블링 카우', exact: true })).toBeVisible();
+});
 
-  await page.goto('/knowledge?view=all');
-  const list = page.getByRole('region', { name: '몬스터 지식', exact: true });
-  await expect(list).toContainText('프렌지 보어');
-  await expect(list).not.toContainText('트렘블링 카우');
-  await floors.getByRole('button', { name: '제2층' }).click();
-  await expect(list).toContainText('트렘블링 카우');
-  await expect(page.getByRole('region', { name: '이야기', exact: true })).toBeVisible();
+test('the map and the monsters are one page: the floor stays, and a ground and who lives there lead to each other', async ({ page }, info) => {
+  await newcomer(page.request, 'mapw');
+  await post(page.request, '/api/dev/floor', { frontier: 2 });
+  try {
+    const met = (id: string, area: string) => ({ [`monster:${id}:sighted`]: 1, [`monster:${id}:habitat:${area}`]: 1 });
+    // of the sapling one has only heard, and where the wolf was met is a ground to which one knows no way
+    await learn(page, {
+      ...met('frenzyBoar', 'f1-west-field'), ...met('tremblingCow', 'f2-savanna'), 'monster:treantSapling:sighted': 1,
+      'map:f1-west-field:visited': 1, ...cells('f1-west-field', 24), 'map:f2-savanna:visited': 1, ...cells('f2-savanna', 16),
+    });
+    const floors = page.getByRole('group', { name: '볼 층' }), chosen = floors.getByRole('button', { pressed: true });
+    const open = (name: string) => page.getByRole('region', { name, exact: true });
+    await page.goto('/world');
+    await expect(chosen).toHaveText('제1층');
+    await floors.getByRole('button', { name: '제2층' }).click();
+    await openView(page, '몬스터');
+    await expect(chosen, 'the monsters of the floor one was looking at').toHaveText('제2층');
+    await openEntry(page, '트렘블링 카우');
+    await shot(page, 'world-monster', info.project.name);
+    await open('트렘블링 카우').getByRole('button', { name: /지도 보기$/ }).click();
+    await expect(page).toHaveURL('/world#map-f2-savanna');
+    const ground = page.locator('#map-f2-savanna').getByRole('region');
+    await expect(ground).toContainText('여기서 만난 몬스터');
+    await shot(page, 'world-ground', info.project.name);
+    // back to the monster it was left from
+    await page.goBack();
+    await expect(open('트렘블링 카우')).toBeVisible();
+    await openView(page, '지도');
+    await expect(chosen).toHaveText('제2층');
+
+    await floors.getByRole('button', { name: '제1층' }).click();
+    await chart(page).getByRole('button', { name: /^시작의 도시 서쪽 평원/ }).click();
+    const field = open('시작의 도시 서쪽 평원');
+    // whom one has met there, as the answer says, and nobody else
+    const { monsters } = await (await page.request.get('/api/knowledge')).json() as { monsters: { nameKo: string; places: { id: string }[] }[] };
+    const there = monsters.filter((m) => m.places.some((p) => p.id === 'f1-west-field')).map((m) => `${m.nameKo} 기록 보기`);
+    expect(await field.getByRole('button', { name: /기록 보기$/ }).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))).toEqual(there);
+    await field.getByRole('button', { name: '프렌지 보어 기록 보기' }).click();
+    await expect(open('프렌지 보어')).toBeVisible();
+    await expect(open('프렌지 보어').getByRole('button', { name: '시작의 도시 서쪽 평원 지도 보기' })).toBeVisible();
+    await page.goBack();
+    await expect(field).toBeVisible();
+    // a floor nobody knows of has no map: the map stays where one is
+    await openView(page, '몬스터');
+    await floors.getByRole('button', { name: '서식지 모름' }).click();
+    await openEntry(page, '트렌트 새플링');
+    await expect(open('트렌트 새플링').getByRole('button')).toHaveCount(0);
+    await openView(page, '지도');
+    await expect(chosen).toHaveText('제1층');
+  } finally { await post(page.request, '/api/dev/floor', { frontier: 1 }); }
+});
+
+test('what is learnt meanwhile appears by itself, and stays when the server cannot be reached', async ({ page }) => {
+  await newcomer(page.request, 'mapu');
+  await learn(page, { 'monster:frenzyBoar:sighted': 1 });
+  await page.goto('/world?view=monsters');
+  const entry = (name: string) => page.getByRole('heading', { name: new RegExp(`^${name}`) });
+  // the dashboard is asked every 15 seconds, and whenever one turns back to the window
+  const turnBack = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(entry('프렌지 보어')).toBeVisible();
+  await expect(entry('숲 늑대')).toHaveCount(0);
+  await learn(page, { 'monster:forestWolf:sighted': 1 });
+  await turnBack();
+  await expect(entry('숲 늑대')).toBeVisible();
+  await page.route('**/api/knowledge', (route) => route.abort());
+  await learn(page, { 'monster:direWolf:sighted': 1 });
+  await Promise.all([page.waitForEvent('requestfailed', (r) => new URL(r.url()).pathname === '/api/knowledge'), turnBack()]);
+  await expect(entry('숲 늑대')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0);
+});
+
+test('the tab of a group on a phone leads back to the view one was on', async ({ page }) => {
+  test.skip(page.viewportSize()!.width >= 768, 'wider screens name every page');
+  await newcomer(page.request, 'mapt');
+  await learn(page, { 'monster:frenzyBoar:sighted': 1 });
+  await page.goto('/world?view=monsters');
+  const tab = (name: string) => page.getByRole('navigation', { name: '하단 메뉴' }).getByRole('link', { name: new RegExp(`^${name}`) });
+  const monsters = page.getByRole('tab', { name: '몬스터' });
+  await expect(monsters).toHaveAttribute('aria-selected', 'true');
+  await tab('세계').click();
+  await expect(monsters).toHaveAttribute('aria-selected', 'true');
+  await tab('성장').click();
+  await expect(page).toHaveURL(/character/);
+  await tab('세계').click();
+  await expect(page).toHaveURL('/world?view=monsters');
+  await expect(monsters).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the addresses of the pages that stand in this one now lead to their views', async ({ page }) => {
+  await newcomer(page.request, 'mapo');
+  await learn(page, { 'monster:frenzyBoar:sighted': 1 });
+  for (const [old, now, view] of [
+    ['/bestiary', '/world?view=monsters', '몬스터'], ['/knowledge', '/world?view=known', '지식'], ['/knowledge?view=effects', '/world?view=known', '지식'],
+    ['/bestiary#monster-frenzyBoar', '/world#monster-frenzyBoar', '몬스터'],
+  ] as const) {
+    await page.goto(old);
+    await expect(page).toHaveURL(now);
+    await expect(page.getByRole('tab', { name: new RegExp(`^${view}`) })).toHaveAttribute('aria-selected', 'true');
+  }
+  await expect(page.getByRole('region', { name: '프렌지 보어', exact: true })).toBeVisible();
 });
 
 // the floors above are wide since A54, A59 and A60; what lies on them is told by their ids alone here

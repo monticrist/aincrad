@@ -26,7 +26,7 @@ const look = (api: APIRequestContext) => post(api, '/api/knowledge/seen');
 
 /** Opens the archive and returns, as text, what the server sent for it. */
 async function archive(page: Page) {
-  const [res] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === '/api/knowledge'), page.goto('/knowledge')]);
+  const [res] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === '/api/knowledge'), page.goto('/world?view=known')]);
   await expect(recent(page)).toBeVisible();
   return res.text();
 }
@@ -59,7 +59,7 @@ const ALONE = [
   { what: 'a town', name: 'town', learnt: { 'town:f1-razel:place': 1 }, entry: ['마을', '라젤 마을', '새로 발견 1개'],
     to: '/world#town-f1-razel', there: (page: Page) => expect(page.getByRole('region', { name: '라젤 마을', exact: true }).getByText('흙먼지 이는 벌판 끝')).toBeVisible() },
   { what: 'how a boss changes', name: 'boss', knows: { 'monster:koboldLord:sighted': 1 }, learnt: { 'monster:koboldLord:phase:guards': 1 }, entry: ['몬스터', LORD, '새로 발견 1개'],
-    to: '/bestiary#monster-koboldLord', there: (page: Page) => expect(page.getByRole('region', { name: LORD, exact: true }).getByText('단계 변화')).toBeVisible() },
+    to: '/world#monster-koboldLord', there: (page: Page) => expect(page.getByRole('region', { name: LORD, exact: true }).getByText('단계 변화')).toBeVisible() },
 ];
 for (const { what, name, knows, learnt, entry, to, there } of ALONE) {
   test(`${what} is listed when nothing else is new, and leads to where it is looked up`, async ({ page }, info) => {
