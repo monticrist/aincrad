@@ -10,12 +10,13 @@ import { FloorPicker, TravelButton } from '../components/game/FloorPicker.tsx';
 import { RaidPath } from '../components/game/RaidPath.tsx';
 import { MeetingScene } from '../components/game/MeetingScene.tsx';
 import { TownsAlong } from '../components/game/TownsAlong.tsx';
-import { BookedRaids, DepartureLine, RaidBooking, StrengthLine } from '../components/game/RaidBooking.tsx';
+import { BookedRaid, DepartureLine, RaidBooking, StrengthLine } from '../components/game/RaidBooking.tsx';
 import { describe } from '../components/game/ProgressFeed.tsx';
 import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
+import { MoreList } from '../components/ui/MoreList.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
@@ -138,8 +139,8 @@ export function RaidPage() {
           {standing && (
             <Plate id="raid-open" title={K.open} flush>
               {res.openRaids.length === 0 ? <EmptyState>{K.noOpen}</EmptyState> : (
-                <ul className="mk-list">
-                  {res.openRaids.map((o) => (
+                <MoreList items={res.openRaids}>
+                  {(o) => (
                     <li key={o.id} className="mk-row">
                       <div className="mk-main">
                         <strong>{o.name}</strong>
@@ -151,8 +152,8 @@ export function RaidPage() {
                           onClick={() => void run(`join-${o.id}`, () => api.joinRaid(o.id), K.joined)}>{K.join}</Button>
                       </div>
                     </li>
-                  ))}
-                </ul>
+                  )}
+                </MoreList>
               )}
               {res.openRaids.length > 0 && <p className="faint item-note">{K.booking.joinNote}</p>}
             </Plate>
@@ -265,7 +266,7 @@ export function RaidPage() {
           )}
           {res.timetable && res.timetable.booked.length > 0 && (
             <Plate id="raid-timetable" title={K.booking.list} flush>
-              <BookedRaids booked={res.timetable.booked} now={now} mineId={raid.id} />
+              <MoreList items={res.timetable.booked} keep={(b) => b.raidId === raid.id}>{(b) => <BookedRaid key={b.raidId} b={b} now={now} mineId={raid.id} />}</MoreList>
             </Plate>
           )}
         </>}

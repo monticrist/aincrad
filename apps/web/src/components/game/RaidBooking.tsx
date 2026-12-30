@@ -29,26 +29,22 @@ export function StrengthLine({ s }: { s: RaidStrength }) {
   );
 }
 
-/** Who has booked the boss room, in the order they go in. `label` where the list stands among other things. */
-export function BookedRaids({ booked, now, mineId, label }: { booked: RaidBookingView[]; now: number; mineId?: string; label?: string }) {
+/** Who has booked the boss room for one of its hours. `label` where this stands among other things. */
+export function BookedRaid({ b, now, mineId, label }: { b: RaidBookingView; now: number; mineId?: string; label?: string }) {
   return (
-    <ul className="mk-list">
-      {booked.map((b) => (
-        <li key={b.raidId} className="mk-row">
-          <div className="mk-main">
-            <strong>{b.raidName} {b.raidId === mineId && <span className="chip">{B.mine}</span>}</strong>
-            <span className="faint">{ko.raid.raidLeader} {b.leaderName} · {ko.raid.partiesCount(b.parties, b.maxParties)}</span>
-          </div>
-          <div className="mk-side">
-            <span className="rb-when">
-              {b.fighting ? <Swords aria-hidden="true" strokeWidth={1.75} /> : <CalendarClock aria-hidden="true" strokeWidth={1.75} />}
-              {!b.fighting && label && <span className="faint">{label}</span>}
-              {b.fighting ? B.fighting : <time className="num" dateTime={b.startsAt}>{appointment(Date.parse(b.startsAt), now)}</time>}
-            </span>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <li className="mk-row">
+      <div className="mk-main">
+        <strong>{b.raidName} {b.raidId === mineId && <span className="chip">{B.mine}</span>}</strong>
+        <span className="faint">{ko.raid.raidLeader} {b.leaderName} · {ko.raid.partiesCount(b.parties, b.maxParties)}</span>
+      </div>
+      <div className="mk-side">
+        <span className="rb-when">
+          {b.fighting ? <Swords aria-hidden="true" strokeWidth={1.75} /> : <CalendarClock aria-hidden="true" strokeWidth={1.75} />}
+          {!b.fighting && label && <span className="faint">{label}</span>}
+          {b.fighting ? B.fighting : <time className="num" dateTime={b.startsAt}>{appointment(Date.parse(b.startsAt), now)}</time>}
+        </span>
+      </div>
+    </li>
   );
 }
 

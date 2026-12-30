@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { gotoNav, openView, sidewaysScroll, goAlone } from './fixtures.ts';
+import { allRows, gotoNav, openView, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /**
  * Milestone 5 browser verification: the branching floor quest, directive presets with a diff preview, a raid with a
@@ -90,7 +90,7 @@ test('floor quest, presets, raid hierarchy and boss battle', async ({ page, brow
   await expect(other.getByRole('heading', { name: otherParty })).toBeVisible();
   await other.goto('/raid');
   await expect(other.getByRole('button', { name: '레이드 결성' })).toBeDisabled();
-  await other.getByRole('region', { name: '모집 중인 레이드' }).getByRole('listitem').filter({ hasText: `공략-${p}`.slice(0, 24) })
+  await (await allRows(other.getByRole('region', { name: '모집 중인 레이드' }))).filter({ hasText: `공략-${p}`.slice(0, 24) })
     .getByRole('button', { name: '파티로 참가' }).click();
   await expect(other.getByText('레이드에 참가했습니다.')).toBeVisible();
   await openView(other, '지시');

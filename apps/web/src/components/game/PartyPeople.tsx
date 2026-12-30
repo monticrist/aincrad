@@ -5,6 +5,7 @@ import { api } from '../../api/client.ts';
 import { Button } from '../ui/Button.tsx';
 import { EmptyState } from '../ui/EmptyState.tsx';
 import { Folds } from '../ui/Folds.tsx';
+import { MoreList } from '../ui/MoreList.tsx';
 import { Plate } from '../ui/Plate.tsx';
 
 /** People finding each other (A57): parties to join, who asks to come in, whom to invite. */
@@ -12,6 +13,8 @@ import { Plate } from '../ui/Plate.tsx';
 const P = ko.party;
 const W = P.people;
 const floorN = ko.character.floorN;
+/** People take a line or two each, and some of them wait for an answer: more of them stand there than of parties. */
+const PEOPLE = { few: 5, unit: W.personUnit };
 
 /** Sends one intent of the page; says whether it went through. */
 export type Act = (key: string, send: () => Promise<PartyResponse>, done: string) => Promise<boolean>;
@@ -72,8 +75,8 @@ export function FindParty({ res, own, look, setLook, act, busy }: {
   return <>
     {res.letters.length > 0 && (
       <Plate id="party-letters" title={res.letters.some((l) => l.kind === 'invite') ? W.forMe : W.mine} flush>
-        <ul className="mk-list">
-          {res.letters.map((l) => (
+        <MoreList items={res.letters}>
+          {(l) => (
             <Row key={l.id} name={l.party.name} facts={`${P.leader} ${l.party.leaderName} Lv ${l.party.leaderLevel} · ${floorN(l.party.floor)} · ${W.purpose[l.party.purpose]} · ${P.membersCount(l.party.members, l.party.maxMembers)}`}>
               {l.kind === 'invite' ? <>
                 <Button size="sm" kind="primary" busy={busy === `letter-${l.id}`} onClick={() => void answer(l.id, true, P.joined)}>{W.accept}</Button>
@@ -83,8 +86,8 @@ export function FindParty({ res, own, look, setLook, act, busy }: {
                 <Button size="sm" kind="quiet" busy={busy === `letter-${l.id}`} onClick={() => void answer(l.id, false, W.takenBack)}>{W.takeBack}</Button>
               </>}
             </Row>
-          ))}
-        </ul>
+          )}
+        </MoreList>
       </Plate>
     )}
     <Plate id="party-open" title={P.open} flush>
@@ -94,8 +97,8 @@ export function FindParty({ res, own, look, setLook, act, busy }: {
         <div className="pt-find-role"><span>{W.asRole}</span><RolePicker value={role} onChange={setRole} name="join-role" label={W.asRole} /></div>
       </div>
       {shown.length === 0 ? <EmptyState>{W.noOpen}</EmptyState> : (
-        <ul className="mk-list">
-          {shown.map((o) => (
+        <MoreList items={shown}>
+          {(o) => (
             <Row key={o.id} name={o.name}
               facts={`${P.leader} ${o.leaderName} Lv ${o.leaderLevel} · ${floorN(o.floor)} · ${P.membersCount(o.members, o.maxMembers)}${o.companions ? ` · ${W.companions(o.companions)}` : ''}`}
               note={<>
@@ -112,8 +115,8 @@ export function FindParty({ res, own, look, setLook, act, busy }: {
                   : o.way === null ? <Button size="sm" disabledReason={o.whyKo ?? W.why.full}>{P.join}</Button>
                     : <span className="chip">{o.way === 'asked' ? W.asked : W.invited}</span>}
             </Row>
-          ))}
-        </ul>
+          )}
+        </MoreList>
       )}
       <div className="pt-seek">
         <div><strong>{W.seekTitle}</strong><p className="faint">{res.seeking ? W.seeking(P.roles[res.seeking.role], W.purpose[res.seeking.purpose]) : W.seekLead}</p></div>
@@ -142,15 +145,14 @@ export function Recruiting({ res, party, own, look, setLook, act, busy, blocked 
   const answer = (id: string, accept: boolean, done: string) => act(`letter-${id}`, () => api.answerLetter(id, { accept }), done);
   return <>
     <Plate id="party-people" title={W.waiting} flush>
-      {asks.length === 0 && <EmptyState>{W.noWaiting}</EmptyState>}
-      <ul className="mk-list">
-        {asks.map((l) => (
+      {asks.length === 0 ? <EmptyState>{W.noWaiting}</EmptyState> : <MoreList items={asks} {...PEOPLE}>
+        {(l) => (
           <Row key={l.id} name={<>{l.name} <span className="faint">Lv {l.level}</span></>} facts={`${floorN(l.floor)}${l.role ? ` · ${P.roles[l.role]}` : ''}`}>
             <Button size="sm" kind="primary" busy={busy === `letter-${l.id}`} disabledReason={blocked} onClick={() => void answer(l.id, true, W.taken(l.name))}>{W.accept}</Button>
             <Button size="sm" kind="quiet" disabled={!!busy || !!blocked} onClick={() => void answer(l.id, false, W.refused)}>{W.refuse}</Button>
           </Row>
-        ))}
-      </ul>
+        )}
+      </MoreList>}
       {asks.length > 0 && party.members.length >= party.maxMembers && party.members.some((m) => m.npcId) && <p className="mk-note faint">{W.makesRoom}</p>}
     </Plate>
     <Plate title={P.views.people} flush>
@@ -175,6 +177,14 @@ function Invite({ res, own, look, setLook, act, busy, blocked, sent }: {
 }) {
   const [name, setName] = useState('');
   const invite = (who: string) => act(`invite-${who}`, () => api.invitePlayer(who), W.inviteSent(who));
+  const rows = [
+    ...res.seekers.filter((s) => !s.invited).map((s) => ({ sent: false, row: (
+      <Row key={s.characterId} name={<>{s.name} <span className="faint">Lv {s.level}</span></>} facts={`${floorN(s.floor)} · ${P.roles[s.role]} · ${W.purpose[s.purpose]}`}>
+        <Button size="sm" busy={busy === `invite-${s.name}`} disabledReason={blocked} onClick={() => void invite(s.name)}>{W.invite}</Button>
+      </Row>
+    ) })),
+    ...sent.map((row) => ({ sent: true, row })),
+  ];
   return (
     <div className="adv-one">
       <form className="pt-find" onSubmit={(e) => { e.preventDefault(); void invite(name.trim()).then((ok) => ok && setName('')); }}>
@@ -184,14 +194,7 @@ function Invite({ res, own, look, setLook, act, busy, blocked, sent }: {
       </form>
       <strong>{W.seekers}</strong>
       {res.seekers.length === 0 && <p className="faint">{W.noSeekers}</p>}
-      <ul className="mk-list">
-        {res.seekers.filter((s) => !s.invited).map((s) => (
-          <Row key={s.characterId} name={<>{s.name} <span className="faint">Lv {s.level}</span></>} facts={`${floorN(s.floor)} · ${P.roles[s.role]} · ${W.purpose[s.purpose]}`}>
-            <Button size="sm" busy={busy === `invite-${s.name}`} disabledReason={blocked} onClick={() => void invite(s.name)}>{W.invite}</Button>
-          </Row>
-        ))}
-        {sent}
-      </ul>
+      <MoreList items={rows} {...PEOPLE} keep={(r) => r.sent}>{(r) => r.row}</MoreList>
     </div>
   );
 }

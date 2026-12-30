@@ -174,4 +174,10 @@
   .mk-side { justify-content: space-between; align-items: flex-start; width: 100%; }
   .mk-pricebox { justify-items: start; }
   .mk-side .btn { min-width: 8em; }
+  /* what one does with a row stands beside its name on a phone as well: a line of its own for each made a few rows as long as the screen */
+  .mk-beside .mk-row { flex-wrap: nowrap; gap: var(--sp-3); }
+  .mk-beside .mk-main { flex-basis: 0; }
+  .mk-beside .mk-side { justify-content: flex-end; width: auto; max-width: 50%; flex: none; }
+  .mk-beside .mk-side .btn { min-width: 0; }
+  .mk-beside .rb-when { flex-wrap: wrap; justify-content: flex-end; }
 }

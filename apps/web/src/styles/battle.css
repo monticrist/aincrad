@@ -272,12 +272,7 @@
 .cl-limits th[scope='row'], .cl-limits thead th:first-child { min-width: 0; }
 .cl-fallen { text-decoration: line-through; }
 .cl-outcome { display: grid; justify-items: end; gap: var(--sp-1); font-size: var(--fs-sm); }
-/* when a raid sets out, or how it went, stands beside its name on a phone as well: a line of its own for each made a few raids as long as the screen */
 @media (max-width: 480px) {
-  .cl-raids .mk-row { flex-wrap: nowrap; gap: var(--sp-3); }
-  .cl-raids .mk-main { flex-basis: 0; }
-  .cl-raids .mk-side { width: auto; max-width: 50%; flex: none; }
-  .cl-raids .rb-when { flex-wrap: wrap; justify-content: flex-end; }
   .cl-outcome { text-align: end; }
 }
 .cl-stone { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }

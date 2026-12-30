@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openEntry, openView, sidewaysScroll, goAlone } from './fixtures.ts';
+import { allRows, openEntry, openView, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /**
  * Raid Operation R1 in the browser: leaders assign party missions in raid preparation (within their authority), the
@@ -69,7 +69,7 @@ test('raid operation: mission assignment, live mission status and an authorized 
   const otherParty = `유격-${p}`.slice(0, 20);
   await makeParty(other, otherParty);
   await other.goto('/raid');
-  await other.getByRole('region', { name: '모집 중인 레이드' }).getByRole('listitem').filter({ hasText: raidName })
+  await (await allRows(other.getByRole('region', { name: '모집 중인 레이드' }))).filter({ hasText: raidName })
     .getByRole('button', { name: '파티로 참가' }).click();
   await expect(other.getByText('레이드에 참가했습니다.')).toBeVisible();
 

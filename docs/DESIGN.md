@@ -158,8 +158,11 @@ away. `tests/e2e/layout.spec.ts` guards the numbers, `scripts/layout-report.mts`
   the hunting page is a link in the head of the dashboard's card (사냥 화면), not one more button beside that order.
 - **Nothing grows with the floors.** What one knows is shown a floor at a time, first the one where one stands (`FloorChips`: map,
   bestiary, archive); with one floor known there is nothing to choose and nothing is shown. What is behind has a line a floor that
-  opens (the monument). Nor does a page grow with the raids: on a narrow screen it shows three, those that set out soon first, the
-  others behind one button. `layout.spec.ts` looks at these pages with five floors known, `climb.spec.ts` with many raids.
+  opens (the monument). `layout.spec.ts` looks at these pages with five floors known.
+- **Nor with how many play.** Of what other people put in a list (parties, raids, letters, hours of the boss room) one column shows
+  the first few: three that take several lines each, five people with a line or two. One button says how many more there are and
+  opens them (`MoreList`). An entry of one's own is never held back. The market scrolls its long lists within themselves.
+  `layout.spec.ts` looks at these pages with the longest lists the server sends, `climb.spec.ts` with many raids.
 - **A reason takes no room from what it stands beside.** Why a button is disabled can be a whole sentence. The side of a row that
   holds the button is `fit-content(…)`, never `auto`, so that the sentence wraps under its button; with `auto` the name beside it
   is pressed into a column of single letters. `squeezedText` (`tests/e2e/fixtures.ts`) finds such text on every page, also while

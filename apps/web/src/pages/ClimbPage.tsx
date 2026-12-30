@@ -5,19 +5,17 @@ import { ko, type ClimbResponse, type FloorLimitsView } from '@aincrad/shared';
 import { api, ApiFailure } from '../api/client.ts';
 import { useGame } from '../api/GameContext.tsx';
 import { TravelButton } from '../components/game/FloorPicker.tsx';
-import { BookedRaids } from '../components/game/RaidBooking.tsx';
+import { BookedRaid } from '../components/game/RaidBooking.tsx';
 import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { Folds } from '../components/ui/Folds.tsx';
+import { MoreButton, useFew } from '../components/ui/MoreList.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
-import { useWide } from '../lib/view.ts';
 
 const K = ko.climb;
 const DAY = 86_400_000;
-/** as many raids as a narrow screen shows before one asks for the others: those that set out soon, then the latest attempts */
-const RAIDS_NARROW = 3;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 
 /**
@@ -104,18 +102,17 @@ function Growth({ growth: g }: { growth: ClimbResponse['growth'] }) {
 }
 
 function Attempts({ res }: { res: ClimbResponse }) {
-  const { now, data } = useGame(), wide = useWide();
-  const [all, setAll] = useState(false);
+  const { now, data } = useGame();
   // a raid in there now is already the latest attempt
   const f = res.frontier, coming = res.booked.filter((b) => !b.fighting), past = res.attempts;
-  // for one line more no button is worth its room
-  const long = !wide && coming.length + past.length > RAIDS_NARROW + 1, cut = long && !all;
-  const soon = cut ? coming.slice(0, RAIDS_NARROW - Math.min(1, past.length)) : coming, latest = cut ? past.slice(0, RAIDS_NARROW - soon.length) : past;
+  // of the first few: those that set out soon, then the latest attempts
+  const of = useFew(coming.length + past.length);
+  const soon = of.cut ? coming.slice(0, of.few - Math.min(1, past.length)) : coming, latest = of.cut ? past.slice(0, of.few - soon.length) : past;
   return (
-    <Plate id="climb-attempts" className="cl-raids" title={K.attempts} flush={past.length + res.booked.length > 0}>
-      {soon.length > 0 && <BookedRaids booked={soon} now={now} label={K.booked} />}
+    <Plate id="climb-attempts" title={K.attempts} flush={past.length + res.booked.length > 0}>
+      {soon.length > 0 && <ul className="mk-list mk-beside">{soon.map((b) => <BookedRaid key={b.raidId} b={b} now={now} label={K.booked} />)}</ul>}
       {past.length === 0 ? <EmptyState>{f.cleared ? K.noRecord : K.noAttempts} {!f.cleared && data?.character?.floor === f.floor && <Link to="/raid">{K.goRaid}</Link>}</EmptyState> : (
-        <ul className="mk-list">
+        <ul className="mk-list mk-beside">
           {latest.map((a) => (
             <li key={a.startedAt + a.raidName} className="mk-row">
               <div className="mk-main">
@@ -133,7 +130,7 @@ function Attempts({ res }: { res: ClimbResponse }) {
           ))}
         </ul>
       )}
-      {long && <Button kind="quiet" size="sm" aria-expanded={all} onClick={() => setAll(!all)}>{all ? K.fewerRaids : K.moreRaids(coming.length - soon.length, past.length - latest.length)}</Button>}
+      <MoreButton of={of}>{K.moreRaids(coming.length - soon.length, past.length - latest.length)}</MoreButton>
     </Plate>
   );
 }

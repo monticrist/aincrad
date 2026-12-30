@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 /**
  * Dev-only QA fixtures (server routes exist only with DEV_LOGIN). They pin randomness; they never change rules:
@@ -46,6 +46,14 @@ export const squeezedText = (page: Page) => page.evaluate(() => {
   }
   return found;
 });
+
+/** The rows of a list that other people fill: in one column it stands there with its first few, so open the rest before looking for one. */
+export async function allRows(list: Locator) {
+  await expect(list.getByRole('listitem').first()).toBeVisible();
+  const more = list.getByRole('button', { name: /더 보기$/ });
+  if (await more.count()) await more.click();
+  return list.getByRole('listitem');
+}
 
 /** The page groups of the phone's tab bar; on wider screens the rail names every page itself. */
 const GROUPS: Record<string, readonly string[]> = {
