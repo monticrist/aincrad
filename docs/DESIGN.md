@@ -147,7 +147,9 @@ away. `tests/e2e/layout.spec.ts` guards the numbers, `scripts/layout-report.mts`
 - **1024–1279px:** the narrowest window with two columns. What stands beside gives way so that there is room to read: the side
   column of a `Board` has 280px, the list of a `Split` 200px, and facts that stand in two columns within a card have one.
 - **<1024px:** one column of at most three screens. The most important button is on the first screen (`board-act` sticks to
-  the foot, above the tab bar). Long lists scroll within themselves.
+  the foot, above the tab bar). Long lists scroll within themselves. What is pinned covers what one reads: the foot holds the one
+  thing to press and what it hangs on, in as few lines as that takes. Where there is nothing to press but the way out, it is not
+  pinned (`board-end`, a raid that is not fighting). A button under it does not count as seen.
 - **A glance on a narrow screen is short.** Everything stands in one column there, so the dashboard shows two stories, two errands, the
   way of fighting that did most and the latest four events, and leads to the page that has them all. Among the four is
   neither what one did oneself (an order, a purchase) nor what stands above (the sums of a hunt that still goes on), so that a town

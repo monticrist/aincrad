@@ -30,22 +30,12 @@ async function lookAt(page: Page, pages: typeof PAGES) {
     expect(await sidewaysScroll(page), `${path}: scrolls sideways`).toBeLessThanOrEqual(0);
     expect(await squeezedText(page), `${path}: text without room at ${width}px`).toEqual([]);
     if (!act) continue;
-    // the first screen: under the status bar and, on a phone, over the tab bar
-    const seen = () => page.evaluate((pattern) => {
-      const top = document.querySelector('.abar')?.getBoundingClientRect().bottom ?? 0;
-      const bar = document.querySelector('.tabbar')?.getBoundingClientRect();
-      const bottom = bar?.height ? bar.top : innerHeight;
-      return [...document.querySelectorAll('main button, main a')].some((el) => {
-        const r = el.getBoundingClientRect();
-        if (!new RegExp(pattern).test((el.textContent ?? '').replace(/\s+/g, ' ').trim()) || !r.height || r.top < top - 1 || r.bottom > bottom + 1) return false;
-        // nor cut off by the column it scrolls in
-        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-          const c = p.getBoundingClientRect();
-          if (getComputedStyle(p).overflowY !== 'visible' && (r.top < c.top - 1 || r.bottom > c.bottom + 1)) return false;
-        }
-        return true;
-      });
-    }, act.source);
+    // on the first screen and really to be seen: neither cut off by the column it scrolls in nor under a bar or what is pinned to the foot
+    const seen = () => page.evaluate((pattern) => [...document.querySelectorAll('main button, main a')].some((el) => {
+      const r = el.getBoundingClientRect();
+      return r.height > 0 && new RegExp(pattern).test((el.textContent ?? '').replace(/\s+/g, ' ').trim())
+        && [r.top + 3, r.bottom - 3].every((y) => el.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+    }), act.source);
     await expect.poll(seen, { message: `${path}: ${act} on the first screen` }).toBe(true);
   }
 }
@@ -157,7 +147,7 @@ test('nor with how many play', async ({ page }) => {
   await fullParty(page.request, `${name} 일행`);
   await lookAt(page, [['/party'], ['/party?view=people', /^수락$/], ['/raid', /^레이드 결성$/]]);
   await post(page.request, '/api/raid', { name: `${name} 공략대`.slice(0, 24) });
-  await lookAt(page, [['/raid', /^레이드 해산$/], ['/raid?view=time', /^이 시각으로 예약$/]]);
+  await lookAt(page, [['/raid', /^시각$/], ['/raid?view=time', /^이 시각으로 예약$/]]);
   // one's own hour is not held back with the others
   await expect(page.getByRole('region', { name: '예약된 공략' }).getByText('우리 레이드')).toBeVisible();
   await post(page.request, '/api/raid/leave');
@@ -169,7 +159,7 @@ test('a raid of eight parties keeps to it as well', async ({ page, playwright, b
   await fullParty(page.request, `${name} 본대`);
   const others = await Promise.all(Array.from({ length: 7 }, () => playwright.request.newContext({ baseURL })));
   await fullRaid(page.request, others);
-  await lookAt(page, [['/raid', /^레이드 해산$/], ['/raid?view=time', /^이 시각으로 예약$/], ['/raid?view=plan'], ['/raid?view=tactics']]);
+  await lookAt(page, [['/raid', /^시각$/], ['/raid?view=time', /^이 시각으로 예약$/], ['/raid?view=plan'], ['/raid?view=tactics']]);
   // nobody else is to find it on the list
   await post(page.request, '/api/raid/leave');
   await Promise.all(others.map((o) => o.dispose()));

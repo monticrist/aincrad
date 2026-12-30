@@ -203,7 +203,7 @@ export function RaidPage() {
           <p className="faint cl-note">{C.seekReward}</p>
         </Plate>
       </div>
-      <div className="board-act">
+      <div className={`board-act ${raid.battleId ? '' : 'board-end'}`}>
         {raid.battleId ? (
           <>
             <StatusLine tone="caution">{ko.party.inBattle}</StatusLine>
