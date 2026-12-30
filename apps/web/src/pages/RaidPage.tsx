@@ -232,7 +232,7 @@ export function RaidPage() {
             {data?.character && data.character.floor !== raid.floor && <div className="hunt-lead"><StatusLine tone="info">{K.elsewhere(raid.floor)}</StatusLine></div>}
             {!battling && <MeetingScene parties={orderedParties(raid)} people={raid.strength.people} full={raid.strength.full} />}
             {!battling && <div className="hunt-lead"><StrengthLine s={raid.strength} /></div>}
-            <ul className="mk-list">
+            <ul className="mk-list raid-parties">
               {raid.parties.filter((p) => !p.company).map((p) => (
                 <li key={p.id} className="mk-row">
                   <div className="mk-main">

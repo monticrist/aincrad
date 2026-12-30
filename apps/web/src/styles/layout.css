@@ -21,6 +21,10 @@
   .board-card, .view-panel { gap: var(--sp-4); }
   .board-act { position: static; }
 }
+/* just wide enough for two columns: what stands beside gives way, so that there is room to read (so do lists, further down) */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .board { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--sp-3); }
+}
 /* the page is as high as the window, and what is longer scrolls where it stands */
 @media (min-width: 1024px) and (min-height: 640px) {
   .main-col:has(.board[data-fit]) { height: 100dvh; }
@@ -271,17 +275,19 @@
 /* ---------- Equipment: what one wears beside what one could ---------- */
 @media (min-width: 1024px) { .equip { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); } }
 .equip .equip-profile { grid-template-columns: minmax(0, 200px) minmax(0, 1fr); align-items: start; gap: var(--sp-4); }
-.equip .equip-slot { grid-template-columns: minmax(0, 1fr) auto; }
+.equip .equip-slot { grid-template-columns: minmax(0, 1fr) fit-content(45%); }
 .equip .equip-slot-label { grid-column: 1 / -1; }
 .equip .item-note { padding-inline: 0; border: 0; }
 .equip .item-list + .item-note { padding-inline: var(--sp-4); border-top: 1px solid var(--c-rule); }
-.equip .item-row { grid-template-columns: minmax(0, 1fr) auto; }
-@media (max-width: 767px) {
+.equip .item-row { grid-template-columns: minmax(0, 1fr) fit-content(45%); }
+/* no room for a third column: the figure stands over what it wears */
+@media (max-width: 767px), (min-width: 1024px) and (max-width: 1279px) {
   .equip .equip-profile { grid-template-columns: minmax(0, 1fr); }
   .equip .equipped-avatar { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 0 var(--sp-3); width: 100%; align-items: center; }
   .equip .equipped-avatar > canvas { grid-row: 1 / span 2; }
-  .equip .equipped-avatar > div { grid-column: 1; }
-  .equip .equipped-avatar > .cape-picker { grid-column: 2; margin: 0; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .equip .equipped-avatar > div { grid-column: 1; grid-row: 3; }
+  .equip .equipped-avatar > .cape-picker { grid-column: 2; grid-row: 1; margin: 0; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .equip .equipped-avatar > .cape-picker + .cape-picker { grid-row: 2; }
 }
 
 /* ---------- The pack and the shop ---------- */
@@ -292,6 +298,10 @@
 @media (min-width: 1024px) {
   .shop-shelves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: start; }
   .shop-side + .shop-side { border-left: 1px solid var(--c-rule); }
+}
+/* no room for all of a row in one line: the price stands over the number and the button, alike in every row */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .shop-side:first-child .item-side > .num { flex-basis: 100%; text-align: end; }
 }
 
 /* ---------- A page's name and what it is about, in one line over it ---------- */
@@ -318,6 +328,10 @@
   .split .fold-body { position: absolute; inset: 0 0 0 min(300px, 100%); overflow-y: auto; padding: var(--sp-4) var(--sp-5); }
   .split:not(:has(.fold[data-open])) { grid-template-columns: minmax(0, 1fr); }
 }
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .split:has(.fold[data-open]) { grid-template-columns: 200px minmax(0, 1fr); }
+  .split .fold-body { left: 200px; padding-inline: var(--sp-4); }
+}
 @media (min-width: 1024px) and (min-height: 640px) {
   .view-panel:has(> .split-plate) { grid-template-rows: minmax(0, 1fr); }
   .split-plate .plate-inner, .split-plate .plate-body { min-height: 0; }
@@ -343,8 +357,10 @@
 .archive .kn-counts li { grid-template-columns: 76px 3.5ch minmax(0, 1fr); }
 .archive .kn-lead, .climb .kn-lead { margin: 0; }
 @media (min-width: 1024px) {
-  .bestiary .fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bestiary .fact { grid-template-columns: 6em 70px minmax(0, 1fr); padding: var(--sp-2); }
+}
+@media (min-width: 1280px) {
+  .bestiary .fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .archive .kn-effects { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-6); }
   .archive .kn-news { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-6); }
 }
@@ -371,6 +387,9 @@
 .pt-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
 .pt-exit { display: flex; gap: var(--sp-2); }
 .pt-exit > * { flex: 1 1 0; }
+/* a party that is ready says so beside its name; what it still lacks is longer and takes the line under it */
+.raid-parties .mk-main { flex-basis: 9rem; }
+.raid-parties .mk-side { width: auto; }
 .adv-one > .pt-find { padding: 0 0 var(--sp-3); }
 .adv-one > .mk-list .mk-row { padding-inline: 0; }
 .pt-row { align-items: center; padding: var(--sp-3) var(--sp-4); }

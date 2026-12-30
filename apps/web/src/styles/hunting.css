@@ -386,7 +386,8 @@
 .inv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5); align-items: start; }
 .inv-msg { grid-column: 1 / -1; }
 .item-list { list-style: none; margin: 0; padding: 0; }
-.item-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--c-rule); }
+/* why something cannot be pressed wraps under its button: a long reason must not take the room of what it stands beside */
+.item-row { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(55%); gap: var(--sp-3); align-items: center; padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--c-rule); }
 .item-row:last-child { border-bottom: 0; }
 .item-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-2); min-width: 0; font-size: var(--fs-sm); }
 .item-qty { color: var(--c-bronze-bright); font-weight: var(--fw-semibold); }

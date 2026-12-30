@@ -31,6 +31,22 @@ export async function advancePinned(page: Page, minutes: number, rngState: numbe
 export const sidewaysScroll = (page: Page) =>
   page.evaluate((width) => document.documentElement.scrollWidth - width, page.viewportSize()!.width);
 
+/**
+ * Text pressed into a column of a few letters, because what stands beside it took the room (a long reason under a button, a
+ * fixed column in a narrow window). The page is no longer for it where columns scroll, so its height does not tell.
+ */
+export const squeezedText = (page: Page) => page.evaluate(() => {
+  const found: string[] = [], range = document.createRange(), texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = texts.nextNode(); t; t = texts.nextNode()) {
+    const text = (t.textContent ?? '').replace(/\s+/g, ' ').trim(), el = t.parentElement;
+    if (text.length < 5 || !el || el.closest('option, script, style, svg, .sr-only') || !el.checkVisibility({ visibilityProperty: true })) continue;
+    range.selectNodeContents(t);
+    const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0).map((r) => Math.round(r.top / 4))).size;
+    if (lines >= 3 && text.length / lines < 6) found.push(`${text.slice(0, 40)} (${lines} lines)`);
+  }
+  return found;
+});
+
 /** The page groups of the phone's tab bar; on wider screens the rail names every page itself. */
 const GROUPS: Record<string, readonly string[]> = {
   성장: ['캐릭터', '스킬', '장비', '인벤토리'], 세계: ['퀘스트', '등반', '월드맵', '몬스터 도감', '지식 보관소'], 교류: ['파티', '레이드', '거래소'],
