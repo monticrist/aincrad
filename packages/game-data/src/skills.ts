@@ -169,6 +169,8 @@ export const SKILLS: Record<string, SkillDef> = {
   } satisfies SkillDef])),
   searching: { id: 'searching', nameKo: '색적', kind: 'utility', slotCost: 1, swordSkills: [], canon: true, canonRef: ['C11'] },
   hiding: { id: 'hiding', nameKo: '은폐', kind: 'utility', slotCost: 1, swordSkills: [], canon: true, canonRef: ['C11'] },
+  /** taught by nobody in a town (A69) */
+  martialArts: { id: 'martialArts', nameKo: '체술', kind: 'utility', slotCost: 1, swordSkills: [], canon: true, canonRef: ['C42'] },
 };
 
 export function getSkill(id: string): SkillDef | undefined {

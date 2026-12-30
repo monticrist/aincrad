@@ -27,7 +27,8 @@ import { featureDefersUnsafeCadence, featurePreference } from './features.ts';
 import { chooseSituationalTechnique, holdsForOpening, observationHoldMs, preferPartyCandidate, wantsReactiveCounter } from './featureDecision.ts';
 import { evolveFeatures } from './featureEvolution.ts';
 import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
-import type { NpcPlan, WayId } from '@aincrad/shared';
+import type { MomentId, NpcPlan, WayId } from '@aincrad/shared';
+import { FIST_EVERY_MS, followingBlow, handsOf } from './martial.ts';
 import { atLeast, cellFragment, confidenceFor, factKind, surer, townFragment, type Confidence } from './knowledge.ts';
 import { boutsTo, gateTown, headFor, homeBouts, nearestTown, townKnown, townsAround, walkOn, type Walk } from './roads.ts';
 import { proficiencyStat, statsAtFloor } from './opponent.ts';
@@ -198,6 +199,8 @@ export interface HuntState {
   weaponSkill: HuntSkill | null;
   searching: HuntSkill | null;
   hiding: HuntSkill | null;
+  /** martial arts in a slot (A69); absent: bare hands are only good for getting away */
+  martialArts?: HuntSkill;
   potions: number;
   crystals: number;
   /** walking out to the ground, hunting there, or walking to a town */
@@ -272,6 +275,8 @@ export interface HuntAlly {
   features?: readonly FeatureId[];
   /** another player's ways of fighting (A67); hired companions have none */
   ways?: readonly WayId[];
+  /** another player's martial arts, by proficiency (A69) */
+  martial?: number;
   weaponDurability?: number;
   key: string;
   nameKo: string;
@@ -353,9 +358,9 @@ export type TraceEvent =
    * `aff`: +1 / −1 when the hit landed on a pattern this account already knows the monster to be weak / strong against;
    * `fx`: the technique's side effect took hold; `sw`: stepped in with it on a Switch
    */
-  | { t: number; k: 'hit'; /** the way of fighting whose moment this blow was (A67) */ way?: WayId; swarm?: number; dmg: number; pattern?: AttackPattern; punish?: number; relay?: number; ss: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffect['kind']; sw?: 1 }
+  | { t: number; k: 'hit'; /** the way of fighting whose moment this blow was (A67) */ way?: MomentId; swarm?: number; dmg: number; pattern?: AttackPattern; punish?: number; relay?: number; ss: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffect['kind']; sw?: 1 }
   /** a blow that reached the enemy standing `side` places behind the front one, by hunter `i` (omitted = the character) */
-  | { t: number; k: 'wing'; side: number; dmg: number; way: WayId; i?: number }
+  | { t: number; k: 'wing'; side: number; dmg: number; way: MomentId; i?: number }
   /** bleeding damage over the last second, by hunter `i` (omitted = the character) */
   | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
   /** a Sword Skill broken off by a hit during its startup */
@@ -367,7 +372,7 @@ export type TraceEvent =
   /** a Sword Skill landing during a breakable wind-up cancelled it (`by` = companion index; omitted = the character) */
   | { t: number; k: 'break'; ab: string | null; by?: number }
   /** a companion's attack (dmg 0 = missed) */
-  | { t: number; k: 'ally'; way?: WayId; swarm?: number; i: number; pattern?: AttackPattern; punish?: number; relay?: number; ss: string | null; dmg: number; m: number; fx?: SwordSkillEffect['kind']; sw?: 1 }
+  | { t: number; k: 'ally'; way?: MomentId; swarm?: number; i: number; pattern?: AttackPattern; punish?: number; relay?: number; ss: string | null; dmg: number; m: number; fx?: SwordSkillEffect['kind']; sw?: 1 }
   | { t: number; k: 'down'; i: number }
   | { t: number; k: 'aid'; i: number; h: number; tgt?: number }
   | { t: number; k: 'strain'; i: number; h: number }
@@ -1377,7 +1382,7 @@ class Pass {
     return this.hpFrac < 0.5 ? Math.max(0, H.composurePenaltyMax - 0.01 * d8(this.a.composure)) : 0;
   }
 
-  grow(which: 'weaponSkill' | 'searching' | 'hiding', base: number, challenge: number, context: string, opponent: MonsterDef) {
+  grow(which: 'weaponSkill' | 'searching' | 'hiding' | 'martialArts', base: number, challenge: number, context: string, opponent: MonsterDef) {
     const sk = this.s[which];
     if (!sk) return;
     const before = which === 'weaponSkill' ? nextSwordSkill(sk.id, sk.proficiency) : null;
@@ -1733,8 +1738,11 @@ class Pass {
     const wayed = hs.map((_, i) => !!waysOf(i)?.length), anyWays = wayed.includes(true);
     const wr = hs.map(() => freshWays());
     /** blows still to come outside the usual order; `wing`: at one who stands behind */
-    let echoes: { at: number; i: number; power: number; way: WayId; wing?: (typeof flankTimers)[number] }[] = [];
-    const wayNote = (i: number, id: WayId, dmg = 0) => { if (!i) noteWay(this.r.ways ??= {}, id, dmg); };
+    let echoes: { at: number; i: number; power: number; way: MomentId; wing?: (typeof flankTimers)[number] }[] = [];
+    /** proficiency of martial arts (A69), and when each may follow a technique with fist or foot again */
+    const fistsOf = (i: number) => i ? allies[i - 1]!.a.martial : this.s.martialArts?.proficiency;
+    const fistAt = hs.map(() => 0);
+    const wayNote = (i: number, id: MomentId, dmg = 0) => { if (!i) noteWay(this.r.ways ??= {}, id, dmg); };
     const ivMult = (i: number) => (1 + (styles[i]!.base.interval ?? 0)) * (alone(i) ? 1 + (styles[i]!.alone?.interval ?? 0) : 1)
       * (wayed[i] ? wayInterval(waysOf(i), wr[i]!, monHp / maxMonHp) : 1);
     let interval0 = attackIntervalMs(this.s.weapon, a) * stance.interval;
@@ -1954,7 +1962,7 @@ class Pass {
       ? wayBlow(waysOf(i), wr[i]!, { skill, foe: monHp / maxMonHp, open: exposedFoe() > 1 || t < recoveryUntil || t < monStunUntil, beside: wingsNow().length > 0, target: String(facing) }) : NO_WAY;
     const surely = (i: number) => wr[i]!.sure && hasWay(waysOf(i), 'slip');
     const wayTag = (w: WayBlow) => w.by ? { way: w.by } : {};
-    const woundWing = (wing: (typeof flankTimers)[number], i: number, dmg: number, way: WayId) => {
+    const woundWing = (wing: (typeof flankTimers)[number], i: number, dmg: number, way: MomentId) => {
       const d = Math.min(dmg, sturdy(wing.mon) * (1 - WAYS_AT.sweep.leaves) - (wing.hurt ?? 0));
       if (d < 1) return;
       wing.hurt = (wing.hurt ?? 0) + d;
@@ -1965,6 +1973,11 @@ class Pass {
     };
     /** a blow of hunter `i` has found its mark and done `dmg`: what its ways, and those of the others, make follow from it */
     const landed = (i: number, skill: boolean, dmg: number, w: WayBlow) => {
+      const fists = skill ? fistsOf(i) : undefined;
+      if (fists !== undefined && t >= fistAt[i]!) {
+        fistAt[i] = t + FIST_EVERY_MS;
+        echoes.push({ at: t + 3 * H.tickMs, i, power: followingBlow(fists), way: 'martialArts' });
+      }
       if (!anyWays) return;
       if (wayed[i]) {
         if (w.by) wayNote(i, w.by, dmg * w.extra);
@@ -2001,6 +2014,7 @@ class Pass {
         if (e.i) this.r.allyDmg += dmg; else this.stat('').dmg += dmg;
         addHate(e.i, dmg * H.hate.perDamage);
         wayNote(e.i, e.way, dmg);
+        if (!e.i && e.way === 'martialArts') this.grow('martialArts', H.profPerSwordSkill, challengeFor(mon) * fieldGrowthScale(this.area.floor, this.s.level), `fist:${mon.id}`, mon);
         this.ev(e.i ? { t, k: 'ally', way: e.way, ...(swarm && { swarm }), i: e.i, pattern, ss: null, dmg: Math.round(dmg), m: frac() }
           : { t, k: 'hit', way: e.way, ...(swarm && { swarm }), pattern, dmg: Math.round(dmg), ss: null, m: frac(), ...affFlag(pattern) });
       }
@@ -2790,7 +2804,7 @@ class Pass {
         const p = policy;
         // Out of potions, the line at which it would have drunk one is where a hunter breaks away (A48).
         const retreatAt = this.s.potions === 0 && p.retreatAt > 0 ? Math.max(p.retreatAt, p.potionAt) : p.retreatAt;
-        const unarmed = !!this.s.bare;
+        const unarmed = !!this.s.bare && !this.s.martialArts;
         const retreat = returning || swarmed || unarmed || (retreatAt > 0 && pct <= retreatAt);
         const emergency = decideEmergency({
           hpPct: pct, returning, scouting, scoutRetryDue: t >= scoutRetryAt,
@@ -3181,7 +3195,7 @@ class Pass {
               this.ev({ t, k: 'hit', ...wayTag(w), ...(swarm && { swarm }), pattern: attack.pattern, ...punish(), dmg: Math.round(dmg), ss: null, m: frac(), ...affFlag(attack.pattern) });
               if (blow.resolve?.()) { this.ev({ t, k: 'dead' }); return end('dead'); }
               landed(0, false, dmg, w);
-              this.grow('weaponSkill', H.profPerHit, growth, `hunt:${mon.id}`, mon);
+              this.grow(this.s.bare ? 'martialArts' : 'weaponSkill', H.profPerHit, growth, `hunt:${mon.id}`, mon);
             } else {
               this.ev({ t, k: 'miss', ss: null });
             }
@@ -3665,7 +3679,7 @@ class Pass {
   /** What the state of its weapon tells the character to do, whatever its HP (A58): null = hunt on. */
   weaponCalls(): 'worn' | 'unarmed' | null {
     if (!this.breakable) return null;
-    if (this.s.bare) return 'unarmed';
+    if (this.s.bare) return this.s.martialArts ? null : 'unarmed';
     return (this.s.weaponDurability ?? BALANCE.weapon.maxDurability) <= repairLine(this.policy) ? 'worn' : null;
   }
   /** The weapon in hand is used up. Another one is drawn from the pack, or the character is left with its bare hands (A58). */
@@ -3675,7 +3689,7 @@ class Pass {
     const name = (w?: CarriedWeapon) => (w && getItem(w.itemId)?.nameKo) ?? '무기';
     if (old) this.r.broken.push({ weapon: old, next: next ? { id: next.id, itemId: next.itemId } : null });
     this.ev({ t, k: 'broke', weapon: old?.itemId ?? null, next: next?.itemId ?? null });
-    this.log(`${withParticle(name(old), '이', '가')} 부서짐 · ${next ? `${withParticle(name(next), '을', '를')} 꺼내 듦` : '남은 무기가 없어 맨손으로 물러남'}`);
+    this.log(`${withParticle(name(old), '이', '가')} 부서짐 · ${next ? `${withParticle(name(next), '을', '를')} 꺼내 듦` : s.martialArts ? '맨손으로 이어 싸움' : '남은 무기가 없어 맨손으로 물러남'}`);
     // What was learnt with the old weapon stays learnt, also when the next one is of another kind.
     const type = next?.stats.type;
     if (s.weaponSkill && (!type || weaponSkillFor(type) !== s.weaponSkill.id)) {
@@ -3683,8 +3697,7 @@ class Pass {
       s.weaponSkill = null;
     }
     if (!next) {
-      const { atk, intervalMs, strengthScale } = BALANCE.weapon.bareHands;
-      s.weapon = { type: s.weapon.type, atk, intervalMs, strengthScale };
+      s.weapon = { type: s.weapon.type, ...handsOf(s.martialArts?.proficiency) };
       s.bare = true;
       delete s.carried;
       delete s.weaponDurability;
@@ -4096,6 +4109,7 @@ export function playerAlly(key: string, nameKo: string, role: RoleId, state: Hun
     : rotation.length ? [...new Set(rotation)].flatMap((id) => [id, CHAIN_BASIC]).slice(0, 6) : [CHAIN_BASIC];
   return {
     ...(state.ways?.length && { ways: state.ways }),
+    ...(state.martialArts && { martial: state.martialArts.proficiency }),
     key, nameKo, kind: 'player', role, agility: a.agility, weaponDurability: state.weaponDurability, regeneration: state.familiarity.regeneration, weapon: state.weapon.type, level: state.level, maxHp: state.maxHp, hp: state.hp,
     atk: baseDamage(state.weapon, a, state.weaponSkill?.proficiency) * stance.damage, def: state.armorDef,
     intervalMs: attackIntervalMs(state.weapon, a) * stance.interval,

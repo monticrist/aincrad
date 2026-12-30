@@ -1,3 +1,4 @@
+import type { Attributes } from '@aincrad/shared';
 import { BALANCE, getNpc, type QuestDef, type QuestGoal, type QuestRequirement, type QuestStepDef } from '@aincrad/game-data';
 import type { HuntDeed } from './hunting.ts';
 
@@ -38,7 +39,7 @@ export interface HuntAccount {
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
 const BOUTS_PER_MINUTE = 60 / BALANCE.hunting.boutSeconds;
-const GOALS = new Set<QuestRequirement['kind']>(['search', 'map', 'slay', 'quarry', 'wait'] satisfies QuestGoal['kind'][]);
+const GOALS = new Set<QuestRequirement['kind']>(['search', 'map', 'slay', 'quarry', 'wait', 'strike'] satisfies QuestGoal['kind'][]);
 
 /** whether this fills by itself, or waits for the player */
 export const isGoal = (req: QuestRequirement | undefined): req is QuestGoal => !!req && GOALS.has(req.kind);
@@ -157,9 +158,23 @@ export function goalProgress(goal: QuestGoal, run: QuestRun, cells: CellsOf, now
     case 'slay': return { have: Math.min(goal.count, run.have), need: goal.count };
     case 'quarry': return { have: Math.min(1, run.have), need: 1 };
     case 'map': return { have: Math.min(goal.cells, cells(goal.areaId)), need: goal.cells };
+    case 'strike': return { have: Math.min(rockBlows(goal), run.have), need: rockBlows(goal) };
     case 'wait': return { have: Math.min(goal.minutes, Math.max(0, Math.floor((now - run.stepAt) / MINUTE))), need: goal.minutes };
   }
 }
+
+/* ------------------------------------------------------------ a rock and bare hands (A69) */
+
+export type StrikeGoal = Extract<QuestGoal, { kind: 'strike' }>;
+const ROCK = BALANCE.quest.strike, AVERAGE = BALANCE.creation.baseAttribute;
+/** blows that take a layer off, and the whole of it apart */
+export const layerBlows = (g: StrikeGoal): number => (g.minutes * 60) / ROCK.blowSeconds;
+export const rockBlows = (g: StrikeGoal): number => g.layers * layerBlows(g);
+/** how long one blow takes somebody of this build */
+export const blowMs = (a: Attributes): number => Math.round(ROCK.blowSeconds * 1000
+  / Math.min(ROCK.max, Math.max(ROCK.min, 1 + ROCK.perStrength * (a.strength - AVERAGE) + ROCK.perEndurance * (a.endurance - AVERAGE))));
+/** What is left of the work once one has gone: layers that came off stay off, the cracks of the one begun have closed. */
+export const whenLeft = (g: StrikeGoal, have: number): number => have - (have % layerBlows(g));
 
 /** Every step and ending that can still be reached from a step, itself left out; from a choice, only by way of it. */
 export function pathsFrom(q: QuestDef, stepId: string, choice?: string): { steps: Set<string>; endings: Set<string> } {

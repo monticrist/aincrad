@@ -1,5 +1,5 @@
 import { BALANCE, WAYS, getWay } from '@aincrad/game-data/public';
-import type { AttributeKey, Attributes, LearntWay, WayId } from '@aincrad/shared';
+import type { AttributeKey, Attributes, LearntWay, MomentId, WayId } from '@aincrad/shared';
 
 /**
  * Ways of fighting (A67): what the hunting and the raid engine share. A fighter without a way passes through all of this
@@ -142,22 +142,22 @@ export function waySoftened(u: { ways?: readonly WayId[]; hp: number; maxHp: num
   return n;
 }
 /** A blow to come outside the usual order of attacks. */
-export interface WayEcho { at: number; target: string; power: number; way: WayId; /** what it does, where it follows from a blow already struck */ dmg?: number }
+export interface WayEcho { at: number; target: string; power: number; way: MomentId; /** what it does, where it follows from a blow already struck */ dmg?: number }
 export const wayImpact = (ways: Ways): number => (has(ways, 'heavy') ? W.heavy.impact : 1);
 /** Post-motion of one's own Sword Skills. */
 export const wayPost = (ways: Ways): number => (has(ways, 'link') ? 1 + W.link.post : 1);
 export const hasWay = has;
 
 /** How often each way had its moment, and the damage owed to it (dealt, or for some kept off). */
-export type WayReport = Partial<Record<WayId, { n: number; dmg: number }>>;
-export function noteWay(r: WayReport, id: WayId, dmg = 0) {
+export type WayReport = Partial<Record<MomentId, { n: number; dmg: number }>>;
+export function noteWay(r: WayReport, id: MomentId, dmg = 0) {
   const x = (r[id] ??= { n: 0, dmg: 0 });
   x.n++;
   x.dmg += dmg;
 }
 export function addWays(a: WayReport | undefined, b: WayReport | undefined): WayReport {
   const out: WayReport = {};
-  for (const { id } of WAYS) {
+  for (const id of [...WAYS.map((w) => w.id), 'martialArts' as const]) {
     const n = (a?.[id]?.n ?? 0) + (b?.[id]?.n ?? 0);
     if (n) out[id] = { n, dmg: (a?.[id]?.dmg ?? 0) + (b?.[id]?.dmg ?? 0) };
   }

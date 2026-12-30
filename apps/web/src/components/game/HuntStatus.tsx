@@ -81,7 +81,7 @@ export function HuntStatus({ c, a, glance }: { c: CharacterView; a: ActivityView
       {p && pct <= p.retreatAt && <StatusLine tone="danger" role="alert">{ko.hunting.belowRetreat}</StatusLine>}
       {p && pct > p.retreatAt && pct <= p.disengageAt && a.phase !== 'returning' && !a.camp
         && <StatusLine tone="caution">{ko.hunting.belowDisengage[a.walk ? 'town' : p.recoverIn ?? 'field']}</StatusLine>}
-      {a.weaponCall && <StatusLine tone={a.weaponCall === 'unarmed' ? 'danger' : 'caution'}>{ko.hunting.repair[a.weaponCall === 'unarmed' ? 'bare' : 'onWay']}</StatusLine>}
+      {a.weaponCall && <StatusLine tone={a.weaponCall === 'unarmed' ? 'danger' : 'caution'}>{ko.hunting.repair[({ unarmed: 'bare', fists: 'fists', worn: 'onWay' } as const)[a.weaponCall]]}</StatusLine>}
       <HuntNumbers a={a} glance={glance} />
       <PotionsLast a={a} potions={potions} />
     </div>

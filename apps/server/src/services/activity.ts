@@ -1,5 +1,6 @@
 import { settleWorkshop } from './workshop.ts';
 import { recordCol } from './ledger.ts';
+import { handsOf } from '@aincrad/game-engine';
 import { activeSkill, canUseChild, LIFE, type LifeId } from '@aincrad/game-data';
 import { randomInt } from 'node:crypto';
 import { and, asc, eq, inArray, lte, or, sql } from 'drizzle-orm';
@@ -24,7 +25,7 @@ import { addObservations, learnBossTraces, type KnownFact, fieldKnowledge, requi
 import { runningBattleOf } from './party.ts';
 import { calledHome, departureOf } from './raidRoster.ts';
 import { floorCleared } from './quests.ts';
-import { followHunt, quarryIn, sparedIn, storiesOf } from './questLog.ts';
+import { beforeRock, followHunt, quarryIn, sparedIn, storiesOf, strikeRock } from './questLog.ts';
 import { chestsAhead, takeChests } from './chests.ts';
 import { errandsOf, followErrands, hearErrands } from './errands.ts';
 import { estimateAreaRisk, needsWord } from './hunting.ts';
@@ -58,6 +59,7 @@ export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date, watching
   const [act] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
   if (!act) return NONE;
   if (act.type === 'training' && act.params.work) return settleWorkshop(tx, ch, act, now);
+  if (act.type === 'training' && act.params.strike) return settleRock(tx, ch, act, now);
   const elapsed = now.getTime() - act.checkpointAt.getTime();
   const bouts = Math.min(Math.floor(elapsed / boutMsFor(act.type)), BALANCE.activity.maxBoutsPerPass);
   if (bouts <= 0) return NONE;
@@ -76,6 +78,18 @@ export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date, watching
 }
 /** The bouts that begin before the world takes its next step. */
 const boutsBeforeStep = (from: Date) => Math.max(1, Math.ceil((worldStepStart(worldStepAt(from.getTime()) + 1) - from.getTime()) / HUNT_BOUT_MS));
+
+/** Blows at a rock (A69): counted one by one, so that it comes to the same however often it is looked at. */
+async function settleRock(tx: Tx, ch: CharacterRow, act: ActivityRow, now: Date): Promise<SettleResult> {
+  const strike = act.params.strike!, due = Math.floor((now.getTime() - act.checkpointAt.getTime()) / strike.everyMs);
+  if (due < 1) return NONE;
+  const { struck, over } = await strikeRock(tx, ch, strike, due, act.checkpointAt), owner = eq(activities.characterId, ch.id);
+  // it is a town's own ground: whoever stands there is well again
+  await tx.update(characters).set({ hp: ch.maxHp }).where(eq(characters.id, ch.id));
+  if (over) await tx.delete(activities).where(owner);
+  else await tx.update(activities).set({ checkpointAt: new Date(act.checkpointAt.getTime() + struck * strike.everyMs), totals: { ...act.totals, bouts: act.totals.bouts + struck } }).where(owner);
+  return { bouts: struck, levelsGained: [], ...(over && { stopped: 'completed' }) };
+}
 
 async function settleTraining(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: number, now: Date): Promise<SettleResult> {
   const skillId = act.params.skillId ?? '';
@@ -141,12 +155,12 @@ export async function loadHuntState(
   const weapon = weaponRow && weaponOf(weaponRow);
   // Its last weapon may have broken on this very hunt (A58): it is on its way home with bare hands.
   if (!weapon && act?.type !== 'hunting') return null;
-  const { bareHands } = BALANCE.weapon;
   const armorRow = inv.find((i) => i.equippedSlot === 'armor');
   const slotted = (id: string): HuntSkill | null => {
     const s = skills.find((x) => x.skillId === id && activeSkill(x));
     return s ? { id: s.skillId, proficiency: s.proficiency, recent: s.recentUse } : null;
   };
+  const martialArts = slotted('martialArts');
   const st: ActivityState = act?.state ?? {};
   // Only what this account knows about the area it is hunting in reaches the simulation.
   const areaId = act?.params.areaId;
@@ -162,7 +176,7 @@ export async function loadHuntState(
     familiarity: ch.familiarity,
     ...(ch.ways.length && { ways: ch.ways.map((w) => w.id), learning: learningBy(ch.ways) }),
     ...(weaponRow && weapon ? { weapon, weaponDurability: weaponRow.durability, carried: { id: weaponRow.id, itemId: weaponRow.itemId } }
-      : { bare: true, weapon: { type: 'oneHandedSword' as const, atk: bareHands.atk, intervalMs: bareHands.intervalMs, strengthScale: bareHands.strengthScale } }),
+      : { bare: true, weapon: { type: 'oneHandedSword' as const, ...handsOf(martialArts?.proficiency) } }),
     spares: spareWeapons(inv, ch.level, slotted),
     armorDef: armorRow ? getItem(armorRow.itemId)?.armor?.def ?? 0 : 0,
     life: Object.fromEntries(LIFE.flatMap(s => {
@@ -170,6 +184,7 @@ export async function loadHuntState(
       return row ? [[s.id, row.proficiency]] : [];
     })),
     weaponSkill: weapon ? slotted(weaponSkillFor(weapon.type)) : null, searching: slotted('searching'), hiding: slotted('hiding'),
+    ...(martialArts && { martialArts }),
     potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0,
     crystals: inv.find((i) => i.itemId === 'teleportCrystal')?.quantity ?? 0,
     ...(st.combatRules ? { combatRules: st.combatRules } : {}),
@@ -183,7 +198,7 @@ export async function loadHuntState(
     ...(st.camp && { camp: st.camp }),
   };
   const skillRows = new Map<string, HuntSkill>();
-  for (const s of [state.weaponSkill, state.searching, state.hiding]) if (s) skillRows.set(s.id, s);
+  for (const s of [state.weaponSkill, state.searching, state.hiding, state.martialArts]) if (s) skillRows.set(s.id, s);
   return { weaponId: weaponRow?.id ?? null, state, skillRows };
 }
 
@@ -290,7 +305,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   }
   for (const b of r.broken) await addEvent(tx, ch.id, 'weapon_broke', { name: itemName(b.weapon.itemId), next: b.next && itemName(b.next.itemId), areaId: area.id }, settledTo);
   const { [r.state.weaponSkill?.id ?? '']: _, ...laidAside } = r.state.laidAside ?? {};
-  for (const sk of [r.state.weaponSkill, ...Object.values(laidAside), r.state.searching, r.state.hiding]) {
+  for (const sk of [r.state.weaponSkill, ...Object.values(laidAside), r.state.searching, r.state.hiding, r.state.martialArts]) {
     if (!sk) continue;
     await tx.update(characterSkills).set({ proficiency: sk.proficiency, recentUse: sk.recent })
       .where(and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, sk.id)));
@@ -563,7 +578,7 @@ export async function settleOverdue(db: Db, now: Date, limit = 200): Promise<num
     .where(and(lte(activities.checkpointAt, threshold), or(
       // Private work has no external effect until its owner returns. Keeping long jobs
       // out of this queue prevents an unfinished batch starving due combat settlements.
-      and(eq(activities.type, 'training'), sql`not (${activities.params} ? 'work')`),
+      and(eq(activities.type, 'training'), sql`not (${activities.params} ?| array['work', 'strike'])`),
       // Everybody watches how a trouble goes (A55).
       ...(troubled.length ? [huntingOn(troubled)] : []),
       // Defer private expeditions. Party and open auction state is externally visible.
@@ -643,6 +658,19 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
         startedAt: now, checkpointAt: now, rngState: randomInt(0, 2 ** 31 - 1), totals: { xp: 0, proficiency: 0, bouts: 0 },
       });
       await addEvent(tx, ch.id, 'activity_started', { activity: 'training', skillId: req.skillId, swordSkillId: req.swordSkillId, locationId: TRAINING_LOCATION_ID }, now);
+      return;
+    }
+
+    if (req.type === 'strike') {
+      const [active] = await tx.select({ params: activities.params }).from(activities).where(eq(activities.characterId, ch.id));
+      if (active?.params.strike?.quest === req.questId) throw new GameError('activity_busy');
+      const strike = await beforeRock(tx, ch, req.questId);
+      await replaceActivity(tx, ch, now);
+      await closeAbsence(tx, ch.id);
+      await tx.insert(activities).values({
+        characterId: ch.id, type: 'training', params: { locationId: 'rock', strike }, startedAt: now, checkpointAt: now, rngState: 1, totals: { xp: 0, proficiency: 0, bouts: 0 },
+      });
+      await addEvent(tx, ch.id, 'activity_started', { activity: 'strike', questId: req.questId }, now);
       return;
     }
 

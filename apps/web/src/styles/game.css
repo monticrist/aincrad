@@ -246,6 +246,7 @@
 .skill-slot { font-size: var(--fs-xs); }
 .skill-prof { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; }
 .skill-prof-num { font-size: var(--fs-sm); min-width: 11ch; text-align: right; }
+.skill-does { display: grid; gap: var(--sp-1); margin: 0; padding-left: var(--sp-5); font-size: var(--fs-sm); }
 .skill-ss > strong { font-size: var(--fs-md); }
 .skill-ss { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; font-size: var(--fs-xs); }
 .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }

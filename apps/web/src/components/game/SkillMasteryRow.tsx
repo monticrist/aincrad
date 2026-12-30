@@ -8,6 +8,13 @@ import { activeSkill, getSwordSkill, skillSpace, getSkill, BALANCE } from '@ainc
 import { Button } from '../ui/Button.tsx';
 import { SwordMasteryTable } from './MasteryTables.tsx';
 
+/** What a skill without techniques does, with the numbers of this character. */
+function utilityDoes(id: string, proficiency: number): string[] {
+  const { power: [from, to], everyMs } = BALANCE.weapon.martial;
+  return id === 'martialArts' ? ko.utility.martialArts(Math.round((from! + (to! - from!) * proficiency / BALANCE.proficiency.max) * 100), everyMs / 1000)
+    : id === 'searching' || id === 'hiding' ? ko.utility[id] : [];
+}
+
 export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occupied }: {
   skill: SkillView;
   freeSlot: number | null;
@@ -72,6 +79,7 @@ export function SkillMasteryRow({ skill, freeSlot, onEquip, onUnequip, busy, occ
           </div>
           <span className="num skill-prof-num">{skill.proficiency.toFixed(1)}<span className="faint"> / {max}</span></span>
         </div>
+        {def?.kind === 'utility' && <ul className="skill-does">{utilityDoes(def.id, skill.proficiency).map((line) => <li key={line}>{line}</li>)}</ul>}
         {def && def.swordSkills.length > 0 && (
           <div className="skill-ss">
             <p className="muted">추가 슬롯 0칸 · {skill.unlockedSwordSkills.length}개 해금 · {slotted ? '해당 무기를 들면 사용 가능' : '무기 숙련 장착 시 사용 가능'}</p>

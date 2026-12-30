@@ -1,15 +1,15 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { BALANCE, ERRANDS, OPENING_STORY, QUESTS, getHuntingArea, getMonster, getQuest, type QuestDef, type QuestLead, type QuestReward, type QuestStepDef } from '@aincrad/game-data';
 import {
-  asLived, beginQuest, besideOf, deadlineOf, getTown, goalOf, goalProgress, isGoal, leadsTo, openStep, passTime, pathsFrom, questFragment as F, questStep, throughHunt,
-  type CellsOf, type HuntAccount, type QuestRun,
+  asLived, beginQuest, besideOf, blowMs, deadlineOf, getTown, goalOf, goalProgress, isGoal, layerBlows, leadsTo, openStep, passTime, pathsFrom, questFragment as F, questStep, rockBlows, throughHunt, whenLeft,
+  type CellsOf, type HuntAccount, type QuestRun, type StrikeGoal,
 } from '@aincrad/game-engine';
 import {
   ko, type QuestAdvanceResult, type QuestGlanceView, type QuestMarkView, type QuestNoticeView, type QuestRequirementView, type QuestStepView, type QuestView,
-  type QuestsResponse, type WeaponType,
+  type QuestsResponse, type StrikeView, type WeaponType,
 } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
-import { accounts, characterQuests, characters, partyMembers, questNotices } from '../db/schema.ts';
+import { accounts, activities, characterQuests, characters, partyMembers, questNotices } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { townOfStory } from './companies.ts';
 import { errandGlance, errandViews } from './errands.ts';
@@ -97,6 +97,33 @@ export async function followHunt(tx: Tx, ch: CharacterRow, going: readonly Going
     for (const g of going) await keep(tx, ch, g, throughHunt(g.quest, runOf(g.row), { ...hunt, cells }));
   }
   await hearOf(tx, ch, town, new Date(hunt.until));
+}
+
+/** The rock a story has this character strike (A69), if it is at that step. */
+const rockOf = ({ quest, row }: Going): StrikeGoal | null => { const goal = goalOf(quest, row); return goal?.kind === 'strike' ? goal : null; };
+
+/** Puts the character before the rock: what it had cracked and left has closed. Returns how long a blow takes it. */
+export async function beforeRock(tx: Tx, ch: CharacterRow, questId: string): Promise<{ quest: string; everyMs: number }> {
+  const g = (await storiesOf(tx, ch.id)).find(({ quest }) => quest.id === questId), rock = g && rockOf(g);
+  if (!rock) throw new GameError('not_found');
+  if (await standingIn(tx, ch) !== rock.town) throw new GameError('quest_away');
+  const have = whenLeft(rock, g.row.have);
+  if (have !== g.row.have) await tx.update(characterQuests).set({ have }).where(rowOf(ch.id, questId));
+  return { quest: questId, everyMs: blowMs(ch.attributes) };
+}
+
+/** So many blows at the rock, the first of them begun at `from`. `over`: it has come apart, or there is none any more. */
+export async function strikeRock(tx: Tx, ch: CharacterRow, { quest: questId, everyMs }: { quest: string; everyMs: number }, blows: number, from: Date) {
+  const g = (await storiesOf(tx, ch.id)).find(({ quest }) => quest.id === questId), rock = g && rockOf(g);
+  if (!rock) return { struck: 0, over: true };
+  const struck = Math.min(blows, rockBlows(rock) - g.row.have), have = g.row.have + struck, at = (n: number) => new Date(from.getTime() + n * everyMs);
+  const layer = layerBlows(rock);
+  for (let n = Math.floor(g.row.have / layer) + 1; n <= Math.floor(have / layer); n++) {
+    await addEvent(tx, ch.id, 'rock_layer', { questKo: g.quest.nameKo, layer: n, layers: rock.layers }, at(n * layer - g.row.have));
+  }
+  const over = have >= rockBlows(rock), next = over ? leadsTo(g.quest, g.row.step) : null, run = { ...runOf(g.row), have };
+  await keep(tx, ch, g, next && 'step' in next ? openStep(run, next.step, at(struck).getTime()) : run);
+  return { struck, over };
 }
 
 /** Waits that are over and deadlines that have passed, for whoever is not out hunting or has been away. */
@@ -240,7 +267,7 @@ export async function advanceQuest(db: Db, accountId: string, questId: string, b
   return result;
 }
 
-const townAsked = (step: QuestStepDef | undefined) => (step?.requirement?.kind === 'meet' || step?.requirement?.kind === 'deliver' ? step.requirement.town ?? null : null);
+const townAsked = (step: QuestStepDef | undefined) => (step?.requirement?.kind === 'meet' || step?.requirement?.kind === 'deliver' || step?.requirement?.kind === 'strike' ? step.requirement.town ?? null : null);
 async function isAway(db: Db | Tx, ch: CharacterRow, step: QuestStepDef) {
   const town = townAsked(step);
   return town !== null && await standingIn(db, ch) !== town;
@@ -316,13 +343,38 @@ interface Sight {
   now: Date;
   /** nobody has broken through this floor yet */
   bossStands: boolean;
+  striking: Striking;
 }
 
 const giverView = (q: QuestDef) => (q.giver ? { nameKo: q.giver.nameKo, townKo: getTown(q.giver.town)!.nameKo } : null);
 
-function goalView(q: QuestDef, row: QuestRow, cells: CellsOf, now: Date): QuestRequirementView | null {
+/** How the rock stands: as it is being struck, or as it was left. */
+export function strikeView(q: QuestDef, row: Pick<QuestRow, 'have'>, goal: StrikeGoal, everyMs: number, on: boolean): StrikeView {
+  const need = layerBlows(goal), have = on ? row.have : whenLeft(goal, row.have), layer = Math.min(goal.layers, Math.floor(have / need) + 1);
+  return { questId: q.id, layer, layers: goal.layers, have: have - (layer - 1) * need, need, everyMs, on };
+}
+/** The rock one is striking at this moment, and what is said beside it by now. */
+export async function rockNow(db: Db | Tx, ch: CharacterRow) {
+  const { quest, everyMs } = await strikingOf(db, ch), g = (await storiesOf(db, ch.id)).find((x) => x.quest.id === quest), goal = g && rockOf(g);
+  if (!g || !goal) return undefined;
+  const said = questStep(g.quest, g.row.step)?.asidesKo ?? [], at = Math.floor((g.row.have / rockBlows(goal)) * said.length);
+  return { ...strikeView(g.quest, g.row, goal, everyMs, true), asideKo: said[Math.min(at, said.length - 1)] ?? null };
+}
+/** What this character strikes now, if it does. */
+async function strikingOf(db: Db | Tx, ch: CharacterRow) {
+  const [act] = await db.select({ params: activities.params }).from(activities).where(eq(activities.characterId, ch.id));
+  return { quest: act?.params.strike?.quest ?? null, everyMs: act?.params.strike?.everyMs ?? blowMs(ch.attributes) };
+}
+type Striking = Awaited<ReturnType<typeof strikingOf>>;
+
+function goalView(q: QuestDef, row: QuestRow, cells: CellsOf, now: Date, striking: Striking): QuestRequirementView | null {
   const step = questStep(q, row.step), goal = goalOf(q, row);
   if (!step || !goal) return null;
+  if (goal.kind === 'strike') {
+    const strike = strikeView(q, row, goal, striking.everyMs, striking.quest === q.id);
+    return { labelKo: step.requirementKo ?? '', met: false, progressKo: Q.goal.blows(strike.layer, strike.layers, strike.have, strike.need), fills: 'strike', strike,
+      share: ((strike.layer - 1) * strike.need + strike.have) / rockBlows(goal) };
+  }
   const { have, need } = goalProgress(goal, runOf(row), cells, now.getTime()), G = Q.goal;
   const progressKo = goal.kind === 'search' ? G.minutes(have, need) : goal.kind === 'map' ? G.cells(have, need) : goal.kind === 'slay' ? Q.progress(have, need)
     : goal.kind === 'quarry' ? (row.seeking ? G.seeking : G.notSeeking) : G.left(Math.max(1, Math.ceil(goal.minutes - (now.getTime() - row.stepAt.getTime()) / 60_000)));
@@ -336,7 +388,7 @@ const undecided = (step: QuestStepDef | undefined, row: QuestRow) => step?.requi
 function needOf(goal: QuestStepDef['requirement']): string | null {
   const N = Q.goal.need;
   return goal?.kind === 'search' ? N.search(goal.minutes) : goal?.kind === 'map' ? N.map(goal.cells)
-    : goal?.kind === 'slay' ? N.slay(goal.count) : goal?.kind === 'wait' ? N.wait(goal.minutes) : null;
+    : goal?.kind === 'slay' ? N.slay(goal.count) : goal?.kind === 'strike' ? N.strike(goal.layers) : goal?.kind === 'wait' ? N.wait(goal.minutes) : null;
 }
 
 async function storyView(db: Db, def: Story, row: QuestRow | undefined, s: Sight): Promise<QuestView> {
@@ -353,7 +405,7 @@ async function storyView(db: Db, def: Story, row: QuestRow | undefined, s: Sight
     if (!def) continue;
     const current = def === step && i === row!.opened.length - 1;
     const req = def.requirement;
-    const requirement = !current || !req ? null : isGoal(req) ? goalView(q, active!, s.cells, now) : await check(db, ch, active, req, def.requirementKo ?? '');
+    const requirement = !current || !req ? null : isGoal(req) ? goalView(q, active!, s.cells, now, s.striking) : await check(db, ch, active, req, def.requirementKo ?? '');
     const branches = current && def.branches ? await Promise.all(def.branches.map(async (b) => {
       const [only, another] = pathsFrom(q, id, b.id).endings;
       const end = only && !another && knows(F.ending(q.id, only)) ? endingText(only) : null;
@@ -362,7 +414,7 @@ async function storyView(db: Db, def: Story, row: QuestRow | undefined, s: Sight
         requirement: b.requirement ? await check(db, ch, active, b.requirement, b.requirementKo ?? '') : null, ...(end && { endsKo: Q.endsAt(end.nameKo, end.rewardKo) }),
       };
     })) : null;
-    if (current) ready = branches ? branches.some((b) => b.requirement?.met !== false) : isGoal(req) ? undecided(def, active!) : requirement?.met === true;
+    if (current) ready = branches ? branches.some((b) => b.requirement?.met !== false) : isGoal(req) ? undecided(def, active!) || (!!requirement?.strike && !requirement.strike.on) : requirement?.met === true;
     steps.push({
       id, nameKo: def.nameKo, textKo: def.textKo, state: current ? 'current' : 'done', chosenKo: def.branches?.find((b) => b.id === choice)?.nameKo ?? null,
       requirement, branches, rewardKo: current ? rewardText(def.reward, s.weapon) : null,
@@ -422,7 +474,7 @@ export async function storyOf(db: Db, ch: CharacterRow, questId: string, now: Da
   const quest = lived(def, row);
   const [cleared, { facts, told }, here, weapon, maps] = await Promise.all([floorCleared(db, def.floor),
     sharedFacts(db, ch, [`quest:${questId}:`]), standingIn(db, ch), weaponOf(db, ch), mapsFor(db, ch.accountId, [quest])]);
-  return { row, quest, view: await storyView(db, def, row, { ch, here, facts, told, now, weapon, posted: new Set(), seenAt: null, bossStands: !cleared, cells: cellsIn(maps) }) };
+  return { row, quest, view: await storyView(db, def, row, { ch, here, facts, told, now, weapon, posted: new Set(), seenAt: null, bossStands: !cleared, cells: cellsIn(maps), striking: await strikingOf(db, ch) }) };
 }
 
 export async function questsResponse(db: Db, accountId: string, now: Date): Promise<QuestsResponse> {
@@ -435,7 +487,7 @@ export async function questsResponse(db: Db, accountId: string, now: Date): Prom
   const active = (q: QuestDef) => rows.some((r) => r.questId === q.id && r.status === 'active');
   // a floor's quests are taken and done on it; what one has begun elsewhere stays in the log (A43)
   const listed = QUESTS.filter((q) => active(q) || (q.floor === ch.floor && (!isStory(q) || facts.has(F.lead(q.id)) || rows.some((r) => r.questId === q.id))));
-  const sight: Sight = { ch, here, facts, told, now, weapon, posted: new Set(notices.map((n) => n.fragmentId)), seenAt: account?.questsSeenAt ?? null, bossStands: !cleared,
+  const sight: Sight = { ch, here, facts, told, now, weapon, posted: new Set(notices.map((n) => n.fragmentId)), seenAt: account?.questsSeenAt ?? null, bossStands: !cleared, striking: await strikingOf(db, ch),
     cells: cellsIn(await mapsFor(db, accountId, listed.filter(active))) };
   const quests = await Promise.all(listed.map((q) => {
     const row = rows.find((r) => r.questId === q.id);
@@ -460,13 +512,13 @@ export async function questGlance(db: Db, ch: CharacterRow, now: Date): Promise<
     storiesOf(db, ch.id), knowledgeMap(db, ch.accountId, ['quest:', 'errand:']), standingIn(db, ch),
     db.select({ at: accounts.questsSeenAt }).from(accounts).where(eq(accounts.id, ch.accountId)),
   ]);
-  const cells = cellsIn(await mapsFor(db, ch.accountId, going.map((g) => g.quest)));
+  const cells = cellsIn(await mapsFor(db, ch.accountId, going.map((g) => g.quest))), striking = await strikingOf(db, ch);
   const marks = await Promise.all(going.map(async (g) => {
     const step = questStep(g.quest, g.row.step), req = step?.requirement, town = townAsked(step);
-    const goal = goalView(g.quest, g.row, cells, now), asked = req && !isGoal(req) ? await check(db, ch, g.row, req, '') : null;
+    const goal = goalView(g.quest, g.row, cells, now, striking), asked = req && !isGoal(req) ? await check(db, ch, g.row, req, '') : null;
     return {
       ...markOf(g, goal ?? asked), unread: Math.max(0, g.row.opened.length - g.row.read),
-      ready: g.quest.floor === ch.floor && (goal ? undecided(step, g.row) : asked ? asked.met : !!step?.branches),
+      ready: g.quest.floor === ch.floor && (goal ? undecided(step, g.row) || (!!goal.strike && !goal.strike.on) : asked ? asked.met : !!step?.branches),
       waitsIn: town && town !== here ? getTown(town)!.nameKo : null,
     };
   }));
@@ -484,10 +536,10 @@ export async function questMarks(db: Db, ch: CharacterRow, now: Date) {
   const push = <T>(to: Map<string, T[]>, key: string, value: T) => void to.set(key, [...(to.get(key) ?? []), value]);
   const [going, { facts }, rows] = await Promise.all([storiesOf(db, ch.id), sharedFacts(db, ch, ['quest:']),
     db.select().from(characterQuests).where(and(eq(characterQuests.characterId, ch.id), inArray(characterQuests.questId, STORIES.map((q) => q.id))))]);
-  const cells = cellsIn(await mapsFor(db, ch.accountId, going.map((g) => g.quest)));
+  const cells = cellsIn(await mapsFor(db, ch.accountId, going.map((g) => g.quest))), striking = await strikingOf(db, ch);
   for (const g of going) {
     const goal = goalOf(g.quest, g.row), town = townAsked(questStep(g.quest, g.row.step));
-    if (goal && 'areaId' in goal && goal.areaId) push(areas, goal.areaId, markOf(g, goalView(g.quest, g.row, cells, now)));
+    if (goal && 'areaId' in goal && goal.areaId) push(areas, goal.areaId, markOf(g, goalView(g.quest, g.row, cells, now, striking)));
     if (town) push(towns, town, g.quest.nameKo);
   }
   for (const q of STORIES) {

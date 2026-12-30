@@ -22,7 +22,7 @@ import { activities, battleParticipants, battles, characterSkills, characters, i
 import { GameError } from '../errors.ts';
 import { eachInTurn } from '../turns.ts';
 import { addEvent, audit } from './events.ts';
-import { createPendingChoices, findLivingCharacter, lockLivingCharacter, wayMoments } from './characters.ts';
+import { createPendingChoices, findLivingCharacter, lockLivingCharacter, momentName, wayMoments } from './characters.ts';
 import type { Company } from './companies.ts';
 import { killCharacter } from './death.ts';
 import { recordCol } from './ledger.ts';
@@ -164,6 +164,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       const policy = normalizePolicy(c.huntingPolicy ?? { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'opportunistic' });
       const technique = battleTechniques(policy, unlocked);
       const skillRows = await tx.select().from(characterSkills).where(eq(characterSkills.characterId, c.id));
+      const fists = skillRows.find((x) => x.skillId === 'martialArts' && activeSkill(x));
       const spares = policy.spareWeapons === false ? [] : spareWeapons(inv, c.level, (id) => {
         const row = skillRows.find((x) => x.skillId === id && activeSkill(x));
         return row ? { id: row.skillId, proficiency: row.proficiency, recent: row.recentUse } : null;
@@ -181,6 +182,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
         swordSkills: technique.skills.map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })), ...(technique.plan ? { plan: technique.plan } : {}),
         ...(mem.seeksLast && enc.boss ? { seeksLast: true } : {}),
         ...(c.ways.length ? { ways: c.ways.map((w) => w.id) } : {}),
+        ...(fists ? { martial: fists.proficiency } : {}),
         potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0, retreatAt: Math.max(0.1, policy.retreatAt / 100),
         ...(policy.crystalAt !== null && getHuntingArea(enc.areaId)?.crystalAllowed && {
           crystal: { at: policy.crystalAt / 100, count: inv.find(i => i.itemId === 'teleportCrystal')?.quantity ?? 0 },
@@ -870,7 +872,7 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
     if (u.role === 'support') notes.push(R.supportHealed(u.stats.healed));
     if (u.stats.dodges > 0) notes.push(R.dodges(u.stats.dodges));
     if (u.stats.switches > 0) notes.push(R.switches(u.stats.switches));
-    if (u.stats.ways) notes.push(...wayMoments(u.stats.ways).map((w) => R.way(getWay(w.id)!.nameKo, w.n, w.dmg, w.id === 'stand')));
+    if (u.stats.ways) notes.push(...wayMoments(u.stats.ways).map((w) => R.way(momentName(w.id), w.n, w.dmg, w.id === 'stand')));
     return {
       id: u.id, nameKo: u.nameKo, role: u.role as RoleId | null, kind: u.kind as 'player' | 'npc', state: u.state,
       dmgDealt: u.stats.dmgDealt, dmgTaken: u.stats.dmgTaken, healed: u.stats.healed, kills: u.stats.kills, skillsUsed: u.stats.skillsUsed,

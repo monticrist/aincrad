@@ -719,6 +719,8 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
         grow: z.boolean().optional(),
         /** the ways of fighting it has made its own, chosen as early as each could be */
         ways: z.array(z.enum(WAY_IDS)).max(BALANCE.ways.most).optional(),
+        /** the story it is in the middle of, and the step it has come to */
+        at: z.object({ story: z.string().max(40), step: z.string().max(40) }).optional(),
         /** the chests it has opened (A68): everything on its account's maps that is not sealed */
         chests: z.literal(true).optional(),
         /** how worn the weapon in its hand is */
@@ -738,6 +740,8 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
         if (lived.length) {
           await tx.insert(characterQuests).values(lived.map((q) => ({ characterId: ch.id, questId: q.id, step: q.steps.at(-1)!.id, status: 'done' as const, ending: q.endings?.[0]?.id ?? null, startedAt: at, updatedAt: at }))).onConflictDoNothing();
         }
+        const mid = body.at && QUESTS.find((q) => q.id === body.at!.story && q.steps.some((s) => s.id === body.at!.step));
+        if (mid) await tx.insert(characterQuests).values({ characterId: ch.id, questId: mid.id, step: body.at!.step, status: 'active', opened: [{ step: body.at!.step, at: at.getTime() }], startedAt: at, updatedAt: at }).onConflictDoNothing();
         for (const [itemId, q] of Object.entries(body.items ?? {})) if (getItem(itemId)) await grantItem(tx, ch.id, itemId, q);
       });
       return { ok: true };

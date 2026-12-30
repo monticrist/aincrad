@@ -1,5 +1,5 @@
-import { ko, type WayId } from '@aincrad/shared';
-import { BALANCE, getWay } from '@aincrad/game-data/public';
+import { ko, type MomentId, type WayId } from '@aincrad/shared';
+import { BALANCE, getSkill, getWay } from '@aincrad/game-data/public';
 
 /** What a way of fighting gives and what it takes for it (A67), in words, with the numbers the engine reckons by. */
 const W = BALANCE.ways, D = ko.ways.does;
@@ -19,7 +19,7 @@ const LINES: Record<WayId, () => [gives: string, takes: string]> = {
   link: () => [D.link.gives(W.link.everyMs / 1000), D.link.takes(pct(W.link.post))],
 };
 
-export const wayName = (id: WayId): string => getWay(id)!.nameKo;
+export const wayName = (id: MomentId): string => (id === 'martialArts' ? getSkill(id) : getWay(id))!.nameKo;
 export const wayLines = (id: WayId) => { const [gives, takes] = LINES[id](); return { gives, takes }; };
 /** the attributes it trains, by name */
 export const wayTrains = (id: WayId): string => getWay(id)!.trains.map((k) => ko.attributes[k] as string).join('·');

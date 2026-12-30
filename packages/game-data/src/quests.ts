@@ -19,7 +19,12 @@ export type QuestGoal =
   | { kind: 'slay'; count: number; areaId?: string; monsterId?: string }
   /** one named monster, which shows itself only to someone who has decided to go after it */
   | { kind: 'quarry'; areaId: string; monsterId: string }
-  | { kind: 'wait'; minutes: number };
+  | { kind: 'wait'; minutes: number }
+  /**
+   * a rock behind that town, struck with bare hands (A69): so many layers, each so many minutes for somebody of middling build. Only
+   * standing before it fills it, and a layer that is left before it has come off is whole again
+   */
+  | { kind: 'strike'; town: string; layers: number; minutes: number };
 
 /** What takes the player: it waits for them. */
 export type QuestAsk =
@@ -41,6 +46,8 @@ export interface QuestReward {
   knowledge?: Record<string, number>;
   items?: Record<string, number>;
   /** a weapon of this line, of the type one is carrying */
+  /** a skill nobody in a town teaches */
+  skill?: 'martialArts';
   weaponLine?: 'anneal' | `road${1 | 2 | 3 | 4 | 5}`;
 }
 

@@ -32,7 +32,7 @@ export function statRate(value: number) {
     + BALANCE.practice.advancedStatRate * Math.max(0, value - 20);
 }
 
-export function proficiencyStat(stats: MonsterStats, kind: 'weaponSkill' | 'searching' | 'hiding' = 'weaponSkill') {
+export function proficiencyStat(stats: MonsterStats, kind: 'weaponSkill' | 'searching' | 'hiding' | 'martialArts' = 'weaponSkill') {
   if (kind === 'searching') return stats.deception;
   if (kind === 'hiding') return stats.precision;
   return (stats.footwork + stats.poise) / 2;

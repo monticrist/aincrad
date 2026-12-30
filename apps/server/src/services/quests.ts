@@ -1,9 +1,9 @@
 import { and, eq, gte, inArray } from 'drizzle-orm';
-import { QUESTS, getItem, questWeapon, type QuestAsk, type QuestDef, type QuestReward } from '@aincrad/game-data';
-import { applyFloorXp, atLeast, getTown, grownBy, isGoal, learningBy, maxHpFor } from '@aincrad/game-engine';
+import { QUESTS, getItem, getSkill, questWeapon, usedSkillSlots, type QuestAsk, type QuestDef, type QuestReward } from '@aincrad/game-data';
+import { applyFloorXp, atLeast, getTown, grownBy, isGoal, learningBy, maxHpFor, skillSlotsFor } from '@aincrad/game-engine';
 import { ko, type QuestRequirementView, type QuestStepView, type QuestView, type WeaponType } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characterEvents, characterQuests, characters, inventoryItems, worldFloors } from '../db/schema.ts';
+import { activities, characterEvents, characterQuests, characterSkills, characters, inventoryItems, worldFloors } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { recordCol } from './ledger.ts';
 import { addEvent } from './events.ts';
@@ -77,7 +77,7 @@ export function rewardText(r: QuestReward | undefined, weapon: WeaponType): stri
   if (!r) return null;
   const R = Q.rewards, facts = Object.keys(r.knowledge ?? {}).length;
   const parts = [
-    r.xp && R.xp(r.xp), r.col && R.col(r.col), r.weaponLine && itemName(questWeapon(r.weaponLine, weapon)),
+    r.skill && R.skill(getSkill(r.skill)!.nameKo), r.xp && R.xp(r.xp), r.col && R.col(r.col), r.weaponLine && itemName(questWeapon(r.weaponLine, weapon)),
     ...Object.entries(r.items ?? {}).map(([id, n]) => R.item(itemName(id), n)), facts > 0 && R.facts(facts),
   ].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
@@ -123,9 +123,18 @@ export async function hasCompletedBossQuest(db: Db | Tx, characterId: string, fl
   return rows.some((r) => ids.includes(r.questId));
 }
 
+/** A skill that is given, not bought: it goes into an empty slot if there is one, so that it is of use at once. */
+async function teach(tx: Tx, ch: CharacterRow, skillId: string, now: Date) {
+  const own = await tx.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id)), used = usedSkillSlots(own);
+  const free = Array.from({ length: skillSlotsFor(ch.level) }, (_, i) => i).find((i) => !used.has(i)) ?? null;
+  const added = await tx.insert(characterSkills).values({ characterId: ch.id, skillId, slot: free }).onConflictDoNothing().returning();
+  if (added.length) await addEvent(tx, ch.id, 'skill_taught', { skillId, slotted: free !== null }, now);
+}
+
 export async function grant(tx: Tx, ch: CharacterRow, r: QuestReward, now: Date, floor: number, cause: 'quest' | 'errand' | 'bounty' = 'quest'): Promise<CharacterRow> {
   if (r.knowledge) await addObservations(tx, ch.accountId, r.knowledge, 'quest', now);
   for (const [itemId, n] of Object.entries(r.items ?? {})) await grantItem(tx, ch.id, itemId, n);
+  if (r.skill) await teach(tx, ch, r.skill, now);
   if (r.weaponLine) await grantItem(tx, ch.id, questWeapon(r.weaponLine, await weaponOf(tx, ch)), 1);
   const xp = applyFloorXp(floor, ch.level, ch.xp, r.xp ?? 0);
   const attributes = grownBy(ch.attributes, xp.levelsGained, learningBy(ch.ways));

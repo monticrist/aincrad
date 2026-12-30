@@ -10,7 +10,7 @@ import { drawRig } from './hunterArt.ts';
 import { axePose, isSentinel } from './sentinel.ts';
 import { defaultOutfit, lookFor, type Outfit } from './hunterRig.ts';
 import { Crosshair } from 'lucide-react';
-import { isEcho, ko, type HuntPhase, type MonsterSprite, type StageEventView, type StageView, type WayId, type WeaponType } from '@aincrad/shared';
+import { isEcho, ko, type HuntPhase, type MonsterSprite, type StageEventView, type StageView, type MomentId, type WeaponType } from '@aincrad/shared';
 import { wayName } from '../../lib/ways.ts';
 import { positionFor, skillSpace } from '@aincrad/game-data/public';
 
@@ -228,7 +228,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
       if (s.floaters.length > 16) s.floaters.shift();
     };
     /** what a blow did, under the name of the way of fighting it owes something to (A67); said again and again, the name is left out */
-    const wayDmg = (way: WayId | undefined, dmg: number, by = 0) => {
+    const wayDmg = (way: MomentId | undefined, dmg: number, by = 0) => {
       if (!way) return String(dmg);
       const key = way + by, before = s.wayToldAt[key] ?? -Infinity;
       if (s.clk - before < WAY_TOLD_MS && s.clk >= before) return String(dmg);

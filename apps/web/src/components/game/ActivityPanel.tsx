@@ -14,6 +14,7 @@ import { HuntStatus, Recall, SkipTime, useOrder } from './HuntStatus.tsx';
 import { equippedLook } from './hunterRig.ts';
 import { HuntingStage } from './HuntingStage.tsx';
 import { SwordSkillSelect } from './SwordSkillSelect.tsx';
+import { Striking } from './Rock.tsx';
 import { TrainingStage } from './TrainingStage.tsx';
 
 /** What the character does right now, short enough for the overview: a hunt is watched and led on the hunting page. */
@@ -21,7 +22,7 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
   const a = c.activity;
   if (!a) return <Idle c={c} />;
   if (a.type === 'hunting') return <Hunt c={c} a={a} />;
-  return a.work ? <Working a={a} work={a.work} /> : <Training c={c} a={a} />;
+  return a.strike ? <Striking c={c} a={a} s={a.strike} /> : a.work ? <Working a={a} work={a.work} /> : <Training c={c} a={a} />;
 }
 
 function Hunt({ c, a }: { c: CharacterView; a: ActivityView }) {

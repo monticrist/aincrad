@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, lte } from 'drizzle-orm';
-import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CampReportView, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView, type WayId, type WayMomentsView } from '@aincrad/shared';
-import { skillSlotRule, BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
+import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CampReportView, type CharacterView, type MomentId, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView, type WayId, type WayMomentsView } from '@aincrad/shared';
+import { skillSlotRule, BALANCE, getHuntingArea, getWay, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
 import {
   STARTING_POLICY, getRecipe, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, practiceBudget, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
   ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponGuide, weaponRecommendations,
@@ -13,6 +13,7 @@ import type { Db, Tx } from '../db/client.ts';
 import { activities, characterEvents, characterOrigins, characterSkills, characters, inventoryItems, levelUpChoices, type ActivityState } from '../db/schema.ts';
 import { GameError, mapDbError } from '../errors.ts';
 import { gardenView } from './garden.ts';
+import { rockNow } from './questLog.ts';
 import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
 import { familiarityView } from './familiarity.ts';
@@ -296,7 +297,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
       way: { offer: offered(ch, p), due: waitingLevels(ch, p, packaged).length, until: p.level + BALANCE.ways.every - 1 },
     }),
     ways: ch.ways,
-    activity: a ? activityView(a, ch, a.type === 'hunting' && sub.interest === 'stage' ? await fragmentSet(db, ch.accountId) : new Set(), inv, sub) : null,
+    activity: a ? activityView(a, ch, a.type === 'hunting' && sub.interest === 'stage' ? await fragmentSet(db, ch.accountId) : new Set(), inv, sub, a.params.strike && await rockNow(db, ch)) : null,
     inventory: inv.map((i) => ({ ...itemInfo(i.itemId, i), id: i.id, quantity: i.quantity, equippedSlot: i.equippedSlot })),
     huntingPolicy: normalizePolicy(ch.huntingPolicy ?? STARTING_POLICY),
     // by when it happened: a long absence is settled at once, and its scenes are written down after its result
@@ -315,9 +316,10 @@ export function assertKnownSkill(skillId: string) {
 }
 export { TRAINING_LOCATION_ID };
 
+export const momentName = (id: MomentId): string => (id === 'martialArts' ? getSkill(id) : getWay(id))!.nameKo;
 /** What somebody's ways of fighting did, the busiest first. */
 export const wayMoments = (r: WayReport): WayMomentsView[] =>
-  (Object.entries(r) as [WayId, { n: number; dmg: number }][]).map(([id, w]) => ({ id, n: w.n, dmg: Math.round(w.dmg) })).sort((a, b) => b.n - a.n || a.id.localeCompare(b.id));
+  (Object.entries(r) as [MomentId, { n: number; dmg: number }][]).map(([id, w]) => ({ id, n: w.n, dmg: Math.round(w.dmg) })).sort((a, b) => b.n - a.n || a.id.localeCompare(b.id));
 
 const counted = (r: Record<string, number>) => Object.entries(r).map(([id, count]) => ({ id, nameKo: itemName(id), count }));
 /** The rests and camp breaks of a hunt (A48), by name: the client does not know every item. */
@@ -331,7 +333,7 @@ export function campReportView(c: CampReport): CampReportView {
 }
 
 function activityView(
-  a: typeof activities.$inferSelect, ch: CharacterRow, known: Set<string>, inv: (typeof inventoryItems.$inferSelect)[], sub: StageSubscription,
+  a: typeof activities.$inferSelect, ch: CharacterRow, known: Set<string>, inv: (typeof inventoryItems.$inferSelect)[], sub: StageSubscription, strike?: NonNullable<CharacterView['activity']>['strike'],
 ): CharacterView['activity'] {
   const hunting = a.type === 'hunting';
   const area = hunting ? getHuntingArea(a.params.areaId ?? '') : undefined;
@@ -344,6 +346,7 @@ function activityView(
   return {
     type: a.type,
     ...(a.params.work && { work: a.params.work }),
+    ...(strike && { strike }),
     skillId: a.params.skillId ?? null,
     swordSkillId: a.params.swordSkillId ?? policy?.swordSkillId ?? null,
     opponentWeapon: a.params.opponentWeapon ?? null,
@@ -351,14 +354,14 @@ function activityView(
     checkpointAt: a.checkpointAt.toISOString(),
     risk,
     location: a.params.locationId,
-    locationNameKo: a.params.work ? (a.params.skillId === 'fishing' ? '마을 저수지' : '생활 공방') : area?.nameKo ?? null,
+    locationNameKo: a.params.work ? (a.params.skillId === 'fishing' ? '마을 저수지' : '생활 공방') : a.params.strike ? ko.rock.place(townOf(ch).nameKo) : area?.nameKo ?? null,
     totals: { ...a.totals, proficiency: Math.round(a.totals.proficiency * 10) / 10 },
-    xpCapped: !a.params.work && !hunting && ch.level >= BALANCE.training.xpLevelCap,
+    xpCapped: !a.params.work && !a.params.strike && !hunting && ch.level >= BALANCE.training.xpLevelCap,
     areaId: area?.id ?? null,
     policy,
     phase: hunting ? st.phase ?? 'hunting' : null,
-    weaponCall: !hunting || st.phase !== 'returning' ? null
-      : !inv.some((i) => i.equippedSlot === 'weapon') ? 'unarmed' : st.stopReason === 'worn' ? 'worn' : null,
+    weaponCall: !hunting ? null
+      : !inv.some((i) => i.equippedSlot === 'weapon') ? (st.phase === 'returning' ? 'unarmed' : 'fists') : st.phase === 'returning' && st.stopReason === 'worn' ? 'worn' : null,
     walk: walkView(st, area),
     recall: area ? retreats(area, st, ch.attributes) : [],
     camp: hunting && st.camp && (st.phase ?? 'hunting') === 'hunting' ? {

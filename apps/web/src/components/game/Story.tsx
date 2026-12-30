@@ -16,6 +16,7 @@ import { Plate } from '../ui/Plate.tsx';
 import { Split, SplitNow, type Picked } from '../ui/Split.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { NewMarker } from './Knowledge.tsx';
+import { rockHours } from './Rock.tsx';
 import { ShareMeter, StoryTurn } from './StoryMarks.tsx';
 import { ToldBy } from './TownGrounds.tsx';
 
@@ -166,6 +167,19 @@ function Now({ q, s, ...x }: { q: StoryQuest; s: QuestStepView } & QuestActions)
   </>;
   if (!r) return null;
   if (quarry) return <Quarry q={q} r={r} {...x} />;
+  if (r.strike) return <div className="story-goal">
+    <p className="qs-req"><CircleDashed aria-hidden="true" strokeWidth={1.75} /><span>{r.labelKo}</span><strong className="num">{r.progressKo}</strong></p>
+    <ShareMeter share={r.share ?? 0} label={r.labelKo} />
+    {r.strike.on ? <p>{ko.rock.on} <Link to="/">{ko.rock.watch}</Link></p> : <>
+      <p>{ko.rock.pace(...rockHours(r.strike))}</p>
+      <p className="faint">{ko.rock.rule}</p>
+      <div className="story-do">
+        <Button kind="primary" busy={x.busy === `rock-${q.id}`} disabledReason={awayKo}
+          onClick={() => x.act(q.id, `rock-${q.id}`, () => api.strikeRock(q.id).then(() => api.quests()))}>{ko.rock.go}</Button>
+        {awayKo && <Link to="/hunting">{S.goThere}</Link>}
+      </div>
+    </>}
+  </div>;
   if (r.fills) return <div className="story-goal">
     <p className="qs-req"><CircleDashed aria-hidden="true" strokeWidth={1.75} /><span>{r.labelKo}</span><strong className="num">{r.progressKo}</strong></p>
     {r.share !== undefined && <ShareMeter share={r.share} label={r.labelKo} />}

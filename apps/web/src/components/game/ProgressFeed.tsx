@@ -35,7 +35,7 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'sword_skill_unlocked':
       return `소드 스킬 「${technique ?? p.swordSkillId}」 개방`;
     case 'activity_started':
-      return p.activity === 'travel' ? E.travel_started(town)
+      return p.activity === 'strike' ? E.strike_started : p.activity === 'travel' ? E.travel_started(town)
         : p.activity === 'hunting' ? E.hunt_started(p.walk ? walkMinutes(Number(p.walk)) : null) : `${technique || skillName(p.skillId)} 훈련 시작`;
     case 'hunt_settled':
       return `사냥 ${fmt(Math.max(1, Math.round((Number(p.bouts) * BALANCE.hunting.boutSeconds) / 60)))}분 · 처치 ${fmt(Number(p.kills))}${Number(p.chiefs) > 0 ? ` (${ko.away.sum.chiefs} ${p.chiefs})` : ''} · 경험치 +${fmt(Number(p.xp))} · 콜 +${fmt(Number(p.col))}${Number(p.potionsUsed) > 0 ? ` · 포션 ${p.potionsUsed}` : ''} · 최저 HP ${p.minHp}%`
@@ -66,6 +66,8 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'raid_called_off': return E.raid_called_off(Number(p.floor));
     case 'floor_cleared': return E.floor_cleared(Number(p.floor));
     case 'quest_lead': return E.quest_lead(String(p.questKo));
+    case 'rock_layer': return E.rock_layer(String(p.questKo), Number(p.layer), Number(p.layers));
+    case 'skill_taught': return E.skill_taught(skillName(p.skillId), p.slotted === true);
     case 'chest_opened': return E.chest_opened(String(p.name), String(p.got));
     case 'chest_seen': return E.chest_seen(String(p.name));
     case 'chest_lost': return E.chest_lost(String(p.name));

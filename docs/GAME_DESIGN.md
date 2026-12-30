@@ -378,6 +378,17 @@ Activity rules:
   - The repair line (`repairAt`, 20 when never set, 0 = off) is looked at after every fight, apart from all HP lines and from where one recovers. At or under
     it the hunter goes home (`worn`), has the weapon and its spares repaired for nothing and goes out to the same ground again. Called back meanwhile, it stays in town.
     Nobody sets out with a weapon at or under the line.
+- <a id="martial-arts-a69"></a>**Martial arts (A69; numbers in `BALANCE.weapon.martial`, rules in `packages/game-engine/src/martial.ts`).** The one skill nobody in a town
+  teaches: whoever takes apart the rock of the story 「세 겹 바위」 on floor 2 with bare hands has learnt it. It takes one slot and does two things, in hunts and raids alike.
+  - A blow of fist or foot follows one's own Sword Skill that landed, 80 to 120 % of an ordinary blow with the weapon in hand, no oftener than every 3 s.
+  - Bare hands are worth something: 8 to 30 attack every 1.1 s with a little of one's strength. Whoever loses the last weapon hunts on instead of running, and the
+    page says so. HP lines, rests and the crystal hold as ever, and the repair line still sends one home before a weapon breaks.
+  - Proficiency grows by those blows. Without the skill in a slot everything is as before; companions have none.
+  - Measured on floor 2 (`FISTS=`, `BARE=1 scripts/ground-trials.mjs`, 250 h a row, level 8 and 10): the blow is 11 to 14 % of one's own damage in a party of three and
+    3 to 10 % alone, where most enemies fall to the technique itself; XP an hour stays within the noise. Bare hands fell a third to a half of what a sword does, with
+    0 to 0.8 deaths in 100 h.
+  - The rock (`BALANCE.quest.strike`): three layers of 1,080 blows, 10 s each for somebody of middling build, a quarter less to half as much again by strength and endurance.
+    It is an activity like training, in town and in no danger; it is counted blow by blow, so that it comes to the same however often it is settled.
   - From new to the line it takes 1.5 h on the west field at Lv6, 4 h on the labyrinth outskirts at Lv8, 8.5 h in the grove, 13 h in Horunka forest at Lv5 (medians).
   - In raids and battles the weapon breaks by the same rule, with up to two spares fixed on entering; a full raid costs about 12 points at most. There is
     no going home in them. Hired companions and other players' stand-ins do not lose weapons: at 0 theirs strike 25 % weaker, as before.

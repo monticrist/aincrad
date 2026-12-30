@@ -136,6 +136,8 @@
 .activity[data-state='hunting'] > .activity-actions { align-items: flex-end; }
 .training-now { display: grid; gap: var(--sp-3); align-content: start; min-width: 0; }
 .training-now .activity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* what is said beside a rock that is being struck (components/game/Rock.tsx) */
+.rock-aside { padding-left: var(--sp-3); border-left: 2px solid var(--c-bronze); }
 .activity-train { display: grid; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--c-rule); }
 .activity-train h3 { font-size: var(--fs-md); }
 /* the one thing to do next, and the others by name */

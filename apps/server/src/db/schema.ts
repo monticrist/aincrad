@@ -110,6 +110,8 @@ export const levelUpChoices = pgTable('level_up_choices', {
 
 export interface ActivityParams {
   work?: { recipe: string; count: number };
+  /** a rock of a story, and how long one blow at it takes (A69) */
+  strike?: { quest: string; everyMs: number };
   locationId: string;
   /** training: the practised skill */
   skillId?: string;

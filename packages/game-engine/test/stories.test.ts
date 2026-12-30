@@ -91,6 +91,8 @@ describe('the stories (A46)', () => {
         if (m.named!.company) expect(lives(g.areaId).has(m.named!.company)).toBe(true);
       },
       wait: (_q, g: Extract<QuestGoal, { kind: 'wait' }>) => { expect(g.minutes).toBeGreaterThan(0); expect(g.minutes).toBeLessThanOrEqual(12 * 60); },
+      // a night's work at most for somebody of middling build (A69)
+      strike: (q, g: Extract<QuestGoal, { kind: 'strike' }>) => { expect(inTown(q, g.town)).toBe(true); expect(g.layers * g.minutes).toBeLessThanOrEqual(12 * 60); },
     };
     const asked = (q: QuestDef, a: QuestAsk) => {
       if (a.kind === 'deliver') { expect(found(q.floor).has(a.itemId), a.itemId).toBe(true); expect(ITEMS[a.itemId]!.stackable).toBe(true); }

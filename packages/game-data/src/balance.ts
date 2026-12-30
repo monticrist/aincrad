@@ -25,6 +25,13 @@ export const BALANCE = {
     lend: { belowCol: 120, everyHours: 24 },
     /** Without a weapon: fists and feet. None of what an item gives, whatever was in the hand before. */
     bareHands: { atk: 3, intervalMs: 1400, strengthScale: 0, reach: 1.1 },
+    /**
+     * Martial arts in a slot (A69): what bare hands do then, from no proficiency to all of it, and the blow of fist or foot that
+     * follows one's own Sword Skill (a share of an ordinary one with the weapon in hand), no oftener than every so many ms. Measured
+     * (FISTS=, BARE= scripts/ground-trials.mjs, floor 2): 11 to 14 % of one's own damage in company, 3 to 10 % alone, where most enemies
+     * fall to the technique itself; bare hands fell a third to a half of what a sword does, and die no oftener.
+     */
+    martial: { atk: [8, 30], intervalMs: 1100, strengthScale: 0.03, reach: 1.1, power: [0.8, 1.2], everyMs: 3000 },
   },
 
   xp: {
@@ -724,6 +731,8 @@ export const BALANCE = {
   quest: {
     /** whoever is out to look rather than to fight finds what they are after this many times as fast */
     scoutSearch: 2,
+    /** striking a rock with bare hands (A69): how long a blow takes somebody of middling build, and what strength and endurance make of it */
+    strike: { blowSeconds: 10, perStrength: 0.02, perEndurance: 0.015, min: 0.75, max: 1.5 },
     /** chance per bout on the ground that the named monster one is after shows itself: once in about twelve minutes */
     quarryChance: 0.02,
     /** new stories one hears of when coming into a town */

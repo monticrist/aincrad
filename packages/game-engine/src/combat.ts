@@ -3,7 +3,8 @@ import {
   BALANCE, DEFAULT_DIRECTIVES, MONSTERS, affinityBand, basicAttack, playerAttack, type AbilityShape, type AttackPattern, type DirectiveCategory, type MonsterDef, type NpcAdventurerDef, type Role,
   BOSS_BASICS, type BossBasicDef, type BossPatternDef, type SwordSkillDef, type WeaponStats,
 } from '@aincrad/game-data';
-import type { Attributes, LiveOrder, NpcPlan, WayId } from '@aincrad/shared';
+import type { Attributes, LiveOrder, MomentId, NpcPlan, WayId } from '@aincrad/shared';
+import { FIST_EVERY_MS, followingBlow, handsOf } from './martial.ts';
 import { weaponImpact } from './weapon.ts';
 import {
   freshWays, hasWay, noteWay, wayBlow, wayDefence, wayFaced, wayHurt, wayImpact, wayInterval, wayLinks, wayPost, waySoftened, wayStruck,
@@ -119,6 +120,8 @@ export interface Hand {
 export interface CombatantInit {
   /** ways of fighting, frozen at entry (A67); absent for companions, monsters and whoever has none */
   ways?: readonly WayId[];
+  /** proficiency of martial arts, frozen at entry (A69); absent for whoever has not learnt them */
+  martial?: number;
   weaponId?: string;
   weaponDurability?: number;
   bare?: boolean;
@@ -410,6 +413,8 @@ export interface UnitStats {
 
 export interface Unit extends CombatantInit {
   wayRun?: WayRun;
+  /** the tick from which fist or foot can follow a technique again (A69) */
+  fistAt?: number;
   echoes?: WayEcho[];
   crystalUntil?: number;
   /** weapons it has broken in this battle, by inventory id */
@@ -470,7 +475,7 @@ export type ParryResult = 'success' | 'mistimed' | 'outOfReach' | 'outOfArea' | 
 export type CombatEvent =
   | { t: number; k: 'prep'; u: string; pattern?: AttackPattern; act: ActKind; target: string | null; skill?: string; until: number; /** combat-1.8: a held preparation (`until` ends its pre-motion, not at an impact) */ held?: true }
   | { t: number; k: 'telegraph'; u: string; ability: string; area: Area; until: number; traj?: TrajectoryView }
-  | { t: number; k: 'hit'; dot?: boolean; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect' | 'met'; /** the way of fighting whose moment this was (A67) */ way?: WayId; skill?: string; ability?: string; at?: number; order?: number; vuln?: boolean }
+  | { t: number; k: 'hit'; dot?: boolean; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect' | 'met'; /** the way of fighting whose moment this was (A67) */ way?: MomentId; skill?: string; ability?: string; at?: number; order?: number; vuln?: boolean }
   /** combat-1.7: a defender meeting a trajectory attack with a Sword Skill (its own result; ratio and error server-side) */
   | { t: number; k: 'clash'; u: string; target: string; inst: number; res: 'full' | 'partial' | 'failed'; at: number; errMs: number; ratio: number }
   /** combat-1.7: a decisive clash stopped the swing at path progress p (fractional tick `at`) */
@@ -603,6 +608,8 @@ export interface PlayerCombatInput {
   spares?: Pick<PlayerCombatInput, 'weapon' | 'weaponId' | 'weaponDurability' | 'proficiency' | 'swordSkills' | 'plan'>[];
   seeksLast?: boolean;
   ways?: readonly WayId[];
+  /** proficiency of martial arts, if they are in a slot (A69) */
+  martial?: number;
   potions: number;
   crystal?: CombatantInit['crystal'];
   retreatAt: number;
@@ -621,7 +628,7 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot
       pattern: playerAttack(s.weapon.type).pattern, skills: s.swordSkills.map((x) => combatSkill(s.weapon.type, x, opts.techniqueEffects)),
       ...(s.plan && { npcPlan: s.plan }),
     })),
-    { bare: true, atk: baseDamage({ type: p.weapon.type, ...bareHands }, a), intervalMs: attackIntervalMs({ type: p.weapon.type, ...bareHands }, a),
+    { bare: true, atk: baseDamage({ type: p.weapon.type, ...handsOf(p.martial) }, a), intervalMs: attackIntervalMs({ type: p.weapon.type, ...handsOf(p.martial) }, a),
       reach: bareHands.reach, parry: 0, pattern: 'strike', skills: [], ...masteryOf(0) },
   ];
   return {
@@ -642,6 +649,7 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot
     ...(p.plan && { npcPlan: p.plan }),
     ...(p.seeksLast && { seeksLast: true }),
     ...(p.ways?.length && { ways: p.ways }),
+    ...(p.martial !== undefined && { martial: p.martial }),
     ...(opts.snapshot ? { attributes: { ...a } } : {}),
     // combat-1.8 reads the weapon's proficiency as mastery of its techniques' handling (assault.ts); older rules never do
     ...(opts.snapshot && p.proficiency !== undefined ? { weaponMastery: clamp(p.proficiency / BALANCE.combat.assault.masteryAt, 0, 1) } : {}),
@@ -808,7 +816,7 @@ function toUnit(c: CombatantInit): Unit {
     planStep: undefined, reserve: undefined, parryPlan: undefined, sweepDefense: undefined, counterCue: undefined, sunder: undefined, sidestep: undefined,
     bare: o.bare, hands: o.hands, brokenWeapons: undefined,
     wounds: undefined, boss: undefined, poise: undefined, rhythm: undefined, attention: undefined, attnTarget: undefined,
-    ways: o.ways, wayRun: o.ways?.length ? freshWays() : undefined, echoes: undefined,
+    ways: o.ways, martial: o.martial, fistAt: undefined, wayRun: o.ways?.length ? freshWays() : undefined, echoes: undefined,
   };
   return unit;
 }
@@ -847,7 +855,7 @@ class Sim {
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
-    this.anyWays = s.units.some((u) => u.wayRun);
+    this.anyWays = s.units.some((u) => u.wayRun || u.martial !== undefined);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
     this.v19 = init.rulesVersion === CALIBRATION_RULES_VERSION;
     this.v18 = this.v19 || init.rulesVersion === ASSAULT_RULES_VERSION;
@@ -1837,7 +1845,7 @@ class Sim {
   /** What the ways of fighting make of this tick (A67): who was missed, who guarded, whose technique landed; then the blows that follow. */
   waysTick(from: number) {
     const t = this.t, W = BALANCE.ways;
-    const echo = (u: Unit, target: string, power: number, way: WayId, ms: number) => { (u.echoes ??= []).push({ at: t + ticks(ms), target, power, way }); };
+    const echo = (u: Unit, target: string, power: number, way: MomentId, ms: number) => { (u.echoes ??= []).push({ at: t + ticks(ms), target, power, way }); };
     for (const e of this.events.slice(from)) {
       if (e.k !== 'hit' && e.k !== 'avoid') continue;
       const u = this.unit(e.target), by = this.unit(e.u);
@@ -1849,6 +1857,10 @@ class Sim {
         if (e.res !== 'guard' && e.res !== 'deflect') wayHurt(u.wayRun);
         else if (hasWay(u.ways, 'riposte')) echo(u, by.id, W.riposte.power, 'riposte', 300);
       } else if (by?.side === 'ally' && e.k === 'hit' && e.skill && !e.dot && u?.state === 'active') {
+        if (by.martial !== undefined && t >= (by.fistAt ?? 0)) {
+          by.fistAt = t + ticks(FIST_EVERY_MS);
+          echo(by, u.id, followingBlow(by.martial), 'martialArts', 300);
+        }
         for (const a of this.allies()) {
           if (!a.wayRun || a.partyId !== by.partyId || (a !== by && a.act?.kind === 'skill') || dist(a.pos, u.pos) > this.reachOf(a, u) + BALANCE.combat.occupancy.connectTolerance) continue;
           if (wayLinks(a.ways, a.wayRun, t * TICK)) echo(a, u.id, W.link.power, 'link', 300);
@@ -1875,7 +1887,7 @@ class Sim {
     this.wayWound(u, target, raw, e.way);
     if (target.state === 'active' && this.v13) this.impact(u, { kind: 'attack', phase: 'recover', until: this.t, target: target.id }, target, this.v10 && isBossUnit(target));
   }
-  wayWound(u: Unit, target: Unit, raw: number, way: WayId) {
+  wayWound(u: Unit, target: Unit, raw: number, way: MomentId) {
     const dmg = this.damage(target, Math.max(1, Math.round(raw)), u);
     if (!dmg) return;
     target.threat[u.id] = (target.threat[u.id] ?? 0) + dmg * (u.role === 'tank' ? 1.6 : 1);

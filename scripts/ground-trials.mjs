@@ -8,10 +8,11 @@
 // CREW=file.json[:id,id…]   companions as career-trials.mjs saved them (OUT=…), in this order, instead of the first floor's six
 // ATTITUDE=careful|normal|rough   how they go out (A63); left out: as a new character does      POTIONS=10   in the pack      SEED=2
 // WAYS=riposte,sweep   the ways of fighting they have (A67); prints how often each had its moment, per hour, and the damage owed to it
+// FISTS=150   martial arts in a slot at that proficiency (A69)      BARE=1   the weapon is gone already, and whoever knows them goes on without
 // TRAITS=1   somebody else sets out each time, with two innate traits as every character has; without it nobody has any
 import { readFileSync } from 'node:fs';
 import { BALANCE, FLOORS, HUNTING_AREAS, NPC_ADVENTURERS, shopWeapon } from '@aincrad/game-data';
-import { addWays, STARTING_POLICY, withAttitude, boutsToGround, characterFeatures, gateTown, npcAlly, setOut, simulateHunting, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
+import { addWays, handsOf, STARTING_POLICY, withAttitude, boutsToGround, characterFeatures, gateTown, npcAlly, setOut, simulateHunting, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
 import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const [floor = 1, hours = 60] = process.argv.slice(2, 4).map(Number);
@@ -41,8 +42,12 @@ const gate = gateTown(floor), towns = FLOORS[floor].towns.map((t) => t.id);
 const knows = (t) => t === gate || process.env.TOWNS !== 'gate';
 const told = Object.fromEntries(towns.filter(knows).map((t) => [townFragment(t), 'verified']));
 
+const FISTS = process.env.FISTS === undefined ? undefined : Number(process.env.FISTS);
+const fists = (own) => ({ ...(FISTS !== undefined && { martialArts: { id: 'martialArts', proficiency: FISTS, recent: {} } }),
+  ...(process.env.BARE && { bare: true, carried: undefined, weaponDurability: undefined, weaponSkill: null, weapon: { type: own.weapon.type, ...handsOf(FISTS) } }) });
+
 function trial(area, { hunter, size }) {
-  const own = HUNTERS[hunter](), ways = process.env.WAYS?.split(',').filter(Boolean), fresh = { ...own, ...(ways && { ways }), potions: Number(process.env.POTIONS ?? own.potions), told, ...(size > 1 && { party: { role: 'striker', leader: true, allies: TEAM.slice(0, size - 1) } }) };
+  const own = HUNTERS[hunter](), ways = process.env.WAYS?.split(',').filter(Boolean), fresh = { ...own, ...(ways && { ways }), ...fists(own), potions: Number(process.env.POTIONS ?? own.potions), told, ...(size > 1 && { party: { role: 'striker', leader: true, allies: TEAM.slice(0, size - 1) } }) };
   let born = 0;
   /** a rested hunter leaving a town: near grounds at once, far ones on foot */
   const leave = (here) => {
@@ -67,8 +72,8 @@ function trial(area, { hunter, size }) {
     if (r.outcome === 'continue') {
       const recalled = out >= longest && r.state.phase === 'hunting' ? { ...turnTo(area, best, r.state), camp: undefined } : {};
       // the same hunter throughout: what is measured is the ground, not what a long hunt teaches
-      state = { ...r.state, ...recalled, level: fresh.level, xp: 0, maxHp: fresh.maxHp, attributes: fresh.attributes, weaponSkill: fresh.weaponSkill,
-        weaponDurability: 100, familiarity: { patterns: {}, weapons: {}, psyche: r.state.familiarity.psyche } };
+      state = { ...r.state, ...recalled, level: fresh.level, xp: 0, maxHp: fresh.maxHp, attributes: fresh.attributes, weaponSkill: fresh.weaponSkill, ...(fresh.martialArts && { martialArts: fresh.martialArts }),
+        weaponDurability: fresh.bare ? undefined : 100, familiarity: { patterns: {}, weapons: {}, psyche: r.state.familiarity.psyche } };
       continue;
     }
     if (r.outcome === 'dead') { sum.dead++; sum.deadOnRoad += +walking; } else sum.trips++;

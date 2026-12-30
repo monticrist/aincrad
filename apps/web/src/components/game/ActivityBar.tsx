@@ -47,6 +47,7 @@ export function ActivityBar() {
             <Link className="abar-act-text" to={a.type === 'hunting' ? '/hunting' : '/'}>
               {a.type === 'hunting'
                 ? fieldLabel(a)
+                : a.strike ? ko.rock.bar(a.strike.layer, a.strike.layers)
                 : [ko.activity.training, getSkill(a.skillId ?? '')?.nameKo, moveName].filter(Boolean).join(' · ')}
             </Link>
             <span className="faint num abar-elapsed">{duration(now - new Date(a.startedAt).getTime())}</span>

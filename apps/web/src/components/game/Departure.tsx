@@ -1,7 +1,8 @@
 import { Link } from 'react-router';
 import { ko, type CharacterView, type HuntingAreaView, type HuntingPolicy, type RiskLevel } from '@aincrad/shared';
 import { breaksAt, repairLine, restsBelow } from '@aincrad/game-engine/public';
-import { walkMinutes } from '../../lib/format.ts';
+import { useGame } from '../../api/GameContext.tsx';
+import { fmt, walkMinutes } from '../../lib/format.ts';
 import { hpMarks, sparesOf } from '../../lib/policy.ts';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 import { Plate } from '../ui/Plate.tsx';
@@ -10,6 +11,7 @@ import { StatusLine } from '../ui/StatusLine.tsx';
 import { attitudeName } from './Attitude.tsx';
 import { HealthBar } from './HealthBar.tsx';
 import { settingId } from './HuntSettings.tsx';
+import { struckBy } from './Rock.tsx';
 import { StressMeter } from './StressMeter.tsx';
 
 const H = ko.hunting, R = H.rest;
@@ -48,6 +50,7 @@ export function Departure({ c, area, policy, potions, crystals, mates, forecast,
   const weapon = c.inventory.find((i) => i.equippedSlot === 'weapon');
   const spares = policy.spareWeapons === false ? 0 : sparesOf(c);
   const hired = mates.some((m) => m.kind === 'npc');
+  const { now } = useGame(), struck = c.activity?.strike ? struckBy(c.activity.strike, c.activity.checkpointAt, now) : 0;
   return (
     <Plate title={H.prepare} id="departure" className="departure" meta={<Link to={`/hunting#${settingId('safety')}`}>{H.change}</Link>}>
       <StatusLine tone="caution">{H.policyNote} {H.death}</StatusLine>
@@ -61,6 +64,7 @@ export function Departure({ c, area, policy, potions, crystals, mates, forecast,
         <div><dt>{H.weapon}</dt><dd>{weapon ? <>{weapon.nameKo}{weapon.weapon && <> · <Link to="/equipment">{ko.equipment.durability} {weapon.weapon.durability}/100</Link></>}{spares > 0 && <> · {H.repair.spares(spares)}</>}</> : ko.equipment.none}</dd></div>
         {area && <div><dt>{H.knownMonsters}</dt><dd>{area.knownMonsters.length ? area.knownMonsters.map((m) => m.nameKo).join(', ') : H.noneKnown}</dd></div>}
       </dl>
+      {c.activity?.strike && struck > 0 && <StatusLine tone="caution">{ko.rock.hunting(fmt(struck))}</StatusLine>}
       {weapon && unslotted && <StatusLine tone="caution">{H.weaponUnslotted} <Link to="/skills">{ko.nav.skills}</Link></StatusLine>}
       {potions === 0 && <StatusLine tone="caution">{H.noPotions(policy.potionAt)} <Link to="/inventory#shop">{ko.inventory.shop(c.town.nameKo)}</Link></StatusLine>}
       <div className="departure-party">

@@ -136,6 +136,8 @@ export const api = {
   walkTo: (town: string, policy: HuntingPolicy, acknowledgeRisk: boolean) =>
     call<DashboardResponse>('POST', '/api/activity/start', { type: 'travel', town, policy, acknowledgeRisk }),
   /** training and work end at once; a hunt turns home, to the nearest known town or the one named */
+  /** stand before the rock of a story and strike it with bare hands (A69) */
+  strikeRock: (questId: string) => call<DashboardResponse>('POST', '/api/activity/start', { type: 'strike', questId }),
   stopActivity: (town?: string) => call<DashboardResponse>('POST', '/api/activity/stop', { town }),
   updateHuntPolicy: (policy: HuntingPolicy, saveOnly = false, acknowledgeRisk = false) => call<DashboardResponse>('POST', '/api/hunting/policy', { policy, acknowledgeRisk, saveOnly }),
   away: () => call<{ away: AwayView | null }>('GET', '/api/away').then((r) => r.away),

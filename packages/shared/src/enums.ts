@@ -23,8 +23,10 @@ export type GrowthArchetype = (typeof GROWTH_ARCHETYPES)[number];
 /** Ways of fighting, one of which is chosen every few levels (A67). */
 export const WAY_IDS = ['again', 'heavy', 'finish', 'lead', 'riposte', 'slip', 'reread', 'stand', 'opening', 'sweep', 'rush', 'link'] as const;
 export type WayId = (typeof WAY_IDS)[number];
+/** What can have its moment in a fight: a way of fighting, or the fists of somebody who has learnt to use them (A69). */
+export type MomentId = WayId | 'martialArts';
 /** Those that strike a blow of their own beside the usual order of attacks; it belongs to no attack that is under way. */
-export const WAY_ECHOES: readonly WayId[] = ['again', 'riposte', 'link'];
+export const WAY_ECHOES: readonly MomentId[] = ['again', 'riposte', 'link', 'martialArts'];
 
 /** Sword Skill usage, from never to whenever possible (hunting policy). */
 export const SWORD_SKILL_USAGES = ['none', 'finisher', 'opportunistic', 'balanced', 'aggressive'] as const;

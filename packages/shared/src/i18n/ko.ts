@@ -540,13 +540,14 @@ export const ko = {
     otherFloor: (floor: number) => `제${floor}층의 퀘스트입니다. 그 층에서 이어 갈 수 있습니다.`,
     rewards: {
       xp: (n: number) => `경험치 ${n}`, col: (n: number) => `${n} 콜`, item: (name: string, n: number) => (n > 1 ? `${name} ${n}개` : name),
-      facts: (n: number) => `지식 조각 ${n}개`,
+      facts: (n: number) => `지식 조각 ${n}개`, skill: (name: string) => `엑스트라 스킬 「${name}」`,
     },
     goal: {
       minutes: (have: number, need: number) => `${have}/${need}분`, cells: (have: number, need: number) => `${have}/${need}칸`,
       left: (min: number) => `${span(min)} 남음`, seeking: '쫓는 중', notSeeking: '아직 쫓지 않음',
+      blows: (layer: number, layers: number, have: number, need: number) => `${layers}겹 중 ${layer}겹째 ${have.toLocaleString('ko-KR')}/${need.toLocaleString('ko-KR')}번`,
       /** what a step one has only been told of takes */
-      need: { search: (n: number) => `${n}분`, map: (n: number) => `${n}칸`, slay: (n: number) => `처치 ${n}`, wait: (n: number) => span(n) },
+      need: { search: (n: number) => `${n}분`, map: (n: number) => `${n}칸`, slay: (n: number) => `처치 ${n}`, wait: (n: number) => span(n), strike: (n: number) => `맨손으로 ${n}겹` },
     },
     away: {
       accept: (town: string) => `의뢰인은 ${town}에 있습니다. 그 마을에 서 있을 때 받을 수 있습니다.`,
@@ -574,6 +575,7 @@ export const ko = {
         look: '그 사냥터에 머무는 만큼 채워집니다. 자리를 비운 동안에도 이어집니다. 정보수집으로 나가면 두 배로 빨리 찹니다.',
         spare: '그 사냥터에 머무는 만큼 채워집니다. 해치지 않기로 한 상대와는 싸우지 않고 지나갑니다. 해치게 되면 처음부터 다시 지켜봅니다. 정보수집으로 나가면 두 배로 빨리 찹니다.',
         time: '시간이 지나면 저절로 이어집니다.',
+        strike: '바위 앞에 서 있는 동안만 이어집니다. 자리를 비워도 계속 칩니다.',
       },
       choice: '고른 길은 되돌릴 수 없습니다.',
       ending: (name: string) => `결말 「${name}」`, got: (reward: string) => `받은 것: ${reward}`,
@@ -1301,11 +1303,12 @@ export const ko = {
       spare: '무기가 부서지면 가방의 다른 무기로 계속 사냥', spares: (n: number) => `예비 ${n}자루`,
       atHint: '전투가 끝났을 때 무기 내구도가 이보다 낮으면 HP와 상관없이 마을로 돌아갑니다. 도착하면 가방의 예비 무기까지 무료로 수리하고 같은 사냥터로 다시 나갑니다.',
       spareHint: '내구도가 0이 된 무기는 부서져 사라집니다. 가방에 쓸 수 있는 무기가 있으면 2초 동안 꺼내 들고, 스킬을 장착한 종류와 공격력이 높은 것부터 씁니다.',
-      bareHint: '남은 무기가 없으면 맨손으로 버티며 마을로 달아납니다. 맨손은 무기 공격력과 강화, 소드 스킬, 쳐내기를 쓰지 못합니다.',
+      bareHint: '남은 무기가 없으면 맨손으로 버티며 마을로 달아납니다. 체술을 익혀 장착했다면 달아나지 않고 맨손으로 계속 사냥합니다. 맨손은 무기 공격력과 강화, 소드 스킬, 쳐내기를 쓰지 못합니다.',
       none: '무기도, 무기를 살 콜도 없습니다. 마을에서 하루에 한 번 기본 무기를 받을 수 있습니다.', give: '기본 무기 받기',
       now: '무료로 수리', first: (n: number) => `무기 내구도 ${n} · 수리한 뒤에 출발할 수 있습니다.`,
       onWay: '무기를 수리하러 돌아가는 중입니다. 수리하면 다시 사냥하러 나갑니다.', stay: '수리하고 마을에 머물기',
       bare: '무기가 없습니다. 맨손으로 마을을 향해 달아나는 중입니다.',
+      fists: '무기가 모두 부러져 체술로 사냥을 이어 가고 있습니다. 무기를 새로 들려면 귀환해야 합니다.',
     },
     crystalEnable: '위급할 때 전이 크리스털 사용',
     potionAtHint: '마시는 동안 1.5초간 무방비합니다. 9초간 피격 중에도 매초 최대 HP의 5%를 회복합니다. 동료 지원 포션은 9초간 총 25%를 회복하며 중첩되지 않습니다.',
@@ -1510,7 +1513,7 @@ export const ko = {
     stage: {
       clash: '공격 충돌',
       weaponBroke: '무기 파괴',
-      weaponBrokeLog: (who: string, weapon: string, next: string | null) => `${who} · ${withParticle(weapon, '이', '가')} 부서짐 · ${next ? `${withParticle(next, '을', '를')} 꺼내 듦` : '맨손으로 도주'}`,
+      weaponBrokeLog: (who: string, weapon: string, next: string | null) => `${who} · ${withParticle(weapon, '이', '가')} 부서짐 · ${next ? `${withParticle(next, '을', '를')} 꺼내 듦` : '맨손만 남음'}`,
       clashLog: (who: string, remaining: number) => `${who} · 공격 충돌 · 양쪽 피해 35% 감소 · 내구도 ${remaining}/100`,
       label: (area: string) => `${area} 사냥 장면`,
       replayNote: '서버 전투 기록 재생 · 실제보다 조금 늦게 보입니다',
@@ -1830,6 +1833,30 @@ export const ko = {
     views: { combat: '전투 스킬', workshop: '생활 공방' },
     growthNote: '숙련도는 실제 사용으로만 오르며, 같은 상황을 반복하면 효율이 떨어집니다.',
   },
+  /** striking a rock with bare hands (A69) */
+  rock: {
+    place: (town: string) => `${town} 뒤 벼랑`,
+    bar: (layer: number, layers: number) => `바위 치는 중 · ${layers}겹 중 ${layer}겹째`,
+    title: '맨손으로 바위 치기',
+    scene: (layer: number, layers: number, pct: number) => `금이 간 바위. ${layers}겹 가운데 ${layer}겹째, ${pct}% 깨짐`,
+    stats: { layer: '이 겹', off: '이 겹이 떨어지기까지', every: '한 번 치는 데', all: '다 깨기까지' },
+    seconds: (n: number) => `${n.toFixed(1)}초`,
+    go: '바위 앞에 서기', on: '지금 바위를 치고 있습니다.', watch: '현황에서 보기', stop: '바위 앞 떠나기',
+    pace: (layer: string, all: string) => `이 몸으로 한 겹에 약 ${layer}, 남은 바위를 다 깨는 데 약 ${all} 걸립니다. 그동안 사냥은 하지 못합니다.`,
+    rule: '한 겹을 다 깨기 전에 떠나면 그 겹은 처음부터입니다. 떨어져 나간 겹은 돌아오지 않습니다.',
+    leave: { title: '바위 앞을 떠납니다', body: (n: string) => `이 겹에 낸 금은 메워집니다. 여기까지 친 ${n}번은 돌아오지 않습니다.`, yes: '두고 떠나기' },
+    hunting: (n: string) => `바위를 치는 중입니다. 지금 사냥을 나가면 이 겹에 친 ${n}번이 사라집니다.`,
+  },
+  /** what a skill does that is neither a weapon nor a craft */
+  utility: {
+    searching: ['기습과 포위를 더 자주 먼저 알아챕니다.', '몬스터를 살펴 정보를 더 자주 얻습니다.'],
+    hiding: ['위급할 때 전투에서 벗어나기 쉬워집니다.', '마을로 걸어서 돌아오는 길에 습격을 덜 받습니다.'],
+    martialArts: (following: number, seconds: number) => [
+      `내 소드 스킬이 들어가면 주먹이나 발이 뒤따릅니다. 위력은 기본 공격의 ${following}%이며 ${seconds}초에 한 번입니다.`,
+      '무기가 모두 부러져도 물러나지 않고 맨손으로 사냥을 이어 갑니다. 장착하지 않으면 맨손은 도망칠 때만 씁니다.',
+      '레이드에서도 같습니다. 숙련도는 사냥에서 오릅니다.',
+    ],
+  } as { searching: string[]; hiding: string[]; martialArts: (following: number, seconds: number) => string[] },
   /** the first quarter of an hour, with somebody at one's side (A61) */
   opening: {
     party: (name: string) => `${name}의 파티`,
@@ -2110,6 +2137,9 @@ export const ko = {
     quest_accepted: '퀘스트 수락', quest_step: '퀘스트 진행', quest_done: '퀘스트 완료',
     quest_lead: (quest: string) => `새 이야기를 들음 · 「${quest}」`,
     quest_begun: (quest: string) => `이야기 시작 · 「${quest}」`,
+    rock_layer: (name: string, layer: number, layers: number) => `「${name}」의 바위에서 ${layer}번째 겹이 떨어져 나갔습니다. ${layers === layer ? '남은 겹이 없습니다' : `${layers - layer}겹 남음`}`,
+    skill_taught: (name: string, slotted: boolean) => `엑스트라 스킬 「${name}」${particle(name, '을', '를')} 익혔습니다 · ${slotted ? '빈 슬롯에 장착했습니다' : '빈 슬롯이 없어 장착하지 않았습니다'}`,
+    strike_started: '맨손으로 바위를 치기 시작',
     chest_opened: (name: string, got: string) => `「${name}」${particle(name, '을', '를')} 열었습니다 · ${got}`,
     chest_seen: (name: string) => `「${name}」${particle(name, '을', '를')} 찾았습니다 · 봉인되어 있어 열러 갈지 정해야 합니다`,
     chest_lost: (name: string) => `「${name}」의 경보에 몰려온 적을 물리치지 못했습니다 · 상자는 닫힌 채 남았습니다`,

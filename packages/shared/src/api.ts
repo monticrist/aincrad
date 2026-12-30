@@ -9,7 +9,7 @@ import type { FeatureId } from './features.ts';
 import type { StatusId } from './statuses.ts';
 import { PARTY_ORDERS, type PartyOrder } from './partyOrders.ts';
 import type { BattleOperationView, MissionKind, MissionState, RaidOperationView } from './raidOperation.ts';
-import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, PositionId, RiskLevel, WayId, WeaponType } from './enums.ts';
+import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, MomentId, PositionId, RiskLevel, WayId, WeaponType } from './enums.ts';
 
 /** kinds of Sword Skill side effects (A32), mirrored from game data */
 export type SwordSkillEffectKind =
@@ -219,6 +219,8 @@ export const startActivitySchema = z.discriminatedUnion('type', [
     /** required for high / uncertain risk areas */
     acknowledgeRisk: z.boolean().default(false),
   }),
+  /** striking the rock of a story with bare hands (A69) */
+  z.object({ type: z.literal('strike'), questId: z.string().min(1).max(64) }),
   /** walk to another town of the floor (A44); whatever is met on the road is met under the hunting policy */
   z.object({
     type: z.literal('travel'),
@@ -298,7 +300,7 @@ export interface PendingChoiceView {
 /** A way of fighting somebody has made its own, and the level it was chosen for (A67). */
 export interface LearntWay { id: WayId; level: number }
 /** How often a way of fighting had its moment, and the damage it did or kept off. */
-export interface WayMomentsView { id: WayId; n: number; dmg: number }
+export interface WayMomentsView { id: MomentId; n: number; dmg: number }
 
 export interface SwordMasteryView {
   id: string;
@@ -485,7 +487,7 @@ type StagePayload =
   | { t: number; k: 'clash'; i: number; durability: number }
   /** the character's weapon broke (A58); `next`: the one drawn from the pack, null when there is none */
   | { t: number; k: 'broke'; weaponKo: string; nextKo: string | null; weapon: WeaponType | null }
-  | { t: number; k: 'hit'; way?: WayId; swarm?: number; dmg: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
+  | { t: number; k: 'hit'; way?: MomentId; swarm?: number; dmg: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
   /** bleeding damage over the last second (companion `i`; omitted = the character's) */
   | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
   | { t: number; k: 'miss'; skill: string | null }
@@ -493,7 +495,7 @@ type StagePayload =
   | { t: number; k: 'cut'; skill: string; i?: number }
   /** `tgt`/`ah`: aimed at companion tgt (1-based), whose HP is now ah */
   /** a way of fighting reaches an enemy beside the front one (A67); `side` counts them from 1 */
-  | { t: number; k: 'wing'; side: number; dmg: number; way: WayId; i?: number }
+  | { t: number; k: 'wing'; side: number; dmg: number; way: MomentId; i?: number }
   | { t: number; k: 'mon'; way?: WayId; startup?: 1; res: 'hit' | 'counter' | 'evade' | 'parry' | 'guard' | 'dodge'; dmg: number; ability: string | null; h: number; tgt?: number; ah?: number }
   /**
    * a hunter starts an action (companion `i`, omitted = the character): a technique (`skill` name, `s` ms startup), a
@@ -505,7 +507,7 @@ type StagePayload =
   /** a Sword Skill broke the wind-up off (`by` = companion; omitted = the character) */
   | { t: number; k: 'break'; ability: string | null; by?: number }
   /** a companion's attack; dmg 0 = missed */
-  | { t: number; k: 'ally'; way?: WayId; swarm?: number; i: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
+  | { t: number; k: 'ally'; way?: MomentId; swarm?: number; i: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
   | { t: number; k: 'down'; i: number }
   | { t: number; k: 'aid'; i: number; h: number; tgt?: number }
   | { t: number; k: 'strain'; i: number; h: number }
@@ -564,8 +566,24 @@ export interface StageView {
   bouts: StageBoutView[];
 }
 
+/** How far a rock is that bare hands take apart (A69), in blows. */
+export interface StrikeView {
+  questId: string;
+  /** the layer one is at, counted from 1, and how many there are */
+  layer: number;
+  layers: number;
+  /** blows struck at this layer, and how many take it off */
+  have: number;
+  need: number;
+  /** how long one takes this character */
+  everyMs: number;
+  /** standing before it now; otherwise the layer begun is whole again */
+  on: boolean;
+}
 export interface ActivityView {
   work?: { recipe: string; count: number };
+  /** striking a rock (A69), and what is said beside it meanwhile */
+  strike?: StrikeView & { asideKo: string | null };
   type: ActivityType;
   opponentWeapon: WeaponType | null;
   /** training only */
@@ -590,8 +608,8 @@ export interface ActivityView {
   /** resting at a camp instead of hunting (A48); null or absent while hunting */
   camp?: CampView | null;
   /** on the road: out to the ground, home from it, or between two towns (null while hunting) */
-  /** set while it goes home for its weapon's sake (A58): to have it repaired and come back, or because it has none left */
-  weaponCall: 'worn' | 'unarmed' | null;
+  /** set while it goes home for its weapon's sake (A58): to have it repaired and come back, or because it has none left; `fists`: it has none and hunts on without (A69) */
+  weaponCall: 'worn' | 'unarmed' | 'fists' | null;
   walk: {
     kind: 'out' | 'home' | 'trip';
     /** the ground or the town at the end of the walk */
@@ -1518,7 +1536,7 @@ export interface BattleEventView {
   partner?: string;
   dmg?: number;
   /** the way of fighting whose moment this blow was (A67) */
-  way?: WayId;
+  way?: MomentId;
   amount?: number;
   overMs?: number;
   res?: string;
@@ -1691,7 +1709,8 @@ export interface QuestRequirementView {
   met: boolean;
   progressKo: string | null;
   /** what fills it, also while the player is away: ordinary hunts, time spent on a ground (with a creature there to spare), or time */
-  fills?: 'hunt' | 'look' | 'spare' | 'time';
+  fills?: 'hunt' | 'look' | 'spare' | 'time' | 'strike';
+  strike?: StrikeView;
   /** how far that has come, 0 to 1 */
   share?: number;
 }

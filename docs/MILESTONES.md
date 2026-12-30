@@ -214,6 +214,12 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
 
+## Bare hands against a rock (A69, 2026-12-31)
+Second of the three chosen from [FLOORS_1-3_REFERENCES.md](FLOORS_1-3_REFERENCES.md); rules and measurements in [GAME_DESIGN.md](GAME_DESIGN.md#martial-arts-a69).
+- [x] Story 「세 겹 바위」 on floor 2 with a goal of its own kind (`strike`): it fills while one stands before the rock, by night too, and a layer that is left begun is whole again.
+- [x] The skill 체술, taught by it into a free slot: a blow after one's own Sword Skill, and hunting on with bare hands when the last weapon breaks. Hunts and raids; every older rule set replays unchanged.
+- [x] The scene on 현황 with the player's own figure, a blow for every one counted; the hunting page says what setting out would cost; the skill page says what the skill does, with one's own numbers (searching and hiding too).
+- [x] Tests: `packages/game-engine/test/martial.test.ts`, `apps/server/test/martial.api.test.ts`, `tests/e2e/rock.spec.ts`. No migration: what is struck stands in the activity and the story.
 ## Chests, found by mapping (A68, 2026-12-31)
 First of the three chosen from [FLOORS_1-3_REFERENCES.md](FLOORS_1-3_REFERENCES.md); rules in [GAME_DESIGN.md](GAME_DESIGN.md) 5.1.0b.
 - [x] 47 chests on 34 grounds, twelve of them sealed; plain ones open in passing, sealed ones by decision and after a fight against more than one is. Migration `0034_chests`.
