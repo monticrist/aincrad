@@ -117,3 +117,10 @@ export async function attendMeeting(page: Page) {
   await page.getByRole('button', { name: '듣기만 한다' }).click();
   await page.getByText('회의를 마쳤습니다.').waitFor();
 }
+
+/** at rest the training stands folded under the room (A74) */
+export async function openTraining(page: Page) {
+  const fold = page.getByRole('button', { name: /훈련장에서 단련/ });
+  await fold.waitFor();
+  if (await fold.getAttribute('aria-expanded') !== 'true') await fold.click();
+}

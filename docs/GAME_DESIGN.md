@@ -166,6 +166,19 @@ companions now finds them at supper in the inn (`/evening`, `packages/game-data/
 - Nothing new is stored for it: the evening is read from the event the hunt ended with, and what was told is knowledge (`npc:<id>:tale:<n>`,
   `npc:<id>:said:<answer>`). The text of a part is not sent before it is told, nor how many are left.
 
+**Where one stays (A74).** Between two hunts the first page said 대기 중 and showed three select boxes for training. It is the page that is open longest, and nothing on
+it was the player's own. Whoever is at rest in a town is now seen in a room there (`packages/game-data/src/rooms.ts`, `services/room.ts`, `RoomStage`).
+- Every town has a room of its own: an attic by the wall, a back room on a farm at Tolbana, a room over the water. One sees where one is without reading it, and the window
+  shows the player's own hour.
+- In it stand the things that have come home: a note for every story seen through, a box from the first chest, a shard of the rock that was struck by hand, the banner one
+  carried before a boss, the cup of a companion who has told their tale to the end, the names of those who went before. Each is a button and says how it came there.
+- **A thing is there because it happened, and for nothing else.** It gives nothing, is worth nothing and cannot be bought, sold or lost but with the character. No empty
+  place shows what could still come, and nothing says how many kinds there are.
+- The things come along from town to town. Nothing is stored for them: they are read from the events, stories and battles of the character (`GET /api/room`), when the page is
+  at rest and only then.
+- Rooms cost nothing. Better ones for Col would be a place for Col to go (ECONOMY_REFERENCES, 5), but that is for the owner to decide.
+- Training stands folded under the room, one click away; it is open for whoever has just trained or was sent there by the page of skills.
+
 **The night before (A71).** Between booking a raid and its departure nothing happened, and what is meant to be the most special hours of the game began with
 a countdown. Now a booked raid has an eve, from 12 hours before it sets out (at once where it is booked for sooner, `BALANCE.raid.eve`): every party sits by
 a fire of its own, and one can walk along from one to the next. Whoever was hired says a word of their own, a town speaks through the person of its story,

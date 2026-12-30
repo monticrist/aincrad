@@ -2090,6 +2090,27 @@ export const ko = {
     two: (who: string) => `모두 자러 간 여관. 난로 앞에 ${withParticle(who, '과', '와')} 둘이 앉아 있습니다.`,
     road: (who: string) => `${subject(who)} 할 말이 있어 보입니다. 마을로 돌아가면 저녁에 들을 수 있습니다.`,
   },
+  /** the room one stays in while nothing else goes on, and what stands in it (A74) */
+  room: {
+    stays: (room: string) => `${room}에서 쉬는 중`,
+    scene: (town: string, room: string, things: string[]) => `${town}의 ${room}. 창가에 앉아 쉬고 있습니다.${things.length ? ` 방에 있는 것: ${things.join(', ')}` : ''}`,
+    thingsTitle: '방에 있는 것', empty: '짐은 아직 가방 하나뿐이다.',
+    loadError: '방을 불러오지 못했습니다.', retry: '다시 불러오기',
+    things: {
+      notes: { name: '이야기 쪽지', text: (n: number, last: string, ending: string) => `${n > 1 ? `끝까지 본 이야기 ${n}편. 마지막은 ` : ''}「${last}」, ${ending}.` },
+      plan: { name: '작전 사본', text: (side: string) => `공략 회의에서 접어 온 종이. 그날 내 자리는 이렇게 적혀 있다. ${side}.` },
+      map: { name: '핀 꽂은 지도', text: (n: number, last: string) => `내 발로 찾아간 마을 ${n}곳에 핀을 꽂았다. 마지막 핀은 ${last}.` },
+      chest: { name: '빈 상자', text: (n: number, last: string) => `${last}. ${n > 1 ? `모두 ${n}개를 열었고, ` : ''}버리기 아까워 들고 왔다.` },
+      stone: { name: '바위 조각', text: (n: number) => `맨손으로 깬 바위의 ${n}겹째 조각. 쥐면 아직 손이 얼얼하다.` },
+      horn: { name: '우두머리의 뿔', text: (n: number, last: string) => `${n > 1 ? `쓰러뜨린 우두머리 ${n}마리. 마지막은 ` : '쓰러뜨린 우두머리. '}${last}.` },
+      banner: { name: '찢어진 깃발', text: (floor: number, opened: boolean) => `제${floor}층 보스 앞에 들고 섰던 깃발. ${opened ? '그날 위층으로 가는 문이 열렸다.' : '그날은 돌아서야 했다.'}` },
+      candle: { name: '타다 남은 초', text: (said: string) => `레이드 전날 밤에 켰던 초. 그때 한 말. “${said}”` },
+      poster: { name: '끝난 벽보', text: (n: number, last: string) => `${n > 1 ? `여럿이 함께 넘긴 일 ${n}건. 마지막은 ` : '여럿이 함께 넘긴 일. '}「${last}」.` },
+      cup: { name: '짝 안 맞는 잔', text: (names: string[]) => `밤늦도록 이야기를 들려준 사람이 두고 간 잔. ${names.join(', ')}.` },
+      ribbon: { name: '케이크 리본', text: (withWhom: string[]) => (withWhom.length ? `${withParticle(withWhom.join(', '), '과', '와')} 나눠 먹은 케이크의 리본.` : '혼자 다 먹은 케이크의 리본.') },
+      plate: { name: '이름 새긴 나무판', text: (names: string[], n: number) => `${names.join(', ')}${n > names.length ? ` 외 ${n - names.length}명` : ''}. 먼저 간 사람의 이름이다.` },
+    },
+  },
   /** coming back after having been away (A62). The scene is told in the voice of a story, not in that of a notice. */
   away: {
     title: '자리를 비운 동안',

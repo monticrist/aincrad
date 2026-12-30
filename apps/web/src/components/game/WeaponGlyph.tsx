@@ -1,7 +1,7 @@
 import type { WeaponType } from '@aincrad/shared';
 
 /** Authored weapon glyphs in a 40px engraved tile, stroke matched to Lucide (1.75). */
-const PATHS: Record<WeaponType, string> = {
+export const WEAPON_PATHS: Record<WeaponType, string> = {
   oneHandedSword: 'M27 6 L31 6 L31 10 L15 26 L11 22 Z M10 21 L19 30 M12 28 L8 32',
   rapier: 'M32 5 L33 6 L14 25 L13 24 Z M10 21 Q12 27 19 30 M12 27 L8 31',
   dagger: 'M25 10 L29 10 L29 14 L18 25 L14 21 Z M12 19 L20 27 M15 25 L11 29',
@@ -18,7 +18,7 @@ export function WeaponGlyph({ weapon, size = 40 }: { weapon: WeaponType; size?: 
   return (
     <span className="glyph-tile" style={{ width: size, height: size }} aria-hidden="true">
       <svg viewBox="0 0 38 38" width={size - 8} height={size - 8} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
-        <path d={PATHS[weapon]} />
+        <path d={WEAPON_PATHS[weapon]} />
       </svg>
     </span>
   );

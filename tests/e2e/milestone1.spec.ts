@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openView, sidewaysScroll, goAlone } from './fixtures.ts';
+import { openTraining, openView, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /**
  * Milestone 1 browser verification: real interactions against an isolated server.
@@ -59,7 +59,8 @@ test('login → character creation → idle training → level-up choice → ski
   await noHorizontalOverflow(page);
   await shot(page, '03-dashboard-idle', p);
 
-  // Start idle training (one primary action), then simulate time away
+  // Start idle training, then simulate time away
+  await openTraining(page);
   await page.getByRole('button', { name: '훈련 시작' }).click();
   await expect(page.getByText('훈련 · 세검').first()).toBeVisible();
   // one sees that the training goes on: the character at practice, moving
@@ -132,6 +133,7 @@ test('connection loss shows a reconnection state and recovers', async ({ page },
   await goAlone(page);
   await expect(page.getByRole('heading', { name: '현재 활동' })).toBeVisible();
 
+  await openTraining(page);
   await page.route('**/api/**', (route) => route.abort('internetdisconnected'));
   await page.getByRole('button', { name: '훈련 시작' }).click();
   if (info.project.name.startsWith('desktop')) {

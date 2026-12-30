@@ -213,6 +213,14 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
 
+## Where one stays (A74, 2026-12-31)
+The page that is open longest said 대기 중 beside three select boxes. The rule is in [GAME_DESIGN.md](GAME_DESIGN.md) §3.1.
+- [x] At rest the character is seen in a room, one for each of the 19 towns of floors 1 to 5, with the player's own hour in the window. No migration.
+- [x] What it has lived through stands in it as things, each with a line about how it came there; nothing that has not happened is sent or hinted at.
+- [x] It changes no number and costs nothing. Training stands folded under it.
+- [x] Tests: `packages/game-data/test/rooms.test.ts`, `apps/server/test/room.api.test.ts`, `tests/e2e/room.spec.ts`.
+- [ ] Better rooms for Col, and visiting the rooms of others: for the owner to decide.
+
 ## Making a character is a scene (2026-12-31)
 [FUN_CRITIQUE.md](FUN_CRITIQUE.md) §2: the first screen of the game was a table of nineteen statuses beside ten weapons. What the page is made of: [CHARACTER_ORIGINS.md](CHARACTER_ORIGINS.md) §7.
 - [x] The newcomer is seen first, trying the weapon that is picked in its first Sword Skill. Strengths and weaknesses say what they do; the table and the guide to the weapon are a view each.

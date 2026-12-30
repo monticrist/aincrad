@@ -188,7 +188,7 @@ away. `tests/e2e/layout.spec.ts` guards the numbers, `scripts/layout-report.mts`
 
 The left list switches between weapon and utility skills. Arrow keys move focus, Enter or Space activates a tab.
 The selected skill shows its shared proficiency (0–1000), learned techniques (1–20 each), and unlock thresholds.
-The per-technique training link opens the dashboard with a valid slotted skill and move preselected.
+The per-technique training link opens the dashboard with a valid slotted skill and move preselected, and the training fold under the room (A74) open.
 Starting training requires an explicit action. Mobile uses a native bottom dialog for the selected technique.
 
 ## 10. Modes

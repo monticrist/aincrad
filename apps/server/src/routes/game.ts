@@ -5,7 +5,7 @@ import { setNpcPlanSchema, type OriginView, type StageSubscription } from '@ainc
 import { changeFieldCommand, setNpcPlan } from '../services/party.ts';
 import { fieldCommandSchema } from '@aincrad/shared';
 import { workshop } from '../services/workshop.ts';
-import { eveningSchema, lifeActionSchema, WAY_IDS, type EveningResponse } from '@aincrad/shared';
+import { eveningSchema, lifeActionSchema, WAY_IDS, type EveningResponse, type RoomView } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -41,6 +41,7 @@ import { climbResponse } from '../services/climb.ts';
 import { askTown, bookRaid, createRaid, devDepart, joinRaid, keepAppointments, leaveRaid, raidResponse, setLastAttack, setRaidDirective, setRaidPlan } from '../services/raid.ts';
 import { eveHasCome, sayWords } from '../services/eve.ts';
 import { eveningDo, eveningMark, eveningView } from '../services/evening.ts';
+import { roomView } from '../services/room.ts';
 import { meetingIsOn, meetingView } from '../services/meeting.ts';
 import { departureOf } from '../services/raidRoster.ts';
 import { raidPathResponse } from '../services/raidPath.ts';
@@ -456,6 +457,12 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     return { evening: await eveningView(db, account.id) };
   });
   app.post('/api/evening', mutateLimit, async (req): Promise<EveningResponse> => ({ evening: await eveningDo(db, requireAccount(req).id, parse(eveningSchema, req.body), now()) }));
+  /** The room one stays in, and what one has brought home (A74). */
+  app.get('/api/room', async (req): Promise<RoomView> => {
+    const account = requireAccount(req), ch = await findLivingCharacter(db, account.id);
+    if (!ch) throw new GameError('no_character');
+    return roomView(db, ch);
+  });
   /** The meeting before the floor's boss (A72); it is finished like any step of a quest. */
   app.get('/api/meeting', async (req): Promise<MeetingResponse> => ({ meeting: await meetingView(db, requireAccount(req).id) }));
   app.post('/api/quests/:id/accept', mutateLimit, async (req): Promise<QuestAdvanceResult> => {

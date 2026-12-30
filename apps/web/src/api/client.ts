@@ -1,7 +1,7 @@
 import type {
   ApiError, ClimbResponse, FloorsResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreasResponse, HuntingPolicy, InfoPurchaseResult,
   KnowledgeResponse, MarketResponse, MeResponse, ShopResponse, WorldNewsResponse, WeaponType, PartyEntry, PartyNotice, PartyPurpose, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
-  AwayView, OpeningAnswer, QuestsResponse, EveningAct, EveningResponse, MeetingResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
+  AwayView, OpeningAnswer, QuestsResponse, EveningAct, EveningResponse, RoomView, MeetingResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
 } from '@aincrad/shared';
 
 export class ApiFailure extends Error {
@@ -37,6 +37,7 @@ export const api = {
   quests: () => call<QuestsResponse>('GET', '/api/quests'),
   meeting: () => call<MeetingResponse>('GET', '/api/meeting'),
   evening: () => call<EveningResponse>('GET', '/api/evening'),
+  room: () => call<RoomView>('GET', '/api/room'),
   eveningDo: (act: EveningAct) => call<EveningResponse>('POST', '/api/evening', act),
   acceptQuest: (id: string) => call<QuestAdvanceResult>('POST', `/api/quests/${encodeURIComponent(id)}/accept`, {}),
   answerOpening: (answer: OpeningAnswer, acknowledgeRisk = false) => call<DashboardResponse>('POST', '/api/opening', { answer, acknowledgeRisk }),

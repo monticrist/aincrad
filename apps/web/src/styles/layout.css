@@ -137,8 +137,16 @@
 .training-now .activity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* what is said beside a rock that is being struck (components/game/Rock.tsx) */
 .rock-aside { padding-left: var(--sp-3); border-left: 2px solid var(--c-bronze); }
-.activity-train { display: grid; gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--c-rule); }
-.activity-train h3 { font-size: var(--fs-md); }
+.activity-train { display: grid; gap: var(--sp-3); }
+/* the room one stays in: what is said of it keeps its two lines, so that nothing jumps when a thing is looked at */
+.room { display: grid; gap: var(--sp-2); min-width: 0; }
+.room-line { font-size: var(--fs-sm); color: var(--c-ivory-2); min-height: calc(2 * var(--fs-sm) * var(--lh-body)); }
+.room-things { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); }
+.room-things .chip-btn { display: inline-flex; align-items: center; gap: var(--sp-1); white-space: nowrap; }
+.room-things svg { width: var(--icon-sm); height: var(--icon-sm); color: var(--c-steel); }
+.room-things [aria-pressed='true'] svg { color: var(--c-bronze-bright); }
+/* one row on a phone, out to the edge of the plate: the next thing is seen to go on there */
+@media (max-width: 767px) { .room-things { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline-end: calc(-1 * var(--sp-4)); padding-inline-end: var(--sp-4); } }
 /* the one thing to do next, and the others by name */
 .rp-steps[data-brief] { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
 .rp-steps[data-brief] > .rp-step { padding: 0; border: 0; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--c-ivory-2); }

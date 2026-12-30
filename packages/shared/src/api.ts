@@ -1144,6 +1144,22 @@ export interface EveningView {
 /** What a companion has told so far, to be read again. `leftKo`: what is left of them, when they have died after the last part. */
 export interface TaleView { parts: TalePartView[]; saidKo: string | null; replyKo: string | null; leftKo: string | null }
 
+/** What stands in the room one stays in (A74), by what it is there for; `n`: how many of it. */
+export interface RoomThing {
+  kind: 'notes' | 'plan' | 'map' | 'chest' | 'stone' | 'horn' | 'banner' | 'candle' | 'poster' | 'cup' | 'ribbon' | 'plate';
+  n: number;
+  nameKo: string;
+  textKo: string;
+}
+export interface RoomView {
+  townKo: string;
+  nameKo: string;
+  lineKo: string;
+  look: 'attic' | 'loft' | 'stone' | 'farm' | 'water' | 'tree' | 'inn';
+  /** only what is there: never what could be */
+  things: RoomThing[];
+}
+
 /** An absence there is something to tell of: when the player was last there, and since when they are back. */
 export interface AwayMark {
   from: string;

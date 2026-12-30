@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Pause, Play, Swords } from 'lucide-react';
 import { ko, WEAPON_TYPES, type ActivityView, type CharacterView, type WeaponType } from '@aincrad/shared';
@@ -13,14 +13,19 @@ import { StatusLine } from '../ui/StatusLine.tsx';
 import { HuntStatus, Recall, SkipTime, useOrder } from './HuntStatus.tsx';
 import { equippedLook } from './hunterRig.ts';
 import { HuntingStage } from './HuntingStage.tsx';
+import { Folds } from '../ui/Folds.tsx';
+import { Staying } from './Staying.tsx';
 import { SwordSkillSelect } from './SwordSkillSelect.tsx';
 import { Striking } from './Rock.tsx';
 import { TrainingStage } from './TrainingStage.tsx';
 
+const TRAIN = 'train';
+
 /** What the character does right now, short enough for the overview: a hunt is watched and led on the hunting page. */
 export function ActivityPanel({ c }: { c: CharacterView }) {
-  const a = c.activity;
-  if (!a) return <Idle c={c} />;
+  const a = c.activity, trained = useRef(false);
+  if (a) trained.current = a.type === 'training' && !a.strike && !a.work;
+  if (!a) return <Idle c={c} training={trained.current} />;
   if (a.type === 'hunting') return <Hunt c={c} a={a} />;
   return a.strike ? <Striking c={c} a={a} s={a.strike} /> : a.work ? <Working a={a} work={a.work} /> : <Training c={c} a={a} />;
 }
@@ -39,7 +44,8 @@ function Hunt({ c, a }: { c: CharacterView; a: ActivityView }) {
   );
 }
 
-function Idle({ c }: { c: CharacterView }) {
+/** At rest: the room one stays in and the way out of it. Training stands folded under it, open for whoever has just trained or was sent here to. */
+function Idle({ c, training }: { c: CharacterView; training: boolean }) {
   const { busy, error, run } = useOrder();
   const trainable = c.skills.filter((s) => activeSkill(s) && getSkill(s.skillId)?.kind === 'weapon');
   const { state } = useLocation();
@@ -54,18 +60,17 @@ function Idle({ c }: { c: CharacterView }) {
   const move = skill?.swordMastery.find((s) => s.id === chosenMove);
   const [opponent, setOpponent] = useState<WeaponType | ''>('');
   const { trainingPatterns } = c.familiarity;
+  const [open, setOpen] = useState(training || Boolean(preset));
   return (
     <div className="activity" data-state="idle">
-      <div className="activity-head">
-        <p className="activity-title">{ko.activity.none}</p>
-        <RiskBadge level={c.town.safeZone ? 'safeZone' : 'low'} />
-      </div>
+      <Staying c={c} />
       <p className="activity-alt">
         <Link className="btn" data-kind="primary" data-size="md" to="/hunting"><Swords aria-hidden="true" strokeWidth={1.75} />{ko.activity.goHunting}</Link>
         <span className="muted">{ko.activity.goHuntingHint}</span>
       </p>
+      <Folds open={open ? TRAIN : null} onOpen={(id) => setOpen(id !== null)} items={[{
+        id: TRAIN, title: ko.activity.trainHere, now: [getSkill(skillId)?.nameKo, move?.nameKo ?? ko.mastery.basic].filter(Boolean).join(' · '), body: (
       <section className="activity-train" aria-label={ko.activity.trainHere}>
-        <h3>{ko.activity.trainHere}</h3>
         <div className="activity-start">
           <div className="field">
             <label htmlFor="train-skill">{ko.activity.practiceSkill}</label>
@@ -109,6 +114,7 @@ function Idle({ c }: { c: CharacterView }) {
           <Link to="/character#familiarity">{ko.familiarity.view}</Link>
         </p>
       </section>
+        ) }]} />
     </div>
   );
 }
