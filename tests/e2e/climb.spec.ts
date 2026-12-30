@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { sidewaysScroll, answerAlone } from './fixtures.ts';
+import { answerAlone, sidewaysScroll, squeezedText } from './fixtures.ts';
 
 /** A young world: what this floor can still give, no attempt yet, a blank stone. Nobody is ranked against anybody. */
 test('the climb page shows the limits of the floor, its gear, and a monument still blank', async ({ page }, info) => {
@@ -65,13 +65,16 @@ test('the monument keeps the party leaders and the Last Attack of the raid that 
   const attempts = page.locator('#climb-attempts');
   await expect(attempts).toContainText('세 번째 도전');
   await expect(attempts).toContainText('보스 체력 6% 남김');
-  const stones = page.locator('#climb-monument .cl-monument > li');
-  // several parties: their leaders only, the raid's own marked; one party alone: all of it
+  const stones = page.locator('#climb-monument .fold');
+  // the newest line is open: one party alone, all of it
+  await expect(stones.nth(0)).toContainText('파티원');
+  await expect(stones.nth(0).locator('.cl-last')).toContainText('하린');
+  // the ones before it say who and when, and open when asked. Several parties: their leaders only, the raid's own marked
+  await expect(stones.nth(1)).toContainText(/제1층.*제1층 공략대 · 2026\. 11\. 20\./);
+  await stones.nth(1).getByRole('button').click();
   await expect(stones.nth(1)).toContainText('3번째 도전 · 8개 파티');
   await expect(stones.nth(1).locator('.cl-names > li')).toHaveCount(8);
   await expect(stones.nth(1).getByLabel('레이드 리더')).toHaveCount(1);
-  await expect(stones.nth(0)).toContainText('파티원');
-  await expect(stones.nth(0).locator('.cl-last')).toContainText('하린');
   // the dead are marked with a word, not by the line through the name alone
   await expect(stones.nth(1).locator('.cl-last')).toContainText('사망');
   // the fight itself can be looked back at, where it is kept (A65)
@@ -81,6 +84,37 @@ test('the monument keeps the party leaders and the Last Attack of the raid that 
   await expect(page.locator('#climb')).toContainText('「제1층 공략대」 공략대가 돌파했습니다. 이 층의 보스에는 다시 도전할 수 없습니다.');
   await expect(attempts).not.toContainText('세 번째 도전');
   expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+});
+
+/** The climb goes on for years; the page must not grow with it (served by the test). */
+test('four floors up, after many attempts, the climb page is still no longer than the layout budget', async ({ page }) => {
+  const id = Date.now().toString(36).slice(-6), wide = page.viewportSize()!.width >= 1024;
+  expect((await page.request.post('/api/auth/dev-login', { data: { name: `high-${id}` } })).ok()).toBe(true);
+  expect((await page.request.post('/api/characters', { data: { name: `H${id}`, startingWeapon: 'oneHandedSword' } })).ok()).toBe(true);
+  await answerAlone(page.request);
+  const own = await (await page.request.get('/api/climb')).json();
+  const day = (n: number) => new Date(Date.UTC(2026, 10, n, 12)).toISOString(), soon = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+  const names = Array.from({ length: 8 }, (_, i) => ({ name: `가나다라마바사아자차${i}`, party: `파티 ${i + 1}`, raidLeader: !i, npc: false, fallen: i % 3 === 1, isMe: i === 2 }));
+  await page.route('**/api/climb*', (r) => r.fulfill({ json: { ...own,
+    floors: [5, 4, 3, 2, 1].map((floor) => ({ floor, cleared: floor < 5 })), frontier: { floor: 5, openedAt: day(28), cleared: false, hasBoss: true },
+    booked: [3, 30].map((h) => ({ raidId: `r${h}`, raidName: '아주 긴 이름을 가진 늦은 밤 공략대', leaderName: '검사2', startsAt: soon(h), parties: 5, maxParties: 8, fighting: false })),
+    attempts: Array.from({ length: 8 }, (_, i) => ({ raidName: `이번에는 꼭 넘는 공략대 ${i}`, leaderName: '검사2', status: i % 2 ? 'lost' : 'timeout', startedAt: day(27 - i), durationMs: 712_000, bossHpLeft: 6 + i, fallen: i })),
+    monument: [4, 3, 2, 1].map((floor) => ({ floor, clearedAt: day(4 + floor * 5), record: { raidName: `제${floor}층 공략대`, attempts: 3, openedAt: day(1), durationMs: 571_000, parties: 8, names,
+      lastAttack: { name: '검사2', kind: 'player', fallen: true, isMe: false }, battleId: `b0000000-0000-4000-8000-00000000000${floor}` } })),
+  } }));
+  await page.goto('/climb');
+  const stones = page.locator('#climb-monument .fold'), attempts = page.locator('#climb-attempts');
+  await expect(stones).toHaveCount(4);
+  await expect(stones.first().locator('.cl-names > li')).toHaveCount(8);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight / innerHeight)).toBeLessThanOrEqual(wide ? 1.01 : 3);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+  expect(await squeezedText(page)).toEqual([]);
+  // whoever wants to read about every attempt still can; the raids that set out soon are never behind an older one
+  if (!wide) {
+    await expect(attempts.getByText('아주 긴 이름을 가진 늦은 밤 공략대')).toHaveCount(2);
+    await attempts.getByRole('button', { name: '지난 도전 7번 더 보기' }).click();
+  }
+  await expect(attempts).toContainText('이번에는 꼭 넘는 공략대 7');
 });
 
 /** A floor boss falls once: afterwards the raid page has nothing to form a raid for (served by the test). */

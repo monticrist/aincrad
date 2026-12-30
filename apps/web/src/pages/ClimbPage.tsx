@@ -9,11 +9,15 @@ import { BookedRaids } from '../components/game/RaidBooking.tsx';
 import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
+import { Folds } from '../components/ui/Folds.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
+import { useWide } from '../lib/view.ts';
 
 const K = ko.climb;
 const DAY = 86_400_000;
+/** as many raids as a narrow screen shows before one asks for the others: those that set out soon, then the latest attempts */
+const RAIDS_NARROW = 3;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 
 /**
@@ -100,15 +104,19 @@ function Growth({ growth: g }: { growth: ClimbResponse['growth'] }) {
 }
 
 function Attempts({ res }: { res: ClimbResponse }) {
-  const { now, data } = useGame();
-  const f = res.frontier;
+  const { now, data } = useGame(), wide = useWide();
+  const [all, setAll] = useState(false);
+  // a raid in there now is already the latest attempt
+  const f = res.frontier, coming = res.booked.filter((b) => !b.fighting), past = res.attempts;
+  // for one line more no button is worth its room
+  const long = !wide && coming.length + past.length > RAIDS_NARROW + 1, cut = long && !all;
+  const soon = cut ? coming.slice(0, RAIDS_NARROW - Math.min(1, past.length)) : coming, latest = cut ? past.slice(0, RAIDS_NARROW - soon.length) : past;
   return (
-    <Plate id="climb-attempts" title={K.attempts} flush={res.attempts.length + res.booked.length > 0}>
-      {/* a raid in there now is already the latest attempt */}
-      {res.booked.some((b) => !b.fighting) && <BookedRaids booked={res.booked.filter((b) => !b.fighting)} now={now} label={K.booked} />}
-      {res.attempts.length === 0 ? <EmptyState>{f.cleared ? K.noRecord : K.noAttempts} {!f.cleared && data?.character?.floor === f.floor && <Link to="/raid">{K.goRaid}</Link>}</EmptyState> : (
+    <Plate id="climb-attempts" className="cl-raids" title={K.attempts} flush={past.length + res.booked.length > 0}>
+      {soon.length > 0 && <BookedRaids booked={soon} now={now} label={K.booked} />}
+      {past.length === 0 ? <EmptyState>{f.cleared ? K.noRecord : K.noAttempts} {!f.cleared && data?.character?.floor === f.floor && <Link to="/raid">{K.goRaid}</Link>}</EmptyState> : (
         <ul className="mk-list">
-          {res.attempts.map((a) => (
+          {latest.map((a) => (
             <li key={a.startedAt + a.raidName} className="mk-row">
               <div className="mk-main">
                 <strong>{a.raidName}</strong>
@@ -125,45 +133,52 @@ function Attempts({ res }: { res: ClimbResponse }) {
           ))}
         </ul>
       )}
+      {long && <Button kind="quiet" size="sm" aria-expanded={all} onClick={() => setAll(!all)}>{all ? K.fewerRaids : K.moreRaids(coming.length - soon.length, past.length - latest.length)}</Button>}
     </Plate>
   );
 }
 
+const stoneId = (floor: number) => `stone-${floor}`;
+
+/** A line for every floor behind, the newest first and open: who broke through it and when; the names stand in the open one, so that the page grows by one line a floor. */
 function Monument({ res }: { res: ClimbResponse }) {
+  const [open, setOpen] = useState<string | null>(() => (res.monument[0] ? stoneId(res.monument[0].floor) : null));
   return (
-    <Plate id="climb-monument" title={K.monument}>
-      <p className="muted kn-lead">{K.monumentLead}</p>
-      {res.monument.length === 0 ? <EmptyState>{K.noMonument}</EmptyState> : (
-        <ol className="cl-monument">
-          {res.monument.map((m) => (
-            <li key={m.floor}>
-              <div className="cl-stone-head"><strong className="hloc-name">{K.floor(m.floor)}</strong><time className="faint num" dateTime={m.clearedAt}>{new Date(m.clearedAt).toLocaleDateString('ko-KR')}</time></div>
-              {!m.record ? <p className="muted cl-note">{K.noRecord}</p> : (
-                <>
-                  <span>{m.record.raidName} <span className="faint num">{K.record(m.record.attempts, m.record.parties, K.minutes(m.record.durationMs))}</span></span>
-                  {m.record.lastAttack && (
-                    <span className="cl-last">
-                      <Swords aria-hidden="true" strokeWidth={1.75} /><span className="faint">{K.lastAttack}</span>
-                      <Name of={m.record.lastAttack} /> {m.record.lastAttack.kind === 'npc' && <span className="faint">{K.hired}</span>}
-                    </span>
-                  )}
-                  {m.record.battleId && <Link className="btn cl-watch" data-kind="secondary" data-size="sm" to={`/battle/${m.record.battleId}`}><Play aria-hidden="true" strokeWidth={1.75} />{K.watch}</Link>}
-                  <span className="faint">{m.record.parties > 1 ? K.leaders : K.wholeParty}</span>
-                  <ul className="cl-names">
-                    {m.record.names.map((n, i) => (
-                      <li key={i}>
-                        {n.raidLeader && <Crown role="img" aria-label={K.leader} strokeWidth={1.75} />}
-                        <Name of={n} /> <span className="cl-of faint">{n.npc ? K.hired : m.record!.parties > 1 ? n.party : ''}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </li>
-          ))}
-        </ol>
+    <Plate id="climb-monument" title={K.monument} flush>
+      <p className="fold-lead muted">{K.monumentLead}</p>
+      {res.monument.length === 0 ? <div className="fold-lead"><EmptyState>{K.noMonument}</EmptyState></div> : (
+        <Folds label={K.monument} open={open} onOpen={setOpen} items={res.monument.map((m) => ({
+          id: stoneId(m.floor), title: K.floor(m.floor),
+          now: <>{m.record && `${m.record.raidName} · `}<time className="num" dateTime={m.clearedAt}>{new Date(m.clearedAt).toLocaleDateString('ko-KR')}</time></>,
+          body: <Stone r={m.record} />,
+        }))} />
       )}
     </Plate>
+  );
+}
+
+function Stone({ r }: { r: ClimbResponse['monument'][number]['record'] }) {
+  if (!r) return <p className="muted cl-note">{K.noRecord}</p>;
+  return (
+    <div className="cl-stone">
+      <span className="num">{K.record(r.attempts, r.parties, K.minutes(r.durationMs))}</span>
+      {r.lastAttack && (
+        <span className="cl-last">
+          <Swords aria-hidden="true" strokeWidth={1.75} /><span className="faint">{K.lastAttack}</span>
+          <Name of={r.lastAttack} /> {r.lastAttack.kind === 'npc' && <span className="faint">{K.hired}</span>}
+        </span>
+      )}
+      {r.battleId && <Link className="btn cl-watch" data-kind="secondary" data-size="sm" to={`/battle/${r.battleId}`}><Play aria-hidden="true" strokeWidth={1.75} />{K.watch}</Link>}
+      <span className="faint">{r.parties > 1 ? K.leaders : K.wholeParty}</span>
+      <ul className="cl-names">
+        {r.names.map((n, i) => (
+          <li key={i}>
+            {n.raidLeader && <Crown role="img" aria-label={K.leader} strokeWidth={1.75} />}
+            <Name of={n} /> <span className="cl-of faint">{n.npc ? K.hired : r.parties > 1 ? n.party : ''}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

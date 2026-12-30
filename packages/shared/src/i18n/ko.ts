@@ -690,7 +690,7 @@ export const ko = {
     goRaid: '레이드로 가기',
     leader: '레이드 리더',
     outcome: { running: '공략 중', won: '돌파', lost: '전멸', withdrawn: '철수', timeout: '시간 초과' },
-    booked: '예약',
+    booked: '예약', moreRaids: (booked: number, past: number) => `${[booked > 0 && `예약 ${booked}개`, past > 0 && `지난 도전 ${past}번`].filter(Boolean).join(', ')} 더 보기`, fewerRaids: '줄여 보기',
     bossLeft: (pct: number) => `보스 체력 ${pct}% 남김`,
     dead: (n: number) => `사망 ${n}명`,
     minutes: (ms: number) => `${Math.floor(ms / 60000)}분 ${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}초`,
