@@ -82,6 +82,8 @@ function live(q, way, level, size, seed) {
     const step = questStep(q, run.step), goal = goalOf(q, run), began = now, id = run.step;
     let next = null;
     if (goal?.kind === 'wait') { sum.wait += goal.minutes * MIN / BOUT; now += goal.minutes * MIN; run = passTime(q, run, (a) => cells[a] ?? 0, now); }
+    // nothing happens to whoever strikes a rock (A69): it takes the time it takes
+    else if (goal?.kind === 'strike') { const bouts = goal.layers * goal.minutes * MIN / BOUT; sum.wait += bouts; now += bouts * BOUT; run = openStep({ ...run, have: 0 }, leadsTo(q, run.step).step, now); }
     else if (goal) hunt(HUNTING_AREAS[goal.areaId], process.env.SCOUT === '1' && goal.kind === 'search', (r, scouting) => {
       const areaId = goal.areaId, mapped = cells[areaId] ?? 0;
       run = throughHunt(q, run, { areaId, deeds: r.deeds, from: now - BOUT, boutMs: BOUT, until: now, scouting, cells: { ...cells } });

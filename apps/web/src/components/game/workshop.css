@@ -33,6 +33,10 @@
 .anvil-tries i { width: var(--sp-3); height: var(--sp-3); rotate: 45deg; border: 1px solid var(--c-bronze); }
 .anvil-tries i[data-state='took'] { background: var(--c-bronze-bright); }
 .anvil-tries i[data-state='lost'] { border-color: var(--c-rule-strong); border-style: dashed; }
+.anvil-cake { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-2) var(--sp-3); border-left: 2px solid var(--c-bronze); background: var(--c-plate-raised); }
+.anvil-cake > div { flex: 1 1 16rem; min-width: 0; }
+.anvil-cake strong { display: flex; align-items: center; gap: var(--sp-2); color: var(--c-ivory); }
+.anvil-cake strong svg { width: var(--icon-md); height: var(--icon-md); color: var(--c-bronze-bright); }
 .anvil-told { scroll-margin-block: 9rem 5rem; }
 .anvil-chance { display: grid; justify-items: end; color: var(--c-ivory-2); }
 .anvil-chance strong { font-size: var(--fs-2xl); line-height: 1.2; }

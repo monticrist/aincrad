@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, lte } from 'drizzle-orm';
 import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CampReportView, type CharacterView, type MomentId, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView, type WayId, type WayMomentsView } from '@aincrad/shared';
-import { skillSlotRule, BALANCE, getHuntingArea, getWay, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
+import { skillSlotRule, BALANCE, CAKE_TOWN, getHuntingArea, getWay, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
 import {
   STARTING_POLICY, getRecipe, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, practiceBudget, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
   ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponGuide, weaponRecommendations,
@@ -263,7 +263,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     maxHp: ch.maxHp,
     col: ch.col,
     floor: ch.floor,
-    town: { id: town, nameKo: townKo, safeZone },
+    town: { id: town, nameKo: townKo, safeZone, ...(town === CAKE_TOWN && { cake: true as const }) }, luck: ch.luck,
     startingWeapon: ch.startingWeapon as CharacterView['startingWeapon'],
     attributes: ch.attributes,
     abilityPractice: ch.familiarity.abilityPractice ?? {},

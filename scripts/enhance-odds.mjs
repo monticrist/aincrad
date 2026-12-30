@@ -28,9 +28,26 @@ function reach(line, floor, goal, prof, extra) {
   return at(0, 0);
 }
 
+/** A made blade tried until it bears no more, by a smith who is as good as each level needs: the level it ends at and the Col laid out. */
+function spent(floor, lucky) {
+  const { luck } = BALANCE.enhance.cake;
+  const at = (level, used) => {
+    const plan = enhancePlan({ line: 'crafted', floor, level, used }, 1000);
+    if (!plan) return { level, col: 0 };
+    const chance = Math.min(BALANCE.enhance.maxChance, BALANCE.enhance.chance[level] + (lucky(used) ? luck : 0));
+    const up = at(level + 1, used + 1), down = at(enhanceResult(level, plan, 1).level, used + 1);
+    return { level: chance * up.level + (1 - chance) * down.level, col: plan.col + chance * up.col + (1 - chance) * down.col };
+  };
+  return at(0, 0);
+}
+
 for (const floor of floors.length ? floors : [1, 2, 3, 4, 5]) {
   const price = BALANCE.gear.price[floor].weapon;
   console.log(`\nfloor ${floor} (shop weapon ${price} Col)`);
+  if (floor > 1) {
+    const { col, tries } = BALANCE.enhance.cake, all = enhanceTries('crafted'), none = spent(floor, () => false), worth = (r) => Math.round((r.level - none.level) * none.col / none.level);
+    console.log(` a cake (${col} Col) for the last ${tries} tries of a made blade: worth ${worth(spent(floor, (used) => used >= all - tries))} Col; always one: ${Math.round(worth(spent(floor, () => true)) * tries / all)} each`);
+  }
   for (const line of floor === 1 ? ['starter', 'shop', 'crafted'] : ['shop', 'crafted']) {
     const def = Object.values(ITEMS).find((d) => { const e = enhanceable(d); return e?.line === line && e.floor === floor && d.weapon.type === 'oneHandedSword'; });
     const next = shopWeapon('oneHandedSword', floor + 1)?.weapon.atk ?? Math.round(16 * weaponTier(floor + 1));

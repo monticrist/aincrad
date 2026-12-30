@@ -251,6 +251,8 @@ export const lifeActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('work'), id: z.string().min(1).max(48), count: z.number().int().min(1).max(24) }).strict(),
   /** `used`: the tries spent on it when the order was given, so that the same order cannot count twice */
   z.object({ kind: z.literal('enhance'), id: z.string().uuid(), by: z.enum(['self', 'town']), extra: z.boolean(), used: z.number().int().min(0).max(20) }).strict(),
+  /** a cake for oneself and whoever of the party is in town (A70) */
+  z.object({ kind: z.literal('cake') }).strict(),
   /** `free`: the empty beds there were when the order was given, so that the same order cannot sow twice */
   z.object({ kind: z.literal('sow'), id: z.string().min(1).max(48), beds: z.number().int().min(1).max(12), free: z.number().int().min(1).max(12) }).strict(),
   z.object({ kind: z.literal('harvest') }).strict(),
@@ -928,7 +930,10 @@ export interface CharacterView {
   col: number;
   floor: number;
   /** the town the character stands in; while it is out, the one it set out from */
-  town: { id: string; nameKo: string; safeZone: boolean };
+  /** `cake`: they bake the one that brings luck here (A70) */
+  town: { id: string; nameKo: string; safeZone: boolean; cake?: true };
+  /** tries at enhancing that luck still goes with (A70) */
+  luck: number;
   startingWeapon: WeaponType;
   attributes: Attributes;
   /** Sparse additional use-based abilities; absent on older servers and saves. */

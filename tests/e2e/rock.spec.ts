@@ -5,6 +5,8 @@ import { climbed, get, home, hunt, newcomer, post } from './people.ts';
 /** A rock struck with bare hands (A69): the scene, what leaving costs, and the skill at its end. The rules are tested in apps/server/test/martial.api.test.ts. */
 const shot = (page: Page, name: string, project: string) => page.screenshot({ path: `test-results/screens/${project}/${name}.png` });
 const ROCK = 'f2-rock';
+// the world is everybody's
+test.afterEach(async ({ page }) => { await post(page.request, '/api/dev/floor', { frontier: 1 }); });
 
 /** Somebody who has found the way up to the rock and stands in the town below it. */
 async function below(page: Page) {

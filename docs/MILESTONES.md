@@ -214,6 +214,11 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
 
+## A cake before the anvil (A70, 2026-12-31)
+Third of the three chosen from [FLOORS_1-3_REFERENCES.md](FLOORS_1-3_REFERENCES.md); rules and worth in [LIFE_SKILLS.md](LIFE_SKILLS.md).
+- [x] One town of floor 2 bakes it; its luck goes with the next three tries it can help, and the party's players in that town have a piece each. Migration `0035_cake` (a column).
+- [x] Priced by what it is worth, computed from the odds: a use for Col that is right only at the right time. Every Col of it is in the ledger.
+- [x] Tests: `apps/server/test/cake.api.test.ts`, `tests/e2e/cake.spec.ts`.
 ## Bare hands against a rock (A69, 2026-12-31)
 Second of the three chosen from [FLOORS_1-3_REFERENCES.md](FLOORS_1-3_REFERENCES.md); rules and measurements in [GAME_DESIGN.md](GAME_DESIGN.md#martial-arts-a69).
 - [x] Story 「세 겹 바위」 on floor 2 with a goal of its own kind (`strike`): it fills while one stands before the rock, by night too, and a layer that is left begun is whole again.

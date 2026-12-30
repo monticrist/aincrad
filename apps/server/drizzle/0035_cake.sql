@@ -1,0 +1,1 @@
+ALTER TABLE "characters" ADD COLUMN "luck" integer DEFAULT 0 NOT NULL;

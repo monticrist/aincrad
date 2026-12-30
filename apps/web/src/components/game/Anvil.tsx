@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { activeSkill, BALANCE, enhanceGrowth, enhancePlan, enhanceTries, MATERIAL_LABELS } from '@aincrad/game-data/public';
+import { CakeSlice } from 'lucide-react';
+import { activeSkill, BALANCE, enhanceGrowth, enhancePlan, enhanceTries, luckHelps, MATERIAL_LABELS } from '@aincrad/game-data/public';
 import { ko, type CharacterView, type InventoryItemView, type LifeAction } from '@aincrad/shared';
 import { Button } from '../ui/Button.tsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
@@ -38,7 +39,8 @@ export function Anvil({ c, first, away, busy, onStrike, children }: {
   if (!it) return <><p className="muted">{T.none}</p>{children}</>;
   const w = it.enhance!, tries = enhanceTries(w.line), left = tries - w.used;
   const prof = smith?.proficiency ?? 0;
-  const plan = enhancePlan(w, by === 'self' ? prof : null, extra);
+  const plan = enhancePlan(w, by === 'self' ? prof : null, extra, c.luck > 0);
+  const plain = enhancePlan(w, by === 'self' ? prof : null, extra);
   const stock = (id: string) => c.inventory.find((i) => i.itemId === id)?.quantity ?? 0;
   const missing = plan && Object.entries(plan.inputs).some(([id, n]) => stock(id) < n);
   const reason = away
@@ -74,6 +76,7 @@ export function Anvil({ c, first, away, busy, onStrike, children }: {
         {T.smith[id]}</button>)}
       <label><input type="checkbox" checked={extra} onChange={(e) => setExtra(e.target.checked)} /> {T.extra(pct(E.extra))}</label>
     </div>
+    {c.luck > 0 && <StatusLine tone="success">{T.cake.luck(c.luck, pct(E.cake.luck))}{plain && !luckHelps(plain) && `. ${T.cake.full(pct(E.maxChance))}`}</StatusLine>}
     {plan && <dl className="anvil-cost">
       <div><dt>{T.cost}</dt><dd className="num" data-short={c.col < plan.col ? '' : undefined}>{fmt(plan.col)} / {fmt(c.col)} {ko.character.col}</dd></div>
       {Object.entries(plan.inputs).map(([id, n]) => <div key={id}><dt>{MATERIAL_LABELS[id]}</dt>
@@ -88,6 +91,11 @@ export function Anvil({ c, first, away, busy, onStrike, children }: {
     </div>
     {was !== null && <div className="anvil-told" ref={intoView}><StatusLine tone={w.level > was ? 'success' : 'caution'} role="status">
       {w.level > was ? T.took(w.level) : w.level < was ? T.dropped(w.level) : T.missed}</StatusLine></div>}
+    {c.luck === 0 && c.town.cake && !away && <div className="anvil-cake">
+      <div><strong><CakeSlice aria-hidden="true" strokeWidth={1.75} />{T.cake.title}</strong>
+        <p className="muted">{T.cake.does(c.town.nameKo, E.cake.tries, pct(E.cake.luck))}{plain && !luckHelps(plain) && ` ${T.cake.full(pct(E.maxChance))}`}</p></div>
+      <Button size="sm" busy={busy} disabledReason={c.col < E.cake.col ? ko.inventory.notEnoughCol : null} onClick={() => void onStrike({ kind: 'cake' })}>{T.cake.order(fmt(E.cake.col))}</Button>
+    </div>}
     {by === 'self' && children}
     <p className="muted">{T.rule}</p>
     {plan && <ConfirmDialog open={asking} title={T.confirmTitle(it.nameKo, plan.step)} confirmLabel={T.strike(plan.step)} cancelLabel={ko.common.cancel}

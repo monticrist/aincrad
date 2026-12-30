@@ -35,9 +35,9 @@ export interface EnhancePlan {
 
 /**
  * The next try, or null when the blade bears no more. `prof`: the smith's own proficiency; null is the smith in town,
- * who works for a fee, only on the first levels, and gives it no more care than it needs.
+ * who works for a fee, only on the first levels, and gives it no more care than it needs. `lucky`: with cake inside one (A70).
  */
-export function enhancePlan({ line, floor, level, used }: Enhanceable, prof: number | null, extra = false): EnhancePlan | null {
+export function enhancePlan({ line, floor, level, used }: Enhanceable, prof: number | null, extra = false, lucky = false): EnhancePlan | null {
   if (used >= enhanceTries(line)) return null;
   const i = level, need = WEAPON_NEED[floor]! + E.needPerLevel * i;
   if (prof === null && level >= E.town.upTo) return null;
@@ -46,12 +46,15 @@ export function enhancePlan({ line, floor, level, used }: Enhanceable, prof: num
   const own = E.floorMaterial[floor];
   return {
     step: level + 1, need,
-    chance: Math.min(E.maxChance, Math.round((E.chance[i]! + skill + (extra ? E.extra : 0)) * 100) / 100),
+    chance: Math.min(E.maxChance, Math.round((E.chance[i]! + skill + (extra ? E.extra : 0) + (lucky ? E.cake.luck : 0)) * 100) / 100),
     col: Math.round(BALANCE.gear.price[floor]!.weapon * E.cost[i]! * (prof === null ? E.town.fee : 1) / 5) * 5,
     inputs: { koboldScrap: E.scrap[i]! * lots, ...(own && E.floorPieces[i]! > 0 && { [own]: E.floorPieces[i]! * lots }) },
     drops: level + 1 >= E.dropsFrom,
   };
 }
+
+/** Is there room for luck (A70)? `plan`: the same try without it. A try that is as sure as any can be uses none up. */
+export const luckHelps = (plan: Pick<EnhancePlan, 'chance'>): boolean => plan.chance < E.maxChance;
 
 /** What becomes of the weapon. `roll`: a fair draw from [0, 1). Every try is spent; from the higher levels on a miss also costs one. */
 export function enhanceResult(level: number, plan: EnhancePlan, roll: number): { level: number; ok: boolean } {

@@ -60,6 +60,8 @@ export const characters = pgTable('characters', {
    * is over and they part for now. Null: there is nothing of the kind, as for every character made before.
    */
   opening: text('opening', { enum: ['meet', 'together', 'farewell'] }),
+  /** tries at enhancing that luck still goes with (A70) */
+  luck: integer('luck').notNull().default(0),
   /** its ways of fighting, in the order they were chosen, for good (A67) */
   ways: jsonb('ways').$type<LearntWay[]>().notNull().default([]),
   /** when the player last looked in, to within a few minutes: a party can tell that somebody is away (A57) */

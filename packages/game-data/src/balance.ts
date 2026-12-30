@@ -537,6 +537,12 @@ export const BALANCE = {
     minutes: [5, 6, 7, 8, 10, 12, 14, 16],
     /** the smith in town: the first levels only, dearer, and never better than the bare chance */
     town: { upTo: 3, fee: 1.5 },
+    /**
+     * A costly cake (A70): the next tries of whoever eats of it are that much likelier. Measured (scripts/enhance-odds.mjs): kept for
+     * the last tries of a made blade it is worth about 380 Col on the second floor and 1,250 on the fifth, eaten all the time half of
+     * that. So on the second floor it pays when it is shared, or when the last tries are what it is for.
+     */
+    cake: { col: 400, tries: 3, luck: 0.08 },
   },
   /**
    * Phase 13: whether a party member steps in to protect an endangered partner. Initial values.

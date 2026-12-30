@@ -339,3 +339,6 @@ export const groundLine = (areaId: string, mood: GroundMood): string => {
   return (mood === 'swarm' ? own?.[0] : mood === 'calm' ? own?.[1] : undefined) ?? ANY_GROUND[mood];
 };
 export const townLine = (town: string, mood: TownMood): string => (TOWN_LINES[town] ?? ANY_TOWN)[mood === 'easy' ? 0 : mood === 'uneasy' ? 1 : 2]!;
+
+/** the town that bakes the cake that brings luck (A70, C43) */
+export const CAKE_TOWN = 'f2-urbus';

@@ -280,7 +280,8 @@ What Col is for once the floor's gear is bought. At the smithy a weapon goes up 
 of tries (4 for a starter blade, 6 from a shop, 8 from a workshop), and a miss spends one too. Odds fall from 95 % to 50 %, cost rises
 from 8 % to 110 % of the floor's shop weapon, and from +5 on a miss takes a level. Smithing proficiency opens the levels and improves the
 odds; the smith in town does the first three for half as much again. Nothing breaks. A made weapon passes the next floor's
-shop between +4 and +6, so it is worth its Col, and as far as it goes it stays behind what the next floor's smiths make. Rules, tables and measurements: [LIFE_SKILLS.md](LIFE_SKILLS.md).
+shop between +4 and +6, so it is worth its Col, and as far as it goes it stays behind what the next floor's smiths make.
+A costly cake, baked in one town of floor 2, makes the next three tries likelier for whoever orders it and for the players of its party in that town (A70). Rules, tables and measurements: [LIFE_SKILLS.md](LIFE_SKILLS.md).
 
 #### Food (A52)
 Potions heal, food calms, and neither does the other's work. Dishes are made of what monsters leave behind, of fish, and of crops from a

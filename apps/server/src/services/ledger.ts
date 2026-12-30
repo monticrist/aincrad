@@ -13,7 +13,7 @@ export const COL_CAUSES = {
   /** Col that comes into being */
   made: ['start', 'hunt', 'shop_sell', 'quest', 'errand', 'raid', 'bounty', 'chest'],
   /** Col that is gone for good */
-  gone: ['shop_buy', 'enhance', 'learn', 'sow', 'hire', 'fee', 'death'],
+  gone: ['shop_buy', 'enhance', 'learn', 'sow', 'hire', 'fee', 'cake', 'death'],
   /** from one player to another, or held for a bid; what a character had before there was a ledger */
   moved: ['trade', 'opening'],
 } as const;

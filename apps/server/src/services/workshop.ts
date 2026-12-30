@@ -1,10 +1,10 @@
 import { randomInt } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
-import { activeSkill, canUseChild, affordable, BALANCE, enhanceable, enhanceGrowth, enhancePlan, enhanceResult, getItem, lifeGrowth, lifeSkill, MEALS, RECIPES, type Recipe } from '@aincrad/game-data';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { activeSkill, canUseChild, affordable, BALANCE, CAKE_TOWN, enhanceable, enhanceGrowth, enhancePlan, enhanceResult, getItem, lifeGrowth, lifeSkill, luckHelps, MEALS, RECIPES, type Recipe } from '@aincrad/game-data';
 import { currentStress, enterTown } from '@aincrad/game-engine';
 import type { LifeAction } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
-import { activities, characters, characterSkills, inventoryItems } from '../db/schema.ts';
+import { activities, characters, characterSkills, inventoryItems, partyMembers } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { harvest, sow } from './garden.ts';
@@ -43,10 +43,11 @@ async function enhance(tx: Tx, accountId: string, ch: CharacterRow, action: Extr
   const smithing = and(eq(characterSkills.characterId, ch.id), eq(characterSkills.skillId, 'smithing'));
   const [skill] = own ? await tx.select().from(characterSkills).where(smithing) : [];
   if (own && (!skill || !activeSkill(skill))) throw new GameError('skill_not_slotted');
-  const plan = enhancePlan(weapon, skill?.proficiency ?? null, action.extra);
+  const plain = enhancePlan(weapon, skill?.proficiency ?? null, action.extra), lucky = ch.luck > 0 && !!plain && luckHelps(plain);
+  const plan = lucky ? enhancePlan(weapon, skill?.proficiency ?? null, action.extra, true) : plain;
   if (!plan) throw new GameError(own ? 'enhance_spent' : 'enhance_beyond_town');
   if (skill && skill.proficiency < plan.need) throw new GameError('smithing_low');
-  const paid = await tx.update(characters).set({ col: sql`${characters.col} - ${plan.col}`, version: ch.version + 1 })
+  const paid = await tx.update(characters).set({ col: sql`${characters.col} - ${plan.col}`, luck: lucky ? ch.luck - 1 : ch.luck, version: ch.version + 1 })
     .where(and(eq(characters.id, ch.id), sql`${characters.col} >= ${plan.col}`)).returning({ col: characters.col });
   if (!paid.length) throw new GameError('insufficient_col');
   await recordCol(tx, ch.id, 'enhance', -plan.col, now, weapon.floor);
@@ -58,6 +59,30 @@ async function enhance(tx: Tx, accountId: string, ch: CharacterRow, action: Extr
   await addEvent(tx, ch.id, 'weapon_enhanced', { itemId: row.itemId, name: itemName(row.itemId), ok, from: row.enhance, level, cost: plan.col,
     gain: skill ? proficiency - skill.proficiency : 0 }, now);
   await audit(tx, accountId, 'life.enhance', { characterId: ch.id, itemId: row.itemId, by: action.by, extra: action.extra, ok, from: row.enhance, level, chance: plan.chance, cost: plan.col });
+}
+
+/**
+ * A cake that brings luck (A70), in the one town that bakes it: for whoever orders it and for the players of its party who are in town
+ * too. What luck one still has is not added to. Nobody waits for anybody: a mate somebody else is busy with gets no piece.
+ */
+async function cake(tx: Tx, ch: CharacterRow, now: Date) {
+  const { col, tries } = BALANCE.enhance.cake;
+  if (townOf(ch).id !== CAKE_TOWN || ch.luck > 0) throw new GameError('invalid_request');
+  const paid = await tx.update(characters).set({ col: sql`${characters.col} - ${col}`, luck: tries, version: ch.version + 1 })
+    .where(and(eq(characters.id, ch.id), sql`${characters.col} >= ${col}`)).returning({ id: characters.id });
+  if (!paid.length) throw new GameError('insufficient_col');
+  await recordCol(tx, ch.id, 'cake', -col, now, 2);
+  const own = tx.select({ id: partyMembers.partyId }).from(partyMembers).where(eq(partyMembers.characterId, ch.id));
+  const mates = await tx.select().from(characters).where(and(ne(characters.id, ch.id), eq(characters.status, 'alive'), eq(characters.luck, 0),
+    inArray(characters.id, tx.select({ id: sql<string>`${partyMembers.characterId}` }).from(partyMembers).where(inArray(partyMembers.partyId, own))),
+    sql`not exists (select 1 from ${activities} where ${activities.characterId} = ${characters.id} and ${activities.type} = 'hunting')`,
+  )).for('update', { skipLocked: true });
+  const there = mates.filter((m) => townOf(m).id === CAKE_TOWN);
+  for (const m of there) {
+    await tx.update(characters).set({ luck: tries }).where(eq(characters.id, m.id));
+    await addEvent(tx, m.id, 'cake_shared', { by: ch.name, tries }, now);
+  }
+  await addEvent(tx, ch.id, 'cake_eaten', { cost: col, tries, shared: there.map((m) => m.name) }, now);
 }
 
 /** Caller first settles elapsed work. Learn without auto-equipping or evicting an existing skill. */
@@ -76,6 +101,7 @@ export async function workshop(db: Db, accountId: string, action: LifeAction, no
       await addEvent(tx, ch.id, 'life_meal', { name: meal.name, relief }, now);
       return;
     }
+    if (action.kind === 'cake') return cake(tx, ch, now);
     // a blow at the anvil takes no hours: it can be had between whatever else is done in town
     if (action.kind === 'enhance') return enhance(tx, accountId, ch, action, now);
     // nor does the garden: it grows by itself, and is seen to in passing
