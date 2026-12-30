@@ -47,7 +47,7 @@ export function WorldPage() {
             </Plate>
           )
           : !data ? <Skeleton rows={6} />
-          : view === 'map' ? <FloorMaps data={data} seen={floor} onFloor={setFloor} />
+          : view === 'map' ? <FloorMaps data={data} seen={floor} onFloor={setFloor} reload={reload} />
           : view === 'monsters' ? <Bestiary data={data} seen={floor} onFloor={setFloor} />
           : <KnownSoFar data={data} seen={floor} onFloor={setFloor} />}
       </ViewPanel>

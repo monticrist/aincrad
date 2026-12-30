@@ -271,6 +271,14 @@ export const BALANCE = {
      */
     chief: { chance: 1 / 80, chanceAlone: 1 / 35, fitHp: 75, levels: 2, hp: 2, hpPerHunter: 0.7, atk: 1.25, reward: 22, drops: 12, maxFightMs: 180_000 },
     /**
+     * Sealed chests (A68). `reach`: how likely, a bout, whoever has set out to open one gets to it, as fit as for a leader (`fitHp`).
+     * The alarm calls in one for every hunter and by floor so many `extra`, and they are given as long as a leader's company.
+     * Measured (scripts/chest-trials.mjs, level 5 on floor 1, 7 to 13 above): alone about one in three gets it open on floor 1
+     * and two in five above, three get it in four tries out of five, six nearly always. With two more on floor 1 as well, two
+     * thirds of the lone ones died there.
+     */
+    chest: { reach: 0.05, extra: [1, 2, 2, 2, 2] },
+    /**
      * The three ways to go out (A63), each the lines that decide how much is risked. What they come to is measured with
      * ATTITUDE=… scripts/ground-trials.mjs. Lower lines to flee and to drink at were left out of the rough one: they cost
      * lives on every ground and brought nothing. `normal` is what a new character hunts by.

@@ -378,6 +378,8 @@ export interface HuntReportView {
   kills: CountView[];
   /** the leaders of their kind among them (A63); absent when there were none */
   chiefs?: CountView[];
+  /** the chests opened, by name (A68); absent when there were none */
+  chests?: string[];
   /** what its ways of fighting did (A67); absent without any */
   ways?: WayMomentsView[];
   drops: CountView[];
@@ -526,7 +528,9 @@ type StagePayload =
   | { t: number; k: 'avoid'; ok: boolean; ring?: 1 }
   | { t: number; k: 'rest' }
   /** a round of a camp break (A48): why, at a known camp spot or in hiding, what is cooking, eaten or caught */
-  | { t: number; k: 'camp'; why: CampView['reason']; known: boolean; /** bouts of settling in left, this one included */ setup?: number; fish?: 1; cookKo?: string; ateKo?: string; caughtKo?: string; over?: 1 };
+  | { t: number; k: 'camp'; why: CampView['reason']; known: boolean; /** bouts of settling in left, this one included */ setup?: number; fish?: 1; cookKo?: string; ateKo?: string; caughtKo?: string; over?: 1 }
+  /** a chest (A68): sealed and come upon, opened, its alarm gone off, or left shut because the ring was not beaten */
+  | { t: number; k: 'chest'; how: 'seen' | 'opened' | 'call' | 'lost'; nameKo: string };
 
 /** walking out to the ground, hunting there, or walking to a town */
 export type HuntPhase = 'approach' | 'hunting' | 'returning';
@@ -1016,9 +1020,27 @@ export interface RecentKnowledgeView {
 export interface ChartPoint { x: number; y: number }
 /** A known town, as the world map shows it. */
 export interface MapTownView { id: string; nameKo: string; floor: number; noteKo: string; safeZone: boolean; isNew: boolean; at: ChartPoint }
+/** `shut`: nothing has been decided about it; `seek`: the character has set out to open it; `left`: not for now */
+export type ChestState = 'shut' | 'seek' | 'left' | 'open';
+export type ChestDecision = 'seek' | 'left';
+export interface ChestView {
+  id: string;
+  x: number;
+  y: number;
+  nameKo: string;
+  sealed: boolean;
+  state: ChestState;
+  /** sealed and still shut: how many more come at the alarm than there are hunters */
+  more?: number;
+  /** what is written in it, once any character of the account has opened it */
+  noteKo?: string;
+}
+export interface ChestToDecide { areaId: string; nameKo: string }
 /** A ground one knows the way to: its own map, and where it lies. */
 export interface MapGroundView extends AreaMapView {
   at: ChartPoint;
+  /** the chests on the cells one knows (A68): how many are left on the others is not said */
+  chests: ChestView[];
   /** the known towns with a road from here, nearest first */
   towns: TownDistance[];
   /** the ground whose map showed the way here */
@@ -1046,6 +1068,8 @@ export interface KnowledgeResponse {
 export interface DashboardResponse {
   /** letters about a party that wait for this character's answer (A57) */
   partyLetters: number;
+  /** a sealed chest on the ground one is hunting on, about which nothing has been decided (A68) */
+  chest: ChestToDecide | null;
   character: CharacterView | null;
   /** most recent death not yet acknowledged (shown before creating a new character) */
   death: DeathView | null;
@@ -1076,7 +1100,7 @@ export interface AwayView extends AwayMark {
   areaKo: string;
   /** the one bout that came nearest to a death, to be played as it was fought */
   stage: StageView;
-  sums: { minutes: number; kills: number; chiefs?: number; xp: number; col: number; levels: number; learned: number; potions: number };
+  sums: { minutes: number; kills: number; chiefs?: number; chests?: number; xp: number; col: number; levels: number; learned: number; potions: number };
   /** how and where the hunt ended; null while it goes on. `reason`: as in the event of it, or 'trip' for a walk that has arrived */
   ending: { at: string; how: 'withdrawn' | 'escaped'; townKo: string; reason: string | null } | null;
 }
@@ -1648,6 +1672,8 @@ export interface BattleView {
 export const advanceQuestSchema = z.object({ branch: z.string().max(32).optional() });
 /** Going after a named monster can kill: the risk is accepted here. Giving it up takes nothing. */
 export const pursueQuestSchema = z.union([z.object({ seek: z.literal(true), acknowledgeRisk: z.literal(true) }), z.object({ seek: z.literal(false) })]);
+/** Opening a sealed chest can kill, too (A68). */
+export const decideChestSchema = z.union([z.object({ go: z.literal(true), acknowledgeRisk: z.literal(true) }), z.object({ go: z.literal(false) })]);
 export const createRaidSchema = z.object({ name: z.string().trim().min(1).max(24) });
 export const climbQuerySchema = z.object({ floor: z.coerce.number().int().min(1).max(100).optional() });
 export const travelSchema = z.object({ floor: z.number().int().min(1).max(100) });

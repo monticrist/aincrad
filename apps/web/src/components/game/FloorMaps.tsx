@@ -8,6 +8,7 @@ import type { Fold } from '../ui/Folds.tsx';
 import { Plate } from '../ui/Plate.tsx';
 import { Split, SplitNow } from '../ui/Split.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
+import { Chests } from './Chests.tsx';
 import { FloorChart } from './FloorChart.tsx';
 import { FloorChips } from './FloorChips.tsx';
 import { MapKnowledgeGrid, MapLegend, NewMarker } from './Knowledge.tsx';
@@ -18,7 +19,7 @@ const k = ko.knowledge;
  * What one knows of a floor: its towns with the grounds around each in a list, and beside it the floor with the open town, or
  * the map of the open ground. `seen`: the floor last looked at on this page.
  */
-export function FloorMaps({ data, seen, onFloor }: { data: KnowledgeResponse; seen: number | undefined; onFloor: (floor: number) => void }) {
+export function FloorMaps({ data, seen, onFloor, reload }: { data: KnowledgeResponse; seen: number | undefined; onFloor: (floor: number) => void; reload: () => void }) {
   const { towns, areas, monsters } = data;
   const c = useGame().data?.character;
   const [pick, setPick] = usePick();
@@ -69,12 +70,13 @@ export function FloorMaps({ data, seen, onFloor }: { data: KnowledgeResponse; se
         <div className="kn-map-body kn-ground">
           {a.explored === 0 && !a.visited ? <p className="muted">{k.notVisited}</p> : <div className="kn-map-body">
             <p className="num">{k.explored(a.explored, a.total)}</p>
-            <MapKnowledgeGrid area={a} />
-            <MapLegend />
+            <MapKnowledgeGrid area={a} chests={a.chests} />
+            <MapLegend chests={a.chests.length > 0} />
           </div>}
           <div className="kn-map-body">
             {a.newCount > 0 && <StatusLine tone="caution">{k.newCount(a.newCount)}</StatusLine>}
             {a.effects.length > 0 && <ul className="kn-effects">{a.effects.map((e) => <li key={e}>{e}</li>)}</ul>}
+            <Chests ground={a} onDecided={reload} />
             {met.length > 0 && (
               <div className="kn-ways">
                 <h3 className="attr-group-title">{k.metHere}</h3>

@@ -5,12 +5,13 @@ import {
 } from '@aincrad/game-data';
 import { cellFragment, getTown, townFragment, townKnown, townsAround, type Confidence } from '@aincrad/game-engine';
 import {
-  ko, type AreaMapView, type FactCategory, type FactSlotView, type FragmentState, type KnowledgeResponse, type MapCellView,
+  ko, type AreaMapView, type ChestView, type FactCategory, type FactSlotView, type FragmentState, type KnowledgeResponse, type MapCellView,
   type MapTerrainView, type MonsterKnowledgeView,
 } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
 import { accounts } from '../db/schema.ts';
 import { itemName } from './inventory.ts';
+import { chestViews } from './chests.ts';
 import { trailProgress, openFieldFloor, fieldKnowledge, seenEnemyHp, type KnownFact } from './knowledge.ts';
 import { recentKnowledge } from './recentKnowledge.ts';
 
@@ -203,12 +204,12 @@ export async function knowledgeSeenAt(db: Db | Tx, accountId: string) {
 }
 
 /** The places of every open floor that the account knows, and where they lie. Of the others nothing is told, not that they are there. */
-function floorCharts(open: HuntingAreaDef[], known: Map<string, KnownFact>, seenAt: Date | null, floor: number): Pick<KnowledgeResponse, 'areas' | 'towns'> {
+function floorCharts(open: HuntingAreaDef[], known: Map<string, KnownFact>, seenAt: Date | null, floor: number, chests: (areaId: string) => ChestView[]): Pick<KnowledgeResponse, 'areas' | 'towns'> {
   const knows = (town: string) => townKnown(town, (f) => known.has(f)), ids = new Set(open.map((a) => a.id));
   const fresh = (f: KnownFact | undefined) => !!f && (!seenAt || f.changedAt > seenAt);
   return {
     areas: open.map((a) => ({
-      ...areaMapView(a, known, seenAt), at: CHART[a.id]!,
+      ...areaMapView(a, known, seenAt), at: CHART[a.id]!, chests: chests(a.id),
       towns: townsAround(a).filter((t) => knows(t.town)).map((t) => ({ id: t.town, nameKo: getTown(t.town)!.nameKo, bouts: t.bouts })),
       ...(a.trail && ids.has(a.trail.from) && { from: a.trail.from }),
     })),
@@ -236,7 +237,7 @@ export async function knowledgeView(db: Db | Tx, accountId: string, now: Date): 
     summary: { total: known.size, byState, newCount: recent.reduce((n, r) => n + r.count, 0), seenAt: seenAt?.toISOString() ?? null, asOf: now.toISOString() },
     recent,
     stories: { heard: told('lead'), steps: told('step'), endings: told('ending') },
-    ...floorCharts(areas, known, seenAt, floor),
+    ...floorCharts(areas, known, seenAt, floor, await chestViews(db, accountId, known)),
     monsters: [...monsterIds].map((id) => getMonster(id)).filter((m): m is MonsterDef => Boolean(m)).map((m) => monsterView(m, known, seenAt)),
   };
 }

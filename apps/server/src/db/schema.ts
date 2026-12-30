@@ -145,6 +145,8 @@ export interface ActivityState {
   kills?: Record<string, number>;
   /** the leaders of their kind among them (A63) */
   chiefs?: Record<string, number>;
+  /** chests opened on this hunt (A68) */
+  chests?: string[];
   /** Phase 12: shocks, panic flights and rational withdrawals since the start */
   psyche?: import('@aincrad/game-engine').PsycheReport;
   /** Phase 13: protections taken/declined and companions' panic since the start */
@@ -196,7 +198,7 @@ export interface ActivityState {
   trace?: (TraceBout & { at: number })[];
 }
 /** What an absence came to (A62), added up over the hunts settled in it. */
-export interface AbsenceSums { bouts: number; kills: number; chiefs?: number; xp: number; col: number; levels: number; learned: number; potions: number }
+export interface AbsenceSums { bouts: number; kills: number; chiefs?: number; chests?: number; xp: number; col: number; levels: number; learned: number; potions: number }
 export interface HuntEnd { at: number; how: 'withdrawn' | 'escaped'; town: string; reason: string | null }
 
 export interface ActivityTotals {
@@ -531,6 +533,17 @@ export const characterErrands = pgTable('character_errands', {
   /** visits made, as far as they have something new to say: no tally of favours */
   visits: integer('visits').notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.characterId, t.errandId] })]);
+
+/**
+ * The chests of a character (A68): opened, or, sealed, what was decided about it. What was written in one stays with the account, so
+ * the rows of the dead are kept with them.
+ */
+export const characterChests = pgTable('character_chests', {
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  chestId: text('chest_id').notNull(),
+  state: text('state', { enum: ['seek', 'left', 'open'] }).notNull(),
+  at: ts('at').notNull(),
+}, (t) => [primaryKey({ columns: [t.characterId, t.chestId] })]);
 
 /** What players have put up on the notice boards about a quest, for anybody to copy (A46). It cannot be taken down. */
 export const questNotices = pgTable('quest_notices', {

@@ -590,6 +590,11 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
           }
           break;
         }
+        case 'chest':
+          setCaption(S.chest[e.how](e.nameKo));
+          pushLog(S.chest[e.how](e.nameKo));
+          if (e.how === 'call') { float(S.alarm, pal.caution, cx, 46); shake(3); }
+          break;
         case 'howl':
           float(S.howl, pal.caution, mx, 46);
           shake(3);

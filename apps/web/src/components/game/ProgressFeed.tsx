@@ -66,6 +66,9 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'raid_called_off': return E.raid_called_off(Number(p.floor));
     case 'floor_cleared': return E.floor_cleared(Number(p.floor));
     case 'quest_lead': return E.quest_lead(String(p.questKo));
+    case 'chest_opened': return E.chest_opened(String(p.name), String(p.got));
+    case 'chest_seen': return E.chest_seen(String(p.name));
+    case 'chest_lost': return E.chest_lost(String(p.name));
     case 'quest_scene': return E.quest_scene(String(p.questKo), String(p.sceneKo));
     case 'errand_heard': return E.errand_heard(String(p.errandKo), String(p.giverKo));
     case 'errand_taken': return E.errand_taken(String(p.errandKo));

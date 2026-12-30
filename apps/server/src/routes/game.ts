@@ -9,7 +9,7 @@ import { lifeActionSchema, WAY_IDS } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, openingSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidTownSchema, raidPlanStepsSchema, battleOrderSchema,
+  type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, decideChestSchema, openingSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidTownSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, stopActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
   knowledgeSeenSchema, answerLetterSchema, invitePlayerSchema, leadPartySchema, partyNoticeSchema, seekPartySchema,
@@ -31,6 +31,7 @@ import { buyItem, equipItem, grantItem, lendWeapon, repairWeapon, sellItem, uneq
 import { addObservations, fieldKnowledge } from '../services/knowledge.ts';
 import { knowledgeSeenAt, knowledgeView, markKnowledgeSeen } from '../services/knowledgeViews.ts';
 import { membershipOf, createParty, dismissMember, hireNpc, partyResponse, runningBattleOf, setPartyDirective, setRole } from '../services/party.ts';
+import { chestToDecide, decideChest, devOpenChests } from '../services/chests.ts';
 import { answerLetter, askToJoin, endParty, handLead, invitePlayer, joinParty, leaveParty, letterParties, postNotice, seekParty, waitingLetters, wasSeen } from '../services/partyPeople.ts';
 import { battleView, settleMembers, devAdvanceBattle, issueCommand, issueOrder, settleBattlesOf, startBattle } from '../services/battle.ts';
 import { answerOpening, openingView } from '../services/opening.ts';
@@ -70,8 +71,9 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const raid = ch ? await departureOf(db, ch.id) : null;
     if (ch) await cameBack(db, ch, t);
     if (ch) await wasSeen(db, ch, t);
+    const character = ch ? await buildCharacterView(db, ch, t, sub) : null;
     return {
-      character: ch ? await buildCharacterView(db, ch, t, sub) : null,
+      character,
       death: ch ? null : await pendingDeathView(db, accountId),
       world: { frontier, floors: floors.filter((f) => f.floor <= frontier + 1) },
       knowledge: { fragments: Number(knowledge[0]?.n ?? 0) },
@@ -82,6 +84,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       around: ch ? await worldView(db, ch, t) : null,
       opening: ch ? await openingView(db, ch, t) : null,
       away: ch ? await awayMark(db, ch.id) : null,
+      chest: character?.activity?.areaId ? await chestToDecide(db, ch!, character.activity.areaId) : null,
     };
   }
 
@@ -466,6 +469,12 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     await pursueQuest(db, account.id, parse(questParam, req.params).id, parse(pursueQuestSchema, req.body).seek);
     return questsOut(account.id);
   });
+  /** Going for a sealed chest one has found, or leaving it for now (A68). */
+  app.post('/api/chests/:id', mutateLimit, async (req): Promise<DashboardResponse> => {
+    const account = requireAccount(req);
+    await decideChest(db, account.id, parse(questParam, req.params).id, parse(decideChestSchema, req.body).go ? 'seek' : 'left', now());
+    return dashboard(account.id);
+  });
   app.post('/api/quests/:id/publish', mutateLimit, async (req): Promise<QuestsResponse> => {
     const account = requireAccount(req);
     await publishQuest(db, account.id, parse(questParam, req.params).id, now());
@@ -710,6 +719,8 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
         grow: z.boolean().optional(),
         /** the ways of fighting it has made its own, chosen as early as each could be */
         ways: z.array(z.enum(WAY_IDS)).max(BALANCE.ways.most).optional(),
+        /** the chests it has opened (A68): everything on its account's maps that is not sealed */
+        chests: z.literal(true).optional(),
         /** how worn the weapon in its hand is */
         durability: z.number().int().min(1).max(BALANCE.weapon.maxDurability).optional() }), req.body);
       const ch = await findLivingCharacter(db, account.id);
@@ -722,6 +733,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
         }
         if (body.ways) await tx.update(characters).set({ ways: body.ways.map((id, i) => ({ id, level: BALANCE.ways.first + i * BALANCE.ways.every })) }).where(eq(characters.id, ch.id));
         if (body.durability) await tx.update(inventoryItems).set({ durability: body.durability }).where(and(eq(inventoryItems.characterId, ch.id), eq(inventoryItems.equippedSlot, 'weapon')));
+        if (body.chests) await devOpenChests(tx, ch, now());
         const at = now(), lived = QUESTS.filter((q) => body.stories?.includes(q.id));
         if (lived.length) {
           await tx.insert(characterQuests).values(lived.map((q) => ({ characterId: ch.id, questId: q.id, step: q.steps.at(-1)!.id, status: 'done' as const, ending: q.endings?.[0]?.id ?? null, startedAt: at, updatedAt: at }))).onConflictDoNothing();

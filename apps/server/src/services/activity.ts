@@ -10,7 +10,7 @@ import {
   huntRules, repairLine, moveConditions, fieldSuggestion, CAMP_FOOD, mergeCampReport, bountyOn, groundMood, groundNow, worldStepAt, worldStepStart,
   addWays, learningBy,
 } from '@aincrad/game-engine';
-import { ATTRIBUTE_KEYS, CHAIN_BASIC, CHAIN_WAIT, speciesTables, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
+import { ATTRIBUTE_KEYS, CHAIN_BASIC, CHAIN_WAIT, speciesTables, type HuntingPolicy, type StartActivityRequest, type WeaponType } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterEvents, characterQuests, characterSkills, characters, type ActivityState, gardenPlots } from '../db/schema.ts';
@@ -25,6 +25,7 @@ import { runningBattleOf } from './party.ts';
 import { calledHome, departureOf } from './raidRoster.ts';
 import { floorCleared } from './quests.ts';
 import { followHunt, quarryIn, sparedIn, storiesOf } from './questLog.ts';
+import { chestsAhead, takeChests } from './chests.ts';
 import { errandsOf, followErrands, hearErrands } from './errands.ts';
 import { estimateAreaRisk, needsWord } from './hunting.ts';
 import { addDeeds, takeSteps, troubledGrounds, worldIn } from './world.ts';
@@ -130,7 +131,7 @@ const factsFor = (area: HuntingAreaDef, quarry: readonly string[] = []) =>
 /** Builds the engine's hunting state from persisted rows. */
 export async function loadHuntState(
   tx: Tx | Db, ch: CharacterRow, act: ActivityRow | null, withKnowledge = true,
-  /** what the character's stories have it go after there, and leave alone */ { quarry = [], spare = [] }: { quarry?: string[]; spare?: string[] } = {},
+  /** what the character's stories have it go after there, and leave alone */ { quarry = [], spare = [] }: { quarry?: string[]; spare?: string[] } = {}, chests: HuntState['chests'] = undefined,
 ): Promise<{ weaponId: string | null; state: HuntState; skillRows: Map<string, HuntSkill> } | null> {
   const [inv, skills] = await Promise.all([
     inventoryOf(tx, ch.id),
@@ -176,6 +177,7 @@ export async function loadHuntState(
     ...(st.walk && { walk: st.walk }),
     ...(quarry.length > 0 && { quarry }),
     ...(spare.length > 0 && { spare }),
+    ...(chests?.length && { chests }),
     // What a camp break can cook and eat (A48): the inventory is the hunt's larder, so what is sold is gone from it.
     pantry: Object.fromEntries(inv.filter((i) => CAMP_FOOD.has(i.itemId)).map((i) => [i.itemId, i.quantity])),
     ...(st.camp && { camp: st.camp }),
@@ -258,7 +260,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   const area = getHuntingArea(act.params.areaId ?? '');
   const policy = act.params.policy;
   const stories = await storiesOf(tx, ch.id), errands = await errandsOf(tx, ch.id), quarry = quarryIn(stories, act.params.areaId ?? '');
-  const loaded = await loadHuntState(tx, ch, act, true, { quarry, spare: [...sparedIn(stories, act.params.areaId ?? '').keys()] });
+  const loaded = await loadHuntState(tx, ch, act, true, { quarry, spare: [...sparedIn(stories, act.params.areaId ?? '').keys()] }, await chestsAhead(tx, ch.id, act.params.areaId ?? ''));
   if (!area || !policy || !loaded) {
     await tx.delete(activities).where(eq(activities.characterId, ch.id));
     await addEvent(tx, ch.id, 'activity_stopped', { reason: 'activity_unavailable' }, act.checkpointAt);
@@ -276,7 +278,8 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   const endMs = r.deathMs === undefined ? HUNT_BOUT_MS : Math.min(HUNT_BOUT_MS, r.deathMs);
   const settledTo = new Date(act.checkpointAt.getTime() + (r.boutsUsed - 1) * HUNT_BOUT_MS + endMs);
   const base = act.checkpointAt.getTime();
-  const bounty = bountyOn(r.col, mood, act.state.bountyRest), col = r.col + bounty.col;
+  const chests = await takeChests(tx, ch, r.chests ?? [], loaded.state.bare ? ch.startingWeapon as WeaponType : loaded.state.weapon.type, settledTo);
+  const bounty = bountyOn(r.col, mood, act.state.bountyRest), col = r.col + bounty.col + chests.col;
   const trace = !watching ? undefined : [...(act.state.trace ?? []), ...r.trace.map((b) => ({ ...b, at: base + b.i * HUNT_BOUT_MS }))]
     .slice(-BALANCE.hunting.traceBouts);
 
@@ -339,6 +342,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     restingAllies: r.left.length ? [...prev.restingAllies ?? [], ...r.left] : prev.restingAllies,
     kills: addCounts(prev.kills, r.kills),
     ...((prev.chiefs || r.chiefs) && { chiefs: addCounts(prev.chiefs, r.chiefs ?? {}) }),
+    ...((prev.chests || chests.opened.length > 0) && { chests: [...prev.chests ?? [], ...chests.opened] }),
     ...((prev.ways || r.ways) && { ways: addWays(prev.ways, r.ways) }),
     drops: addCounts(prev.drops, r.drops),
     potionsUsed: (prev.potionsUsed ?? 0) + r.potionsUsed,
@@ -396,7 +400,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   // Home for a repair only (A58): the weapon is seen to, and the hunt goes on where it was.
   const goesOn = r.outcome === 'withdrawn' && report.stopReason === 'worn' && !act.params.travelTo && inHand ? inHand : null;
   await noteAbsence(tx, ch, now, {
-    sums: { bouts: r.boutsUsed, kills: killsN, chiefs, xp: r.xpGained, col, levels: r.levelsGained.length, learned: newFragments, potions: r.potionsUsed },
+    sums: { bouts: r.boutsUsed, kills: killsN, chiefs, chests: chests.opened.length, xp: r.xpGained, col, levels: r.levelsGained.length, learned: newFragments, potions: r.potionsUsed },
     areaId: area.id, from: base, boutMs: HUNT_BOUT_MS, closest: r.closest, dead: r.outcome === 'dead',
     end: reached && !goesOn ? { at: settledTo.getTime(), how: backInTown && r.outcome === 'escaped' ? 'escaped' : 'withdrawn', town: reached.id, reason: act.params.travelTo ? 'trip' : report.stopReason ?? null } : null,
   });
@@ -407,6 +411,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
       .where(eq(characters.id, ch.id));
     await recordCol(tx, ch.id, 'hunt', r.col, settledTo, area.floor);
     await recordCol(tx, ch.id, 'bounty', bounty.col, settledTo, area.floor);
+    await recordCol(tx, ch.id, 'chest', chests.col, settledTo, area.floor);
     await killCharacter(tx, { ...ch, ...final }, r.state.level, r.deathCause!, area.id, r.log, settledTo);
     return { bouts: r.boutsUsed, levelsGained: r.levelsGained, stopped: 'death' };
   }
@@ -424,6 +429,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   }).where(eq(characters.id, ch.id)).returning();
   await recordCol(tx, ch.id, 'hunt', r.col, settledTo, area.floor);
   await recordCol(tx, ch.id, 'bounty', bounty.col, settledTo, area.floor);
+  await recordCol(tx, ch.id, 'chest', chests.col, settledTo, area.floor);
 
   const totals = {
     xp: act.totals.xp + r.xpGained,

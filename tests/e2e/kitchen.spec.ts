@@ -34,8 +34,8 @@ test('a garden is sown, grows while one is away, and ends as bread with cream on
   expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await shot('garden-sown');
 
-  // it grows during whatever else is done
-  await post('/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', policy: { potionAt: 60, disengageAt: 50, retreatAt: 35, crystalAt: null, swordSkills: 'balanced' } });
+  // it grows during whatever else is done; not on the west field, where a chest holds black bread (A68)
+  await post('/api/activity/start', { type: 'hunting', areaId: 'f1-north-plain', policy: { potionAt: 60, disengageAt: 50, retreatAt: 35, crystalAt: null, swordSkills: 'balanced' } });
   await post('/api/dev/advance', { minutes: 240 });
   await post('/api/activity/stop', {});
   for (let i = 0; i < 4 && (await (await page.request.get('/api/dashboard')).json()).character.activity; i++) await post('/api/dev/advance', { minutes: 5 });

@@ -213,6 +213,12 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] On a phone a group's tab leads back to the page and the view one was on, and an open monster among all of a floor keeps to three screens.
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
+
+## Chests, found by mapping (A68, 2026-12-31)
+First of the three chosen from [FLOORS_1-3_REFERENCES.md](FLOORS_1-3_REFERENCES.md); rules in [GAME_DESIGN.md](GAME_DESIGN.md) 5.1.0b.
+- [x] 47 chests on 34 grounds, twelve of them sealed; plain ones open in passing, sealed ones by decision and after a fight against more than one is. Migration `0034_chests`.
+- [x] The map shows them with their cells, the ground lists them with what was written in them, 지금 정할 일 asks about a sealed one, and the feed, the report and the return scene tell of them.
+- [x] Tests: `packages/game-engine/test/chests.test.ts`, `apps/server/test/chests.api.test.ts` (secrecy, once per character, every Col in the ledger, the notes outlive a death), `tests/e2e/chests.spec.ts`. No fingerprint of older hunts or battles changed.
 ## Ways of fighting instead of +1 (A67, 2026-12-30)
 Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), problem 2 and section 6: a level gave two +1s and nobody could feel them. Rules and measurements: [GAME_DESIGN.md](GAME_DESIGN.md) 4.4.
 - [x] Twelve ways, one of three chosen at level 2 and every third level after it, for life; each gives something at a moment and takes something always.

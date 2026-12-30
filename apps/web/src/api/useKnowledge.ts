@@ -11,6 +11,8 @@ import { useGame, type KnowledgeKind } from './GameContext.tsx';
 export function useKnowledge(kinds?: readonly KnowledgeKind[]) {
   const { showed, data: now } = useGame();
   const fragments = now?.knowledge.fragments;
+  // a chest can turn up on a cell one has long known (A68)
+  const chest = now?.character?.recentEvents.find((e) => e.type.startsWith('chest_'))?.id;
   const [data, setData] = useState<KnowledgeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asked, ask] = useState(0);
@@ -22,7 +24,7 @@ export function useKnowledge(kinds?: readonly KnowledgeKind[]) {
       setData(d);
     }, (e) => { if (live) setError(e instanceof ApiFailure ? e.code : 'generic'); });
     return () => { live = false; };
-  }, [asked, fragments]);
+  }, [asked, fragments, chest]);
   useEffect(() => { if (data) showed(data, kinds); }, [data, kinds, showed]);
   return { data, error, reload: useCallback(() => ask((n) => n + 1), []) };
 }

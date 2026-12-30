@@ -489,6 +489,22 @@ This is a survival game: what ends a hunt is wounds and nerves, not a clock. Rul
   `discovery-trials.mjs` (how long a town stays hidden). A measurement has to set out as the server does, under the rules of
   `huntRules()`: `liveState` in the test helpers does. A hunt without them runs on the rules of the oldest stored hunts.
 
+#### 5.1.0b Chests (A68)
+What a map is for besides camps and roads: 47 chests lie on the 34 grounds of floors 1 to 5 (`packages/game-data/src/chests.ts`, server-only).
+
+- A chest is known with the cell it lies on and never before: not how many there are, nor by an error. A map bought from somebody shows them too.
+- **A plain one opens by itself** when the hunt draws its cell, or comes past it on a map one already has (one cell in forty a bout). Nothing is rolled
+  for it: a hunt with chests goes exactly as the same hunt without. Whoever surveys finds them soonest.
+- **A sealed one** (twelve, all in dungeons and labyrinths) is only taken note of. The player decides: go for it, or leave it. Whoever goes for it gets
+  to it while hunting there (`BALANCE.hunting.chest.reach` a bout), only at 75 % of its HP or more, with a potion if it is one to drink, and never while
+  scouting. Its alarm calls in one creature of the ground for every hunter and one more (floor 1) or two more (above). Beaten, the chest is
+  open; otherwise it stays shut and going again is a new decision. The policy holds as in every fight, crystals included.
+- Every character finds each chest once, so what they are worth is bounded: on floor 1 about 2,000 Col, 23 potions, two crystals and a weapon of the road's line in all.
+- What is written in them stays with the account. Nine on floor 1 are the notes of one surveyor, from the wall of the first town to the halls of the tower.
+
+Measured with `scripts/chest-trials.mjs` (floor 1, level 5, five potions): alone 18 to 58 % get it open and 8 to 30 % die; three of them 57 to 100 % and 0 to 22 %;
+six nearly always. With two more instead of one, 57 to 74 % of the lone ones died. On floors 2 to 5 at the level of the floor, alone 27 to 82 % and 2 to 18 %, three 53 to 99 %.
+
 #### 5.1.1 Move timing, parties, Switch and learning (A29–A31)
 - **Move timing (A29).** Every monster move (basic attack and each ability) has a wind-up and a recovery
   (`MonsterDef.timing`, `MonsterAbility.timing`). The monster picks its move and target when the wind-up starts. A

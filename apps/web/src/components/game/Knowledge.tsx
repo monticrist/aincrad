@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { CircleDashed, Diamond, Eye, Sparkle, Square } from 'lucide-react';
-import { ko, type AreaMapView, type FactSlotView, type MapCellView, type MonsterKnowledgeView, type SlotState } from '@aincrad/shared';
+import { CircleDashed, Diamond, Eye, Package, Sparkle, Square } from 'lucide-react';
+import { ko, type AreaMapView, type ChestView, type FactSlotView, type MapCellView, type MonsterKnowledgeView, type SlotState } from '@aincrad/shared';
+import { ChestIcon } from './Chests.tsx';
 
 const k = ko.knowledge;
 const STATE_ICON = { unknown: Square, observed: Eye, inferred: CircleDashed, verified: Diamond } as const;
@@ -58,22 +59,24 @@ const cellLabel = (c: MapCellView) =>
   c.state === 'unknown' ? `${c.x + 1},${c.y + 1} ${k.state.unknown}` : `${c.x + 1},${c.y + 1} ${k.terrain[c.terrain]} · ${k.state[c.state]}`;
 
 /** Fog-of-war grid. Unknown cells are rendered from coordinates only. */
-export function MapKnowledgeGrid({ area, changed }: { area: AreaMapView; changed?: Set<string> }) {
+export function MapKnowledgeGrid({ area, changed, chests = [] }: { area: AreaMapView; changed?: Set<string>; chests?: ChestView[] }) {
+  const on = (c: MapCellView) => chests.find((o) => o.x === c.x && o.y === c.y);
   return (
     <div className="map-wrap">
       <div className="map-grid" role="img" aria-label={`${area.nameKo} — ${k.explored(area.explored, area.total)}`} style={{ '--cols': area.width } as React.CSSProperties}>
-        {area.cells.map((c) => (
+        {area.cells.map((c) => { const chest = on(c); return (
           <span
             key={`${c.x}.${c.y}`}
             className="map-cell"
             data-state={c.state}
             data-terrain={c.state === 'unknown' ? undefined : c.terrain}
             data-changed={changed?.has(`${c.x}.${c.y}`) ? '' : undefined}
-            title={cellLabel(c)}
+            title={cellLabel(c) + (chest ? ` · ${chest.nameKo}` : '')}
           >
             {c.state !== 'unknown' && c.isNew && <span className="map-new" aria-hidden="true" />}
+            {chest && <span className="map-chest" data-state={chest.state}><ChestIcon c={chest} /></span>}
           </span>
-        ))}
+        ); })}
       </div>
     </div>
   );
@@ -81,12 +84,13 @@ export function MapKnowledgeGrid({ area, changed }: { area: AreaMapView; changed
 
 const LEGEND = ['entrance', 'path', 'grass', 'thicket', 'rock', 'water', 'den', 'camp'] as const;
 
-export function MapLegend() {
+export function MapLegend({ chests }: { chests?: boolean }) {
   return (
     <ul className="map-legend">
       {LEGEND.map((t) => (
         <li key={t}><span className="map-cell" data-state="observed" data-terrain={t} aria-hidden="true" />{k.terrain[t]}</li>
       ))}
+      {chests && <li><Package className="map-legend-chest" aria-hidden="true" strokeWidth={1.75} />{k.chest.onCell}</li>}
       <li><span className="map-cell" data-state="unknown" aria-hidden="true" />{k.state.unknown}</li>
     </ul>
   );

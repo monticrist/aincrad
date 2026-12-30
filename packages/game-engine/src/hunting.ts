@@ -227,11 +227,19 @@ export interface HuntState {
   quarry?: string[];
   /** creatures of this ground the character has decided not to harm, for a story (A46): it only ever watches them */
   spare?: string[];
+  /** the chests of this ground the character has not opened yet (A68); `seek`: a sealed one it has set out to open */
+  chests?: HuntChest[];
   /** recovering at a camp spot or in hiding (A48); absent while hunting */
   camp?: CampState;
   /** food carried along: ingredients a camp can cook and meals (A48). Drops join it as the hunt goes on. */
   pantry?: Record<string, number>;
 }
+
+/** How many come when the alarm of a sealed chest goes off. */
+export const alarmCalls = (floor: number, hunters: number): number => hunters + H.chest.extra[floor - 1]!;
+export interface HuntChest { id: string; x: number; y: number; sealed?: true; seek?: true }
+/** `seen`: its cell was drawn, and it is sealed. `lost`: the alarm went off and the ring was not beaten; it is still shut. */
+export interface ChestFound { id: string; how: 'seen' | 'opened' | 'lost' }
 
 /** What one bout came to, for whoever keeps count of it beyond the hunt: quests (A46), errands (A49). Not an outcome. */
 export interface HuntDeed {
@@ -385,7 +393,9 @@ export type TraceEvent =
   | { t: number; k: 'avoid'; ok: boolean; ring?: 1 }
   /** one bout of a rest (A48): why, at a known camp spot or in hiding, how many bouts of settling in are left (this one
    * included), and what was done there */
-  | { t: number; k: 'camp'; why: CampReason; known: boolean; setup?: number; fish?: 1; cook?: string; ate?: string; caught?: string; over?: 1 };
+  | { t: number; k: 'camp'; why: CampReason; known: boolean; setup?: number; fish?: 1; cook?: string; ate?: string; caught?: string; over?: 1 }
+  /** a chest (A68): come upon, opened, or its alarm gone off (`call`) and beaten back or not */
+  | { t: number; k: 'chest'; id: string; how: ChestFound['how'] | 'call' };
 
 export interface TraceBout {
   slots?: number[];
@@ -475,6 +485,8 @@ export interface HuntResult {
   kills: Record<string, number>;
   /** leaders of their kind among them (A63); absent when there were none */
   chiefs?: Record<string, number>;
+  /** chests come upon and opened, in order (A68); absent when there were none */
+  chests?: ChestFound[];
   /** how often the character's ways of fighting had their moment (A67); absent when none had */
   ways?: WayReport;
   /** weapons that broke, in order, and what was drawn in their place (A58) */
@@ -1558,7 +1570,8 @@ class Pass {
     /** a ring of enemies seen in time (A48): the encounter ends before it starts */
     let slipped = false;
     // a leader has as many around it as have come for it (A63); a lone hunter waits until it stands alone
-    if (mon.chief) pack = hunters;
+    if (this.alarm) pack = alarmCalls(this.area.floor, hunters);
+    else if (mon.chief) pack = hunters;
     else if (!returning && !scouting && this.area.surroundChance) {
       const ambushRoll = this.rng.next();
       const { min, max } = fieldPackRange(hunters, policy.groupSearch);
@@ -1584,7 +1597,7 @@ class Pass {
       }));
     // Everyone in the group is in plain sight from the start, whoever stands in front.
     for (const wing of flankTimers) if (wing.seen) this.observe(wing.mon);
-    const around = !returning && !slipped && this.givesWideBerth([mon, ...flankTimers.map((f) => f.mon)]);
+    const around = !returning && !slipped && !this.alarm && this.givesWideBerth([mon, ...flankTimers.map((f) => f.mon)]);
     /** who waits behind the front enemy, for the playback; nothing to say when they are all alike */
     const behind = () => (mon.chief && flankTimers.length) || flankTimers.some((f) => f.mon.id !== mon.id) ? { others: flankTimers.map((f) => f.mon.id) } : {};
     const growth = fieldGrowthScale(this.area.floor, this.s.level);
@@ -2585,7 +2598,7 @@ class Pass {
       this.practice.addAbility('riskAssessment');
       return end('avoided');
     }
-    if (!returning && !ambushed && (around || response === 'avoid' || this.shouldAvoid(mon, policy) || flankTimers.some((f) => f.seen && this.unwelcome(f.mon)))) {
+    if (!returning && !ambushed && !this.alarm && (around || response === 'avoid' || this.shouldAvoid(mon, policy) || flankTimers.some((f) => f.seen && this.unwelcome(f.mon)))) {
       if (!survey) this.addFragment(`monster:${mon.id}:pursuit`);
       if (around || this.rng.next() < Math.min(H.avoidMax, this.fleeChance(mon) * H.avoidFactor + (scouting ? H.scouting.slipBonus : 0))) {
         this.log(`${withParticle(mon.nameKo, '을', '를')} 피해 지나감`);
@@ -2637,7 +2650,7 @@ class Pass {
       this.ev({ t, k: 'crystal', done: true });
       return end('crystal');
     };
-    while (t < (first.chief ? H.chief : H).maxFightMs || castEnd !== null) {
+    while (t < (first.chief || this.alarm ? H.chief : H).maxFightMs || castEnd !== null) {
       t += H.tickMs;
       this.now = t;
       if (castEnd !== null && t >= castEnd) return finishCrystal();
@@ -3783,12 +3796,13 @@ class Pass {
           fieldLimits(this.area.floor).attributes * 3, fieldGrowthScale(this.area.floor, s.level));
         if (next) (s.familiarity.abilityPractice ??= {}).navigation = next;
       }
+      this.passBy(cx, cy, !this.own(cell) && !this.frag.has(cell));
       this.addFragment(cell);
-    }
+    } else this.passBy(cx, cy, false);
     // A quick fight leaves time in the bout for another one.
     let left = H.boutSeconds * 1000;
     this.tBase = 0;
-    const named = this.quarryInSight() ?? this.chiefInSight();
+    const named = this.quarryInSight() ?? this.chestInReach() ?? this.chiefInSight();
     for (let fights = 0; fights <= H.followUpMax; fights++) {
       // A hurt character catches their breath instead of looking for the next fight, and the player's rest line counts for
       // every fight of the bout: nobody told to rest under 90 % walks into another one at 75 % with seconds to spare (A48).
@@ -3799,6 +3813,7 @@ class Pass {
       const monster = found ?? pickSpawn(this.area, this.rng);
       this.grow('searching', H.profPerEncounter, fieldGrowthScale(this.area.floor, s.level), `search:${this.area.id}`, monster);
       const res = this.fight(monster, false);
+      if (this.alarm) this.leaveChest(res === 'won');
       if (res === 'dead') return 'dead';
       if (res === 'crystal') return this.teleport();
       if (res === 'fled') return this.breakOff();
@@ -3826,15 +3841,60 @@ class Pass {
    * left alone. Rolled apart: a hunt that looks for none is the hunt it always was.
    */
   chiefInSight(): MonsterDef | undefined {
-    const C = H.chief, p = this.policy;
-    if (!p.chiefs || p.engage === 'scout' || this.partyHp() < C.fitHp || (p.potionAt > 0 && !this.s.potions)) return undefined;
+    const C = H.chief;
+    if (!this.policy.chiefs || !this.upForIt()) return undefined;
     const rng = new Rng(deriveSeed(this.rng.state, 0xc41ef));
     const hunters = 1 + (this.s.party?.allies.length ?? 0);
     if (rng.next() >= (hunters > 1 ? C.chance : C.chanceAlone)) return undefined;
-    const kinds = this.area.spawns.filter((x) => !this.s.spare?.includes(x.monsterId) && !this.unwelcome(getMonster(x.monsterId)!));
+    const kind = this.oneOf(rng, (m) => !this.unwelcome(m));
+    return kind && chiefOf(this.area, kind, hunters);
+  }
+  /** out to fight, hale, and with a potion left if it is one to drink: only then does one look for trouble */
+  upForIt(): boolean {
+    const p = this.policy;
+    return p.engage !== 'scout' && this.partyHp() >= H.chief.fitHp && (p.potionAt <= 0 || this.s.potions > 0);
+  }
+  /** a species of the ground, as often as it lives there; never one that is to be spared */
+  oneOf(rng: Rng, wanted: (m: MonsterDef) => boolean = () => true): MonsterDef | undefined {
+    const kinds = this.area.spawns.filter((x) => !this.s.spare?.includes(x.monsterId) && wanted(getMonster(x.monsterId)!));
     let roll = rng.next() * kinds.reduce((n, x) => n + x.weight, 0);
     const kind = kinds.find((x) => (roll -= x.weight) <= 0);
-    return kind && chiefOf(this.area, getMonster(kind.monsterId)!, hunters);
+    return kind && getMonster(kind.monsterId);
+  }
+
+  /* ---- chests (A68). Without any in the state nothing is rolled or changed. */
+  /** the sealed chest being opened, while what its alarm called in is fought */
+  alarm?: HuntChest;
+  /** Whoever comes past a chest it knows of opens it; of a sealed one it only takes note, when it is new. */
+  passBy(x: number, y: number, fresh: boolean) {
+    const c = this.s.chests?.find((o) => o.x === x && o.y === y);
+    if (!c || !(fresh || this.own(cellFragment(this.area.id, x, y)) || this.frag.has(cellFragment(this.area.id, x, y)))) return;
+    if (!c.sealed) this.noteChest(c, 'opened');
+    else if (fresh) this.noteChest(c, 'seen');
+  }
+  noteChest(c: HuntChest, how: ChestFound['how']) {
+    (this.r.chests ??= []).push({ id: c.id, how });
+    this.ev({ t: how === 'lost' || c.sealed && how === 'opened' ? this.lastFightMs : 0, k: 'chest', id: c.id, how });
+    if (how === 'opened') this.s.chests = this.s.chests!.filter((o) => o !== c);
+    else delete c.seek;
+  }
+  /** Makes for the sealed chest it has set out to open; what comes at the alarm is one of the ground's own. */
+  chestInReach(): MonsterDef | undefined {
+    const c = this.s.chests?.find((o) => o.seek);
+    if (!c || !this.upForIt()) return undefined;
+    const rng = new Rng(deriveSeed(this.rng.state, 0xc4e57));
+    const first = rng.next() < H.chest.reach ? this.oneOf(rng) : undefined;
+    if (!first) return undefined;
+    this.alarm = c;
+    this.ev({ t: 0, k: 'chest', id: c.id, how: 'call' });
+    this.log('봉인을 풀자 경보가 울림');
+    return fieldMonster(this.area, first, rng.next());
+  }
+  /** Once the ring is beaten there is time to open it. Otherwise it stays shut, and trying again is a new decision. */
+  leaveChest(won: boolean) {
+    const c = this.alarm!;
+    this.alarm = undefined;
+    this.noteChest(c, won ? 'opened' : 'lost');
   }
 
   /**

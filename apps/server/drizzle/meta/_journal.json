@@ -239,6 +239,13 @@
       "when": 1798620616030,
       "tag": "0033_ways",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798644075536,
+      "tag": "0034_chests",
+      "breakpoints": true
     }
   ]
 }

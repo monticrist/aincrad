@@ -69,6 +69,16 @@
 }
 .map-cell[data-terrain='camp'] { background: var(--c-bronze-wash); }
 .map-cell[data-terrain='camp']::after { border-radius: 50%; transform: none; border-color: var(--c-bronze-bright); }
+.map-chest { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: var(--c-ivory); }
+.map-chest svg { width: 62%; height: 62%; padding: 1px; background: var(--c-night); border: 1px solid var(--c-bronze); }
+.map-chest[data-state='open'] svg { color: var(--c-ivory-3); border-color: var(--c-rule-strong); }
+.map-legend-chest { width: var(--icon-sm); height: var(--icon-sm); color: var(--c-ivory); }
+.kn-chests > ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; gap: var(--sp-3); font-size: var(--fs-sm); }
+.kn-chests > ul > li { display: grid; grid-template-columns: var(--icon-sm) minmax(0, 1fr); gap: var(--sp-2); }
+.kn-chests > ul > li > svg { width: var(--icon-sm); height: var(--icon-sm); margin-top: 3px; color: var(--c-bronze-bright); }
+.kn-chests > ul > li[data-state='open'] > svg { color: var(--c-ivory-3); }
+.kn-chests > ul p { margin: 0; }
+.kn-chest-do { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 .map-new { position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; background: var(--c-caution); transform: rotate(45deg); }
 .map-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); font-size: var(--fs-xs); color: var(--c-ivory-2); }
 .map-legend li { display: inline-flex; align-items: center; gap: var(--sp-2); }

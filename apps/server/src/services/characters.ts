@@ -17,6 +17,7 @@ import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
 import { familiarityView } from './familiarity.ts';
 import { grantStarterKit, itemInfo, itemName } from './inventory.ts';
+import { chestNames } from './chests.ts';
 import { fragmentSet } from './knowledge.ts';
 import { retreats, townOf } from './towns.ts';
 
@@ -375,6 +376,7 @@ function activityView(
         .filter((v) => v.gain > 0).sort((a, b) => b.gain - a.gain),
       kills: Object.entries(st.kills ?? {}).map(([id, count]) => ({ id, nameKo: getMonster(id)?.nameKo ?? id, count })),
       ...(st.chiefs && { chiefs: Object.entries(st.chiefs).map(([id, count]) => ({ id, nameKo: getMonster(id)?.nameKo ?? id, count })) }),
+      ...(st.chests && { chests: chestNames(st.chests) }),
       ...(st.ways && { ways: wayMoments(st.ways) }),
       drops: Object.entries(st.drops ?? {}).map(([id, count]) => ({ id, nameKo: itemName(id), count })),
       potionsUsed: st.potionsUsed ?? 0, bounty: st.bounty ?? 0,
@@ -485,6 +487,7 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
         ...(e.cook && { cookKo: itemName(getRecipe(e.cook)?.output ?? '') }), ...(e.ate && { ateKo: itemName(e.ate) }),
         ...(e.caught && { caughtKo: itemName(e.caught) }), ...(e.over && { over: e.over }),
       };
+      case 'chest': return { t: e.t, k: 'chest', how: e.how, nameKo: chestNames([e.id])[0] ?? '' };
       case 'kill': return { t: e.t, k: 'kill', h: e.h, effort: e.effort, col: e.col, drops: e.drops.map(itemName), xp: e.xp };
       default: return e;
     }

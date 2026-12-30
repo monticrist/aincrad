@@ -41,7 +41,7 @@ export interface QuestReward {
   knowledge?: Record<string, number>;
   items?: Record<string, number>;
   /** a weapon of this line, of the type one is carrying */
-  weaponLine?: 'anneal';
+  weaponLine?: 'anneal' | `road${1 | 2 | 3 | 4 | 5}`;
 }
 
 /** Where a step or a choice leads: a step's id, or `end:` and an ending's. Default: the step after it, or the end. */
