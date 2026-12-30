@@ -6,6 +6,7 @@ import { battleParticipants, battles, characters, characterSkills, inventoryItem
 import { GameError } from '../errors.ts';
 import { lockLivingCharacter } from './characters.ts';
 import { companiesOf, townsBeside, type Company } from './companies.ts';
+import { answeredWords } from './evening.ts';
 import { metTruth } from './meeting.ts';
 
 /**
@@ -19,8 +20,9 @@ type Member = Pick<typeof partyMembers.$inferSelect, 'npcId' | 'words'>;
 
 export const eveHasCome = (startsAt: Date | null, now: Date): boolean => startsAt !== null && startsAt.getTime() - now.getTime() <= E.hours * 3_600_000;
 
-/** What a member of a party has said: a player the line they picked, whoever was hired their own. */
-export const saidBy = (m: Member): string | null => (m.npcId ? EVE_WORDS[m.npcId] : eveLine(m.words)?.textKo) ?? null;
+/** What a member of a party has said: a player the line they picked, whoever was hired their own; `answered`: what else they say to a leader who has heard them out (A73). */
+export const saidBy = (m: Member, answered?: ReadonlyMap<string, string>): string | null =>
+  (m.npcId ? answered?.get(m.npcId) ?? EVE_WORDS[m.npcId] : eveLine(m.words)?.textKo) ?? null;
 
 /** What was said by the fire was said for one raid: a party that gathers for another begins without a word. */
 export const forgetWords = (tx: Tx, partyId: string) => tx.update(partyMembers).set({ words: null }).where(eq(partyMembers.partyId, partyId));
@@ -69,11 +71,11 @@ export async function eveView(
   const partyIds = order.map((p) => p.id);
   const ms = await db.select({ party: partyMembers.partyId, character: partyMembers.characterId, npcId: partyMembers.npcId, words: partyMembers.words, seeks: partyMembers.seeksLast, name: characters.name, status: characters.status })
     .from(partyMembers).leftJoin(characters, eq(characters.id, partyMembers.characterId)).where(inArray(partyMembers.partyId, partyIds)).orderBy(asc(partyMembers.joinedAt));
-  const mine = ms.find((m) => m.character === me.id);
+  const mine = ms.find((m) => m.character === me.id), answered = await answeredWords(db, partyIds);
   const fires: RaidEveView['fires'] = order.map((p) => {
     // whoever looks on finds themselves first at their own fire
     const people = ms.filter((m) => m.party === p.id && m.status !== 'dead').sort((a, b) => Number(b.character === me.id) - Number(a.character === me.id))
-      .map((m) => ({ nameKo: m.name ?? getNpc(m.npcId!)?.nameKo ?? m.npcId!, isMe: m.character === me.id, saidKo: saidBy(m) }));
+      .map((m) => ({ nameKo: m.name ?? getNpc(m.npcId!)?.nameKo ?? m.npcId!, isMe: m.character === me.id, saidKo: saidBy(m, answered.get(p.id)) }));
     return { id: p.id, name: p.name, isMine: p.id === me.partyId, people };
   });
   for (const c of towns.coming) {

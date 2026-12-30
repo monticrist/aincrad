@@ -5,7 +5,7 @@ import { setNpcPlanSchema, type OriginView, type StageSubscription } from '@ainc
 import { changeFieldCommand, setNpcPlan } from '../services/party.ts';
 import { fieldCommandSchema } from '@aincrad/shared';
 import { workshop } from '../services/workshop.ts';
-import { lifeActionSchema, WAY_IDS } from '@aincrad/shared';
+import { eveningSchema, lifeActionSchema, WAY_IDS, type EveningResponse } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -40,6 +40,7 @@ import { errandMarks, handErrand, leaveErrand, takeErrand } from '../services/er
 import { climbResponse } from '../services/climb.ts';
 import { askTown, bookRaid, createRaid, devDepart, joinRaid, keepAppointments, leaveRaid, raidResponse, setLastAttack, setRaidDirective, setRaidPlan } from '../services/raid.ts';
 import { eveHasCome, sayWords } from '../services/eve.ts';
+import { eveningDo, eveningMark, eveningView } from '../services/evening.ts';
 import { meetingIsOn, meetingView } from '../services/meeting.ts';
 import { departureOf } from '../services/raidRoster.ts';
 import { raidPathResponse } from '../services/raidPath.ts';
@@ -84,6 +85,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       partyLetters: ch ? await waitingLetters(db, ch.id, t) : 0,
       quests: ch ? await questGlance(db, ch, t) : null,
       meeting: ch ? await meetingIsOn(db, ch) : false,
+      evening: ch ? await eveningMark(db, ch, t) : null,
       around: ch ? await worldView(db, ch, t) : null,
       opening: ch ? await openingView(db, ch, t) : null,
       away: ch ? await awayMark(db, ch.id) : null,
@@ -447,6 +449,13 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     await settleBattlesOf(db, account.id, now());
     return questsOut(account.id);
   });
+  /** The evening after a hunt with companions (A73); null when there is none. */
+  app.get('/api/evening', async (req): Promise<EveningResponse> => {
+    const account = requireAccount(req);
+    await settleAccount(db, account.id, now());
+    return { evening: await eveningView(db, account.id) };
+  });
+  app.post('/api/evening', mutateLimit, async (req): Promise<EveningResponse> => ({ evening: await eveningDo(db, requireAccount(req).id, parse(eveningSchema, req.body), now()) }));
   /** The meeting before the floor's boss (A72); it is finished like any step of a quest. */
   app.get('/api/meeting', async (req): Promise<MeetingResponse> => ({ meeting: await meetingView(db, requireAccount(req).id) }));
   app.post('/api/quests/:id/accept', mutateLimit, async (req): Promise<QuestAdvanceResult> => {

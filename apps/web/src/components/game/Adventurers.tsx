@@ -10,6 +10,7 @@ import { Plate } from '../ui/Plate.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { EmptyState } from '../ui/EmptyState.tsx';
 import { Split, SplitNow, type Picked } from '../ui/Split.tsx';
+import { TaleHeard } from './Tale.tsx';
 import { AttributeTable } from './AttributeTable.tsx';
 import { PartyTimeline, type PartyLane } from './PartyTimeline.tsx';
 import { SkillTimeline } from './SkillTimeline.tsx';
@@ -125,6 +126,7 @@ function Known({ n, criteria, sort, lanes, preview, setPreview }: {
         <PartyTimeline lanes={[...lanes, { key: `preview-${n.id}`, name: n.nameKo, preview: true, timeline: npcTimeline(n) }]} />
       </section>
     )}
+    {n.tale && <TaleHeard t={n.tale} />}
     <details>
       <summary>{L.more}</summary>
       <p>{n.equipment} · {L.prof(n.proficiency)}</p>

@@ -16,6 +16,7 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import { activities, battleParticipants, battles, characters, inventoryItems, parties, partyLetters, partyMembers } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
+import { heardFrom } from './evening.ts';
 import { addEvent, audit } from './events.ts';
 import { findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { knowledgeMap, openFieldFloor, type Facts } from './knowledge.ts';
@@ -266,9 +267,10 @@ export async function partyResponse(db: Db, accountId: string, now: Date, ask: {
   if (!ch) return none;
   const looked = ask.floor === 0 ? floors : [ask.floor && ask.floor <= top ? ask.floor : floor];
   const m = await membershipOf(db, ch.id);
-  const [{ facts }, careers, occupied, acts] = await Promise.all([
+  const [{ facts }, careers, occupied, acts, heard] = await Promise.all([
     sharedFacts(db, ch, ['map:', 'town:', 'npc:']), readNpcCareers(db), hiredNpcIds(db),
     db.select({ type: activities.type }).from(activities).where(eq(activities.characterId, ch.id)),
+    heardFrom(db, accountId),
   ]);
   const party = m ? await partyView(db, m.party, ch.id, accountId, enc, facts, now) : null;
   const hired = new Map(party?.members.flatMap((x) => (x.npcId ? [[x.npcId, { plan: x.npcPlan, fee: x.fee ?? 0 }] as const] : [])));
@@ -281,7 +283,7 @@ export async function partyResponse(db: Db, accountId: string, now: Date, ask: {
   return {
     ...none, party, openParties: open, floor: ask.floor ?? floor, letters, seeking: ch.seeking, seekers: people,
     grounds: at ? HUNTING_GROUNDS.filter((a) => a.floor === ch.floor && at.open(a.id)).map((a) => ({ id: a.id, nameKo: a.nameKo })) : [],
-    npcs: companionViews(ch, facts, careers, occupied, hired),
+    npcs: companionViews(ch, facts, careers, occupied, hired, heard),
     inTown: acts[0]?.type !== 'hunting',
   };
 }

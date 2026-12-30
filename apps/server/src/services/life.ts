@@ -14,7 +14,7 @@ export async function lifeOf(db: Db, characterId: string): Promise<LifeView> {
     db.select().from(characterQuests).where(eq(characterQuests.characterId, characterId)).orderBy(asc(characterQuests.updatedAt)),
     db.select().from(characterErrands).where(eq(characterErrands.characterId, characterId)),
     db.select({ type: characterEvents.type, payload: characterEvents.payload }).from(characterEvents)
-      .where(and(eq(characterEvents.characterId, characterId), inArray(characterEvents.type, ['town_found', 'incident_won', 'floor_cleared']))).orderBy(asc(characterEvents.id)),
+      .where(and(eq(characterEvents.characterId, characterId), inArray(characterEvents.type, ['town_found', 'incident_won', 'floor_cleared', 'tale_heard']))).orderBy(asc(characterEvents.id)),
     db.select({ encounterId: battles.encounterId, times: count() }).from(battleParticipants).innerJoin(battles, eq(battles.id, battleParticipants.battleId))
       .where(and(eq(battleParticipants.characterId, characterId), isNotNull(battles.raidId))).groupBy(battles.encounterId),
   ]);
@@ -32,6 +32,7 @@ export async function lifeOf(db: Db, characterId: string): Promise<LifeView> {
     unfinished: told.filter(({ row }) => row.status === 'active').map(({ q }) => q.nameKo),
     towns: names('town_found', 'town').flatMap((id) => getTown(id)?.nameKo ?? []),
     troubles: names('incident_won', 'incidentKo'),
+    heard: [...new Set(events.flatMap((e) => (e.type === 'tale_heard' && e.payload.whole ? [String(e.payload.name)] : [])))],
     bosses: bosses.flatMap(({ encounterId, times }) => {
       const floor = getEncounter(encounterId)?.floor;
       return floor === undefined ? [] : [{ floor, times, opened: opened.has(floor) }];

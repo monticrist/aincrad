@@ -21,6 +21,7 @@ export function LifeStory({ of: l, name }: { of: LifeView; name: string }) {
       <ul className="life-lines">
         {before > 0 && <li>{L.more(before)}</li>}
         {l.bosses.map((b) => <li key={b.floor}>{b.opened ? L.opened(b.floor) : L.boss(b.floor, b.times)}</li>)}
+        {l.heard.length > 0 && <li>{L.heard(l.heard)}</li>}
         {l.troubles.length > 0 && <li>{L.troubles(l.troubles)}</li>}
         {l.towns.length > 0 && <li>{L.towns(l.towns)}</li>}
         {l.unfinished.length > 0 && <li>{L.unfinished(l.unfinished)}</li>}

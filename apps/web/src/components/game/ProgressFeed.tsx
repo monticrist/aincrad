@@ -65,6 +65,7 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'raid_left_behind': return E.raid_left_behind(String(p.raid), String(p.why));
     case 'raid_called_off': return E.raid_called_off(Number(p.floor));
     case 'floor_cleared': return E.floor_cleared(Number(p.floor));
+    case 'tale_heard': return E.tale_heard(String(p.name), String(p.titleKo));
     case 'quest_lead': return E.quest_lead(String(p.questKo));
     case 'cake_eaten': return E.cake_eaten(fmt(Number(p.cost)), Number(p.tries), Array.isArray(p.shared) ? p.shared.join(', ') : '');
     case 'cake_shared': return E.cake_shared(String(p.by), Number(p.tries));

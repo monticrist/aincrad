@@ -94,7 +94,7 @@ export function HuntStatus({ c, a, glance }: { c: CharacterView; a: ActivityView
  */
 export function Recall({ a, glance }: { a: ActivityView; /** where every line counts: the list says itself that it is about towns */ glance?: boolean }) {
   const K = ko.hunting.towns;
-  const { busy, error, run } = useOrder();
+  const { data } = useGame(), { busy, error, run } = useOrder();
   const [pick, setPick] = useState('');
   const heading = a.walk && a.walk.kind !== 'out' ? a.walk.town : null;
   const towns = a.recall.filter((t) => t.id !== heading);
@@ -122,6 +122,7 @@ export function Recall({ a, glance }: { a: ActivityView; /** where every line co
         </Button>
       </div>
       {error && <StatusLine tone="danger" role="alert">{error}</StatusLine>}
+      {!heading && data?.evening?.at === 'road' && <p className="recall-evening muted">{ko.evening.road(data.evening.whoKo)}</p>}
     </>
   );
 }

@@ -103,9 +103,8 @@ Content, rules and measurements: [FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md).
 - [x] What one member of a party knows works for all of them, in the screens and in the fight.
 - [x] Migration `0019_towns` adds `characters.town` (empty: the gate town) and gives an account the towns its maps already
       show the way to. Hunts already under way end at the gate town.
-- [ ] Floors 2–5 have only their gate town. The brief for floor drafts asks for more towns, grounds, mixed groups and stories now
-      ([CURSOR_BRIEF.md](drafts/CURSOR_BRIEF.md)). First drafts for floors 2–10 have arrived, all from before that change
-      (two towns, one to three new grounds, one species to a group); none of them is in the game yet.
+- [x] Floors 2 to 5 have several towns, many grounds and mixed groups since 2026-12-29 (wide floors); floors 6 to 10 are drafts from before that
+      change ([CURSOR_BRIEF.md](drafts/CURSOR_BRIEF.md)) and none of them is in the game.
 
 ## Stories one comes upon (2026-12-23)
 Rules, the fourteen stories and measurements: [QUESTS.md](QUESTS.md).
@@ -214,6 +213,15 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
 
+## Back in the evening (A73, 2026-12-31)
+[FUN_CRITIQUE.md](FUN_CRITIQUE.md) §5 calls the companions, people with a past, what is really good here and worth making more of. The rule is in [GAME_DESIGN.md](GAME_DESIGN.md) §3.1.
+- [x] After a hunt of an hour or more with companions there is supper at the inn: up to three say something of that hunt, only what is true of it. No migration.
+- [x] One of them stays up and tells a part of their own story, one an evening; the third part asks something. 24 stories, one for each companion of the first floor.
+- [x] It stays with the account: on the companion's card, in the account of a life, as a word of their own by the fire (A71), and as what is left of them when they have died.
+- [x] It changes no number, presses nobody and loses nothing; what has not been told is not sent.
+- [x] Tests: `packages/game-data/test/evening.test.ts`, `apps/server/test/evening.api.test.ts`, `tests/e2e/evening.spec.ts` (one screen on a PC, three on a phone).
+- [ ] Stories for the companions of floors 2 to 5.
+
 ## The meeting before the first boss (A72, 2026-12-31)
 [FUN_CRITIQUE.md](FUN_CRITIQUE.md) §4: the meeting everybody remembers went by with a report button and two sentences. The rule is in [GAME_DESIGN.md](GAME_DESIGN.md) §3.1.
 - [x] The last step of the floor's main quest is a scene of three acts on a page of its own; the front page, the quest and the way to the raid lead to it. No migration.
@@ -267,7 +275,7 @@ Why: the user asked for it to be made more fun; [FUN_CRITIQUE.md](FUN_CRITIQUE.m
 - [x] The parties of a battle stand in the order they went in; the database had been shuffling them.
 - [x] The page of a death tells what the character did before what it lost; the next one finds the name at the gate, and Mio remembers it. No migration.
 - [x] Abilities that do nothing yet are no longer listed (the critique, section 6).
-- [ ] Left of the critique's section 6: one page for the map, the creatures and the archive; one for climbing and raids. (The growth choice that changes how one fights: next section up, A67.)
+- [x] Left of the critique's section 6: the map, the creatures and the archive are one page (2026-12-30). Climbing and raids stay apart by the owner's decision: the raid is an experience of its own. (The growth choice that changes how one fights: A67.)
 - [ ] Whether three to seven stories are the right price for a raid of one's own: to be seen from how long real players take.
 - [ ] The boss of floor 2 is built when the user says so.
 

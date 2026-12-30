@@ -123,7 +123,6 @@
 .waiting li + li { border-top: 1px solid var(--c-rule); }
 .waiting li > svg { width: var(--icon-md); height: var(--icon-md); color: var(--c-steel); }
 .waiting li[data-pressing] > svg { color: var(--c-caution); }
-.waiting .btn, .activity .btn { text-decoration: none; }
 .waiting-said { padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--c-rule); }
 .waiting-none { padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); }
 .dash .feed { max-height: none; }

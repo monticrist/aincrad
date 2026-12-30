@@ -860,6 +860,8 @@ export interface LifeView {
   unfinished: string[];
   towns: string[];
   troubles: string[];
+  /** companions who told it their tale to the end (A73) */
+  heard: string[];
   /** bosses it stood before, how often, and whether it was there when the way opened */
   bosses: { floor: number; times: number; opened: boolean }[];
   /** the companion of its stories, who put its name on the plaque */
@@ -1108,6 +1110,8 @@ export interface DashboardResponse {
   quests: QuestGlanceView | null;
   /** the meeting before the floor's boss is being held for it (A72) */
   meeting: boolean;
+  /** companions sit at the inn, or one who is out with it seems to have something to say (A73) */
+  evening: EveningMark | null;
   /** what goes on around it */
   around: WorldView | null;
   /** somebody walks along with a new character: until they part, the first page tells of nothing else (A61) */
@@ -1115,6 +1119,30 @@ export interface DashboardResponse {
   /** something happened while the player was away, and has not been read yet (A62): GET /api/away has it */
   away: AwayMark | null;
 }
+
+/** `table`: an evening waits in the town one has come back to. `road`: whoever would stay up, were one to go home now. */
+export type EveningMark = { at: 'table'; townKo: string; people: string[] } | { at: 'road'; whoKo: string };
+export interface TalePartView { titleKo: string; textKo: string }
+/** An evening at the inn after a hunt with companions (A73); null when there is none. */
+export interface EveningResponse { evening: EveningView | null }
+export interface EveningView {
+  townKo: string;
+  areaKo: string;
+  /** how long the hunt was */
+  minutes: number;
+  people: string[];
+  /** companions of that hunt who have gone to bed already */
+  early: string[];
+  talk: { who: string; textKo: string }[];
+  /** who stays up when the others go, if anybody has something left to tell */
+  stays: string | null;
+  /** one has got up, or heard whoever stayed */
+  over: boolean;
+  /** what they told; the last part asks something, once */
+  tale: (TalePartView & { who: string; before: TalePartView[]; answers: { id: string; textKo: string }[]; saidKo: string | null; replyKo: string | null }) | null;
+}
+/** What a companion has told so far, to be read again. `leftKo`: what is left of them, when they have died after the last part. */
+export interface TaleView { parts: TalePartView[]; saidKo: string | null; replyKo: string | null; leftKo: string | null }
 
 /** An absence there is something to tell of: when the player was last there, and since when they are back. */
 export interface AwayMark {
@@ -1152,6 +1180,12 @@ export interface OpeningView {
 }
 export const OPENING_ANSWERS = ['together', 'alone', 'rest'] as const;
 export type OpeningAnswer = (typeof OPENING_ANSWERS)[number];
+/** At the inn (A73): to stay with whoever stays up, to say something to what they ask (null: to only listen), or to get up. */
+export const eveningSchema = z.discriminatedUnion('do', [
+  z.object({ do: z.literal('stay') }).strict(), z.object({ do: z.literal('leave') }).strict(),
+  z.object({ do: z.literal('answer'), answer: z.string().max(8).nullable() }).strict(),
+]);
+export type EveningAct = z.infer<typeof eveningSchema>;
 export const openingSchema = z.object({ answer: z.enum(OPENING_ANSWERS), acknowledgeRisk: z.boolean().default(false) }).strict();
 
 export interface ApiError {
@@ -1405,6 +1439,8 @@ export interface NpcProfileView {
   skills: { id: string; nameKo: string; startupMs: number; postMotionDelayMs: number }[];
   plan: NpcPlan;
   hp: number;
+  /** what they have told this account of themselves (A73) */
+  tale: TaleView | null;
 }
 export type NpcHireView = NpcStrangerView & (NpcUnknownView | NpcProfileView);
 export type KnownNpcView = NpcStrangerView & NpcProfileView;

@@ -35,8 +35,10 @@ test('a garden is sown, grows while one is away, and ends as bread with cream on
   await shot('garden-sown');
 
   // it grows during whatever else is done; not on the west field, where a chest holds black bread (A68)
+  // how the hunt goes is not the subject: by now the character is far stronger than the ground
+  await post('/api/dev/character', { level: 30 });
   await post('/api/activity/start', { type: 'hunting', areaId: 'f1-north-plain', policy: { potionAt: 60, disengageAt: 50, retreatAt: 35, crystalAt: null, swordSkills: 'balanced' } });
-  await post('/api/dev/advance', { minutes: 240 });
+  await post('/api/dev/advance', { minutes: 240, rngState: 4242 });
   await post('/api/activity/stop', {});
   for (let i = 0; i < 4 && (await (await page.request.get('/api/dashboard')).json()).character.activity; i++) await post('/api/dev/advance', { minutes: 5 });
   await page.reload();

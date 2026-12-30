@@ -1363,6 +1363,12 @@ export const BALANCE = {
     attemptsShown: 8,
   },
 
+  /**
+   * The evening after a hunt with companions (A73): how long a hunt must have been to be spoken of, how many say something of it,
+   * and from where on a thing is worth a word (`close`, `unhurt`: the lowest HP in per cent; `hours` out; the rest: how many).
+   */
+  evening: { leastMinutes: 60, lines: 3, speakOf: { close: 30, unhurt: 75, hours: 8, crowd: 5, switches: 20, potions: 10, learned: 8 } },
+
   /** M5: raids, floor bosses, frontier (A23–A26) */
   raid: {
     /** healing potions the raid path counts as supplied (what one member can expect to drink in a boss fight) */

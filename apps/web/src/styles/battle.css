@@ -181,6 +181,18 @@
 .meeting-board li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-2); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--c-rule); }
 .meeting-board li > :last-child { grid-column: 1 / -1; }
 
+/* an evening at the inn, and what a companion has told there (A73) */
+.evening .meeting-talk { align-content: start; }
+.evening-stays { margin: 0; font-weight: var(--fw-semibold); }
+#evening-table .plate-body { gap: var(--sp-1); }
+#evening-table p, #evening-before p { margin: 0; }
+.tale { display: grid; gap: var(--sp-1); }
+.tale-parts { list-style: none; margin: 0; padding: 0; }
+.tale-parts li + li { border-top: 1px solid var(--c-rule); }
+.tale-parts summary { cursor: pointer; display: flex; align-items: center; min-height: var(--hit-min); color: var(--c-steel-bright); }
+.tale-parts .story-text, .tale-parts .meeting-said { margin: 0 0 var(--sp-3); }
+.recall-evening { margin: 0; font-size: var(--fs-sm); }
+
 /* the strategy meeting (A64): who has come, on the steps of the theatre */
 .meet { display: block; width: 100%; max-height: clamp(130px, 21vh, 190px); background: var(--c-night); border-bottom: 1px solid var(--c-rule); }
 .meet-step { fill: var(--c-plate); stroke: var(--c-rule); }

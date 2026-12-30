@@ -6,6 +6,7 @@ import {
 import type { KnownNpcView, NpcHireView, NpcPlan } from '@aincrad/shared';
 import type { Tx } from '../db/client.ts';
 import { characters, partyMembers } from '../db/schema.ts';
+import { taleOf, talesIn } from './evening.ts';
 import { addObservations, trailProgress, type Facts } from './knowledge.ts';
 
 /** Companions as a player meets them (A53): who they are, what can be told of them, and what they ask. */
@@ -40,6 +41,8 @@ const knownGround = (areaId: string | null | undefined, facts: Facts) => {
 /** The companions a character can come across: those of the towns it knows, on this floor and below. */
 export function companionViews(
   who: { floor: number; level: number }, facts: Facts, careers: Map<string, NpcCareer>, occupied: ReadonlySet<string>, hired: ReadonlyMap<string, { plan?: NpcPlan; fee: number }>,
+  /** what they have told the account itself (A73), not what others in its party have heard */
+  heard: ReturnType<typeof talesIn>,
 ): NpcHireView[] {
   return NPC_ADVENTURERS.flatMap((n): NpcHireView[] => {
     const mine = hired.get(n.id), career = careers.get(n.id);
@@ -65,6 +68,7 @@ export function companionViews(
         days: Math.floor((career?.steps ?? 0) / DAY), kills: career?.kills ?? 0, scares: career?.scares ?? 0, settled: hasSettled(n, build.level),
       },
       attributes: build.attributes, proficiency: build.proficiency, supplies: n.supplies, intervalMs: attackIntervalMs(build.weapon, build.attributes),
+      tale: taleOf(n.id, heard, dead),
       skills: build.skills.map(({ id, nameKo, startupMs, postMotionDelayMs }) => ({ id, nameKo, startupMs, postMotionDelayMs })),
     };
     return [view];

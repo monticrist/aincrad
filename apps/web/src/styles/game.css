@@ -300,7 +300,6 @@
   border-top: 3px solid var(--sun); font-size: var(--fs-sm);
 }
 .move-detail strong { font-size: var(--fs-md); }
-.move-detail .btn { text-decoration: none; }
 .move-sheet {
   margin: auto auto 0; padding: var(--sp-3); color: var(--c-ivory);
   background: var(--cloud); border: none; width: 100%; max-width: 100%;

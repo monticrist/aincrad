@@ -149,6 +149,23 @@ not, and what to do when something comes up that nobody knows of. It is the way 
 - When it is called, the town it is held in becomes known, if it was not. Finishing the step without a word works as it always did (`answers` of a quest step
   are optional, unlike `branches`), and so do quests finished before.
 
+**Back in the evening (A73).** People one hunts with every day were numbers in a list. Whoever comes back to a town from a hunt of an hour or more with hired
+companions now finds them at supper in the inn (`/evening`, `packages/game-data/src/evening.ts`, `services/evening.ts`).
+- Up to three of them say something of the day, each something else, and only what the record of that hunt says: how low the player's HP went, a chief that
+  fell, somebody who went to bed early. What is true every day takes turns, so that two evenings running are not the same.
+- Then the others go to bed and one stays up. Whoever sits on with them is told a part of their story, one part an evening. Two stories go side by side to
+  their end before a third begins, and the last of the three parts asks something: one says one of two things, or only listens.
+- All 24 companions of the first floor have a story of their own. Those of the floors above have only the talk of the day so far.
+- What one has been told belongs to the account. It stands on the companion's card in the party page, and the next character does not hear it again; the
+  first time they sit down together the companion says whose place it was. Whoever was answered says something of their own by the fire on the eve of a raid
+  (A71), and when a companion who was heard out has died, their card says what is left of them.
+- **It has no effect on a number, and none may be added**: companions do not grow by what the player does, and nobody should have to sit through a supper for
+  a bonus. The page says so where one answers.
+- Nothing is lost by not looking: the evening waits until one goes out again, a part that was not heard is told another evening, and nothing presses. Out
+  hunting for an hour, one line by the way home says who seems to have something to say.
+- Nothing new is stored for it: the evening is read from the event the hunt ended with, and what was told is knowledge (`npc:<id>:tale:<n>`,
+  `npc:<id>:said:<answer>`). The text of a part is not sent before it is told, nor how many are left.
+
 **The night before (A71).** Between booking a raid and its departure nothing happened, and what is meant to be the most special hours of the game began with
 a countdown. Now a booked raid has an eve, from 12 hours before it sets out (at once where it is booked for sooner, `BALANCE.raid.eve`): every party sits by
 a fire of its own, and one can walk along from one to the next. Whoever was hired says a word of their own, a town speaks through the person of its story,
