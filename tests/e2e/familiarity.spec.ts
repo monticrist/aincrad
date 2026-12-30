@@ -144,6 +144,7 @@ test('한손검 unlocks Vertical without inheriting Slant practice', async ({ pa
   await page.getByLabel('이름', { exact: true }).fill(`여울${project.split('-').pop()}`);
   await page.getByText('한손검', { exact: true }).click(); // the default is now the recommended weapon
   // the weapon skill and the Sword Skill it brings are named before one goes in
+  await page.getByRole('tab', { name: '한손검으로 싸우기' }).click();
   await expect(page.getByRole('region', { name: '한손검으로 싸우기' })).toContainText('첫 소드 스킬 ‘슬랜트’');
   await page.getByRole('button', { name: '아인크라드에 들어간다' }).click();
   await goAlone(page);
