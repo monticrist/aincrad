@@ -2,6 +2,7 @@ import { ko, type ActivityView, type AttackStatView } from '@aincrad/shared';
 import { Link } from 'react-router';
 import { BALANCE } from '@aincrad/game-data/public';
 import { duration, fmt } from '../../lib/format.ts';
+import { useUnseen } from '../../lib/watched.ts';
 import { RestReport } from './Rest.tsx';
 import { WayTally } from './Ways.tsx';
 
@@ -19,15 +20,15 @@ export function PotionsLast({ a, potions }: { a: ActivityView; potions: number }
   return <p className="hreport-loot num">{P.potions(used, rate.toFixed(1))} · {potions > 0 ? P.lasts(potions, duration(potions / rate * 3_600_000)) : P.noneLeft}</p>;
 }
 
-/** What a hunt has brought so far, in four numbers, and what one's way of fighting did for it; at a glance only the one that did most. */
+/** What a hunt has brought so far, as far as the scene beside it has been played, in four numbers, and what one's way of fighting did for it; at a glance only the one that did most. */
 export function HuntNumbers({ a, glance }: { a: ActivityView; glance?: boolean }) {
-  const r = a.report;
+  const r = a.report, unseen = useUnseen(a.stage), left = (n: number, less: number) => fmt(Math.max(0, n - less));
   if (!r) return null;
   return <>
     <dl className="activity-stats hunt-numbers">
-      <div><dt>{ko.hunting.kills}</dt><dd className="num">{fmt(r.kills.reduce((s, k) => s + k.count, 0))}</dd></div>
-      <div><dt>{ko.hunting.stats.xp}</dt><dd className="num">+{fmt(a.totals.xp)}</dd></div>
-      <div><dt>{ko.hunting.stats.col}</dt><dd className="num">+{fmt(a.totals.col ?? 0)}</dd></div>
+      <div><dt>{ko.hunting.kills}</dt><dd className="num">{left(r.kills.reduce((s, k) => s + k.count, 0), unseen.kills)}</dd></div>
+      <div><dt>{ko.hunting.stats.xp}</dt><dd className="num">+{left(a.totals.xp, unseen.xp)}</dd></div>
+      <div><dt>{ko.hunting.stats.col}</dt><dd className="num">+{left(a.totals.col ?? 0, unseen.col)}</dd></div>
       <div><dt>{ko.hunting.lowestHp}</dt><dd className="num" data-low={r.minHpFraction < 0.3 ? '' : undefined}>{Math.round(r.minHpFraction * 100)}%</dd></div>
     </dl>
     {r.ways && <WayTally ways={glance ? r.ways.slice(0, 1) : r.ways} />}

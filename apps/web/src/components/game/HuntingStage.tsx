@@ -12,6 +12,7 @@ import { defaultOutfit, lookFor, type Outfit } from './hunterRig.ts';
 import { Crosshair } from 'lucide-react';
 import { isEcho, ko, type HuntPhase, type MonsterSprite, type StageEventView, type StageView, type MomentId, type WeaponType } from '@aincrad/shared';
 import { wayName } from '../../lib/ways.ts';
+import { watched } from '../../lib/watched.ts';
 import { positionFor, skillSpace } from '@aincrad/game-data/public';
 
 /**
@@ -73,6 +74,11 @@ const WAY_TOLD_MS = 5000;
 /** HP rising while resting: per hunter, in playback time */
 interface Rise { from: number; to: number; at: number; ms: number }
 type Phase = 'ready' | 'charge' | 'stiff' | 'hold';
+/** the name and health over one figure; `rank` says whose stays when two lie on one another, `front` how near it stands */
+interface Tag { key: string; name: string; fraction: number; enemy: boolean; charged: boolean; alpha: number; front: number; rank: number; x: number; y: number }
+const ME = 'me';
+/** a name that was covered comes back when it has stood free this long */
+const NAME_BACK_MS = 500;
 
 /** the scene; the battle timeline lanes sit below it */
 
@@ -140,6 +146,8 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
     /** in the character's hand: the one it has now, until the playback comes to where it breaks (A58) */
     weapon: stage.weapon,
     wayToldAt: {} as Record<string, number>,
+    /** when a name was last covered by another, by whose it is */
+    crowdedAt: {} as Record<string, number>,
     camp: null as Camp | null, seat: { at: -1e9, from: AFOOT, to: AFOOT } as Seat, rises: [] as (Rise | undefined)[],
     flankAt: [] as number[], flankTargets: [] as number[],
     allies: companions.map((a) => ({ ...a, weapon: a.timeline?.weapon, down: a.hp<=0, lungeAt: -1e9, hurtAt: -1e9 })) as Ally[],
@@ -164,6 +172,9 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
   });
   st.current.returning = returning;
   st.current.idle = idle;
+  // a hunt that is going on, not a recorded fight or a preview: what is counted beside it keeps step with it
+  const counts = !preview && !onTell;
+  useEffect(() => (counts ? watched.over : undefined), [counts]);
   const tell = useRef(onTell);
   tell.current = onTell;
 
@@ -683,17 +694,36 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
         campLight(ctx, layout, s.camp, seat.in, W, SCENE_H);
         jobs.push(...campJobs(ctx, layout, stage.scene, s.camp, campSeat(layout, 0, s.allies.length + 1), scale, clock));
       }
-      const label = (at: {x:number; y:number}, name: string, fraction: number, enemy: boolean, charged: boolean) => {
-        const y = Math.max(18, at.y - (enemy ? 53 : 63 - 21*seat.sit)*scale);
+      // Names and health stand over the figures, not between them. Where they would lie on one another, whoever watches is
+      // told first which one they are, then what is fought, then who stands in front; the others keep their bar alone.
+      const tags: Tag[] = [];
+      const label = (at: {x:number; y:number}, name: string, fraction: number, enemy: boolean, charged: boolean, key: string, alpha = 1) => {
         const margin = crowded ? 18 : 39;
-        const x = Math.min(W-margin,Math.max(margin,at.x));
-        const width = Math.round(43*scale);
-        ctx.save(); ctx.font = `700 ${W < 460 ? 10 : 12}px ${pal.font}`; ctx.textAlign = 'center';
-        ctx.strokeStyle='#142635'; ctx.lineWidth=3; ctx.lineJoin='round';
-        ctx.strokeText(name,x,y-5,enemy?122:84); ctx.fillStyle = '#fffdf3'; ctx.fillText(name,x,y-5,enemy?122:84);
-        ctx.fillStyle='#1d2e40'; ctx.fillRect(x-width/2-1,y-1,width+2,6);
-        ctx.fillStyle=enemy?'#ff7770':hpColor(fraction); ctx.fillRect(x-width/2,y,width*Math.max(0,fraction),4);
-        if(charged) { ctx.fillStyle='#a3f4ff'; ctx.fillRect(x-width/2,y+6,width,2); }
+        tags.push({ key, name, fraction, enemy, charged, alpha, front: at.y, rank: key === ME ? 0 : key === 'foe0' ? 1 : 2,
+          x: Math.min(W-margin,Math.max(margin,at.x)), y: Math.max(18, at.y - (enemy ? 53 : 63 - 21*seat.sit)*scale) });
+      };
+      const drawTags = () => {
+        const size = W < 460 ? 10 : 12, width = Math.round(43*scale), taken: { x: number; y: number; w: number }[] = [];
+        ctx.save(); ctx.font = `700 ${size}px ${pal.font}`; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+        tags.sort((a,b) => a.rank-b.rank || b.front-a.front);
+        for (const t of tags) {
+          const w = Math.max(width, Math.min(t.enemy?122:84, ctx.measureText(t.name).width))+4;
+          if (t.name && taken.some((o) => Math.abs(o.x-t.x) < (o.w+w)/2 && Math.abs(o.y-t.y) < size+8)) s.crowdedAt[t.key] = now;
+          // a name that has just been covered does not come and go with every step
+          const since = now-(s.crowdedAt[t.key] ?? -1e9);
+          if (t.rank && since >= 0 && since < NAME_BACK_MS) t.name = '';
+          if (t.name) taken.push({ x: t.x, y: t.y, w });
+        }
+        for (const t of tags.reverse()) {
+          const mine = t.key === ME;
+          ctx.globalAlpha = t.alpha;
+          ctx.fillStyle='#1d2e40'; ctx.fillRect(t.x-width/2-1,t.y-1,width+2,6);
+          ctx.fillStyle=t.enemy?'#ff7770':hpColor(t.fraction); ctx.fillRect(t.x-width/2,t.y,width*Math.max(0,t.fraction),4);
+          if(t.charged) { ctx.fillStyle='#a3f4ff'; ctx.fillRect(t.x-width/2,t.y+6,width,2); }
+          if (!t.name) continue;
+          ctx.strokeStyle='#142635'; ctx.lineWidth=mine && crowded ? 4 : 3;
+          ctx.strokeText(t.name,t.x,t.y-5,t.enemy?122:84); ctx.fillStyle = mine && crowded ? '#ffcc4b' : '#fffdf3'; ctx.fillText(t.name,t.x,t.y-5,t.enemy?122:84);
+        }
         ctx.restore();
       };
       const arc = (age:number) => dodgeArc(age, reduced);
@@ -737,7 +767,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
                 reduced?0:pose.lift*0.45, reduced?0:!i?recoil(now-m.knockAt):0,undefined,
                 isSentinel(m.name) ? axePose(wind ? (now-wind.start)/Math.max(1,wind.ms) : 0,
                   stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined, i ? undefined : m.variant);
-              label(at,i ? (crowded ? '' : m.others[i-1]?.name ?? '◆') : m.name, i ? 1 : m.frac,true,false);
+              label(at,i ? (crowded ? '' : m.others[i-1]?.name ?? '◆') : m.name, i ? 1 : m.frac,true,false,`foe${i}`,1-Math.max(0,fade));
               if(wind) {
                 const k=Math.min(1,(now-wind.start)/Math.max(1,wind.ms));
                 ctx.fillStyle='#ffcd43'; ctx.fillRect(at.x-22*scale, at.y-47*scale,44*scale*k,3);
@@ -807,10 +837,11 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
             sit:a?.down ?? s.dead ? 0 : seat.sit, motion, prep, reduced, combat:!!m, phaseOffset:i*2.4,
             action:stroke && !reduced && !(a?.down ?? s.dead) ? attackCycle(stroke,relative) : undefined,
             style:(stroke?.skill || prep) && technique ? skillSpace(technique).motion : null });
-          label({x:at.x,y:at.y-lift*scale},a?.name ?? S.me,hp,false,charge);
+          label({x:at.x,y:at.y-lift*scale},a?.name ?? S.me,hp,false,charge,i ? `ally${i}` : ME);
         }});
       }
       jobs.sort((a,b) => a.y-b.y).forEach((j)=>j.draw());
+      drawTags();
       if (m) drawSlashArc(ctx, layout.enemy(0), now-s.slashAt, s.slashSkill, scale, SLASH_MS);
       ctx.save(); ctx.font=`600 12px ${pal.font}`;ctx.textAlign='left';
       // the sign in the corner: where they are going, or that they are not going anywhere
@@ -1077,6 +1108,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
         if (next) {
           const first = !s.playing, mending = s.rises, wasHp = s.hp, wasAllies = s.allies;
           s.playing = scheduleBout(next, stage.boutMs, preview ? 0 : now);
+          if (counts) watched.reach(next.at);
           s.rises = [];
           s.wind = null;
           s.act=null; s.allyCharge=[]; s.allyChargeStart=[]; s.allySkillId=[]; s.allySkillName=[]; s.slowUntil=0; s.freezeUntil=0;
@@ -1111,6 +1143,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
           // Process all simultaneous results together (hit, switch, death etc.), never a later beat.
           do {
             apply(p.bout.ev[p.next]!,p.next,at);
+            if (counts && p.bout.ev[p.next]!.k === 'kill') watched.reach(p.bout.at, p.bout.ev[p.next]!.t);
             p.next++;
           } while(p.next<p.bout.ev.length && p.start+p.times[p.next]! === at);
           tell.current?.(p.bout.ev[p.next-1]!.t);
