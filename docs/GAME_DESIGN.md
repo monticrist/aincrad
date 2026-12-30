@@ -155,7 +155,7 @@ companions now finds them at supper in the inn (`/evening`, `packages/game-data/
   fell, somebody who went to bed early. What is true every day takes turns, so that two evenings running are not the same.
 - Then the others go to bed and one stays up. Whoever sits on with them is told a part of their story, one part an evening. Two stories go side by side to
   their end before a third begins, and the last of the three parts asks something: one says one of two things, or only listens.
-- All 24 companions of the first floor have a story of their own. Those of the floors above have only the talk of the day so far.
+- All 24 companions of the first floor and the nine of the second have a story of their own. Those of the floors above have only the talk of the day so far.
 - What one has been told belongs to the account. It stands on the companion's card in the party page, and the next character does not hear it again; the
   first time they sit down together the companion says whose place it was. Whoever was answered says something of their own by the fire on the eve of a raid
   (A71), and when a companion who was heard out has died, their card says what is left of them.

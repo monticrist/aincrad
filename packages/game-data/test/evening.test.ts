@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { DAY_LINES, NPC_ADVENTURERS, TALES, dayTalk, nextTeller, type DayFact, type DayTopic } from '../src/index.ts';
 import { SOURCE_PEOPLE } from '../src/canon.ts';
 
-const first = NPC_ADVENTURERS.filter((n) => n.floor === 1);
+/** those who have a tale: everybody of the first two floors */
+const tellers = NPC_ADVENTURERS.filter((n) => n.floor <= 2);
 const seat = (id: string) => { const n = NPC_ADVENTURERS.find((x) => x.id === id)!; return { id: n.id, way: n.way }; };
 const told = Object.entries(TALES).flatMap(([id, t]) => [
   ...t.parts.flatMap((p) => [p.titleKo, p.textKo]), ...t.answers.flatMap((a) => [a.textKo, a.replyKo, a.eveKo]), t.quietKo, t.leftKo,
 ].map((text) => ({ id, text })));
 
 describe('what companions tell of themselves (A73)', () => {
-  it('gives everybody one can hire on the first floor a tale of their own, in three parts with a question at the end', () => {
-    expect(Object.keys(TALES).sort()).toEqual(first.map((n) => n.id).sort());
+  it('gives everybody one can hire on the first two floors a tale of their own, in three parts with a question at the end', () => {
+    expect(Object.keys(TALES).sort()).toEqual(tellers.map((n) => n.id).sort());
     for (const t of Object.values(TALES)) {
       expect(t.parts).toHaveLength(3);
       expect(t.answers.map((a) => a.id)).toEqual(['a', 'b']);

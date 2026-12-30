@@ -231,11 +231,11 @@ The page that is open longest said 대기 중 beside three select boxes. The rul
 ## Back in the evening (A73, 2026-12-31)
 [FUN_CRITIQUE.md](FUN_CRITIQUE.md) §5 calls the companions, people with a past, what is really good here and worth making more of. The rule is in [GAME_DESIGN.md](GAME_DESIGN.md) §3.1.
 - [x] After a hunt of an hour or more with companions there is supper at the inn: up to three say something of that hunt, only what is true of it. No migration.
-- [x] One of them stays up and tells a part of their own story, one an evening; the third part asks something. 24 stories, one for each companion of the first floor.
+- [x] One of them stays up and tells a part of their own story, one an evening; the third part asks something. 33 stories, one for each companion of floors 1 and 2.
 - [x] It stays with the account: on the companion's card, in the account of a life, as a word of their own by the fire (A71), and as what is left of them when they have died.
 - [x] It changes no number, presses nobody and loses nothing; what has not been told is not sent.
 - [x] Tests: `packages/game-data/test/evening.test.ts`, `apps/server/test/evening.api.test.ts`, `tests/e2e/evening.spec.ts` (one screen on a PC, three on a phone).
-- [ ] Stories for the companions of floors 2 to 5.
+- [ ] Stories for the companions of floors 3 to 5.
 
 ## The meeting before the first boss (A72, 2026-12-31)
 [FUN_CRITIQUE.md](FUN_CRITIQUE.md) §4: the meeting everybody remembers went by with a report button and two sentences. The rule is in [GAME_DESIGN.md](GAME_DESIGN.md) §3.1.
