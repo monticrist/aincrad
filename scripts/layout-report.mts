@@ -29,7 +29,7 @@ const PAGES: [name: string, path: string, act?: RegExp][] = [
   ['report', '/hunting?view=report', /^(사냥 시작|귀환 명령)$/],
   ['doctrine', '/hunting#doctrine-swords', /^(사냥 시작|귀환 명령)$/],
   ['monsters', '/hunting?view=monsters', /^(사냥 시작|귀환 명령)$/],
-  ['growth', '/character#growth', /^이 성장 선택$/],
+  ['growth', '/character#growth', /^(싸움법 고르기|이 성장 선택)$/],
   ['nature', '/character?view=nature'],
   ['understanding', '/character#familiarity'],
   ['mastery', '/character?view=mastery'],
@@ -69,13 +69,11 @@ const measure = (act: string | null) => {
   const main = document.querySelector('main') ?? document.body;
   const seen = (el: Element) => el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().height > 0;
   const all = (sel: string) => [...main.querySelectorAll(sel)].filter(seen);
-  const top = document.querySelector('.abar')?.getBoundingClientRect().bottom ?? 0;
-  const bar = document.querySelector('.tabbar');
-  const bottom = bar && seen(bar) ? bar.getBoundingClientRect().top : innerHeight;
   const label = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
   const pattern = act && new RegExp(act);
   const hits = pattern ? all('button, a').filter((el) => pattern.test(label(el))) : [];
-  const handy = (el: Element) => { const r = el.getBoundingClientRect(); return r.top >= top - 1 && r.bottom <= bottom + 1; };
+  // neither cut off by the column it scrolls in nor under a bar or what is pinned to the foot
+  const handy = (el: Element) => { const r = el.getBoundingClientRect(); return [r.top + 3, r.bottom - 3].every((y) => el.contains(document.elementFromPoint(r.left + r.width / 2, y))); };
   return {
     height: document.documentElement.scrollHeight, view: innerHeight,
     plates: all('.plate').length, buttons: all('button, a.btn, summary').length, fields: all('input, select, textarea').length,
