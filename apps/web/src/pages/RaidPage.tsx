@@ -135,7 +135,8 @@ export function RaidPage() {
         </div>
       }>
         <div className="view-panel">
-          {standing && <RaidPath />}
+          {/* who is ready for a raid looks for one; for anybody else the way there comes first */}
+          {standing && res.createBlockedKo && <RaidPath />}
           {standing && (
             <Plate id="raid-open" title={K.open} flush>
               {res.openRaids.length === 0 ? <EmptyState>{K.noOpen}</EmptyState> : (
@@ -158,6 +159,7 @@ export function RaidPage() {
               {res.openRaids.length > 0 && <p className="faint item-note">{K.booking.joinNote}</p>}
             </Plate>
           )}
+          {standing && !res.createBlockedKo && <RaidPath />}
         </div>
       </Board>
     );

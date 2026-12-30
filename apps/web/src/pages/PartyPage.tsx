@@ -111,7 +111,8 @@ export function PartyPage() {
 
   if (!party) {
     return (
-      <Board className="party board-first" sideLabel={P.create} head={
+      // an invitation waits for an answer: it comes before making a party of one's own
+      <Board className={`party ${waiting ? '' : 'board-first'}`} sideLabel={P.create} head={
         <header className="page-line">
           <h1>{P.title}</h1>
           <p className="muted">{P.lead}</p>
