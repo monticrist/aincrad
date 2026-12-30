@@ -16,11 +16,12 @@ import {
 import { operationView } from './operationView.ts';
 import type { Db, Tx } from '../db/client.ts';
 import { readNpcCareers } from './npcCareer.ts';
-import { activities, battleParticipants, battles, characterSkills, characters, inventoryItems, parties, partyMembers, raids, worldFloors, type BattleResult } from '../db/schema.ts';
+import { activities, battleParticipants, battles, characterSkills, characters, inventoryItems, parties, partyMembers, floorClears, raids, worldFloors, type BattleResult } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { eachInTurn } from '../turns.ts';
 import { addEvent, audit } from './events.ts';
 import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
+import type { Company } from './companies.ts';
 import { killCharacter } from './death.ts';
 import { recordCol } from './ledger.ts';
 import { consumeStack, grantItem, itemName, settleWeapons, spareWeapons, weaponOf } from './inventory.ts';
@@ -75,13 +76,14 @@ export async function sharedKnowledge(db: Db | Tx, accountIds: string[], enc: En
 }
 
 /** Builds the combat init for one or more parties (locked, in order) and records the battle. */
-export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: EncounterDef, raidId: string | null, now: Date, opts: { operation?: OperationPlan } = {}) {
+export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: EncounterDef, raidId: string | null, now: Date, opts: { operation?: OperationPlan; companies?: Company[] } = {}) {
+  const companies = opts.companies ?? [], size = ps.length + companies.length;
   const ms = await tx.select().from(partyMembers).where(inArray(partyMembers.partyId, ps.map((p) => p.id))).orderBy(partyMembers.joinedAt);
   // capacity (A34): a party persisted under the old limit keeps its members, but a raid takes parties of at most 6
   if (raidId) {
     const CAP = BALANCE.capacity;
     if (ps.some((p) => ms.filter((x) => x.partyId === p.id).length > CAP.partyMembers)) throw new GameError('party_over_capacity');
-    if (ps.length > CAP.raidParties || ms.length > CAP.raidMembers) throw new GameError('raid_over_capacity');
+    if (size > CAP.raidParties || ms.length + companies.reduce((n, c) => n + c.people.length, 0) > CAP.raidMembers) throw new GameError('raid_over_capacity');
   }
   const ids = ms.map((x) => x.characterId).filter((x): x is string => Boolean(x)).sort();
   // lock every player member in id order
@@ -126,15 +128,19 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   const paced = Boolean(flowRules && bossRules && raidId && opts.operation && C.calibration.enabled);
   const combatants: CombatantInit[] = [];
   const participants: { characterId: string; accountId: string; unitId: string }[] = [];
-  for (const [pi, p] of ps.entries()) {
+  /** where the members of one party after another stand as they come in */
+  const placesOf = (pi: number) => {
     let slot = 0;
-    const lane = ps.length === 1 ? 6 : 2 + (pi * 16) / ps.length;
+    const lane = size === 1 ? 6 : 2 + (pi * 16) / size;
     // up to four parties keep their lanes; a larger raid forms up in two columns of four parties, each party a 2 × 3
     // block, so 8 × 6 members start apart (A34)
-    const wide = ps.length > 4;
-    const allyPos = () => wide
+    const wide = size > 4;
+    return () => wide
       ? { x: 2 + Math.floor(pi / 4) * 4 + (slot % 2) * 1.3, y: 1.5 + (pi % 4) * 4.6 + Math.floor(slot++ / 2) * 1.3 }
-      : { x: 3 + (slot % 2) * 1.5 + (pi % 2), y: Math.min(C.field.h - 1, lane + slot++ * (ps.length === 1 ? 1.6 : 0.9)) };
+      : { x: 3 + (slot % 2) * 1.5 + (pi % 2), y: Math.min(C.field.h - 1, lane + slot++ * (size === 1 ? 1.6 : 0.9)) };
+  };
+  for (const [pi, p] of ps.entries()) {
+    const allyPos = placesOf(pi);
     for (const mem of ms.filter((x) => x.partyId === p.id)) {
       const unitId = `a${combatants.length + 1}`;
       if (mem.npcId) {
@@ -180,7 +186,13 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       participants.push({ characterId: c.id, accountId: c.accountId, unitId });
     }
   }
-  const hpScale = C.monsterHpScale * (1 + R.bossHpPerExtraParty * (ps.length - 1));
+  // the people of the towns (A64) fight as hired companions do, behind the parties of the players and by the raid leader's orders
+  for (const [ci, c] of companies.entries()) {
+    const allyPos = placesOf(ps.length + ci);
+    for (const n of c.people) combatants.push(npcCombatant(n, `a${combatants.length + 1}`, c.id, allyPos(), null, careers.get(n.id), { snapshot: bossRules || flowRules }));
+  }
+  // a floor boss is as strong as a full raid makes it, however few come (A64)
+  const hpScale = C.monsterHpScale * (1 + R.bossHpPerExtraParty * ((paced ? BALANCE.capacity.raidParties : size) - 1));
   let n = 0;
   for (const e of enc.enemies) {
     const mon = getMonster(e.monsterId)!;
@@ -213,12 +225,13 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
     crystalRevision: 2 as const,
     bonuses,
     growthVersion: 2, floor: enc.floor, rulesVersion, seed: randomInt(1, 2 ** 31 - 1), field: { ...C.field }, maxTicks: paced ? C.calibration.pacing.maxTicks : enc.boss ? R.bossMaxTicks : C.maxTicks, combatants,
-    tactics: Object.fromEntries(ps.map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
+    tactics: Object.fromEntries([...ps, ...companies.map((c) => ({ id: c.id, tactics: ps[0]!.tactics }))].map((p) => [p.id, { ...p.tactics }])), knowledge: await sharedKnowledge(tx, leaders.map((l) => l.accountId), enc), summons,
     ...(operation ? { operation } : {}),
-    ...(paced ? { partyLeaders: Object.fromEntries(ps.flatMap((p) => {
+    ...(paced ? { partyLeaders: Object.fromEntries([...ps.flatMap((p) => {
       const lead = participants.find((x) => x.characterId === p.leaderCharacterId);
       return lead ? [[p.id, lead.unitId]] : [];
-    })) } : {}),
+    }), ...companies.map((c) => [c.id, combatants.find((u) => u.partyId === c.id)!.id])]) } : {}),
+    ...(companies.length ? { companies: Object.fromEntries(companies.map((c) => [c.id, c.nameKo])) } : {}),
   };
   const [b] = await tx.insert(battles).values({
     partyId: ps[0]!.id, raidId, encounterId: enc.id, rulesVersion, init, commands: [], startedAt: now,
@@ -257,7 +270,11 @@ async function readSetOut(db: Db | Tx, battleId: string, raidId: string | null):
     ? await db.select({ id: parties.id, name: parties.name, accountId: characters.accountId }).from(parties)
       .innerJoin(characters, eq(characters.id, parties.leaderCharacterId)).where(inArray(parties.id, partyIds))
     : [];
-  leaders.sort((x, y) => partyIds.indexOf(x.id) - partyIds.indexOf(y.id));
+  // the people of a town are led by nobody with an account
+  leaders.push(...Object.entries(init.companies ?? {}).map(([id, name]) => ({ id, name, accountId: '' })));
+  // the database keeps the keys of an object in an order of its own: they stand as their fighters do
+  const line = init.combatants.map((c) => c.partyId);
+  leaders.sort((x, y) => line.indexOf(x.id) - line.indexOf(y.id));
   const [raid] = raidId ? await db.select({ name: raids.name, accountId: characters.accountId }).from(raids)
     .innerJoin(characters, eq(characters.id, raids.leaderCharacterId)).where(eq(raids.id, raidId)) : [];
   return { init, fighters, leaders, raid: raid ?? null };
@@ -624,8 +641,10 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   // party members who are not fighting (e.g. the leader of an NPC-only party never is) may watch too
   const [member] = partyIds.length && !myUnitParty && !rights.ledParty ? await db.select({ partyId: partyMembers.partyId }).from(partyMembers).innerJoin(characters, eq(characters.id, partyMembers.characterId))
     .where(and(inArray(partyMembers.partyId, partyIds), eq(characters.accountId, accountId))).limit(1) : [];
-  if (!mine && !rights.ledParty && !rights.raidLeader && !member) throw new GameError('not_found');
-  const viewerParty = myUnitParty ?? rights.ledParty ?? member?.partyId ?? partyIds[0]!;
+  // whoever was not there may look back at the fight that opened a floor, and at no other (A65): that boss is never fought again
+  const onlooker = !mine && !rights.ledParty && !rights.raidLeader && !member;
+  if (onlooker && !(await db.select({ floor: floorClears.floor }).from(floorClears).where(eq(floorClears.battleId, battleId))).length) throw new GameError('not_found');
+  const viewerParty = onlooker ? '' : myUnitParty ?? rights.ledParty ?? member?.partyId ?? partyIds[0]!;
   if (b.status === 'running') b = await settleBattle(db, b.id, now, b) ?? (await readBattle(db, battleId))!;
   const enc = getEncounter(b.encounterId)!;
   const tick = b.status === 'running' ? currentTick(b, now) : b.result!.endTick;
@@ -634,12 +653,14 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   const s = r.state;
   // in most seconds nothing happens that this viewer might have known before
   const news = r.events.some((e) => (e.k === 'telegraph' || e.k === 'phase') && e.t >= since && e.t <= s.tick);
-  const known = news ? await fieldKnowledge(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`)) : new Map<string, never>();
+  const known = news || onlooker ? await fieldKnowledge(db, accountId, enc.enemies.map((e) => `monster:${e.monsterId}:`)) : new Map<string, never>();
+  // what else stood in that room still lives elsewhere: somebody who only looks on has its names from their own record
+  const strange = (monsterId: string | null | undefined, fact: string) => onlooker && !getMonster(monsterId ?? '')?.boss && !known.has(`monster:${monsterId}:${fact}`);
   // presentation identity only: what anyone in the room can see (weapon carried, creature appearance, boss size)
   const units = s.units.map((u) => {
     const mon = u.monsterId ? getMonster(u.monsterId) : undefined;
     return {
-      id: u.id, side: u.side, kind: u.kind, role: u.role as RoleId | null, nameKo: u.nameKo, partyId: u.partyId,
+      id: u.id, side: u.side, kind: u.kind, role: u.role as RoleId | null, nameKo: u.side === 'enemy' && strange(u.monsterId, 'sighted') ? ko.party.unknownEnemy : u.nameKo, partyId: u.partyId,
       maxHp: u.side === 'ally' ? u.maxHp : null, isMe: Boolean(mine && mine.unitId === u.id),
       ...(u.side === 'ally' ? { weapon: u.weaponType ?? null, body: bodyRadius(u) } : { sprite: mon?.sprite ?? null, boss: Boolean(mon?.boss), body: bodyRadius(u) }),
     };
@@ -652,10 +673,12 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   }));
   const abilityName = (unitId: string, abilityId: string) => {
     const u = s.units.find((x) => x.id === unitId);
+    if (u?.side === 'enemy' && strange(u.monsterId, `ability:${abilityId}`)) return ko.party.unknownAbility;
     return u?.abilities.find((a) => a.id === abilityId)?.nameKo ?? u?.patterns?.find((p) => p.id === abilityId)?.nameKo
       ?? (u?.bossBasic?.id === abilityId ? u.bossBasic.nameKo : undefined) ?? ko.party.unknownAbility;
   };
   const discovered = (unitId: string, abilityId: string) => {
+    if (onlooker) return false;
     const u = s.units.find((x) => x.id === unitId);
     const f = known.get(`monster:${u?.monsterId}:ability:${abilityId}`);
     return !f || f.acquiredAt >= b.startedAt;
@@ -664,7 +687,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   const phaseOf = (unitId: string, phaseId: string) => {
     const mon = getMonster(s.units.find((x) => x.id === unitId)?.monsterId ?? '');
     const f = known.get(`monster:${mon?.id}:phase:${phaseId}`);
-    return { nameKo: phaseNameKo(mon, phaseId), discovery: !f || f.acquiredAt >= b.startedAt };
+    return { nameKo: phaseNameKo(mon, phaseId), discovery: !onlooker && (!f || f.acquiredAt >= b.startedAt) };
   };
   const events: BattleEventView[] = [];
   for (let seq = 0; seq < r.events.length; seq++) {
@@ -685,13 +708,13 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
   return {
     version: 1, id: b.id, encounterNameKo: enc.nameKo, areaNameKo: getHuntingArea(enc.areaId)?.nameKo ?? '', status: b.status,
     startedAt: b.startedAt.toISOString(), serverTime: now.toISOString(), tickMs: C.tickMs, maxTicks: b.init.maxTicks, currentTick: s.tick,
-    field: b.init.field, scene: getHuntingArea(enc.areaId)?.scene ?? 'ruins', units, frames, events, isLeader, partyId: viewerParty, lockReasons,
+    ...(onlooker && { onlooker: true as const }), field: b.init.field, scene: getHuntingArea(enc.areaId)?.scene ?? 'ruins', units, frames, events, isLeader, partyId: viewerParty || null, lockReasons,
     raid: b.raidId ? {
       nameKo: b.raid?.name ?? '', isRaidLeader: rights.raidLeader,
       parties: b.leaders.map((l) => ({ id: l.id, name: l.name, isMine: l.id === viewerParty })),
     } : null,
-    directives: directiveViews(s.tactics[viewerParty] ?? b.init.tactics[viewerParty]!, enc, b.init.knowledge, pending),
-    operation: b.init.operation && s.op ? operationView(b.init, s, b.commands, {
+    directives: viewerParty ? directiveViews(s.tactics[viewerParty] ?? b.init.tactics[viewerParty]!, enc, b.init.knowledge, pending) : [],
+    operation: b.init.operation && s.op && !onlooker ? operationView(b.init, s, b.commands, {
       viewerParty, raidLeader: rights.raidLeader, ledParty: rights.ledParty, over: b.status !== 'running', leaders: b.leaders,
     }) : null,
     report: b.status === 'running' ? null : report(b, s, mine?.characterId ?? null),

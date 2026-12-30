@@ -71,7 +71,9 @@ export function operationView(init: CombatInit, s: CombatState, commands: Comman
       waitingKo: waiting.length ? O.waitingFor(waiting.join(' · ')) : null,
     };
   };
-  const parties = Object.keys(init.tactics).map((partyId) => {
+  // in the order they stand in the field: the database keeps the keys of an object in one of its own
+  const line = [...new Set(init.combatants.flatMap((c) => c.partyId ?? []))];
+  const parties = Object.keys(init.tactics).sort((x, y) => line.indexOf(x) - line.indexOf(y)).map((partyId) => {
     const p = op.parties[partyId]!;
     const missions = op.missions.filter((m) => m.partyId === partyId).map(view);
     return {

@@ -65,7 +65,7 @@ export function GroundDetail({ area }: { area: HuntingAreaView }) {
             <li key={m.id}>
               <span className="hloc-mhead"><span className="hloc-mname">{m.nameKo}</span>{m.toldBy && <ToldBy name={m.toldBy} />}</span>
               {m.roleHint && <p className="faint">{m.roleHint}</p>}
-              {m.practiceHint && <p className="faint">훈련 효과 · {m.practiceHint}</p>}
+              {m.practiceHint && <p className="faint hloc-trains">{ko.hunting.trains(m.practiceHint)}</p>}
               {m.abilities.length > 0 && (
                 <ul className="hloc-abilities">
                   {m.abilities.map((ab) => <li key={ab.id}><strong>{ab.nameKo}</strong> — {ab.factKo}</li>)}

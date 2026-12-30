@@ -11,6 +11,7 @@ import { hpMarks, potionsLeft } from '../../lib/policy.ts';
 import { Button } from '../ui/Button.tsx';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
+import { attitudeName } from './Attitude.tsx';
 import { HealthBar } from './HealthBar.tsx';
 import { HuntNumbers, PotionsLast } from './HuntReport.tsx';
 import { CampStatus } from './Rest.tsx';
@@ -70,7 +71,7 @@ export function HuntStatus({ c, a }: { c: CharacterView; a: ActivityView }) {
       <p className="muted num">
         {a.walk
           ? `${ko.hunting.walk.left(timeLeft(a.walk.bouts * BALANCE.hunting.boutSeconds * 1000 - (now - Date.parse(a.checkpointAt))))} · ${ko.hunting.walk.then[a.walk.kind]}`
-          : ko.hunting.outFor(duration(now - Date.parse(a.startedAt)))}
+          : `${ko.hunting.outFor(duration(now - Date.parse(a.startedAt)))}${p ? ` · ${attitudeName(p)}` : ''}`}
       </p>
       {a.camp && <CampStatus camp={a.camp} policy={p} hp={pct / 100} companions={a.companions} />}
       <div className="vitals">

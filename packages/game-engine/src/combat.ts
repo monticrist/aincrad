@@ -189,6 +189,8 @@ export interface CombatInit {
   bonuses?: Record<string, ReturnType<typeof combatBonuses>>;
   /** combat-1.9: each party's leader (unit id); without it, the member best able to command leads */
   partyLeaders?: Record<string, string>;
+  /** parties that are the people of a town and no player's (A64): what they are called, by party id */
+  companies?: Record<string, string>;
   floor?: number;
   rulesVersion: string;
   seed: number;

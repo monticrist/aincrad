@@ -134,6 +134,8 @@ export interface ActivityState {
   hotRate?: number;
   /** running report since start */
   kills?: Record<string, number>;
+  /** the leaders of their kind among them (A63) */
+  chiefs?: Record<string, number>;
   /** Phase 12: shocks, panic flights and rational withdrawals since the start */
   psyche?: import('@aincrad/game-engine').PsycheReport;
   /** Phase 13: protections taken/declined and companions' panic since the start */
@@ -185,7 +187,7 @@ export interface ActivityState {
   trace?: (TraceBout & { at: number })[];
 }
 /** What an absence came to (A62), added up over the hunts settled in it. */
-export interface AbsenceSums { bouts: number; kills: number; xp: number; col: number; levels: number; learned: number; potions: number }
+export interface AbsenceSums { bouts: number; kills: number; chiefs?: number; xp: number; col: number; levels: number; learned: number; potions: number }
 export interface HuntEnd { at: number; how: 'withdrawn' | 'escaped'; town: string; reason: string | null }
 
 export interface ActivityTotals {
@@ -480,6 +482,8 @@ export const raids = pgTable('raids', {
   status: text('status', { enum: ['forming', 'in_battle', 'disbanded'] }).notNull().default('forming'),
   /** party missions edited by the leaders (null = the encounter's authored template); frozen into the battle at start */
   plan: jsonb('plan').$type<OperationPlan>(),
+  /** the towns asked along (A64), in the order they were asked; `id` stands for their company wherever a party has one */
+  companies: jsonb('companies').$type<{ id: string; town: string }[]>().notNull().default([]),
   /** the slot of the boss room this raid has booked: it sets out by itself then. Null until the raid leader books one */
   startsAt: ts('starts_at'),
   createdAt: ts('created_at').notNull().defaultNow(),

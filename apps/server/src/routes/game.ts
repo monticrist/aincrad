@@ -9,7 +9,7 @@ import { lifeActionSchema } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, openingSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidPlanStepsSchema, battleOrderSchema,
+  type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, openingSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidTownSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, stopActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
   knowledgeSeenSchema, answerLetterSchema, invitePlayerSchema, leadPartySchema, partyNoticeSchema, seekPartySchema,
@@ -17,13 +17,14 @@ import {
 } from '@aincrad/shared';
 import type { AppContext } from '../app.ts';
 import { requireAccount } from '../auth/sessions.ts';
-import { accountKnowledge, activities, characters, inventoryItems, partyMembers, worldFloors } from '../db/schema.ts';
-import { BALANCE, getHuntingArea, getItem, incident } from '@aincrad/game-data';
+import { accountKnowledge, activities, characterQuests, characters, inventoryItems, partyMembers, worldFloors } from '../db/schema.ts';
+import { BALANCE, QUESTS, getHuntingArea, getItem, incident } from '@aincrad/game-data';
 import { factKind, getTown, maxHpFor } from '@aincrad/game-engine';
 import { GameError } from '../errors.ts';
 import { devAdvance, headHome, keepWorld, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
 import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOrigin, findLivingCharacter, readOrigin, redrawOrigin, setSkillSlot } from '../services/characters.ts';
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
+import { PLAQUE_TOWN, plaqueLine } from '../services/life.ts';
 import { awayMark, awayView, cameBack, readAbsence } from '../services/absence.ts';
 import { areaViews } from '../services/hunting.ts';
 import { buyItem, equipItem, grantItem, lendWeapon, repairWeapon, sellItem, unequip } from '../services/inventory.ts';
@@ -36,7 +37,7 @@ import { answerOpening, openingView } from '../services/opening.ts';
 import { acceptQuest, advanceQuest, copyNotice, publishQuest, pursueQuest, questGlance, questMarks, questsResponse, readQuest, seeQuests, settleQuests } from '../services/questLog.ts';
 import { errandMarks, handErrand, leaveErrand, takeErrand } from '../services/errands.ts';
 import { climbResponse } from '../services/climb.ts';
-import { bookRaid, createRaid, devDepart, joinRaid, keepAppointments, leaveRaid, raidResponse, setLastAttack, setRaidDirective, setRaidPlan } from '../services/raid.ts';
+import { askTown, bookRaid, createRaid, devDepart, joinRaid, keepAppointments, leaveRaid, raidResponse, setLastAttack, setRaidDirective, setRaidPlan } from '../services/raid.ts';
 import { departureOf } from '../services/raidRoster.ts';
 import { raidPathResponse } from '../services/raidPath.ts';
 import { devOpenFloors, floorsResponse, travel } from '../services/travel.ts';
@@ -194,8 +195,8 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post('/api/hunting/policy', mutateLimit, async (req) => {
     const account = requireAccount(req);
-    const { policy, saveOnly } = parse(updateHuntPolicySchema, req.body);
-    await updateHuntPolicy(db, account.id, policy, now(), saveOnly);
+    const { policy, saveOnly, acknowledgeRisk } = parse(updateHuntPolicySchema, req.body);
+    await updateHuntPolicy(db, account.id, policy, now(), saveOnly, acknowledgeRisk);
     return dashboard(account.id);
   });
 
@@ -535,6 +536,12 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     await leaveRaid(db, account.id);
     return raidResponse(db, account.id, now());
   });
+  app.post('/api/raid/town', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    const { town, along } = parse(raidTownSchema, req.body);
+    await askTown(db, account.id, town, along);
+    return raidResponse(db, account.id, now());
+  });
   app.post('/api/raid/directive', mutateLimit, async (req) => {
     const account = requireAccount(req);
     const body = parse(raidDirectiveSchema, req.body);
@@ -585,7 +592,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const ch = await findLivingCharacter(db, account.id);
     if (!ch) throw new GameError('no_character');
     const [at, seenAt, marks] = await Promise.all([whereabouts(db, ch), knowledgeSeenAt(db, account.id), questMarks(db, ch, now())]);
-    const [errands, world] = await Promise.all([errandMarks(db, ch, at.facts), worldMarks(db, ch, now())]);
+    const [errands, world, plaque] = await Promise.all([errandMarks(db, ch, at.facts), worldMarks(db, ch, now()), plaqueLine(db, account.id)]);
     return {
       areas: areaViews(at.facts, ch.level, ch.floor, seenAt, at.here, at.told).map((a) => {
         const spared = marks.spared(a.id);
@@ -596,7 +603,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
         };
       }),
       towns: townViews(at, ch.level).map((t) => {
-        const traces = [...(marks.traces.get(t.id) ?? []), ...(errands.traces.get(t.id) ?? [])];
+        const traces = [...(plaque && t.id === PLAQUE_TOWN ? [plaque] : []), ...(marks.traces.get(t.id) ?? []), ...(errands.traces.get(t.id) ?? [])];
         return {
           ...t, ...(marks.towns.has(t.id) && { stories: marks.towns.get(t.id) }), ...(errands.towns.has(t.id) && { errands: errands.towns.get(t.id) }), now: world.town(t.id),
           ...(traces.length > 0 && { traces }),
@@ -697,6 +704,8 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     app.post('/api/dev/character', async (req) => {
       const account = requireAccount(req);
       const body = parse(z.object({ level: z.number().int().min(1).max(BALANCE.xp.maxLevel).optional(), items: z.record(z.string().max(40), z.number().int().min(1).max(99)).optional(),
+        /** stories it has seen through to their (first) end */
+        stories: z.array(z.string().max(40)).max(40).optional(),
         /** how worn the weapon in its hand is */
         durability: z.number().int().min(1).max(BALANCE.weapon.maxDurability).optional() }), req.body);
       const ch = await findLivingCharacter(db, account.id);
@@ -707,6 +716,10 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
           await tx.update(characters).set({ level: body.level, xp: 0, maxHp, hp: maxHp }).where(eq(characters.id, ch.id));
         }
         if (body.durability) await tx.update(inventoryItems).set({ durability: body.durability }).where(and(eq(inventoryItems.characterId, ch.id), eq(inventoryItems.equippedSlot, 'weapon')));
+        const at = now(), lived = QUESTS.filter((q) => body.stories?.includes(q.id));
+        if (lived.length) {
+          await tx.insert(characterQuests).values(lived.map((q) => ({ characterId: ch.id, questId: q.id, step: q.steps.at(-1)!.id, status: 'done' as const, ending: q.endings?.[0]?.id ?? null, startedAt: at, updatedAt: at }))).onConflictDoNothing();
+        }
         for (const [itemId, q] of Object.entries(body.items ?? {})) if (getItem(itemId)) await grantItem(tx, ch.id, itemId, q);
       });
       return { ok: true };

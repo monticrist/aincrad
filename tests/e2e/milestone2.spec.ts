@@ -106,10 +106,15 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   await expect(tactics).toHaveCount(0);
   await openView(page, '운용');
   const summary = page.getByRole('region', { name: '현재 운용' });
+  // how one goes out stays in reach (A63); every other control is closed
+  const onlyAttitude = async () => {
+    await expect(summary.getByRole('radiogroup')).toHaveCount(1);
+    await expect(summary.getByRole('radiogroup', { name: /사냥 태도/ })).toBeVisible();
+  };
   await expect(summary.getByText('기회 때만 · 슬랜트 자주')).toBeVisible();
   // the line that counts, not the slider's 0: out here it rests where it takes no new fight
   await expect(summary.getByText('HP 40% · 스트레스 60에 야영 · 사냥터에서 회복')).toBeVisible();
-  await expect(summary.getByRole('radiogroup')).toHaveCount(0);
+  await onlyAttitude();
   await openSetting(page, '소드 스킬');
   await expect(summary.getByRole('radiogroup', { name: '사용 성향' }).getByRole('radio', { name: '기회 때만' })).toBeChecked();
   const applyBtn = page.getByRole('button', { name: '운용 변경 적용' });
@@ -121,7 +126,7 @@ test('offline hunting with a safety policy, shop and equipment', async ({ page }
   await applyBtn.click();
   // applied: the controls close and the line shows the new doctrine
   await expect(page.getByText('지금부터 새 운용 방식이 적용됩니다.')).toBeVisible();
-  await expect(summary.getByRole('radiogroup')).toHaveCount(0);
+  await onlyAttitude();
   await expect(summary.getByText('적용 전', { exact: true })).toHaveCount(0);
   await expect(summary.getByText('방어 위주', { exact: false })).toBeVisible();
   await page.reload();

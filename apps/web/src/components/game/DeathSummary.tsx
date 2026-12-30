@@ -1,8 +1,9 @@
 import { ko, type DeathView } from '@aincrad/shared';
 import { getSkill } from '@aincrad/game-data/public';
 import { duration, fmt } from '../../lib/format.ts';
+import { LifeStory } from './LifeStory.tsx';
 
-/** Death record: what died with the character (잃은 것) vs what the account keeps (남은 것). */
+/** Death record: what died with the character (잃은 것) vs what the account keeps (남은 것), and before both what it did in its time. */
 export function DeathSummary({ d }: { d: DeathView }) {
   return (
     <div className="death">
@@ -14,6 +15,7 @@ export function DeathSummary({ d }: { d: DeathView }) {
           <div><dt>{ko.death.lived}</dt><dd className="num">{duration(d.livedMs)}</dd></div>
         </dl>
       </div>
+      <LifeStory of={d.life} name={d.characterName} />
       <div className="death-split">
         <section className="death-col" data-kind="lost" aria-labelledby="death-lost">
           <h2 id="death-lost">{ko.death.lost}</h2>

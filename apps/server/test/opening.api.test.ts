@@ -168,6 +168,49 @@ describe('the first quarter of an hour (A61)', () => {
     expect((await p.dash()).opening).toMatchObject({ phase: 'together' });
   });
 
+  it('remembers whoever went out of that gate before: on the plaque, and by who walked with them (A66)', async () => {
+    const p = await newcomer('PlaqueOne');
+    expect((await p.dash()).opening!.mournsKo).toBeNull();
+    const traces = async () => ((await p.get('/api/hunting/areas')).json() as { towns: { id: string; traces?: string[] }[] }).towns.find((x) => x.id === 'f1-town-of-beginnings')!.traces ?? [];
+    expect(await traces()).toEqual([]);
+    await p.says('/api/opening', { answer: 'together' });
+    await p.sure();
+    await p.until('brother');
+    await p.says(`/api/quests/${OPENING_STORY}/advance`, { branch: 'home' });
+    for (let i = 0; i < 4 && (await p.dash()).character!.activity; i++) t += 8 * BOUT;
+    expect(await p.says(`/api/quests/${OPENING_STORY}/advance`)).toBe('ok');
+    const first = await p.row();
+    await handle.db.insert(characterQuests).values({ characterId: first.id, questId: 'f1-post', step: getQuest('f1-post')!.steps[0]!.id, startedAt: new Date(t), updatedAt: new Date(t) });
+    const kill = async (ch: typeof first) => handle.db.transaction((tx) => killCharacter(tx, ch, ch.level, { monsterId: 'frenzyBoar', abilityId: null, damage: 9, hpBefore: 3 }, WEST, [], new Date(t)));
+    await kill(first);
+
+    // what it did is told before what it lost
+    const told = (await p.dash()).death!.life, home = getQuest(OPENING_STORY)!.endings!.find((e) => e.id === 'home')!;
+    expect(told).toMatchObject({
+      stories: [{ nameKo: getQuest(OPENING_STORY)!.nameKo, endingKo: home.nameKo, traceKo: home.trace.textKo }],
+      unfinished: [getQuest('f1-post')!.nameKo], helped: [], troubles: [], bosses: [], engravedBy: getNpc(MIO)!.nameKo,
+    });
+
+    // Mio has not forgotten, and the name stands inside the gate
+    await p.post('/api/death/acknowledge');
+    await p.born('PlaqueTwo');
+    const met = (await p.dash()).opening!;
+    expect(met.mournsKo).toContain('PlaqueOne.');
+    expect(met.mournsKo).not.toContain('{name}');
+    expect(await traces()).toEqual([expect.stringContaining('‘PlaqueOne’의 이름이 있다')]);
+
+    // who turned her down is on the plaque like everybody, and no companion of hers
+    await p.says('/api/opening', { answer: 'alone' });
+    await kill(await p.row());
+    expect((await p.dash()).death!.life).toMatchObject({ stories: [], unfinished: [], engravedBy: null });
+    await p.post('/api/death/acknowledge');
+    await p.born('PlaqueThree');
+    expect((await p.dash()).opening!.mournsKo).toContain('PlaqueOne.');
+    expect(await traces()).toEqual([expect.stringContaining('‘PlaqueTwo’, ‘PlaqueOne’의 이름이 있다')]);
+    // somebody else's dead are nobody else's to read
+    expect((await (await newcomer('PlaqueEye')).dash()).opening!.mournsKo).toBeNull();
+  });
+
   it('is over for whoever goes out by itself without a word, and the child is heard of on the way back', async () => {
     const p = await newcomer('OpenSeven');
     expect(await p.says('/api/activity/start', { type: 'hunting', areaId: WEST, policy: STARTING_POLICY, acknowledgeRisk: true })).toBe('ok');

@@ -103,6 +103,8 @@ export interface QuestBeside {
   asksKo: string;
   grownKo: string;
   partsKo: string;
+  /** what they add for whoever comes after somebody they went out of this gate with; {name} is the one who did not come back (A66) */
+  mournsKo: string;
   steps: Record<string, Partial<Pick<QuestStepDef, 'textKo' | 'requirement' | 'requirementKo' | 'asidesKo'>> & { branches?: Record<string, Pick<QuestChoiceDef, 'reward' | 'homeward'>> }>;
   endings: Record<string, Partial<Pick<QuestEndingDef, 'textKo' | 'reward'>>>;
 }

@@ -5,7 +5,7 @@ import { randomInt } from 'node:crypto';
 import { and, asc, eq, inArray, lte, or, sql } from 'drizzle-orm';
 import { BALANCE, TRAINING_LOCATION_ID, getHuntingArea, getItem, getMonster, getNpc, getSkill, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
 import {
-  addAttackStats, boutsToGround, characterFeatures, enterTown, getTown, leaveTown, setOut, setOutFor, townKnown, turnTo, maxHpFor, mergePartyPsycheReport, mergePsycheReport, npcAlly, playerAlly, huntInTurns, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
+  addAttackStats, boutsToGround, characterFeatures, enterTown, getTown, leaveTown, setOut, setOutFor, townKnown, turnTo, maxHpFor, mergePartyPsycheReport, mergePsycheReport, npcAlly, playerAlly, huntInTurns, goesFurther, riskWith, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
   type CampReport, type HuntParty, type HuntSkill, type HuntState,
   huntRules, repairLine, moveConditions, fieldSuggestion, CAMP_FOOD, mergeCampReport, bountyOn, groundMood, groundNow, worldStepAt, worldStepStart,
 } from '@aincrad/game-engine';
@@ -235,12 +235,12 @@ async function huntPartyFor(
 }
 
 /** What the feed says of a hunt settled in one go: one line, however many steps of the world it went through. */
-interface Told { id?: number; sum?: { areaId: string; bouts: number; kills: number; xp: number; col: number; drops: Record<string, number>; potionsUsed: number; newFragments: number; upgradedFragments: number; minHp: number; predictedEvades: number }; camp?: CampReport }
+interface Told { id?: number; sum?: { areaId: string; bouts: number; kills: number; chiefs?: number; xp: number; col: number; drops: Record<string, number>; potionsUsed: number; newFragments: number; upgradedFragments: number; minHp: number; predictedEvades: number }; camp?: CampReport }
 async function tellHunt(tx: Tx, characterId: string, told: Told, now: NonNullable<Told['sum']>, camp: CampReport, at: Date) {
   const was = told.sum;
   told.camp = mergeCampReport(told.camp, camp);
   told.sum = !was ? now : {
-    ...now, bouts: was.bouts + now.bouts, kills: was.kills + now.kills, xp: was.xp + now.xp, col: was.col + now.col, drops: addCounts(was.drops, now.drops),
+    ...now, bouts: was.bouts + now.bouts, kills: was.kills + now.kills, chiefs: (was.chiefs ?? 0) + (now.chiefs ?? 0), xp: was.xp + now.xp, col: was.col + now.col, drops: addCounts(was.drops, now.drops),
     potionsUsed: was.potionsUsed + now.potionsUsed, newFragments: was.newFragments + now.newFragments, upgradedFragments: was.upgradedFragments + now.upgradedFragments,
     minHp: Math.min(was.minHp, now.minHp), predictedEvades: was.predictedEvades + now.predictedEvades,
   };
@@ -336,6 +336,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     allyStress: { ...prev.allyStress, ...r.allyStress },
     restingAllies: r.left.length ? [...prev.restingAllies ?? [], ...r.left] : prev.restingAllies,
     kills: addCounts(prev.kills, r.kills),
+    ...((prev.chiefs || r.chiefs) && { chiefs: addCounts(prev.chiefs, r.chiefs ?? {}) }),
     drops: addCounts(prev.drops, r.drops),
     potionsUsed: (prev.potionsUsed ?? 0) + r.potionsUsed,
     damageTaken: (prev.damageTaken ?? 0) + r.damageTaken,
@@ -370,17 +371,17 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     minHpFraction: Math.min(prev.minHpFraction ?? 1, r.minHpFraction),
     stopReason: r.stopReason ?? prev.stopReason ?? null,
     towns: area.roads.map((road) => road.town).filter((id) => townKnown(id, heard)),
-    risk: estimateAreaRisk(area, { has: (f) => heard(f) !== undefined }, r.state.level),
+    risk: act.params.travelTo ? prev.risk : riskWith(estimateAreaRisk(area, { has: (f) => heard(f) !== undefined }, r.state.level), policy, 1 + (party?.allies.length ?? 0)),
   };
   for (const town of r.townsFound) await addEvent(tx, ch.id, 'town_found', { town: town.id, by: town.by, areaId: area.id, ...(town.turned && { turned: true }) }, settledTo);
   // A hired NPC worn out on a hunt without camp breaks has gone home; it is not taken out again on this expedition.
   for (const a of party?.allies.filter((ally) => r.left.includes(ally.key)) ?? []) {
     await addEvent(tx, ch.id, 'npc_rest_requested', { name: a.nameKo, stress: Math.round(r.allyStress[a.key]!) }, settledTo);
   }
-  const killsN = Object.values(r.kills).reduce((s, v) => s + v, 0);
+  const killsN = Object.values(r.kills).reduce((s, v) => s + v, 0), chiefs = Object.values(r.chiefs ?? {}).reduce((s, v) => s + v, 0);
   await addDeeds(tx, ch.id, area.id, killsN, step, worldStepAt(now.getTime()));
   await tellHunt(tx, ch.id, told, {
-    areaId: area.id, bouts: r.boutsUsed, kills: killsN, xp: r.xpGained, col, drops: r.drops,
+    areaId: area.id, bouts: r.boutsUsed, kills: killsN, chiefs, xp: r.xpGained, col, drops: r.drops,
     potionsUsed: r.potionsUsed, newFragments, upgradedFragments: upgraded, minHp: Math.round(r.minHpFraction * 100), predictedEvades: r.predictedEvades,
   }, r.camp, settledTo);
   for (const lv of r.levelsGained) await addEvent(tx, ch.id, 'level_up', { level: lv }, settledTo);
@@ -392,7 +393,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   // Home for a repair only (A58): the weapon is seen to, and the hunt goes on where it was.
   const goesOn = r.outcome === 'withdrawn' && report.stopReason === 'worn' && !act.params.travelTo && inHand ? inHand : null;
   await noteAbsence(tx, ch, now, {
-    sums: { bouts: r.boutsUsed, kills: killsN, xp: r.xpGained, col, levels: r.levelsGained.length, learned: newFragments, potions: r.potionsUsed },
+    sums: { bouts: r.boutsUsed, kills: killsN, chiefs, xp: r.xpGained, col, levels: r.levelsGained.length, learned: newFragments, potions: r.potionsUsed },
     areaId: area.id, from: base, boutMs: HUNT_BOUT_MS, closest: r.closest, dead: r.outcome === 'dead',
     end: reached && !goesOn ? { at: settledTo.getTime(), how: backInTown && r.outcome === 'escaped' ? 'escaped' : 'withdrawn', town: reached.id, reason: act.params.travelTo ? 'trip' : report.stopReason ?? null } : null,
   });
@@ -661,7 +662,9 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     // It would turn round after the first fight, or lose the weapon in it (A58). Repairs are free in every town.
     if (loaded.state.weaponDurability! <= repairLine(req.policy)) throw new GameError('weapon_worn');
     checkHuntChoices(req.policy, loaded.state.weaponSkill, at.facts, ch.huntingPolicy);
-    const risk = estimateAreaRisk(area, at.facts, ch.level);
+    // a walk to another town is only a walk; whoever goes out to hunt may go out to look for trouble (A63)
+    const known = estimateAreaRisk(area, at.facts, ch.level), mates = await matesOf(tx, ch.id);
+    const risk = route ? known : riskWith(known, req.policy, mates?.rows.length ?? 1);
     if (needsWord(risk) && !req.acknowledgeRisk) throw new GameError('risk_not_acknowledged');
     await replaceActivity(tx, ch, now);
     // what became of the last hunt has had its time once the next one begins (A62)
@@ -671,7 +674,7 @@ export async function startActivity(db: Db, accountId: string, req: StartActivit
     const road: ActivityState = route ? { phase: 'returning', returnLeft: route.bouts, walk: setOutFor(area, at.here, route.town, route.bouts) }
       : far > 0 ? { phase: 'approach', walk: setOut(at.here, far) } : { phase: 'hunting' };
     const tooStressed: string[] = [];
-    const departure = await huntPartyFor(tx, ch, await matesOf(tx, ch.id), area.id, road.phase === 'hunting', {}, { tooStressed });
+    const departure = await huntPartyFor(tx, ch, mates, area.id, road.phase === 'hunting', {}, { tooStressed });
     for (const key of tooStressed) {
       await addEvent(tx, ch.id, 'npc_rest_requested', { name: getNpc(key.replace(/^npc:/, ''))?.nameKo ?? key, atDeparture: true }, now);
     }
@@ -736,7 +739,7 @@ export async function headHome(db: Db, accountId: string, town: string, now: Dat
  * Change the doctrine of the hunt in progress. Elapsed time is settled under the old policy first, so the change
  * only affects what happens from `now` on.
  */
-export async function updateHuntPolicy(db: Db, accountId: string, policy: HuntingPolicy, now: Date, saveOnly = false) {
+export async function updateHuntPolicy(db: Db, accountId: string, policy: HuntingPolicy, now: Date, saveOnly = false, acknowledgeRisk = false) {
   return db.transaction(async (tx) => {
     const ch = await lockLivingCharacter(tx, accountId);
     const settled = await settleLocked(tx, ch, now);
@@ -753,7 +756,13 @@ export async function updateHuntPolicy(db: Db, accountId: string, policy: Huntin
       await tx.update(characters).set({ huntingPolicy: policy }).where(eq(characters.id, ch.id));
       return;
     }
-    await tx.update(activities).set({ params: { ...act.params, policy } }).where(eq(activities.characterId, ch.id));
+    // a walk to another town stays a walk; a hunt made more dangerous than it was is asked about like one that begins (A63)
+    const area = act.params.travelTo ? undefined : getHuntingArea(act.params.areaId!), mates = await matesOf(tx, ch.id);
+    const known = area && estimateAreaRisk(area, (await sharedFacts(tx, ch, ['monster:'])).facts, ch.level), hunters = mates?.rows.length ?? 1;
+    if (known && !acknowledgeRisk && act.params.policy && goesFurther(known, act.params.policy, policy, hunters)) throw new GameError('risk_not_acknowledged');
+    await tx.update(activities).set({
+      params: { ...act.params, policy }, ...(known && act.state && { state: { ...act.state, risk: riskWith(known, policy, hunters) } }),
+    }).where(eq(activities.characterId, ch.id));
     await tx.update(characters).set({ huntingPolicy: policy }).where(eq(characters.id, ch.id));
     await addEvent(tx, ch.id, 'hunt_policy_changed', { areaId: act.params.areaId }, now);
   });

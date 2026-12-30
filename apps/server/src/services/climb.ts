@@ -10,7 +10,7 @@ import { bookings } from './raidRoster.ts';
 
 /**
  * The Monument of Swordsmen: written once, by the raid that broke through the floor (A40). Of several parties only the
- * leaders are named; a party that did it alone is named to the last member. The Last Attack stands beside them.
+ * leaders are named, and of the people of a town (A64) whoever walked ahead; a party that did it alone is named to the last member. The Last Attack stands beside them.
  */
 export async function engrave(
   tx: Tx, floor: number, battle: { id: string; raidId: string | null; startedAt: Date; encounterId: string; init: CombatInit },
@@ -24,9 +24,11 @@ export async function engrave(
     .innerJoin(characters, eq(characters.id, parties.leaderCharacterId)).where(inArray(parties.id, ids));
   const names: MonumentName[] = ids.length === 1
     ? fighters.map((c) => ({ characterId: c.characterId ?? null, name: c.nameKo, party: led[0]?.party ?? '' }))
-    : ids.flatMap((id) => {
+    : ids.flatMap((id): MonumentName[] => {
       const p = led.find((x) => x.id === id);
-      return p ? [{ characterId: p.leaderId, name: p.leader, party: p.party }] : [];
+      const town = battle.init.companies?.[id];
+      return p ? [{ characterId: p.leaderId, name: p.leader, party: p.party }]
+        : town ? [{ characterId: null, name: fighters.find((c) => c.partyId === id)!.nameKo, party: town }] : [];
     });
   const [before] = await tx.select({ n: sql<number>`count(*)::int` }).from(battles).where(and(eq(battles.encounterId, battle.encounterId), lt(battles.startedAt, battle.startedAt)));
   const [f] = await tx.select({ openedAt: worldFloors.openedAt }).from(worldFloors).where(eq(worldFloors.floor, floor));
@@ -58,11 +60,11 @@ async function monument(db: Db, floors: (typeof worldFloors.$inferSelect)[], meI
   const dead = new Set(ids.length ? (await db.select({ id: characters.id }).from(characters).where(and(inArray(characters.id, ids), eq(characters.status, 'dead')))).map((x) => x.id) : []);
   const bearer = (id: string | null) => ({ fallen: id !== null && dead.has(id), isMe: id === meId });
   return cleared.map((f) => {
-    const r = records.find((x) => x.floor === f.floor)?.record;
+    const row = records.find((x) => x.floor === f.floor), r = row?.record;
     return {
       floor: f.floor, clearedAt: f.bossDefeatedAt!.toISOString(),
       record: r ? {
-        raidName: r.raidName, attempts: r.attempts, openedAt: r.openedAt, durationMs: r.durationMs, parties: r.parties ?? 0,
+        battleId: row!.battleId, raidName: r.raidName, attempts: r.attempts, openedAt: r.openedAt, durationMs: r.durationMs, parties: r.parties ?? 0,
         lastAttack: r.lastAttack ? { name: r.lastAttack.name, kind: r.lastAttack.kind, ...bearer(r.lastAttack.characterId ?? null) } : null,
         names: (r.names ?? []).map((n) => ({ name: n.name, party: n.party, raidLeader: Boolean(n.raidLeader), npc: n.characterId === null, ...bearer(n.characterId) })),
       } : null,

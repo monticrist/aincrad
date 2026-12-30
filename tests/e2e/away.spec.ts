@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { sidewaysScroll } from './fixtures.ts';
-import { fullParty, get, hunt, newcomer, post, veteran } from './people.ts';
+import { born, fullParty, get, hunt, newcomer, post, veteran } from './people.ts';
 
 /**
  * Coming back after having been away (A62): the first page begins with the fight that came nearest to a death, told as a scene,
@@ -89,7 +89,12 @@ test('a failed request says so and can be asked again', async ({ page }) => {
 
 test('the page of a death begins with the last fight', async ({ page }, info) => {
   const shot = shots(page, info.project.name);
-  await newcomer(page.request, 'lastone');
+  // out of the gate with Mio, and then somewhere much too deep
+  const name = await born(page.request, 'lastone');
+  await post(page.request, '/api/opening', { answer: 'together', acknowledgeRisk: true });
+  await post(page.request, '/api/activity/stop');
+  for (let i = 0; i < 10 && (await get(page.request, '/api/dashboard')).character.activity; i++) await post(page.request, '/api/dev/advance', { minutes: 2 });
+  await post(page.request, '/api/dev/character', { level: 1, stories: ['f1-fisher', 'f1-medicine', 'f1-post', 'f1-tally'] });
   await post(page.request, '/api/activity/start', { type: 'hunting', areaId: 'f1-labyrinth-outskirts', acknowledgeRisk: true,
     policy: { potionAt: 0, disengageAt: 0, retreatAt: 0, crystalAt: null, swordSkills: 'aggressive' } });
   for (let i = 0; i < 30 && (await get(page.request, '/api/dashboard')).character; i++) await gone(page, 600, i === 0);
@@ -101,8 +106,24 @@ test('the page of a death begins with the last fight', async ({ page }, info) =>
   const blow = (await page.locator('.death .facts dd').first().textContent())!.match(/「(.+?)」/)?.[1];
   if (blow) await expect(last.getByRole('heading', { level: 3 })).toContainText(blow);
   await expect(last.locator('.scene-lines li').last()).toContainText('여기서 끝났다');
+  // what it did stands before what it lost (A66)
+  const life = page.getByRole('region', { name: '살아온 일' });
+  await expect(life.locator('.life-stories li')).toHaveCount(3);
+  await expect(life).toContainText('그 전에도 이야기 1편을 끝까지 보았다.');
+  await expect(life).toContainText('「서문을 나간 아이」의 끝은 보지 못했다.');
+  await expect(life.locator('.life-plaque')).toHaveText(`미오가 서문 안쪽 명판, 돌아오지 못한 사람들의 줄에 ‘${name}’ 이름을 새겼다.`);
   expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   if (info.project.name.startsWith('desktop')) expect(await screens(page)).toBeLessThanOrEqual(1.01);
   await expect(last.locator('.scene-lines li').last()).toHaveAttribute('data-now', '', { timeout: 30_000 });
   await shot('away-4-death');
+
+  // whoever comes next finds the name inside the gate
+  await page.getByRole('button', { name: '기록을 확인하고 새 캐릭터 만들기' }).click();
+  await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
+  await post(page.request, '/api/characters', { name: `${name}b`.slice(-16), startingWeapon: 'oneHandedSword' });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: '같이 나간다' })).toBeVisible();
+  await expect(page.locator('.story-text').last()).toContainText(`${name}.`);
+  if (info.project.name !== 'tablet-768') expect(await screens(page)).toBeLessThanOrEqual(1.01);
+  await shot('away-5-next');
 });

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import type { BattleView, ClimbResponse, DashboardResponse, PartyResponse, RaidResponse } from '@aincrad/shared';
+import { getMonster } from '@aincrad/game-data';
 import { runCombat } from '@aincrad/game-engine';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
@@ -143,6 +144,25 @@ describe('the climb: who broke through (A39, A40)', () => {
       { name: 'other', party: '둘째', raidLeader: false, npc: false, fallen: false, isMe: true },
     ]);
     expect(JSON.stringify(past)).not.toMatch(/koboldLord|일루팡|characterId/);
+
+    // whoever was not there may look back at the fight that opened the floor, and at no other (A65)
+    const stranger = await player('stranger');
+    expect(stone.record!.battleId).toBe(battleId);
+    expect((await stranger.get(`/api/battles/${lost}`)).statusCode).toBe(404);
+    const seen = (await stranger.get(`/api/battles/${battleId}`)).json() as BattleView;
+    expect(seen).toMatchObject({ onlooker: true, status: 'won', isLeader: false, partyId: null, directives: [], report: { mine: null, lastAttack: { nameKo: 'member', mine: false } } });
+    expect(seen.operation ?? null).toBeNull();
+    expect(seen.frames.length).toBeGreaterThan(10);
+    expect(seen.units.every((u) => !u.isMe)).toBe(true);
+    // the boss is a thing of the past; what stood beside it still lives elsewhere, and is named to those who have met it
+    expect(seen.units.find((u) => u.boss)!.nameKo).toBe('일루팡 더 코볼트 로드');
+    expect(seen.units.filter((u) => u.side === 'enemy' && !u.boss).every((u) => u.nameKo === '미확인 적')).toBe(true);
+    const sentinel = getMonster('ruinKoboldSentinel')!;
+    expect(JSON.stringify(seen)).not.toContain(sentinel.nameKo);
+    expect(seen.events.some((e) => e.discovery)).toBe(false);
+    expect((await stranger.post(`/api/battles/${battleId}/command`, { category: 'defense', directiveId: 'guard' })).statusCode).toBeGreaterThanOrEqual(400);
+    // whoever was there sees it as before
+    expect(((await other.get(`/api/battles/${battleId}`)).json() as BattleView).onlooker).toBeUndefined();
 
     // the names stay for good, struck through once their bearer dies
     await handle.db.update(characters).set({ status: 'dead', diedAt: new Date(t) }).where(eq(characters.id, member.id));

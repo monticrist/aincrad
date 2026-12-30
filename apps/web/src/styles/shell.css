@@ -301,7 +301,8 @@
   .dash-location h1 { font-size: var(--fs-lg); }
 }
 @media (min-width: 1024px) {
-  .create { max-width: 1180px; margin-top: var(--sp-4); }
+  .create:not(:has(.death)) { max-width: 1180px; }
+  .create { margin-top: var(--sp-4); }
   .create-form:has(.create-origin) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-5); }
   .create-form > .status-line { grid-column: 1 / -1; }
   /* the name and the way in: one line under both columns */

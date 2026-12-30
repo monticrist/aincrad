@@ -62,6 +62,32 @@ below it. The scene takes the place of 현재 활동 until it is read, and can b
 
 It changes nothing in a hunt: the same hunt comes out the same with the record or without it.
 
+### 3.0c How one goes out: careful, ordinary, rough (A63)
+Over the start button stand three attitudes and one line on what the chosen one does. Everything a hunt can be set to is still in 운용, and
+a hunt set by hand reads 「직접 정함」. An attitude is nothing but a set of those settings (`BALANCE.hunting.attitudes`, `withAttitude`), so what is
+shown there is what happens, and picking one never touches what it does not name.
+
+- **거칠게 has something to win.** A bold hunt used to die more for hardly more. Now it looks for **leaders** (우두머리): now and then the
+  strongest of a ground's creatures comes out, two levels higher, larger, with a health of its own that grows with the hunters it meets, worth
+  some twenty ordinary ones and dropping a dozen times as often (`BALANCE.hunting.chief`). It fights with what its species has. One is sought only
+  at good health, seen on the stage larger and by name, told of in the report, the feed and the return scene.
+- **What it does to the danger** is on the server's own risk label: seeking leaders raises it by a step (안전함 to 불확실, 불확실 to 위험), seeking groups alone
+  makes it the highest there is. Going out so, or making a running hunt more dangerous than it was, asks for the same word as a dangerous ground.
+- **Measured** on the first floor, 360 to 480 hours a cell, ten potions, by the server's own rules. XP an hour / deaths in 100 hours:
+
+| Ground, hunters | 조심히 | 보통 | 거칠게 |
+|---|---|---|---|
+| 서쪽 평원, Lv 1 alone | 50 / 0.2 | 57 / 0.6 | 84 / 0.2 |
+| 서쪽 평원, Lv 5 × 3 | 135 / 0 | 172 / 0 | 219 / 0.3 |
+| 동쪽 고개, Lv 5 alone | 83 | 105 | 150 |
+| 호른카 숲, Lv 1 alone | 42 / 2.3 | 46 / 5.8 | 54 / 10.8 |
+| 호른카 숲, Lv 5 × 6 | 149 / 0 | 262 / 0.4 | 332 / 9.7 |
+| 미궁 외곽, Lv 5 alone | 40 / 2.1 | 48 / 6.5 | 57 / 13.6 |
+| 미궁 외곽, Lv 8 × 6 | 232 / 0 | 293 / 1.0 | 360 / 12.2 |
+
+  Alone a leader comes one to three times an hour on the plain and about once in twenty hours before the labyrinth. A new character sent out alone
+  after groups was dead within the hour, 24 times out of 24: that setting is no part of any attitude for somebody alone, and says so.
+
 ### 3.1 One flow: hunting → exploration → growth → raid
 
 What the routine side earns is what the boss raid is prepared with:
@@ -92,9 +118,40 @@ Hunters are called home 10 minutes before; at the hour the raid sets out by itse
 behind. A beaten boss can never be fought again: forming, joining and booking are refused and gathered raids called off.
 
 **A raid is told how few it is (A61).** The fight is made for 48, and one party failing is meant. So the raid page, the booking and its
-confirmation name the present number beside that one. Under three quarters of it (`BALANCE.raid.thinBelow`) they say that it is hard to win so,
+confirmation name the present number beside that one. Under half of it (`BALANCE.raid.thinBelow`) they say that it is hard to win so,
 and how many raids of that size or smaller have all been lost, if any have. After a defeat with so few, the number is the first
 reason in the report, and the first line of the last record of whoever died. Nothing in the fight changes with it.
+
+**The towns come along (A64).** On a server with few people a full raid was out of reach for whoever plays alone. Now a town stands by whoever has
+seen one of its stories through: it sends six to the boss's door, its own adventurers first (the strongest, as their own lives have made them,
+none that somebody in the raid has hired) and then neighbours who are not for hire. They take no pay and can be asked again after a defeat.
+Floor 1 has seven towns; with one's own party that is a full raid of eight.
+- Only the raid leader asks a town along or lets it stay. It is enough that somebody in the raid has done something for it, and it goes home with them.
+- The parties of players have the first claim on a place: where one more joins a full raid, the town asked last stays at home, and the leader is told.
+- They fight as hired companions do, each town a party of its own with its own part in the plan, under the raid leader's directives and orders.
+  On the monument the one who walked ahead of them stands beside the leaders.
+- The raid page shows who has come on the steps of the meeting place, a seat for everybody still missing, and what somebody out of the story
+  says. Towns one has done nothing for are named only if one knows them. Of the people it shows a name and a trade, never what they can do.
+
+**The boss is as strong before a few as before a full raid (A64).** Its health used to shrink with every party that was missing, so that four
+parties did as well as eight and gathering more meant nothing; the warning of A61 was not true. Now it has what eight parties give it, whoever
+comes (`bossHpPerExtraParty`; a full raid fights the boss it always did). Measured in the battle the server makes: one player of Lv 8 with iron, five
+companions and N towns, a week and three weeks into everybody's lives.
+
+| Parties | Before: won | Now: won | How long |
+|---|---|---|---|
+| 1 | 0 of 12 | not measured again (harder) | dead in two minutes |
+| 3 | not measured | 0 of 8 | time runs out with 3 to 40 % left |
+| 4 | 12 of 12 | 7 of 8 | 10 to 11½ of the twelve minutes |
+| 5, 6 | not measured | 16 of 16 | 9 to 12 minutes |
+| 8 | 12 of 12 | the same fight | 9 to 11 minutes, 1 to 13 of 48 fall |
+
+In about two of five of the fights that were won the player fell. That is what the retreat line is for.
+
+**The fight that opened a floor is everybody's (A65).** A beaten boss is never fought again, so whoever came too late had nothing but a line on a
+stone. From the monument anybody can now look back at that fight, from its beginning, at once, twice or four times the pace. Every other
+fight stays with those who were in it: what a boss does is worth finding out while it stands. The boss is named to all; whatever else stood in the
+room still lives elsewhere, and somebody who has not met it sees 미확인 적 and 특수 공격. Looking on teaches the account nothing.
 
 What the raid gives back: Col, the same for every player who survives; experience, scaled by level; drops, each to one
 survivor at random; the Last Attack item; and the monument (`GET /api/climb?floor=`, 등반 page), which names the leaders
@@ -456,6 +513,13 @@ Kept (account): map knowledge fragments, monster knowledge fragments, unlocked t
 quests: that a story exists, what its steps ask for, how it can end.
 Never: revival, inherited power, inherited Col/items, prestige stats. Completed trades are not reversed.
 Rebuild target: ~1 day of play to contribute near the frontier (balance target, not a promise).
+
+**What a life came to (A66).** The page of a death tells how it ended, then what the character did in its time, and only then what is gone and what
+stays: the last three stories it saw through and what has stayed behind in the towns because of them, bosses it stood before, troubles it helped to
+end, towns it found, stories nobody will see the end of now. Its name goes on the plaque inside the west gate, put there by the companion of its
+stories if there was one. The next character of the account finds the name among the traces of the first town, and is spoken to at the gate by
+somebody who remembers whoever went out with them before. It is read out of records the server keeps anyway (`services/life.ts`); nothing is counted or compared,
+nobody else is shown it, and nothing is easier or harder for it.
 
 ## 7. Knowledge (Milestone 3, schema from M1)
 Knowledge = set of fragment IDs (`map:<floor>:<cell>:<detail>`, `monster:<id>:<fact>`), each with a confidence state

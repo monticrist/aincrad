@@ -3,6 +3,7 @@ import { ko, type CharacterView, type HuntingPolicy, type RoleId, type SwordMast
 import { BALANCE, type SwordSkillDef } from '@aincrad/game-data/public';
 import { Folds, type Fold } from '../ui/Folds.tsx';
 import { Plate } from '../ui/Plate.tsx';
+import { AloneAgainstGroups, AttitudeChoice } from './Attitude.tsx';
 import { CombatRules, doctrineLines, KitRules, PartyRules, SwordRules, type DoctrinePart } from './CombatDoctrine.tsx';
 import { HuntingSafetyPolicy } from './HuntingSafetyPolicy.tsx';
 import { RestPolicy } from './Rest.tsx';
@@ -15,12 +16,14 @@ export const settingId = (part: DoctrinePart) => `doctrine-${part}`;
  * Everything the player decides about how a hunt is fought, a line for each: what it stands at is always in sight, its
  * controls open one at a time. `active` is what a running hunt goes by; a line that was changed but not applied says so.
  */
-export function HuntSettings({ c, policy, active, onChange, open, onOpen, potions, crystals, moves, all, proficiency, basicMs, enemies, weapon, role, party }: {
+export function HuntSettings({ c, policy, active, onChange, open, onOpen, potions, crystals, moves, all, proficiency, basicMs, enemies, weapon, role, party, hunters }: {
   c: CharacterView; policy: HuntingPolicy; active: HuntingPolicy | null; onChange: (p: HuntingPolicy) => void;
   open: string | null; onOpen: (id: string | null) => void;
   potions: number; crystals: number;
   moves: SwordMasteryView[]; all: readonly SwordSkillDef[]; proficiency: number | null; basicMs?: number; enemies: EnemyRhythm[];
   weapon: WeaponType | null; role: RoleId | null;
+  /** how many go out together, the character among them */
+  hunters: number;
   /** the party timeline and the leader's orders */
   party: ReactNode;
 }) {
@@ -40,7 +43,7 @@ export function HuntSettings({ c, policy, active, onChange, open, onOpen, potion
       <p className="faint">{ko.hunting.recoveryNote(BALANCE.hunting.field.forcedRest * 100)}</p>
     </div>),
     ...(weapon ? [
-      line('combat', D.combat, <CombatRules {...edit} />),
+      line('combat', D.combat, <><CombatRules {...edit} /><AloneAgainstGroups policy={policy} hunters={hunters} /></>),
       line('swords', D.swords, <SwordRules {...edit} moves={moves} all={all} proficiency={proficiency} basicMs={basicMs} enemies={enemies} role={role} />),
       line('kit', `${ko.kit.style} · ${ko.kit.position}`, <KitRules {...edit} weapon={weapon} role={role} />),
       line('party', D.party, <PartyRules {...edit} party={party} />),
@@ -48,6 +51,8 @@ export function HuntSettings({ c, policy, active, onChange, open, onOpen, potion
   ];
   return (
     <Plate title={active ? D.summary.title : D.title} id="combat-doctrine" flush>
+      {/* in town it stands over the button that sets out */}
+      {active && <div className="hunt-pad"><AttitudeChoice {...edit} hunters={hunters} potions={potions} /></div>}
       <Folds items={items} open={open} onOpen={onOpen} />
     </Plate>
   );

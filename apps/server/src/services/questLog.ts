@@ -11,6 +11,7 @@ import {
 import type { Db, Tx } from '../db/client.ts';
 import { accounts, characterQuests, characters, partyMembers, questNotices } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
+import { townOfStory } from './companies.ts';
 import { errandGlance, errandViews } from './errands.ts';
 import { findLivingCharacter, lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { addEvent, audit } from './events.ts';
@@ -313,6 +314,8 @@ interface Sight {
   weapon: WeaponType;
   seenAt: Date | null;
   now: Date;
+  /** nobody has broken through this floor yet */
+  bossStands: boolean;
 }
 
 const giverView = (q: QuestDef) => (q.giver ? { nameKo: q.giver.nameKo, townKo: getTown(q.giver.town)!.nameKo } : null);
@@ -394,6 +397,7 @@ async function storyView(db: Db, def: Story, row: QuestRow | undefined, s: Sight
       limitHours: q.limit?.hours ?? null, deadline: deadline === null ? null : new Date(deadline).toISOString(),
       quarry: goal ? { seeking: active!.seeking, areaKo: getHuntingArea(goal.areaId)!.nameKo, monsterKo: getMonster(goal.monsterId)!.nameKo } : null,
       ending: ending ? { ...endingText(ending.id), textKo: ending.textKo } : null,
+      standsKo: ending && s.bossStands && townOfStory(q.id) ? getTown(townOfStory(q.id)!)!.nameKo : null,
       otherEndings: (q.endings ?? []).filter((e) => e !== ending && knows(F.ending(q.id, e.id))).map((e) => endingText(e.id)),
       record: record.length, posted: record.filter((id) => s.posted.has(id)).length,
     },
@@ -416,29 +420,29 @@ export async function storyOf(db: Db, ch: CharacterRow, questId: string, now: Da
   const def = STORIES.find((q) => q.id === questId), [row] = await db.select().from(characterQuests).where(rowOf(ch.id, questId));
   if (!def || !row) return null;
   const quest = lived(def, row);
-  const [{ facts, told }, here, weapon, maps] = await Promise.all([
+  const [cleared, { facts, told }, here, weapon, maps] = await Promise.all([floorCleared(db, def.floor),
     sharedFacts(db, ch, [`quest:${questId}:`]), standingIn(db, ch), weaponOf(db, ch), mapsFor(db, ch.accountId, [quest])]);
-  return { row, quest, view: await storyView(db, def, row, { ch, here, facts, told, now, weapon, posted: new Set(), seenAt: null, cells: cellsIn(maps) }) };
+  return { row, quest, view: await storyView(db, def, row, { ch, here, facts, told, now, weapon, posted: new Set(), seenAt: null, bossStands: !cleared, cells: cellsIn(maps) }) };
 }
 
 export async function questsResponse(db: Db, accountId: string, now: Date): Promise<QuestsResponse> {
   const ch = await findLivingCharacter(db, accountId);
   if (!ch) throw new GameError('no_character');
   const rows = await db.select().from(characterQuests).where(eq(characterQuests.characterId, ch.id));
-  const [{ facts, told }, here, notices, [account], weapon] = await Promise.all([
+  const [cleared, { facts, told }, here, notices, [account], weapon] = await Promise.all([floorCleared(db, ch.floor),
     sharedFacts(db, ch, ['quest:']), standingIn(db, ch), db.select().from(questNotices), db.select().from(accounts).where(eq(accounts.id, accountId)), weaponOf(db, ch),
   ]);
   const active = (q: QuestDef) => rows.some((r) => r.questId === q.id && r.status === 'active');
   // a floor's quests are taken and done on it; what one has begun elsewhere stays in the log (A43)
   const listed = QUESTS.filter((q) => active(q) || (q.floor === ch.floor && (!isStory(q) || facts.has(F.lead(q.id)) || rows.some((r) => r.questId === q.id))));
-  const sight: Sight = { ch, here, facts, told, now, weapon, posted: new Set(notices.map((n) => n.fragmentId)), seenAt: account?.questsSeenAt ?? null,
+  const sight: Sight = { ch, here, facts, told, now, weapon, posted: new Set(notices.map((n) => n.fragmentId)), seenAt: account?.questsSeenAt ?? null, bossStands: !cleared,
     cells: cellsIn(await mapsFor(db, accountId, listed.filter(active))) };
   const quests = await Promise.all(listed.map((q) => {
     const row = rows.find((r) => r.questId === q.id);
     return isStory(q) ? storyView(db, q, row, sight) : mainQuestView(db, ch, q, row);
   }));
   return {
-    quests, floorCleared: await floorCleared(db, ch.floor), townKo: here ? getTown(here)!.nameKo : null,
+    quests, floorCleared: cleared, townKo: here ? getTown(here)!.nameKo : null,
     toldHere: STORIES.some((q) => q.floor === ch.floor), notices: noticesView(notices, sight),
     errands: await errandViews(db, ch, here, sight.seenAt), askedHere: ERRANDS.some((e) => e.floor === ch.floor),
   };

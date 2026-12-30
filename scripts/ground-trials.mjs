@@ -6,15 +6,17 @@
 // node --import tsx scripts/ground-trials.mjs [floor] [hours per row] [ground id part…]      e.g. 1 60 marsh keep
 // CASES=lv5,lv5:3   which hunters (see HUNTERS; `:n` = with companions, n in all)      TOWNS=gate   only the gate town known
 // CREW=file.json[:id,id…]   companions as career-trials.mjs saved them (OUT=…), in this order, instead of the first floor's six
+// ATTITUDE=careful|normal|rough   how they go out (A63); left out: as a new character does      POTIONS=10   in the pack      SEED=2
 // TRAITS=1   somebody else sets out each time, with two innate traits as every character has; without it nobody has any
 import { readFileSync } from 'node:fs';
 import { BALANCE, FLOORS, HUNTING_AREAS, NPC_ADVENTURERS, shopWeapon } from '@aincrad/game-data';
-import { STARTING_POLICY, boutsToGround, characterFeatures, gateTown, npcAlly, setOut, simulateHunting, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
+import { STARTING_POLICY, withAttitude, boutsToGround, characterFeatures, gateTown, npcAlly, setOut, simulateHunting, townFragment, townRoutes, turnTo } from '@aincrad/game-engine';
 import { liveState } from '../packages/game-engine/test/hunting-helpers.ts';
 
 const [floor = 1, hours = 60] = process.argv.slice(2, 4).map(Number);
 const wanted = process.argv.slice(4);
 const HOUR = 3600 / BALANCE.hunting.boutSeconds, longest = Number(process.env.OUT ?? 4) * HOUR;
+const POLICY = process.env.ATTITUDE ? withAttitude(STARTING_POLICY, process.env.ATTITUDE) : STARTING_POLICY;
 const iron = shopWeapon('oneHandedSword', 1), G = BALANCE.gear;
 const geared = (level, prof) => {
   const s = liveState({ level, weapon: iron.id, prof, armorDef: G.firstArmor + G.armorPerFloor * (floor - 1), potions: 5 });
@@ -39,7 +41,7 @@ const knows = (t) => t === gate || process.env.TOWNS !== 'gate';
 const told = Object.fromEntries(towns.filter(knows).map((t) => [townFragment(t), 'verified']));
 
 function trial(area, { hunter, size }) {
-  const fresh = { ...HUNTERS[hunter](), told, ...(size > 1 && { party: { role: 'striker', leader: true, allies: TEAM.slice(0, size - 1) } }) };
+  const own = HUNTERS[hunter](), fresh = { ...own, potions: Number(process.env.POTIONS ?? own.potions), told, ...(size > 1 && { party: { role: 'striker', leader: true, allies: TEAM.slice(0, size - 1) } }) };
   let born = 0;
   /** a rested hunter leaving a town: near grounds at once, far ones on foot */
   const leave = (here) => {
@@ -48,17 +50,17 @@ function trial(area, { hunter, size }) {
     return bouts > 0 ? { ...who, phase: 'approach', walk: setOut(here, bouts) } : who;
   };
   const best = area.roads.filter((r) => knows(r.town)).sort((a, b) => a.bouts - b.bouts)[0].town;
-  const sum = { kills: 0, xp: 0, col: 0, dead: 0, deadOnRoad: 0, trips: 0, road: 0, rest: 0, packs: 0 };
+  const sum = { kills: 0, xp: 0, col: 0, dead: 0, deadOnRoad: 0, trips: 0, road: 0, rest: 0, packs: 0, chiefs: 0 };
   const outings = [];
-  let state = leave(best), rng = 1, out = 0;
+  let state = leave(best), rng = Number(process.env.SEED ?? 1), out = 0;
   for (let bout = 0; bout < hours * HOUR; bout++) {
     const walking = state.phase !== 'hunting';
-    const r = simulateHunting(state, area, STARTING_POLICY, 1, rng);
+    const r = simulateHunting(state, area, POLICY, 1, rng);
     rng = r.rngState;
     out++;
     sum.road += +walking; sum.rest += r.camp.settled + r.camp.rested;
     sum.kills += Object.values(r.kills).reduce((a, b) => a + b, 0);
-    sum.xp += r.xpGained; sum.col += r.col; sum.packs += r.packs;
+    sum.xp += r.xpGained; sum.col += r.col; sum.packs += r.packs; sum.chiefs += Object.values(r.chiefs ?? {}).reduce((a, b) => a + b, 0);
     if (r.outcome === 'continue') {
       const recalled = out >= longest && r.state.phase === 'hunting' ? { ...turnTo(area, best, r.state), camp: undefined } : {};
       // the same hunter throughout: what is measured is the ground, not what a long hunt teaches
@@ -72,7 +74,7 @@ function trial(area, { hunter, size }) {
   }
   const mid = outings.sort((a, b) => a - b)[Math.floor(outings.length / 2)];
   return { kills: sum.kills / hours, xp: sum.xp / hours, col: sum.col / hours, dead: 100 * sum.dead / hours, onRoad: 100 * sum.deadOnRoad / hours,
-    outing: mid === undefined ? hours * 60 : mid / HOUR * 60, road: 100 * sum.road / (hours * HOUR), rest: 100 * sum.rest / (hours * HOUR), packs: sum.packs / hours };
+    outing: mid === undefined ? hours * 60 : mid / HOUR * 60, road: 100 * sum.road / (hours * HOUR), rest: 100 * sum.rest / (hours * HOUR), packs: sum.packs / hours, chiefs: sum.chiefs / hours };
 }
 
 const n = (v, d = 0) => v.toFixed(d).padStart(6);
@@ -81,6 +83,6 @@ for (const area of Object.values(HUNTING_AREAS).filter((a) => a.floor === floor 
   console.log(`${area.id} ${area.nameKo}`);
   for (const c of cases) {
     const r = trial(area, c);
-    console.log(`  ${`${c.hunter}${c.size > 1 ? ` ×${c.size}` : ''}`.padEnd(8)} kills/h${n(r.kills)}  xp/h${n(r.xp)}  col/h${n(r.col)}  dead${n(r.dead, 1)} (${r.onRoad.toFixed(1)})  outing${n(r.outing)}  road%${n(r.road)}  rest%${n(r.rest)}  groups/h${n(r.packs)}`);
+    console.log(`  ${`${c.hunter}${c.size > 1 ? ` ×${c.size}` : ''}`.padEnd(8)} kills/h${n(r.kills)}  xp/h${n(r.xp)}  col/h${n(r.col)}  dead${n(r.dead, 1)} (${r.onRoad.toFixed(1)})  outing${n(r.outing)}  road%${n(r.road)}  rest%${n(r.rest)}  groups/h${n(r.packs)}  leaders/h${n(r.chiefs, 2)}`);
   }
 }

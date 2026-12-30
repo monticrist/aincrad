@@ -7,6 +7,7 @@ import { absences, activities, characterDeaths, characterSkills, characters, gar
 import { GameError } from '../errors.ts';
 import { lastFight } from './absence.ts';
 import type { CharacterRow } from './characters.ts';
+import { lifeOf } from './life.ts';
 import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
 import { fragmentSet } from './knowledge.ts';
@@ -87,6 +88,7 @@ export async function pendingDeathView(db: Db, accountId: string): Promise<Death
     },
     retained: { fragments: known.size, tactics: 0 },
     finalLog: d.finalLog,
+    life: await lifeOf(db, c.id),
   };
 }
 

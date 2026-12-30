@@ -36,7 +36,7 @@ export function describe(e: CharacterEventView, now: number): string {
       return p.activity === 'travel' ? E.travel_started(town)
         : p.activity === 'hunting' ? E.hunt_started(p.walk ? walkMinutes(Number(p.walk)) : null) : `${technique || skillName(p.skillId)} 훈련 시작`;
     case 'hunt_settled':
-      return `사냥 ${fmt(Math.max(1, Math.round((Number(p.bouts) * BALANCE.hunting.boutSeconds) / 60)))}분 · 처치 ${fmt(Number(p.kills))} · 경험치 +${fmt(Number(p.xp))} · 콜 +${fmt(Number(p.col))}${Number(p.potionsUsed) > 0 ? ` · 포션 ${p.potionsUsed}` : ''} · 최저 HP ${p.minHp}%`
+      return `사냥 ${fmt(Math.max(1, Math.round((Number(p.bouts) * BALANCE.hunting.boutSeconds) / 60)))}분 · 처치 ${fmt(Number(p.kills))}${Number(p.chiefs) > 0 ? ` (${ko.away.sum.chiefs} ${p.chiefs})` : ''} · 경험치 +${fmt(Number(p.xp))} · 콜 +${fmt(Number(p.col))}${Number(p.potionsUsed) > 0 ? ` · 포션 ${p.potionsUsed}` : ''} · 최저 HP ${p.minHp}%`
         + (restsIn(p.camp) > 0 ? ` · ${ko.hunting.rest.feed(restsIn(p.camp))}` : '')
         + (Number(p.newFragments) || Number(p.upgradedFragments) ? ` · ${ko.hunting.rules.gains(Number(p.newFragments ?? 0), Number(p.upgradedFragments ?? 0))}` : '')
         + (Number(p.predictedEvades) > 0 ? ` · ${ko.familiarity.predicted(Number(p.predictedEvades))}` : '');
@@ -56,7 +56,7 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'party_accepted': return E.party_accepted(String(p.party));
     case 'party_refused': return E.party_refused(String(p.party));
     case 'party_declined': return E.party_declined(String(p.name));
-    case 'raid_joined': return E.raid_joined(String(p.party));
+    case 'raid_joined': return E.raid_joined(String(p.party), typeof p.stays === 'string' ? p.stays : null);
     case 'raid_booked': return E.raid_booked(String(p.raid), appointment(Date.parse(String(p.startsAt)), now));
     case 'raid_unbooked': return E.raid_unbooked(String(p.raid));
     case 'raid_lapsed': return E.raid_lapsed(String(p.raid), String(p.why));

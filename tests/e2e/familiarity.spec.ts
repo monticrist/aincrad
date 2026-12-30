@@ -116,9 +116,10 @@ test('sparring, character ratings and field learning', async ({ page }, info) =>
   await openRatings.click();
   await openView(page, '특성·훈련');
   await expect(page.locator('.attr-practice-note')).toContainText('무기 숙련은 1000까지 오릅니다'); // floors do not cap it (GAME_DESIGN)
-  // the 30-ability catalog reports practice per attribute row: at least one attribute gained from this hunt
+  // what does nothing yet is not listed; the catalog reports practice per attribute row: at least one attribute gained from this hunt
   await openView(page, '능력치');
   const catalog = page.locator('.ability-catalog');
+  await expect(catalog).not.toContainText('예정');
   await expect(catalog.locator('.ability-row p').filter({ hasText: /^(개인|일반) 훈련 누적 \+/ }).filter({ hasNotText: '+0.00' }).first())
     .toContainText(/훈련 누적 \+\d+\.\d{2}/);
   await catalog.scrollIntoViewIfNeeded();

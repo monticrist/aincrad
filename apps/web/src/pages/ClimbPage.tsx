@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { Crown, Swords } from 'lucide-react';
+import { Crown, Play, Swords } from 'lucide-react';
 import { ko, type ClimbResponse, type FloorLimitsView } from '@aincrad/shared';
 import { api, ApiFailure } from '../api/client.ts';
 import { useGame } from '../api/GameContext.tsx';
@@ -147,6 +147,7 @@ function Monument({ res }: { res: ClimbResponse }) {
                       <Name of={m.record.lastAttack} /> {m.record.lastAttack.kind === 'npc' && <span className="faint">{K.hired}</span>}
                     </span>
                   )}
+                  {m.record.battleId && <Link className="btn cl-watch" data-kind="secondary" data-size="sm" to={`/battle/${m.record.battleId}`}><Play aria-hidden="true" strokeWidth={1.75} />{K.watch}</Link>}
                   <span className="faint">{m.record.parties > 1 ? K.leaders : K.wholeParty}</span>
                   <ul className="cl-names">
                     {m.record.names.map((n, i) => (

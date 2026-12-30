@@ -193,6 +193,9 @@
   .hloc-label { row-gap: 2px; }
   .htown-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px var(--sp-2); padding: var(--sp-1) var(--sp-3); }
   .departure .plate-body { gap: var(--sp-2); padding-block: var(--sp-3); }
+  /* what a creature trains is read under 몬스터별 here */
+  .hloc-trains { display: none; }
+  .hunt-town .hunt-start { gap: var(--sp-1); }
   .htown-main, .htown-go { display: contents; }
   .htown-main > *, .htown-head > .status-line { grid-column: 1 / -1; }
   .htown-head:has(> .htown-go) .htown-name { grid-column: 1 / 3; grid-row: 1; }

@@ -90,6 +90,8 @@ export interface MonsterDef {
    * table; in a group the others are of the species `company`, or there are none.
    */
   named?: { company?: string };
+  /** the leader of its kind, met by whoever looks for one (A63); made from its species by the hunt, never written down */
+  chief?: true;
   nativeFloor?: number;
   hintKo?: string;
   role: MonsterRoleId;

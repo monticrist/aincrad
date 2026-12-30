@@ -57,7 +57,7 @@ test('the monument keeps the party leaders and the Last Attack of the raid that 
         names: [name(0), name(1), name(3), name(4), name(5, { name: '하린', npc: true }), name(6, { name: '도윤', npc: true })],
         lastAttack: { name: '하린', kind: 'npc', fallen: false, isMe: false } } },
       { floor: 1, clearedAt: day(20), record: { raidName: '제1층 공략대', attempts: 3, openedAt: day(1), durationMs: 571_000, parties: 8,
-        names: Array.from({ length: 8 }, (_, i) => name(i)), lastAttack: { name: '검사2', kind: 'player', fallen: true, isMe: false } } },
+        names: Array.from({ length: 8 }, (_, i) => name(i)), lastAttack: { name: '검사2', kind: 'player', fallen: true, isMe: false }, battleId: 'b0000000-0000-4000-8000-000000000001' } },
     ],
   });
   await page.route('**/api/climb*', (r) => r.fulfill({ json: view(Number(new URL(r.request().url()).searchParams.get('floor') ?? 3)) }));
@@ -74,6 +74,8 @@ test('the monument keeps the party leaders and the Last Attack of the raid that 
   await expect(stones.nth(0).locator('.cl-last')).toContainText('하린');
   // the dead are marked with a word, not by the line through the name alone
   await expect(stones.nth(1).locator('.cl-last')).toContainText('사망');
+  // the fight itself can be looked back at, where it is kept (A65)
+  await expect(stones.getByRole('link', { name: '그날의 전투 보기' })).toHaveCount(1);
   await page.screenshot({ path: `test-results/screens/${info.project.name}/climb-stone.png`, fullPage: true });
   await page.getByRole('button', { name: '제1층', exact: true }).click();
   await expect(page.locator('#climb')).toContainText('「제1층 공략대」 공략대가 돌파했습니다. 이 층의 보스에는 다시 도전할 수 없습니다.');

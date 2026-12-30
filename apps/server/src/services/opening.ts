@@ -13,6 +13,7 @@ import { addFragments } from './knowledge.ts';
 import { estimateAreaRisk, needsWord } from './hunting.ts';
 import { readNpcCareers } from './npcCareer.ts';
 import { createParty, hireNpc, membershipOf } from './party.ts';
+import { walkedWith } from './life.ts';
 import { acceptQuest, storyOf } from './questLog.ts';
 import { standingIn } from './quests.ts';
 import { sharedFacts } from './towns.ts';
@@ -58,7 +59,9 @@ export async function openingView(db: Db, ch: CharacterRow, now: Date): Promise<
     // they stand at the gate, and only there
     if (await standingIn(db, ch) !== STORY.giver!.town) return null;
     const by = await whoAsks(db, ch.level);
-    return by === null ? null : { ...at, phase: 'meet', nameKo: getNpc(by)!.nameKo, saysKo: besideOf(STORY, by).beside!.asksKo, grownKo: null, quest: null };
+    if (by === null) return null;
+    const { asksKo, mournsKo } = besideOf(STORY, by).beside!, before = await walkedWith(db, ch.accountId, by);
+    return { ...at, phase: 'meet', nameKo: getNpc(by)!.nameKo, saysKo: asksKo, mournsKo: before && mournsKo.replace('{name}', () => before), grownKo: null, quest: null };
   }
   const story = await storyOf(db, ch, STORY.id, now), by = story?.row.opened[0]?.by;
   if (!story || !by) return null;
@@ -66,7 +69,7 @@ export async function openingView(db: Db, ch: CharacterRow, now: Date): Promise<
   const share = view.steps.find((s) => s.state === 'current')?.requirement?.share;
   const home = row.status === 'active' && !isGoal(questStep(quest, row.step)?.requirement) && await standingIn(db, ch) !== null;
   return {
-    ...at, phase: ch.opening, nameKo: getNpc(by)!.nameKo, quest: view, grownKo,
+    ...at, mournsKo: null, phase: ch.opening, nameKo: getNpc(by)!.nameKo, quest: view, grownKo,
     saysKo: ch.opening === 'farewell' ? partsKo : home ? null : asideOf(quest, row.step, share, now.getTime() - row.stepAt.getTime()),
   };
 }

@@ -6,6 +6,7 @@ import { characterQuests, inventoryItems, levelUpChoices, partyMembers, raids } 
 import { GameError } from '../errors.ts';
 import { findLivingCharacter } from './characters.ts';
 import { knowledgeMap, mappedCells, openFieldFloor } from './knowledge.ts';
+import { townsBeside } from './companies.ts';
 import { membershipOf } from './party.ts';
 import { floorCleared, mainQuestView } from './quests.ts';
 
@@ -73,7 +74,7 @@ export async function raidPathResponse(db: Db, accountId: string): Promise<RaidP
       ...(area ? [view('explore', false, P.fact.explore(area.nameKo, cells, mark ?? null, moves))] : []),
       view('growth', false, P.fact.growth(choices, have, need)),
       ...(quest ? [view('quest', true, P.fact.quest(quest.nameKo, ko.quest.status[quest.status], step?.nameKo ?? null))] : []),
-      view('party', true, P.fact.party(Number(members), BALANCE.capacity.partyMembers)),
+      view('party', true, P.fact.party(Number(members), BALANCE.capacity.partyMembers, (await townsBeside(db, [ch.id])).size)),
       view('raid', true, raid?.startsAt ? P.fact.raidBooked : raid ? P.fact.raidJoined : P.fact.raidNone),
     ],
   };

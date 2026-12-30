@@ -26,7 +26,7 @@ export async function noteAbsence(tx: Tx, ch: CharacterRow, now: Date, hunt: {
   const [was] = await tx.select({ sums: absences.sums, peril: absences.peril }).from(absences).where(eq(absences.characterId, ch.id));
   const { closest } = hunt, nearer = closest && closest.peril > (was?.peril ?? 0);
   const told = {
-    sums: was ? Object.fromEntries(Object.entries(hunt.sums).map(([k, n]) => [k, n + was.sums[k as keyof AbsenceSums]])) as unknown as AbsenceSums : hunt.sums,
+    sums: was ? Object.fromEntries(Object.entries(hunt.sums).map(([k, n]) => [k, n + (was.sums[k as keyof AbsenceSums] ?? 0)])) as unknown as AbsenceSums : hunt.sums,
     ending: hunt.end,
     ...(nearer && { peril: closest.peril, moment: { bout: closest.bout, at: hunt.from + closest.bout.i * hunt.boutMs, areaId: hunt.areaId, weapon: closest.weapon } }),
   };

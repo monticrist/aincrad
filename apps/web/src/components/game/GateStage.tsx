@@ -45,7 +45,8 @@ export function GateStage({ companion, outfit, child = false, label }: { compani
     const resize = () => {
       W = wrap.clientWidth;
       if (!W) return;
-      H = Math.round(Math.max(190, Math.min(300, W * 0.52)));
+      // what is said and asked below it stays on the same screen
+      H = Math.round(Math.max(190, Math.min(300, W * 0.52, window.innerHeight * 0.3)));
       view = W < 560 ? NARROW : WIDE;
       layout = fieldLayout(W, H);
       const dpr = Math.min(2, window.devicePixelRatio || 1);

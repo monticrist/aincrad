@@ -45,10 +45,13 @@ function readPalette(el: Element): Palette {
 
 interface Floater { text: string; color: string; x: number; y: number; born: number; size: number }
 interface Particle { kind: 'spark' | 'shard' | 'dust'; x: number; y: number; vx: number; vy: number; rot: number; vr: number; size: number; born: number; life: number; color: string }
+const CHIEF_SIZE = 1.4;
 interface Monster {
   pack: number; level: number; target: number;
   /** a mixed group: who stands behind the one in front, in that order */
   others: readonly { name: string; sprite: MonsterSprite }[];
+  /** the leader of its kind stands taller than the rest (A63) */
+  chief?: boolean;
   variant?: 'flower' | 'fruit'; name: string; sprite: MonsterSprite; frac: number; chip: number; chipAt: number; enterAt: number; dieAt: number | null; leaveAt: number | null;
   lungeAt: number; flashAt: number; knockAt: number; knock: number;
 }
@@ -356,12 +359,12 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
           if (!e.continuing) s.combo = 0;
           s.flankAt = e.continuing ? s.flankAt.slice(1) : [];
           s.flankTargets = e.continuing ? s.flankTargets.slice(1) : [];
-          s.monster = { variant:e.variant, others:e.others ?? [], pack:e.pack ?? 1, level:e.level ?? 1, target:0, name: e.name, sprite: e.sprite, frac: 1, chip: 1, chipAt: 0, enterAt: e.continuing ? now - 340 : now, dieAt: null, leaveAt: null, lungeAt: -1e9, flashAt: -1e9, knockAt: -1e9, knock: 0 };
+          s.monster = { variant:e.variant, chief:!!e.chief, others:e.others ?? [], pack:e.pack ?? 1, level:e.level ?? 1, target:0, name: e.name, sprite: e.sprite, frac: 1, chip: 1, chipAt: 0, enterAt: e.continuing ? now - 340 : now, dieAt: null, leaveAt: null, lungeAt: -1e9, flashAt: -1e9, knockAt: -1e9, knock: 0 };
           if (e.continuing) {
             setCaption(ko.hunting.packLeft(e.name, e.pack ?? 1));
             break;
           }
-          pop(found ? S.camp.foundPop : S.encounterPop, found || e.amb ? pal.hpMid : pal.ivory);
+          pop(found ? S.camp.foundPop : e.chief ? S.chiefPop : S.encounterPop, found || e.amb ? pal.hpMid : pal.ivory);
           burst('dust', cx - 8, layout.hunter(0).y, 6, pal.ivory3);
           setCaption((e.pack ?? 1) > 1 ? ko.hunting.packStart(groupNames(e.name, e.others, e.pack!)) : S.encounter(e.name, e.amb, e.scout));
           pushLog(S.encounter(e.name, e.amb, e.scout));
@@ -701,7 +704,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
             jobs.push({ y:at.y, draw:() => {
               ctx.save(); ctx.globalAlpha = 1-Math.max(0,fade);
               ring(at, '#fe7455', 25);
-              drawFoe(ctx, at,scale, i ? m.others[i-1]?.sprite ?? m.sprite : m.sprite,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
+              drawFoe(ctx, at,m.chief && !i ? scale*CHIEF_SIZE : scale, i ? m.others[i-1]?.sprite ?? m.sprite : m.sprite,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
                 reduced?0:pose.lift*0.45, reduced?0:!i?recoil(now-m.knockAt):0,undefined,
                 isSentinel(m.name) ? axePose(wind ? (now-wind.start)/Math.max(1,wind.ms) : 0,
                   stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined, i ? undefined : m.variant);

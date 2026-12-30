@@ -102,6 +102,14 @@ details[open] > summary > .story-fold { transform: rotate(180deg); }
 .last-fight { display: grid; gap: var(--sp-3); align-content: start; justify-items: start; min-width: 0; }
 .last-fight > .scene, .last-fight > .skeleton { width: 100%; }
 .death-told { display: grid; gap: var(--sp-5); }
+.life { display: grid; gap: var(--sp-3); min-width: 0; padding-top: var(--sp-4); border-top: 1px solid var(--c-rule); }
+.life h2 { font-size: var(--fs-lg); }
+.life ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
+.life-stories li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
+.life-stories p { flex: 1 0 100%; margin: 0; color: var(--c-ivory-2); }
+.life-lines:empty { display: none; }
+.life-lines li { color: var(--c-ivory-2); }
+.life-plaque { margin: 0; font-size: var(--fs-md); }
 @media (min-width: 1024px) {
   /* the fight and what is told of it side by side, the sums and the way on in one line under both */
   .away .scene { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
@@ -109,8 +117,17 @@ details[open] > summary > .story-fold { transform: rotate(180deg); }
   .away > .plate-inner > .plate-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; align-content: start; }
   .away > .plate-inner > .plate-body > :not(.scene-foot, .activity-actions) { grid-column: 1 / -1; }
   .away .scene-foot { border: 0; padding: 0; }
-  .death-told { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
-  .death-told .death-split { grid-template-columns: minmax(0, 1fr); }
+  /* how it ended, who it was, what is gone and what stays: from left to right */
+  .create:has(.death) { max-width: 1420px; }
+  .death { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .death-head, .death-log { grid-column: 1 / -1; }
+  .death-split { grid-template-columns: minmax(0, 1fr); }
+  .death-told { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.85fr); grid-template-rows: auto 1fr auto; align-items: start; }
+  .death-told .death { display: contents; }
+  .death-told .last-fight { grid-row: 1 / -1; }
+  .death-told :is(.death-head, .life) { grid-column: 2; }
+  .death-told .death-split { grid-column: 3; grid-row: 1 / span 2; }
+  .death-told .death-log { grid-column: 3; grid-row: 3; }
 }
 @media (min-width: 1440px) { .scene-lines { font-size: var(--fs-md); } }
 @media (max-width: 1023px) {

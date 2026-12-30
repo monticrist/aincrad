@@ -6,7 +6,7 @@ import {
   type HuntingPolicy, type PartyResponse, type SpeciesTables, type SpeciesTimetable, type TownPlaceView,
 } from '@aincrad/shared';
 import { activeSkill, fieldPackRange, SKILLS, weaponSkillFor } from '@aincrad/game-data/public';
-import { breaksAt, handlingMultiplier, repairLine, restsBelow } from '@aincrad/game-engine/public';
+import { breaksAt, handlingMultiplier, repairLine, restsBelow, goesFurther, riskWith } from '@aincrad/game-engine/public';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { Board } from '../components/ui/Board.tsx';
@@ -17,6 +17,7 @@ import { RiskBadge } from '../components/ui/RiskBadge.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
+import { AloneAgainstGroups, AttitudeChoice, attitudeName } from '../components/game/Attitude.tsx';
 import { Why } from '../components/game/CombatDoctrine.tsx';
 import { Companions } from '../components/game/Companions.tsx';
 import { Departure, LimitsLine, Target } from '../components/game/Departure.tsx';
@@ -42,7 +43,7 @@ const K = ko.hunting.towns;
 /** Policy with defaults filled and keys sorted, to tell whether local edits differ from the running hunt. */
 function canon(p: HuntingPolicy): string {
   const full: Record<string, unknown> = {
-    groupSearch: 'normal', tempo: 'efficient', scoutFocus: 'mixed', engage: 'all', lowHpSwordSkills: 'opportunistic', partyOrder:'formation', recoverIn: 'field', ...p,
+    groupSearch: 'normal', chiefs: false, tempo: 'efficient', scoutFocus: 'mixed', engage: 'all', lowHpSwordSkills: 'opportunistic', partyOrder:'formation', recoverIn: 'field', ...p,
     breakAt: breaksAt(p), restAt: restLine(p), rest: undefined, repairAt: repairLine(p), spareWeapons: p.spareWeapons !== false,
   };
   if (p.monsterRules) full.monsterRules = [...p.monsterRules].sort((a, b) => a.monsterId.localeCompare(b.monsterId));
@@ -68,7 +69,7 @@ export function HuntingPage() {
   const [areaId, setAreaId] = useState<string | null>(() => new URLSearchParams(search).get('area'));
   const [policy, setPolicy] = useState<HuntingPolicy | null>(c?.huntingPolicy ?? null);
   /** a lethal departure waiting for a yes: into the chosen ground, or on foot to a town */
-  const [confirm, setConfirm] = useState<'hunt' | TownPlaceView | null>(null);
+  const [confirm, setConfirm] = useState<'hunt' | 'apply' | TownPlaceView | null>(null);
   /** what is being asked of the server, and what it refused: 'hunt', or the town one wanted to walk to */
   const [pending, setPending] = useState<string | null>(null);
   const [refused, setRefused] = useState<{ what: string; text: string } | null>(null);
@@ -148,9 +149,9 @@ export function HuntingPage() {
     setPolicy(p);
     setApplyState((s) => ({ ...s, done: false, error: null }));
   };
-  const apply = async () => {
+  const apply = async (acknowledgeRisk = false) => {
     setApplyState({ busy: true, error: null, done: false });
-    const err = await mutate(() => api.updateHuntPolicy(draft, !huntingNow));
+    const err = await mutate(() => api.updateHuntPolicy(draft, !huntingNow, acknowledgeRisk));
     setApplyState({ busy: false, error: err ? errText(err) : null, done: !err });
     if (!err) setSetting(null);
   };
@@ -171,7 +172,14 @@ export function HuntingPage() {
     { key: 'me', name: c.name, me: true, timeline: mine },
     ...mates.flatMap((m) => (m.timeline ? [{ key: m.id, name: m.name, timeline: m.timeline }] : [])),
   ] : [];
-  const needsConfirm = !!area && isRisky(area.risk);
+  /** the ground as one would go there now: whoever looks for trouble finds it (A63) */
+  const hunters = mates.length + 1;
+  const risk = area && riskWith(area.risk, draft, hunters);
+  const needsConfirm = !!risk && isRisky(risk);
+  /** the danger is what one goes looking for, not the ground */
+  const seeking = !!area && !isRisky(area.risk);
+  /** what is about to be applied is more dangerous than what the hunt goes by */
+  const riskier = !!active && !!area && goesFurther(area.risk, active, draft, hunters);
 
   const setOut = async (what: 'hunt' | TownPlaceView, acknowledgeRisk: boolean) => {
     const key = what === 'hunt' ? what : what.id;
@@ -192,7 +200,7 @@ export function HuntingPage() {
   };
   const askOrGo = (what: 'hunt' | TownPlaceView, risky: boolean) => (risky ? setConfirm(what) : void setOut(what, false));
   const disabledReason = !weapon ? ko.hunting.noWeapon : !area ? ko.hunting.area : null;
-  const trip = confirm !== 'hunt' ? confirm : null;
+  const trip = confirm !== 'hunt' && confirm !== 'apply' ? confirm : null;
 
   const H = ko.hunting;
   const failed = loadError && (
@@ -227,7 +235,7 @@ export function HuntingPage() {
               </ul>
               <div className="hunt-lead">
                 <p className="faint">{K.more}</p>
-                <Why label={H.how}><p>{H.lead}</p><p>{H.walk.lead}</p></Why>
+                <Why label={H.how}><p>{H.lead}</p><p>{H.walk.lead}</p><p>{K.shared}</p></Why>
               </div>
             </div>
             {wide && area && (
@@ -245,7 +253,7 @@ export function HuntingPage() {
     <HuntSettings
       c={c} policy={draft} active={active} onChange={edit} open={setting} onOpen={setSetting} potions={potions} crystals={crystals}
       moves={moves} all={allMoves} proficiency={weaponSlotted ? weaponSlotted.proficiency : null} basicMs={mine?.basicMs}
-      weapon={weapon?.weapon?.type ?? null} role={role}
+      weapon={weapon?.weapon?.type ?? null} role={role} hunters={hunters}
       enemies={(area?.knownMonsters ?? []).flatMap((m) => (m.intervalMs === null ? [] : [{
         id: m.id, nameKo: m.nameKo, intervalMs: m.intervalMs, windupMs: m.moves.find((x) => x.key === 'basic')?.windupMs ?? null,
       }]))}
@@ -327,7 +335,7 @@ export function HuntingPage() {
           {applyError}
           <div className="hunt-start-row">
             {dirty && active && <Button onClick={() => edit(active)}>{ko.doctrine.revert}</Button>}
-            <Button kind="primary" busy={applyState.busy} disabledReason={dirty ? null : ko.doctrine.noChanges} onClick={() => void apply()}>{ko.doctrine.apply}</Button>
+            <Button kind="primary" busy={applyState.busy} disabledReason={dirty ? null : ko.doctrine.noChanges} onClick={() => (riskier ? setConfirm('apply') : void apply())}>{ko.doctrine.apply}</Button>
           </div>
         </div>
       )}
@@ -342,7 +350,8 @@ export function HuntingPage() {
       />
     </div>
     <div className="board-act hunt-start">
-      {area && <Target area={area} />}
+      {area && <Target area={area} risk={risk!} />}
+      <AttitudeChoice policy={draft} onChange={edit} hunters={hunters} potions={potions} disabled={busy} />
       <LimitsLine policy={draft} potions={potions} />
       {weapon?.weapon && weapon.weapon.durability <= repairLine(draft) ? <RepairFirst weapon={weapon} /> : weaponless(c) ? <BasicWeapon /> : <Button
         kind="primary" icon={<Swords aria-hidden="true" strokeWidth={1.75} />} busy={pending === 'hunt' && !confirm}
@@ -365,15 +374,18 @@ export function HuntingPage() {
         <ViewPanel view={view}>{show[view]()}</ViewPanel>
       </Board>
       <ConfirmDialog
-        open={confirm !== null} cancelLabel={ko.hunting.cancel} title={trip ? K.confirmTitle : ko.hunting.confirmTitle}
-        confirmLabel={trip ? K.confirmGo : ko.hunting.confirmGo}
-        busy={busy} onCancel={() => setConfirm(null)} onConfirm={() => confirm && void setOut(confirm, true)}
+        open={confirm !== null} cancelLabel={ko.hunting.cancel} title={trip ? K.confirmTitle : confirm === 'apply' ? H.attitude.applyTitle : seeking ? H.attitude.goTitle : ko.hunting.confirmTitle}
+        confirmLabel={trip ? K.confirmGo : confirm === 'apply' ? H.attitude.applyGo : ko.hunting.confirmGo}
+        busy={busy || applyState.busy} onCancel={() => setConfirm(null)}
+        onConfirm={() => { if (confirm === 'apply') void apply(true).then(() => setConfirm(null)); else if (confirm) void setOut(confirm, true); }}
       >
         {trip ? <p className="confirm-target"><strong>{K.goTo(trip.nameKo)}</strong> <span>{K.via(trip.via!.nameKo)}</span> <RiskBadge level={trip.via!.risk} /></p>
-          : area && <p className="confirm-target"><strong>{area.nameKo}</strong> <RiskBadge level={area.risk} /></p>}
-        <p>{trip ? K.confirmBody : ko.hunting.confirmBody}</p>
+          : area && <p className="confirm-target"><strong>{area.nameKo}</strong> <RiskBadge level={risk!} /></p>}
+        <p>{trip ? K.confirmBody : confirm === 'apply' ? H.attitude.applyBody : seeking ? H.attitude.goBody : ko.hunting.confirmBody}</p>
+        <AloneAgainstGroups policy={draft} hunters={hunters} />
         <ul className="confirm-list">
-          {!trip && policy.engage !== 'scout' && <li>{ko.doctrine.searchModes[policy.groupSearch ?? 'normal']} · {ko.hunting.packForecast(mates.length + 1, group.min, group.max)}</li>}
+          {!trip && policy.engage !== 'scout' && <li>{H.attitude.title}: {attitudeName(draft)}{draft.chiefs && ` · ${ko.doctrine.chiefs} ${ko.doctrine.chiefsOpts.on}`}</li>}
+          {!trip && policy.engage !== 'scout' && <li>{ko.doctrine.groupSearch}: {ko.doctrine.searchModes[policy.groupSearch ?? 'normal']} · {ko.hunting.packForecast(mates.length + 1, group.min, group.max)}</li>}
           <li>{ko.hunting.potionAt} HP {policy.potionAt}% · {ko.hunting.potions(potions)}</li>
           <li>{ko.hunting.rest.start} {restsAt > 0 ? ko.hunting.rest.at(restsAt) : ko.hunting.rest.never} · {ko.hunting.rest.whereHint[policy.recoverIn ?? 'field']}</li>
           <li>{ko.hunting.disengageAt[policy.recoverIn ?? 'field']} HP {policy.disengageAt}%</li>

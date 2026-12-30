@@ -189,6 +189,7 @@ function Ending({ st, children }: { st: QuestStoryView; children: ReactNode }) {
       {children}
       <p className="story-text">{st.ending.textKo}</p>
       {st.ending.rewardKo && <p className="muted num">{S.got(st.ending.rewardKo)}</p>}
+      {st.standsKo && <StatusLine tone="info">{ko.raid.companies.stands(st.standsKo)} <Link to="/raid">{ko.raid.title}</Link></StatusLine>}
       {st.arcKo && <p className="faint">{S.arc(st.arcKo)}</p>}
     </div>
   );

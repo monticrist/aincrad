@@ -5,7 +5,7 @@ export type ErrorCode =
   | 'weapon_not_needed' | 'weapon_given_today' | 'insufficient_col' | 'insufficient_items' | 'not_for_sale' | 'not_in_town' | 'item_equipped' | 'not_equippable'
   | 'login_failed' | 'login_paused' | 'login_taken' | 'login_name_invalid' | 'password_length' | 'password_weak'
   | 'access_code_invalid' | 'no_weapon' | 'weapon_worn' | 'area_unknown' | 'invalid_policy' | 'risk_not_acknowledged' | 'no_death' | 'sword_skill_unavailable' | 'not_hunting'
-  | 'monster_not_sighted' | 'condition_unavailable' | 'leadership_required'
+  | 'town_unwilling' | 'monster_not_sighted' | 'condition_unavailable' | 'leadership_required'
   | 'not_leader' | 'party_full' | 'not_in_party' | 'already_in_party' | 'directive_locked' | 'battle_running' | 'battle_over' | 'party_not_ready' | 'in_battle'
   | 'market_limit' | 'auction_closed' | 'own_listing' | 'bid_too_low' | 'auction_has_bids' | 'nothing_to_sell' | 'nothing_new' | 'already_purchased'
   | 'not_raid_leader' | 'raid_full' | 'party_over_capacity' | 'raid_over_capacity' | 'in_raid' | 'not_in_raid' | 'raid_required' | 'quest_required' | 'boss_defeated'
@@ -26,7 +26,7 @@ const STATUS: Record<ErrorCode, number> = {
   enhance_spent: 409, enhance_beyond_town: 409, enhance_stale: 409, smithing_low: 409, garden_stale: 409, garden_unripe: 409, price_changed: 409,
   plan_invalid: 400, order_invalid: 400, order_conflict: 409,
   companion_unwilling: 409, party_level: 409, party_asks: 409, party_closed: 409, already_asked: 409, already_invited: 409, already_in_party_other: 409, player_unknown: 404, letter_limit: 409,
-  no_operation: 409, party_unavailable: 409,
+  no_operation: 409, party_unavailable: 409, town_unwilling: 409,
   battle_running: 409, battle_over: 409, party_not_ready: 409, in_battle: 409, market_limit: 409, auction_closed: 409, own_listing: 409, bid_too_low: 409,
   auction_has_bids: 409, nothing_to_sell: 409, nothing_new: 409, already_purchased: 409,
   weapon_not_needed: 409, weapon_given_today: 409, insufficient_col: 409, insufficient_items: 409, not_for_sale: 404, not_in_town: 409, item_equipped: 409, not_equippable: 400,

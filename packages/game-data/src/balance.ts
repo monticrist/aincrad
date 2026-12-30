@@ -233,6 +233,25 @@ export const BALANCE = {
      * the HP says.
      */
     away: { afterMinutes: 15, unseenMinutes: 6, companionWeight: 0.75, crystalPeril: 0.2 },
+    /**
+     * Leaders of their kind (A63). Only a hunter told to look for them takes one on: `chance` per bout of looking for a
+     * fight, `chanceAlone` for a lone hunter, who has fewer such bouts; with `fitHp` percent or more only, and with a potion
+     * left for whoever drinks any, so nobody starts on one hurt or empty-handed. It stands `levels` over its kind, with
+     * `hp` times the health and `hpPerHunter` more for each further one who faces it. `reward` times the experience and Col
+     * of its kind goes to every hunter, and what its kind drops is found on it `drops` times as often. It takes long:
+     * `maxFightMs` instead of the usual limit.
+     */
+    chief: { chance: 1 / 80, chanceAlone: 1 / 35, fitHp: 75, levels: 2, hp: 2, hpPerHunter: 0.7, atk: 1.25, reward: 22, drops: 12, maxFightMs: 180_000 },
+    /**
+     * The three ways to go out (A63), each the lines that decide how much is risked. What they come to is measured with
+     * ATTITUDE=… scripts/ground-trials.mjs. Lower lines to flee and to drink at were left out of the rough one: they cost
+     * lives on every ground and brought nothing. `normal` is what a new character hunts by.
+     */
+    attitudes: {
+      careful: { potionAt: 60, disengageAt: 55, retreatAt: 40, crystalAt: 25, restAt: 90, breakAt: 45, groupSearch: 'cautious', chiefs: false },
+      normal: { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, restAt: 80, breakAt: 60, groupSearch: 'normal', chiefs: false },
+      rough: { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: 15, restAt: 80, breakAt: 75, groupSearch: 'normal', chiefs: true },
+    },
     /** simulation tick inside a fight */
     tickMs: 250,
     /** a single fight is abandoned (monster resets) after this long */
@@ -1297,8 +1316,8 @@ export const BALANCE = {
   raid: {
     /** healing potions the raid path counts as supplied (what one member can expect to drink in a boss fight) */
     pathPotions: 3,
-    /** a raid smaller than this share of a full one is told so before it sets out, and first of all when it has lost (A61) */
-    thinBelow: 0.75,
+    /** a raid smaller than this share of a full one is told so before it sets out, and first of all when it has lost (A61): three parties have never won */
+    thinBelow: 0.5,
     /** directive categories owned by the raid leader; the others belong to each party leader */
     raidCategories: ['formation', 'mechanic', 'withdrawal'] as const,
     /** boss fights may run longer than field fights */
@@ -1316,7 +1335,16 @@ export const BALANCE = {
       /** a raid the server could not send out within this long after its hour stays home */
       graceMinutes: 5,
     },
-    /** boss HP grows with the number of parties so one party cannot carry a raid alone */
+    /**
+     * The people of a town who go along to the boss's door (A64): `size` of them, and what the neighbours among them can do.
+     * The town's adventurers are as good as their own lives have made them.
+     */
+    companies: { size: 6, level: 6, proficiency: 130 },
+    /**
+     * Boss HP for each party beyond the first. A floor boss has what a full raid gives it, whoever comes (A64): measured on the first
+     * floor, a week into the companions' lives, three parties or fewer always lose, four need all of the twelve minutes, five or more
+     * win and bury a few. Training fights and the lab still go by the parties that are there.
+     */
     bossHpPerExtraParty: 0.6,
     presetsPerAccount: 10,
     /** Raid Operation R1 (combat-0.9). Tuning hypotheses, not approved balance. */

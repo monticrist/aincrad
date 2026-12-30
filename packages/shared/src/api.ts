@@ -146,6 +146,8 @@ export const huntingPolicySchema = z.object({
   fruitResponse: z.enum(['normal', 'avoid', 'precise']).optional(),
   groupSearch: z.enum(['cautious', 'normal', 'packs']).optional(),
   scoutFocus: z.enum(['mixed', 'area', 'monster']).optional(),
+  /** Look for the leaders of their kind and take them on (A63). Omitted = no: they are left alone, as ever. */
+  chiefs: z.boolean().optional(),
   /**
    * HP % at or under which the character rests before it looks for the next fight (A48); 0 = never. Every rest takes time to
    * prepare, so a high line costs hunting time. Policies saved before it existed name one of three rules in `rest`.
@@ -184,7 +186,11 @@ export const huntingPolicySchema = z.object({
 });
 export type HuntingPolicy = z.infer<typeof huntingPolicySchema>;
 /** Change the running hunt's doctrine; it applies from now on (time already passed is settled first). */
-export const updateHuntPolicySchema = z.object({ policy: huntingPolicySchema, saveOnly: z.boolean().optional() });
+export const updateHuntPolicySchema = z.object({
+  policy: huntingPolicySchema, saveOnly: z.boolean().optional(),
+  /** said by whoever makes a hunt that is under way more dangerous than it was (A63) */
+  acknowledgeRisk: z.boolean().optional(),
+});
 export type UpdateHuntPolicyRequest = z.infer<typeof updateHuntPolicySchema>;
 export type SwordSkillUsage = HuntingPolicy['swordSkills'];
 export type DoctrineMode = (typeof DOCTRINE_MODES)[number];
@@ -356,6 +362,8 @@ export interface HuntReportView {
   newFragments: number;
   upgradedFragments: number;
   kills: CountView[];
+  /** the leaders of their kind among them (A63); absent when there were none */
+  chiefs?: CountView[];
   drops: CountView[];
   potionsUsed: number;
   /** of the Col so far, what the towns paid on top (A55) */
@@ -451,7 +459,7 @@ export const MONSTER_SPRITES = ['beast', 'goat', 'canine', 'bird', 'plant', 'hum
 export type MonsterSprite = (typeof MONSTER_SPRITES)[number];
 
 type StagePayload =
-  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; name: string; sprite: MonsterSprite; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number;
+  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; name: string; sprite: MonsterSprite; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; /** the leader of its kind (A63); its name says so as well */ chief?: 1;
       /** a mixed group (A45): the others waiting behind this one, in the order they step up */
       others?: { name: string; sprite: MonsterSprite }[] }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
@@ -796,6 +804,22 @@ export interface DeathView {
   };
   retained: { fragments: number; tactics: number };
   finalLog: string[];
+  life: LifeView;
+}
+/** What a character did in its time (A66). */
+export interface LifeView {
+  /** stories seen through, the last one last: how they ended, and what stayed behind in the town because of it */
+  stories: { nameKo: string; endingKo: string; traceKo: string }[];
+  /** what stayed behind of the errands done to the end */
+  helped: string[];
+  /** stories nobody will see the end of now */
+  unfinished: string[];
+  towns: string[];
+  troubles: string[];
+  /** bosses it stood before, how often, and whether it was there when the way opened */
+  bosses: { floor: number; times: number; opened: boolean }[];
+  /** the companion of its stories, who put its name on the plaque */
+  engravedBy: string | null;
 }
 
 export interface CharacterEventView {
@@ -1028,7 +1052,7 @@ export interface AwayView extends AwayMark {
   areaKo: string;
   /** the one bout that came nearest to a death, to be played as it was fought */
   stage: StageView;
-  sums: { minutes: number; kills: number; xp: number; col: number; levels: number; learned: number; potions: number };
+  sums: { minutes: number; kills: number; chiefs?: number; xp: number; col: number; levels: number; learned: number; potions: number };
   /** how and where the hunt ended; null while it goes on. `reason`: as in the event of it, or 'trip' for a walk that has arrived */
   ending: { at: string; how: 'withdrawn' | 'escaped'; townKo: string; reason: string | null } | null;
 }
@@ -1037,6 +1061,8 @@ export interface AwayView extends AwayMark {
 export interface OpeningView {
   /** asked along at the gate; out together; over, and parting for now */
   phase: 'meet' | 'together' | 'farewell';
+  /** what the companion says of the last character of this account they walked with (A66) */
+  mournsKo: string | null;
   /** the companion, and what they say now */
   nameKo: string;
   saysKo: string | null;
@@ -1565,6 +1591,8 @@ export interface BattleView {
   field: { w: number; h: number };
   /** R1.5 presentation: ground art of the area, shared with the hunting stage */
   scene?: FieldScene;
+  /** the viewer was not in it: the fight that opened a floor may be looked back at by anybody (A65) */
+  onlooker?: true;
   units: BattleUnitView[];
   frames: BattleFrame[];
   events: BattleEventView[];
@@ -1600,6 +1628,8 @@ export const travelSchema = z.object({ floor: z.number().int().min(1).max(100) }
 export const lastAttackSchema = z.object({ seek: z.boolean() });
 /** the raid sets out by itself at that hour, so booking is where the risk is accepted */
 export const bookRaidSchema = z.object({ startsAt: z.iso.datetime(), acknowledgeRisk: z.literal(true) });
+/** A town asked along to the boss's door, or let stay (A64) */
+export const raidTownSchema = z.object({ town: z.string().max(40), along: z.boolean() });
 export const raidDirectiveSchema = z.object({ category: z.enum(DIRECTIVE_CATEGORY_IDS), directiveId: z.string().max(32) });
 export const createPresetSchema = z.object({ name: z.string().trim().min(1).max(20) });
 export const applyPresetSchema = z.object({ presetId: z.string().uuid(), encounterId: z.string().max(32).optional() });
@@ -1674,6 +1704,8 @@ export interface QuestStoryView {
   /** the open step is a named monster: whether one is out after it, and what is known of it */
   quarry: { seeking: boolean; areaKo: string; monsterKo: string } | null;
   ending: QuestEndingView | null;
+  /** the town that will go along to the boss's door for this (A64), while there is a boss there */
+  standsKo: string | null;
   /** ways it can end that are known without having been lived in this telling */
   otherEndings: { nameKo: string; rewardKo: string }[];
   /** pieces of information about it in the player's own record, and how many of them are on the notice board */
@@ -1748,7 +1780,19 @@ export interface ErrandView extends ErrandMarkView {
   isNew: boolean;
 }
 
+/** The people of a town who would go along to the boss's door, or do (A64) */
+export interface RaidCompanyView {
+  town: string;
+  nameKo: string;
+  coming: boolean;
+  /** somebody out of the story that was seen through there */
+  word: { who: string; textKo: string };
+  /** `trade`: of whoever is no adventurer for hire */
+  people: { nameKo: string; trade: string | null }[];
+}
 export interface RaidPartyView {
+  /** the people of a town (A64): nobody's party, and led by the raid leader's orders */
+  company?: true;
   id: string;
   name: string;
   leaderName: string;
@@ -1770,6 +1814,10 @@ export interface RaidView {
   isPartyLeader: boolean;
   parties: RaidPartyView[];
   maxParties: number;
+  /** the towns that stand by somebody in this raid, those that come along first */
+  companies: RaidCompanyView[];
+  /** towns the viewer knows that stand by nobody here yet */
+  aloof: string[];
   strength: RaidStrength;
   encounter: EncounterView;
   /** raid-wide categories, editable by the raid leader only */
@@ -1848,6 +1896,8 @@ export interface MonumentNameView { name: string; party: string; raidLeader: boo
 export interface MonumentView {
   floor: number; clearedAt: string;
   record: {
+    /** the fight itself, for anybody to look back at (A65) */
+    battleId: string | null;
     raidName: string; attempts: number; openedAt: string | null; durationMs: number;
     /** how many parties fought: of several only the leaders are named, a lone party is named whole */
     parties: number;

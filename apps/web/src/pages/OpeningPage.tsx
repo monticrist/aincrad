@@ -70,6 +70,7 @@ export function OpeningMeet({ o, c }: { o: OpeningView; c: CharacterView }) {
       <Gate c={c} o={o} scene="meet" />
       <Plate title={O.gate} headingLevel="h1" meta={<RiskBadge level={o.risk} />}>
         <p className="story-text">{o.saysKo}</p>
+        {o.mournsKo && <p className="story-text">{o.mournsKo}</p>}
         <ul className="opening-facts">
           <Fact icon={Swords}>{O.facts.where(o.areaKo)}</Fact>
           <Fact icon={HandHeart}>{O.facts.mate(o.nameKo)}</Fact>

@@ -339,6 +339,11 @@
   .tac-row[data-locked] { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .tac-row[data-locked] .tac-locked { min-height: 0; border: 0; padding-top: 2px; }
 }
+/* the choice a hunt begins with (A63): one row and one line, for it stands over the button that sets out */
+.attitude { gap: var(--sp-1); }
+.attitude .tac-row { grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); }
+.attitude .tac-sub { color: var(--c-ivory-2); font-weight: var(--fw-regular); }
+.attitude .tac-now { font-size: var(--fs-xs); }
 
 /* ---------- Battle playback ---------- */
 .stage { margin: 0; display: grid; gap: var(--sp-2); }

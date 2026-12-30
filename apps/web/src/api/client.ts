@@ -48,6 +48,7 @@ export const api = {
   raid: () => call<RaidResponse>('GET', '/api/raid'),
   createRaid: (name: string) => call<RaidResponse>('POST', '/api/raid', { name }),
   joinRaid: (id: string) => call<RaidResponse>('POST', `/api/raid/${encodeURIComponent(id)}/join`, {}),
+  askTown: (town: string, along: boolean) => call<RaidResponse>('POST', '/api/raid/town', { town, along }),
   leaveRaid: () => call<RaidResponse>('POST', '/api/raid/leave', {}),
   setRaidDirective: (category: DirectiveCategoryId, directiveId: string) => call<RaidResponse>('POST', '/api/raid/directive', { category, directiveId }),
   bookRaid: (startsAt: string) => call<RaidResponse>('POST', '/api/raid/book', { startsAt, acknowledgeRisk: true }),
@@ -135,7 +136,7 @@ export const api = {
     call<DashboardResponse>('POST', '/api/activity/start', { type: 'travel', town, policy, acknowledgeRisk }),
   /** training and work end at once; a hunt turns home, to the nearest known town or the one named */
   stopActivity: (town?: string) => call<DashboardResponse>('POST', '/api/activity/stop', { town }),
-  updateHuntPolicy: (policy: HuntingPolicy, saveOnly = false) => call<DashboardResponse>('POST', '/api/hunting/policy', { policy, saveOnly }),
+  updateHuntPolicy: (policy: HuntingPolicy, saveOnly = false, acknowledgeRisk = false) => call<DashboardResponse>('POST', '/api/hunting/policy', { policy, acknowledgeRisk, saveOnly }),
   away: () => call<{ away: AwayView | null }>('GET', '/api/away').then((r) => r.away),
   awayRead: () => call<DashboardResponse>('POST', '/api/away/read', {}),
   devAdvance: (minutes: number) => call<DashboardResponse>('POST', '/api/dev/advance', { minutes }),

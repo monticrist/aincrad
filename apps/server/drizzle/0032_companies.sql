@@ -1,0 +1,1 @@
+ALTER TABLE "raids" ADD COLUMN "companies" jsonb DEFAULT '[]'::jsonb NOT NULL;

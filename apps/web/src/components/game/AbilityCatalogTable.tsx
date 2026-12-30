@@ -5,32 +5,34 @@ import './ability-catalog.css';
 const personal = new Set<string>(BALANCE.practice.personalAttributes);
 const cognitive = new Set<string>(BALANCE.practice.personalAbilities);
 
+/** What does nothing in the game yet is not shown: a row that promises something is a row to be disappointed by. */
+const GROUPS = STATUS_GROUPS.map((g) => ({ ...g, ids: g.ids.filter((id) => STATUS_DEFINITIONS[id].source.kind !== 'planned') })).filter((g) => g.ids.length > 0);
+
 /** Only broad capacities are status rows. Actions, equipment and specific skills are separate. */
 export function AbilityCatalogTable({ c }: { c: CharacterView }) {
   return (
     <div className="ability-catalog">
       <div className="ability-catalog-grid">
-        {STATUS_GROUPS.map(group => (
+        {GROUPS.map(group => (
           <section key={group.id} className="attr-group">
             <h3 className="attr-group-title">{group.name}</h3>
             {group.ids.map(id => {
               const a = STATUS_DEFINITIONS[id], source = a.source;
               const stat = source.kind === 'mastery' ? c.abilityPractice?.[source.key] : undefined;
               const value = source.kind === 'attribute' ? String(id === 'spatialAwareness' ? spatialRating(c.attributes) : c.attributes[source.key])
-                : source.kind === 'mastery' ? (stat?.value ?? 0).toFixed(2) + ' / ' + ABILITY_MAX : '예정';
-              return <details key={id} className="ability-row" data-planned={source.kind === 'planned' || undefined}>
+                : (stat?.value ?? 0).toFixed(2) + ' / ' + ABILITY_MAX;
+              return <details key={id} className="ability-row">
                 <summary><span>{a.name}</span><span className="num">{value}</span></summary>
                 <p>{a.description}</p>
                 {source.kind === 'attribute' && <p>{personal.has(source.key) ? '개인 훈련' : '일반 훈련'} 누적 +{(c.practice.points[source.key] ?? 0).toFixed(2)}
                   {personal.has(source.key) && ` / +${BALANCE.practice.personalLimit} · 층수 제한 없음`}</p>}
                 {source.kind === 'mastery' && <p>기록된 실전 기회 {stat?.encounters ?? 0}회{cognitive.has(source.key) && ' · 층수 제한 없음'}</p>}
-                {source.kind === 'planned' && <p>아직 게임 판정에 연결되지 않았습니다.</p>}
               </details>;
             })}
           </section>
         ))}
       </div>
-      <p className="field-hint">개인 능력 30종 · 장비 성능과 스킬 숙련도는 별도 관리 · 이름을 누르면 하는 일과 훈련 누적이 보입니다.</p>
+      <p className="field-hint">개인 능력 {GROUPS.reduce((n, g) => n + g.ids.length, 0)}종 · 장비 성능과 스킬 숙련도는 별도 관리 · 이름을 누르면 하는 일과 훈련 누적이 보입니다.</p>
     </div>
   );
 }

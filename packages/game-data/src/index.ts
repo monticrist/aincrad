@@ -13,6 +13,7 @@ export * from './monsters.ts';
 export const GAME_DATA_VERSION = 'data-0.1';
 export * from './tactics.ts';
 export * from './companions.ts';
+export * from './townCompanies.ts';
 export * from './encounters.ts';
 export * from './quests.ts';
 export * from './errands.ts';

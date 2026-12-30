@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 import { Plate } from '../ui/Plate.tsx';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
+import { attitudeName } from './Attitude.tsx';
 import { HealthBar } from './HealthBar.tsx';
 import { settingId } from './HuntSettings.tsx';
 import { StressMeter } from './StressMeter.tsx';
@@ -14,10 +15,10 @@ import { StressMeter } from './StressMeter.tsx';
 const H = ko.hunting, R = H.rest;
 
 /** The ground one is about to set out for, right above the button that does it. */
-export function Target({ area }: { area: HuntingAreaView }) {
+export function Target({ area, risk }: { area: HuntingAreaView; /** as one goes there */ risk: RiskLevel }) {
   return (
     <div className="hunt-goal">
-      <p className="hunt-target"><span>{area.nameKo}</span><RiskBadge level={area.risk} /></p>
+      <p className="hunt-target"><span>{area.nameKo}</span><RiskBadge level={risk} /></p>
       <p className="muted num">{area.approachBouts ? H.walk.far(walkMinutes(area.approachBouts)) : H.walk.atOnce}</p>
     </div>
   );
@@ -81,6 +82,7 @@ export function ConfirmHunt({ open, areaKo, risk, policy, potions, busy, onCance
       <p className="confirm-target"><strong>{areaKo}</strong> <RiskBadge level={risk} /></p>
       <p>{H.confirmBody}</p>
       <ul className="confirm-list">
+        <li>{H.attitude.title}: {attitudeName(policy)}</li>
         {limits(policy, potions).map(([name, value]) => <li key={name}>{name}: {value}</li>)}
         <li>{H.supplies}: {H.potions(potions)}</li>
       </ul>

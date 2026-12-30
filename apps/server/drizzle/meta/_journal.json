@@ -225,6 +225,13 @@
       "when": 1798564459299,
       "tag": "0031_away",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798588638362,
+      "tag": "0032_companies",
+      "breakpoints": true
     }
   ]
 }

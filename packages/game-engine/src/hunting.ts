@@ -329,7 +329,7 @@ export type TraceEvent =
   /** the character's weapon broke; item ids of it and of the one drawn in its place (A58) */
   | { t: number; k: 'broke'; weapon: string | null; next: string | null }
   /** `others`: who waits behind the front enemy, in order, when a group is of more than one species (A45) */
-  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; mon: string; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; others?: string[] }
+  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; mon: string; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; others?: string[]; /** the leader of its kind (A63) */ chief?: 1 }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
   /**
    * `aff`: +1 / −1 when the hit landed on a pattern this account already knows the monster to be weak / strong against;
@@ -461,6 +461,8 @@ export interface HuntResult {
   col: number;
   drops: Record<string, number>;
   kills: Record<string, number>;
+  /** leaders of their kind among them (A63); absent when there were none */
+  chiefs?: Record<string, number>;
   /** weapons that broke, in order, and what was drawn in their place (A58) */
   broken: { weapon: CarriedWeapon; next: CarriedWeapon | null }[];
   potionsUsed: number;
@@ -537,6 +539,15 @@ const d8 = (v: number) => v - BALANCE.creation.baseAttribute;
 export function fieldMonster(area: HuntingAreaDef, base: MonsterDef, percentile: number): MonsterDef {
   const ratio = 1 + (2 * clamp(percentile, 0, 1) - 1) * H.field.levelSpread;
   return { ...base, stats: statsAtFloor(base.stats, area.floor), level: base.level * ratio, hp: Math.round((base.field?.hp ?? base.hp) * ratio), atk: (base.field?.atk ?? base.atk) * ratio };
+}
+
+/** The leader of its kind for so many hunters (A63): stronger the more of them there are, and worth it to each. */
+export function chiefOf(area: HuntingAreaDef, base: MonsterDef, hunters: number): MonsterDef {
+  const C = H.chief, m = fieldMonster(area, base, 1), worth = C.reward * hunters;
+  return {
+    ...m, chief: true, level: m.level + C.levels, hp: Math.round(m.hp * C.hp * (1 + C.hpPerHunter * (hunters - 1))), atk: m.atk * C.atk,
+    xp: m.xp * worth, col: [m.col[0] * worth, m.col[1] * worth], drops: m.drops.map((d) => ({ ...d, chance: d.chance * C.drops })),
+  };
 }
 
 function pickSpawn(area: HuntingAreaDef, rng: Rng): MonsterDef {
@@ -1176,6 +1187,7 @@ class Pass {
       const kind = front.named.company;
       return kind && count > 0 ? Array<MonsterDef>(count).fill(prepared(fieldMonster(this.area, getMonster(kind)!, 0.5))) : [];
     }
+    if (front.chief) front = prepared(fieldMonster(this.area, getMonster(front.id)!, 0.5));
     // A group with somebody in it who is to be spared is let go by; the one taken on instead has none (A46).
     const table = count > 0 ? this.area.spawns.find((s) => s.monsterId === front.id)?.with?.filter((w) => !this.s.spare?.includes(w.monsterId)) : undefined;
     if (!table) return Array<MonsterDef>(count).fill(front);
@@ -1212,7 +1224,7 @@ class Pass {
   shouldAvoid(mon: MonsterDef, policy: HuntingPolicy): boolean {
     if (policy.monsterRules?.some((r) => r.monsterId === mon.id && r.mode === 'avoid') && this.known(`monster:${mon.id}:sighted`)) return true;
     // Whoever went after it does not turn away because it is strong; out to look, one still only looks.
-    if (mon.named && policy.engage !== 'scout') return false;
+    if ((mon.named || mon.chief) && policy.engage !== 'scout') return false;
     switch (policy.engage ?? 'all') {
       case 'scout': return true;
       case 'all': return false;
@@ -1528,7 +1540,9 @@ class Pass {
     let pack = 1;
     /** a ring of enemies seen in time (A48): the encounter ends before it starts */
     let slipped = false;
-    if (!returning && !scouting && this.area.surroundChance) {
+    // a leader has as many around it as have come for it (A63); a lone hunter waits until it stands alone
+    if (mon.chief) pack = hunters;
+    else if (!returning && !scouting && this.area.surroundChance) {
       const ambushRoll = this.rng.next();
       const { min, max } = fieldPackRange(hunters, policy.groupSearch);
       pack = min === max ? min : this.rng.int(min, max);
@@ -1555,7 +1569,7 @@ class Pass {
     for (const wing of flankTimers) if (wing.seen) this.observe(wing.mon);
     const around = !returning && !slipped && this.givesWideBerth([mon, ...flankTimers.map((f) => f.mon)]);
     /** who waits behind the front enemy, for the playback; nothing to say when they are all alike */
-    const behind = () => flankTimers.some((f) => f.mon.id !== mon.id) ? { others: flankTimers.map((f) => f.mon.id) } : {};
+    const behind = () => (mon.chief && flankTimers.length) || flankTimers.some((f) => f.mon.id !== mon.id) ? { others: flankTimers.map((f) => f.mon.id) } : {};
     const growth = fieldGrowthScale(this.area.floor, this.s.level);
     this.log(scouting ? `${mon.nameKo} 정보수집` : `${withParticle(mon.nameKo, '과', '와')} 교전${returning ? ' (귀환 중 습격)' : ''}`);
 
@@ -1608,7 +1622,7 @@ class Pass {
       ? leaderCoordination(abilityRating(this.s.familiarity.abilityPractice?.leadership), 'composed') : 0;
     if (captain && PP.enabled && PSY.enabled) this.coordination = leaderCoordination(captain.leadership, 'composed');
     const n = allies.length + 1;
-    this.ev({ t: 0, k: 'enc', ...(variant && { variant }), mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...behind(), ...(scouting && { scout: true }) });
+    this.ev({ t: 0, k: 'enc', ...(variant && { variant }), ...(mon.chief && { chief: 1 }), mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...behind(), ...(scouting && { scout: true }) });
     // Keep the same maximum throughout a pack. Rewards and post-kill exertion use the species' base HP.
     const packBonus = this.shared && pack > 1 && n > 2 && !returning && !scouting
       ? Math.min(H.field.packHpBonusCap, (n - 2) * H.field.packHpPerHunterOverTwo) : 0;
@@ -2528,7 +2542,7 @@ class Pass {
       this.ev({ t, k: 'crystal', done: true });
       return end('crystal');
     };
-    while (t < H.maxFightMs || castEnd !== null) {
+    while (t < (first.chief ? H.chief : H).maxFightMs || castEnd !== null) {
       t += H.tickMs;
       this.now = t;
       if (castEnd !== null && t >= castEnd) return finishCrystal();
@@ -3153,6 +3167,10 @@ class Pass {
       if (monHp <= 0) {
         this.r.kills[mon.id] = (this.r.kills[mon.id] ?? 0) + 1;
         if (mon.named) this.s.quarry = this.s.quarry?.filter((id) => id !== mon.id);
+        if (mon.chief) {
+          (this.r.chiefs ??= {})[mon.id] = (this.r.chiefs[mon.id] ?? 0) + 1;
+          this.log(`우두머리 ${mon.nameKo} 처치`);
+        }
         this.addFragment(`monster:${mon.id}:defense`);
         // Hunting together: the kill is shared, with a party bonus (A30).
         const share = (1 + P.bonusPerMember * (n - 1)) / n;
@@ -3641,7 +3659,7 @@ class Pass {
     // A quick fight leaves time in the bout for another one.
     let left = H.boutSeconds * 1000;
     this.tBase = 0;
-    const named = this.quarryInSight();
+    const named = this.quarryInSight() ?? this.chiefInSight();
     for (let fights = 0; fights <= H.followUpMax; fights++) {
       // A hurt character catches their breath instead of looking for the next fight, and the player's rest line counts for
       // every fight of the bout: nobody told to rest under 90 % walks into another one at 75 % with seconds to spare (A48).
@@ -3672,6 +3690,22 @@ class Pass {
     const id = this.s.quarry.find(() => rng.next() < BALANCE.quest.quarryChance);
     const mon = id && getMonster(id);
     return mon ? fieldMonster(this.area, mon, 0.5) : undefined;
+  }
+
+  /**
+   * A leader of its kind, if the character is looking for one and fit to take it on (A63). None of a species to be spared or
+   * left alone. Rolled apart: a hunt that looks for none is the hunt it always was.
+   */
+  chiefInSight(): MonsterDef | undefined {
+    const C = H.chief, p = this.policy;
+    if (!p.chiefs || p.engage === 'scout' || this.partyHp() < C.fitHp || (p.potionAt > 0 && !this.s.potions)) return undefined;
+    const rng = new Rng(deriveSeed(this.rng.state, 0xc41ef));
+    const hunters = 1 + (this.s.party?.allies.length ?? 0);
+    if (rng.next() >= (hunters > 1 ? C.chance : C.chanceAlone)) return undefined;
+    const kinds = this.area.spawns.filter((x) => !this.s.spare?.includes(x.monsterId) && !this.unwelcome(getMonster(x.monsterId)!));
+    let roll = rng.next() * kinds.reduce((n, x) => n + x.weight, 0);
+    const kind = kinds.find((x) => (roll -= x.weight) <= 0);
+    return kind && chiefOf(this.area, getMonster(kind.monsterId)!, hunters);
   }
 
   /**

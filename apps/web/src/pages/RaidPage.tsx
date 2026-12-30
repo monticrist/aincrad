@@ -8,6 +8,8 @@ import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
 import { OperationPlanEditor, type MissionDrafts } from '../components/game/RaidOperation.tsx';
 import { FloorPicker, TravelButton } from '../components/game/FloorPicker.tsx';
 import { RaidPath } from '../components/game/RaidPath.tsx';
+import { MeetingScene } from '../components/game/MeetingScene.tsx';
+import { TownsAlong } from '../components/game/TownsAlong.tsx';
 import { BookedRaids, DepartureLine, RaidBooking, StrengthLine } from '../components/game/RaidBooking.tsx';
 import { describe } from '../components/game/ProgressFeed.tsx';
 import { Board } from '../components/ui/Board.tsx';
@@ -25,7 +27,7 @@ const C = ko.climb;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 const VIEWS = ['parties', 'time', 'plan', 'tactics'] as const;
 const HOME: Record<string, typeof VIEWS[number]> = {
-  'raid-parties': 'parties', 'raid-booking': 'time', 'raid-timetable': 'time', 'raid-operation': 'plan', 'raid-directives': 'tactics',
+  'raid-parties': 'parties', 'raid-towns': 'parties', 'raid-booking': 'time', 'raid-timetable': 'time', 'raid-operation': 'plan', 'raid-directives': 'tactics',
 };
 type Msg = { tone: 'success' | 'danger'; text: string; key: string } | null;
 /** What the booking plate does: its answers are shown in that plate, not at the top of the page. */
@@ -33,7 +35,8 @@ const BOOKING = ['book', 'unbook', 'depart'];
 
 /** Parties in field order (the raid leader's first), as the server lays out lanes and the template. */
 function orderedParties(raid: NonNullable<RaidResponse['raid']>) {
-  return [...raid.parties.filter((p) => p.isRaidLeaderParty), ...raid.parties.filter((p) => !p.isRaidLeaderParty).sort((a, b) => (a.id < b.id ? -1 : 1))];
+  const players = raid.parties.filter((p) => !p.company);
+  return [...players.filter((p) => p.isRaidLeaderParty), ...players.filter((p) => !p.isRaidLeaderParty).sort((a, b) => (a.id < b.id ? -1 : 1)), ...raid.parties.filter((p) => p.company)];
 }
 
 /** What last happened to one's raid, when that was a raid setting out without one, or not at all. */
@@ -224,12 +227,13 @@ export function RaidPage() {
       <ViewTabs label={K.title} value={view} onChange={openView} tabs={shown.map((id) => ({ id, label: K.views[id] }))} />
       {message}
       <ViewPanel view={view}>
-        {view === 'parties' && (
+        {view === 'parties' && <>
           <Plate id="raid-parties" title={raid.name} headingLevel="h1" meta={<span className="num">{K.partiesCount(raid.parties.length, raid.maxParties)}</span>} flush>
             {data?.character && data.character.floor !== raid.floor && <div className="hunt-lead"><StatusLine tone="info">{K.elsewhere(raid.floor)}</StatusLine></div>}
+            {!battling && <MeetingScene parties={orderedParties(raid)} people={raid.strength.people} full={raid.strength.full} />}
             {!battling && <div className="hunt-lead"><StrengthLine s={raid.strength} /></div>}
             <ul className="mk-list">
-              {raid.parties.map((p) => (
+              {raid.parties.filter((p) => !p.company).map((p) => (
                 <li key={p.id} className="mk-row">
                   <div className="mk-main">
                     <strong>{p.name}</strong>
@@ -246,7 +250,9 @@ export function RaidPage() {
               ))}
             </ul>
           </Plate>
-        )}
+          <TownsAlong raid={raid} busy={busy} locked={battling}
+            onAsk={(c, along) => void run(`town-${c.town}`, () => api.askTown(c.town, along), (along ? K.companies.asked : K.companies.stayed)(c.nameKo))} />
+        </>}
         {view === 'time' && <>
           {res.timetable && !battling && (
             <Plate id="raid-booking" title={K.booking.title}>

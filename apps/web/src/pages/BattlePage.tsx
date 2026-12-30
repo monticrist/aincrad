@@ -22,6 +22,7 @@ import { fmt } from '../lib/format.ts';
 const B = ko.battle;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 const POLL_MS = 1000;
+const PACES = [1, 2, 4] as const;
 /** live playback trails the server by this many ticks so interpolation always has a next frame */
 const LIVE_LAG = 12;
 
@@ -46,6 +47,8 @@ export function BattlePage() {
   const [mode, setMode] = useState<'live' | 'replay'>('live');
   const [playing, setPlaying] = useState(false);
   const [head, setHead] = useState(0);
+  /** how fast a fight that is over goes by */
+  const [pace, setPace] = useState<typeof PACES[number]>(1);
   const [hl, setHl] = useState<string | null>(null);
   const [busy, setBusy] = useState<DirectiveCategoryId | null>(null);
   const [msg, setMsg] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
@@ -126,7 +129,7 @@ export function BattlePage() {
         setHead(Math.max(0, Math.min(view.currentTick, est)));
       } else if (playing) {
         setHead((h) => {
-          const n = h + dt / view.tickMs;
+          const n = h + (dt * pace) / view.tickMs;
           if (n >= view.currentTick) { setPlaying(false); return view.currentTick; }
           return n;
         });
@@ -135,10 +138,13 @@ export function BattlePage() {
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [view, mode, playing, fetchedAt]);
+  }, [view, mode, playing, pace, fetchedAt]);
 
   useEffect(() => {
-    if (view && view.status !== 'running' && mode === 'replay' && head === 0 && !playing) setHead(view.currentTick);
+    if (!view || view.status === 'running' || mode !== 'replay' || head !== 0 || playing) return;
+    // who was in it reads how it went; who only looks on came to see it, from the beginning
+    if (view.onlooker) setPlaying(true);
+    else setHead(view.currentTick);
   }, [view, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) {
@@ -167,7 +173,8 @@ export function BattlePage() {
   };
   const readOnly = !running ? B.overReadOnly : !view.isLeader ? B.watchOnly : null;
   const partyName = (pid: string | null) => view.raid?.parties.find((x) => x.id === pid)?.name ?? null;
-  const op = view.operation ?? null;
+  // an onlooker is shown the fight as it goes, not what became of each order in the end
+  const op = view.onlooker ? null : view.operation ?? null;
   const canOrder = Boolean(op && running && op.parties.some((p) => p.orderLockKo === null));
   const overlay: FieldOverlay | null = op ? {
     zones: op.zones,
@@ -193,11 +200,11 @@ export function BattlePage() {
 
   const mains: Main[] = view.report ? ['report', 'field', 'timeline'] : ['field', 'timeline'];
   // whoever saw the end is not taken away from the field; whoever comes later reads the report
-  const at = main ?? (view.report && !watched ? 'report' : 'field');
+  const at = main ?? (view.report && !watched && !view.onlooker ? 'report' : 'field');
   /** on a narrow screen a running fight stays in sight at the top, and everything else goes by under it */
   const pinned = running && !wide;
-  const panels: Panel[] = [...(op ? ['operation'] as const : []), 'party', 'tactics', 'log', ...(pinned ? ['timeline'] as const : [])];
-  const beside = panel && panels.includes(panel) ? panel : panels[0]!;
+  const panels: Panel[] = [...(op ? ['operation'] as const : []), 'party', ...(view.directives.length ? ['tactics'] as const : []), 'log', ...(pinned ? ['timeline'] as const : [])];
+  const beside = panel && panels.includes(panel) ? panel : view.onlooker ? 'log' : panels[0]!;
   const openPanel = (id: Panel) => {
     setPanel(id);
     // the field up to the bar, and what was asked for right under it
@@ -254,6 +261,7 @@ export function BattlePage() {
                     onClick={() => { if (!playing && head >= view.currentTick) setHead(0); setPlaying((p) => !p); }}>
                     {playing ? B.pause : B.play}
                   </Button>
+                  <Button size="sm" kind="quiet" aria-label={B.paceIs(pace)} onClick={() => setPace((p) => PACES[(PACES.indexOf(p) + 1) % PACES.length]!)}>{B.pace(pace)}</Button>
                   {running && <Button size="sm" kind="quiet" onClick={() => { setMode('live'); setPlaying(false); }}>{B.toLive}</Button>}
                 </>
               ) : (

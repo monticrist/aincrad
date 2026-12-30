@@ -144,7 +144,7 @@ export function doctrineLines({ policy, moves, potions, weapon = null, role = nu
     safety: S.safetyLine(policy.potionAt, policy.recoverIn === 'town' ? policy.disengageAt : null, policy.retreatAt, policy.crystalAt, repairLine(policy)),
     rest: S.restLine(restsBelow(policy, potions), breaksAt(policy), policy.recoverIn === 'town'),
     combat: [
-      scout ? d.focus[policy.scoutFocus ?? 'mixed'] : `${d.engageOpts[policy.engage ?? 'all']} · ${d.searchModes[policy.groupSearch ?? 'normal']}`,
+      scout ? d.focus[policy.scoutFocus ?? 'mixed'] : `${d.engageOpts[policy.engage ?? 'all']} · ${d.searchModes[policy.groupSearch ?? 'normal']}${policy.chiefs ? ` · ${d.chiefs} ${d.chiefsOpts.on}` : ''}`,
       scout ? d.defenseOpts.evade : policy.defenseStyle ? d.defenseOpts[policy.defenseStyle] : d.byTrait,
     ].join(' · '),
     swords: scout ? ko.hunting.rules.noSkills : swords,
@@ -180,6 +180,9 @@ export function CombatRules({ policy, onChange }: DoctrineProps) {
           <ChoiceRow label={d.groupSearch} options={['cautious', 'normal', 'packs'] as const} labels={d.searchModes}
             value={policy.groupSearch ?? 'normal'} onChange={groupSearch => onChange({ ...policy, groupSearch })} />
           <Now>{d.searchHint[policy.groupSearch ?? 'normal']}</Now>
+          <ChoiceRow label={d.chiefs} options={['off', 'on'] as const} labels={d.chiefsOpts}
+            value={policy.chiefs ? 'on' : 'off'} onChange={(v) => onChange({ ...policy, chiefs: v === 'on' })} />
+          <Now>{d.chiefsHint[policy.chiefs ? 'on' : 'off']}</Now>
         </>}
         <Now>{engage === 'scout' ? d.engageShort.scout : `${d.engageShort[engage]} · ${d.defenseShort[defense]}`}</Now>
         <Why>

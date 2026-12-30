@@ -203,6 +203,21 @@ Until the first raid people live on floor 1 for a long time. There is more of it
       not in are folded to two lines, so that seven of them fit the layout budget.
 - [x] Floors 3 to 5 have troubles of their own, and towns their place on the world map (next section).
 
+## Bold hunts, towns at the boss's door, a conquest to look back at, a life told (A63 to A66, 2026-12-30)
+Why: the user asked for it to be made more fun; [FUN_CRITIQUE.md](FUN_CRITIQUE.md), problems 2, 4 and 5. Rules and measurements: [GAME_DESIGN.md](GAME_DESIGN.md) 3.0c and 3.1.
+- [x] 조심히 · 보통 · 거칠게 over the start button, with what the chosen one does; every setting stays where it was (`attitude.ts`, `AttitudeChoice`).
+- [x] Leaders to look for: from streams of their own, so a hunt that does not look for them comes out as before (`hunt-3`, fingerprint unchanged).
+- [x] The server asks for the word also when a running hunt is made more dangerous, and names the danger it then has.
+- [x] A town one has done something for sends six people to the boss (`services/companies.ts`, migration `0032_companies`). Seven towns and a party are a full raid.
+- [x] The boss no longer grows weaker with every party that is missing. Eight parties fight the boss they always did.
+- [x] The fight that opened a floor can be watched by anybody; replays can be played at twice and four times the pace.
+- [x] The parties of a battle stand in the order they went in; the database had been shuffling them.
+- [x] The page of a death tells what the character did before what it lost; the next one finds the name at the gate, and Mio remembers it. No migration.
+- [x] Abilities that do nothing yet are no longer listed (the critique, section 6).
+- [ ] Left of the critique's section 6: one page for the map, the creatures and the archive; one for climbing and raids; a growth choice that changes how one fights.
+- [ ] Whether three to seven stories are the right price for a raid of one's own: to be seen from how long real players take.
+- [ ] The boss of floor 2 is built when the user says so.
+
 ## Coming back to a scene (A62, 2026-12-30)
 Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), problem 3: a night's hunting came back as totals. Rules: [GAME_DESIGN.md](GAME_DESIGN.md) 3.0b.
 - [x] The engine names the bout of a settlement that came nearest to a death (`closestMoment`, `closest` in `huntInTurns`). It only looks on:

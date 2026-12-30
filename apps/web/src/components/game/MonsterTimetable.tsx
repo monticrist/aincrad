@@ -168,6 +168,7 @@ export function MonsterTimetable({ mon, scout, tables, timelineFor, moves, attri
     {!!mon.ratings?.length && <dl>{mon.ratings.map(({ name, band: range }) =>
       <div key={name}><dt>{name}</dt><dd>{band(range)}</dd></div>)}</dl>}
     {mon.roleHint && <p>{mon.roleHint}</p>}
+    {mon.practiceHint && <p className="faint">{ko.hunting.trains(mon.practiceHint)}</p>}
     {!scout && <>
       <div className="mtt-slots" role="group" aria-label="시간표 선택">
         {TABLE_SLOTS.map(id => <button type="button" key={id} aria-pressed={slot === id}
