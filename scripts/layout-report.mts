@@ -9,7 +9,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { chromium, request, type APIRequestContext, type Browser } from '@playwright/test';
-import { fullParty, get, home, hunt, newcomer, post, veteran } from '../tests/e2e/people.ts';
+import { fullParty, fullRaid, get, home, hunt, newcomer, post, veteran } from '../tests/e2e/people.ts';
 
 const arg = (name: string, or: string) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]!; };
 const BASE = arg('base', 'http://localhost:5269');
@@ -160,15 +160,8 @@ try {
     await home(api).catch(() => undefined);
   }
   if (wanted('raider') || wanted('battle')) {
-    // eight parties of six, the size a floor boss is meant for
-    const lead = await person(async (a) => { const name = await veteran(a, 'raider'); await fullParty(a, `${name} 본대`); await post(a, '/api/raid', { name: '제1층 공략대' }); });
-    const { raid } = await get(lead, '/api/raid');
-    for (let i = 2; i <= 8; i++) await person(async (a) => {
-      await newcomer(a, 'mate', 11 + i);
-      await post(a, '/api/dev/character', { level: 12, items: { healingPotion: 9 } });
-      await fullParty(a, `공략 ${i}파티`);
-      await post(a, `/api/raid/${raid.id}/join`);
-    });
+    const lead = await person(async (a) => { const name = await veteran(a, 'raider'); await fullParty(a, `${name} 본대`); });
+    await fullRaid(lead, await Promise.all(Array.from({ length: 7 }, () => request.newContext({ baseURL: BASE }))));
     const { timetable } = await get(lead, '/api/raid');
     const startsAt = new Date(Date.parse(timetable.from) + 4 * timetable.slotMinutes * 60_000).toISOString();
     await post(lead, '/api/raid/book', { startsAt, acknowledgeRisk: true });
