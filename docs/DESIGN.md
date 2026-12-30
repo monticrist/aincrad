@@ -141,7 +141,9 @@ outline + "추정"), verified (solid ivory text + bronze lozenge "확인"). See 
 "정보가 너무 많고, 세로로 길고, 한 곳에 몰려 있다." A page shows what is needed for the next step and keeps the rest one step
 away. `tests/e2e/layout.spec.ts` guards the numbers, `scripts/layout-report.mts` measures every page.
 
-- **≥1024px:** a page is one `Board` as high as the window. The page itself does not scroll; its columns do.
+- **≥1024px:** a page is one `Board` as high as the window. The page itself does not scroll; its columns do. That holds from a
+  height of 560px on: a laptop of 1366 × 768 leaves about 608px under the browser's own bars, and what one came to press is to be
+  seen there too. Where a picture stands above a button, the picture gives way (the scene of a hunt, the hunter in the bag).
 - **1024–1279px:** the narrowest window with two columns. What stands beside gives way so that there is room to read: the side
   column of a `Board` has 280px, the list of a `Split` 200px, and facts that stand in two columns within a card have one.
 - **<1024px:** one column of at most three screens. The most important button is on the first screen (`board-act` sticks to

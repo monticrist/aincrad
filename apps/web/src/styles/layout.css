@@ -26,7 +26,7 @@
   .board { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--sp-3); }
 }
 /* the page is as high as the window, and what is longer scrolls where it stands */
-@media (min-width: 1024px) and (min-height: 640px) {
+@media (min-width: 1024px) and (min-height: 560px) {
   .main-col:has(.board[data-fit]) { height: 100dvh; }
   .content:has(> .board[data-fit]) { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding-block: var(--sp-4); }
   .board[data-fit] { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
@@ -142,15 +142,14 @@
 .rp-steps[data-brief] > .rp-step[data-state='next'] { order: -1; flex: 1 0 100%; padding: var(--sp-2) var(--sp-3); border-left: 2px solid var(--c-bronze); color: inherit; }
 @media (min-width: 1024px) {
   /* what one presses stands right under the scene: a rest or a camp has more to tell beside it, and must not push it off the screen */
-  .activity[data-state='hunting'] { grid-template: auto 1fr / minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
-  .activity[data-state='hunting'] > .hunt-status { grid-column: 2; grid-row: 1 / span 2; }
-  .activity[data-state='hunting'] > .stage { grid-column: 1; grid-row: 1; }
-  .activity[data-state='hunting'] > .activity-actions { grid-column: 1; grid-row: 2; }
+  .activity:is([data-state='hunting'], [data-state='training']) { grid-template: auto 1fr / minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
+  .activity > :is(.hunt-status, .training-now) { grid-column: 2; grid-row: 1 / span 2; }
+  .activity:is([data-state='hunting'], [data-state='training']) > .stage { grid-column: 1; grid-row: 1; }
+  .activity:is([data-state='hunting'], [data-state='training']) > .activity-actions { grid-column: 1; grid-row: 2; }
   .activity-actions > .recall { flex: 1 1 100%; }
   .activity-actions .recall-to { flex: 1 1 10rem; }
   .activity-actions .recall-to .select { width: 100%; }
-  .activity[data-state='training'] { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
-  .activity[data-state='training'] > :is(.activity-actions, .status-line) { grid-column: 1 / -1; }
+  .activity[data-state='training'] > .status-line { grid-column: 1 / -1; }
 }
 @media (max-width: 1023px) {
   .activity[data-state='hunting'] > .stage { order: 1; }
@@ -198,7 +197,7 @@
   .grounds-detail { display: grid; align-content: start; gap: var(--sp-3); padding: var(--sp-4); }
   .grounds-detail h3 { font-family: var(--font-title); font-size: var(--fs-lg); }
 }
-@media (min-width: 1024px) and (min-height: 640px) {
+@media (min-width: 1024px) and (min-height: 560px) {
   .view-panel:has(> .grounds) { grid-template-rows: minmax(0, 1fr); }
   .grounds .plate-body { min-height: 0; }
   .grounds-body { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); }
@@ -312,6 +311,8 @@
 /* ---------- The pack and the shop ---------- */
 .inventory .saom-stage { padding-block: var(--sp-4); }
 .inventory .saom-stage > header { margin-bottom: var(--sp-2); }
+/* a low window: the figure gives way, so that what is said about the thing and its buttons stay on the first screen */
+@media (min-width: 1024px) and (max-height: 760px) { .inventory .saom-orbit { width: min(95%, max(168px, 100dvh - 428px)); } }
 .shop-filter { display: flex; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--c-rule); }
 .shop-col { margin-right: var(--sp-3); }
 @media (min-width: 1024px) {
@@ -351,13 +352,13 @@
   .split:has(.fold[data-open]) { grid-template-columns: 200px minmax(0, 1fr); }
   .split .fold-body { left: 200px; padding-inline: var(--sp-4); }
 }
-@media (min-width: 1024px) and (min-height: 640px) {
+@media (min-width: 1024px) and (min-height: 560px) {
   .view-panel:has(> .split-plate) { grid-template-rows: minmax(0, 1fr); }
   .split-plate .plate-inner, .split-plate .plate-body { min-height: 0; }
   .split { flex: 1 1 0; }
   .split > .folds { overflow-y: auto; min-height: 0; }
 }
-@media (min-width: 1024px) and (max-height: 639px) {
+@media (min-width: 1024px) and (max-height: 559px) {
   .split { min-height: 60vh; }
 }
 @media (max-width: 767px) {
@@ -449,7 +450,7 @@
 }
 @media (min-width: 1500px) { .board.battle { grid-template-columns: minmax(0, 1fr) 360px; } }
 @media (min-width: 1700px) { .content:has(> .board.battle) { max-width: none; } }
-@media (min-width: 1024px) and (min-height: 640px) {
+@media (min-width: 1024px) and (min-height: 560px) {
   .battle .clog-list { max-height: none; }
 }
 @media (max-width: 1023px) {

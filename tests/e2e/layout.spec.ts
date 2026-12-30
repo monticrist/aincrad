@@ -34,7 +34,13 @@ async function lookAt(page: Page, pages: typeof PAGES) {
       const bottom = bar?.height ? bar.top : innerHeight;
       return [...document.querySelectorAll('main button, main a')].some((el) => {
         const r = el.getBoundingClientRect();
-        return new RegExp(pattern).test((el.textContent ?? '').replace(/\s+/g, ' ').trim()) && r.height > 0 && r.top >= top - 1 && r.bottom <= bottom + 1;
+        if (!new RegExp(pattern).test((el.textContent ?? '').replace(/\s+/g, ' ').trim()) || !r.height || r.top < top - 1 || r.bottom > bottom + 1) return false;
+        // nor cut off by the column it scrolls in
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+          const c = p.getBoundingClientRect();
+          if (getComputedStyle(p).overflowY !== 'visible' && (r.top < c.top - 1 || r.bottom > c.bottom + 1)) return false;
+        }
+        return true;
       });
     }, act.source);
     await expect.poll(seen, { message: `${path}: ${act} on the first screen` }).toBe(true);
@@ -43,7 +49,15 @@ async function lookAt(page: Page, pages: typeof PAGES) {
 
 test('every page keeps to the layout budget', async ({ page }) => {
   test.setTimeout(240_000);
-  const look = (pages: typeof PAGES) => lookAt(page, pages);
+  const full = page.viewportSize()!;
+  const look = async (pages: typeof PAGES) => {
+    await lookAt(page, pages);
+    if (full.width !== 1366) return;
+    // what such a laptop leaves under the browser's own bars
+    await page.setViewportSize({ width: 1366, height: 608 });
+    await lookAt(page, pages);
+    await page.setViewportSize(full);
+  };
   await veteran(page.request, 'Budget');
   // as much going on in the world as there ever is at once
   await post(page.request, '/api/dev/world', {
@@ -69,9 +83,9 @@ test('every page keeps to the layout budget', async ({ page }) => {
   expect(await rests()).toBe(true);
   await look(field.slice(0, 2));
   // a window that does not fill the screen: the narrowest that still gets two columns
-  if (page.viewportSize()!.width !== 1366) return;
+  if (full.width !== 1366) return;
   await page.setViewportSize({ width: 1024, height: 768 });
-  await look([...field, ...party.slice(3), ['/bestiary'], ['/knowledge'], ['/knowledge?view=effects'], ['/world'], ['/quests'], ['/character']]);
+  await lookAt(page, [...field, ...party.slice(3), ['/bestiary'], ['/knowledge'], ['/knowledge?view=effects'], ['/world'], ['/quests'], ['/character']]);
 });
 
 test('nor do the pages grow with the floors one knows', async ({ page }) => {

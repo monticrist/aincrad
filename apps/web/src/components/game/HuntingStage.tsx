@@ -82,6 +82,10 @@ const LANES_PAD = 8;
 const WINDOW_SHARE = 0.56;
 /** the scene in a glance is never taller than this */
 const GLANCE_H = 320;
+/** what stands above and below a glance at most: in a low window the scene gives way, so that the order to come home stays in sight */
+const GLANCE_AROUND = 400;
+/** the scene is never lower than this, in a low window a glance */
+const LEAST_H = 264, LEAST_GLANCE_H = 180;
 /** battle timeline window around "now" (playback ms) */
 const PAST_MS = 1600;
 const AHEAD_MS = 3200;
@@ -192,8 +196,9 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
     let H = SCENE_H + lanesH();
     const resize = () => {
       W = wrap.clientWidth;
-      const room = preview ? 480 : glance ? GLANCE_H : window.innerHeight * WINDOW_SHARE - lanesH();
-      SCENE_H = Math.round(Math.max(264, Math.min(480, W * 0.58, room)));
+      const room = preview ? 480 : glance ? Math.min(GLANCE_H, window.innerHeight - GLANCE_AROUND) : window.innerHeight * WINDOW_SHARE - lanesH();
+      const least = glance ? Math.max(LEAST_GLANCE_H, Math.min(LEAST_H, room)) : LEAST_H;
+      SCENE_H = Math.round(Math.max(least, Math.min(480, W * 0.58, room)));
       layout = fieldLayout(W,SCENE_H);
       H = SCENE_H + lanesH();
       const dpr = Math.min(2, window.devicePixelRatio || 1);
