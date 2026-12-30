@@ -8,6 +8,7 @@ import { api } from '../../api/client.ts';
 import { appointment, timeLeft } from '../../lib/format.ts';
 import { repairLine } from '@aincrad/game-engine/public';
 import { potionsLeft } from '../../lib/policy.ts';
+import { useWide } from '../../lib/view.ts';
 import { Button } from '../ui/Button.tsx';
 import { Plate } from '../ui/Plate.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
@@ -17,7 +18,7 @@ type Item = { icon: LucideIcon; text: string; to: string; go: string; pressing?:
 
 /** Everything that waits for the player, a line each with the way to it; the most pressing first. */
 export function Waiting({ c }: { c: CharacterView }) {
-  const { data, now, mutate } = useGame();
+  const { data, now, mutate } = useGame(), wide = useWide();
   const [taking, setTaking] = useState<string | null>(null);
   const [said, setSaid] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   if (!data) return null;
@@ -52,7 +53,7 @@ export function Waiting({ c }: { c: CharacterView }) {
     }] : []),
   ];
   return (
-    <Plate id="waiting" title={W.title} flush>
+    <Plate id="waiting" title={W.title} flush bare={!wide && !said && !items.length && !thanks.length}>
       {said && <div className="waiting-said"><StatusLine tone={said.tone} role="status">{said.text}</StatusLine></div>}
       {items.length || thanks.length ? (
         <ul className="waiting">

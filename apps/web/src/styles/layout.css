@@ -104,6 +104,12 @@
 .hunt-numbers > div { padding: var(--sp-1) var(--sp-3); }
 .hunt-numbers dd { font-size: var(--fs-md); }
 .hunt-numbers dd[data-low] { color: var(--c-caution); }
+@media (max-width: 767px) {
+  /* in one line, so that the fight itself comes nearer to the first screen */
+  .activity-stats.hunt-numbers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hunt-numbers > div { padding-inline: var(--sp-2); }
+  .hunt-numbers dd { font-size: var(--fs-sm); }
+}
 
 /* ---------- Dashboard ---------- */
 .dash-location .adventurer-portrait { width: 44px; flex: none; }
@@ -120,6 +126,9 @@
 .waiting-none { padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); }
 .dash .feed { max-height: none; }
 .dash .feed + .btn { justify-self: start; }
+.glance-foot { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+/* everything stands in one column there, and the room around the content of every plate adds up */
+@media (max-width: 767px) { .dash .plate-body:not([data-flush]) { gap: var(--sp-3); padding-block: var(--sp-3); } }
 .activity[data-state='hunting'] > .activity-actions { align-items: flex-end; }
 .training-now { display: grid; gap: var(--sp-3); align-content: start; min-width: 0; }
 .training-now .activity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -130,10 +139,14 @@
 .rp-steps[data-brief] > .rp-step { padding: 0; border: 0; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--c-ivory-2); }
 .rp-steps[data-brief] > .rp-step[data-state='next'] { order: -1; flex: 1 0 100%; padding: var(--sp-2) var(--sp-3); border-left: 2px solid var(--c-bronze); color: inherit; }
 @media (min-width: 1024px) {
-  .activity[data-state='hunting'] { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
-  .activity[data-state='hunting'] > .hunt-status { grid-column: 2; grid-row: 1; }
+  /* what one presses stands right under the scene: a rest or a camp has more to tell beside it, and must not push it off the screen */
+  .activity[data-state='hunting'] { grid-template: auto 1fr / minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
+  .activity[data-state='hunting'] > .hunt-status { grid-column: 2; grid-row: 1 / span 2; }
   .activity[data-state='hunting'] > .stage { grid-column: 1; grid-row: 1; }
-  .activity[data-state='hunting'] > .activity-actions { grid-column: 1 / -1; }
+  .activity[data-state='hunting'] > .activity-actions { grid-column: 1; grid-row: 2; }
+  .activity-actions > .recall { flex: 1 1 100%; }
+  .activity-actions .recall-to { flex: 1 1 10rem; }
+  .activity-actions .recall-to .select { width: 100%; }
   .activity[data-state='training'] { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
   .activity[data-state='training'] > :is(.activity-actions, .status-line) { grid-column: 1 / -1; }
 }
@@ -147,12 +160,16 @@
   .dash #waiting { order: 2; }
 }
 @media (max-width: 767px) {
+  /* a button of words alone, tall enough for a finger, does not make the head of its plate taller */
+  .plate-meta > .btn[data-kind='quiet'] { margin-block: calc(-1 * var(--sp-2)); }
   .dash-location { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); justify-self: stretch; }
   .dash-location .adventurer-portrait { grid-row: 1 / span 2; }
   .dash-location h1 { margin: 0; grid-column: 2; grid-row: 1; }
   .dash-location .xp { grid-column: 2 / -1; grid-row: 2; font-size: var(--fs-xs); }
   .dash-location .gate-at { display: none; }
   .activity-actions > .recall { flex: 1 1 100%; }
+  .activity-actions .recall-to { flex: 1 1 12rem; }
+  .activity-actions .recall-to .select { width: 100%; }
 }
 
 /* ---------- Hunting, in town ---------- */

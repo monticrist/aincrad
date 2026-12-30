@@ -171,7 +171,10 @@ test('several errands side by side, and one of a companion’s telling', async (
   await noOverflow(page);
   await shot(page, 'errand-several');
   await page.goto('/');
-  await expect(board.getByRole('listitem')).toHaveCount(3);
+  // on a narrow screen two of them, and how many more there are
+  const narrow = page.viewportSize()!.width < 1024;
+  await expect(board.getByRole('listitem')).toHaveCount(narrow ? 2 : 3);
+  if (narrow) await expect(board).toContainText('의뢰 1개 더 진행 중');
   await expect(board.getByRole('listitem').first()).toContainText('밤번의 담요'); // what can be done here comes first
   await noOverflow(page);
   await shot(page, 'errand-several-dashboard');

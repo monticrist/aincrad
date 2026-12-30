@@ -9,7 +9,7 @@ import { duration, fmt } from '../../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
-import { HuntLink, HuntStatus, Recall, SkipTime, useOrder } from './HuntStatus.tsx';
+import { HuntStatus, Recall, SkipTime, useOrder } from './HuntStatus.tsx';
 import { equippedLook } from './hunterRig.ts';
 import { HuntingStage } from './HuntingStage.tsx';
 import { SwordSkillSelect } from './SwordSkillSelect.tsx';
@@ -30,7 +30,6 @@ function Hunt({ c, a }: { c: CharacterView; a: ActivityView }) {
       {a.stage && <HuntingStage glance outfit={equippedLook(c)} key={a.startedAt} companions={a.companions} hp={c.hp} maxHp={c.maxHp} stage={a.stage} areaName={a.locationNameKo ?? ''} phase={a.phase ?? 'hunting'} trip={a.walk?.kind === 'trip'} />}
       <div className="activity-actions">
         <Recall a={a} />
-        <HuntLink />
         <SkipTime minutes={[1, 60]} />
       </div>
     </div>

@@ -560,6 +560,7 @@ export const ko = {
     story: {
       title: '이야기', open: '퀘스트 보기', bar: (n: number) => `이야기 ${n}`, news: (n: number) => `새 소식 ${n}개`,
       turn: '내 차례', waitsIn: (town: string) => `${town}에서 기다림`, newScene: '새 장면', newScenes: (n: number) => `새 장면 ${n}`, newLead: '새로 들음',
+      more: (n: number) => `이야기 ${n}개 더 진행 중`,
       heardNew: (n: number) => `새로 들은 이야기 ${n}개`, heardOld: (n: number) => `맡지 않은 이야기 ${n}개`,
       heard: '들은 이야기', heardLead: '아직 맡지 않은 이야기입니다. 의뢰인이 있는 마을에서 시작할 수 있습니다.',
       none: '아직 들은 이야기가 없습니다. 사냥터를 돌아다니고 마을에 들어서면 하나씩 듣게 됩니다.',
@@ -647,7 +648,7 @@ export const ko = {
     title: '되풀이 의뢰', open: '의뢰 보기', bar: (n: number) => `건네줄 의뢰 ${n}`,
     lead: '마을 사람들이 거듭 부탁하는 일입니다. 한 번 맡아 두면 사냥에서 얻은 재료로 채워지고, 건네준 뒤에도 이어집니다. 기한은 없습니다.',
     none: '아직 들은 의뢰가 없습니다. 사냥에서 얻은 재료를 지니고 마을에 들어서면, 그것이 필요한 사람이 말을 걸어옵니다.',
-    heardNew: (n: number) => `새로 들은 의뢰 ${n}개`, more: (n: number) => `맡은 의뢰가 ${n}개 더 있습니다.`,
+    heardNew: (n: number) => `새로 들은 의뢰 ${n}개`, more: (n: number) => `의뢰 ${n}개 더 진행 중`,
     words: '부탁한 말',
     progress: (have: number, need: number) => `${have}/${need}`, lots: (n: number) => `${n}묶음`, next: (have: number, need: number) => `다음 묶음 ${have}/${need}`,
     /** a full lot waits: here, or in the town named */
