@@ -21,7 +21,7 @@ Weapon condition uses a native meter with a numeric value on equipment and shop 
 | `EmptyState` | One-sentence explanation + optional action | Built |
 | `LockedFeature` | Future module placeholder stating what unlocks it | Built |
 | `Skeleton` | Loading rows | Built |
-| `Board` | The frame of a page: head line, main column, side column. From 1024px on as high as the window, its columns scroll; below it one column, `board-act` sticks to the foot and `board-first` puts the side card first | Built |
+| `Board` | The frame of a page: head line, main column, side column. From 1024px on as high as the window, its columns scroll; below it one column, `board-act` sticks to the foot (`board-end` where only the way out is left to press: then it waits at the end of the page and covers nothing) and `board-first` puts the side card first | Built |
 | `ViewTabs` / `ViewPanel` | The views of a page, kept in the address (`useView`); a hash link opens the view that holds it. `name` tells two rows on one page apart (battle) | Built |
 | `Folds` | Settings folded to one line each that says what they are set to now. `sub`: the entry belongs to the one above it and stands indented (the grounds of a floor under the town in the world map) | Built |
 | `MoreList`, `useFew` / `MoreButton` | Rows that other people fill (parties, raids, letters, booked hours). What one does with a row stands beside its name on a phone as well (`mk-beside`); below 1024px only the first few rows stand there (`few`), the rest behind one button that says how many. `keep`: what is never held back, as one's own entry. `useFew` and `MoreButton` alone where two lists share the button (climb) | Built |
