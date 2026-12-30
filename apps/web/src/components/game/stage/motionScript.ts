@@ -1,4 +1,4 @@
-import type { BattleEventView, BattleUnitView } from '@aincrad/shared';
+import { WAY_ECHOES, type BattleEventView, type BattleUnitView } from '@aincrad/shared';
 import { SWORD_SKILLS } from '@aincrad/game-data/public';
 import { BIND } from '../combatMotion.ts';
 
@@ -191,7 +191,8 @@ export function buildMotionScript(units: BattleUnitView[], events: BattleEventVi
       case 'avoid': {
         if (!u) break;
         const missed = e.k === 'avoid';
-        const a = openAction(actions.get(u), at);
+        // a way's own blow, or the reach of one to the enemy beside (A67), is no part of the attack under way
+        const a = e.way && (e.way === 'sweep' || WAY_ECHOES.includes(e.way)) ? undefined : openAction(actions.get(u), at);
         if (a && a.cancelledAtMs === null) {
           a.strikes.push({ atMs: at, targetId: e.target ?? null, dmg: e.dmg ?? 0, res: e.res ?? (missed ? 'miss' : 'hit'), missed });
           if (a.impactMs === null) { a.impactMs = at; a.resolvedStartupMs = at - a.startMs; }

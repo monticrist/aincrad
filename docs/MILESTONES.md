@@ -203,6 +203,16 @@ Until the first raid people live on floor 1 for a long time. There is more of it
       not in are folded to two lines, so that seven of them fit the layout budget.
 - [x] Floors 3 to 5 have troubles of their own, and towns their place on the world map (next section).
 
+## Ways of fighting instead of +1 (A67, 2026-12-30)
+Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), problem 2 and section 6: a level gave two +1s and nobody could feel them. Rules and measurements: [GAME_DESIGN.md](GAME_DESIGN.md) 4.4.
+- [x] Twelve ways, one of three chosen at level 2 and every third level after it, for life; each gives something at a moment and takes something always.
+- [x] The levels between ask nothing and train the two attributes of the last way chosen: a third of the decisions, each worth making.
+- [x] The same in hunts and raids (`packages/game-engine/src/ways.ts`). A fighter without a way fights as before: every old rule set replays unchanged.
+- [x] Seen in the fight, counted in the hunt, named in a raid's report. Labels over the field have a light or a dark edge by their own colour now.
+- [x] Characters from before choose for the levels they have passed and keep their attributes; migration `0033_ways` (a column each on two tables).
+- [ ] 눈에 익히기 has little to do in a raid.
+- [ ] Which ways real players take, and whether the first one at level 2 is understood: to be seen.
+
 ## Bold hunts, towns at the boss's door, a conquest to look back at, a life told (A63 to A66, 2026-12-30)
 Why: the user asked for it to be made more fun; [FUN_CRITIQUE.md](FUN_CRITIQUE.md), problems 2, 4 and 5. Rules and measurements: [GAME_DESIGN.md](GAME_DESIGN.md) 3.0c and 3.1.
 - [x] 조심히 · 보통 · 거칠게 over the start button, with what the chosen one does; every setting stays where it was (`attitude.ts`, `AttitudeChoice`).
@@ -214,7 +224,7 @@ Why: the user asked for it to be made more fun; [FUN_CRITIQUE.md](FUN_CRITIQUE.m
 - [x] The parties of a battle stand in the order they went in; the database had been shuffling them.
 - [x] The page of a death tells what the character did before what it lost; the next one finds the name at the gate, and Mio remembers it. No migration.
 - [x] Abilities that do nothing yet are no longer listed (the critique, section 6).
-- [ ] Left of the critique's section 6: one page for the map, the creatures and the archive; one for climbing and raids; a growth choice that changes how one fights.
+- [ ] Left of the critique's section 6: one page for the map, the creatures and the archive; one for climbing and raids. (The growth choice that changes how one fights: next section up, A67.)
 - [ ] Whether three to seven stories are the right price for a raid of one's own: to be seen from how long real players take.
 - [ ] The boss of floor 2 is built when the user says so.
 

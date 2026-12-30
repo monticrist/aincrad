@@ -3,6 +3,7 @@ import { Sparkle } from 'lucide-react';
 import {
   ko, type BattleAreaView, type BattleEventView, type BattleFrame, type BattleFrameUnit, type BattlePhase, type BattleUnitView,
 } from '@aincrad/shared';
+import { wayName } from '../../lib/ways.ts';
 import { HealthBar } from './HealthBar.tsx';
 import { paintTelegraph, telegraphColors, telegraphsAt, telegraphSpans } from './telegraph.ts';
 
@@ -373,7 +374,8 @@ export function eventLine(e: BattleEventView, name: (id?: string) => string): st
   switch (e.k) {
     case 'hit': {
       const how = e.vuln ? E.vulnHit : e.res === 'clash' ? E.clash : e.res === 'met' ? E.met : e.res === 'deflect' ? E.deflect : e.res === 'counter' ? E.counter : e.res === 'guard' ? E.guard : e.res === 'punish' ? E.punish : '';
-      return E.hit(name(e.u) + (e.nameKo ? ` ${e.nameKo}` : ''), name(e.target), e.dmg ?? 0, how);
+      const way = e.way ? E.way(wayName(e.way)) : '';
+      return E.hit(name(e.u) + (e.nameKo ? ` ${e.nameKo}` : ''), name(e.target), e.dmg ?? 0, how + way);
     }
     case 'avoid':
       return e.res === 'miss' ? E.miss(name(e.u)) : e.res === 'blocked' ? E.blocked(name(e.u)) : (E[e.res as 'evade' | 'parry' | 'dodge'] ?? E.evade)(name(e.u), name(e.target));

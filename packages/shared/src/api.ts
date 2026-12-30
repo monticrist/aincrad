@@ -9,7 +9,7 @@ import type { FeatureId } from './features.ts';
 import type { StatusId } from './statuses.ts';
 import { PARTY_ORDERS, type PartyOrder } from './partyOrders.ts';
 import type { BattleOperationView, MissionKind, MissionState, RaidOperationView } from './raidOperation.ts';
-import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, PositionId, RiskLevel, WeaponType } from './enums.ts';
+import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, PositionId, RiskLevel, WayId, WeaponType } from './enums.ts';
 
 /** kinds of Sword Skill side effects (A32), mirrored from game data */
 export type SwordSkillEffectKind =
@@ -283,8 +283,22 @@ export interface GrowthPackage {
 export interface PendingChoiceView {
   id: string;
   level: number;
+  /** two attributes +1 each: levels reached before ways of fighting existed, and those after the last of them */
   options: GrowthPackage[];
+  /** the ways of fighting offered instead (A67) */
+  way?: {
+    offer: WayId[];
+    /** levels reached since that its two attributes grow by at once */
+    due: number;
+    /** they go on growing by themselves up to and with this level */
+    until: number;
+  };
 }
+
+/** A way of fighting somebody has made its own, and the level it was chosen for (A67). */
+export interface LearntWay { id: WayId; level: number }
+/** How often a way of fighting had its moment, and the damage it did or kept off. */
+export interface WayMomentsView { id: WayId; n: number; dmg: number }
 
 export interface SwordMasteryView {
   id: string;
@@ -364,6 +378,8 @@ export interface HuntReportView {
   kills: CountView[];
   /** the leaders of their kind among them (A63); absent when there were none */
   chiefs?: CountView[];
+  /** what its ways of fighting did (A67); absent without any */
+  ways?: WayMomentsView[];
   drops: CountView[];
   potionsUsed: number;
   /** of the Col so far, what the towns paid on top (A55) */
@@ -459,7 +475,7 @@ export const MONSTER_SPRITES = ['beast', 'goat', 'canine', 'bird', 'plant', 'hum
 export type MonsterSprite = (typeof MONSTER_SPRITES)[number];
 
 type StagePayload =
-  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; name: string; sprite: MonsterSprite; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; /** the leader of its kind (A63); its name says so as well */ chief?: 1;
+  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; name: string; sprite: MonsterSprite; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; /** the leader of its kind (A63); its name says so as well */ chief?: 1; /** its HP fraction as it steps up, when it was hurt before */ m?: number;
       /** a mixed group (A45): the others waiting behind this one, in the order they step up */
       others?: { name: string; sprite: MonsterSprite }[] }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
@@ -467,14 +483,16 @@ type StagePayload =
   | { t: number; k: 'clash'; i: number; durability: number }
   /** the character's weapon broke (A58); `next`: the one drawn from the pack, null when there is none */
   | { t: number; k: 'broke'; weaponKo: string; nextKo: string | null; weapon: WeaponType | null }
-  | { t: number; k: 'hit'; swarm?: number; dmg: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
+  | { t: number; k: 'hit'; way?: WayId; swarm?: number; dmg: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
   /** bleeding damage over the last second (companion `i`; omitted = the character's) */
   | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
   | { t: number; k: 'miss'; skill: string | null }
   /** `i`: a companion's technique was broken off (omitted = the character's) */
   | { t: number; k: 'cut'; skill: string; i?: number }
   /** `tgt`/`ah`: aimed at companion tgt (1-based), whose HP is now ah */
-  | { t: number; k: 'mon'; startup?: 1; res: 'hit' | 'counter' | 'evade' | 'parry' | 'guard' | 'dodge'; dmg: number; ability: string | null; h: number; tgt?: number; ah?: number }
+  /** a way of fighting reaches an enemy beside the front one (A67); `side` counts them from 1 */
+  | { t: number; k: 'wing'; side: number; dmg: number; way: WayId; i?: number }
+  | { t: number; k: 'mon'; way?: WayId; startup?: 1; res: 'hit' | 'counter' | 'evade' | 'parry' | 'guard' | 'dodge'; dmg: number; ability: string | null; h: number; tgt?: number; ah?: number }
   /**
    * a hunter starts an action (companion `i`, omitted = the character): a technique (`skill` name, `s` ms startup), a
    * basic swing or a timeline hold; `d` = the time it commits
@@ -485,7 +503,7 @@ type StagePayload =
   /** a Sword Skill broke the wind-up off (`by` = companion; omitted = the character) */
   | { t: number; k: 'break'; ability: string | null; by?: number }
   /** a companion's attack; dmg 0 = missed */
-  | { t: number; k: 'ally'; swarm?: number; i: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
+  | { t: number; k: 'ally'; way?: WayId; swarm?: number; i: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
   | { t: number; k: 'down'; i: number }
   | { t: number; k: 'aid'; i: number; h: number; tgt?: number }
   | { t: number; k: 'strain'; i: number; h: number }
@@ -909,6 +927,8 @@ export interface CharacterView {
   skillSlots: number;
   skills: SkillView[];
   pendingChoices: PendingChoiceView[];
+  /** its ways of fighting, in the order they were chosen (A67) */
+  ways: LearntWay[];
   activity: ActivityView | null;
   inventory: InventoryItemView[];
   huntingPolicy: HuntingPolicy;
@@ -1469,6 +1489,8 @@ export interface BattleEventView {
   target?: string;
   partner?: string;
   dmg?: number;
+  /** the way of fighting whose moment this blow was (A67) */
+  way?: WayId;
   amount?: number;
   overMs?: number;
   res?: string;

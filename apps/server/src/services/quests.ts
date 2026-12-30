@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray } from 'drizzle-orm';
 import { QUESTS, getItem, questWeapon, type QuestAsk, type QuestDef, type QuestReward } from '@aincrad/game-data';
-import { applyFloorXp, atLeast, getTown, isGoal, maxHpFor } from '@aincrad/game-engine';
+import { applyFloorXp, atLeast, getTown, grownBy, isGoal, learningBy, maxHpFor } from '@aincrad/game-engine';
 import { ko, type QuestRequirementView, type QuestStepView, type QuestView, type WeaponType } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterEvents, characterQuests, characters, inventoryItems, worldFloors } from '../db/schema.ts';
@@ -128,9 +128,10 @@ export async function grant(tx: Tx, ch: CharacterRow, r: QuestReward, now: Date,
   for (const [itemId, n] of Object.entries(r.items ?? {})) await grantItem(tx, ch.id, itemId, n);
   if (r.weaponLine) await grantItem(tx, ch.id, questWeapon(r.weaponLine, await weaponOf(tx, ch)), 1);
   const xp = applyFloorXp(floor, ch.level, ch.xp, r.xp ?? 0);
-  const maxHp = xp.level > ch.level ? maxHpFor(xp.level, ch.attributes) : ch.maxHp;
+  const attributes = grownBy(ch.attributes, xp.levelsGained, learningBy(ch.ways));
+  const maxHp = xp.level > ch.level ? maxHpFor(xp.level, attributes) : ch.maxHp;
   const [updated] = await tx.update(characters).set({
-    level: xp.level, xp: xp.xp, maxHp, hp: Math.min(ch.hp, maxHp), col: ch.col + (r.col ?? 0), version: ch.version + 1,
+    level: xp.level, xp: xp.xp, attributes, maxHp, hp: Math.min(ch.hp, maxHp), col: ch.col + (r.col ?? 0), version: ch.version + 1,
   }).where(eq(characters.id, ch.id)).returning();
   await recordCol(tx, ch.id, cause, r.col ?? 0, now, floor);
   for (const lv of xp.levelsGained) await addEvent(tx, ch.id, 'level_up', { level: lv }, now);

@@ -5,7 +5,7 @@ import { NPC_ADVENTURERS, type NpcAdventurerDef } from './companions.ts';
 /**
  * The people of a town who go along to the boss's door (A64). Six to a town: those of its adventurers whom nobody in the
  * raid has hired, then neighbours who are not for hire. They come for whoever has seen one of the town's stories through to
- * its end, and somebody out of that story says why. Our own people, none of the source works' (C40). Server-only: the
+ * its end, and somebody out of that story says why. Our own people, none of the source works'. Server-only: the
  * client is told of a town's people by the API, once it knows the town.
  */
 interface Kind { weapon: WeaponType; item: string; focus: AttributeKey[]; features: readonly FeatureId[]; supplies: number }

@@ -4,6 +4,7 @@ import { learnAttack, type AttackFamiliarity } from './familiarity.ts';
 import { awardPractice } from './practice.ts';
 import { Rng } from './rng.ts';
 import { applyXp } from './xp.ts';
+import { grownBy, type Learning } from './ways.ts';
 import { gainProficiency, nextSwordSkill, unlockedSwordSkills, type RecentUse } from './proficiency.ts';
 
 export interface TrainingState {
@@ -13,6 +14,8 @@ export interface TrainingState {
   familiarity: AttackFamiliarity;
   opponentWeapon?: WeaponType;
   swordSkillId?: string;
+  /** the way being trained (A67) */
+  learning?: Learning;
   skill: { id: string; proficiency: number; recent: RecentUse };
 }
 
@@ -56,7 +59,6 @@ export function simulateTraining(state: TrainingState, bouts: number, rngState: 
   let xpGained = 0;
   const levelsGained: number[] = [];
   const unlocks: SwordSkillUnlock[] = [];
-  const aptitude = trainingAptitude(state.attributes);
   const context = `training:${TRAINING_LOCATION_ID}`;
   const weapon = getSkill(state.skill.id)?.weapon;
   const swordSkillId = state.swordSkillId;
@@ -74,10 +76,10 @@ export function simulateTraining(state: TrainingState, bouts: number, rngState: 
     // Each bout contains one selected action and, in sparring, one response.
     if (own) {
       train('parrying');
-      familiarity = learnAttack(familiarity, { side: 'use', attack: own, swordSkillId }, state.attributes.observation, 'training');
+      familiarity = learnAttack(familiarity, { side: 'use', attack: own, swordSkillId }, attributes.observation, 'training');
       if (incoming) {
         train('reaction');
-        familiarity = learnAttack(familiarity, { side: 'face', attack: incoming }, state.attributes.observation, 'training');
+        familiarity = learnAttack(familiarity, { side: 'face', attack: incoming }, attributes.observation, 'training');
       }
     }
     if (level < t.xpLevelCap) {
@@ -88,12 +90,13 @@ export function simulateTraining(state: TrainingState, bouts: number, rngState: 
       level = r.level;
       xp = r.xp;
       levelsGained.push(...r.levelsGained);
+      Object.assign(attributes, grownBy(attributes, r.levelsGained, state.learning));
       if (level >= t.xpLevelCap) xp = 0;
     }
     const before = nextSwordSkill(state.skill.id, prof);
     const g = gainProficiency({
       current: prof, base: t.proficiencyBase * (0.8 + rng.next() * 0.4), challenge: t.challenge,
-      cap: t.proficiencyCap, recent, context, aptitude,
+      cap: t.proficiencyCap, recent, context, aptitude: trainingAptitude(attributes),
     });
     prof = g.proficiency;
     recent = g.recent;

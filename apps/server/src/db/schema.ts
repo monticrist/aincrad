@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint, bigserial, boolean, check, customType, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
-import type { Attributes, GrowthPackage, MemberTimelineView, NpcPlan, OperationPlan, PartyPurpose, RiskLevel, WeaponType } from '@aincrad/shared';
+import type { Attributes, GrowthPackage, LearntWay, WayId, MemberTimelineView, NpcPlan, OperationPlan, PartyPurpose, RiskLevel, WeaponType } from '@aincrad/shared';
 import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, HuntState, Tactics, TraceBout, NpcCareer, QuestRun, WorldState } from '@aincrad/game-engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -60,6 +60,8 @@ export const characters = pgTable('characters', {
    * is over and they part for now. Null: there is nothing of the kind, as for every character made before.
    */
   opening: text('opening', { enum: ['meet', 'together', 'farewell'] }),
+  /** its ways of fighting, in the order they were chosen, for good (A67) */
+  ways: jsonb('ways').$type<LearntWay[]>().notNull().default([]),
   /** when the player last looked in, to within a few minutes: a party can tell that somebody is away (A57) */
   lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
   /** wants to be found by a party (A57) */
@@ -94,12 +96,17 @@ export const levelUpChoices = pgTable('level_up_choices', {
   id: uuid('id').primaryKey().defaultRandom(),
   characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
   level: integer('level').notNull(),
-  options: jsonb('options').$type<GrowthPackage[]>().notNull(),
+  /**
+   * 'growth': one of three packages of attributes. 'way': a way of fighting (A67); its options are the order in which the
+   * ways come to this person, and once it is resolved what was offered. Empty: not drawn yet (choices of the migration).
+   */
+  kind: text('kind', { enum: ['growth', 'way'] }).notNull().default('growth'),
+  options: jsonb('options').$type<GrowthPackage[] | WayId[]>().notNull(),
   status: text('status', { enum: ['pending', 'resolved'] }).notNull().default('pending'),
   chosenIndex: integer('chosen_index'),
   createdAt: ts('created_at').notNull().defaultNow(),
   resolvedAt: ts('resolved_at'),
-}, (t) => [uniqueIndex('level_up_choices_char_level').on(t.characterId, t.level)]);
+}, (t) => [uniqueIndex('level_up_choices_char_level').on(t.characterId, t.level, t.kind)]);
 
 export interface ActivityParams {
   work?: { recipe: string; count: number };
@@ -125,6 +132,8 @@ export interface ActivityState {
   allyRegeneration?: number;
   research?: import('@aincrad/shared').HuntReportView['research'];
   practice?: Partial<Attributes>;
+  /** what its ways of fighting did since the start (A67) */
+  ways?: import('@aincrad/game-engine').WayReport;
   phase?: HuntState['phase'];
   returnLeft?: number;
   walk?: HuntState['walk'];

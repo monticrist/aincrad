@@ -29,7 +29,7 @@ Anything that does not serve one of these pillars is out of scope until it does.
 ## 3. Core loop
 
 ```
-create character ─► train / hunt (idle, server-simulated) ─► level up ─► choose 1 of 3 growth packages
+create character ─► train / hunt (idle, server-simulated) ─► level up ─► every third level choose 1 of 3 ways of fighting
        ▲                     │                                              │
        │                     ├─► skill proficiency grows through use ◄──────┘
        │                     ├─► discover knowledge fragments (account-level)
@@ -94,7 +94,7 @@ What the routine side earns is what the boss raid is prepared with:
 
 | Step | What it gives the raid | Needed to form a raid |
 |---|---|---|
-| 사냥 (level) | HP, growth packages; the boss encounter's suggested level | no (recommended) |
+| 사냥 (level) | HP, ways of fighting (4.4); the boss encounter's suggested level | no (recommended) |
 | 탐험 (labyrinth outskirts map) | boss traces at 10 / 20 / 30 mapped cells (A37): the boss is known, then its moves; a move known to 추정 opens the 미리 벌리기 directive | no (recommended) |
 | 성장 | growth choices made, potions packed (`BALANCE.raid.pathPotions`) | no (recommended) |
 | 공략 퀘스트 | the meeting; its three branches are exploration, supplies and hunting | yes |
@@ -203,21 +203,65 @@ Each attribute is consumed by exactly the engine functions listed in `packages/g
 In Milestone 1 the consumers are: max HP (endurance), training efficiency, and level-up package archetypes; the combat
 engine (Milestone 4) consumes the rest. Documentation of each formula lives next to the formula.
 
-### 4.4 Levels and growth packages
+### 4.4 Levels and ways of fighting (A67)
 - XP curve and all numbers live in `packages/game-data/src/balance.ts` (configurable, not final).
-- On each level gained, the server generates **three** growth packages from distinct archetypes
-  (offensive, defensive, cooperative, technical, mobility, mental, exploration), persists them, and waits.
-- All three packages have the same **growth value budget** (weighted points), so they are comparable but build
-  different characters.
-- Options are generated from a server-held seed and stored in `level_up_choices`; refreshing or reconnecting never
-  regenerates them.
-- Multiple levels gained offline produce multiple pending choices, resolved oldest first. Excess XP carries forward.
-  Each new package grants two distinct +1s. Saved choices retain their original values.
+- At level 2 and every third level after it (5, 8, … 26: nine in all) a character makes one **way of fighting** (싸움법) its own, chosen
+  out of three. The levels between ask nothing: the two attributes the last way trains grow by 1 with each of them, and with the level it is chosen at.
+  Before this every level asked for one of three pairs of +1, and nobody could feel the difference ([FUN_CRITIQUE.md](FUN_CRITIQUE.md), problem 2).
+- A way **gives something at a moment one can see and takes something for it, always**. It is for life: there is no taking it back, which is said beside
+  the button. The three offered are one of each kind (striking, standing up to blows, making use of how a fight goes), never one already learnt, and never
+  one that takes away what another lives by (받아치기 and 스쳐 지나기 exclude each other).
+- The offer comes from a server-held seed and is stored in `level_up_choices`; refreshing or reconnecting never changes it. Several levels gained
+  offline wait together, the oldest first. What an unmade choice would have trained is given with it. Excess XP carries forward.
+- Past the ninth way, levels bring growth packages (two distinct +1s of three) as they did before. Packages saved before A67 keep their values.
+- **Characters from before A67** choose ways for the levels they have passed and keep every attribute they have; those levels train nothing again
+  (migration `0033_ways`).
+- Ways work the same in hunting and in raids, wherever the fight is computed. Companions have none: they never grow by the player.
+- What a way did is seen: its name stands over the damage in the fight, the hunt counts its moments (받아치기 37번 · 피해 412), a raid's report names them.
+
+| Way | Kind | Gives | Takes | Trains |
+|---|---|---|---|---|
+| 겹쳐 베기 `again` | strike | every ordinary blow is followed by one of 22 % of it | Sword Skill damage −10 % | 민첩성, 타이밍 감각 |
+| 무겁게 치기 `heavy` | strike | all damage +20 %, 40 % more to the enemy's stance | attacks 12 % slower | 근력, 지구력 |
+| 숨통 끊기 `finish` | strike | enemy at half its HP or less: damage +35 %, attacks 30 % faster | damage −4 % until then | 근력, 학습력 |
+| 먼저 치기 `lead` | strike | the first blow on each enemy +25 %, and it staggers (no boss) | damage taken +8 % | 반사신경, 기척 감지 |
+| 받아치기 `riposte` | hold | a blow back at once after guarding or parrying | evasion −5 points | 거리감, 균형감각 |
+| 스쳐 지나기 `slip` | hold | the blow after an evasion cannot miss, +60 % | guarding −8 points | 신체 제어, 민첩성 |
+| 눈에 익히기 `reread` | hold | evasion +18 points each time the same attack is seen again in a fight, 36 at most | attacks 3 % slower | 예측력, 관찰력 |
+| 버티고 서기 `stand` | hold | under 60 % of one's own HP: damage taken −25 % | attacks 6 % slower | 침착성, 자기관리 |
+| 빈틈 찌르기 `opening` | flow | an enemy winding up or recovering: damage +40 % | damage −4 % otherwise | 동체시력, 판단력 |
+| 휩쓸어 베기 `sweep` | flow | two enemies beside the first take half the blow as well | −10 % to the first while others stand there | 공간 인지, 근력 |
+| 기세 몰기 `rush` | flow | each blow landed without being hurt: +17 %, 8 % faster, twice at most | starts 4 % slower | 반사신경, 적응력 |
+| 이어 치기 `link` | flow | a blow at once after any Sword Skill of the party, every 4 s | 6 % longer post-motion | 협동, 학습력 |
+
+Measured with `scripts/ground-trials.mjs` (`WAYS=…`), one way against none, alone, 14 seeds of 72 hours each (about 1,000 hours a cell):
+
+| Way | Lv 5, Horunka forest: XP | deaths in 100 h | Lv 2, west field: XP | deaths in 100 h |
+|---|---:|---:|---:|---:|
+| none | 83/h | 5.6 | 69/h | 0.4 |
+| 겹쳐 베기 | +12 % | 6.6 | +16 % | 0.2 |
+| 무겁게 치기 | +15 % | 4.5 | +11 % | 0.8 |
+| 숨통 끊기 | +11 % | 6.3 | +5 % | 0.4 |
+| 먼저 치기 | +4 % | 6.1 | +5 % | 0.4 |
+| 받아치기 | +12 % | 4.9 | +10 % | 0.4 |
+| 스쳐 지나기 | +9 % | 5.3 | +10 % | 0.3 |
+| 눈에 익히기 | +11 % | 3.1 | ±0 % | 0.3 |
+| 버티고 서기 | +3 % | 2.1 | −1 % | 0.1 |
+| 빈틈 찌르기 | +3 % | 4.5 | +15 % | 0.0 |
+| 기세 몰기 | +10 % | 5.3 | +1 % | 0.2 |
+| 이어 치기 | +4 % | 4.9 | ±0 % | 0.5 |
+
+- What a way gains in experience lies between nothing and a sixth, and which gains most depends on the ground; the way that keeps one alive best gains
+  least. At level 5 a difference of less than about two deaths in 100 hours is chance.
+- 휩쓸어 베기 does nothing alone against one enemy; for six at level 5 it brings +8 % experience. 이어 치기 is made for company as well.
+- In a raid of 48 at level 10, stopped after 12 minutes (two seeds only), every way has its moments and the boss stands at the end with and without them.
+  Whether ways change who wins a raid has not been measured.
+- Known limit: 눈에 익히기 has few moments in a raid, where one person is seldom struck at by the same move twice.
 - Level unlocks choices and slots. Maximum HP grows with level and endurance (`maxHpFor`). Basic attacks use the weapon, strength
   and the equipped weapon skill. Combat rules 0.4 remove direct level bonuses from both sides of damage rolls.
 - [Field practice and first-floor measurements](FIELD_PRACTICE.md) describe growth from encounters and the
   separate curves for experience, attribute gains, proficiency and personal combat ratings.
-- No automatic selection exists. (A future explicit "auto-pick policy" is allowed only if the player sets it.)
+- No automatic selection exists: a way is chosen by the player, and choosing it is what settles the levels until the next.
 
 ### 4.5 Skills and proficiency
 - Skills have proficiency 0–1000 (the 1000 cap follows the original novels' "complete" mastery; see CANON_REFERENCES).

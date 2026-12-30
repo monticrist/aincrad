@@ -20,6 +20,11 @@ export const GROWTH_ARCHETYPES = [
   'offensive', 'defensive', 'cooperative', 'technical', 'mobility', 'mental', 'exploration',
 ] as const;
 export type GrowthArchetype = (typeof GROWTH_ARCHETYPES)[number];
+/** Ways of fighting, one of which is chosen every few levels (A67). */
+export const WAY_IDS = ['again', 'heavy', 'finish', 'lead', 'riposte', 'slip', 'reread', 'stand', 'opening', 'sweep', 'rush', 'link'] as const;
+export type WayId = (typeof WAY_IDS)[number];
+/** Those that strike a blow of their own beside the usual order of attacks; it belongs to no attack that is under way. */
+export const WAY_ECHOES: readonly WayId[] = ['again', 'riposte', 'link'];
 
 /** Sword Skill usage, from never to whenever possible (hunting policy). */
 export const SWORD_SKILL_USAGES = ['none', 'finisher', 'opportunistic', 'balanced', 'aggressive'] as const;

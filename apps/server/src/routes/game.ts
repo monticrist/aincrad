@@ -5,7 +5,7 @@ import { setNpcPlanSchema, type OriginView, type StageSubscription } from '@ainc
 import { changeFieldCommand, setNpcPlan } from '../services/party.ts';
 import { fieldCommandSchema } from '@aincrad/shared';
 import { workshop } from '../services/workshop.ts';
-import { lifeActionSchema } from '@aincrad/shared';
+import { lifeActionSchema, WAY_IDS } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
@@ -22,7 +22,7 @@ import { BALANCE, QUESTS, getHuntingArea, getItem, incident } from '@aincrad/gam
 import { factKind, getTown, maxHpFor } from '@aincrad/game-engine';
 import { GameError } from '../errors.ts';
 import { devAdvance, headHome, keepWorld, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
-import { stageBout, buildCharacterView, chooseGrowth, createCharacter, devPinOrigin, findLivingCharacter, readOrigin, redrawOrigin, setSkillSlot } from '../services/characters.ts';
+import { stageBout, buildCharacterView, chooseGrowth, createCharacter, createPendingChoices, devPinOrigin, findLivingCharacter, readOrigin, redrawOrigin, setSkillSlot } from '../services/characters.ts';
 import { acknowledgeDeath, pendingDeathView } from '../services/death.ts';
 import { PLAQUE_TOWN, plaqueLine } from '../services/life.ts';
 import { awayMark, awayView, cameBack, readAbsence } from '../services/absence.ts';
@@ -706,6 +706,10 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       const body = parse(z.object({ level: z.number().int().min(1).max(BALANCE.xp.maxLevel).optional(), items: z.record(z.string().max(40), z.number().int().min(1).max(99)).optional(),
         /** stories it has seen through to their (first) end */
         stories: z.array(z.string().max(40)).max(40).optional(),
+        /** with a level: its choices on the way there wait for it, as if it had hunted its way up */
+        grow: z.boolean().optional(),
+        /** the ways of fighting it has made its own, chosen as early as each could be */
+        ways: z.array(z.enum(WAY_IDS)).max(BALANCE.ways.most).optional(),
         /** how worn the weapon in its hand is */
         durability: z.number().int().min(1).max(BALANCE.weapon.maxDurability).optional() }), req.body);
       const ch = await findLivingCharacter(db, account.id);
@@ -714,7 +718,9 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
         if (body.level) {
           const maxHp = maxHpFor(body.level, ch.attributes);
           await tx.update(characters).set({ level: body.level, xp: 0, maxHp, hp: maxHp }).where(eq(characters.id, ch.id));
+          if (body.grow) await createPendingChoices(tx, ch, Array.from({ length: Math.max(0, body.level - ch.level) }, (_, i) => ch.level + 1 + i), now());
         }
+        if (body.ways) await tx.update(characters).set({ ways: body.ways.map((id, i) => ({ id, level: BALANCE.ways.first + i * BALANCE.ways.every })) }).where(eq(characters.id, ch.id));
         if (body.durability) await tx.update(inventoryItems).set({ durability: body.durability }).where(and(eq(inventoryItems.characterId, ch.id), eq(inventoryItems.equippedSlot, 'weapon')));
         const at = now(), lived = QUESTS.filter((q) => body.stories?.includes(q.id));
         if (lived.length) {

@@ -131,6 +131,7 @@ canon items are marked **R** until someone records a citation. This is deliberat
 | A64 | The towns that send six people each to the boss's door for whoever has seen one of their stories through, their 23 neighbours and what is said at the meeting. In the source the raid is made up of players alone; the meeting itself stands on C03 (R). All names are ours. | docs/GAME_DESIGN.md 3.1, `packages/game-data/src/townCompanies.ts`. Original |
 | A65 | The fight that opened a floor can be looked back at by anybody, from the monument. | docs/GAME_DESIGN.md 3.1. Original rule |
 | A66 | The page of a death tells what the character did, its name goes on the plaque at the west gate, and the companion of the first story remembers it to whoever comes next. The plaque is ours, from 「서문을 나간 아이」 (A46); the source keeps the names of the dead elsewhere, which is not used here. | docs/GAME_DESIGN.md 6. Original |
+| A67 | Twelve ways of fighting, one chosen out of three at level 2 and every third level after it, for life. In the source growth is points on two attributes, skills and equipment; skills outside the system are a matter of a person's own practice there, and no such claim is made here. Names, effects and numbers are ours. | docs/GAME_DESIGN.md 4.4, `packages/game-data/src/ways.ts`. Original |
 | A17 | Recall walks back to town (return time per area; superseded by A44's roads) and ambushes can occur on the way | Original rule to keep retreat meaningful |
 
 ## Process

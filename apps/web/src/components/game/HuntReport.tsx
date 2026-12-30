@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { BALANCE } from '@aincrad/game-data/public';
 import { duration, fmt } from '../../lib/format.ts';
 import { RestReport } from './Rest.tsx';
+import { WayTally } from './Ways.tsx';
 
 const A = ko.hunting.attackStats;
 
@@ -18,18 +19,19 @@ export function PotionsLast({ a, potions }: { a: ActivityView; potions: number }
   return <p className="hreport-loot num">{P.potions(used, rate.toFixed(1))} · {potions > 0 ? P.lasts(potions, duration(potions / rate * 3_600_000)) : P.noneLeft}</p>;
 }
 
-/** What a hunt has brought so far, in four numbers. */
+/** What a hunt has brought so far, in four numbers, and what one's way of fighting did for it. */
 export function HuntNumbers({ a }: { a: ActivityView }) {
   const r = a.report;
   if (!r) return null;
-  return (
+  return <>
     <dl className="activity-stats hunt-numbers">
       <div><dt>{ko.hunting.kills}</dt><dd className="num">{fmt(r.kills.reduce((s, k) => s + k.count, 0))}</dd></div>
       <div><dt>{ko.hunting.stats.xp}</dt><dd className="num">+{fmt(a.totals.xp)}</dd></div>
       <div><dt>{ko.hunting.stats.col}</dt><dd className="num">+{fmt(a.totals.col ?? 0)}</dd></div>
       <div><dt>{ko.hunting.lowestHp}</dt><dd className="num" data-low={r.minHpFraction < 0.3 ? '' : undefined}>{Math.round(r.minHpFraction * 100)}%</dd></div>
     </dl>
-  );
+    {r.ways && <WayTally ways={r.ways} />}
+  </>;
 }
 
 /** The current hunt in full, for whoever wants to know why it goes as it goes: the time spent, the blows, what was learned. */

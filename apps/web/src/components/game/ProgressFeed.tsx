@@ -1,5 +1,6 @@
 import { ko, type CharacterEventView } from '@aincrad/shared';
-import { BALANCE, getSkill, getSwordSkill } from '@aincrad/game-data/public';
+import { BALANCE, getSkill, getSwordSkill, getWay } from '@aincrad/game-data/public';
+import { isWayLevel, wayLevelOf } from '@aincrad/game-engine/public';
 import { appointment, relativeTime, fmt, walkMinutes } from '../../lib/format.ts';
 import { EmptyState } from '../ui/EmptyState.tsx';
 
@@ -27,8 +28,9 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'activity_settled':
       return `${technique ? technique + ' ' : ''}훈련 ${fmt(Number(p.bouts))}회 · 경험치 +${fmt(Number(p.xp))} · ${skillName(p.skillId)} 숙련도 +${Number(p.proficiency).toFixed(1)}`;
     case 'level_up':
-      return `레벨 ${p.level} 도달 — 성장 선택 대기`;
+      return ko.levelUp.reached(Number(p.level), isWayLevel(Number(p.level)) ? 'way' : wayLevelOf(Number(p.level)) === null ? 'growth' : null);
     case 'growth_chosen':
+      if (typeof p.way === 'string') return ko.ways.event(String(p.level), getWay(p.way)?.nameKo ?? p.way);
       return `레벨 ${p.level} ${ko.archetypes[p.archetype as keyof typeof ko.archetypes] ?? ''} 적용`;
     case 'sword_skill_unlocked':
       return `소드 스킬 「${technique ?? p.swordSkillId}」 개방`;

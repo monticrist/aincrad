@@ -8,6 +8,7 @@ import {
   addAttackStats, boutsToGround, characterFeatures, enterTown, getTown, leaveTown, setOut, setOutFor, townKnown, turnTo, maxHpFor, mergePartyPsycheReport, mergePsycheReport, npcAlly, playerAlly, huntInTurns, goesFurther, riskWith, simulateTraining, unlockedSwordSkills, validatePolicy, type HuntAlly,
   type CampReport, type HuntParty, type HuntSkill, type HuntState,
   huntRules, repairLine, moveConditions, fieldSuggestion, CAMP_FOOD, mergeCampReport, bountyOn, groundMood, groundNow, worldStepAt, worldStepStart,
+  addWays, learningBy,
 } from '@aincrad/game-engine';
 import { ATTRIBUTE_KEYS, CHAIN_BASIC, CHAIN_WAIT, speciesTables, type HuntingPolicy, type StartActivityRequest } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
@@ -87,7 +88,7 @@ async function settleTraining(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts:
 
   const r = simulateTraining(
     {
-      level: ch.level, xp: ch.xp, attributes: ch.attributes, familiarity: ch.familiarity,
+      level: ch.level, xp: ch.xp, attributes: ch.attributes, familiarity: ch.familiarity, learning: learningBy(ch.ways),
       opponentWeapon: act.params.opponentWeapon,
       swordSkillId: act.params.swordSkillId,
       skill: { id: skill.skillId, proficiency: skill.proficiency, recent: skill.recentUse },
@@ -158,6 +159,7 @@ export async function loadHuntState(
     ...(area && await floorCleared(tx, area.floor) ? { xpMult: BALANCE.frontier.clearedFloorXpMult } : {}),
     level: ch.level, xp: ch.xp, hp: ch.hp, maxHp: ch.maxHp, attributes: ch.attributes,
     familiarity: ch.familiarity,
+    ...(ch.ways.length && { ways: ch.ways.map((w) => w.id), learning: learningBy(ch.ways) }),
     ...(weaponRow && weapon ? { weapon, weaponDurability: weaponRow.durability, carried: { id: weaponRow.id, itemId: weaponRow.itemId } }
       : { bare: true, weapon: { type: 'oneHandedSword' as const, atk: bareHands.atk, intervalMs: bareHands.intervalMs, strengthScale: bareHands.strengthScale } }),
     spares: spareWeapons(inv, ch.level, slotted),
@@ -337,6 +339,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     restingAllies: r.left.length ? [...prev.restingAllies ?? [], ...r.left] : prev.restingAllies,
     kills: addCounts(prev.kills, r.kills),
     ...((prev.chiefs || r.chiefs) && { chiefs: addCounts(prev.chiefs, r.chiefs ?? {}) }),
+    ...((prev.ways || r.ways) && { ways: addWays(prev.ways, r.ways) }),
     drops: addCounts(prev.drops, r.drops),
     potionsUsed: (prev.potionsUsed ?? 0) + r.potionsUsed,
     damageTaken: (prev.damageTaken ?? 0) + r.damageTaken,

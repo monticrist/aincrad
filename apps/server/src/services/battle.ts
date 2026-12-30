@@ -3,11 +3,13 @@ import { and, eq, getTableColumns, inArray, isNull, lte, sql } from 'drizzle-orm
 import {
   activeSkill, ABILITY_SHAPES, attackNameKo, BALANCE, BOSS_PATTERNS, DIRECTIVE_CATEGORIES, DIRECTIVES, SWORD_SKILLS, type EncounterDef, getDirective, getEncounter, getHuntingArea, getItem, getMonster, getNpc, phaseNameKo,
   weaponSkillFor, type DirectiveCategory,
+  getWay,
 } from '@aincrad/game-data';
 import {
   combatBonuses, bodyRadius, BOSS_RULES_VERSION, CALIBRATION_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyFloorXp, killXpMultiplier, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   raidContributions, swordSkillEffect, battleTechniques, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder, gateTown, townFragment, townsAround,
+  grownBy, learningBy,
 } from '@aincrad/game-engine';
 import {
   OPERATION_ZONES, WAVE_ZONES, checkOrder, ko, type BattleEventView, type BattleFrame, type BattleUnitReport, type BattleView, type LiveOrder, type OperationPlan,
@@ -20,7 +22,7 @@ import { activities, battleParticipants, battles, characterSkills, characters, i
 import { GameError } from '../errors.ts';
 import { eachInTurn } from '../turns.ts';
 import { addEvent, audit } from './events.ts';
-import { createPendingChoices, findLivingCharacter, lockLivingCharacter } from './characters.ts';
+import { createPendingChoices, findLivingCharacter, lockLivingCharacter, wayMoments } from './characters.ts';
 import type { Company } from './companies.ts';
 import { killCharacter } from './death.ts';
 import { recordCol } from './ledger.ts';
@@ -178,6 +180,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
         proficiency: skill && activeSkill(skill) ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, spares, weaponDurability: Math.max(1, weaponRow.durability), armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
         swordSkills: technique.skills.map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })), ...(technique.plan ? { plan: technique.plan } : {}),
         ...(mem.seeksLast && enc.boss ? { seeksLast: true } : {}),
+        ...(c.ways.length ? { ways: c.ways.map((w) => w.id) } : {}),
         potions: inv.find((i) => i.itemId === 'healingPotion')?.quantity ?? 0, retreatAt: Math.max(0.1, policy.retreatAt / 100),
         ...(policy.crystalAt !== null && getHuntingArea(enc.areaId)?.crystalAllowed && {
           crystal: { at: policy.crystalAt / 100, count: inv.find(i => i.itemId === 'teleportCrystal')?.quantity ?? 0 },
@@ -451,7 +454,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     const weaponType = entered?.weaponType;
     const [equipped] = weaponType ? await tx.select().from(characterSkills)
       .where(and(eq(characterSkills.characterId, c.id), eq(characterSkills.skillId, weaponSkillFor(weaponType)))) : [];
-    const { attributes, familiarity, skill } = battlePractice(s, events, u.id, enc.floor, c.attributes, c.familiarity,
+    const { attributes: practised, familiarity, skill } = battlePractice(s, events, u.id, enc.floor, c.attributes, c.familiarity,
       equipped && activeSkill(equipped) ? { id: equipped.skillId, proficiency: equipped.proficiency, recent: equipped.recentUse } : undefined, b.init.growthVersion, weaponType);
     if (skill && equipped && skill.proficiency > equipped.proficiency) {
       await tx.update(characterSkills).set({ proficiency: skill.proficiency, recentUse: skill.recent })
@@ -462,6 +465,7 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
         }, at);
       }
     }
+    const attributes = grownBy(practised, xp.levelsGained, learningBy(c.ways));
     const col = colEach + (s.outcome === 'won' ? enc.bonusCol : 0);
     const maxHp = maxHpFor(xp.level, attributes);
     // An older running battle can still contain the pre-migration health pool.
@@ -743,7 +747,7 @@ export function viewEvent(
     case 'hit':
       return {
         t: e.t, k: e.k, u: e.u, target: e.target, dmg: e.dmg, res: e.res, ...(e.skill ? { nameKo: SKILL_NAME(e.skill) + (e.dot ? ' · 출혈' : '') } : {}), ...(e.ability ? { nameKo: abilityName(e.u, e.ability) } : {}),
-        ...(e.at !== undefined ? { at: e.at } : {}), ...(e.order !== undefined ? { order: e.order } : {}), ...(e.vuln ? { vuln: true } : {}),
+        ...(e.at !== undefined ? { at: e.at } : {}), ...(e.order !== undefined ? { order: e.order } : {}), ...(e.vuln ? { vuln: true } : {}), ...(e.way ? { way: e.way } : {}),
       };
     case 'clash':
       // combat-1.7: a defender's own clash result and the moment of contact; ratio and timing error stay server-side
@@ -866,6 +870,7 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
     if (u.role === 'support') notes.push(R.supportHealed(u.stats.healed));
     if (u.stats.dodges > 0) notes.push(R.dodges(u.stats.dodges));
     if (u.stats.switches > 0) notes.push(R.switches(u.stats.switches));
+    if (u.stats.ways) notes.push(...wayMoments(u.stats.ways).map((w) => R.way(getWay(w.id)!.nameKo, w.n, w.dmg, w.id === 'stand')));
     return {
       id: u.id, nameKo: u.nameKo, role: u.role as RoleId | null, kind: u.kind as 'player' | 'npc', state: u.state,
       dmgDealt: u.stats.dmgDealt, dmgTaken: u.stats.dmgTaken, healed: u.stats.healed, kills: u.stats.kills, skillsUsed: u.stats.skillsUsed,

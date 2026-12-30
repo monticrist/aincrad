@@ -5,6 +5,7 @@ export * from './skills.ts';
 export * from './skillSpace.ts';
 export * from './techniques.ts';
 export * from './styles.ts';
+export * from './ways.ts';
 export * from './archetypes.ts';
 export * from './floors.ts';
 export * from './chart.ts';

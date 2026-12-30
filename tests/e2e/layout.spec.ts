@@ -47,6 +47,9 @@ test('every page keeps to the layout budget', async ({ page }) => {
     await expect.poll(seen, { message: `${path}: ${act} on the first screen` }).toBe(true);
   } };
   await look(PAGES);
+  // with a way of fighting to choose (A67), wherever it says so
+  await post(page.request, '/api/dev/character', { level: 14, grow: true });
+  await look([['/character#growth', /^싸움법 고르기/], ['/']]);
   // the same character as the leader of a full party
   await fullParty(page.request, '여섯이 함께');
   await look([['/party', /^함께 사냥하러 가기$/], ['/party?view=people'], ['/party#party-notice'], ['/party?view=hire'], ['/party?view=plans']]);

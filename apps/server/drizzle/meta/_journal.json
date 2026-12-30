@@ -232,6 +232,13 @@
       "when": 1798588638362,
       "tag": "0032_companies",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798620616030,
+      "tag": "0033_ways",
+      "breakpoints": true
     }
   ]
 }

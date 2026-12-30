@@ -64,12 +64,13 @@ test('a new character is asked along, chooses, grows and may leave', async ({ pa
   await ways.last().getByRole('button').click();
   await expect(story).toContainText('부러진 방패');
   expect((await get(page.request, '/api/dashboard')).character.level).toBe(2);
-  const growth = page.getByRole('region', { name: '성장 선택' });
+  const growth = page.getByRole('region', { name: '싸움법' });
   await expect(growth).toContainText('몸이 가벼워졌죠');
   await expect(story).toContainText('마을까지');
   await fits();
   await shot('opening-5-growth');
-  await growth.getByRole('button').first().click();
+  await growth.locator('.way-option').first().click();
+  await growth.getByRole('button', { name: /익히기$/ }).click();
   await expect(growth).toHaveCount(0);
 
   // home, and what the two of them part with

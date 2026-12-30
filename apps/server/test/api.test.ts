@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { eq } from 'drizzle-orm';
 import type { DashboardResponse } from '@aincrad/shared';
-import { BALANCE, gearLevel } from '@aincrad/game-data';
+import { BALANCE, gearLevel, getWay } from '@aincrad/game-data';
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
@@ -258,8 +258,8 @@ describe('idle training, level-ups and proficiency', () => {
     expect(c.activity!.totals.bouts).toBe(300);
     expect(c.level).toBeGreaterThanOrEqual(3);
     expect(c.skills.find((s) => s.skillId === 'oneHandedSword')!.proficiency).toBeGreaterThan(20);
-    // multiple levels → multiple pending choices; attributes untouched until chosen
-    expect(c.pendingChoices.length).toBe(c.level - 1);
+    // multiple levels → a way of fighting to choose at each level that brings one (A67); attributes untouched until chosen
+    expect(c.pendingChoices.map((p) => p.level)).toEqual([2, 5, 8].filter((lv) => lv <= c.level));
     expect(c.attributes).toEqual(attrsBefore);
   });
 
@@ -268,22 +268,26 @@ describe('idle training, level-ups and proficiency', () => {
     const b = (await api.get('/api/dashboard')).json() as DashboardResponse;
     expect(b.character!.pendingChoices).toEqual(a.character!.pendingChoices);
     for (const p of a.character!.pendingChoices) {
-      expect(p.options).toHaveLength(3);
-      expect(new Set(p.options.map((o) => o.value)).size).toBe(1);
+      expect(p.way!.offer).toHaveLength(3);
+      expect(new Set(p.way!.offer).size).toBe(3);
     }
   });
 
-  it('applies exactly one chosen package, oldest first, once', async () => {
+  it('applies exactly one chosen way, oldest first, once', async () => {
     const d = (await api.get('/api/dashboard')).json() as DashboardResponse;
-    const [first, second] = d.character!.pendingChoices;
-    expect(second).toBeDefined();
+    const [first] = d.character!.pendingChoices;
+    // training ends before the level that brings the next one (A67): it is put here for the order
+    const [second] = await ctx.handle.db.insert(levelUpChoices).values({ characterId: d.character!.id, level: 5, kind: 'way', options: [] }).returning();
     const outOfOrder = await api.post('/api/character/growth', { choiceId: second!.id, optionIndex: 0 });
     expect(outOfOrder.json().error).toBe('choice_order');
-    const pkg = first!.options[1]!;
+    const way = first!.way!.offer[1]!, before = d.character!.attributes;
     const after = (await api.post('/api/character/growth', { choiceId: first!.id, optionIndex: 1 })).json() as DashboardResponse;
-    for (const [k, v] of Object.entries(pkg.deltas)) {
-      expect(after.character!.attributes[k as keyof typeof pkg.deltas]).toBe(d.character!.attributes[k as keyof typeof pkg.deltas] + (v ?? 0));
-    }
+    // the levels that waited for it grow its two attributes at once, and nothing else changes
+    const grown = { ...before };
+    for (const k of getWay(way)!.trains) grown[k] += Math.min(d.character!.level, 4) - 1;
+    expect(after.character!.attributes).toEqual(grown);
+    expect(after.character!.ways).toEqual([{ id: way, level: 2 }]);
+    expect(after.character!.pendingChoices.map((p) => p.id)).toEqual([second!.id]);
     const again = await api.post('/api/character/growth', { choiceId: first!.id, optionIndex: 2 });
     expect(again.json().error).toBe('choice_resolved');
     const [row] = await ctx.handle.db.select().from(levelUpChoices).where(eq(levelUpChoices.id, first!.id));

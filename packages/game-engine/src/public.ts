@@ -9,6 +9,7 @@ export { responseLatency } from './telegraphResponse.ts';
 export { handlingMultiplier, selfCareMultiplier } from './statusRules.ts';
 export * from './restRules.ts';
 export * from './attitude.ts';
+export { isWayLevel, nextWayLevel, wayLevelOf } from './ways.ts';
 export { closestMoment, type ClosestMoment, type RecordedBout } from './closest.ts';
 /** combat-1.7 attack trajectories: the shared path definition the telegraph renderer draws (pure maths, nothing hidden) */
 export * from './trajectory.ts';

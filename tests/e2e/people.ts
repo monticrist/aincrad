@@ -98,6 +98,7 @@ export async function veteran(api: APIRequestContext, prefix: string) {
   await post(api, '/api/quests/f1-strategy/advance');
   for (const id of ['f1-fisher', 'f1-supply', 'f1-forge']) await post(api, `/api/quests/${id}/accept`);
   for (const id of ['f1-thread', 'f1-clappers']) await post(api, `/api/errands/${id}/take`);
+  await post(api, '/api/dev/character', { ways: ['heavy', 'riposte', 'sweep', 'stand'] });
   return name;
 }
 

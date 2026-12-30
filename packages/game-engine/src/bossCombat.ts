@@ -4,6 +4,7 @@ import type { Act, ActKind, CombatAbility, CombatEvent, CombatInit, CombatState,
 import { angDiff, angleTo, dist, escapePoint, inArea, type Area, type Vec } from './geometry.ts';
 import { bodyRadius, ringJudgement, swingRoom } from './occupancy.ts';
 import { guardContribution } from './guardClash.ts';
+import { wayDefence, waySoftened } from './ways.ts';
 import { sweepReserving } from './front.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { estimateSpreadMs, noticeChance } from './perception.ts';
@@ -229,7 +230,8 @@ export function perceiveBossTelegraph(sim: BossSim, e: Unit) {
     // swing's own rhythm): easier to notice, and the moment the blade reaches one's place is read more closely
     const SP = BALANCE.combat.sweep.perception;
     const traced = Boolean(act.sweep);
-    const chance = at ? noticeChance(at, conf, undefined, false) : clamp(a.read + 0.5, 0.3, 0.97);
+    const seen = a.wayRun ? wayDefence(a.ways, a.wayRun, `${e.monsterId}:${p.id}`).known : 0;
+    const chance = (at ? noticeChance(at, conf, undefined, false) : clamp(a.read + 0.5, 0.3, 0.97)) + seen;
     const noticed = r1 < (traced ? Math.min(SP.noticeMax, chance + SP.noticeBonus) : chance);
     const z = Math.sqrt(-2 * Math.log(r2)) * Math.cos(2 * Math.PI * r3);
     const errMs = z * (at ? estimateSpreadMs(at, conf) : BALANCE.statusPipeline.estimate.baseMs) * (traced ? SP.spreadMult : 1);
@@ -630,9 +632,9 @@ function strikeArea(sim: BossSim, e: Unit, a: Unit, p: BossPatternDef) {
   let res: 'hit' | 'guard' | 'counter' = 'hit';
   const exposed = a.act?.kind === 'skill';
   if (exposed) { dmg *= BALANCE.hunting.counterHitMult; res = 'counter'; a.stats.counterHitsTaken++; }
-  else if (p.guardable && sim.rng.next() < clamp(a.guard, 0, 0.8)) { dmg *= 1 - BALANCE.hunting.guardReduction; res = 'guard'; a.stats.guarded++; }
+  else if (p.guardable && sim.rng.next() < clamp(a.guard + (a.wayRun ? wayDefence(a.ways, a.wayRun, '').guard : 0), 0, 0.8)) { dmg *= 1 - BALANCE.hunting.guardReduction; res = 'guard'; a.stats.guarded++; }
   a.stats.hitByTelegraph++;
-  const n = Math.max(1, Math.round(dmg));
+  const n = waySoftened(a, Math.max(1, Math.round(dmg)));
   sim.damage(a, n, e);
   sim.ev({ t: sim.t, k: 'hit', u: e.id, target: a.id, dmg: n, res, ability: p.id });
   if (res !== 'guard' && a.state === 'active') a.holdUntil = Math.max(a.holdUntil, sim.t + ticks(BALANCE.hunting.hitStaggerMs));
@@ -711,7 +713,7 @@ function resolveSignature(sim: BossSim, e: Unit, act: Act, struck: Unit[]): numb
     }
     if (res !== 'counter') mitigated += Math.max(0, base - dmg);
     if (dmg <= 0) continue;
-    const n = Math.max(1, Math.round(dmg));
+    const n = waySoftened(a, Math.max(1, Math.round(dmg)));
     a.stats.hitByTelegraph++;
     sim.damage(a, n, e);
     sim.ev({ t, k: 'hit', u: e.id, target: a.id, dmg: n, res, ability: p.id });

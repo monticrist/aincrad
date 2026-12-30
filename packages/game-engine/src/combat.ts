@@ -3,8 +3,12 @@ import {
   BALANCE, DEFAULT_DIRECTIVES, MONSTERS, affinityBand, basicAttack, playerAttack, type AbilityShape, type AttackPattern, type DirectiveCategory, type MonsterDef, type NpcAdventurerDef, type Role,
   BOSS_BASICS, type BossBasicDef, type BossPatternDef, type SwordSkillDef, type WeaponStats,
 } from '@aincrad/game-data';
-import type { Attributes, LiveOrder, NpcPlan } from '@aincrad/shared';
+import type { Attributes, LiveOrder, NpcPlan, WayId } from '@aincrad/shared';
 import { weaponImpact } from './weapon.ts';
+import {
+  freshWays, hasWay, noteWay, wayBlow, wayDefence, wayFaced, wayHurt, wayImpact, wayInterval, wayLinks, wayPost, waySoftened, wayStruck,
+  type WayEcho, type WayReport, type WayRun,
+} from './ways.ts';
 import { GUARD_RULES_VERSION, guardContribution, guardReadErrMs, guardWeight } from './guardClash.ts';
 import { applyImpact, bodyImpactFactor, freshPoise, IMPACT_RULES_VERSION, phaseFactor, poiseProfile, skillImpactOf, weaponImpactOf, type PoiseState } from './impact.ts';
 import { angDiff, angleTo, dist, escapePoint, inArea, type Area, type Vec } from './geometry.ts';
@@ -113,6 +117,8 @@ export interface Hand {
 }
 
 export interface CombatantInit {
+  /** ways of fighting, frozen at entry (A67); absent for companions, monsters and whoever has none */
+  ways?: readonly WayId[];
   weaponId?: string;
   weaponDurability?: number;
   bare?: boolean;
@@ -289,6 +295,8 @@ export interface Act {
 }
 
 export interface UnitStats {
+  /** how often its ways of fighting had their moment (A67) */
+  ways?: WayReport;
   dmgDealt: number;
   dmgTaken: number;
   healed: number;
@@ -401,6 +409,8 @@ export interface UnitStats {
 }
 
 export interface Unit extends CombatantInit {
+  wayRun?: WayRun;
+  echoes?: WayEcho[];
   crystalUntil?: number;
   /** weapons it has broken in this battle, by inventory id */
   brokenWeapons?: string[];
@@ -460,7 +470,7 @@ export type ParryResult = 'success' | 'mistimed' | 'outOfReach' | 'outOfArea' | 
 export type CombatEvent =
   | { t: number; k: 'prep'; u: string; pattern?: AttackPattern; act: ActKind; target: string | null; skill?: string; until: number; /** combat-1.8: a held preparation (`until` ends its pre-motion, not at an impact) */ held?: true }
   | { t: number; k: 'telegraph'; u: string; ability: string; area: Area; until: number; traj?: TrajectoryView }
-  | { t: number; k: 'hit'; dot?: boolean; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect' | 'met'; skill?: string; ability?: string; at?: number; order?: number; vuln?: boolean }
+  | { t: number; k: 'hit'; dot?: boolean; u: string; target: string; dmg: number; res: 'hit' | 'counter' | 'guard' | 'punish' | 'clash' | 'deflect' | 'met'; /** the way of fighting whose moment this was (A67) */ way?: WayId; skill?: string; ability?: string; at?: number; order?: number; vuln?: boolean }
   /** combat-1.7: a defender meeting a trajectory attack with a Sword Skill (its own result; ratio and error server-side) */
   | { t: number; k: 'clash'; u: string; target: string; inst: number; res: 'full' | 'partial' | 'failed'; at: number; errMs: number; ratio: number }
   /** combat-1.7: a decisive clash stopped the swing at path progress p (fractional tick `at`) */
@@ -592,6 +602,7 @@ export interface PlayerCombatInput {
   /** other weapons in its pack, in the order it would draw them; given (also empty), its weapons can break (A58) */
   spares?: Pick<PlayerCombatInput, 'weapon' | 'weaponId' | 'weaponDurability' | 'proficiency' | 'swordSkills' | 'plan'>[];
   seeksLast?: boolean;
+  ways?: readonly WayId[];
   potions: number;
   crystal?: CombatantInit['crystal'];
   retreatAt: number;
@@ -630,6 +641,7 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot
     ...(p.crystal && { crystal: p.crystal }),
     ...(p.plan && { npcPlan: p.plan }),
     ...(p.seeksLast && { seeksLast: true }),
+    ...(p.ways?.length && { ways: p.ways }),
     ...(opts.snapshot ? { attributes: { ...a } } : {}),
     // combat-1.8 reads the weapon's proficiency as mastery of its techniques' handling (assault.ts); older rules never do
     ...(opts.snapshot && p.proficiency !== undefined ? { weaponMastery: clamp(p.proficiency / BALANCE.combat.assault.masteryAt, 0, 1) } : {}),
@@ -742,7 +754,7 @@ type PartsOf<T> = { [K in keyof Required<T>]: NonNullable<T[K]> extends object ?
 /** What a copy of a fighter shares with the original, because nothing in a battle ever changes it, and what it has of its own. */
 const UNIT_PARTS: Record<PartsOf<Unit>, 'shared' | 'own'> = {
   skills: 'shared', abilities: 'shared', phases: 'shared', patterns: 'shared', bossBasic: 'shared', npcPlan: 'shared', attributes: 'shared',
-  affinity: 'shared', sidestepProfile: 'shared', crystal: 'shared', hands: 'shared', brokenWeapons: 'shared',
+  affinity: 'shared', sidestepProfile: 'shared', crystal: 'shared', hands: 'shared', brokenWeapons: 'shared', ways: 'shared', wayRun: 'own', echoes: 'own',
   pos: 'own', act: 'own', stats: 'own', flow: 'own', skillReady: 'own', threat: 'own', dodgeTo: 'own', cue: 'own', regeneration: 'own', boost: 'own',
   focus: 'own', wounds: 'own', sunder: 'own', sidestep: 'own', parryPlan: 'own', sweepDefense: 'own', counterCue: 'own', boss: 'own', poise: 'own',
   rhythm: 'own', attention: 'own',
@@ -796,11 +808,14 @@ function toUnit(c: CombatantInit): Unit {
     planStep: undefined, reserve: undefined, parryPlan: undefined, sweepDefense: undefined, counterCue: undefined, sunder: undefined, sidestep: undefined,
     bare: o.bare, hands: o.hands, brokenWeapons: undefined,
     wounds: undefined, boss: undefined, poise: undefined, rhythm: undefined, attention: undefined, attnTarget: undefined,
+    ways: o.ways, wayRun: o.ways?.length ? freshWays() : undefined, echoes: undefined,
   };
   return unit;
 }
 
 class Sim {
+  /** somebody here has a way of fighting (A67) */
+  readonly anyWays: boolean;
   rng: Rng;
   events: CombatEvent[] = [];
   /** combat-0.2 rules (see COMBAT_RULES_VERSION) */
@@ -832,6 +847,7 @@ class Sim {
   readonly legacyLevelScale: number;
   constructor(readonly init: CombatInit, readonly s: CombatState) {
     this.rng = new Rng(s.rng);
+    this.anyWays = s.units.some((u) => u.wayRun);
     this.legacyLevelScale = ['combat-0.1', 'combat-0.2', 'combat-0.3'].includes(init.rulesVersion) ? 0.03 : 0;
     this.v19 = init.rulesVersion === CALIBRATION_RULES_VERSION;
     this.v18 = this.v19 || init.rulesVersion === ASSAULT_RULES_VERSION;
@@ -869,7 +885,7 @@ class Sim {
   known(id: string) { return this.init.knowledge[id]; }
 
   step(commands: Command[]) {
-    const t = this.t;
+    const t = this.t, eventsBefore = this.events.length;
     // Resolve before this tick's attacks and orders. A fighter killed during the channel cannot escape.
     for (const u of this.s.units) {
       if (u.crystalUntil === undefined || t < u.crystalUntil || u.state !== 'active') continue;
@@ -1037,6 +1053,7 @@ class Sim {
       else this.enemyDecide(u);
     }
 
+    if (this.anyWays) this.waysTick(eventsBefore);
     // combat-1.9: fighters thrown by a blow fly on (after everyone acted: the throw wins over their own steps)
     if (this.v19 || this.init.floorOneRevision===2) flightTick(this);
     // combat-1.2: a residual overlap (a boss landing on a fighter, a summon) is settled a few centimetres a tick
@@ -1817,6 +1834,55 @@ class Sim {
     this.begin(u, 'attack', C.basicPrepMs, target);
   }
 
+  /** What the ways of fighting make of this tick (A67): who was missed, who guarded, whose technique landed; then the blows that follow. */
+  waysTick(from: number) {
+    const t = this.t, W = BALANCE.ways;
+    const echo = (u: Unit, target: string, power: number, way: WayId, ms: number) => { (u.echoes ??= []).push({ at: t + ticks(ms), target, power, way }); };
+    for (const e of this.events.slice(from)) {
+      if (e.k !== 'hit' && e.k !== 'avoid') continue;
+      const u = this.unit(e.target), by = this.unit(e.u);
+      if (u?.side === 'ally' && u.wayRun && by?.side === 'enemy' && e.k === 'avoid' && e.res !== 'miss' && e.res !== 'blocked') {
+        wayFaced(u.ways, u.wayRun, `${by.monsterId}:basic`);
+        if (e.res === 'parry') { if (hasWay(u.ways, 'riposte')) echo(u, by.id, W.riposte.power, 'riposte', 300); } else u.wayRun.sure = true;
+      } else if (u?.side === 'ally' && u.wayRun && by?.side === 'enemy' && e.k === 'hit' && !e.dot) {
+        wayFaced(u.ways, u.wayRun, `${by.monsterId}:${e.ability ?? 'basic'}`);
+        if (e.res !== 'guard' && e.res !== 'deflect') wayHurt(u.wayRun);
+        else if (hasWay(u.ways, 'riposte')) echo(u, by.id, W.riposte.power, 'riposte', 300);
+      } else if (by?.side === 'ally' && e.k === 'hit' && e.skill && !e.dot && u?.state === 'active') {
+        for (const a of this.allies()) {
+          if (!a.wayRun || a.partyId !== by.partyId || (a !== by && a.act?.kind === 'skill') || dist(a.pos, u.pos) > this.reachOf(a, u) + BALANCE.combat.occupancy.connectTolerance) continue;
+          if (wayLinks(a.ways, a.wayRun, t * TICK)) echo(a, u.id, W.link.power, 'link', 300);
+        }
+      }
+    }
+    for (const u of this.s.units) {
+      if (!u.echoes?.length) continue;
+      const due = u.echoes.filter((e) => t >= e.at);
+      if (!due.length) continue;
+      u.echoes = u.echoes.filter((e) => t < e.at);
+      for (const e of due) {
+        const target = this.unit(e.target);
+        if (u.state === 'active' && target?.state === 'active' && dist(u.pos, target.pos) <= this.reachOf(u, target) + BALANCE.combat.occupancy.connectTolerance) this.echoBlow(u, target, e);
+      }
+    }
+  }
+  /** One blow outside the order of attacks: an ordinary one of this power that finds its mark. */
+  echoBlow(u: Unit, target: Unit, e: WayEcho) {
+    if (e.dmg != null) { this.wayWound(u, target, e.dmg, e.way); return; }
+    const aff = u.pattern ? target.affinity?.[u.pattern] ?? 1 : 1;
+    const sunder = target.sunder && target.sunder.until > this.t ? target.sunder.pct : 0;
+    const raw = u.atk * e.power * (u.role === 'support' ? 0.6 : 1) * aff * weaponImpact(u, false) - target.def * (1 - sunder);
+    this.wayWound(u, target, raw, e.way);
+    if (target.state === 'active' && this.v13) this.impact(u, { kind: 'attack', phase: 'recover', until: this.t, target: target.id }, target, this.v10 && isBossUnit(target));
+  }
+  wayWound(u: Unit, target: Unit, raw: number, way: WayId) {
+    const dmg = this.damage(target, Math.max(1, Math.round(raw)), u);
+    if (!dmg) return;
+    target.threat[u.id] = (target.threat[u.id] ?? 0) + dmg * (u.role === 'tank' ? 1.6 : 1);
+    noteWay(u.stats.ways ??= {}, way, dmg);
+    this.ev({ t: this.t, k: 'hit', u: u.id, target: target.id, dmg, res: 'hit', way });
+  }
+
   defenseMods(u: Unit) {
     return C.defense[this.tac(u).defense as keyof typeof C.defense] ?? C.defense.standard;
   }
@@ -1900,10 +1966,10 @@ class Sim {
   allyStrike(u: Unit, act: Act, target: Unit | null, clash: boolean | 'group' = false) {
     const t = this.t;
     if (this.v14 && clash !== 'group' && u.flow?.guard) u.flow.guard = undefined;
-    const interval = u.intervalMs * this.defenseMods(u).interval;
+    const interval = u.intervalMs * this.defenseMods(u).interval * (u.wayRun ? wayInterval(u.ways, u.wayRun, target ? this.hpFrac(target) : 1) : 1);
     // Basic swings have a short follow-through (the body is free to move); a Sword Skill locks the body in post-motion.
     const fx = act.skill?.effect;
-    const recoverMs = act.skill ? act.skill.postMs : C.basicFollowMs;
+    const recoverMs = act.skill ? act.skill.postMs * wayPost(u.ways) : C.basicFollowMs;
     if (act.skill) u.skillReady[act.skill.id] = t + ticks((act.skill.startupMs + act.skill.postMs) * C.swordSkillCooldownFactor);
     u.nextAttack = t + ticks(act.skill ? act.skill.postMs : Math.max(TICK, interval - C.basicPrepMs));
     const supportRange = u.role === 'support' && !this.v16;
@@ -1934,7 +2000,7 @@ class Sim {
     const evade = target.sidestepProfile
       ? sidestep(target.sidestepProfile, executed, u.attributes?.agility, !!target.act || target.staggerUntil > t)
       : target.evade;
-    if (clash !== 'group' && this.rng.next() < evade - hitBonus) {
+    if (clash !== 'group' && this.rng.next() < evade - hitBonus && !(u.wayRun?.sure && hasWay(u.ways, 'slip'))) {
       this.ev({ t, k: 'avoid', u: u.id, target: target.id, res: 'evade' });
       return this.recover(u, recoverMs);
     }
@@ -2003,12 +2069,24 @@ class Sim {
       // The hit carries the damage. The switch event only marks the handover.
       this.ev({ t, k: 'switch', u: previous.id, partner: u.id, target: target.id, dmg: 0 });
     }
+    const beside = hasWay(u.ways, 'sweep') ? this.enemies().filter((e) => e !== target && e.state === 'active'
+      && dist(e.pos, u.pos) <= this.reachOf(u, e) + BALANCE.combat.occupancy.connectTolerance).slice(0, BALANCE.ways.sweep.wings) : [];
+    const own = u.wayRun ? wayBlow(u.ways, u.wayRun, { skill: act.kind === 'skill', foe: this.hpFrac(target), beside: beside.length > 0, target: target.id,
+      open: punish || target.staggerUntil > t || target.act?.phase === 'recover' || vuln > 1 }) : null;
+    if (own) dmg *= own.mult;
     dmg = Math.max(1, Math.round(dmg));
     dmg = this.damage(target, dmg, u, { skill: act.kind === 'skill' ? act.skill?.id : undefined });
     if (vuln > 1) { u.stats.vulnHits = (u.stats.vulnHits ?? 0) + 1; u.stats.vulnDamage = (u.stats.vulnDamage ?? 0) + dmg; }
     // combat-1.7: a Sword Skill that met the boss's weapon in a clash ('met': full damage, unlike a weapon clash)
     const res = clash === 'group' && this.v17 ? 'met' as const : clash ? 'clash' as const : punish ? 'punish' as const : 'hit' as const;
-    this.ev({ t, k: 'hit', u: u.id, target: target.id, dmg, res, ...(act.skill ? { skill: act.skill.id } : {}), ...(vuln > 1 ? { vuln: true } : {}) });
+    this.ev({ t, k: 'hit', u: u.id, target: target.id, dmg, res, ...(act.skill ? { skill: act.skill.id } : {}), ...(vuln > 1 ? { vuln: true } : {}), ...(own?.by && { way: own.by }) });
+    if (own) {
+      if (own.by) noteWay(u.stats.ways ??= {}, own.by, dmg * own.extra);
+      if (own.by === 'lead' && !isBossUnit(target)) target.nextAttack = Math.max(target.nextAttack, t) + ticks(BALANCE.ways.lead.staggerMs);
+      wayStruck(u.wayRun!, target.id);
+      for (const e of beside) this.wayWound(u, e, dmg * BALANCE.ways.sweep.share, 'sweep');
+      if (act.kind === 'attack' && hasWay(u.ways, 'again') && target.state === 'active') (u.echoes ??= []).push({ at: t + ticks(300), target: target.id, power: BALANCE.ways.again.power, dmg: dmg * BALANCE.ways.again.power, way: 'again' });
+    }
     target.threat[u.id] = (target.threat[u.id] ?? 0) + dmg * (u.role === 'tank' ? 1.6 : 1);
     if (worn) this.breakWeapon(u);
     if (fx && target.state === 'active') {
@@ -2241,7 +2319,7 @@ class Sim {
       // incoming: the blow is met before it reaches anyone else; what is left falls on those who met it, by contribution
       for (const x of ok) {
         const share = pool * (x.c / sumC);
-        const dmg = Math.max(0, Math.round(share - x.u.def * 0.5));
+        const left = Math.max(0, Math.round(share - x.u.def * 0.5)), dmg = left && waySoftened(x.u, left);
         mitigated += Math.max(0, base * (x.c / sumC) - dmg);
         if (x.u.state === 'active' || x.u.state === 'withdrawing') {
           if (dmg > 0) {
@@ -2307,13 +2385,14 @@ class Sim {
     const t = this.t;
     const prof = poiseProfile(e.monsterId ?? null, boss);
     const phase = this.enemyPhase(e);
-    const value = weaponImpactOf(u.bare ? 'bareHands' : u.weaponType) * skillImpactOf(act.skill) * bodyImpactFactor(u.attributes) * phaseFactor(phase);
+    const value = weaponImpactOf(u.bare ? 'bareHands' : u.weaponType) * skillImpactOf(act.skill) * bodyImpactFactor(u.attributes) * wayImpact(u.ways) * phaseFactor(phase);
     e.poise ??= freshPoise();
     const immune = boss && t < (e.boss?.immuneUntil ?? 0);
     const r = applyImpact(e.poise, prof, t * TICK, value, !immune && t >= e.staggerUntil);
     u.stats.impactDealt = (u.stats.impactDealt ?? 0) + r.counted;
     if (!r.breaks) return;
     u.stats.poiseBreaks = (u.stats.poiseBreaks ?? 0) + 1;
+    if (hasWay(u.ways, 'heavy')) noteWay(u.stats.ways ??= {}, 'heavy');
     e.staggerUntil = t + ticks(prof.staggerMs);
     e.nextAttack = Math.max(e.nextAttack, e.staggerUntil);
     if (boss) {
@@ -2605,7 +2684,8 @@ class Sim {
       if (!near) continue;
       if (a.act?.phase === 'recover') continue; // stuck in post-motion: cannot move
       const reaction = preempt ? C.mechanic.preempt : this.v6 ? 0.3 : C.mechanic.react;
-      const chance = clamp(a.read + this.defenseMods(a).read + reaction + BALANCE.knowledge.telegraphBonus[knownAb ?? 'unknown'], 0.05, 0.95);
+      const known = a.wayRun ? wayDefence(a.ways, a.wayRun, `${e.monsterId}:${ability.id}`).known : 0;
+      const chance = clamp(a.read + this.defenseMods(a).read + reaction + known + BALANCE.knowledge.telegraphBonus[knownAb ?? 'unknown'], 0.05, 0.95);
       if (this.rng.next() < chance) {
         if (a.act?.phase === 'prep') a.act = null;
         a.dodgeTo = escapePoint(area, a.pos);
@@ -2649,7 +2729,9 @@ class Sim {
       const key = ability ? e.monsterId + ':' + ability.id : e.monsterId;
       const bonus = key ? this.init.bonuses?.[target.id]?.evade[key] ?? 0 : 0;
       const step = target.sidestep && t < target.sidestep.until ? target.sidestep.pct : 0;
-      if (!ability?.shape && this.rng.next() < clamp(target.evade + mods.evade + bonus + step, 0, 0.6) * scale) {
+      const wd = target.wayRun ? wayDefence(target.ways, target.wayRun, `${e.monsterId}:${ability?.id ?? 'basic'}`) : { evade: 0, known: 0, guard: 0 };
+      if (!ability?.shape && this.rng.next() < clamp(target.evade + mods.evade + bonus + step + wd.evade + wd.known, 0, 0.6) * scale) {
+        if (wd.known) noteWay(target.stats.ways ??= {}, 'reread');
         this.ev({ t, k: 'avoid', u: e.id, target: target.id, res: 'evade' });
         return true;
       }
@@ -2658,7 +2740,7 @@ class Sim {
           this.ev({ t, k: 'avoid', u: e.id, target: target.id, res: 'parry' });
           return true;
         }
-        if (this.rng.next() < clamp(target.guard + mods.guard, 0, 0.8)) {
+        if (this.rng.next() < clamp(target.guard + mods.guard + wd.guard, 0, 0.8)) {
           dmg *= 1 - H.guardReduction;
           res = 'guard';
           target.stats.guarded++;
@@ -2666,7 +2748,7 @@ class Sim {
       }
     }
     if (ability) target.stats.hitByTelegraph++;
-    const n = Math.max(1, Math.round(dmg));
+    const n = waySoftened(target, Math.max(1, Math.round(dmg)));
     this.damage(target, n, e);
     this.ev({ t, k: 'hit', u: e.id, target: target.id, dmg: n, res, ...(ability ? { ability: ability.id } : {}) });
     if (this.v5 && res !== 'guard' && target.state === 'active') {

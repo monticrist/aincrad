@@ -498,10 +498,21 @@ export function drawArmedMark(c: Ctx, at: Point, color: string, scale: number, n
 }
 
 /** Game-style outlined text: the outline is the scene's text colour, so coloured fills read on any backdrop. */
+/** how light a `#rrggbb` is, 0 to 1 */
+const lightness = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255;
+};
+/** Of the two inks the one further from the fill: dark letters get a light edge and light ones a dark edge, in either theme. */
+const edgeFor = (fill: string, ink: { ivory: string; night: string }) => {
+  if (![fill, ink.ivory, ink.night].every((x) => /^#[0-9a-f]{6}$/i.test(x))) return fill === ink.ivory ? ink.night : ink.ivory;
+  const at = lightness(fill);
+  return Math.abs(lightness(ink.ivory) - at) > Math.abs(lightness(ink.night) - at) ? ink.ivory : ink.night;
+};
 export function outlinedText(c: Ctx, text: string, x: number, y: number, fill: string, width: number, ink: { ivory: string; night: string }) {
   c.lineJoin = 'round';
   c.lineWidth = width;
-  c.strokeStyle = fill === ink.ivory ? ink.night : ink.ivory;
+  c.strokeStyle = edgeFor(fill, ink);
   c.strokeText(text, x, y);
   c.fillStyle = fill;
   c.fillText(text, x, y);

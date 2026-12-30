@@ -178,6 +178,36 @@
 .levelup-plus { color: var(--c-safe); font-size: var(--fs-xs); }
 .levelup-option .btn { width: 100%; }
 
+/* ---------- Ways of fighting (A67) ---------- */
+.ways { display: grid; gap: var(--sp-3); }
+.way-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.way-options > legend { padding: 0; margin-bottom: var(--sp-2); font-size: var(--fs-sm); color: var(--c-ivory-2); }
+.way-options > legend .title-face { font-size: var(--fs-md); color: var(--c-ivory); }
+.way-option { position: relative; display: grid; gap: var(--sp-1); align-content: start; padding: var(--sp-3); border: 1px solid var(--c-rule-strong); background: var(--c-plate-raised); border-radius: var(--r-sm); font-size: var(--fs-sm); cursor: pointer; }
+.way-option:hover { border-color: var(--c-bronze); }
+.way-option[data-picked] { border-color: var(--c-bronze-bright); box-shadow: inset 0 0 0 1px var(--c-bronze-bright); }
+.way-option:has(:focus-visible) { outline: 2px solid var(--c-steel-bright); outline-offset: 2px; }
+.way-option input { position: absolute; top: var(--sp-3); right: var(--sp-3); margin: 0; accent-color: var(--c-bronze-bright); }
+.way-name { font-weight: var(--fw-semibold); color: var(--c-bronze-bright); }
+.way-option .way-name { font-size: var(--fs-md); padding-right: var(--sp-5); }
+.way-takes { color: var(--c-ivory-2); }
+.way-takes strong { font-weight: var(--fw-regular); color: var(--c-ivory-3); }
+.way-trains { font-size: var(--fs-xs); color: var(--c-ivory-3); }
+.way-take { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
+.way-take p { margin: 0; font-size: var(--fs-sm); color: var(--c-ivory-2); }
+@media (max-width: 767px) {
+  /* what one presses stays in sight under the three */
+  .way-take { position: sticky; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); z-index: 4; margin: 0 calc(-1 * var(--sp-4)); padding: var(--sp-2) var(--sp-4); background: var(--c-plate); border-top: 1px solid var(--c-rule); }
+  .way-take > .btn, .way-take > span:has(> .btn) { width: 100%; }
+  .way-option { padding: var(--sp-2) var(--sp-3); }
+}
+.way-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
+.way-list li { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--sp-3); }
+.way-list li > :nth-child(n + 3) { grid-column: 1 / -1; }
+.way-tally { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); }
+.way-tally li { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.way-tally svg { width: 1em; height: 1em; color: var(--c-bronze); }
+
 /* ---------- Activity ---------- */
 .activity { display: grid; gap: var(--sp-3); }
 .activity-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }

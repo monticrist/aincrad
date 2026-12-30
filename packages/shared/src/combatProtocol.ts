@@ -1,4 +1,5 @@
 import type { StageBoutView, StageEventView, StageView } from './api.ts';
+import { WAY_ECHOES } from './enums.ts';
 
 export const FIELD_VERSION = 1;
 export type CombatInterest = 'summary' | 'stage';
@@ -16,6 +17,9 @@ export function references(e: StageEventView) {
   return { actor, target };
 }
 
+/** A blow that a way of fighting strikes beside the usual order of attacks (A67). */
+export const isEcho = (e: StageEventView): boolean => (e.k === 'hit' || e.k === 'ally') && !!e.way && WAY_ECHOES.includes(e.way);
+
 /** Run only on resolved, visibility-filtered payloads. Explicit action IDs take precedence. */
 export function indexActions(events: StageEventView[]): StageEventView[] {
   const pending = new Map<number,number>();
@@ -29,6 +33,8 @@ export function indexActions(events: StageEventView[]): StageEventView[] {
       e.action ??= seq;
       pending.set(actor,e.action);
     }
+    // a way's own blow (A67) is an action by itself: whatever its hunter is preparing goes on
+    if (isEcho(e)) { e.action ??= seq; return e; }
     if (e.k === 'mon' || e.k === 'hit' || e.k === 'miss' || e.k === 'ally' || e.k === 'cut' || e.k === 'break') {
       const key = e.k === 'break' ? -1 : actor;
       e.action ??= pending.get(key) ?? seq;

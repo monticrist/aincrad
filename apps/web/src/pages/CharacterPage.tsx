@@ -10,13 +10,14 @@ import { CharacterSummary } from '../components/game/CharacterSummary.tsx';
 import { FamiliarityTable } from '../components/game/FamiliarityTable.tsx';
 import { GrowthPanel } from '../components/game/GrowthPanel.tsx';
 import { MasteryTables } from '../components/game/MasteryTables.tsx';
+import { WayList } from '../components/game/Ways.tsx';
 import { useView } from '../lib/view.ts';
 
 const V = ko.character.views;
 const VIEWS = ['abilities', 'nature', 'understanding', 'mastery'] as const;
 const GROWING = ['growth', ...VIEWS] as const;
 type View = typeof GROWING[number];
-const HOME: Record<string, View> = { growth: 'growth', familiarity: 'understanding', 'weapon-training': 'mastery', 'sword-mastery': 'mastery' };
+const HOME: Record<string, View> = { growth: 'growth', ways: 'nature', familiarity: 'understanding', 'weapon-training': 'mastery', 'sword-mastery': 'mastery' };
 
 /** How strong one is and what to train: the character beside one view at a time. Growth that waits to be chosen comes first. */
 export function CharacterPage() {
@@ -42,6 +43,7 @@ export function CharacterPage() {
         {view === 'abilities' && <Plate id="abilities" title={ko.character.attributes} bare><AbilityCatalogTable c={c} /></Plate>}
         {view === 'nature' && (
           <Plate id="nature" title={V.nature} bare>
+            <WayList c={c} />
             <FeatureList c={c} />
             <div className="attr-practice-note">
               <p><strong>{ko.character.practice}</strong> · {ko.character.practiceNote}</p>

@@ -6,6 +6,7 @@
 export * from './skills.ts';
 export * from './skillSpace.ts';
 export * from './styles.ts';
+export * from './ways.ts';
 export * from './archetypes.ts';
 export { BALANCE, fieldPackRange } from './balance.ts';
 export { gearLevel } from './gear.ts';

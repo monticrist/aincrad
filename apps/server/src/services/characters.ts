@@ -1,12 +1,13 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, lte } from 'drizzle-orm';
-import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CampReportView, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView } from '@aincrad/shared';
+import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CampReportView, type CharacterView, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView, type WayId, type WayMomentsView } from '@aincrad/shared';
 import { skillSlotRule, BALANCE, getHuntingArea, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
 import {
   STARTING_POLICY, getRecipe, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, practiceBudget, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
   ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponGuide, weaponRecommendations,
   regenerationEffect, swordSkillEffect, unlockedSwordSkills, xpForNext, type TraceBout,
   currentStress, gateTown, getTown, type CampReport,
+  grownBy, isWayLevel, learningOf, wayLevelOf, wayOffer, wayOrder, type WayReport,
 } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characterEvents, characterOrigins, characterSkills, characters, inventoryItems, levelUpChoices, type ActivityState } from '../db/schema.ts';
@@ -21,7 +22,7 @@ import { retreats, townOf } from './towns.ts';
 
 export type CharacterRow = typeof characters.$inferSelect;
 
-const GROWTH_SALT = 0x6e0b7;
+const GROWTH_SALT = 0x6e0b7, WAY_SALT = 0x3a71d;
 
 export async function findLivingCharacter(db: Db | Tx, accountId: string): Promise<CharacterRow | null> {
   const [row] = await db.select().from(characters)
@@ -141,12 +142,32 @@ export function growthOptionsFor(rngSeed: number, level: number): GrowthPackage[
   return generateGrowthOptions(new Rng(deriveSeed(rngSeed, GROWTH_SALT, level)));
 }
 
+/** The order in which the ways of fighting come to this person at one level. */
+const wayOrderFor = (rngSeed: number, level: number): WayId[] => wayOrder(new Rng(deriveSeed(rngSeed, WAY_SALT, level)));
+
+/**
+ * What the levels just reached leave to decide: a way of fighting every few levels (A67). The levels in between ask nothing,
+ * they follow the way (`grownBy`); beyond the last way each level brings a package of attributes, as all of them once did.
+ */
 export async function createPendingChoices(tx: Tx, ch: Pick<CharacterRow, 'id' | 'rngSeed'>, levels: number[], at: Date) {
-  if (levels.length === 0) return;
-  await tx.insert(levelUpChoices)
-    .values(levels.map((level) => ({ characterId: ch.id, level, options: growthOptionsFor(ch.rngSeed, level), createdAt: at })))
-    .onConflictDoNothing();
+  const rows = levels.flatMap((level): Pick<typeof levelUpChoices.$inferInsert, 'kind' | 'level' | 'options'>[] => isWayLevel(level) ? [{ kind: 'way', level, options: wayOrderFor(ch.rngSeed, level) }]
+    : wayLevelOf(level) === null ? [{ kind: 'growth', level, options: growthOptionsFor(ch.rngSeed, level) }] : []);
+  if (rows.length) await tx.insert(levelUpChoices).values(rows.map((r) => ({ characterId: ch.id, createdAt: at, ...r }))).onConflictDoNothing();
 }
+
+type ChoiceRow = typeof levelUpChoices.$inferSelect;
+/** What is still to be decided, in the order it has to be: by level, attributes before a way. */
+const openChoices = (db: Db | Tx, characterId: string) => db.select().from(levelUpChoices)
+  .where(and(eq(levelUpChoices.characterId, characterId), eq(levelUpChoices.status, 'pending'), lte(levelUpChoices.level, BALANCE.xp.maxLevel)))
+  .orderBy(asc(levelUpChoices.level), asc(levelUpChoices.kind));
+/** The ways offered to somebody at this choice. */
+const offered = (ch: CharacterRow, choice: ChoiceRow): WayId[] =>
+  wayOffer(choice.options.length ? choice.options as WayId[] : wayOrderFor(ch.rngSeed, choice.level), ch.ways.map((w) => w.id));
+/** The levels already reached that wait for this way; one that brought a package of attributes when it was reached is not among them. */
+const waitingLevels = (ch: CharacterRow, choice: ChoiceRow, packaged: ReadonlySet<number>): number[] =>
+  Array.from({ length: BALANCE.ways.every }, (_, i) => choice.level + i).filter((lv) => lv <= ch.level && !packaged.has(lv));
+const packagedLevels = async (db: Db | Tx, characterId: string): Promise<Set<number>> => new Set((await db.select({ level: levelUpChoices.level }).from(levelUpChoices)
+  .where(and(eq(levelUpChoices.characterId, characterId), eq(levelUpChoices.kind, 'growth')))).map((r) => r.level));
 
 export async function chooseGrowth(db: Db, accountId: string, choiceId: string, optionIndex: number, now: Date) {
   return db.transaction(async (tx) => {
@@ -155,11 +176,10 @@ export async function chooseGrowth(db: Db, accountId: string, choiceId: string, 
       .where(and(eq(levelUpChoices.id, choiceId), eq(levelUpChoices.characterId, ch.id))).limit(1);
     if (!choice || choice.level > BALANCE.xp.maxLevel) throw new GameError('not_found');
     if (choice.status !== 'pending') throw new GameError('choice_resolved');
-    const [oldest] = await tx.select({ id: levelUpChoices.id }).from(levelUpChoices)
-      .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending'), lte(levelUpChoices.level, BALANCE.xp.maxLevel)))
-      .orderBy(asc(levelUpChoices.level)).limit(1);
+    const [oldest] = await openChoices(tx, ch.id).limit(1);
     if (oldest?.id !== choice.id) throw new GameError('choice_order');
-    const pkg = choice.options[optionIndex];
+    if (choice.kind === 'way') return chooseWay(tx, ch, choice, optionIndex, now);
+    const pkg = (choice.options as GrowthPackage[])[optionIndex];
     if (!pkg) throw new GameError('invalid_request');
     const attributes = applyGrowth(ch.attributes, pkg);
     const maxHp = maxHpFor(ch.level, attributes);
@@ -170,6 +190,20 @@ export async function chooseGrowth(db: Db, accountId: string, choiceId: string, 
     await addEvent(tx, ch.id, 'growth_chosen', { level: choice.level, archetype: pkg.archetype, deltas: pkg.deltas }, now);
     await audit(tx, accountId, 'character.growth', { characterId: ch.id, level: choice.level, optionIndex });
   });
+}
+
+/** A way of fighting is for good. What it trains grows at once for the levels that waited for it, and by itself from here on. */
+async function chooseWay(tx: Tx, ch: CharacterRow, choice: ChoiceRow, optionIndex: number, now: Date) {
+  const offer = offered(ch, choice), way = offer[optionIndex];
+  if (!way) throw new GameError('invalid_request');
+  const levels = waitingLevels(ch, choice, await packagedLevels(tx, ch.id)), learning = learningOf(way, choice.level);
+  const attributes = grownBy(ch.attributes, levels, learning);
+  const maxHp = maxHpFor(ch.level, attributes), hp = Math.min(maxHp, ch.hp + Math.max(0, maxHp - ch.maxHp));
+  await tx.update(characters).set({ attributes, maxHp, hp, ways: [...ch.ways, { id: way, level: choice.level }], version: ch.version + 1 }).where(eq(characters.id, ch.id));
+  await tx.update(levelUpChoices).set({ status: 'resolved', options: offer, chosenIndex: optionIndex, resolvedAt: now }).where(eq(levelUpChoices.id, choice.id));
+  const grown = levels.length * BALANCE.ways.perLevel;
+  await addEvent(tx, ch.id, 'growth_chosen', { level: choice.level, way, deltas: grown ? Object.fromEntries(learning.trains.map((k) => [k, grown])) : {} }, now);
+  await audit(tx, ch.accountId, 'character.way', { characterId: ch.id, level: choice.level, way });
 }
 
 export async function setSkillSlot(db: Db, accountId: string, skillId: string, slot: number | null, now: Date) {
@@ -205,9 +239,7 @@ export async function setSkillSlot(db: Db, accountId: string, skillId: string, s
 export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Date, sub: StageSubscription = { interest: 'stage' }): Promise<CharacterView> {
   const [skills, pending, act, events, inv, garden] = await Promise.all([
     db.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id)),
-    db.select().from(levelUpChoices)
-      .where(and(eq(levelUpChoices.characterId, ch.id), eq(levelUpChoices.status, 'pending'), lte(levelUpChoices.level, BALANCE.xp.maxLevel)))
-      .orderBy(asc(levelUpChoices.level)),
+    openChoices(db, ch.id),
     db.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1),
     db.select().from(characterEvents).where(eq(characterEvents.characterId, ch.id))
       .orderBy(desc(characterEvents.id)).limit(20),
@@ -215,6 +247,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     gardenView(db, ch.id),
   ]);
   const a = act[0];
+  const packaged = pending.some((p) => p.kind === 'way') ? await packagedLevels(db, ch.id) : new Set<number>();
   const floor = getHuntingArea(a?.params.areaId ?? '')?.floor ?? ch.floor;
   const { id: town, nameKo: townKo, safeZone } = townOf(ch);
   return {
@@ -257,7 +290,11 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
           nextSwordSkill: next ? { id: next.id, at: next.unlockAt } : null,
         };
       }),
-    pendingChoices: pending.map((p) => ({ id: p.id, level: p.level, options: p.options })),
+    pendingChoices: pending.map((p) => p.kind === 'growth' ? { id: p.id, level: p.level, options: p.options as GrowthPackage[] } : {
+      id: p.id, level: p.level, options: [],
+      way: { offer: offered(ch, p), due: waitingLevels(ch, p, packaged).length, until: p.level + BALANCE.ways.every - 1 },
+    }),
+    ways: ch.ways,
     activity: a ? activityView(a, ch, a.type === 'hunting' && sub.interest === 'stage' ? await fragmentSet(db, ch.accountId) : new Set(), inv, sub) : null,
     inventory: inv.map((i) => ({ ...itemInfo(i.itemId, i), id: i.id, quantity: i.quantity, equippedSlot: i.equippedSlot })),
     huntingPolicy: normalizePolicy(ch.huntingPolicy ?? STARTING_POLICY),
@@ -276,6 +313,10 @@ export function assertKnownSkill(skillId: string) {
   if (!getSkill(skillId)) throw new GameError('skill_unknown');
 }
 export { TRAINING_LOCATION_ID };
+
+/** What somebody's ways of fighting did, the busiest first. */
+export const wayMoments = (r: WayReport): WayMomentsView[] =>
+  (Object.entries(r) as [WayId, { n: number; dmg: number }][]).map(([id, w]) => ({ id, n: w.n, dmg: Math.round(w.dmg) })).sort((a, b) => b.n - a.n || a.id.localeCompare(b.id));
 
 const counted = (r: Record<string, number>) => Object.entries(r).map(([id, count]) => ({ id, nameKo: itemName(id), count }));
 /** The rests and camp breaks of a hunt (A48), by name: the client does not know every item. */
@@ -334,6 +375,7 @@ function activityView(
         .filter((v) => v.gain > 0).sort((a, b) => b.gain - a.gain),
       kills: Object.entries(st.kills ?? {}).map(([id, count]) => ({ id, nameKo: getMonster(id)?.nameKo ?? id, count })),
       ...(st.chiefs && { chiefs: Object.entries(st.chiefs).map(([id, count]) => ({ id, nameKo: getMonster(id)?.nameKo ?? id, count })) }),
+      ...(st.ways && { ways: wayMoments(st.ways) }),
       drops: Object.entries(st.drops ?? {}).map(([id, count]) => ({ id, nameKo: itemName(id), count })),
       potionsUsed: st.potionsUsed ?? 0, bounty: st.bounty ?? 0,
       allyDamageTaken: st.allyDamageTaken ?? 0,
@@ -417,10 +459,10 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
         monId = e.mon;
         const m = getMonster(e.mon);
         const others = e.others?.map((id) => getMonster(id)!).map((o) => ({ name: o.nameKo, sprite: o.sprite }));
-        return { t: e.t, k: 'enc', ...(others && { others }), ...(e.variant && { variant: e.variant }), ...(e.chief && { chief: 1 as const }), name: (e.chief ? '우두머리 ' : '') + (e.variant === 'fruit' ? '열매 달린 ' : e.variant === 'flower' ? '꽃 핀 ' : '') + (m?.nameKo ?? '?'), sprite: m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
+        return { t: e.t, k: 'enc', ...(others && { others }), ...(e.variant && { variant: e.variant }), ...(e.chief && { chief: 1 as const }), ...(e.m !== undefined && { m: e.m }), name: (e.chief ? '우두머리 ' : '') + (e.variant === 'fruit' ? '열매 달린 ' : e.variant === 'flower' ? '꽃 핀 ' : '') + (m?.nameKo ?? '?'), sprite: m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
       }
       case 'hit': return {
-        t: e.t, k: 'hit', ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),
+        t: e.t, k: 'hit', ...(e.way && { way: e.way }), ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),
       };
       case 'broke': return {
         t: e.t, k: 'broke', weaponKo: e.weapon ? itemName(e.weapon) : '무기', nextKo: e.next && itemName(e.next),
@@ -429,14 +471,14 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
       case 'cut': return { t: e.t, k: 'cut', skill: swordSkillName(e.ss) ?? '', ...(e.i ? { i: e.i } : {}) };
       case 'miss': return { t: e.t, k: 'miss', skill: swordSkillName(e.ss) };
       case 'mon': return {
-        t: e.t, k: 'mon', ...(e.startup && { startup: e.startup }), res: e.res, dmg: e.dmg, ability: abilityName(e.ab), h: e.h, ...(e.tgt ? { tgt: e.tgt, ah: e.ah } : {}),
+        t: e.t, k: 'mon', ...(e.way && { way: e.way }), ...(e.startup && { startup: e.startup }), res: e.res, dmg: e.dmg, ability: abilityName(e.ab), h: e.h, ...(e.tgt ? { tgt: e.tgt, ah: e.ah } : {}),
       };
       case 'act': return {
         t: e.t, k: 'act', a: e.a, d: e.d, ...(e.s ? { s: e.s } : {}), ...(e.ss ? { skillId: e.ss, skill: swordSkillName(e.ss) ?? '' } : {}), ...(e.i ? { i: e.i } : {}),
       };
       case 'wind': return { t: e.t, k: 'wind', ability: abilityName(e.ab), w: e.w, ...(e.tgt ? { tgt: e.tgt } : {}) };
       case 'break': return { t: e.t, k: 'break', ability: abilityName(e.ab), ...(e.by ? { by: e.by } : {}) };
-      case 'ally': return { t: e.t, k: 'ally', ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, i: e.i, skill: swordSkillName(e.ss), dmg: e.dmg, m: e.m, ...(e.fx ? { fx: e.fx } : {}) };
+      case 'ally': return { t: e.t, k: 'ally', ...(e.way && { way: e.way }), ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, i: e.i, skill: swordSkillName(e.ss), dmg: e.dmg, m: e.m, ...(e.fx ? { fx: e.fx } : {}) };
       case 'read': return { t: e.t, k: 'read', who: e.who, skill: swordSkillName(e.ss) ?? '', n: e.n };
       case 'camp': return {
         t: e.t, k: 'camp', why: e.why, known: e.known, ...(e.setup && { setup: e.setup }), ...(e.fish && { fish: e.fish }),

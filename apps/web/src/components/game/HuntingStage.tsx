@@ -10,7 +10,8 @@ import { drawRig } from './hunterArt.ts';
 import { axePose, isSentinel } from './sentinel.ts';
 import { defaultOutfit, lookFor, type Outfit } from './hunterRig.ts';
 import { Crosshair } from 'lucide-react';
-import { ko, type HuntPhase, type MonsterSprite, type StageEventView, type StageView, type WeaponType } from '@aincrad/shared';
+import { isEcho, ko, type HuntPhase, type MonsterSprite, type StageEventView, type StageView, type WayId, type WeaponType } from '@aincrad/shared';
+import { wayName } from '../../lib/ways.ts';
 import { positionFor, skillSpace } from '@aincrad/game-data/public';
 
 /**
@@ -67,6 +68,8 @@ interface Camp extends CampScene { why: 'rest' | 'stress'; until: number }
 interface Seat { at: number; from: { in: number; sit: number }; to: { in: number; sit: number } }
 const AFOOT = { in: 0, sit: 0 };
 const SIT_MS = 460;
+/** the name of a way of fighting is not said again over a blow within this */
+const WAY_TOLD_MS = 5000;
 /** HP rising while resting: per hunter, in playback time */
 interface Rise { from: number; to: number; at: number; ms: number }
 type Phase = 'ready' | 'charge' | 'stiff' | 'hold';
@@ -132,6 +135,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
     dead: false, gone: false, crystalAt: -1e9,
     /** in the character's hand: the one it has now, until the playback comes to where it breaks (A58) */
     weapon: stage.weapon,
+    wayToldAt: {} as Record<string, number>,
     camp: null as Camp | null, seat: { at: -1e9, from: AFOOT, to: AFOOT } as Seat, rises: [] as (Rise | undefined)[],
     flankAt: [] as number[], flankTargets: [] as number[],
     allies: companions.map((a) => ({ ...a, weapon: a.timeline?.weapon, down: a.hp<=0, lungeAt: -1e9, hurtAt: -1e9 })) as Ally[],
@@ -217,6 +221,14 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
       const near = s.floaters.filter((f) => Math.abs(f.x - x) < 36 && Math.abs(f.y - y) < 22 && s.clk - f.born < 500).length;
       s.floaters.push({ text, color, x: x + near * 10, y: (!placed && y<=110 ? (Math.abs(x-layout.enemy(0).x)<18 ? layout.enemy(0).y : layout.hunter(0).y) - 64*layout.scale + (y-65)*0.45 : y) - near * 20, born: s.clk, size });
       if (s.floaters.length > 16) s.floaters.shift();
+    };
+    /** what a blow did, under the name of the way of fighting it owes something to (A67); said again and again, the name is left out */
+    const wayDmg = (way: WayId | undefined, dmg: number, by = 0) => {
+      if (!way) return String(dmg);
+      const key = way + by, before = s.wayToldAt[key] ?? -Infinity;
+      if (s.clk - before < WAY_TOLD_MS && s.clk >= before) return String(dmg);
+      s.wayToldAt[key] = s.clk;
+      return `${wayName(way)} ${dmg}`;
     };
     const burst = (kind: Particle['kind'], x: number, y: number, n: number, color: string, power = 1) => {
       if (reduced) return;
@@ -359,7 +371,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
           if (!e.continuing) s.combo = 0;
           s.flankAt = e.continuing ? s.flankAt.slice(1) : [];
           s.flankTargets = e.continuing ? s.flankTargets.slice(1) : [];
-          s.monster = { variant:e.variant, chief:!!e.chief, others:e.others ?? [], pack:e.pack ?? 1, level:e.level ?? 1, target:0, name: e.name, sprite: e.sprite, frac: 1, chip: 1, chipAt: 0, enterAt: e.continuing ? now - 340 : now, dieAt: null, leaveAt: null, lungeAt: -1e9, flashAt: -1e9, knockAt: -1e9, knock: 0 };
+          s.monster = { variant:e.variant, chief:!!e.chief, others:e.others ?? [], pack:e.pack ?? 1, level:e.level ?? 1, target:0, name: e.name, sprite: e.sprite, frac: e.m ?? 1, chip: e.m ?? 1, chipAt: 0, enterAt: e.continuing ? now - 340 : now, dieAt: null, leaveAt: null, lungeAt: -1e9, flashAt: -1e9, knockAt: -1e9, knock: 0 };
           if (e.continuing) {
             setCaption(ko.hunting.packLeft(e.name, e.pack ?? 1));
             break;
@@ -430,7 +442,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
             if(e.dmg>0) { hitStop(100); slowBeat(140); shake(3); }
           }
           if (e.fx) { float(ko.kit.fx[e.fx], pal.bronzeBright, mx + 10, 50, 12); pushLog(S.fxLog(al.name, ko.kit.fx[e.fx])); }
-          float(e.dmg > 0 ? String(e.dmg) : S.miss, e.dmg > 0 ? pal.steelBright : pal.ivory3, mx + 34, 104, e.skill ? 16 : 13);
+          float(e.dmg > 0 ? wayDmg(e.way, e.dmg, e.i) : S.miss, e.dmg > 0 ? pal.steelBright : pal.ivory3, mx + 34, 104, e.skill ? 16 : 13);
           break;
         }
         case 'down': {
@@ -480,7 +492,8 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
           setHate((h) => (h ? { ...h, v: e.v } : h));
           break;
         case 'hit':
-          if (!e.skill && e.patternKo) pushLog('기본 공격 · ' + e.patternKo + ' ' + e.dmg);
+          if (isEcho(e)) pushLog(wayName(e.way!) + ' · ' + e.dmg);
+          else if (!e.skill && e.patternKo) pushLog('기본 공격 · ' + e.patternKo + ' ' + e.dmg + (e.way ? ' · ' + wayName(e.way) : ''));
           s.charLungeAt = now; s.slashAt = now; s.slashSkill = Boolean(e.skill);
           comboHit();
           if (s.monster) {
@@ -496,17 +509,23 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
             slowBeat(160);
             shake(Math.min(8, 4 + e.dmg / 25));
             burst('spark', mx - 4, layout.enemy(0).y - 23, 14, pal.bronzeBright, 1.4);
-            pushLog(S.skill(e.skill, e.dmg) + (e.patternKo ? ' · ' + e.patternKo : ''));
+            pushLog(S.skill(e.skill, e.dmg) + (e.patternKo ? ' · ' + e.patternKo : '') + (e.way ? ' · ' + wayName(e.way) : ''));
           } else {
             hitStop(55);
             burst('spark', mx - 4, layout.enemy(0).y - 23, 5, pal.ivory);
           }
-          float(String(e.dmg), e.skill ? pal.bronzeBright : pal.ivory, mx - 8, 70, e.skill ? 24 : 16);
+          float(wayDmg(e.way, e.dmg), e.skill || e.way ? pal.bronzeBright : pal.ivory, mx - 8, 70, e.skill ? 24 : 16);
           if (e.sw) float(S.switchIn, pal.hpHigh, cx, 34, 12);
           if (e.fx) { float(ko.kit.fx[e.fx], pal.bronzeBright, mx + 10, 50, 12); pushLog(S.fxLog(S.me, ko.kit.fx[e.fx])); }
           // only once this account knows the affinity: the label never reveals anything new
-          if (e.aff) float(e.aff > 0 ? S.weak : S.resist, e.aff > 0 ? pal.bronzeBright : pal.ivory3, mx, 92);
+          if (e.aff && !isEcho(e)) float(e.aff > 0 ? S.weak : S.resist, e.aff > 0 ? pal.bronzeBright : pal.ivory3, mx, 92);
           break;
+        case 'wing': {
+          const at = layout.enemy(e.side);
+          burst('spark', at.x, at.y - 23, 5, pal.ivory);
+          float(wayDmg(e.way, e.dmg, e.i), e.i ? pal.steelBright : pal.bronzeBright, at.x, at.y - 58 * layout.scale, 13, true);
+          break;
+        }
         case 'cut':
           if (!e.i) s.act = null;
           float(S.cut, pal.hpMid, (e.i ? allyX(e.i) : cx) - 26, 104, 14);
@@ -558,7 +577,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
           } else {
             s.dodgeAt = now;
             if (e.res === 'dodge') pop(S.dodgePop, pal.steelBright);
-            float(label[e.res], pal.steelBright, cx, 62, 15);
+            float(e.way ? `${wayName(e.way)} · ${label[e.res]}` : label[e.res], pal.steelBright, cx, 62, 15);
           }
           if (e.ability) {
             float(e.ability, pal.caution, mx, 46, 15);

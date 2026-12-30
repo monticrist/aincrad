@@ -81,6 +81,34 @@ export const BALANCE = {
     attributeWeight: 1,
   },
 
+  /**
+   * Ways of fighting (A67). One of `offer` is chosen at level `first` and every `every` levels after it, `most` in all; until the next
+   * it brings `perLevel` in both attributes it trains with every level, the level it is chosen at included. Shares are added to 1
+   * (chances to the chance); what a way takes is always in force, what it gives only at its moment.
+   */
+  ways: {
+    first: 2, every: 3, offer: 3, most: 9, perLevel: 1,
+    /** every ordinary blow is followed by another with this power */
+    again: { power: 0.22, skill: -0.1 },
+    heavy: { dmg: 0.2, interval: 0.12, impact: 1.4 },
+    /** against an enemy with at most this share of its HP */
+    finish: { below: 0.5, dmg: 0.35, interval: -0.3, before: -0.04 },
+    /** the first blow that lands on each enemy; it also holds an ordinary enemy up */
+    lead: { dmg: 0.25, staggerMs: 400, taken: 0.08 },
+    /** power of the blow struck back after guarding or parrying */
+    riposte: { power: 1, evade: -0.05 },
+    slip: { dmg: 0.6, guard: -0.08 },
+    /** more evasion for each time this move of this kind of enemy was faced in the fight */
+    reread: { perTime: 0.18, most: 0.36, interval: 0.03 },
+    stand: { below: 0.6, taken: -0.25, interval: 0.06 },
+    opening: { dmg: 0.4, otherwise: -0.04 },
+    /** where others stand beside the enemy: the share of a blow that the next ones, `wings` at most, take as well, and what the first loses; they step up with at least `leaves` of their HP */
+    sweep: { share: 0.5, wings: 2, dmg: -0.1, leaves: 0.1 },
+    /** each blow landed since one was last hurt, `most` counted; it sets out slower */
+    rush: { dmg: 0.17, interval: -0.08, most: 2, start: 0.04 },
+    link: { power: 0.9, everyMs: 4000, post: 0.06 },
+  },
+
   skillSlots: {
     /** [level, totalSlots] — adaptation A07, canonical values unverified */
     thresholds: [

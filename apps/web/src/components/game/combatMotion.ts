@@ -1,4 +1,4 @@
-import type { StageEventView } from '@aincrad/shared';
+import { isEcho, type StageEventView } from '@aincrad/shared';
 import { SWORD_SKILL_CATALOG } from '../../choreography/catalog.ts';
 import { resolveSkillId } from './swordSkillPrep.ts';
 
@@ -132,12 +132,12 @@ export function buildMotion(events: StageEventView[], times: number[], count: nu
     if(e.k==='hit'||e.k==='miss'||e.k==='ally') {
       const actor=e.k==='ally'?e.i:0;
       const track=hunters[actor];
-      const start=pending.get(actor);
+      const start=isEcho(e)?undefined:pending.get(actor);
       const id=e.skillId ?? start?.id ?? (e.skill ? resolveSkillId(undefined,e.skill) : undefined);
       const beats=e.action===undefined ? undefined : contacts.get(e.action);
       if(beats && track?.at(-1)?.contacts===beats) return;
       if(track) add(track,at,!!e.skill || !!id,0,Math.max(enc,start?.at??enc),false,id,beats);
-      pending.delete(actor);
+      if(!isEcho(e)) pending.delete(actor);
     } else if(e.k==='mon'||e.k==='flank') {
       const index=e.k==='flank'?e.side:0;
       const track=foes.get(index)??[];

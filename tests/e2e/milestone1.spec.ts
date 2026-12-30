@@ -79,20 +79,21 @@ test('login → character creation → idle training → level-up choice → ski
   await bar.getByRole('link', { name: /대기 중인 성장 선택 \d건/ }).click();
   await expect(page).toHaveURL(/\/character/);
   const growth = page.locator('#growth');
-  await expect(growth.getByRole('heading', { name: '성장 선택' })).toBeVisible();
-  await expect(growth.getByRole('button', { name: '이 성장 선택' })).toHaveCount(3);
+  await expect(growth.getByRole('heading', { name: '싸움법' })).toBeVisible();
+  await expect(growth.getByRole('radio')).toHaveCount(3);
   await noHorizontalOverflow(page);
   await shot(page, '04-character-levelup', p);
 
   // Options persist across reload (server-side, never regenerated)
-  const optionsBefore = await growth.locator('.levelup-option h3').allTextContents();
+  const optionsBefore = await growth.locator('.way-name').allTextContents();
   await page.reload();
-  await expect(growth.locator('.levelup-option h3')).toHaveText(optionsBefore);
+  await expect(growth.locator('.way-name')).toHaveText(optionsBefore);
 
-  // Choose the first package: exactly one pending decision is consumed
+  // Choose the first way of fighting: exactly one pending decision is consumed
   const badge = bar.locator('.abar-pending');
   const n = Number((await badge.textContent())?.match(/(\d+)건/)?.[1] ?? 0);
-  await growth.getByRole('button', { name: '이 성장 선택' }).first().click();
+  await growth.locator('.way-option').first().click();
+  await growth.getByRole('button', { name: `「${optionsBefore[0]}」 익히기` }).click();
   if (n > 1) await expect(badge).toHaveText(`대기 중인 성장 선택 ${n - 1}건`);
   else await expect(badge).toHaveCount(0);
 

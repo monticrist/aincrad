@@ -1,4 +1,4 @@
-import { GROWTH_ARCHETYPES, type Attributes, type AttributeKey, type GrowthPackage } from '@aincrad/shared';
+import { GROWTH_ARCHETYPES, WAY_IDS, type WayId, type Attributes, type AttributeKey, type GrowthPackage } from '@aincrad/shared';
 import { ARCHETYPE_POOLS, BALANCE } from '@aincrad/game-data';
 import type { Rng } from './rng.ts';
 
@@ -20,6 +20,9 @@ export function generateGrowthOptions(rng: Rng): GrowthPackage[] {
     return { archetype, deltas, value: packageValue(deltas) };
   });
 }
+
+/** The order in which the ways of fighting come to somebody at one choice (A67); `wayOffer` picks from it. */
+export const wayOrder = (rng: Rng): WayId[] => rng.sample(WAY_IDS, WAY_IDS.length);
 
 export function applyGrowth(attrs: Attributes, pkg: GrowthPackage): Attributes {
   const next = { ...attrs };

@@ -2,6 +2,7 @@ import { BALANCE, type BossPatternDef } from '@aincrad/game-data';
 import type { Act, CombatEvent, CombatInit, CombatState, Unit } from './combat.ts';
 import { angDiff, angleTo, dist, type Area, type Vec } from './geometry.ts';
 import { guardContribution } from './guardClash.ts';
+import { waySoftened } from './ways.ts';
 import { bodyRadius } from './occupancy.ts';
 import { clashDamage, guardMult, noteHeavyBlow, noteHeavyFail } from './calibration.ts';
 import { heavyParryRating, parryWindowMs, weaponParry } from './parryRules.ts';
@@ -275,7 +276,7 @@ function strike(sim: SweepSim, e: Unit, run: SweepRun, u: Unit, p: number, mode:
     res = 'counter';
     u.stats.counterHitsTaken++;
   }
-  const n = Math.max(1, Math.round(dmg - u.def));
+  const n = waySoftened(u, Math.max(1, Math.round(dmg - u.def)));
   if (def.momentum) run.spent += res === 'guard' ? S.spend.guard : S.spend.hit;
   run.hit.push(u.id);
   record(run, u, p, base, n, res, spentBefore, undefined, sim.v19 ? { m, armor: u.def } : undefined, sim.v19 ? (def.momentum ? momentumLeft(sim, spentBefore) : 1) : undefined);
@@ -336,7 +337,7 @@ function resolveClash(sim: SweepSim, e: Unit, run: SweepRun, group: { u: Unit; p
       const m = S.clash.partialMin + (S.clash.partialMax - S.clash.partialMin) * clamp((ratio - S.clash.partialAt) / (1 - S.clash.partialAt), 0, 1);
       dmg = base * (1 - m) - u.def;
     } else dmg = base * S.clash.failedDamage - u.def;
-    const n = Math.max(1, Math.round(dmg));
+    const n = waySoftened(u, Math.max(1, Math.round(dmg)));
     run.hit.push(u.id);
     record(run, u, x.p, base, n, res, spentBefore, ratio, sim.v19 ? { m: (n + (res === 'clashFull' ? u.def * 0.5 : u.def)) / Math.max(1, base), armor: res === 'clashFull' ? u.def * 0.5 : u.def } : undefined, sim.v19 ? momentum : undefined);
     afterContact(sim, e, run, u, def, n);
