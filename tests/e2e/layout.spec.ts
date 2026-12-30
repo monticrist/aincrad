@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import {
+  ko, type AuctionView, type InfoListingView, type MyLetterView, type OpenPartyView, type OpenRaidView, type PartyLetterView, type RaidBookingView, type SeekerView,
+} from '@aincrad/shared';
 import { sidewaysScroll, squeezedText } from './fixtures.ts';
 import { climbed, fullParty, fullRaid, get, hunt, post, veteran } from './people.ts';
 
@@ -98,6 +101,66 @@ test('nor do the pages grow with the floors one knows', async ({ page }) => {
       ['/quests'], ['/quests?view=heard'], ['/quests?view=errands'], ['/climb'], ['/market#info'],
     ]);
   } finally { await post(page.request, '/api/dev/floor', { frontier: 1 }); }
+});
+
+/** The longest lists the server sends of what other people do (partyPeople.ts, raid.ts, market.ts), served in place of this world's. */
+async function crowd(page: Page) {
+  const many = <T>(n: number, of: (i: number) => T) => Array.from({ length: n }, (_, i) => of(i));
+  const soon = (i: number) => new Date(Math.ceil(Date.now() / 1_800_000 + 1 + i) * 1_800_000).toISOString(), at = new Date().toISOString();
+  const party = (i: number) => ({ id: `p${i}`, name: `새벽을 기다리는 일행 ${i}`, leaderName: `Wanderer${i}`, leaderLevel: 12, floor: 1, members: 6, maxMembers: 6, purpose: 'raid' as const });
+  const openParties = many(30, (i): OpenPartyView => ({
+    ...party(i), companions: 5, roles: ['tank'], entry: 'ask', minLevel: 3, wanted: ['tank', 'support'], area: { nameKo: '시작의 도시 서쪽 평원' }, way: 'ask', whyKo: ko.party.people.why.companions,
+  }));
+  const letters = many(6, (i): MyLetterView => ({ id: `l${i}`, kind: 'invite', at, party: party(i) }));
+  const asks = many(12, (i): PartyLetterView => ({ id: `a${i}`, kind: 'ask', name: `Asker${i}`, level: 3, floor: 1, role: 'striker', at }));
+  const seekers = many(20, (i): SeekerView => ({ characterId: `c${i}`, name: `Seeker${i}`, level: 3, floor: 1, role: 'support', purpose: 'hunt', invited: false }));
+  const openRaids = many(20, (i): OpenRaidView => ({ id: `r${i}`, name: `첫 층을 넘는 공략대 ${i}`, leaderName: `Wanderer${i}`, parties: 3, maxParties: 8, startsAt: i < 5 ? soon(i) : null }));
+  const booked = many(60, (i): RaidBookingView => ({ raidId: `r${i}`, raidName: `첫 층을 넘는 공략대 ${i}`, leaderName: `Wanderer${i}`, startsAt: soon(i), parties: 3, maxParties: 8, fighting: i === 0 }));
+  const auctions = (n: number, mine: boolean) => many(n, (i): AuctionView => ({
+    id: `x${i}`, item: { itemId: 'healingPotion', nameKo: '회복 포션', kind: 'consumable', descKo: '', sell: 1 }, quantity: 3, sellerName: `Wanderer${i}`,
+    startPrice: 7, buyoutPrice: 40, currentBid: 12, minBid: 13, bids: 2, endsAt: soon(i), status: 'open', mine, leading: false,
+  }));
+  const listings = (n: number, mine: boolean) => many(n, (i): InfoListingView => ({
+    id: `i${i}`, subjectKo: '프렌지 보어 정보', subjectKind: 'monster', floor: 1, sellerName: `Wanderer${i}`, price: 5, sales: 2, createdAt: at, mine,
+    offered: 9, alreadyKnown: 6, newCount: 3, upgrades: 1, pricePerNew: 2, purchased: false,
+  }));
+  await page.route(/\/api\/(party|raid|market)(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch(), b = await response.json();
+    if ('openParties' in b) Object.assign(b, b.party ? { seekers, party: { ...b.party, letters: asks } } : { openParties, letters });
+    if ('openRaids' in b) {
+      b.openRaids = openRaids;
+      // one's own raid goes in long after all the others
+      b.timetable.booked = b.raid ? [...booked, { ...booked[1], raidId: b.raid.id, raidName: b.raid.name, startsAt: soon(100) }] : booked;
+    }
+    if ('auctions' in b) Object.assign(b, { auctions: auctions(60, false), myAuctions: auctions(20, true), infoListings: listings(60, false), myInfoListings: listings(20, true) });
+    await route.fulfill({ response, json: b });
+  });
+}
+
+test('nor with how many play', async ({ page }) => {
+  test.setTimeout(120_000);
+  const name = await veteran(page.request, 'Budget'), wide = page.viewportSize()!.width >= 1024;
+  await crowd(page);
+  await lookAt(page, [['/market'], ['/market#info'], ['/market?view=mine'], ['/raid', /^(레이드 결성|파티 꾸리기)$/], ['/party', /^수락$/]]);
+  const open = page.getByRole('region', { name: '사람을 찾는 파티' }), rows = open.getByRole('listitem');
+  if (wide) await expect(rows).toHaveCount(30);
+  else {
+    // the others are one button away, and it stays at hand when they are folded up again
+    await expect(rows).toHaveCount(3);
+    await open.getByRole('button', { name: '27개 더 보기' }).click();
+    await expect(rows).toHaveCount(30);
+    await open.getByRole('button', { name: '줄여 보기' }).click();
+    await expect(rows).toHaveCount(3);
+    await expect(open.getByRole('button', { name: '27개 더 보기' })).toBeInViewport();
+  }
+  await fullParty(page.request, `${name} 일행`);
+  await lookAt(page, [['/party'], ['/party?view=people', /^수락$/], ['/raid', /^레이드 결성$/]]);
+  await post(page.request, '/api/raid', { name: `${name} 공략대`.slice(0, 24) });
+  await lookAt(page, [['/raid', /^레이드 해산$/], ['/raid?view=time', /^이 시각으로 예약$/]]);
+  // one's own hour is not held back with the others
+  await expect(page.getByRole('region', { name: '예약된 공략' }).getByText('우리 레이드')).toBeVisible();
+  await post(page.request, '/api/raid/leave');
 });
 
 test('a raid of eight parties keeps to it as well', async ({ page, playwright, baseURL }) => {
