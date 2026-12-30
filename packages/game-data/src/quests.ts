@@ -85,7 +85,12 @@ export interface QuestStepDef {
   tells?: Record<string, number>;
   /** what is said at one's side while it goes on, from its beginning to its end */
   asidesKo?: string[];
+  /** it is gone through as a scene on a page of its own (A72) */
+  scene?: 'meeting';
+  /** what one may say as one finishes it, and the ending that leads to; whoever says nothing finishes it as well */
+  answers?: QuestAnswerDef[];
 }
+export interface QuestAnswerDef { id: string; nameKo: string; next: `end:${string}` }
 
 export interface QuestEndingDef {
   id: string;
@@ -202,9 +207,33 @@ export const QUESTS: readonly QuestDef[] = [
       },
       {
         id: 'meeting', nameKo: '공략 회의',
-        textKo: '톨바나의 광장에 공략대가 모였다. 보스 방의 위치와 분담이 정해진다. 이제 레이드를 꾸려 보스에 도전할 수 있다.',
+        textKo: '톨바나 광장의 돌계단에 사람들이 모인다. 보스의 방에 대해 아는 것을 한데 적고, 함께 들어갈 사람을 찾는 자리다.',
         requirement: { kind: 'level', level: 3 }, requirementKo: '회의에 참석',
         reward: { xp: 100, knowledge: { 'monster:koboldLord:sighted': 1 } }, rewardKo: '경험치 100 · 보스 레이드 결성 자격',
+        scene: 'meeting', tells: { 'town:f1-tolbana:place': 1 },
+        answers: [
+          { id: 'back', nameKo: '모르는 게 나오면 물러납시다.', next: 'end:back' },
+          { id: 'write', nameKo: '한 줄이라도 더 적어서 나옵시다.', next: 'end:write' },
+          { id: 'names', nameKo: '옆에 앉은 사람 이름부터 물읍시다.', next: 'end:names' },
+        ],
+      },
+    ],
+    // what the meeting settled, for whoever spoke up (A72)
+    endings: [
+      {
+        id: 'back', nameKo: '모르면 물러난다', reward: {},
+        textKo: '마틸이 입을 열었다가 도로 앉았다. 게일은 지도 맨 위에 한 줄을 적었다. ‘모르면 물러난다.’ 로만이 주머니에서 못을 꺼내 그 줄 위아래에 하나씩 박았다. “이건 지우지 맙시다.”',
+        trace: { town: 'f1-tolbana', textKo: '광장의 공략 지도 맨 위에 ‘모르면 물러난다’고 적혀 있다.' },
+      },
+      {
+        id: 'write', nameKo: '비워 둔 판', reward: {},
+        textKo: '마틸이 창을 고쳐 쥐었다. 로만은 한참 말이 없었다. “나와서 적는 거다. 꼭 나와서.” 게일이 지도 옆에 빈 판을 하나 더 세웠다. 다음에 나올 사람이 채울 자리다.',
+        trace: { town: 'f1-tolbana', textKo: '광장의 공략 지도 옆에 빈 판이 하나 더 서 있다. 다음에 나올 사람이 채울 자리다.' },
+      },
+      {
+        id: 'names', nameKo: '옆 사람의 이름', reward: {},
+        textKo: '잠깐 조용하더니 계단 여기저기서 이름이 들리기 시작했다. 마틸과 로만도 그날 처음 서로의 이름을 물었다. 게일은 지도 뒷면에 들리는 대로 받아 적었다. “부를 수 있으면 데리고 나올 수 있습니다.”',
+        trace: { town: 'f1-tolbana', textKo: '광장의 공략 지도 뒷면에 사람 이름이 빼곡히 적혀 있다.' },
       },
     ],
   },

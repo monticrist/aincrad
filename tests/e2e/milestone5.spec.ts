@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { allRows, gotoNav, openView, sidewaysScroll, goAlone } from './fixtures.ts';
+import { allRows, gotoNav, openView, sidewaysScroll, goAlone, attendMeeting } from './fixtures.ts';
 
 /**
  * Milestone 5 browser verification: the branching floor quest, directive presets with a diff preview, a raid with a
@@ -48,8 +48,9 @@ test('floor quest, presets, raid hierarchy and boss battle', async ({ page, brow
   await expect(quest.getByText('고른 길: 보급')).toBeVisible();
   await noHorizontalOverflow(page);
   await shot(page, 'm5-quest', p);
-  await quest.getByRole('button', { name: '완료 보고' }).click();
-  await expect(page.getByText('퀘스트를 완료했습니다.')).toBeVisible();
+  await attendMeeting(page);
+  await page.getByRole('link', { name: '퀘스트로 돌아가기' }).click();
+  await expect(quest.getByRole('link', { name: '회의에서 정한 것 보기' })).toBeVisible();
 
   // Party + preset with a diff preview
   await gotoNav(page, '파티');

@@ -170,7 +170,10 @@ function MainQuest({ q, busy, said, act, elsewhere }: {
                   {s.chosenKo && <span className="chip" data-on="">{Q.chosen(s.chosenKo)}</span>}
                 </div>
                 {s.state !== 'upcoming' && <p className="qs-text">{s.textKo}</p>}
-                {s.state === 'current' && s.requirement && (
+                {s.scene && s.state !== 'upcoming' && (s.state === 'done' || !elsewhere) && (
+                  <div><Link className="btn" data-kind={s.state === 'current' ? kind : 'quiet'} data-size={s.state === 'current' ? undefined : 'sm'} to={`/${s.scene}`}>{Q.meeting[s.state === 'current' ? 'attend' : 'again']}</Link></div>
+                )}
+                {s.state === 'current' && s.requirement && (!s.scene || elsewhere) && (
                   <>
                     <Requirement r={s.requirement} />
                     {s.rewardKo && <p className="faint">{Q.reward}: {s.rewardKo}</p>}

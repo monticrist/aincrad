@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { allRows, openEntry, openView, sidewaysScroll, goAlone } from './fixtures.ts';
+import { allRows, openEntry, openView, sidewaysScroll, goAlone, attendMeeting } from './fixtures.ts';
 
 /**
  * Raid Operation R1 in the browser: leaders assign party missions in raid preparation (within their authority), the
@@ -39,8 +39,7 @@ async function finishQuest(page: Page) {
   await quest.getByRole('button', { name: '완료 보고' }).click();
   await quest.locator('li.qs-branch').filter({ hasText: '보급' }).getByRole('button', { name: '이 길로 진행' }).click();
   await expect(quest.getByText('고른 길: 보급')).toBeVisible();
-  await quest.getByRole('button', { name: '완료 보고' }).click();
-  await expect(page.getByText('퀘스트를 완료했습니다.')).toBeVisible();
+  await attendMeeting(page);
 }
 
 async function makeParty(page: Page, name: string) {

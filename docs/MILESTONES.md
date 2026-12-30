@@ -214,6 +214,14 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
 
+## The meeting before the first boss (A72, 2026-12-31)
+[FUN_CRITIQUE.md](FUN_CRITIQUE.md) §4: the meeting everybody remembers went by with a report button and two sentences. The rule is in [GAME_DESIGN.md](GAME_DESIGN.md) §3.1.
+- [x] The last step of the floor's main quest is a scene of three acts on a page of its own; the front page, the quest and the way to the raid lead to it. No migration.
+- [x] What is said follows from what is so (raids that failed, what the account knows, what one brought, who stands by one); nothing undiscovered is sent, nor how much of it there is.
+- [x] One may say one of three things or only listen. It stays in the town, in the account of a life and as a line by the fire (A71); it has no effect on a fight.
+- [x] Works as before for whoever finishes the step without a word, and for quests finished earlier.
+- [x] Tests: `packages/game-data/test/meeting.test.ts`, `apps/server/test/meeting.api.test.ts`, `tests/e2e/meeting.spec.ts` (with one screen on a PC and three on a phone, also with a full square).
+
 ## The night before a raid (A71, 2026-12-31)
 The owner calls the raid a very special experience that belongs to no other page. What was missing was the time before it; the rule is in [GAME_DESIGN.md](GAME_DESIGN.md) §3.1.
 - [x] From 12 hours before it sets out a raid has an eve: a fire to each party, a word from every companion and town, a line from every player. Migration `0036_eve` (two columns).

@@ -24,6 +24,7 @@ const MarketPage = lazy(() => import('./pages/MarketPage.tsx').then((m) => ({ de
 const PartyPage = lazy(() => import('./pages/PartyPage.tsx').then((m) => ({ default: m.PartyPage })));
 const BattlePage = lazy(() => import('./pages/BattlePage.tsx').then((m) => ({ default: m.BattlePage })));
 const QuestsPage = lazy(() => import('./pages/QuestsPage.tsx').then((m) => ({ default: m.QuestsPage })));
+const MeetingPage = lazy(() => import('./pages/MeetingPage.tsx').then((m) => ({ default: m.MeetingPage })));
 const RaidPage = lazy(() => import('./pages/RaidPage.tsx').then((m) => ({ default: m.RaidPage })));
 
 const LOCKED: { path: string; title: string; milestone: number; description: string }[] = [];
@@ -98,6 +99,7 @@ function Gate() {
         <Route path="party" element={<PartyPage />} />
         <Route path="battle/:id" element={<BattlePage />} />
         <Route path="quests" element={<QuestsPage />} />
+        <Route path="meeting" element={<MeetingPage />} />
         <Route path="raid" element={<RaidPage />} />
         {LOCKED.map((l) => (
           <Route key={l.path} path={l.path} element={<LockedFeature title={l.title} milestone={l.milestone} description={l.description} />} />

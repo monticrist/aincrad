@@ -73,7 +73,7 @@ export async function raidPathResponse(db: Db, accountId: string): Promise<RaidP
       view('gear', false, P.fact.gear(atk, shop.weapon!.atk, guard, armorTier(ch.floor), inReach || !lacks.length ? 0 : Math.max(0, Math.min(...lacks.map((x) => x.col)) - ch.col))),
       ...(area ? [view('explore', false, P.fact.explore(area.nameKo, cells, mark ?? null, moves))] : []),
       view('growth', false, P.fact.growth(choices, have, need)),
-      ...(quest ? [view('quest', true, P.fact.quest(quest.nameKo, ko.quest.status[quest.status], step?.nameKo ?? null))] : []),
+      ...(quest ? [{ ...view('quest', true, P.fact.quest(quest.nameKo, ko.quest.status[quest.status], step?.nameKo ?? null)), ...(step?.scene && { scene: step.scene }) }] : []),
       view('party', true, P.fact.party(Number(members), BALANCE.capacity.partyMembers, (await townsBeside(db, [ch.id])).size)),
       view('raid', true, raid?.startsAt ? P.fact.raidBooked : raid ? P.fact.raidJoined : P.fact.raidNone),
     ],

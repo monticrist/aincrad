@@ -1,7 +1,7 @@
 import type {
   ApiError, ClimbResponse, FloorsResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreasResponse, HuntingPolicy, InfoPurchaseResult,
   KnowledgeResponse, MarketResponse, MeResponse, ShopResponse, WorldNewsResponse, WeaponType, PartyEntry, PartyNotice, PartyPurpose, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
-  AwayView, OpeningAnswer, QuestsResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
+  AwayView, OpeningAnswer, QuestsResponse, MeetingResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
 } from '@aincrad/shared';
 
 export class ApiFailure extends Error {
@@ -35,6 +35,7 @@ export const api = {
   sayWords: (line: string | null) => call<RaidResponse>('POST', '/api/raid/words', { line }),
   raidPath: () => call<RaidPathResponse>('GET', '/api/raid-path'),
   quests: () => call<QuestsResponse>('GET', '/api/quests'),
+  meeting: () => call<MeetingResponse>('GET', '/api/meeting'),
   acceptQuest: (id: string) => call<QuestAdvanceResult>('POST', `/api/quests/${encodeURIComponent(id)}/accept`, {}),
   answerOpening: (answer: OpeningAnswer, acknowledgeRisk = false) => call<DashboardResponse>('POST', '/api/opening', { answer, acknowledgeRisk }),
   advanceQuest: (id: string, branch?: string) => call<QuestAdvanceResult>('POST', `/api/quests/${encodeURIComponent(id)}/advance`, branch ? { branch } : {}),

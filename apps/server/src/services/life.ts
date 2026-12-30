@@ -18,7 +18,8 @@ export async function lifeOf(db: Db, characterId: string): Promise<LifeView> {
     db.select({ encounterId: battles.encounterId, times: count() }).from(battleParticipants).innerJoin(battles, eq(battles.id, battleParticipants.battleId))
       .where(and(eq(battleParticipants.characterId, characterId), isNotNull(battles.raidId))).groupBy(battles.encounterId),
   ]);
-  const told = quests.flatMap((row) => { const q = getQuest(row.questId); return q?.lead ? [{ row, q: asLived(q, row) }] : []; });
+  // the stories, and the floor's main quest once one had a say in how it ended (A72)
+  const told = quests.flatMap((row) => { const q = getQuest(row.questId); return q?.lead || (q && row.ending) ? [{ row, q: asLived(q, row) }] : []; });
   const names = (type: string, key: string) => [...new Set(events.flatMap((e) => (e.type === type && typeof e.payload[key] === 'string' ? [e.payload[key] as string] : [])))];
   const opened = new Set(events.flatMap((e) => (e.type === 'floor_cleared' ? [Number(e.payload.floor)] : [])));
   const by = told.findLast(({ row }) => row.opened[0]?.by)?.row.opened[0]!.by;

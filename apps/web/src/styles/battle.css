@@ -160,6 +160,27 @@
 .qs-branches { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-2); }
 .qs-branch { display: grid; gap: var(--sp-2); align-content: start; padding: var(--sp-3); border: 1px solid var(--c-rule-strong); background: var(--c-plate); }
 
+/* the meeting before the first boss, act by act (A72) */
+.meeting .stage-canvas { border-width: 0 0 1px; }
+.meeting-talk { display: grid; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.meeting-talk h2 { font-size: var(--fs-lg); }
+.meeting-talk h2:focus { outline: none; }
+.meeting-talk p { margin: 0; }
+.meeting-said, .meeting-benches, .meeting-board { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.meeting-said .eve-said { display: grid; grid-template-columns: minmax(2.6em, auto) minmax(0, 1fr); max-width: 46em; }
+.meeting-said .eve-said[data-on] b { visibility: hidden; }
+.meeting-said + p, .meeting-more { margin-block: var(--sp-3) 0; }
+.meeting-more { font-size: var(--fs-sm); }
+.meeting-answers { display: grid; gap: var(--sp-2); }
+.meeting-answers .btn { min-height: var(--hit-min); padding-block: var(--sp-2); white-space: normal; }
+.meeting-answers p { margin: 0; font-size: var(--fs-sm); }
+.meeting-benches { font-size: var(--fs-sm); }
+.meeting-benches li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--sp-2); align-items: baseline; }
+.meeting-benches .muted { grid-column: 1 / -1; }
+.meeting-board { font-size: var(--fs-sm); }
+.meeting-board li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-2); padding-bottom: var(--sp-2); border-bottom: 1px solid var(--c-rule); }
+.meeting-board li > :last-child { grid-column: 1 / -1; }
+
 /* the strategy meeting (A64): who has come, on the steps of the theatre */
 .meet { display: block; width: 100%; max-height: clamp(130px, 21vh, 190px); background: var(--c-night); border-bottom: 1px solid var(--c-rule); }
 .meet-step { fill: var(--c-plate); stroke: var(--c-rule); }

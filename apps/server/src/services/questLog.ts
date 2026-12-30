@@ -57,7 +57,10 @@ const cellsIn = (maps: Record<string, number>): CellsOf => (areaId) => maps[area
 
 /** What a step that opens leaves with the account for good: that it exists, and whatever one was told there. */
 async function learnStep(tx: Tx, ch: CharacterRow, q: QuestDef, stepId: string, at: Date) {
-  const { changed } = await mergeObservations(tx, ch.accountId, { [F.step(q.id, stepId)]: 1, ...questStep(q, stepId)!.tells }, 'quest', at);
+  await tell(tx, ch, { [F.step(q.id, stepId)]: 1, ...questStep(q, stepId)!.tells }, at);
+}
+async function tell(tx: Tx, ch: CharacterRow, told: Record<string, number>, at: Date) {
+  const { changed } = await mergeObservations(tx, ch.accountId, told, 'quest', at);
   for (const id of changed) if (id.startsWith('town:')) await addEvent(tx, ch.id, 'town_found', { town: id.split(':')[1], by: 'told' }, at);
 }
 
@@ -226,14 +229,16 @@ export async function advanceQuest(db: Db, accountId: string, questId: string, b
     if (row.status === 'done') throw new GameError('quest_done');
     const step = questStep(q, row.step)!;
     const fork = step.branches?.find((b) => b.id === branchId);
-    if (step.branches && !fork) throw new GameError('quest_branch');
+    // what one says at a meeting is not a way one takes: it can be left out (A72)
+    const answer = step.answers?.find((a) => a.id === branchId);
+    if ((step.branches && !fork) || (step.answers && branchId !== undefined && !answer)) throw new GameError('quest_branch');
     const { requirement: req, requirementKo } = fork ?? step;
     // what hunts and time fill is never reported by hand
     if (isGoal(req)) throw new GameError('quest_unmet');
     if (req && !(await check(tx, ch, row, req, requirementKo ?? '')).met) throw new GameError(await isAway(tx, ch, step) ? 'quest_away' : 'quest_unmet');
     if (req?.kind === 'deliver') await consumeStack(tx, ch.id, req.itemId, req.quantity);
 
-    const to = leadsTo(q, step.id, fork?.id);
+    const to = leadsTo(q, step.id, fork?.id ?? answer?.id);
     const ending = to && 'ending' in to ? q.endings?.find((e) => e.id === to.ending) : undefined;
     const weapon = await weaponOf(tx, ch);
     const rewards: QuestReward[] = [(fork ?? step).reward, ending?.reward].filter((r) => r !== undefined);
@@ -252,6 +257,9 @@ export async function advanceQuest(db: Db, accountId: string, questId: string, b
       if (next) await learnStep(tx, ch, q, next.step, now);
       if (ending) await addFragments(tx, accountId, [F.ending(q.id, ending.id)], 'quest', now);
     }
+    // the floor's main quest keeps no scenes, but it too can say where one is wanted next
+    const tells = !isStory(q) && next ? questStep(q, next.step)!.tells : undefined;
+    if (tells) await tell(tx, ch, tells, now);
     if (!next || !isStory(q)) {
       await addEvent(tx, ch.id, next ? 'quest_step' : 'quest_done',
         { questId: q.id, step: step.id, branch: fork?.id ?? row.branch, ...(ending && { questKo: q.nameKo, endingKo: ending.nameKo }) }, now);
@@ -535,16 +543,16 @@ export async function questMarks(db: Db, ch: CharacterRow, now: Date) {
   const areas = new Map<string, QuestMarkView[]>(), towns = new Map<string, string[]>(), traces = new Map<string, string[]>();
   const push = <T>(to: Map<string, T[]>, key: string, value: T) => void to.set(key, [...(to.get(key) ?? []), value]);
   const [going, { facts }, rows] = await Promise.all([storiesOf(db, ch.id), sharedFacts(db, ch, ['quest:']),
-    db.select().from(characterQuests).where(and(eq(characterQuests.characterId, ch.id), inArray(characterQuests.questId, STORIES.map((q) => q.id))))]);
+    db.select().from(characterQuests).where(and(eq(characterQuests.characterId, ch.id), inArray(characterQuests.questId, QUESTS.map((q) => q.id))))]);
   const cells = cellsIn(await mapsFor(db, ch.accountId, going.map((g) => g.quest))), striking = await strikingOf(db, ch);
   for (const g of going) {
     const goal = goalOf(g.quest, g.row), town = townAsked(questStep(g.quest, g.row.step));
     if (goal && 'areaId' in goal && goal.areaId) push(areas, goal.areaId, markOf(g, goalView(g.quest, g.row, cells, now, striking)));
     if (town) push(towns, town, g.quest.nameKo);
   }
-  for (const q of STORIES) {
+  for (const q of QUESTS) {
     const row = rows.find((r) => r.questId === q.id);
-    if (!row && q.giver && facts.has(F.lead(q.id))) push(towns, q.giver.town, q.nameKo);
+    if (!row && q.lead && q.giver && facts.has(F.lead(q.id))) push(towns, q.giver.town, q.nameKo);
     const trace = row?.ending ? lived(q, row).endings?.find((e) => e.id === row.ending)?.trace : undefined;
     if (trace) push(traces, trace.town, trace.textKo);
   }

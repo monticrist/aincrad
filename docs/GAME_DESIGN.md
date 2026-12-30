@@ -133,6 +133,22 @@ Floor 1 has seven towns; with one's own party that is a full raid of eight.
 - The raid page shows who has come on the steps of the meeting place, a seat for everybody still missing, and what somebody out of the story
   says. Towns one has done nothing for are named only if one knows them. Of the people it shows a name and a trade, never what they can do.
 
+**The meeting (A72).** The floor's main quest used to end with a report button and two sentences. Now its last step is a scene on a page of its own
+(`/meeting`, `packages/game-data/src/meeting.ts`), three acts long, on the steps of Tolbana's square: how the door was found, what is known and what is
+not, and what to do when something comes up that nobody knows of. It is the way from the stories into the raid, so what is said there follows from what is so:
+- Gail the scout tells how often raids have gone in and come back. Of the six who went first he says that they have not returned, except to those who have
+  gone through that story and know better.
+- The board carries what the account knows of how the boss strikes and changes, and no more. That there may be more is said in words; no empty line gives a
+  number away. What the player did before the meeting (scouting, supplies, clearing the way) is named with their name.
+- On the steps sit the player's party, the people of Tolbana, and those of every town that would go along to the boss (A64). A picture that is thin at first
+  and full after seven stories says better than a list what the stories are for.
+- Two get up and disagree, and everybody is asked. The player says one of three things or only listens. No answer is better: none has a reward or an effect on
+  a fight, and the page says so. What was said stays: a line about Tolbana from then on, an ending in the account of the character's life, and one of the
+  lines they can say by the fire on the eve of a raid (A71).
+- It can be come back to. Once the boss has fallen there is nothing left to settle, and the meeting is one short act.
+- When it is called, the town it is held in becomes known, if it was not. Finishing the step without a word works as it always did (`answers` of a quest step
+  are optional, unlike `branches`), and so do quests finished before.
+
 **The night before (A71).** Between booking a raid and its departure nothing happened, and what is meant to be the most special hours of the game began with
 a countdown. Now a booked raid has an eve, from 12 hours before it sets out (at once where it is booked for sooner, `BALANCE.raid.eve`): every party sits by
 a fire of its own, and one can walk along from one to the next. Whoever was hired says a word of their own, a town speaks through the person of its story,

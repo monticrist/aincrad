@@ -56,7 +56,7 @@ export function RaidPath({ brief = false }: { brief?: boolean }) {
         {path.steps.map((s) => {
           const next = s.id === path.next;
           const Icon = next ? CircleDot : s.done ? Check : CircleDashed;
-          const to = s.id === 'growth' && c?.pendingChoices.length ? '/character#growth' : TO[s.id];
+          const to = s.id === 'growth' && c?.pendingChoices.length ? '/character#growth' : s.scene ? `/${s.scene}` : TO[s.id];
           if (!full && !next) return (
             <li key={s.id} className="rp-step" data-state={s.done ? 'done' : 'open'}>
               <Icon aria-hidden="true" strokeWidth={1.75} /><span>{K.step[s.id]}</span><span className="sr-only">{s.done ? K.done : K.open}</span>
@@ -74,7 +74,7 @@ export function RaidPath({ brief = false }: { brief?: boolean }) {
                 <span className="rp-fact num">{s.factKo}</span>
                 {next && full && <span className="rp-why">{K.why[s.id]}</span>}
               </div>
-              {next && <Link className="btn" data-kind="secondary" data-size="sm" to={to}>{K.go[s.id]}</Link>}
+              {next && <Link className="btn" data-kind="secondary" data-size="sm" to={to}>{s.scene ? ko.quest.meeting.attend : K.go[s.id]}</Link>}
             </li>
           );
         })}

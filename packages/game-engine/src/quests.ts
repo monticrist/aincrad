@@ -80,7 +80,7 @@ export const asLived = (q: QuestDef, run?: Pick<QuestRun, 'opened'>): QuestDef =
 /** Where a step (or a choice made in it) leads: another step, an ending, or neither when the quest simply ends. */
 export function leadsTo(q: QuestDef, stepId: string, choice?: string): { step: string } | { ending: string } | null {
   const i = q.steps.findIndex((s) => s.id === stepId);
-  const next = q.steps[i]?.branches?.find((b) => b.id === choice)?.next ?? q.steps[i]?.next ?? q.steps[i + 1]?.id;
+  const next = q.steps[i]?.branches?.find((b) => b.id === choice)?.next ?? q.steps[i]?.answers?.find((a) => a.id === choice)?.next ?? q.steps[i]?.next ?? q.steps[i + 1]?.id;
   if (next === undefined) return null;
   return next.startsWith('end:') ? { ending: next.slice(4) } : { step: next };
 }

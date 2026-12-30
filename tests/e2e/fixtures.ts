@@ -109,3 +109,11 @@ export async function pickGround(page: Page, name: string) {
   if (!await ground.isVisible()) await page.locator('.htown').filter({ has: ground }).locator('.htown-fold').click();
   await page.getByRole('radio', { name }).check();
 }
+
+/** goes to the meeting before the first boss from the floor's main quest, hears it out and says nothing (A72) */
+export async function attendMeeting(page: Page) {
+  await page.getByRole('link', { name: '회의에 참석하기' }).click();
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: '계속 듣기' }).click();
+  await page.getByRole('button', { name: '듣기만 한다' }).click();
+  await page.getByText('회의를 마쳤습니다.').waitFor();
+}

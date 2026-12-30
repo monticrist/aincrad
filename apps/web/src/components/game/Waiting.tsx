@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { CalendarClock, Flame, FlaskConical, HandHeart, Lock, PackageCheck, ScrollText, Shield, Sparkles, Swords, type LucideIcon } from 'lucide-react';
+import { CalendarClock, Flame, FlaskConical, HandHeart, Lock, PackageCheck, ScrollText, Shield, Sparkles, Swords, Users, type LucideIcon } from 'lucide-react';
 import { ko, type CharacterView } from '@aincrad/shared';
 import { activeSkill, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
@@ -44,6 +44,7 @@ export function Waiting({ c }: { c: CharacterView }) {
     ...(skillId && !c.skills.some((s) => s.skillId === skillId && activeSkill(s)) ? [{ icon: Sparkles, text: W.unslotted, to: '/skills', go: W.go.skills, pressing: true }] : []),
     ...(potionsLeft(c) === 0 ? [{ icon: FlaskConical, text: W.noPotions, to: '/inventory#shop', go: W.go.shop, pressing: true }] : []),
     ...(c.pendingChoices.length ? [{ icon: Sparkles, text: W.growth(c.pendingChoices.length), to: '/character#growth', go: W.go.growth }] : []),
+    ...(data.meeting ? [{ icon: Users, text: W.meeting, to: '/meeting', go: W.go.meeting }] : []),
     ...(data.chest ? [{ icon: Lock, text: W.chest(data.chest.nameKo), to: `/world#map-${data.chest.areaId}`, go: W.go.chest }] : []),
     ...(stories.length ? [{
       icon: ScrollText, text: stories.length > 1 ? W.stories(stories.length) : W.story(stories[0]!.nameKo),

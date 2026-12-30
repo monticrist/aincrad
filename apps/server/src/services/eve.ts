@@ -6,6 +6,7 @@ import { battleParticipants, battles, characters, characterSkills, inventoryItem
 import { GameError } from '../errors.ts';
 import { lockLivingCharacter } from './characters.ts';
 import { companiesOf, townsBeside, type Company } from './companies.ts';
+import { metTruth } from './meeting.ts';
 
 /**
  * The night before a raid sets out (A71). Once its hour is near, everybody who goes sits by a fire, and each of the players may
@@ -29,18 +30,19 @@ interface Me { id: string; accountId: string; seeksLast: boolean }
 
 /** What is true of somebody by the fire, read from what the server has kept of them. */
 async function truthsOf(db: Db | Tx, me: Me, { row, partyIds, towns }: Raid): Promise<ReadonlySet<EveTruth>> {
-  const [fought, dead, [weapon], [fists], beside] = await Promise.all([
+  const [fought, dead, [weapon], [fists], beside, met] = await Promise.all([
     db.selectDistinct({ encounter: battles.encounterId }).from(battleParticipants).innerJoin(battles, eq(battles.id, battleParticipants.battleId))
       .where(and(eq(battleParticipants.characterId, me.id), isNotNull(battles.raidId))),
     db.select({ id: characters.id }).from(characters).where(and(eq(characters.accountId, me.accountId), eq(characters.status, 'dead'))).limit(1),
     db.select({ level: inventoryItems.enhance }).from(inventoryItems).where(and(eq(inventoryItems.characterId, me.id), eq(inventoryItems.equippedSlot, 'weapon'))),
     db.select().from(characterSkills).where(and(eq(characterSkills.characterId, me.id), eq(characterSkills.skillId, 'martialArts'))),
-    townsBeside(db, [me.id]),
+    townsBeside(db, [me.id]), metTruth(db, me.id, row.floor),
   ]);
   const is: Record<EveTruth, boolean> = {
     leads: row.leaderCharacterId === me.id, seeksLast: me.seeksLast, first: fought.length === 0, again: fought.some((f) => f.encounter === row.encounterId),
     mourns: dead.length > 0, full: partyIds.length + towns.length >= BALANCE.capacity.raidParties, town: towns.some((t) => beside.has(t.town)),
     blade: (weapon?.level ?? 0) >= E.bladeFrom, fists: Boolean(fists && activeSkill(fists)),
+    metBack: met === 'metBack', metWrite: met === 'metWrite', metNames: met === 'metNames',
   };
   return new Set((Object.keys(is) as EveTruth[]).filter((k) => is[k]));
 }

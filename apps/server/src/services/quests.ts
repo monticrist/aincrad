@@ -102,7 +102,7 @@ export async function mainQuestView(db: Db, ch: CharacterRow, q: QuestDef, row: 
     }
     const chosen = s.branches && row?.branch ? s.branches.find((b) => b.id === row.branch) : undefined;
     steps.push({
-      id: s.id, nameKo: s.nameKo, textKo: s.textKo, state,
+      id: s.id, nameKo: s.nameKo, textKo: s.textKo, state, ...(s.scene && { scene: s.scene }),
       chosenKo: state === 'done' && chosen ? chosen.nameKo : null,
       requirement: state === 'current' && s.requirement && !isGoal(s.requirement) ? await check(db, ch, row, s.requirement, s.requirementKo ?? '') : null,
       rewardKo: s.rewardKo ?? null,

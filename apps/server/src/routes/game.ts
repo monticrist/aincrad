@@ -11,7 +11,7 @@ import { z } from 'zod';
 import {
   type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, eveWordsSchema, lastAttackSchema, advanceQuestSchema, decideChestSchema, openingSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidTownSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, stopActivitySchema, unequipSchema, updateHuntPolicySchema,
-  type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
+  type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type MeetingResponse, type RaidResponse, type RaidPathResponse,
   knowledgeSeenSchema, answerLetterSchema, invitePlayerSchema, leadPartySchema, partyNoticeSchema, seekPartySchema,
   type PresetsResponse, type PresetApplyResult, type ShopResponse, type WorldNewsResponse, thanksSchema,
 } from '@aincrad/shared';
@@ -40,6 +40,7 @@ import { errandMarks, handErrand, leaveErrand, takeErrand } from '../services/er
 import { climbResponse } from '../services/climb.ts';
 import { askTown, bookRaid, createRaid, devDepart, joinRaid, keepAppointments, leaveRaid, raidResponse, setLastAttack, setRaidDirective, setRaidPlan } from '../services/raid.ts';
 import { eveHasCome, sayWords } from '../services/eve.ts';
+import { meetingIsOn, meetingView } from '../services/meeting.ts';
 import { departureOf } from '../services/raidRoster.ts';
 import { raidPathResponse } from '../services/raidPath.ts';
 import { devOpenFloors, floorsResponse, travel } from '../services/travel.ts';
@@ -82,6 +83,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       departure: raid ? { raidName: raid.name, startsAt: raid.startsAt.toISOString(), ...(!raid.words && eveHasCome(raid.startsAt, now()) && { quiet: true as const }) } : null,
       partyLetters: ch ? await waitingLetters(db, ch.id, t) : 0,
       quests: ch ? await questGlance(db, ch, t) : null,
+      meeting: ch ? await meetingIsOn(db, ch) : false,
       around: ch ? await worldView(db, ch, t) : null,
       opening: ch ? await openingView(db, ch, t) : null,
       away: ch ? await awayMark(db, ch.id) : null,
@@ -445,6 +447,8 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     await settleBattlesOf(db, account.id, now());
     return questsOut(account.id);
   });
+  /** The meeting before the floor's boss (A72); it is finished like any step of a quest. */
+  app.get('/api/meeting', async (req): Promise<MeetingResponse> => ({ meeting: await meetingView(db, requireAccount(req).id) }));
   app.post('/api/quests/:id/accept', mutateLimit, async (req): Promise<QuestAdvanceResult> => {
     const account = requireAccount(req);
     await acceptQuest(db, account.id, parse(questParam, req.params).id, now());

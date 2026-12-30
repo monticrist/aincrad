@@ -10,10 +10,10 @@ import { equippedLook } from './hunterRig.ts';
 
 const E = ko.raid.eve;
 
-/** Something somebody said, with who it was. What is done without a word stands as it is, not in quotation marks. */
-export function Said({ by, me, note, children }: { by: string; me?: boolean; note?: string; children: string }) {
+/** Something somebody said, with who it was. What is done without a word stands as it is, not in quotation marks. `on`: the same one goes on speaking. */
+export function Said({ by, me, note, on, children }: { by: string; me?: boolean; note?: string; on?: boolean; children: string }) {
   return (
-    <li className="eve-said" data-me={me ? '' : undefined}>
+    <li className="eve-said" data-me={me ? '' : undefined} data-on={on ? '' : undefined}>
       <b>{by}</b>{note && <span className="faint">{note}</span>}{children.startsWith('(') ? <span className="muted">{children}</span> : <q>{children}</q>}
     </li>
   );

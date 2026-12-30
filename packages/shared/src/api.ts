@@ -1106,6 +1106,8 @@ export interface DashboardResponse {
   departure: { raidName: string; startsAt: string; /** its eve has come, and one has said nothing yet (A71) */ quiet?: true } | null;
   /** the character's stories at a glance */
   quests: QuestGlanceView | null;
+  /** the meeting before the floor's boss is being held for it (A72) */
+  meeting: boolean;
   /** what goes on around it */
   around: WorldView | null;
   /** somebody walks along with a new character: until they part, the first page tells of nothing else (A61) */
@@ -1748,6 +1750,8 @@ export interface QuestStepView {
   isNew?: boolean;
   /** what the button says, for a step that waits for the player */
   actionKo?: string;
+  /** it is gone through as a scene on a page of its own (A72) */
+  scene?: 'meeting';
 }
 export interface QuestEndingView { nameKo: string; textKo: string; rewardKo: string }
 export interface QuestView {
@@ -1761,6 +1765,28 @@ export interface QuestView {
   steps: QuestStepView[];
   /** absent for the floor's main quest, which everybody knows and which has no giver */
   story?: QuestStoryView;
+}
+/** The meeting before the first boss (A72), as one player comes to it; null while the floor's main quest has not got there. */
+export interface MeetingResponse { meeting: MeetingView | null }
+export interface MeetingView {
+  questId: string;
+  over: boolean;
+  /** the boss has fallen already */
+  opened: boolean;
+  /** why it cannot be finished from here */
+  awayKo: string | null;
+  /** played one after the other; none once it is over */
+  acts: { id: string; titleKo: string; sceneKo: string; lines: { who: string; textKo: string }[]; afterKo?: string }[];
+  speakers: { chair: string; bold: string; wary: string };
+  /** what this account knows of how the boss fights, and nothing about how much more there is */
+  board: { key: string; labelKo: string; valueKo: string; state: FragmentState }[];
+  /** what one may say; one can also only listen */
+  answers: { id: string; textKo: string }[];
+  /** who sits on the steps: one's own party (by its name, if there is one, and without oneself) and the people of the towns */
+  benches: { nameKo: string | null; mine?: true; people: string[] }[];
+  result: { saidKo: string | null; titleKo: string | null; textKo: string; closeKo: string } | null;
+  /** raids that are gathering now */
+  gathering: number;
 }
 /** What a story has beyond its steps (A46). */
 export interface QuestStoryView {
@@ -1958,7 +1984,7 @@ export interface RaidResponse {
 }
 
 export type RaidPathStepId = 'hunt' | 'gear' | 'explore' | 'growth' | 'quest' | 'party' | 'raid';
-export interface RaidPathStepView { id: RaidPathStepId; /** needed to form a raid (the rest makes it safer) */ required: boolean; done: boolean; factKo: string }
+export interface RaidPathStepView { id: RaidPathStepId; /** needed to form a raid (the rest makes it safer) */ required: boolean; done: boolean; factKo: string; /** the quest goes on as a scene on a page of its own (A72) */ scene?: 'meeting' }
 /** How the character's hunting, exploration and growth lead to this floor's boss raid */
 export interface RaidPathResponse {
   floor: number;

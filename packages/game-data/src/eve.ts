@@ -3,13 +3,17 @@
  * true for them; whoever was hired says their own. Nothing of it changes the fight. Our own people and words.
  * Server-only: some lines speak of what a player may not have met yet, so only those that hold are ever sent.
  */
-export type EveTruth = 'leads' | 'seeksLast' | 'again' | 'mourns' | 'first' | 'full' | 'town' | 'blade' | 'fists';
+export type EveTruth = 'leads' | 'seeksLast' | 'again' | 'mourns' | 'first' | 'full' | 'town' | 'blade' | 'fists' | 'metBack' | 'metWrite' | 'metNames';
 export interface EveLine { id: string; textKo: string; /** for whom it is true; without it, for anybody */ when?: EveTruth }
 
 /** Those that say something about whoever speaks come first; of them only as many are offered as `BALANCE.raid.eve.own`. */
 export const EVE_LINES: readonly EveLine[] = [
   { id: 'together', when: 'leads', textKo: '다 같이 들어가서, 다 같이 나오자.' },
   { id: 'last', when: 'seeksLast', textKo: '마지막 일격은 내가 맡을게.' },
+  // what one said at the meeting (A72) comes back by the fire
+  { id: 'met-back', when: 'metBack', textKo: '모르는 게 나오면 물러나는 거야. 회의에서 정한 대로.' },
+  { id: 'met-write', when: 'metWrite', textKo: '한 줄이라도 더 적자. 나와서, 꼭 나와서.' },
+  { id: 'met-names', when: 'metNames', textKo: '이름은 다 외웠어. 부르면 대답해 줘.' },
   { id: 'door', when: 'again', textKo: '저 문은 한 번 열어 봤어. 이번에는 지나가자.' },
   { id: 'before-us', when: 'mourns', textKo: '먼저 간 사람이 있어. 그 몫까지 걷고 올게.' },
   { id: 'first', when: 'first', textKo: '보스는 처음이야. 옆에 있어 줘.' },

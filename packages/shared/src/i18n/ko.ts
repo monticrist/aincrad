@@ -556,6 +556,18 @@ export const ko = {
     },
     fork: '갈림길에서 고르기',
     endsAt: (name: string, reward: string) => `알려진 결말 「${name}」 · ${reward}`,
+    /** the meeting before the first boss (A72). It is told in the voice of a story. */
+    meeting: {
+      title: '톨바나 공략 회의', attend: '회의에 참석하기', again: '회의에서 정한 것 보기',
+      scene: (people: number) => `톨바나 광장의 돌계단. 공략 지도 앞에 선 정찰병 게일을 ${people}명이 둘러앉아 보고 있습니다.`,
+      act: (i: number, n: number) => `${i} / ${n}`, before: '앞 이야기', on: '계속 듣기', copy: '지도 베끼기',
+      board: '판에 적힌 것', blank: '아직 아무것도 적혀 있지 않습니다.', benches: '계단에 앉은 사람', more: '이야기를 끝까지 함께한 마을은 이 자리에 사람을 보냅니다.', mine: '함께 온 파티', people: (n: number) => `${n}명`,
+      say: '할 말', listen: '듣기만 한다', saying: '한 말은 톨바나에 남습니다. 전투력에는 영향이 없습니다.',
+      me: '나', set: '정해진 것', reward: (r: string) => `회의를 마쳤습니다. ${r}`,
+      gathering: (n: number) => (n ? `지금 사람을 모으는 공략대가 ${n}곳 있습니다.` : '지금 사람을 모으는 공략대는 없습니다. 먼저 꾸릴 수 있습니다.'),
+      toRaid: '공략대 꾸리러 가기', toClimb: '등반 기록 보기', toQuests: '퀘스트로 돌아가기',
+      notYet: '아직 회의가 열리지 않았습니다. 「제1층 공략 준비」를 먼저 진행해야 합니다.',
+    },
     /** the stories one comes upon (A46) */
     story: {
       title: '이야기', open: '퀘스트 보기', bar: (n: number) => `이야기 ${n}`, news: (n: number) => `새 소식 ${n}개`,
@@ -2046,8 +2058,9 @@ export const ko = {
       errand: (name: string) => `「${name}」 의뢰를 건넬 수 있습니다.`, errands: (n: number) => `의뢰 ${n}개를 건넬 수 있습니다.`,
       broken: (n: number) => `무기 내구도가 ${n} 남았습니다. 수리해야 사냥하러 나갈 수 있습니다.`, unarmed: '무기를 들고 있지 않습니다.', unslotted: '장착한 무기의 스킬이 슬롯에 없습니다.',
       noPotions: '회복 포션이 없습니다.',
+      meeting: '톨바나 광장에 공략 회의가 모였습니다.',
       chest: (name: string) => `「${name}」 — 봉인된 상자를 찾았습니다. 열면 경보가 울립니다.`,
-      go: { eve: '불가로', chest: '정하기', town: '가는 길',  battle: '전투 보기', raid: '준비 보기', growth: '고르기', story: '이어 가기', errand: '건네기', gear: '장비 보기', skills: '스킬 보기', shop: '상점 보기' },
+      go: { eve: '불가로', meeting: '참석하기', chest: '정하기', town: '가는 길',  battle: '전투 보기', raid: '준비 보기', growth: '고르기', story: '이어 가기', errand: '건네기', gear: '장비 보기', skills: '스킬 보기', shop: '상점 보기' },
     },
     quests: '진행 중인 퀘스트',
     toNext: (xp: string) => `다음 레벨까지 ${xp}`,
