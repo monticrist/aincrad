@@ -213,6 +213,13 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
 
+## Making a character is a scene (2026-12-31)
+[FUN_CRITIQUE.md](FUN_CRITIQUE.md) §2: the first screen of the game was a table of nineteen statuses beside ten weapons. What the page is made of: [CHARACTER_ORIGINS.md](CHARACTER_ORIGINS.md) §7.
+- [x] The newcomer is seen first, trying the weapon that is picked in its first Sword Skill. Strengths and weaknesses say what they do; the table and the guide to the weapon are a view each.
+- [x] One screen on a PC, down to a window of 1366 × 608 and 1024 × 768; under two on a phone. The warning that death is for good stands over the button wherever one has scrolled.
+- [x] Nothing about origins, drawing again, weapons or what the server checks has changed.
+- [x] Tests: `tests/e2e/create-character.spec.ts`.
+
 ## Back in the evening (A73, 2026-12-31)
 [FUN_CRITIQUE.md](FUN_CRITIQUE.md) §5 calls the companions, people with a past, what is really good here and worth making more of. The rule is in [GAME_DESIGN.md](GAME_DESIGN.md) §3.1.
 - [x] After a hunt of an hour or more with companions there is supper at the inn: up to three say something of that hunt, only what is true of it. No migration.

@@ -162,22 +162,25 @@
 .create { max-width: 720px; margin: var(--sp-6) auto; padding: 0 var(--sp-4); }
 .create-form { display: grid; gap: var(--sp-4); }
 .create-form p { margin: 0; font-size: var(--fs-sm); }
-.create-form :is(.faint, .attr-legend, .origin-sw) { font-size: var(--fs-xs); }
+.create-form :is(.faint, .attr-legend) { font-size: var(--fs-xs); }
 .create-section { display: grid; gap: var(--sp-3); align-content: start; min-width: 0; }
 .create-h { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
 .create-head { display: flex; align-items: start; justify-content: space-between; gap: var(--sp-3); }
 .create-news { min-height: calc(var(--fs-sm) * var(--lh-body)); color: var(--c-ivory-2); }
 .create-news[data-tone='info'] { color: var(--c-steel-bright); }
 .create-news[data-tone='danger'] { color: var(--c-danger); }
-.origin-sw, .attr-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); }
+.attr-legend { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); }
 .attr-legend > span { display: inline-flex; align-items: center; gap: var(--sp-1); }
 .origin-features { margin: 0; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
-.origin-features > div { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); }
+.origin-features > div { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 0 var(--sp-3); }
 .origin-features dt { font-weight: var(--fw-semibold); }
 .origin-features dd { margin: 0; }
 .create .attr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4); }
 .create-foot { display: grid; gap: var(--sp-3); }
 .create-foot .btn { width: 100%; min-height: 44px; }
+.create-foot .status-line { grid-column: 1 / -1; font-size: var(--fs-xs); }
+.origin-sw { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-1); }
+.origin-sw li { display: grid; grid-template-columns: 5.5em 1.5em minmax(0, 1fr); gap: 0 var(--sp-2); }
 
 .weapon-pick { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-1) var(--sp-2); }
 .weapon-pick legend { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
@@ -260,7 +263,14 @@
   .login-panel { padding: var(--sp-5); gap: var(--sp-3); }
   .login .castle { width: 52px; }
   .create { margin: var(--sp-3) auto; padding: 0 var(--sp-3); }
-  .create-news { min-height: calc(3 * var(--fs-sm) * var(--lh-body)); }
+  /* the button beside the title, what it did under both */
+  .create-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-1) var(--sp-3); }
+  .create-head > div { display: contents; }
+  .create-news { grid-area: 2 / 1 / auto / -1; min-height: calc(2 * var(--fs-sm) * var(--lh-body)); }
+  /* the names alone, on one line: what each does is told in the next view */
+  .origin-sw, .origin-sw li { display: inline; }
+  .origin-sw :is(.muted, .num) { display: none; }
+  .origin-sw li + li::before { content: '· '; }
   /* two weapons a line, each on one line of its own */
   .weapon-opt { padding-inline: var(--sp-2); }
   .weapon-opt .glyph-tile { display: none; }
@@ -299,13 +309,25 @@
   .dash-location { padding: var(--sp-2) var(--sp-3); }
   .dash-location h1 { font-size: var(--fs-lg); }
 }
+/* a low window: all ten weapons before the words above them */
+@media (min-width: 1024px) and (max-height: 700px) {
+  .create .weapon-lead { display: none; }
+  .create .weapon-opt { min-height: 36px; padding-block: 0; }
+  .create .weapon-opt .glyph-tile { display: none; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .create .attr-grid.attr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .create .weapon-opt .glyph-tile { display: none; }
+}
 @media (min-width: 1024px) {
   .create:not(:has(.death)) { max-width: 1180px; }
   .create { margin-top: var(--sp-4); }
-  .create-form:has(.create-origin) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-5); }
-  .create-form > .status-line { grid-column: 1 / -1; }
-  /* the name and the way in: one line under both columns */
-  .create-foot { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-2) var(--sp-5); align-items: start; }
-  .create-foot > :nth-child(2) { margin-top: calc(var(--fs-sm) * var(--lh-body)); }
-  .create-foot > .status-line { grid-column: 1 / -1; }
+  /* the page is no higher than the window: who goes in on the left, what they take along on the right, over the name and the way in */
+  .create:has(.create-origin) { display: grid; grid-template-rows: fit-content(100%); align-content: center; height: 100svh; margin-block: 0; padding-block: var(--sp-3); }
+  .create:has(.create-origin) :is(.plate, .plate-inner, .plate-body) { display: flex; flex-direction: column; min-height: 0; }
+  .create-form:has(.create-origin) { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 400px; gap: var(--sp-3) var(--sp-5); min-height: 0; }
+  /* its three views are equally high, so that nothing moves from one to the next */
+  .create-origin { grid-row: 1 / span 2; grid-template-rows: auto auto auto minmax(0, 320px); min-height: 0; }
+  .create-origin .view-panel, .create-weapon { overflow-y: auto; min-height: 0; }
+  .create .attr-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

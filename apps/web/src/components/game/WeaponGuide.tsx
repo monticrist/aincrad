@@ -21,11 +21,13 @@ function StatusLevel({ value }: { value: number }) {
   return <span className="status-level" data-level={level}><Icon aria-hidden="true" strokeWidth={1.75} />{C.level[level]}</span>;
 }
 
+const helpLines = (key: AttributeKey) => Object.values((C.help as Partial<Record<AttributeKey, Record<string, string>>>)[key] ?? {});
+
 /** The explanation of one status: its value, what it helps, the weapons it suits and what it does with the chosen one. */
 export function StatusHelp({ attribute, attributes, fits, chosen }: {
   attribute: AttributeKey; attributes: Attributes; fits: OriginView['recommendations']; chosen?: WeaponFitView;
 }) {
-  const lines = Object.values((C.help as Partial<Record<AttributeKey, Record<string, string>>>)[attribute] ?? {});
+  const lines = helpLines(attribute);
   const suited = fits.filter((f) => f.guide.statuses.some((s) => s.key === attribute && s.core)).map((f) => ko.weapons[f.weapon]);
   const here = chosen?.guide.statuses.find((s) => s.key === attribute);
   return (
@@ -58,7 +60,9 @@ export function WeaponGuide({ fit, attributes, features }: { fit: WeaponFitView;
   return (
     <section className="weapon-guide" aria-labelledby="weapon-guide-title">
       <header>
-        <h3 id="weapon-guide-title" className="create-h">{C.fight(ko.weapons[w])}</h3>
+        {/* the tab above it already says so */}
+        <h3 id="weapon-guide-title" className="sr-only">{C.fight(ko.weapons[w])}</h3>
+        <p>{ko.weaponBlurb[w]}</p>
         <Tooltip className="fit-band fit-why" content={
           <>
             <strong>{C.mechanical} {C.bands[fit.mechanical.band]} · {C.behavioural} {C.bands[fit.behavioural.band]}</strong>
@@ -66,7 +70,6 @@ export function WeaponGuide({ fit, attributes, features }: { fit: WeaponFitView;
           </>
         }>{C.fit(C.bands[fit.band])}</Tooltip>
       </header>
-      <p>{ko.weaponBlurb[w]}</p>
       <div className="guide-core">
         <h4>{C.coreOf} <span className="muted">{C.verdict(count('up'), count('even'), count('down'))}</span></h4>
         <ul>
@@ -107,4 +110,19 @@ export function WeaponGuide({ fit, attributes, features }: { fit: WeaponFitView;
   );
 }
 
-export const statusNames = (ids: OriginView['strengths']) => ids.map((s) => STATUS_DEFINITIONS[s].name).join(' · ');
+/** Strengths or weaknesses: each with its value and the first thing it does, so that the name means something to whoever is new. */
+export function StatusSummary({ ids, attributes }: { ids: OriginView['strengths']; attributes: Attributes }) {
+  return (
+    <ul className="origin-sw">
+      {ids.map((s) => {
+        const { name, source } = STATUS_DEFINITIONS[s];
+        const key = source.kind === 'attribute' ? source.key : null;
+        return (
+          <li key={s}>
+            <span>{name}</span> <b className="num">{key && attributes[key]}</b> <span className="muted">{key && helpLines(key)[0]}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

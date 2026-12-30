@@ -22,8 +22,10 @@ const STILL = 0;
  * sparring, with bare hands against a rock (A69). Only a picture (see trainingMotion.ts); what the training earned is
  * written beside it.
  */
-export function TrainingStage({ weapon, technique, opponent, rock, outfit, label }: {
+export function TrainingStage({ weapon, technique, opponent, rock, outfit, share, label }: {
   weapon: WeaponType | null; technique?: string; opponent?: WeaponType; outfit: Outfit; label: string;
+  /** how much of the window's height it may take where a button stands beside or under it */
+  share?: number;
   /** the layer one is at and how far it is cracked; a blow lands every so often, the last one `sinceMs` ago */
   rock?: { layer: number; share: number; everyMs: number; sinceMs: number };
 }) {
@@ -93,7 +95,7 @@ export function TrainingStage({ weapon, technique, opponent, rock, outfit, label
     const resize = () => {
       W = wrap.clientWidth;
       if (!W) return;
-      H = Math.round(Math.max(190, Math.min(300, W * 0.66)));
+      H = Math.round(share ? Math.max(150, Math.min(window.innerHeight * share, W * 0.66)) : Math.max(190, Math.min(300, W * 0.66)));
       layout = fieldLayout(W, H);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
@@ -106,13 +108,17 @@ export function TrainingStage({ weapon, technique, opponent, rock, outfit, label
       frame = requestAnimationFrame(tick);
     };
     resize();
-    const ro = new ResizeObserver(resize); ro.observe(wrap);
+    // a frame later: the scene sets its own height, which would call the observer again at once
+    let asked = 0;
+    const ask = () => { cancelAnimationFrame(asked); asked = requestAnimationFrame(resize); };
+    const ro = new ResizeObserver(ask); ro.observe(wrap);
+    window.addEventListener('resize', ask);
     const io = new IntersectionObserver(([entry]) => { visible = Boolean(entry?.isIntersecting); }); io.observe(wrap);
     const still = () => draw(performance.now());
     motion.addEventListener('change', still);
     frame = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(frame); ro.disconnect(); io.disconnect(); motion.removeEventListener('change', still); };
-  }, [weapon, technique, opponent, everyMs, armor, cape, stance]);
+    return () => { cancelAnimationFrame(frame); cancelAnimationFrame(asked); window.removeEventListener('resize', ask); ro.disconnect(); io.disconnect(); motion.removeEventListener('change', still); };
+  }, [weapon, technique, opponent, everyMs, armor, cape, stance, share]);
   return (
     <div className="stage training-stage" ref={wrapRef}>
       <canvas ref={canvasRef} className="stage-canvas" role="img" aria-label={label} />

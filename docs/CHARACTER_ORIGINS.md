@@ -182,15 +182,22 @@ stronger than others by persistence, still holds because every profile has the s
 
 ## 7. UI
 
-`CreateCharacterPage`, two columns from 1024 px, one below:
+`CreateCharacterPage`, two columns from 1024 px, one below. Since 2026-12-31 the character is seen before anything is read of them
+(FUN_CRITIQUE 2 and 4: a table of nineteen statuses beside ten weapons was the first thing a new player met). The page is one screen
+on a PC, at most two on a phone, and the way in stays in sight:
 
-- **Profile:** 다시 뽑기, the three strongest and weakest statuses, the attribute table, both dispositions. The typed name
+- **Who goes in:** the character in the starter's clothes strikes at the practice post with the weapon that is picked, in that weapon's
+  first Sword Skill (`TrainingStage`). Under the scene 다시 뽑기, and three views, one open at a time: **성향** (open at first: strengths,
+  weaknesses with what each does, both dispositions), **능력치** (the table), **○○로 싸우기** (the guide to the chosen weapon). Beside them the weapons;
+  the warning that death is for good stands right over the name and the button and is never scrolled out of sight.
+
+- **Drawing again:** the typed name
   stays through a draw. A weapon the player picked stays too; until they pick one, the first recommendation stands in and
   follows each draw. Either is said in the line under the title, in place of the invitation to draw.
 - **Every row of the table explains its status** on hover (name or number), keyboard focus and tap: own value against the
   average of 8, what it does, which weapons it suits, and what a point does to the chosen weapon's interval.
 - **The chosen weapon marks its statuses in the table itself**: 핵심 (star, tinted row) and 도움 (plus), with a legend.
-- **Weapons:** all ten sorted by band. Under them the guide to the chosen one: one sentence, its core statuses with the
+- **Weapons:** all ten sorted by band. The guide to the chosen one: one sentence, its core statuses with the
   character's own values (높음 · 보통 · 낮음), five traits, the dispositions that like it (own ones ticked), starter facts.
   Why the band is what it is opens from the band.
 - Name and confirm. Loading (skeleton), error (message + retry), and refusal states.

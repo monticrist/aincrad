@@ -7,11 +7,18 @@ import { Button } from '../components/ui/Button.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { Skeleton } from '../components/ui/EmptyState.tsx';
+import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
+import { defaultOutfit } from '../components/game/hunterRig.ts';
+import { TrainingStage } from '../components/game/TrainingStage.tsx';
 import { WeaponGlyph } from '../components/game/WeaponGlyph.tsx';
 import { AttributeTable, StatusMark } from '../components/game/AttributeTable.tsx';
-import { StatusHelp, WeaponGuide, statusNames } from '../components/game/WeaponGuide.tsx';
+import { StatusHelp, StatusSummary, WeaponGuide } from '../components/game/WeaponGuide.tsx';
 
 const C = ko.create;
+const VIEWS = ['self', 'stats', 'weapon'] as const;
+type View = (typeof VIEWS)[number];
+/** whoever comes in wears what everybody is given */
+const OUTFIT = defaultOutfit(0);
 const codeOf = (e: unknown) => (e instanceof ApiFailure ? e.code : 'generic');
 const messageOf = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
 
@@ -27,11 +34,16 @@ function WeaponOption({ fit, checked, onPick }: { fit: WeaponFitView; checked: b
   );
 }
 
+/**
+ * Whoever goes in, seen before anything is read of them: they strike at the post with the weapon that is picked, in its first Sword
+ * Skill. What they are like, every status and how the weapon fights are one view each beneath it; the weapons and the name stand beside.
+ */
 export function CreateCharacterPage() {
   const { mutate, refresh } = useGame();
   const [origin, setOrigin] = useState<OriginView | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [name, setName] = useState('');
+  const [view, setView] = useState<View>('self');
   /** the weapon the player chose; until then the first recommendation stands in */
   const [picked, setPicked] = useState<WeaponType | null>(null);
   const [busy, setBusy] = useState<'reroll' | 'create' | null>(null);
@@ -87,7 +99,6 @@ export function CreateCharacterPage() {
     <div className="create">
       <Plate title={C.title} headingLevel="h1">
         <form className="create-form" onSubmit={submit} noValidate>
-          <StatusLine tone="danger">{C.lead} {C.retainedNote}</StatusLine>
           {loadFailed && (
             <div className="create-section">
               <StatusLine tone="danger" role="alert">{C.loadError}</StatusLine>
@@ -98,6 +109,7 @@ export function CreateCharacterPage() {
           {origin && fit && weapon && (
             <>
               <section className="create-section create-origin" aria-labelledby="origin-title" aria-busy={busy === 'reroll'}>
+                <TrainingStage weapon={weapon} technique={fit.early.skillId} outfit={OUTFIT} share={0.3} label={C.scene(ko.weapons[weapon])} />
                 <header className="create-head">
                   <div>
                     <h2 id="origin-title" className="create-h">{C.originTitle}</h2>
@@ -106,28 +118,34 @@ export function CreateCharacterPage() {
                   </div>
                   <Button icon={<Dices aria-hidden="true" strokeWidth={1.75} />} disabled={busy === 'create'} onClick={() => void reroll()}>{C.reroll}</Button>
                 </header>
-                <p className="origin-sw">
-                  <span><b>{C.strengths}</b> {statusNames(origin.strengths)}</span>
-                  <span><b>{C.weaknesses}</b> {statusNames(origin.weaknesses)}</span>
-                </p>
-                <p className="attr-legend">
-                  <span className="muted">{C.marksFor(ko.weapons[weapon])}</span>
-                  <span><StatusMark core /> {C.coreMeans}</span>
-                  <span><StatusMark core={false} /> {C.helpsMeans}</span>
-                </p>
-                <AttributeTable
-                  attributes={origin.attributes} marks={marks}
-                  explain={(k) => <StatusHelp attribute={k} attributes={origin.attributes} fits={origin.recommendations} chosen={fit} />}
-                />
-                <dl className="origin-features" aria-label={C.featuresTitle}>
-                  {origin.features.map((f) => (
-                    <div key={f}>
-                      <dt>{FEATURES[f].name}</dt>
-                      <dd className="muted">{FEATURES[f].description}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="faint">{C.notDestiny}</p>
+                <ViewTabs label={C.originTitle} value={view} onChange={setView} tabs={VIEWS.map((id) => ({ id, label: id === 'weapon' ? C.fight(ko.weapons[weapon]) : C.views[id] }))} />
+                <ViewPanel view={view}>
+                  {view === 'self' && (
+                    <dl className="origin-features" aria-label={C.featuresTitle}>
+                      <div><dt>{C.strengths}</dt><dd><StatusSummary ids={origin.strengths} attributes={origin.attributes} /></dd></div>
+                      <div><dt>{C.weaknesses}</dt><dd><StatusSummary ids={origin.weaknesses} attributes={origin.attributes} /></dd></div>
+                      {origin.features.map((f) => (
+                        <div key={f}>
+                          <dt>{FEATURES[f].name}</dt>
+                          <dd className="muted">{FEATURES[f].description}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {view === 'stats' && <>
+                    <p className="attr-legend">
+                      <span className="muted">{C.marksFor(ko.weapons[weapon])}</span>
+                      <span><StatusMark core /> {C.coreMeans}</span>
+                      <span><StatusMark core={false} /> {C.helpsMeans}</span>
+                    </p>
+                    <AttributeTable
+                      attributes={origin.attributes} marks={marks}
+                      explain={(k) => <StatusHelp attribute={k} attributes={origin.attributes} fits={origin.recommendations} chosen={fit} />}
+                    />
+                    <p className="faint">{C.notDestiny}</p>
+                  </>}
+                  {view === 'weapon' && <WeaponGuide fit={fit} attributes={origin.attributes} features={origin.features} />}
+                </ViewPanel>
               </section>
               <div className="create-section create-weapon">
                 <fieldset className="weapon-pick">
@@ -137,16 +155,17 @@ export function CreateCharacterPage() {
                     <WeaponOption key={f.weapon} fit={f} checked={weapon === f.weapon} onPick={setPicked} />
                   ))}
                 </fieldset>
-                <WeaponGuide fit={fit} attributes={origin.attributes} features={origin.features} />
               </div>
               <div className="create-foot">
+                {/* said where one decides on it, and never out of sight */}
+                <StatusLine tone="danger">{C.death}</StatusLine>
                 <div className="field">
                   <label htmlFor="char-name">{C.name}</label>
                   <input
                     id="char-name" className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={16}
                     aria-invalid={name.length > 0 && !valid} aria-describedby="char-name-hint" autoComplete="off"
                   />
-                  <span id="char-name-hint" className="field-hint">{C.nameHint}</span>
+                  <span id="char-name-hint" className="field-hint">{/\s/.test(name.trim()) ? C.nameSpace : C.nameHint}</span>
                 </div>
                 <Button type="submit" kind="primary" busy={busy === 'create'} disabled={!valid || busy !== null} disabledReason={!valid ? C.nameFirst : undefined}>
                   {C.submit}

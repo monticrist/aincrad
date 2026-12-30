@@ -511,7 +511,14 @@
   .raid .rp-step[data-state='next'] { order: -1; }
   .market .mk-list { max-height: 62svh; overflow-y: auto; }
 }
-.create-foot { position: sticky; bottom: 0; z-index: 5; margin: 0 calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-3) var(--sp-4); background: var(--c-plate); border-top: 1px solid var(--c-rule-strong); }
+@media (max-width: 1023px) {
+  .create-foot { position: sticky; bottom: 0; z-index: 5; margin: 0 calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-3) var(--sp-4); background: var(--c-plate); border-top: 1px solid var(--c-rule-strong); }
+  /* the name and the button share a line */
+  .create-foot { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2) var(--sp-3); align-items: start; }
+  .create-foot .field { min-width: 0; }
+  .create-foot .input { min-width: 0; width: 100%; }
+  .create-foot > :nth-child(3) { margin-top: calc(var(--fs-sm) * var(--lh-body) + 6px); }
+}
 @media (min-width: 1024px) and (max-height: 900px) {
   .create { margin-block: var(--sp-3); }
 }
