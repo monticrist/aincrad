@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ko, type ActivityView, type CharacterEventView } from '@aincrad/shared';
+import { ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -16,16 +16,11 @@ import { RaidPath } from '../components/game/RaidPath.tsx';
 import { StoryGlance } from '../components/game/StoryMarks.tsx';
 import { Waiting } from '../components/game/Waiting.tsx';
 import { WorldGlance } from '../components/game/WorldNews.tsx';
+import { latestNews } from '../lib/events.ts';
 import { useWide } from '../lib/view.ts';
 
 /** as many of the latest events as tell how it went while one was away; fewer where they stand under everything else */
 const LATEST = { wide: 6, narrow: 4 };
-
-/** The latest of them without the sums of a hunt that still goes on, which stand above: what was found, met or learnt on it keeps its place. */
-function latestNews(events: CharacterEventView[], a: ActivityView | null) {
-  const rest = events.filter((e) => !(e.type === 'hunt_settled' && a?.type === 'hunting' && e.createdAt >= a.startedAt));
-  return (rest.length ? rest : events).slice(0, LATEST.narrow);
-}
 
 /** How did it go while I was away, and what is there to do now? */
 export function DashboardPage() {
@@ -40,7 +35,7 @@ export function DashboardPage() {
   }, [away]);
   if (!c || !data) return null;
   const location = c.activity?.locationNameKo ?? (c.activity?.type === 'training' ? ko.activity.trainingAt(c.town.nameKo) : c.town.nameKo);
-  const events = c.recentEvents, latest = wide ? events.slice(0, LATEST.wide) : latestNews(events, c.activity), more = events.length - latest.length;
+  const events = c.recentEvents, latest = wide ? events.slice(0, LATEST.wide) : latestNews(events, c.activity, LATEST.narrow), more = events.length - latest.length;
   return (
     <Board
       className="dash" sideLabel={ko.dashboard.waiting.title}
@@ -58,11 +53,10 @@ export function DashboardPage() {
           <WorldGlance />
           <StoryGlance />
           <ErrandGlance />
-          <Plate title={ko.dashboard.recent} id="recent" flush>
+          <Plate title={ko.dashboard.recent} id="recent" flush meta={more > 0 && (
+            <Button kind="quiet" size="sm" aria-expanded={allEvents} onClick={() => setAllEvents(!allEvents)}>{allEvents ? ko.dashboard.fewerEvents : ko.dashboard.moreEvents(more)}</Button>
+          )}>
             <ProgressFeed events={allEvents ? events : latest} now={now} />
-            {more > 0 && <Button kind="quiet" size="sm" aria-expanded={allEvents} onClick={() => setAllEvents(!allEvents)}>
-              {allEvents ? ko.dashboard.fewerEvents : ko.dashboard.moreEvents(more)}
-            </Button>}
           </Plate>
         </div>
       }

@@ -205,7 +205,8 @@
 .way-list li { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--sp-3); }
 .way-list li > :nth-child(n + 3) { grid-column: 1 / -1; }
 .way-tally { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); font-size: var(--fs-sm); }
-.way-tally li { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.way-tally li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-1); }
+.way-tally li > * { white-space: nowrap; }
 .way-tally svg { width: 1em; height: 1em; color: var(--c-bronze); }
 
 /* ---------- Activity ---------- */

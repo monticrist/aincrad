@@ -72,7 +72,7 @@ export function RestPolicy({ c, policy, onChange, potions, disabled }: {
 }
 
 /** The rest that is going on: what for, since when, until when, and what is done meanwhile. Not to be mistaken for a fight. */
-export function CampStatus({ camp, policy, hp, companions }: { camp: CampView; policy: HuntingPolicy | null; hp: number; companions: ActivityView['companions'] }) {
+export function CampStatus({ camp, policy, hp, companions, glance }: { camp: CampView; policy: HuntingPolicy | null; hp: number; companions: ActivityView['companions']; /** under a title that names it already */ glance?: boolean }) {
   const Icon = camp.settling ? Hourglass : camp.reason === 'stress' ? Tent : BedSingle;
   // the average is worth a word where the rest waits for the others
   const party = Math.round(restHp(hp, companions.map((m) => m.hp / m.maxHp)));
@@ -84,11 +84,13 @@ export function CampStatus({ camp, policy, hp, companions }: { camp: CampView; p
   ];
   return (
     <div className="camp" data-settling={camp.settling ? '' : undefined}>
-      <p className="camp-head">
-        <Icon aria-hidden="true" strokeWidth={1.75} />
-        <strong>{R.heading[camp.settling ? 'settling' : camp.reason]}</strong>
-        <span className="faint num">{R.since(camp.minutes)}</span>
-      </p>
+      {!glance && (
+        <p className="camp-head">
+          <Icon aria-hidden="true" strokeWidth={1.75} />
+          <strong>{R.heading[camp.settling ? 'settling' : camp.reason]}</strong>
+          <span className="faint num">{R.since(camp.minutes)}</span>
+        </p>
+      )}
       <p>{camp.settling ? R.goal.settling
         : camp.reason === 'stress' ? R.goal.stress(calmLine((policy && breaksAt(policy)) ?? PSY.limit), REST.until) : R.goal.hp(REST.until, companions.length > 0)}</p>
       {doing.length > 0 && <ul className="camp-doing">{doing.map(([I, text]) => <li key={text}><I aria-hidden="true" strokeWidth={1.75} />{text}</li>)}</ul>}

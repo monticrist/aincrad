@@ -6,6 +6,7 @@ import { activeSkill, RECIPES, BALANCE, getSkill, getSwordSkill, weaponSkillFor 
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
 import { duration, fmt } from '../../lib/format.ts';
+import { useWide } from '../../lib/view.ts';
 import { Button } from '../ui/Button.tsx';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
@@ -24,12 +25,13 @@ export function ActivityPanel({ c }: { c: CharacterView }) {
 }
 
 function Hunt({ c, a }: { c: CharacterView; a: ActivityView }) {
+  const wide = useWide();
   return (
     <div className="activity" data-state="hunting">
-      <HuntStatus c={c} a={a} />
+      <HuntStatus c={c} a={a} glance={!wide} />
       {a.stage && <HuntingStage glance outfit={equippedLook(c)} key={a.startedAt} companions={a.companions} hp={c.hp} maxHp={c.maxHp} stage={a.stage} areaName={a.locationNameKo ?? ''} phase={a.phase ?? 'hunting'} trip={a.walk?.kind === 'trip'} />}
       <div className="activity-actions">
-        <Recall a={a} />
+        <Recall a={a} glance={!wide} />
         <SkipTime minutes={[1, 60]} />
       </div>
     </div>

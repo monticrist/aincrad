@@ -146,9 +146,10 @@ away. `tests/e2e/layout.spec.ts` guards the numbers, `scripts/layout-report.mts`
   column of a `Board` has 280px, the list of a `Split` 200px, and facts that stand in two columns within a card have one.
 - **<1024px:** one column of at most three screens. The most important button is on the first screen (`board-act` sticks to
   the foot, above the tab bar). Long lists scroll within themselves.
-- **A glance on a narrow screen is short.** Everything stands in one column there, so the dashboard shows two stories, two errands and
-  the latest four events, says how many more there are and leads to the page that has them all. What is told above is not told
-  again (the sums of a hunt that still goes on), so that a town found or a new scene keeps its place among the four. The limits
+- **A glance on a narrow screen is short.** Everything stands in one column there, so the dashboard shows two stories, two errands, the
+  way of fighting that did most and the latest four events, and leads to the page that has them all. Among the four is
+  neither what one did oneself (an order, a purchase) nor what stands above (the sums of a hunt that still goes on), so that a town
+  found or a new scene keeps its place (`lib/events.ts`). The limits
   hold in the busiest world with a full party out hunting or at rest, not only on a quiet day.
 - **What one presses stands before what may get longer.** A hunt has more to tell while one rests, walks home or looks for a camp. The
   order to come home stands right under the scene (≥1024px) or in the foot of the page, so that no such notice moves it. The way to

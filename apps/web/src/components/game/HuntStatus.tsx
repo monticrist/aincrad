@@ -55,7 +55,7 @@ export function BasicWeapon() {
 }
 
 /** What a hunt comes down to in a few seconds: where and how risky, how whole one is, what is to be feared, and what it has brought. */
-export function HuntStatus({ c, a }: { c: CharacterView; a: ActivityView }) {
+export function HuntStatus({ c, a, glance }: { c: CharacterView; a: ActivityView; /** among other things on a narrow screen */ glance?: boolean }) {
   const { now } = useGame();
   const pct = c.maxHp > 0 ? (c.hp / c.maxHp) * 100 : 0;
   const p = a.policy, potions = potionsLeft(c);
@@ -73,7 +73,7 @@ export function HuntStatus({ c, a }: { c: CharacterView; a: ActivityView }) {
           ? `${ko.hunting.walk.left(timeLeft(a.walk.bouts * BALANCE.hunting.boutSeconds * 1000 - (now - Date.parse(a.checkpointAt))))} · ${ko.hunting.walk.then[a.walk.kind]}`
           : `${ko.hunting.outFor(duration(now - Date.parse(a.startedAt)))}${p ? ` · ${attitudeName(p)}` : ''}`}
       </p>
-      {a.camp && <CampStatus camp={a.camp} policy={p} hp={pct / 100} companions={a.companions} />}
+      {a.camp && <CampStatus camp={a.camp} policy={p} hp={pct / 100} companions={a.companions} glance={glance} />}
       <div className="vitals">
         <HealthBar hp={c.hp} maxHp={c.maxHp} thresholds={p ? hpMarks(p, potions) : undefined} />
         {c.stress !== undefined && <StressMeter value={c.stress} breakAt={p && breaksAt(p)} />}
@@ -82,7 +82,7 @@ export function HuntStatus({ c, a }: { c: CharacterView; a: ActivityView }) {
       {p && pct > p.retreatAt && pct <= p.disengageAt && a.phase !== 'returning' && !a.camp
         && <StatusLine tone="caution">{ko.hunting.belowDisengage[a.walk ? 'town' : p.recoverIn ?? 'field']}</StatusLine>}
       {a.weaponCall && <StatusLine tone={a.weaponCall === 'unarmed' ? 'danger' : 'caution'}>{ko.hunting.repair[a.weaponCall === 'unarmed' ? 'bare' : 'onWay']}</StatusLine>}
-      <HuntNumbers a={a} />
+      <HuntNumbers a={a} glance={glance} />
       <PotionsLast a={a} potions={potions} />
     </div>
   );
@@ -92,7 +92,7 @@ export function HuntStatus({ c, a }: { c: CharacterView; a: ActivityView }) {
  * The way home. Without a choice it is the nearest known town, as when low HP turns the hunter round; any other town with a
  * road from here can be named, and a walk that is under way can be sent elsewhere (A44).
  */
-export function Recall({ a }: { a: ActivityView }) {
+export function Recall({ a, glance }: { a: ActivityView; /** where every line counts: the list says itself that it is about towns */ glance?: boolean }) {
   const K = ko.hunting.towns;
   const { busy, error, run } = useOrder();
   const [pick, setPick] = useState('');
@@ -106,7 +106,7 @@ export function Recall({ a }: { a: ActivityView }) {
     <>
       <div className="recall">
         {towns.length > (heading ? 0 : 1) && (
-          <label className="recall-to">{heading ? K.other : K.backTo}
+          <label className="recall-to"><span className={glance && !heading ? 'sr-only' : undefined}>{heading ? K.other : K.backTo}</span>
             <select className="select" value={town?.id ?? ''} disabled={busy !== null} onChange={(e) => setPick(e.target.value)}>
               <option value="">{heading ? K.keep : K.nearest(line(towns[0]!))}</option>
               {towns.map((t) => <option key={t.id} value={t.id}>{line(t)}</option>)}

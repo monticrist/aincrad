@@ -19,6 +19,8 @@ const GLANCE = 3, GLANCE_NARROW = 1;
 function Incident({ i, brief }: { i: IncidentView; brief: boolean }) {
   const { data, now } = useGame();
   const a = data?.character?.activity, out = a?.type === 'hunting', there = out && a.areaId === i.areaId && !a.walk;
+  // in short the own share stands beside everybody's; what it still takes for thanks keeps its line
+  const joined = brief && i.mine > 0 && i.mine >= i.asked;
   return (
     <li className="incident">
       <div className="incident-head">
@@ -28,10 +30,10 @@ function Incident({ i, brief }: { i: IncidentView; brief: boolean }) {
       {i.textKo && !brief && <p>{i.textKo}</p>}
       <ShareMeter share={i.done / i.need} label={i.nameKo} />
       <div className="incident-foot">
-        <p className="muted num">{T.incident.count(fmt(i.done), fmt(i.need))}{i.done >= i.need ? ` · ${T.incident.enough}` : i.others > 0 && ` · ${T.incident.others(i.others)}`}</p>
+        <p className="muted num">{T.incident.count(fmt(i.done), fmt(i.need))}{i.done >= i.need ? ` · ${T.incident.enough}` : i.others > 0 && ` · ${T.incident.others(i.others)}`}{joined && ` · ${there ? `${T.incident.there} ` : ''}${T.incident.mine(i.mine)}`}</p>
         {!out && i.done < i.need && <Link className="btn" data-kind="secondary" data-size="sm" to={`/hunting#ground-${i.areaId}`}>{T.incident.go}</Link>}
       </div>
-      {(there || i.mine > 0) && <p className="incident-mine num">{there && <span>{T.incident.there}</span>} {i.mine >= i.asked ? T.incident.mineEnough(i.mine, i.townKo) : `${T.incident.mine(i.mine)} · ${T.incident.asked(i.asked)}`}</p>}
+      {(there || i.mine > 0) && !joined && <p className="incident-mine num">{there && <span>{T.incident.there}</span>} {i.mine >= i.asked ? T.incident.mineEnough(i.mine, i.townKo) : `${T.incident.mine(i.mine)} · ${T.incident.asked(i.asked)}`}</p>}
     </li>
   );
 }

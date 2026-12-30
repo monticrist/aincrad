@@ -19,8 +19,8 @@ export function PotionsLast({ a, potions }: { a: ActivityView; potions: number }
   return <p className="hreport-loot num">{P.potions(used, rate.toFixed(1))} · {potions > 0 ? P.lasts(potions, duration(potions / rate * 3_600_000)) : P.noneLeft}</p>;
 }
 
-/** What a hunt has brought so far, in four numbers, and what one's way of fighting did for it. */
-export function HuntNumbers({ a }: { a: ActivityView }) {
+/** What a hunt has brought so far, in four numbers, and what one's way of fighting did for it; at a glance only the one that did most. */
+export function HuntNumbers({ a, glance }: { a: ActivityView; glance?: boolean }) {
   const r = a.report;
   if (!r) return null;
   return <>
@@ -30,7 +30,7 @@ export function HuntNumbers({ a }: { a: ActivityView }) {
       <div><dt>{ko.hunting.stats.col}</dt><dd className="num">+{fmt(a.totals.col ?? 0)}</dd></div>
       <div><dt>{ko.hunting.lowestHp}</dt><dd className="num" data-low={r.minHpFraction < 0.3 ? '' : undefined}>{Math.round(r.minHpFraction * 100)}%</dd></div>
     </dl>
-    {r.ways && <WayTally ways={r.ways} />}
+    {r.ways && <WayTally ways={glance ? r.ways.slice(0, 1) : r.ways} />}
   </>;
 }
 
