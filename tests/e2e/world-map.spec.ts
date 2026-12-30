@@ -105,6 +105,41 @@ test('looking at the monsters alone does not make the news of the map go away', 
   await expect(page.getByRole('main').getByRole('link', { name: '호른카 마을', exact: true })).toBeVisible();
 });
 
+test('the bestiary and the archive show a floor at a time, and a link finds its entry on any of them', async ({ page }) => {
+  await newcomer(page.request, 'mapf');
+  const floors = page.getByRole('group', { name: '볼 층' }), entry = (name: string) => page.getByRole('heading', { name: new RegExp(`^${name}`) });
+  const met = (id: string, area: string) => ({ [`monster:${id}:sighted`]: 1, [`monster:${id}:habitat:${area}`]: 1 });
+  await learn(page, met('frenzyBoar', 'f1-west-field'));
+  for (const path of ['/bestiary', '/knowledge?view=all']) {
+    await page.goto(path);
+    await expect(page.getByRole('main').getByText('프렌지 보어').first()).toBeVisible();
+    await expect(floors, 'with one floor there is nothing to choose').toHaveCount(0);
+  }
+  // one met a floor up, one only heard of, and the boss of this floor, whom its raid page names to whoever has seen it
+  await learn(page, { ...met('tremblingCow', 'f2-savanna'), 'monster:treantSapling:sighted': 1, 'monster:koboldLord:sighted': 1 });
+  await page.goto('/bestiary');
+  await expect(floors.getByRole('button')).toHaveText(['제1층', '제2층', '서식지 모름']);
+  await expect(floors.getByRole('button', { pressed: true })).toHaveText('제1층');
+  for (const name of ['프렌지 보어', '일루팡 더 코볼트 로드']) await expect(entry(name)).toBeVisible();
+  await expect(entry('트렘블링 카우')).toHaveCount(0);
+  await floors.getByRole('button', { name: '제2층' }).click();
+  await expect(entry('트렘블링 카우')).toBeVisible();
+  await expect(entry('프렌지 보어')).toHaveCount(0);
+  await floors.getByRole('button', { name: '서식지 모름' }).click();
+  await expect(entry('트렌트 새플링')).toBeVisible();
+  await page.goto('/bestiary#monster-tremblingCow');
+  await expect(floors.getByRole('button', { pressed: true })).toHaveText('제2층');
+  await expect(page.getByRole('region', { name: '트렘블링 카우', exact: true })).toBeVisible();
+
+  await page.goto('/knowledge?view=all');
+  const list = page.getByRole('region', { name: '몬스터 지식', exact: true });
+  await expect(list).toContainText('프렌지 보어');
+  await expect(list).not.toContainText('트렘블링 카우');
+  await floors.getByRole('button', { name: '제2층' }).click();
+  await expect(list).toContainText('트렘블링 카우');
+  await expect(page.getByRole('region', { name: '이야기', exact: true })).toBeVisible();
+});
+
 // the floors above are wide since A54, A59 and A60; what lies on them is told by their ids alone here
 for (const { floor, grounds, towns, open } of [
   { floor: 2, grounds: ['savanna', 'ledge-wood', 'east-crags', 'horn-gorge', 'labyrinth'], towns: ['marome', 'taran'], open: ['울바스', '마로메', '타란'] },

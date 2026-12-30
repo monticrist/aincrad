@@ -160,3 +160,21 @@ describe('the keys of the slots', () => {
     expect(result.monster!.slots.find((s) => s.key === 'ability-2')!.valueKo).toBe('대지 가르기');
   });
 });
+
+describe('the floors of a monster', () => {
+  const floorsOf = (id: string, facts: string[]) => monsterView(MONSTERS[id]!, new Map(facts.map((rest) =>
+    [`monster:${id}:${rest}`, { observations: 1, confidence: 'observed' as const, changedAt: now, acquiredAt: now, source: 'battle' }])), null).floors;
+
+  it('are those one has seen it on, and nothing is told of the others', () => {
+    expect(floorsOf('tremblingCow', ['sighted', 'habitat:f2-savanna'])).toEqual([2]);
+    // heard of, or bought: where it lives is one of the facts, and that one is still open
+    expect(floorsOf('tremblingCow', ['sighted', 'attack'])).toEqual([]);
+  });
+
+  it('of a floor boss and its guard are told to whoever has seen them, as the raid page does', () => {
+    for (const id of ['koboldLord', 'ruinKoboldSentinel']) {
+      expect(floorsOf(id, ['sighted'])).toEqual([1]);
+      expect(floorsOf(id, ['drop:koboldScrap'])).toEqual([]);
+    }
+  });
+});

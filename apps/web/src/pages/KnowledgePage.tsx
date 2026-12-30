@@ -1,6 +1,9 @@
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ko, type RecentKnowledgeView } from '@aincrad/shared';
+import { ko, type KnowledgeResponse, type RecentKnowledgeView } from '@aincrad/shared';
+import { useGame } from '../api/GameContext.tsx';
 import { useKnowledge } from '../api/useKnowledge.ts';
+import { FloorChips } from '../components/game/FloorChips.tsx';
 import { FragmentBadge, NewMarker } from '../components/game/Knowledge.tsx';
 import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -8,6 +11,7 @@ import { EmptyState, Skeleton } from '../components/ui/EmptyState.tsx';
 import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
+import { NO_FLOOR, floorShown, floorsOf, onFloor } from '../lib/floors.ts';
 import { useView } from '../lib/view.ts';
 
 const k = ko.knowledge;
@@ -95,15 +99,44 @@ export function KnowledgePage() {
           )}
         </Plate>
         )}
-        {view === 'all' && <div className="kn-archive">
-        <Plate id="kn-maps" title={k.mapsTitle} meta={<Link to="/world">{k.openMap}</Link>}>
-          <ul className="kn-recent">
-            {data.areas.map((a) => (
-              <li key={a.id}><span>{a.nameKo}</span><span className="faint num">{k.explored(a.explored, a.total)}</span></li>
-            ))}
-          </ul>
-        </Plate>
-        <Plate id="kn-stories" title={ko.quest.story.title} meta={<Link to="/quests">{ko.quest.story.open}</Link>}>
+        {view === 'all' && <Everything data={data} />}
+      </ViewPanel>
+    </Board>
+  );
+}
+
+/** All there is by name, a floor at a time: where one has been, what one has met there, and how much one has heard. */
+function Everything({ data }: { data: KnowledgeResponse }) {
+  const [chosen, choose] = useState<number>();
+  const here = useGame().data?.character?.floor;
+  const areas = data.areas.map((a) => ({ ...a, floors: [a.floor] }));
+  const floors = floorsOf([...areas, ...data.monsters]), floor = floorShown(floors, chosen, here);
+  const monsters = data.monsters.filter((m) => onFloor(m, floor));
+  return (
+    <Plate id="kn-all" title={k.views.all} flush>
+      <FloorChips floors={floors} value={floor} onPick={choose} />
+      <div className="kn-archive">
+        {floor !== NO_FLOOR && (
+          <Part id="kn-maps" title={k.mapsTitle} more={<Link to="/world">{k.openMap}</Link>}>
+            <ul className="kn-recent">
+              {areas.filter((a) => onFloor(a, floor)).map((a) => (
+                <li key={a.id}><span>{a.nameKo}</span><span className="faint num">{k.explored(a.explored, a.total)}</span></li>
+              ))}
+            </ul>
+          </Part>
+        )}
+        <Part id="kn-monsters" title={k.monstersTitle} more={<Link to="/bestiary">{k.openBestiary}</Link>}>
+          {monsters.length === 0 ? (
+            <EmptyState>{k.noMonsters}</EmptyState>
+          ) : (
+            <ul className="kn-recent">
+              {monsters.map((m) => (
+                <li key={m.id}><span>{m.nameKo}</span><span className="faint num">{k.known(m.known, m.slots.length)}</span></li>
+              ))}
+            </ul>
+          )}
+        </Part>
+        <Part id="kn-stories" title={ko.quest.story.title} more={<Link to="/quests">{ko.quest.story.open}</Link>}>
           {data.stories.heard === 0 ? (
             <EmptyState>{ko.quest.story.none}</EmptyState>
           ) : (
@@ -113,20 +146,15 @@ export function KnowledgePage() {
               ))}
             </ul>
           )}
-        </Plate>
-        <Plate id="kn-monsters" title={k.monstersTitle} meta={<Link to="/bestiary">{k.openBestiary}</Link>}>
-          {data.monsters.length === 0 ? (
-            <EmptyState>{k.noMonsters}</EmptyState>
-          ) : (
-            <ul className="kn-recent">
-              {data.monsters.map((m) => (
-                <li key={m.id}><span>{m.nameKo}</span><span className="faint num">{k.known(m.known, m.slots.length)}</span></li>
-              ))}
-            </ul>
-          )}
-        </Plate>
-        </div>}
-      </ViewPanel>
-    </Board>
+        </Part>
+      </div>
+    </Plate>
   );
 }
+
+const Part = ({ id, title, more, children }: { id: string; title: string; more: ReactNode; children: ReactNode }) => (
+  <section id={id} className="kn-part" aria-labelledby={`${id}-title`}>
+    <div className="kn-part-head"><h3 id={`${id}-title`}>{title}</h3>{more}</div>
+    {children}
+  </section>
+);

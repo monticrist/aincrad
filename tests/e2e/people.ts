@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test';
-import { ERRANDS, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, QUESTS } from '../../packages/game-data/src/index.ts';
+import { ERRANDS, FLOORS, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, QUESTS } from '../../packages/game-data/src/index.ts';
 import { answerAlone } from './fixtures.ts';
 
 /**
@@ -7,7 +7,6 @@ import { answerAlone } from './fixtures.ts';
  * page is depends on how much there is to put on it, so both have to be looked at (docs/DESIGN.md, layout budget).
  * Everything goes through the API and the dev-only routes; no rule is changed.
  */
-const FLOOR = 1;
 const TOWN = 'f1-town-of-beginnings';
 export const CAREFUL = { potionAt: 60, disengageAt: 40, retreatAt: 25, crystalAt: 15, swordSkills: 'balanced', restAt: 80, breakAt: 60, recoverIn: 'field' };
 
@@ -36,9 +35,9 @@ export async function born(api: APIRequestContext, prefix: string, seed = 11) {
   return name;
 }
 
-/** Everything there is to know of the first floor's grounds and creatures short of its boss, some of it surer than the rest. */
-function lore(): Record<string, number> {
-  const areas = Object.values(HUNTING_AREAS).filter((a) => a.floor === FLOOR);
+/** Everything there is to know of the grounds and creatures of the floors up to `top` short of a boss, some of it surer than the rest. */
+function lore(top = 1): Record<string, number> {
+  const areas = Object.values(HUNTING_AREAS).filter((a) => a.floor <= top);
   const counts: Record<string, number> = {};
   const met = new Set<string>();
   areas.forEach((a, i) => {
@@ -51,7 +50,8 @@ function lore(): Record<string, number> {
       counts[`monster:${m.monsterId}:habitat:${a.id}`] = 2 + (i % 5);
     }
   });
-  for (const id of ['f1-horunka', 'f1-razel', 'f1-medai', 'f1-tolbana', 'f1-reed-ferry', 'f1-lamp-dell']) counts[`town:${id}:place`] = 1;
+  // whoever gets to a floor knows the town at its gate
+  for (const f of Object.values(FLOORS)) if (f.floor <= top) for (const t of f.towns.slice(1)) counts[`town:${t.id}:place`] = 1;
   [...met].forEach((id, i) => {
     const m = MONSTERS[id]!;
     const often = 1 + ((i * 3) % 11);
@@ -60,8 +60,8 @@ function lore(): Record<string, number> {
     for (const a of m.abilities ?? []) counts[`monster:${id}:ability:${a.id}`] = often;
     for (const d of m.drops ?? []) counts[`monster:${id}:drop:${d.itemId}`] = often;
   });
-  for (const q of QUESTS) if (q.lead && q.floor === FLOOR) counts[`quest:${q.id}:lead`] = 1;
-  for (const e of ERRANDS) counts[`errand:${e.id}:heard`] = 1;
+  for (const q of QUESTS) if (q.lead && q.floor <= top) counts[`quest:${q.id}:lead`] = 1;
+  for (const e of ERRANDS) if (e.floor <= top) counts[`errand:${e.id}:heard`] = 1;
   return counts;
 }
 
@@ -102,6 +102,16 @@ export async function veteran(api: APIRequestContext, prefix: string) {
   return name;
 }
 
+/**
+ * The same person years later: the floors up to `top` are open and known as well as the first, and one stands on the highest. The
+ * world is everybody's: put it back with `/api/dev/floor {frontier: 1}`.
+ */
+export async function climbed(api: APIRequestContext, top: number) {
+  await post(api, '/api/dev/floor', { frontier: top });
+  await post(api, '/api/dev/knowledge', { counts: lore(top) });
+  await post(api, '/api/travel', { floor: top });
+}
+
 /** a party of six: its leader and five hired companions, with two presets of its own */
 export async function fullParty(api: APIRequestContext, name: string) {
   await post(api, '/api/party', { name: name.slice(0, 20), role: 'striker' });
@@ -109,6 +119,18 @@ export async function fullParty(api: APIRequestContext, name: string) {
   await post(api, '/api/presets', { name: '기본형' });
   await post(api, '/api/party/directive', { category: 'defense', directiveId: 'guard' }).catch(() => undefined);
   await post(api, '/api/presets', { name: '수비형' });
+}
+
+/** a raid of eight parties of six, the size a floor boss is meant for: `lead` has a party and opens it, `others` are seven people more */
+export async function fullRaid(lead: APIRequestContext, others: APIRequestContext[]) {
+  await post(lead, '/api/raid', { name: '제1층 공략대' });
+  const { raid } = await get(lead, '/api/raid');
+  for (const [i, api] of others.entries()) {
+    await newcomer(api, 'mate', 13 + i);
+    await post(api, '/api/dev/character', { level: 12, items: { healingPotion: 9 } });
+    await fullParty(api, `공략 ${i + 2}파티`);
+    await post(api, `/api/raid/${raid.id}/join`);
+  }
 }
 
 export const hunt = (api: APIRequestContext, areaId: string, policy: object = {}) =>

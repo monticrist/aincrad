@@ -18,7 +18,14 @@
 .kn-mitem[aria-selected='true'] { border-left-color: var(--c-bronze); background: var(--c-bronze-wash); }
 .kn-mname { font-weight: var(--fw-semibold); flex: 1 1 auto; }
 .kn-survives { margin: var(--sp-3) 0 0; font-size: var(--fs-xs); }
-.kn-archive { display: grid; gap: var(--sp-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.kn-archive { display: grid; gap: var(--sp-5); padding: var(--sp-4); align-items: start; }
+.kn-part { display: grid; gap: var(--sp-3); min-width: 0; }
+.kn-part-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-3); font-size: var(--fs-sm); }
+.kn-part-head h3 { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+@media (min-width: 1024px) {
+  .kn-archive { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-5) var(--sp-6); }
+  .kn-archive > #kn-monsters { grid-column: 2; grid-row: 1 / span 2; }
+}
 .kn-counts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .kn-counts li { display: grid; grid-template-columns: 76px 3ch minmax(0, 1fr); align-items: center; gap: var(--sp-3); font-size: var(--fs-sm); }
 .kn-count { font-weight: var(--fw-semibold); text-align: right; }

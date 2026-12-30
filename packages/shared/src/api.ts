@@ -993,6 +993,8 @@ export interface MonsterKnowledgeView {
   id: string;
   nameKo: string;
   sprite: MonsterSprite;
+  /** the floors this account has seen it on; none where it has only heard of it */
+  floors: number[];
   isNew: boolean;
   slots: FactSlotView[];
   known: number;

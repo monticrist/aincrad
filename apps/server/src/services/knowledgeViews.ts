@@ -1,7 +1,7 @@
 import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import {
   BOSS_BASICS, BOSS_PATTERNS, bossPhases, fieldInterval,
-  BALANCE, CHART, FLOORS, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterAbility, type MonsterDef,
+  BALANCE, CHART, ENCOUNTERS, FLOORS, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterAbility, type MonsterDef,
 } from '@aincrad/game-data';
 import { cellFragment, getTown, townFragment, townKnown, townsAround, type Confidence } from '@aincrad/game-engine';
 import {
@@ -178,8 +178,10 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
   });
   slots.push({ key: 'drop-more', category: 'drop', labelKo: k.slot.unknownDrop, state: 'unknown', valueKo: null, observations: 0, isNew: false, effectKo: null });
 
+  // a floor boss and its guard stand on no ground: the raid page of their floor names them to whoever has seen them (encounterView)
+  const guarded = f('sighted') ? ENCOUNTERS.filter((e) => e.boss && e.enemies.some((x) => x.monsterId === mon.id)).map((e) => e.floor) : [];
   return {
-    id: mon.id, nameKo: mon.nameKo, sprite: mon.sprite, isNew: slots.some((s) => s.isNew),
+    id: mon.id, nameKo: mon.nameKo, sprite: mon.sprite, floors: [...new Set(habitats.length ? habitats : guarded)], isNew: slots.some((s) => s.isNew),
     slots, known: slots.filter((s) => s.state !== 'unknown').length,
   };
 }

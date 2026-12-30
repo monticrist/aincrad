@@ -915,7 +915,7 @@ export const ko = {
       walk: (n: number) => `약 ${n}분`, legend: '굵은 길 끝의 사냥터는 이 마을에서 바로 사냥할 수 있습니다. 동그라미는 돌아본 만큼 채워지고, 점선은 다른 사냥터에서 찾아낸 길입니다.', open: (town: string) => `${town} 자리 보기`,
     },
     monstersKnown: (n: number) => `확인한 몬스터 ${n}종`,
-    entries: '기록된 몬스터',
+    entries: '기록된 몬스터', noFloor: '서식지 모름',
     archiveLead: '계정에 쌓인 지식입니다. 지도·몬스터 지식은 사냥을 더 안전하고 빠르게 만들고, 거래소에서 사고팔 수 있습니다.',
     byState: '확실성별 조각',
     recent: '최근 달라진 지식',

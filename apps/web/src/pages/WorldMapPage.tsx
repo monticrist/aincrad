@@ -4,6 +4,7 @@ import { ko, type MapGroundView, type MapTownView } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { useKnowledge } from '../api/useKnowledge.ts';
 import { FloorChart } from '../components/game/FloorChart.tsx';
+import { FloorChips } from '../components/game/FloorChips.tsx';
 import { MapKnowledgeGrid, MapLegend, NewMarker } from '../components/game/Knowledge.tsx';
 import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -107,13 +108,7 @@ function Maps() {
         </StatusLine>
       )}
       {!data && !error && <Skeleton rows={6} />}
-      {floors.length > 1 && (
-        <div className="kn-floors" role="group" aria-label={k.chart.floors}>
-          {floors.map((f) => (
-            <button key={f} type="button" className="chip-btn" aria-pressed={f === floor} onClick={() => show(`town-${f === c?.floor ? c.town.id : towns.find((t) => t.floor === f)!.id}`)}>{ko.character.floorN(f)}</button>
-          ))}
-        </div>
-      )}
+      <FloorChips floors={floors} value={floor} onPick={(f) => show(`town-${f === c?.floor ? c.town.id : towns.find((t) => t.floor === f)!.id}`)} />
       {data && (
         // each town with the grounds that lie nearest to it, as the hunting page lists them
         <Split open={open} onOpen={show} label={k.chart.name(ko.character.floorN(floor ?? 1))} items={there.flatMap((t) => [
