@@ -14,6 +14,7 @@ export function DeathSummary({ d }: { d: DeathView }) {
           {d.areaName && <div><dt>{ko.death.where}</dt><dd>{d.areaName}</dd></div>}
           <div><dt>{ko.death.lived}</dt><dd className="num">{duration(d.livedMs)}</dd></div>
         </dl>
+        {d.saidKo && <figure className="death-said"><figcaption>{ko.death.said}</figcaption><blockquote className="title-face">{d.saidKo.startsWith('(') ? d.saidKo : <q>{d.saidKo}</q>}</blockquote></figure>}
       </div>
       <LifeStory of={d.life} name={d.characterName} />
       <div className="death-split">

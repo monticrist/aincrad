@@ -8,6 +8,7 @@ import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
 import { OperationPlanEditor, type MissionDrafts } from '../components/game/RaidOperation.tsx';
 import { FloorPicker, TravelButton } from '../components/game/FloorPicker.tsx';
 import { RaidPath } from '../components/game/RaidPath.tsx';
+import { Eve } from '../components/game/Eve.tsx';
 import { MeetingScene } from '../components/game/MeetingScene.tsx';
 import { TownsAlong } from '../components/game/TownsAlong.tsx';
 import { BookedRaid, DepartureLine, RaidBooking, StrengthLine } from '../components/game/RaidBooking.tsx';
@@ -26,8 +27,9 @@ import { useView } from '../lib/view.ts';
 const K = ko.raid;
 const C = ko.climb;
 const errText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
-const VIEWS = ['parties', 'time', 'plan', 'tactics'] as const;
+const VIEWS = ['eve', 'parties', 'time', 'plan', 'tactics'] as const;
 const HOME: Record<string, typeof VIEWS[number]> = {
+  'raid-eve': 'eve', 'raid-words': 'eve',
   'raid-parties': 'parties', 'raid-towns': 'parties', 'raid-booking': 'time', 'raid-timetable': 'time', 'raid-operation': 'plan', 'raid-directives': 'tactics',
 };
 type Msg = { tone: 'success' | 'danger'; text: string; key: string } | null;
@@ -96,9 +98,10 @@ export function RaidPage() {
   const raid = res.raid;
   const last = data?.character?.recentEvents.find((e) => RAID_EVENTS.includes(e.type));
   const missed = last && MISSED.includes(last.type) && !raid?.startsAt && !raid?.battleId ? last : null;
-  const line = msg && <StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine>;
+  // what one says by the fire is heard there: that is answer enough
+  const line = msg?.text && <StatusLine tone={msg.tone} role={msg.tone === 'danger' ? 'alert' : 'status'}>{msg.text}</StatusLine>;
   const booking = msg && BOOKING.includes(msg.key) && raid && res.timetable && raid.status === 'forming' ? line : null;
-  const message = ((msg && !booking) || missed) && (
+  const message = ((line && !booking) || missed) && (
     <>
       {!booking && line}
       {missed && <StatusLine tone="caution">{describe(missed, now)} <span className="faint">{relativeTime(missed.createdAt, now)}</span></StatusLine>}
@@ -180,7 +183,7 @@ export function RaidPage() {
     }
   };
 
-  const shown = VIEWS.filter((v) => v !== 'plan' || raid.operation);
+  const shown = VIEWS.filter((v) => (v !== 'plan' || raid.operation) && (v !== 'eve' || raid.eve));
   const view = shown.includes(asked) ? asked : shown[0]!;
   return (
     <Board className="raid" sideLabel={K.target} side={<>
@@ -230,6 +233,9 @@ export function RaidPage() {
       <ViewTabs label={K.title} value={view} onChange={openView} tabs={shown.map((id) => ({ id, label: K.views[id] }))} />
       {message}
       <ViewPanel view={view}>
+        {view === 'eve' && raid.eve && data?.character && (
+          <Eve eve={raid.eve} c={data.character} busy={busy === 'say'} onSay={(l) => void run('say', () => api.sayWords(l), '').then(refresh)} />
+        )}
         {view === 'parties' && <>
           <Plate id="raid-parties" title={raid.name} headingLevel="h1" meta={<span className="num">{K.partiesCount(raid.parties.length, raid.maxParties)}</span>} flush>
             {data?.character && data.character.floor !== raid.floor && <div className="hunt-lead"><StatusLine tone="info">{K.elsewhere(raid.floor)}</StatusLine></div>}

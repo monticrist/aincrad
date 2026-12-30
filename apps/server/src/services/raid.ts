@@ -19,6 +19,7 @@ import { settleAccount } from './activity.ts';
 import { agreedFee } from './companions.ts';
 import { readNpcCareers } from './npcCareer.ts';
 import { bookings, calledHome, dissolveRaid, isThin, partyCount, tellRaid } from './raidRoster.ts';
+import { eveView, forgetWords } from './eve.ts';
 import { floorCleared, hasCompletedBossQuest, requireStandingBoss } from './quests.ts';
 
 const R = BALANCE.raid;
@@ -127,6 +128,7 @@ export async function createRaid(db: Db, accountId: string, name: string) {
     if (!(await hasCompletedBossQuest(tx, ch.id, enc.floor))) throw new GameError('quest_required');
     const [r] = await tx.insert(raids).values({ leaderCharacterId: ch.id, name, floor: enc.floor, encounterId: enc.id }).returning();
     await tx.update(parties).set({ raidId: r!.id }).where(eq(parties.id, p.id));
+    await forgetWords(tx, p.id);
     await audit(tx, accountId, 'raid.create', { raidId: r!.id });
   });
 }
@@ -151,6 +153,7 @@ export async function joinRaid(db: Db, accountId: string, raidId: string, now: D
     // a joining party takes the raid's current raid-wide directives
     await tx.update(parties).set({ raidId: r.id, tactics: { ...p.tactics, ...raidPart(await leaderTactics(tx, r.leaderCharacterId) ?? p.tactics) } })
       .where(eq(parties.id, p.id));
+    await forgetWords(tx, p.id);
     await addEvent(tx, r.leaderCharacterId, 'raid_joined', { party: p.name, ...(stays && { stays }) }, now);
   });
 }
@@ -185,7 +188,8 @@ export async function setLastAttack(db: Db, accountId: string, seek: boolean) {
     if (!m?.party.raidId) throw new GameError('not_in_raid');
     const [r] = await tx.select({ status: raids.status }).from(raids).where(eq(raids.id, m.party.raidId)).for('no key update');
     if (r?.status !== 'forming') throw new GameError('battle_running');
-    await tx.update(partyMembers).set({ seeksLast: seek }).where(eq(partyMembers.characterId, ch.id));
+    // whoever has said by the fire that the last blow is theirs takes that back with it (A71)
+    await tx.update(partyMembers).set({ seeksLast: seek, ...(!seek && m.member.words === 'last' && { words: null }) }).where(eq(partyMembers.characterId, ch.id));
   });
 }
 
@@ -358,7 +362,7 @@ export async function raidResponse(db: Db, accountId: string, now: Date): Promis
   if (!ch) throw new GameError('no_character');
   const m = await membershipOf(db, ch.id);
   const isPartyLeader = m?.party.leaderCharacterId === ch.id;
-  const raid = m?.party.raidId ? await raidView(db, m.party.raidId, ch.id, m.party.id) : null;
+  const raid = m?.party.raidId ? await raidView(db, m.party.raidId, ch.id, m.party.id, now) : null;
   // the raid one has joined stays at hand wherever one goes meanwhile; else this is about the floor one stands on (A43)
   const floor = raid?.floor ?? ch.floor;
   const cleared = await floorCleared(db, floor);
@@ -390,7 +394,7 @@ async function strengthOf(db: Db, encounterId: string, people: number): Promise<
   return { people, full: BALANCE.capacity.raidMembers, thin: isThin(people), lostAlike: row?.n ?? 0 };
 }
 
-async function raidView(db: Db, raidId: string, meId: string, myPartyId: string): Promise<RaidView | null> {
+async function raidView(db: Db, raidId: string, meId: string, myPartyId: string, now: Date): Promise<RaidView | null> {
   const [r] = await db.select().from(raids).where(eq(raids.id, raidId));
   if (!r || r.status === 'disbanded') return null;
   const ps = await db.select({ p: parties, leaderName: characters.name, leaderAccount: characters.accountId }).from(parties)
@@ -436,6 +440,7 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string)
     startsAt: r.startsAt?.toISOString() ?? null,
     operation,
     seeksLast: mine?.seeks ?? false,
+    eve: await eveView(db, r, fieldOrder(ps.map((x) => x.p), r.leaderCharacterId), towns, { id: meId, accountId: viewer, partyId: myPartyId }, now),
   };
 }
 

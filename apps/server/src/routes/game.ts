@@ -9,7 +9,7 @@ import { lifeActionSchema, WAY_IDS } from '@aincrad/shared';
 import { and, asc, count, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, lastAttackSchema, advanceQuestSchema, decideChestSchema, openingSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidTownSchema, raidPlanStepsSchema, battleOrderSchema,
+  type ClimbResponse, type FloorsResponse, climbQuerySchema, travelSchema, eveWordsSchema, lastAttackSchema, advanceQuestSchema, decideChestSchema, openingSchema, pursueQuestSchema, applyPresetSchema, bookRaidSchema, createPresetSchema, createRaidSchema, raidDirectiveSchema, raidTownSchema, raidPlanStepsSchema, battleOrderSchema,
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, stopActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type RaidResponse, type RaidPathResponse,
   knowledgeSeenSchema, answerLetterSchema, invitePlayerSchema, leadPartySchema, partyNoticeSchema, seekPartySchema,
@@ -39,6 +39,7 @@ import { acceptQuest, advanceQuest, copyNotice, publishQuest, pursueQuest, quest
 import { errandMarks, handErrand, leaveErrand, takeErrand } from '../services/errands.ts';
 import { climbResponse } from '../services/climb.ts';
 import { askTown, bookRaid, createRaid, devDepart, joinRaid, keepAppointments, leaveRaid, raidResponse, setLastAttack, setRaidDirective, setRaidPlan } from '../services/raid.ts';
+import { eveHasCome, sayWords } from '../services/eve.ts';
 import { departureOf } from '../services/raidRoster.ts';
 import { raidPathResponse } from '../services/raidPath.ts';
 import { devOpenFloors, floorsResponse, travel } from '../services/travel.ts';
@@ -78,7 +79,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       world: { frontier, floors: floors.filter((f) => f.floor <= frontier + 1) },
       knowledge: { fragments: Number(knowledge[0]?.n ?? 0) },
       battleId: ch ? await runningBattleOf(db, ch.id) : null,
-      departure: raid ? { raidName: raid.name, startsAt: raid.startsAt.toISOString() } : null,
+      departure: raid ? { raidName: raid.name, startsAt: raid.startsAt.toISOString(), ...(!raid.words && eveHasCome(raid.startsAt, now()) && { quiet: true as const }) } : null,
       partyLetters: ch ? await waitingLetters(db, ch.id, t) : 0,
       quests: ch ? await questGlance(db, ch, t) : null,
       around: ch ? await worldView(db, ch, t) : null,
@@ -521,6 +522,11 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/api/raid/last-attack', mutateLimit, async (req) => {
     const account = requireAccount(req);
     await setLastAttack(db, account.id, parse(lastAttackSchema, req.body).seek);
+    return raidResponse(db, account.id, now());
+  });
+  app.post('/api/raid/words', mutateLimit, async (req) => {
+    const account = requireAccount(req);
+    await sayWords(db, account.id, parse(eveWordsSchema, req.body).line, now());
     return raidResponse(db, account.id, now());
   });
   app.get('/api/raid-path', async (req): Promise<RaidPathResponse> => raidPathResponse(db, requireAccount(req).id));

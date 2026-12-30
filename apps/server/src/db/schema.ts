@@ -579,6 +579,8 @@ export const partyMembers = pgTable('party_members', {
   role: text('role', { enum: ['tank', 'striker', 'support'] }).notNull(),
   /** the player's own choice to go for the Last Attack in the next raid (A38); never a companion's */
   seeksLast: boolean('seeks_last').notNull().default(false),
+  /** the line it left by the fire on the eve of the raid (A71, packages/game-data/src/eve.ts); a companion's is its own and stands nowhere */
+  words: text('words'),
   joinedAt: ts('joined_at').notNull().defaultNow(),
 }, (t) => [
   index('party_members_party_idx').on(t.partyId),
@@ -620,6 +622,8 @@ export const battles = pgTable('battles', {
   startedAt: ts('started_at').notNull(),
   endedAt: ts('ended_at'),
   result: jsonb('result').$type<BattleResult>(),
+  /** what the players in it had said on its eve (A71), by unit */
+  words: jsonb('words').$type<Record<string, string>>(),
 }, (t) => [index('battles_status_idx').on(t.status, t.startedAt)]);
 
 /** A fight that is over, as it went (services/replays.ts). Without a line here it is worked out again from `init` and `commands`. */

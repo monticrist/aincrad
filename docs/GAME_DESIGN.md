@@ -133,6 +133,18 @@ Floor 1 has seven towns; with one's own party that is a full raid of eight.
 - The raid page shows who has come on the steps of the meeting place, a seat for everybody still missing, and what somebody out of the story
   says. Towns one has done nothing for are named only if one knows them. Of the people it shows a name and a trade, never what they can do.
 
+**The night before (A71).** Between booking a raid and its departure nothing happened, and what is meant to be the most special hours of the game began with
+a countdown. Now a booked raid has an eve, from 12 hours before it sets out (at once where it is booked for sooner, `BALANCE.raid.eve`): every party sits by
+a fire of its own, and one can walk along from one to the next. Whoever was hired says a word of their own, a town speaks through the person of its story,
+and every player may leave one line, which can be another until they set out.
+- One does not write it, one picks it, out of four lines anybody may say and at most three that are true of just this character: that it leads the raid, goes
+  for the last blow, has seen this boss before, has lost characters, has never stood before a boss, that all eight parties are there, that a town comes along
+  for its sake, that its weapon has been worked on, that it can do without one. The server sends only what holds, so nothing one has not met is given away,
+  and nothing somebody might write has to be watched over.
+- It is kept with the battle. The report says it again, those who fell first. Whoever died in it reads their own line on the page of their death. And if the
+  raid gathers again, the leader's next eve names those who are missing, with what they had said.
+- It has no effect whatever: no attack, no morale, no reward. The page does not speak of any, so that nobody looks for the best line.
+
 **The boss is as strong before a few as before a full raid (A64).** Its health used to shrink with every party that was missing, so that four
 parties did as well as eight and gathering more meant nothing; the warning of A61 was not true. Now it has what eight parties give it, whoever
 comes (`bossHpPerExtraParty`; a full raid fights the boss it always did). Measured in the battle the server makes: one player of Lv 8 with iron, five

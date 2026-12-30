@@ -167,3 +167,9 @@ details[open] > summary > .story-fold { transform: rotate(180deg); }
 .opening-meet .faint { font-size: var(--fs-xs); }
 .opening-limits { display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
 .opening-limits p { margin: 0; font-size: var(--fs-xs); }
+
+/* what somebody had said the night before they fell (A71) */
+.death-said { margin: var(--sp-3) 0 0; }
+.death-said figcaption { font-size: var(--fs-sm); color: var(--c-ivory-2); }
+.death-said blockquote { margin: 0; font-size: var(--fs-lg); color: var(--c-ivory); }
+.death-said q { quotes: '“' '”'; }

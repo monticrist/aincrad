@@ -39,7 +39,7 @@ export function campFocus(layout: Layout, i: number, n: number, camp: CampScene)
   return hasFire(camp) ? layout.point(...HEARTH) : n === 1 ? layout.point(-0.5, -0.1) : layout.point(...around(i, n, 1));
 }
 
-function hearth(c: Ctx, at: Point, k: number, lit: boolean, clock: number) {
+export function hearth(c: Ctx, at: Point, k: number, lit: boolean, clock: number) {
   c.save(); c.translate(at.x, at.y); c.scale(k, k);
   oval(c, '#22303a55', 0, 1, 17, 7);
   for (let i = 0; i < 9; i++) {

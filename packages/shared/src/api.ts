@@ -847,6 +847,8 @@ export interface DeathView {
   retained: { fragments: number; tactics: number };
   finalLog: string[];
   life: LifeView;
+  /** died in a raid: what it had said on its eve (A71) */
+  saidKo: string | null;
 }
 /** What a character did in its time (A66). */
 export interface LifeView {
@@ -1101,7 +1103,7 @@ export interface DashboardResponse {
   /** the running battle this character fights in */
   battleId: string | null;
   /** the raid this character will set out with, once its hour is booked */
-  departure: { raidName: string; startsAt: string } | null;
+  departure: { raidName: string; startsAt: string; /** its eve has come, and one has said nothing yet (A71) */ quiet?: true } | null;
   /** the character's stories at a glance */
   quests: QuestGlanceView | null;
   /** what goes on around it */
@@ -1631,6 +1633,8 @@ export interface BattleUnitReport {
   bossCombat?: BossCombatRecord;
   /** floor boss raids: this member's part (1 = an even share) */
   contribution?: number;
+  /** what this player had said on the eve of it (A71) */
+  saidKo?: string;
 }
 
 export interface BossCombatRecord {
@@ -1701,6 +1705,8 @@ export const createRaidSchema = z.object({ name: z.string().trim().min(1).max(24
 export const climbQuerySchema = z.object({ floor: z.coerce.number().int().min(1).max(100).optional() });
 export const travelSchema = z.object({ floor: z.number().int().min(1).max(100) });
 export const lastAttackSchema = z.object({ seek: z.boolean() });
+/** A line left on the eve of a raid (A71), or none after all */
+export const eveWordsSchema = z.object({ line: z.string().min(1).max(32).nullable() });
 /** the raid sets out by itself at that hour, so booking is where the risk is accepted */
 export const bookRaidSchema = z.object({ startsAt: z.iso.datetime(), acknowledgeRisk: z.literal(true) });
 /** A town asked along to the boss's door, or let stay (A64) */
@@ -1880,6 +1886,21 @@ export interface RaidPartyView {
 }
 /** How many would go in now, of how many the fight is made for (A61). `lostAlike`: raids no larger than this that have gone in against this boss; all of them lost. */
 export interface RaidStrength { people: number; full: number; thin: boolean; lostAlike: number }
+/** The night before a raid sets out (A71): who sits by which fire, and what has been said there */
+export interface RaidEveView {
+  /** a fire to each party, in the order they will line up; the viewer comes first at their own. `word`: who speaks for a town that comes along */
+  fires: {
+    id: string; name: string; isMine: boolean; company?: true;
+    people: { nameKo: string; isMe: boolean; saidKo: string | null }[];
+    word?: { who: string; textKo: string };
+  }[];
+  /** what the viewer could say: only what is true of them */
+  lines: { id: string; textKo: string }[];
+  /** the line they have left */
+  mine: string | null;
+  /** players who did not come back from this raid's last fight, with what they had said before it */
+  missing: { name: string; saidKo: string | null }[];
+}
 export interface RaidView {
   id: string;
   name: string;
@@ -1905,6 +1926,8 @@ export interface RaidView {
   operation: RaidOperationView | null;
   /** the viewer's own choice for their own character: go for the Last Attack (A38) */
   seeksLast: boolean;
+  /** null until the hour it sets out is near */
+  eve: RaidEveView | null;
 }
 export interface OpenRaidView { id: string; name: string; leaderName: string; parties: number; maxParties: number; startsAt: string | null }
 /** One slot of a boss that is spoken for */

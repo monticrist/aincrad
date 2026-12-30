@@ -742,7 +742,7 @@ export const ko = {
   },
   raid: {
     title: '레이드',
-    views: { parties: '편성', time: '시각', plan: '작전', tactics: '지시' },
+    views: { eve: '전야', parties: '편성', time: '시각', plan: '작전', tactics: '지시' },
     lead: '여러 파티가 모여 지금 있는 층의 보스에 도전합니다. 보스 방에는 한 번에 한 공략대만 들어갈 수 있어서 레이드 리더가 출발 시각을 예약합니다. 레이드 리더는 대형·특수 공격 대응·후퇴를 정하고, 나머지는 각 파티장이 자기 파티에 맞게 정합니다. 아무도 캐릭터를 직접 조종하지 않습니다.',
     none: '아직 레이드에 속해 있지 않습니다.',
     noBoss: NO_BOSS,
@@ -789,6 +789,19 @@ export const ko = {
     raidDirectives: '레이드 지시',
     raidDirectivesLead: '대형, 특수 공격 대응, 후퇴는 레이드 전체에 적용됩니다. 나머지 범주는 각 파티장이 파티 화면에서 정합니다.',
     raidLeaderOnly: '레이드 리더만 변경할 수 있습니다',
+    /** the night before it sets out (A71) */
+    eve: {
+      title: '출발 전야',
+      count: (fires: number, people: number) => `불 ${fires}개 · ${people}명`,
+      scene: (name: string, people: number, others: number) => `밤. ${name}의 모닥불에 ${people}명이 둘러앉아 있습니다.${others ? ` 멀리 불 ${others}개가 더 있습니다.` : ''}`,
+      before: '이전 불가', after: '다음 불가', which: (i: number, n: number) => `${i} / ${n}`, own: '내 자리',
+      missing: '지난번에 함께 앉았던 사람', wordless: '아무 말도 남기지 않았습니다.',
+      quiet: (names: string[]) => `아직 말이 없는 사람 · ${names.join(', ')}`,
+      along: (names: string[]) => `함께 온 사람 · ${names.join(', ')}`,
+      say: '한마디 남기기', change: '다른 말로 바꾸기', unsaid: '아직 아무 말도 하지 않았습니다.',
+      note: '함께 가는 모두에게 보이고 전투 보고에도 남습니다. 출발할 때까지 바꿀 수 있습니다.',
+      kept: '떠나기 전에 한 말', lost: '돌아오지 못함',
+    },
     booking: {
       title: '공략 시각',
       rule: (slot: number) => `보스 방은 ${slot}분 단위로 한 공략대만 쓸 수 있습니다. 먼저 예약한 공략대가 그 시간의 주인입니다.`,
@@ -1714,6 +1727,7 @@ export const ko = {
   },
   death: {
     title: '사망',
+    said: '떠나기 전에 남긴 말',
     epitaph: (name: string, lv: number) => `${name} · 레벨 ${lv}`,
     cause: '사인',
     causeLine: (m: string, ab: string | null, dmg: number, hp: number) =>
@@ -2025,6 +2039,7 @@ export const ko = {
     waiting: {
       title: '지금 정할 일',
       none: '지금 정할 일이 없습니다.', noneOut: '창을 닫아도 계속됩니다.', noneIdle: '사냥이나 훈련을 시작해 두면 창을 닫아도 계속됩니다.',
+      eve: (left: string) => `레이드 출발 전야입니다. 함께 갈 사람들이 불가에 모였습니다. ${left} 남음`,
       battle: '공략전이 진행 중입니다.', raid: (when: string, left: string) => `레이드 출발 ${when} · ${left} 남음`, raidNow: '레이드가 곧 출발합니다.',
       growth: (n: number) => `고르지 않은 성장 ${n}개`,
       story: (name: string) => `「${name}」 이야기가 내 차례를 기다립니다.`, stories: (n: number) => `이야기 ${n}개가 내 차례를 기다립니다.`,
@@ -2032,7 +2047,7 @@ export const ko = {
       broken: (n: number) => `무기 내구도가 ${n} 남았습니다. 수리해야 사냥하러 나갈 수 있습니다.`, unarmed: '무기를 들고 있지 않습니다.', unslotted: '장착한 무기의 스킬이 슬롯에 없습니다.',
       noPotions: '회복 포션이 없습니다.',
       chest: (name: string) => `「${name}」 — 봉인된 상자를 찾았습니다. 열면 경보가 울립니다.`,
-      go: { chest: '정하기', town: '가는 길',  battle: '전투 보기', raid: '준비 보기', growth: '고르기', story: '이어 가기', errand: '건네기', gear: '장비 보기', skills: '스킬 보기', shop: '상점 보기' },
+      go: { eve: '불가로', chest: '정하기', town: '가는 길',  battle: '전투 보기', raid: '준비 보기', growth: '고르기', story: '이어 가기', errand: '건네기', gear: '장비 보기', skills: '스킬 보기', shop: '상점 보기' },
     },
     quests: '진행 중인 퀘스트',
     toNext: (xp: string) => `다음 레벨까지 ${xp}`,

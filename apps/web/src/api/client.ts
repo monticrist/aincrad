@@ -32,6 +32,7 @@ async function call<T>(method: 'GET' | 'POST', url: string, body?: unknown): Pro
 export const api = {
   climb: (floor?: number) => call<ClimbResponse>('GET', `/api/climb${floor ? `?floor=${floor}` : ''}`),
   setLastAttack: (seek: boolean) => call<RaidResponse>('POST', '/api/raid/last-attack', { seek }),
+  sayWords: (line: string | null) => call<RaidResponse>('POST', '/api/raid/words', { line }),
   raidPath: () => call<RaidPathResponse>('GET', '/api/raid-path'),
   quests: () => call<QuestsResponse>('GET', '/api/quests'),
   acceptQuest: (id: string) => call<QuestAdvanceResult>('POST', `/api/quests/${encodeURIComponent(id)}/accept`, {}),

@@ -3,7 +3,7 @@ import type { DeathView } from '@aincrad/shared';
 import { attackNameKo, getHuntingArea, getMonster } from '@aincrad/game-data';
 import type { DeathCause } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
-import { absences, activities, characterDeaths, characterSkills, characters, gardenPlots, inventoryItems, raids } from '../db/schema.ts';
+import { absences, activities, battleParticipants, battles, characterDeaths, characterSkills, characters, gardenPlots, inventoryItems, raids } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { lastFight } from './absence.ts';
 import type { CharacterRow } from './characters.ts';
@@ -64,6 +64,9 @@ export async function pendingDeathView(db: Db, accountId: string): Promise<Death
   const monster = getMonster(d.cause.monsterId);
   const known = await fragmentSet(db, accountId);
   const [told] = await db.select({ peril: absences.peril }).from(absences).where(and(eq(absences.characterId, c.id), isNotNull(absences.moment)));
+  // of a death in a raid: what it had said the night before (A71)
+  const [last] = await db.select({ result: battles.result, words: battles.words, unit: battleParticipants.unitId }).from(battleParticipants)
+    .innerJoin(battles, eq(battles.id, battleParticipants.battleId)).where(eq(battleParticipants.characterId, c.id)).orderBy(desc(battles.startedAt)).limit(1);
   return {
     characterId: c.id,
     scene: lastFight(told),
@@ -89,6 +92,7 @@ export async function pendingDeathView(db: Db, accountId: string): Promise<Death
     retained: { fragments: known.size, tactics: 0 },
     finalLog: d.finalLog,
     life: await lifeOf(db, c.id),
+    saidKo: last?.result?.rewards[c.id]?.died ? last.words?.[last.unit] ?? null : null,
   };
 }
 

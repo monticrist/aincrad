@@ -24,8 +24,8 @@ export async function dissolveRaid(tx: Tx, raidId: string) {
 }
 
 /** The raid this character will set out with, once its hour is booked. */
-export async function departureOf(db: Db | Tx, characterId: string): Promise<{ raidId: string; name: string; startsAt: Date } | null> {
-  const [r] = await db.select({ raidId: raids.id, name: raids.name, startsAt: raids.startsAt }).from(partyMembers)
+export async function departureOf(db: Db | Tx, characterId: string): Promise<{ raidId: string; name: string; startsAt: Date; words: string | null } | null> {
+  const [r] = await db.select({ raidId: raids.id, name: raids.name, startsAt: raids.startsAt, words: partyMembers.words }).from(partyMembers)
     .innerJoin(parties, eq(parties.id, partyMembers.partyId)).innerJoin(raids, eq(raids.id, parties.raidId))
     .where(and(eq(partyMembers.characterId, characterId), eq(raids.status, 'forming'), isNotNull(raids.startsAt)));
   return r ? { ...r, startsAt: r.startsAt! } : null;

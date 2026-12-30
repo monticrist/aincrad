@@ -1386,6 +1386,8 @@ export const BALANCE = {
       /** a raid the server could not send out within this long after its hour stays home */
       graceMinutes: 5,
     },
+    /** The night before (A71): it begins so many hours before the raid sets out, with so many lines of one's own to choose from; a weapon is spoken of from so many levels on */
+    eve: { hours: 12, own: 3, bladeFrom: 3 },
     /**
      * The people of a town who go along to the boss's door (A64): `size` of them, and what the neighbours among them can do.
      * The town's adventurers are as good as their own lives have made them.

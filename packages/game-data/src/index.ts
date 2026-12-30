@@ -24,4 +24,5 @@ export * from './canon.ts';
 export * from './monsterRoles.ts';
 export { FLOOR_BOSS_NOTES } from './upperFloors.ts';
 export * from './life.ts';
+export * from './eve.ts';
 export * from './enhance.ts';

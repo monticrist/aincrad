@@ -295,3 +295,29 @@
 .rb-when { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
 .rb-when svg { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
 @media (max-width: 480px) { .rb-form { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- The night before a raid (A71) ---------- */
+.eve { display: grid; }
+.eve .stage-canvas { border-width: 0 0 1px; }
+.eve h2 { font-size: var(--fs-md); }
+.eve h3 { font-size: var(--fs-sm); color: var(--c-ivory-2); }
+.eve ul, .br-said { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
+.eve-walk { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--hit-min); padding: 0 var(--sp-2); border-bottom: 1px solid var(--c-rule); }
+.eve-walk h2 { flex: 1; min-width: 0; text-align: center; }
+.eve-own { display: grid; gap: var(--sp-2); justify-items: start; }
+.eve-own > :is(.eve-lines, .btn[data-kind='primary']) { width: 100%; }
+.eve-talk, .eve-say { display: grid; align-content: start; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); min-width: 0; }
+.eve-say { border-top: 1px solid var(--c-rule); }
+.eve :is(.eve-say, .eve-own) p { margin: 0; font-size: var(--fs-sm); }
+.eve-said { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); }
+.eve-said b { color: var(--c-ivory-2); }
+.eve-said[data-me] b { color: var(--c-bronze-bright); }
+.eve-said q { color: var(--c-ivory); quotes: '“' '”'; }
+.eve-lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--sp-2); }
+.eve-lines .chip-btn { padding-block: var(--sp-1); font-size: var(--fs-sm); text-align: start; }
+@media (min-width: 1024px) {
+  .eve { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .eve-scene { border-right: 1px solid var(--c-rule); }
+  .eve-walk { border-bottom: 0; }
+  .eve-say { grid-column: 1 / -1; }
+}

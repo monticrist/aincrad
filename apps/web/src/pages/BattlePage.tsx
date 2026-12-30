@@ -6,6 +6,7 @@ import { equippedLook } from '../components/game/hunterRig.ts';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { BattlePartyStatus, CombatEventLog, CombatTimeline, TacticalBattlefield, type FieldOverlay } from '../components/game/Battle.tsx';
+import { SaidList } from '../components/game/Eve.tsx';
 import { OperationStatus, OrderForm } from '../components/game/RaidOperation.tsx';
 import { CombatStage } from '../components/game/stage/CombatStage.tsx';
 import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
@@ -340,6 +341,8 @@ function BattleReport({ view }: { view: BattleView }) {
   const r = view.report!;
   const S = B.stats;
   const shares = r.units.some((u) => u.contribution !== undefined);
+  // those who did not come back are heard first
+  const said = r.units.filter((u) => u.saidKo).sort((a, b) => Number(b.state === 'down') - Number(a.state === 'down'));
   return (
     <Plate id="battle-report" title={B.report} tone={r.outcome === 'lost' ? 'danger' : 'default'}>
       <div className="br">
@@ -356,6 +359,12 @@ function BattleReport({ view }: { view: BattleView }) {
           <ul className="br-causes">
             {r.causes.map((c) => <li key={c}><StatusLine tone="caution">{c === 'numbers' && r.headcount ? B.causeNumbers(r.headcount.people, r.headcount.full) : B.causes[c as keyof typeof B.causes]}</StatusLine></li>)}
           </ul>
+        )}
+        {said.length > 0 && (
+          <section className="br" aria-labelledby="br-said">
+            <h3 id="br-said" className="tac-label">{ko.raid.eve.kept}</h3>
+            <SaidList items={said.map((u) => ({ id: u.id, by: u.nameKo, lost: u.state === 'down', text: u.saidKo! }))} />
+          </section>
         )}
         <div className="br-table-wrap">
           <table className="br-table">

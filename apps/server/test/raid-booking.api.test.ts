@@ -119,7 +119,7 @@ describe('the boss room is booked by the hour, one raid at a time (A41)', () => 
     expect((await lead.book(hour)).statusCode).toBe(200);
     expect((await next.book(hour + B.slotMinutes * MIN)).statusCode).toBe(200);
     expect((await path(hunter)).done).toBe(true);
-    expect(((await hunter.get('/api/dashboard')).json() as DashboardResponse).departure).toEqual({ raidName: 'go1대', startsAt: new Date(hour).toISOString() });
+    expect(((await hunter.get('/api/dashboard')).json() as DashboardResponse).departure).toEqual({ raidName: 'go1대', startsAt: new Date(hour).toISOString(), quiet: true });
 
     t = hour - (B.noticeMinutes + 1) * MIN;
     expect((await hunt(hunter)).statusCode).toBe(200);

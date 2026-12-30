@@ -134,6 +134,15 @@ export async function fullRaid(lead: APIRequestContext, others: APIRequestContex
   }
 }
 
+/** books the first free hour: near enough that the raid's eve (A71) begins with it */
+export async function bookSoon(api: APIRequestContext) {
+  const { timetable } = await get(api, '/api/raid');
+  const taken = new Set(timetable.booked.map((b: { startsAt: string }) => Date.parse(b.startsAt)));
+  let at = Date.parse(timetable.from);
+  while (taken.has(at)) at += timetable.slotMinutes * 60_000;
+  await post(api, '/api/raid/book', { startsAt: new Date(at).toISOString(), acknowledgeRisk: true });
+}
+
 export const hunt = (api: APIRequestContext, areaId: string, policy: object = {}) =>
   post(api, '/api/activity/start', { type: 'hunting', areaId, acknowledgeRisk: true, policy: { ...CAREFUL, ...policy } });
 

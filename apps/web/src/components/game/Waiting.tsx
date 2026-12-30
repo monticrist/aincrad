@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { CalendarClock, FlaskConical, HandHeart, Lock, PackageCheck, ScrollText, Shield, Sparkles, Swords, type LucideIcon } from 'lucide-react';
+import { CalendarClock, Flame, FlaskConical, HandHeart, Lock, PackageCheck, ScrollText, Shield, Sparkles, Swords, type LucideIcon } from 'lucide-react';
 import { ko, type CharacterView } from '@aincrad/shared';
 import { activeSkill, weaponSkillFor } from '@aincrad/game-data/public';
 import { useGame } from '../../api/GameContext.tsx';
@@ -37,7 +37,8 @@ export function Waiting({ c }: { c: CharacterView }) {
   const skillId = weapon?.weapon && weaponSkillFor(weapon.weapon.type);
   const items: Item[] = [
     ...(data.battleId ? [{ icon: Swords, text: W.battle, to: `/battle/${data.battleId}`, go: W.go.battle, pressing: true }] : []),
-    ...(!data.battleId && out ? [{ icon: CalendarClock, text: out > now ? W.raid(appointment(out, now), timeLeft(out - now)) : W.raidNow, to: '/raid', go: W.go.raid }] : []),
+    ...(!data.battleId && out ? [data.departure!.quiet && out > now ? { icon: Flame, text: W.eve(timeLeft(out - now)), to: '/raid#raid-eve', go: W.go.eve }
+      : { icon: CalendarClock, text: out > now ? W.raid(appointment(out, now), timeLeft(out - now)) : W.raidNow, to: '/raid', go: W.go.raid }] : []),
     ...(!weapon ? [{ icon: Shield, text: W.unarmed, to: '/equipment', go: W.go.gear, pressing: true }] : []),
     ...(weapon?.weapon && c.activity?.type !== 'hunting' && weapon.weapon.durability <= repairLine(c.huntingPolicy ?? {}) ? [{ icon: Shield, text: W.broken(weapon.weapon.durability), to: '/equipment', go: W.go.gear, pressing: true }] : []),
     ...(skillId && !c.skills.some((s) => s.skillId === skillId && activeSkill(s)) ? [{ icon: Sparkles, text: W.unslotted, to: '/skills', go: W.go.skills, pressing: true }] : []),

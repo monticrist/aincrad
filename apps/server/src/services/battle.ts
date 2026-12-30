@@ -29,6 +29,7 @@ import { recordCol } from './ledger.ts';
 import { consumeStack, grantItem, itemName, settleWeapons, spareWeapons, weaponOf } from './inventory.ts';
 import { engrave } from './climb.ts';
 import { floorCleared } from './quests.ts';
+import { saidBy } from './eve.ts';
 import { dissolveRaid, isThin, tellRaid } from './raidRoster.ts';
 import { addObservations, fieldKnowledge, mergeObservations, seenEnemyHp } from './knowledge.ts';
 import { commanderKnowledge, directiveUnlocked, directiveViews, membershipOf } from './party.ts';
@@ -238,8 +239,11 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
     }), ...companies.map((c) => [c.id, combatants.find((u) => u.partyId === c.id)!.id])]) } : {}),
     ...(companies.length ? { companies: Object.fromEntries(companies.map((c) => [c.id, c.nameKo])) } : {}),
   };
+  // what was said on the eve goes in with whoever said it (A71); the next raid has an eve of its own
+  const words = Object.fromEntries(participants.flatMap((x) => { const said = saidBy(ms.find((m) => m.characterId === x.characterId)!); return said ? [[x.unitId, said]] : []; }));
+  if (raidId) await tx.update(partyMembers).set({ words: null }).where(inArray(partyMembers.partyId, ps.map((p) => p.id)));
   const [b] = await tx.insert(battles).values({
-    partyId: ps[0]!.id, raidId, encounterId: enc.id, rulesVersion, init, commands: [], startedAt: now,
+    partyId: ps[0]!.id, raidId, encounterId: enc.id, rulesVersion, init, commands: [], startedAt: now, ...(Object.keys(words).length && { words }),
   }).returning();
   if (participants.length) await tx.insert(battleParticipants).values(participants.map((x) => ({ ...x, battleId: b!.id })));
   await tx.update(parties).set({ status: 'in_battle' }).where(inArray(parties.id, ps.map((p) => p.id)));
@@ -883,6 +887,7 @@ function report(b: BattleRow, s: CombatState, myCharacterId: string | null): Bat
         counterWindowsOpened: u.stats.counterWindows ?? 0, counterAttempts: u.stats.counterAttempts ?? 0, staggerCounters: u.stats.staggerCounters ?? 0,
         staggerAssists: u.stats.staggerAssists ?? 0, evadeDecisions: u.stats.evadeDecisions ?? 0,
       } } : {}),
+      ...(b.words?.[u.id] && { saidKo: b.words[u.id] }),
       ...(raidPart?.contributions[u.id] ? { contribution: Math.round(raidPart.contributions[u.id]!.score * 10) / 10 } : {}),
     };
   });

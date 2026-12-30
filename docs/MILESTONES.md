@@ -214,6 +214,14 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
 
+## The night before a raid (A71, 2026-12-31)
+The owner calls the raid a very special experience that belongs to no other page. What was missing was the time before it; the rule is in [GAME_DESIGN.md](GAME_DESIGN.md) §3.1.
+- [x] From 12 hours before it sets out a raid has an eve: a fire to each party, a word from every companion and town, a line from every player. Migration `0036_eve` (two columns).
+- [x] The lines offered are those that are true of the character; no text of one's own, no effect on the fight, and none is hinted at.
+- [x] What was said stands in the report, on the page of whoever died, and at the raid's next fire beside the names of those who are missing.
+- [x] The front page calls to the fire until one has said something. The raid page opens on it while it lasts.
+- [x] Tests: `packages/game-data/test/eve.test.ts`, `apps/server/test/raid-eve.api.test.ts`, `tests/e2e/eve.spec.ts`, and eight fires in `layout.spec.ts`.
+
 ## A cake before the anvil (A70, 2026-12-31)
 Third of the three chosen from [FLOORS_1-3_REFERENCES.md](FLOORS_1-3_REFERENCES.md); rules and worth in [LIFE_SKILLS.md](LIFE_SKILLS.md).
 - [x] One town of floor 2 bakes it; its luck goes with the next three tries it can help, and the party's players in that town have a piece each. Migration `0035_cake` (a column).

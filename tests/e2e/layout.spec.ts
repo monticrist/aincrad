@@ -3,7 +3,7 @@ import {
   ko, type AuctionView, type InfoListingView, type MyLetterView, type OpenPartyView, type OpenRaidView, type PartyLetterView, type RaidBookingView, type SeekerView,
 } from '@aincrad/shared';
 import { sidewaysScroll, squeezedText } from './fixtures.ts';
-import { climbed, fullParty, fullRaid, get, hunt, post, veteran } from './people.ts';
+import { bookSoon, climbed, fullParty, fullRaid, get, hunt, post, veteran } from './people.ts';
 
 /**
  * The layout budget of docs/DESIGN.md §9, for a character with months behind it (the fullest pages there are): on a wide screen a
@@ -159,6 +159,9 @@ test('a raid of eight parties keeps to it as well', async ({ page, playwright, b
   const others = await Promise.all(Array.from({ length: 7 }, () => playwright.request.newContext({ baseURL })));
   await fullRaid(page.request, others);
   await lookAt(page, [['/raid', /^시각$/], ['/raid?view=time', /^이 시각으로 예약$/], ['/raid?view=plan'], ['/raid?view=tactics']]);
+  // and on its eve, with eight fires to walk between (A71)
+  await bookSoon(page.request);
+  await lookAt(page, [['/raid', /^(다 같이 들어가서|한마디 남기기$)/], ['/raid?view=parties', /^전야$/]]);
   // nobody else is to find it on the list
   await post(page.request, '/api/raid/leave');
   await Promise.all(others.map((o) => o.dispose()));
