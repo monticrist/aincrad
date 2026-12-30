@@ -127,8 +127,9 @@ outline + "추정"), verified (solid ivory text + bronze lozenge "확인"). See 
 
 ## 9. Layout & responsive
 - App shell: left rail navigation (≥1024px), persistent **Activity Bar** at top of the content column, content max
-  width 1280px (1440px from 1700px on; a battle takes the whole width). Rail groups: 성장 (캐릭터, 사냥, 스킬, 장비, 인벤토리) · 세계 (월드맵, 퀘스트, 몬스터 도감, 지식 보관소) ·
-  교류 (거래소, 파티, 레이드).
+  width 1280px (1440px from 1700px on; a battle takes the whole width). The rail and the phone's tab bar are the same five groups
+  (`NAV_GROUPS` in `AppShell.tsx`): 현황 · 사냥 · 성장 (캐릭터, 스킬, 장비, 인벤토리) · 세계 (퀘스트, 등반, 월드맵, 몬스터 도감, 지식 보관소) ·
+  교류 (파티, 레이드, 거래소).
 - Below 1024px a running fight keeps its battlefield pinned under the status bar, with the tabs of the commands: choosing a point and
   sending the order need both in one look. Whatever is scrolled or tabbed to stops clear of what is pinned.
 - 768–1023px: rail collapses to icons with accessible names; Activity Bar wraps to two rows.
@@ -141,8 +142,25 @@ outline + "추정"), verified (solid ivory text + bronze lozenge "확인"). See 
 away. `tests/e2e/layout.spec.ts` guards the numbers, `scripts/layout-report.mts` measures every page.
 
 - **≥1024px:** a page is one `Board` as high as the window. The page itself does not scroll; its columns do.
+- **1024–1279px:** the narrowest window with two columns. What stands beside gives way so that there is room to read: the side
+  column of a `Board` has 280px, the list of a `Split` 200px, and facts that stand in two columns within a card have one.
 - **<1024px:** one column of at most three screens. The most important button is on the first screen (`board-act` sticks to
   the foot, above the tab bar). Long lists scroll within themselves.
+- **A glance on a narrow screen is short.** Everything stands in one column there, so the dashboard shows two stories, two errands and
+  the latest four events, says how many more there are and leads to the page that has them all. What is told above is not told
+  again (the sums of a hunt that still goes on), so that a town found or a new scene keeps its place among the four. The limits
+  hold in the busiest world with a full party out hunting or at rest, not only on a quiet day.
+- **What one presses stands before what may get longer.** A hunt has more to tell while one rests, walks home or looks for a camp. The
+  order to come home stands right under the scene (≥1024px) or in the foot of the page, so that no such notice moves it. The way to
+  the hunting page is a link in the head of the dashboard's card (사냥 화면), not one more button beside that order.
+- **Nothing grows with the floors.** What one knows is shown a floor at a time, first the one where one stands (`FloorChips`: map,
+  bestiary, archive); with one floor known there is nothing to choose and nothing is shown. What is behind has a line a floor that
+  opens (the monument). Nor does a page grow with the raids: on a narrow screen it shows three, those that set out soon first, the
+  others behind one button. `layout.spec.ts` looks at these pages with five floors known, `climb.spec.ts` with many raids.
+- **A reason takes no room from what it stands beside.** Why a button is disabled can be a whole sentence. The side of a row that
+  holds the button is `fit-content(…)`, never `auto`, so that the sentence wraps under its button; with `auto` the name beside it
+  is pressed into a column of single letters. `squeezedText` (`tests/e2e/fixtures.ts`) finds such text on every page, also while
+  hunting, when most buttons have a reason.
 - **One question per view.** A page with several subjects names them in `ViewTabs` (`?view=`); a link to a part of the page
   (`#quest-…`) opens the view that holds it. Never tabs within tabs.
 - **A list beside its entry.** Many entries of one kind are a `Split`: the list by name, the chosen one in full.
