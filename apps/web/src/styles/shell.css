@@ -163,6 +163,13 @@
 .login-notice, .login-note { font-size: var(--fs-xs); }
 .login-old summary { cursor: pointer; min-height: var(--hit-min); display: flex; align-items: center; justify-content: center; font-size: var(--fs-sm); color: var(--c-steel-bright); }
 .login-old[open] summary { margin-bottom: var(--sp-2); }
+/* ---------- Privacy ---------- */
+.privacy { max-width: 1160px; margin: 0 auto; padding: var(--sp-5) var(--sp-4); }
+.privacy-parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: var(--sp-4) var(--sp-5); }
+.privacy-parts h2 { font-size: var(--fs-md); margin-bottom: var(--sp-1); }
+.privacy-parts ul { margin: 0; padding-left: var(--sp-4); display: grid; gap: var(--sp-1); font-size: var(--fs-sm); }
+.privacy-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); }
+.privacy-foot p { min-width: 0; overflow-wrap: anywhere; }
 /* ---------- Account ---------- */
 .account-ways { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .account-ways li { display: flex; align-items: center; gap: var(--sp-2); }

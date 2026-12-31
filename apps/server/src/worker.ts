@@ -1,6 +1,6 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { Db } from './db/client.ts';
-import { purgeExpiredSessions } from './auth/sessions.ts';
+import { forgetOld } from './auth/sessions.ts';
 import { settleOverdue, turnWorld } from './services/activity.ts';
 import { settleDueAuctions } from './services/market.ts';
 import { keepReplays, settleDueBattles } from './services/battle.ts';
@@ -45,7 +45,8 @@ export function startWorker(db: Db, intervalMs: number, log: FastifyBaseLogger, 
       const { activities, auctions } = await workerPass(db, now, (step, err) => log.error({ err, step }, 'worker step failed'));
       if (activities) log.info({ settled: activities }, 'worker settled activities');
       if (auctions) log.info({ auctions }, 'worker settled auctions');
-      if (++ticks % 240 === 0) await purgeExpiredSessions(db, now());
+      // the first time at once: a server that sleeps when nobody comes may never be up for an hour
+      if (ticks++ % 240 === 0) await forgetOld(db, now());
     } catch (err) {
       log.error({ err }, 'worker pass failed');
     } finally {

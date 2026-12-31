@@ -67,7 +67,7 @@ sent from there (sign-in, orders). `www.saotrpg.online` leads nowhere until its 
    npm run db:restore -- data/backup/<파일 이름>
    ```
 6. Render에서 서비스의 **Environment → `DATABASE_URL`**을 3번의 주소로 바꾸고 저장한 뒤, 서비스를 다시 켭니다(**Resume**).
-7. 게임을 열어 내 캐릭터가 그대로인지 봅니다. `node scripts/production-check.mjs https://saotrpg.online`도 통과해야 합니다.
+7. 개인정보처리방침에 적힌 회사 이름을 고쳐 배포합니다(`ko.privacy`, 「볼 수 있는 사람」). 게임을 열어 내 캐릭터가 그대로인지 봅니다. `node scripts/production-check.mjs https://saotrpg.online`도 통과해야 합니다.
 8. 며칠 지켜본 뒤 옛 데이터베이스를 지웁니다. 그 전에 `render.yaml`의 `databases:` 부분을 지워 배포해야 다시 만들어지지 않습니다.
 
 Render의 새 데이터베이스로 옮길 때도 같습니다. 무료 데이터베이스는 하나만 둘 수 있으니 백업한 뒤 옛것을 지우고 새것을 만들고, 6번에 새것의 **Internal** 주소를 넣습니다.
@@ -79,7 +79,10 @@ Render의 새 데이터베이스로 옮길 때도 같습니다. 무료 데이터
 
 1. <https://console.cloud.google.com>에서 새 프로젝트를 만듭니다.
 2. **Google Auth Platform**(또는 API 및 서비스 → OAuth 동의 화면)에서 **시작하기**: 앱 이름 `AINCRAD`, 사용자 유형 **외부**, 이메일 주소를 적고 만듭니다.
-3. **대상(Audience)**에서 **앱 게시**를 눌러 「프로덕션」으로 바꿉니다. 「테스트」로 두면 미리 적어 둔 사람만 들어옵니다. 이 게임은 기본 정보만 요청하므로 Google의 심사는 필요 없습니다.
+   이어서 **브랜딩**에 홈페이지 `https://saotrpg.online`, 개인정보처리방침 `https://saotrpg.online/privacy`, 승인된 도메인 `saotrpg.online`을 적고 저장합니다. 개인정보처리방침이 비어 있으면
+   다음 단계의 단추가 눌리지 않습니다(2026-12-31에 확인). 개인정보처리방침 화면이 배포된 뒤에 게시합니다.
+3. **대상(Audience)**에서 **앱 게시**를 눌러 「프로덕션」으로 바꿉니다. 「테스트」로 두면 미리 적어 둔 사람만 들어옵니다. 그래서 **게시한 다음에** 키를 Render에 넣습니다: 키가 들어가는 순간 새 계정은
+   구글로만 만들어집니다. 이 게임은 기본 정보만 요청하므로 Google의 심사는 필요 없습니다.
    심사를 받지 않으면 로그인 화면에 앱 이름 대신 주소(saotrpg.online)가 나옵니다.
 4. **클라이언트(Clients) → 클라이언트 만들기 → 웹 애플리케이션**. **승인된 리디렉션 URI**에 아래를 한 글자도 다르지 않게 넣습니다.
 
@@ -87,6 +90,15 @@ Render의 새 데이터베이스로 옮길 때도 같습니다. 무료 데이터
 5. 나온 **클라이언트 ID**와 **클라이언트 보안 비밀번호**를 Render의 서비스 → **Environment**에 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`으로 넣고 저장합니다.
    비밀번호는 만들 때 한 번만 보입니다. 채팅이나 GitHub에 올리지 않습니다.
 6. 다시 켜지면 첫 화면에 「Google 계정으로 시작하기」가 나옵니다.
+
+### 개인정보처리방침 (A83)
+
+`/privacy`는 로그인하지 않아도 열리고, 첫 화면과 「계정」에서 이어집니다. 문장은 `packages/shared/src/i18n/ko.ts`의 `privacy`에 있습니다. **서버가 실제로 하는 일을 적은 것이라, 남기는 것이나 맡기는 회사가
+바뀌면 문장과 날짜(`since`)도 함께 고칩니다.** 며칠이라고 적힌 수는 서버가 쓰는 값(`KEPT_DAYS`)에서 옵니다.
+
+- **연락할 이메일**은 Render의 Environment에 `CONTACT_EMAIL`로 넣습니다. 누구나 볼 수 있으니 공개해도 되는 주소로 합니다. 주소의 모양이 아니면 서버가 켜지지 않습니다.
+- 로그인할 때 적힌 접속 주소는 90일이 지나면 지워집니다(`forgetOld`, 서버가 켜질 때와 한 시간마다).
+- 계정을 지우는 단추는 없습니다. 부탁이 오면 데이터베이스에서 직접 지워야 합니다.
 
 ### 사람과 기록 (A81)
 

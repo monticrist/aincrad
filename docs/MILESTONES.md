@@ -222,6 +222,8 @@ Asked for by the owner: Google in the place of accounts without end, a game that
 - [x] A82: days after a great beast has fallen another of its kind comes ([WORLD.md](WORLD.md) §7). Migration `0039_beast_rounds`.
 - [x] Tests: `google.api.test.ts`, `kept.api.test.ts`, `invites.api.test.ts`, `page.test.ts`, `beasts.api.test.ts`, `beasts.test.ts`; `tests/e2e/{google,invite,beasts}.spec.ts`. No fight comes out otherwise. The whole browser suite ran at four sizes; its one failure (`attitude.spec.ts`, a leader gone by when the page opened) came from the real clock, and the test now looks for the next one.
 - [x] Deployed on 2026-12-31 (`render`, f3f95c4), after a backup and a rehearsal with it.
+- [x] A83: `/privacy`, what is kept of whoever plays, for how long and whom to write to, open to everybody; Google publishes no app without one. The address somebody signs in from is now forgotten after 90 days (it was kept for good). `privacy.spec.ts`, `google.api.test.ts`. No migration.
+- [ ] A way to delete one's own account: until there is one the owner does it by hand when asked.
 - [ ] The owner's part: the Google key, and the new database before 2027-01-22.
 - [ ] What a raid being watched takes out of the database has not been weighed.
 

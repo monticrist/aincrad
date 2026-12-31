@@ -155,6 +155,7 @@ canon items are marked **R** until someone records a citation. This is deliberat
 | A80 | What is said of a boss's blow before a raid (a share of one's own HP, known attacks only), of a raid one has died in, and how a return and a supper vary what they say. Presentation only; nothing is claimed of the source. | docs/GAME_DESIGN.md. Original |
 | A81 | A link by which a player calls somebody into the game (who called is told, an invitation to a party with room goes along, nothing else is had by it), and for whoever runs the game a count of how many come and how far they get. Nothing of either is claimed of the source. | docs/DEPLOYMENT.md, "사람과 기록". Original |
 | A82 | Days after a great beast of the field has fallen another of its kind comes: whole again, on the same grounds, with thanks and names of its own. What the first left standing stays, and what it barred stays open. That creatures of the field come back is not claimed of the source, where a boss of the field that has been beaten is gone; the towers' bosses here stay beaten for good. | docs/WORLD.md §7. Original |
+| A83 | A page that says what is kept of whoever plays, open to everybody, and the address somebody signed in from forgotten after 90 days. Nothing to do with the source. | docs/DEPLOYMENT.md, "개인정보처리방침". Original |
 | A17 | Recall walks back to town (return time per area; superseded by A44's roads) and ambushes can occur on the way | Original rule to keep retreat meaningful |
 
 ## Process

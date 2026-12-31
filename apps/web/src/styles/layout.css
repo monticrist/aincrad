@@ -235,7 +235,8 @@
   .htown-main > *, .htown-head > .status-line { grid-column: 1 / -1; }
   .htown-head:has(> .htown-go) .htown-name { grid-column: 1 / 3; grid-row: 1; }
   .htown-go > :last-child { grid-column: 3; grid-row: 1; }
-  .htown-head:has(> .htown-go) .hloc-facts { grid-column: 1 / -1; grid-row: 2; }
+  /* the name is as high as a finger needs: what is under it moves into the room its letters leave, for a floor may have seven towns */
+  .htown-head:has(> .htown-go) .hloc-facts { grid-column: 1 / -1; grid-row: 2; margin-top: calc(-1 * var(--sp-2)); }
   .htown-via { grid-column: 1 / -1; grid-row: 3; }
   .htown-head .hloc-facts { column-gap: var(--sp-3); padding-bottom: 2px; }
 }

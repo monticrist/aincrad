@@ -28,6 +28,8 @@ const envSchema = z.object({
   SIGNUPS_PER_DAY: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(1).optional()),
   /** whoever runs the game: the numbers of their accounts, with commas between them. They get to see the report (/report) */
   ADMIN_ACCOUNTS: z.string().optional().transform((v) => (v ?? '').split(',').map((id) => id.trim().toLowerCase()).filter(Boolean)),
+  /** where players write to: everybody can read it on /privacy */
+  CONTACT_EMAIL: z.preprocess((v) => (typeof v === 'string' ? v.trim() || undefined : v), z.string().email().optional()),
   /** login attempts per IP per minute (raised only for the isolated E2E server) */
   AUTH_RATE_MAX: z.coerce.number().int().min(1).max(10000).default(20),
   /** requests per client per minute (a client = a signed-in session, else an IP; several QA testers may share one IP) */

@@ -33,6 +33,7 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
       passwordLoginAvailable: config.passwordLoginEnabled,
       passwordSignUpAvailable: config.passwordSignUpEnabled,
       devAccessCodeRequired: config.devLoginEnabled && config.DEV_ACCESS_CODE !== '',
+      contact: config.CONTACT_EMAIL ?? null,
     };
   });
 

@@ -86,7 +86,7 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | `world_steps` | `(floor, step) pk`, `state jsonb` | How a floor stands in one step of six hours (A55, [WORLD.md](WORLD.md)). Written once, by whoever comes first, after every hunt on a troubled ground has been settled up to the end of the step before |
 | `world_deeds` | `(character_id, step, area_id) pk`, `kills`, `late` | What each character did where, for the next step to be worked out from. `late`: hunted in an earlier step and only heard of in this one. Rows older than `BALANCE.world.catchUp` steps are deleted when a step closes |
 | `world_thanks` | `(character_id, incident) pk`, `kills`, `claimed_at` | Thanks for having lent a hand, taken once in the town it concerns |
-| `audit_log` | `id`, `account_id`, `action`, `detail jsonb`, `ip`, `created_at` | Security-relevant actions |
+| `audit_log` | `id`, `account_id`, `action`, `detail jsonb`, `ip`, `created_at` | Security-relevant actions; `ip` is emptied after 90 days (A83) |
 
 Migrations: `drizzle-kit generate` → SQL files in `apps/server/drizzle/`, applied at boot by `drizzle-orm` migrator
 (both drivers) and by `npm run db:migrate`.

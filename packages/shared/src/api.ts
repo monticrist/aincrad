@@ -20,6 +20,8 @@ export type SwordSkillEffectKind =
 /** What an account is entered with where no outside provider is needed. Only the server and its owner ever see this name. */
 export const LOGIN_NAME_RE = /^[\p{Script=Hangul}A-Za-z0-9_-]{2,20}$/u;
 export const PASSWORD_LENGTH = { min: 8, max: 128 } as const;
+/** How many days somebody stays signed in, and for how many the address they signed in from is kept: the server goes by it, the privacy page says it (A83). */
+export const KEPT_DAYS = { session: 30, address: 90 } as const;
 export const signUpSchema = z.object({
   name: z.string().trim().regex(LOGIN_NAME_RE),
   password: z.string().min(PASSWORD_LENGTH.min).max(PASSWORD_LENGTH.max),
@@ -279,6 +281,8 @@ export interface MeResponse {
   passwordSignUpAvailable: boolean;
   /** dev login needs the QA access code shown on the host's terminal */
   devAccessCodeRequired: boolean;
+  /** where to write to whoever runs the game, on the privacy page (CONTACT_EMAIL) */
+  contact: string | null;
 }
 
 /** One's own link to give to others, and who has come by it (A81). */

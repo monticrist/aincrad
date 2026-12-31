@@ -33,7 +33,7 @@ export function AccountPage() {
             <div><a className="btn" data-kind="primary" data-size="md" href="/api/auth/google/start?link=1"><Link2 aria-hidden="true" strokeWidth={1.75} />{A.link}</a></div>
           </>
         ) : ways.includes('password') && <p className="faint">{ko.login.lost}</p>)}
-        <p className="faint">{ways.includes('google') || me?.googleLoginAvailable ? `${A.kept} ` : ''}{A.noted}</p>
+        <p className="faint">{ways.includes('google') || me?.googleLoginAvailable ? `${A.kept} ` : ''}{A.noted} <Link to="/privacy">{ko.privacy.title}</Link></p>
         <p className="faint account-number">{A.number} <span className="num">{me?.account?.id}</span></p>
         <div className="activity-actions">{me?.account?.role === 'admin' && <Link className="btn" data-kind="secondary" data-size="md" to="/report">{A.report}</Link>}<Button kind="quiet" icon={<LogOut aria-hidden="true" strokeWidth={1.75} />} onClick={() => void logout()}>{ko.nav.logout}</Button></div>
       </Plate>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LogIn, UserPlus, UserRoundPlus } from 'lucide-react';
+import { Link } from 'react-router';
 import { LOGIN_NAME_RE, PASSWORD_LENGTH, ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
@@ -160,7 +161,7 @@ export function LoginPage() {
         {me?.devLoginAvailable && (
           <div className="login-actions"><DevLoginForm codeRequired={me.devAccessCodeRequired} primary={!own && !me.googleLoginAvailable} /></div>
         )}
-        <p className="faint login-notice">{L.notice}</p>
+        <p className="faint login-notice">{L.notice} <Link to="/privacy">{ko.privacy.title}</Link></p>
       </div>
     </div>
   );

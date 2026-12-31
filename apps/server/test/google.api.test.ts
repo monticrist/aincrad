@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { SignJWT, exportJWK, generateKeyPair, type JWK } from 'jose';
-import type { MeResponse } from '@aincrad/shared';
+import { KEPT_DAYS, type MeResponse } from '@aincrad/shared';
 import { buildApp } from '../src/app.ts';
+import { forgetOld } from '../src/auth/sessions.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb, type Db } from '../src/db/client.ts';
-import { accounts, authIdentities } from '../src/db/schema.ts';
+import { accounts, auditLog, authIdentities, sessions } from '../src/db/schema.ts';
 import { seedWorld } from '../src/db/seed.ts';
 
 /** Signing in with Google, against a Google of our own: the same questions are asked of it, and its answers are really signed. */
@@ -163,5 +164,27 @@ describe('making accounts with a password', () => {
     expect(third.statusCode).toBe(429);
     expect(third.json().error).toBe('signup_limit');
     expect((await from('three', '203.0.113.8')).statusCode).toBe(201);
+  });
+});
+
+describe('what is kept of whoever plays (A83)', () => {
+  it('forgets the address somebody came from after the days the privacy page names, and nothing else', async () => {
+    const { app, db } = await make({ PASSWORD_SIGNUP: 'true' }), day = 86_400_000;
+    expect((await app.inject({ method: 'POST', url: '/api/auth/register', payload: { name: 'ember', password: SECRET }, headers: { 'x-forwarded-for': '203.0.113.7' } })).statusCode).toBe(201);
+    const kept = async () => (await db.select({ ip: auditLog.ip, action: auditLog.action }).from(auditLog)).filter((r) => r.action === 'auth.register');
+    const [{ ip } = { ip: null }] = await kept();
+    expect(ip).toBeTruthy();
+    await forgetOld(db, new Date(Date.now() + (KEPT_DAYS.address - 1) * day));
+    expect(await kept()).toEqual([{ ip, action: 'auth.register' }]);
+    await forgetOld(db, new Date(Date.now() + (KEPT_DAYS.address + 1) * day));
+    expect(await kept()).toEqual([{ ip: null, action: 'auth.register' }]);
+    // the session ran out long before
+    expect(await db.select().from(sessions)).toEqual([]);
+  });
+
+  it('tells everybody where to write to, if there is an address', async () => {
+    expect(await meOf((await make({})).app)).toMatchObject({ contact: null });
+    expect(await meOf((await make({ CONTACT_EMAIL: ' keeper@example.com ' })).app)).toMatchObject({ contact: 'keeper@example.com' });
+    expect(() => loadConfig({ ...ENV, CONTACT_EMAIL: 'nowhere' } as unknown as NodeJS.ProcessEnv)).toThrow();
   });
 });

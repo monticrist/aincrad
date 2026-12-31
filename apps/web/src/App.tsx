@@ -15,6 +15,7 @@ import { AccountPage } from './pages/AccountPage.tsx';
 import { MorePage } from './pages/MorePage.tsx';
 import { OpeningMeet, OpeningPage } from './pages/OpeningPage.tsx';
 import { DeathPage } from './pages/DeathPage.tsx';
+import { PrivacyPage } from './pages/PrivacyPage.tsx';
 import { forgetInvite } from './lib/invite.ts';
 
 const HuntingPage = lazy(() => import('./pages/HuntingPage.tsx').then((m) => ({ default: m.HuntingPage })));
@@ -78,6 +79,8 @@ function Gate() {
   const stage = !me?.account ? 'login' : !data?.character ? 'create' : 'game', living = !!data?.character;
   // whoever plays already needs nobody to call them
   useEffect(() => { if (living) forgetInvite(); }, [living]);
+  // for everybody, whether they have an account or not
+  if (pathname === '/privacy') return <><ScrollReset stage="privacy" /><PrivacyPage /></>;
   if (!me) return <Boot rows={3} slow={ko.status.waking} />;
   if (!me.account) return <LoginPage />;
   if (!data) return <Boot rows={4} slow={ko.status.catchingUp} />;

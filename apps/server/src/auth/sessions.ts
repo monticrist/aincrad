@@ -1,13 +1,14 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, lt } from 'drizzle-orm';
+import { KEPT_DAYS } from '@aincrad/shared';
+import { and, eq, gt, isNotNull, lt } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
-import { accounts, authIdentities, characters, sessions } from '../db/schema.ts';
+import { accounts, auditLog, authIdentities, characters, sessions } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 
 export const SESSION_COOKIE = 'aincrad_session';
-const SESSION_DAYS = 30;
+const DAY = 86_400_000;
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -83,7 +84,7 @@ export async function findPasswordAccount(db: Db, name: string): Promise<{ accou
 
 export async function createSession(db: Db, config: Config, reply: FastifyReply, accountId: string, now = new Date()) {
   const token = randomBytes(32).toString('base64url');
-  const expiresAt = new Date(now.getTime() + SESSION_DAYS * 86_400_000);
+  const expiresAt = new Date(now.getTime() + KEPT_DAYS.session * DAY);
   await db.insert(sessions).values({ tokenHash: hash(token), accountId, expiresAt });
   reply.setCookie(SESSION_COOKIE, token, {
     httpOnly: true, sameSite: 'lax', secure: config.secureCookies, path: '/', expires: expiresAt,
@@ -105,8 +106,10 @@ export async function resolveSession(db: Db, req: FastifyRequest, now = new Date
   return row ?? null;
 }
 
-export async function purgeExpiredSessions(db: Db, now = new Date()) {
+/** What is kept for a time only (the privacy page says for how long): sessions, and the addresses people signed in from. */
+export async function forgetOld(db: Db, now = new Date()) {
   await db.delete(sessions).where(lt(sessions.expiresAt, now));
+  await db.update(auditLog).set({ ip: null }).where(and(isNotNull(auditLog.ip), lt(auditLog.createdAt, new Date(now.getTime() - KEPT_DAYS.address * DAY))));
 }
 
 export function requireAccount(req: FastifyRequest): SessionAccount {

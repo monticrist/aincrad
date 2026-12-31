@@ -33,3 +33,4 @@ services:
         generateValue: true
       # PUBLIC_ORIGIN is not needed for the address Render gives; set it for a domain of your own.
       # Google sign-in: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET. Password accounts off: PASSWORD_LOGIN=false. The report: ADMIN_ACCOUNTS.
+      # The address players write to, shown on /privacy: CONTACT_EMAIL.
