@@ -2,6 +2,7 @@ import { BALANCE, FLOORS, HUNTING_AREAS, type HuntingAreaDef } from '@aincrad/ga
 import { and, isNotNull, eq, inArray, like, or, sql } from 'drizzle-orm';
 import { factKind, confidenceFor, townFragment, type Confidence } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
+import { readKnowledge } from '../db/kept.ts';
 import { accountKnowledge, worldFloors } from '../db/schema.ts';
 import { GameError, type ErrorCode } from '../errors.ts';
 import { withoutBarred, type Barred } from './barred.ts';
@@ -110,12 +111,9 @@ export async function fragmentSet(db: Db | Tx, accountId: string): Promise<Set<s
 
 /** Full knowledge with counts and confidence, optionally limited to fragment id prefixes. */
 export async function knowledgeMap(db: Db | Tx, accountId: string, prefixes?: string[]): Promise<Map<string, KnownFact>> {
-  const filter = prefixes && prefixes.length > 0
-    ? and(eq(accountKnowledge.accountId, accountId), or(...prefixes.map((p) => like(accountKnowledge.fragmentId, `${p}%`))))
-    : eq(accountKnowledge.accountId, accountId);
   // in a fixed order: whoever lists these must not see them trade places between two reads
-  const rows = await db.select().from(accountKnowledge).where(filter).orderBy(accountKnowledge.fragmentId);
-  return new Map(rows.map((r) => [r.fragmentId, { observations: r.observations, confidence: r.confidence, changedAt: r.changedAt, acquiredAt: r.acquiredAt, source: r.source }]));
+  const all = await readKnowledge(db, accountId);
+  return prefixes?.length ? new Map([...all].filter(([id]) => prefixes.some((p) => id.startsWith(p)))) : all;
 }
 
 /**

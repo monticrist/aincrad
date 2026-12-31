@@ -10,6 +10,7 @@ import {
   grownBy, isWayLevel, learningOf, wayLevelOf, wayOffer, wayOrder, type WayReport,
 } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
+import { readActivity } from '../db/kept.ts';
 import { activities, characterEvents, characterOrigins, characterSkills, characters, inventoryItems, levelUpChoices, type ActivityState } from '../db/schema.ts';
 import { GameError, mapDbError } from '../errors.ts';
 import { gardenView } from './garden.ts';
@@ -244,13 +245,13 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
   const [skills, pending, act, events, inv, garden] = await Promise.all([
     db.select().from(characterSkills).where(eq(characterSkills.characterId, ch.id)),
     openChoices(db, ch.id),
-    db.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1),
+    readActivity(db, ch.id),
     db.select().from(characterEvents).where(eq(characterEvents.characterId, ch.id))
       .orderBy(desc(characterEvents.id)).limit(20),
     db.select().from(inventoryItems).where(eq(inventoryItems.characterId, ch.id)).orderBy(asc(inventoryItems.acquiredAt)),
     gardenView(db, ch.id),
   ]);
-  const a = act[0];
+  const a = act;
   const packaged = pending.some((p) => p.kind === 'way') ? await packagedLevels(db, ch.id) : new Set<number>();
   const floor = getHuntingArea(a?.params.areaId ?? '')?.floor ?? ch.floor;
   const { id: town, nameKo: townKo, safeZone } = townOf(ch);

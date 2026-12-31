@@ -296,7 +296,7 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
   if (!me) return null; // out of it since the caller looked: dead, dismissed or gone
   const charIds = ms.map((x) => x.characterId).filter((x): x is string => Boolean(x));
   const chars = charIds.length ? await db.select().from(characters).where(inArray(characters.id, charIds)) : [];
-  const acts = charIds.length ? await db.select().from(activities).where(inArray(activities.characterId, charIds)) : [];
+  const acts = charIds.length ? await db.select({ characterId: activities.characterId, type: activities.type, params: activities.params }).from(activities).where(inArray(activities.characterId, charIds)) : [];
   const potions = charIds.length
     ? await db.select().from(inventoryItems).where(and(inArray(inventoryItems.characterId, charIds), eq(inventoryItems.itemId, 'healingPotion')))
     : [];

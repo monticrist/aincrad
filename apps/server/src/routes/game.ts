@@ -17,6 +17,7 @@ import {
 } from '@aincrad/shared';
 import type { AppContext } from '../app.ts';
 import { requireAccount } from '../auth/sessions.ts';
+import { readActivity } from '../db/kept.ts';
 import { accountKnowledge, activities, characterQuests, characters, inventoryItems, partyMembers, worldFloors } from '../db/schema.ts';
 import { BALANCE, QUESTS, getBeast, getHuntingArea, getItem, incident } from '@aincrad/game-data';
 import { factKind, getTown, maxHpFor } from '@aincrad/game-engine';
@@ -305,7 +306,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const before = await access();
     await settleAccount(db,before.owner.accountId,t,true);
     const { self, owner } = await access();
-    const [act] = await db.select().from(activities).where(eq(activities.characterId,owner.id));
+    const act = await readActivity(db, owner.id);
     const area = act?.type==='hunting' && getHuntingArea(act.params.areaId ?? '');
     if (!act || !area) throw new GameError('not_found');
     const known = await fieldKnowledge(db,viewer,area.spawns.map(sp=>'monster:'+sp.monsterId+':'));

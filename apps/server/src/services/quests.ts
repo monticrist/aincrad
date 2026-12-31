@@ -3,6 +3,7 @@ import { QUESTS, getItem, getSkill, questWeapon, usedSkillSlots, type QuestAsk, 
 import { applyFloorXp, atLeast, getTown, grownBy, isGoal, learningBy, maxHpFor, skillSlotsFor } from '@aincrad/game-engine';
 import { ko, type QuestRequirementView, type QuestStepView, type QuestView, type WeaponType } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
+import { readActivity } from '../db/kept.ts';
 import { activities, characterEvents, characterQuests, characterSkills, characters, inventoryItems, worldFloors } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { recordCol } from './ledger.ts';
@@ -56,7 +57,7 @@ async function killsSince(db: Db | Tx, characterId: string, areaId: string, sinc
   for (const { payload: p } of ended) {
     if (p.areaId === areaId && typeof p.startedAt === 'number' && p.startedAt >= since.getTime()) n += sum((p.report as { kills?: unknown } | undefined)?.kills);
   }
-  const [act] = await db.select().from(activities).where(eq(activities.characterId, characterId));
+  const act = await readActivity(db, characterId);
   if (act?.type === 'hunting' && act.params.areaId === areaId && act.startedAt >= since) n += sum(act.state.kills);
   return n;
 }

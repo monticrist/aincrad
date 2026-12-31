@@ -14,6 +14,7 @@ import {
 import { ATTRIBUTE_KEYS, CHAIN_BASIC, CHAIN_WAIT, speciesTables, type HuntingPolicy, type StartActivityRequest, type WeaponType } from '@aincrad/shared';
 import { timelineOf } from './timeline.ts';
 import type { Db, Tx } from '../db/client.ts';
+import { readActivity, writeHunt, type ActivityRow } from '../db/kept.ts';
 import { activities, characterEvents, characterQuests, characterSkills, characters, type ActivityState, gardenPlots } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { eachInTurn, inTurns, Turnstile } from '../turns.ts';
@@ -40,7 +41,6 @@ const BOUT_MS = BALANCE.activity.boutSeconds * 1000;
 /** Hunting runs at an idle-game tempo; training keeps the 60 s bout. */
 export const HUNT_BOUT_MS = BALANCE.hunting.boutSeconds * 1000;
 const boutMsFor = (type: string) => (type === 'hunting' ? HUNT_BOUT_MS : BOUT_MS);
-type ActivityRow = typeof activities.$inferSelect;
 
 export interface SettleResult {
   bouts: number;
@@ -59,7 +59,7 @@ const NONE: SettleResult = { bouts: 0, levelsGained: [] };
  */
 export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date, watching = true, atOnce = true): Promise<SettleResult> {
   if (ch.status !== 'alive') return NONE;
-  const [act] = await tx.select().from(activities).where(eq(activities.characterId, ch.id)).limit(1);
+  const act = await readActivity(tx, ch.id);
   if (!act) return NONE;
   if (act.type === 'training' && act.params.work) return settleWorkshop(tx, ch, act, now);
   if (act.type === 'training' && act.params.strike) return settleRock(tx, ch, act, now);
@@ -76,7 +76,7 @@ export async function settleLocked(tx: Tx, ch: CharacterRow, now: Date, watching
     done.levelsGained.push(...r.levelsGained);
     if (r.stopped || !r.bouts || done.bouts >= bouts) return { ...done, ...(r.stopped && { stopped: r.stopped }) };
     [who] = (await tx.select().from(characters).where(eq(characters.id, ch.id))) as [CharacterRow];
-    [hunt] = (await tx.select().from(activities).where(eq(activities.characterId, ch.id))) as [ActivityRow];
+    hunt = (await readActivity(tx, ch.id))!;
   }
 }
 /** The bouts that begin before the world takes its next step. */
@@ -241,7 +241,7 @@ async function huntPartyFor(
     }
     if (!onGround) continue;
     const [other] = await tx.select().from(characters).where(eq(characters.id, row.characterId!));
-    const [act] = await tx.select().from(activities).where(eq(activities.characterId, row.characterId!));
+    const act = await readActivity(tx, row.characterId!);
     if (!other || other.status !== 'alive' || act?.type !== 'hunting' || act.params.areaId !== areaId || !act.params.policy) continue;
     if ((act.state.phase ?? 'hunting') !== 'hunting') continue;
     const loaded = await loadHuntState(tx, other, act, false);
@@ -486,22 +486,22 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   if (goesOn) {
     const at = await whereabouts(tx, after!), far = boutsToGround(area, at.here, at.routes);
     const { allyHp: _hp, allyRecovery: _supplies, ...told } = report;
-    await tx.update(activities).set({
+    await writeHunt(tx, ch.id, {
       checkpointAt: settledTo, rngState: r.rngState, totals,
       state: {
         ...told, stopReason: null, ...huntRules(), formation: r.state.formation, trace,
         companions: report.companions?.map((c) => ({ ...c, hp: c.maxHp })),
         ...(far > 0 ? { phase: 'approach' as const, walk: setOut(at.here, far) } : { phase: 'hunting' as const }),
       },
-    }).where(eq(activities.characterId, ch.id));
+    });
     return { bouts: r.boutsUsed, levelsGained: r.levelsGained };
   }
   if (reached) return { bouts: r.boutsUsed, levelsGained: r.levelsGained, stopped: r.outcome };
-  await tx.update(activities).set({
+  await writeHunt(tx, ch.id, {
     checkpointAt: settledTo, rngState: r.rngState, totals,
     state: { ...report, ...(act.state.combatRules ? { combatRules: act.state.combatRules } : {}), formation: r.state.formation, phase: r.state.phase, returnLeft: r.state.returnLeft,
       ...(r.state.walk && { walk: r.state.walk }), ...(r.state.camp && { camp: r.state.camp }), hotMs: r.state.hotMs, hotRate: r.state.hotRate, trace },
-  }).where(eq(activities.characterId, ch.id));
+  });
   return { bouts: r.boutsUsed, levelsGained: r.levelsGained };
 }
 
