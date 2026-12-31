@@ -120,9 +120,9 @@ Rules, the fourteen stories and measurements: [QUESTS.md](QUESTS.md).
 - [x] Ten errands, two in each town, can be taken on once and filled again and again; they give a use to the ten materials only
       the shop would take (A49). One hears of them by coming into a town with something its people want. Hunts fill them while the
       player is away, handing over is all that waits, and nothing is lost by coming late.
-- [x] Measured on all twelve grounds: a lot takes a lone hunter of level 5 one to three hours where its material is common, and
-      errands add at most some 9 % to an hour's income ([table](QUESTS.md)). The ore shards are for a party that can hold out in
-      the labyrinth.
+- [x] Measured on all fourteen grounds, last on 2026-12-31: a lot takes a lone hunter of level 5 one to three hours where its
+      material is common, and errands add at most some 9 % to an hour's income ([table](QUESTS.md)). The ore shards are for a
+      party that can hold out in the labyrinth.
 - [x] Migration `0021_errands` adds `character_errands`.
 
 ## Survival in the field (2026-12-23)
