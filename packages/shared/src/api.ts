@@ -907,6 +907,8 @@ export interface DeathView {
   life: LifeView;
   /** died in a raid: what it had said on its eve (A71) */
   saidKo: string | null;
+  /** died in a raid: how that one ended, and where its report is. `bossLeft`: % of the boss's HP */
+  raid: { battleId: string; floor: number; won: boolean; bossLeft: number | null } | null;
 }
 /** What a character did in its time (A66). */
 export interface LifeView {
@@ -1252,6 +1254,8 @@ export interface AwayView extends AwayMark {
   /** the one bout that came nearest to a death, to be played as it was fought */
   stage: StageView;
   sums: { minutes: number; kills: number; chiefs?: number; chests?: number; sights?: number; /** left a great beast of the field (A76) */ wounds?: number; xp: number; col: number; levels: number; learned: number; potions: number };
+  /** what was come upon or done in that time that is rarer than a fight, the rarest first: a great beast brought down or wounded, a town, a place on the map */
+  finds: { k: 'felled' | 'town' | 'wound' | 'place'; nameKo: string }[];
   /** how and where the hunt ended; null while it goes on. `reason`: as in the event of it, or 'trip' for a walk that has arrived */
   ending: { at: string; how: 'withdrawn' | 'escaped'; townKo: string; reason: string | null } | null;
 }
@@ -2059,6 +2063,11 @@ export interface RaidEveView {
   /** players who did not come back from this raid's last fight, with what they had said before it */
   missing: { name: string; saidKo: string | null }[];
 }
+/**
+ * An attack of the boss this account knows, and what it takes from this character when it is neither guarded nor avoided. `share`:
+ * % of full HP, null as long as the attack has only been seen; `over`: more than is left at one's own line for turning back.
+ */
+export interface KnownBlowView { nameKo: string; share: number | null; band: 'light' | 'hurts' | 'half'; over: boolean }
 export interface RaidView {
   id: string;
   name: string;
@@ -2075,6 +2084,8 @@ export interface RaidView {
   aloof: string[];
   strength: RaidStrength;
   encounter: EncounterView;
+  /** the heaviest first */
+  blows: { retreatAt: number; known: KnownBlowView[] };
   /** raid-wide categories, editable by the raid leader only */
   directives: DirectiveCategoryView[];
   battleId: string | null;

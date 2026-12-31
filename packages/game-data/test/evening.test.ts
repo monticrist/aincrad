@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY_LINES, NPC_ADVENTURERS, TALES, dayTalk, nextTeller, type DayFact, type DayTopic } from '../src/index.ts';
+import { DAY_LINES, NPC_ADVENTURERS, TALES, dayTalk, nextTeller, rememberedFrom, type DayFact, type DayTopic, type Supper } from '../src/index.ts';
 import { SOURCE_PEOPLE } from '../src/canon.ts';
 
 /** those who have a tale: everybody of the first two floors */
@@ -57,6 +57,15 @@ describe('what is said of the day (A73)', () => {
   it('is not the same from one evening to the next', () => {
     const say = (turn: number) => dayTalk(facts, table, turn, 3).map((l) => l.textKo);
     for (let turn = 0; turn < 12; turn++) expect(say(turn + 1).filter((x) => say(turn).includes(x)).length).toBeLessThan(3);
+  });
+  it('does not come back to what was spoken of the evening before while there is something else to say', () => {
+    const topicOf = new Map(Object.entries(DAY_LINES).flatMap(([t, ls]) => ls.flatMap((l) => [[l.say, t], [l.polite, t]])));
+    const week: Supper[] = Array.from({ length: 30 }, () => ({ table, facts: { switches: {}, camp: {}, guarded: {}, learned: {}, worn: {}, chest: {} } }));
+    const said = week.map((e, t) => dayTalk(e.facts, e.table, t, 3, week.slice(rememberedFrom(t, 8), t)).map((l) => l.textKo));
+    const again = (t: number) => { const before = said[t - 1]!.map((x) => topicOf.get(x)); return said[t]!.filter((x) => before.includes(topicOf.get(x))).length; };
+    // where the memory begins anew it may be wrong about the evening before, once in eight evenings at most
+    for (let t = 1; t < said.length; t++) if (t < 16 || t % 8) expect(again(t), `evening ${t}`).toBe(0);
+    for (let t = 1; t < said.length; t++) expect(said[t]!.filter((x) => said[t - 1]!.includes(x)), `evening ${t}`).toEqual([]);
   });
   it('begins with what cannot be passed over, and only with one such thing', () => {
     const talk = dayTalk({ ...facts, crystal: {}, first: {}, panic: {} }, table, 4, 3);

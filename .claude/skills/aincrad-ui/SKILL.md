@@ -56,7 +56,9 @@ on a screen than the next step needs (`docs/DESIGN.md` §9, layout budget).
 
 ## Permanent death
 Before any non-safe activity show thresholds, emergency behaviour, recovery resources, known dangerous
-capabilities, escape limits, and "임계값은 정책이며 생존을 보장하지 않습니다." The death screen separates
+capabilities, escape limits, and "임계값은 정책이며 생존을 보장하지 않습니다." Two scenes say the same in their own words (the
+user's decision of 2026-12-31): the gate of the opening (`ko.opening.limits`) and the raid page (`ko.raid.limits`); that one may
+die is never left out. The death screen separates
 잃은 것 (character) from 남은 것 (knowledge, tactics).
 
 After finishing a UI change, run `aincrad-ui-review`.

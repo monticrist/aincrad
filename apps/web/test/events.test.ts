@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterEventView } from '@aincrad/shared';
-import { latestNews } from '../src/lib/events.ts';
+import { fewOf, latestNews } from '../src/lib/events.ts';
 
 let id = 0;
 /** the latest first, as the server sends them */
@@ -19,6 +19,21 @@ describe('the few latest events of a narrow dashboard', () => {
     const events = [at(30, 'hunt_settled'), at(25, 'quest_scene'), at(10, 'activity_started'), at(5, 'hunt_settled')];
     expect(latestNews(events, out, 4)).toEqual([events[1], events[3]]);
     expect(types(latestNews(events, null, 4))).toEqual(['hunt_settled', 'quest_scene', 'hunt_settled']);
+  });
+
+  it('name one place of a walk that passed several, so that a town still has room', () => {
+    const walk = [at(9, 'sight_found'), at(8, 'quest_lead'), at(7, 'sight_found'), at(6, 'sight_found'), at(5, 'town_found')];
+    expect(fewOf(walk, 3)).toEqual([walk[0], walk[1], walk[4]]);
+    expect(latestNews(walk, null, 4)).toEqual([walk[0], walk[1], walk[4]]);
+  });
+
+  it('keep a place for something rare of the same day', () => {
+    const day = [at(60, 'quest_lead'), at(59, 'hunt_withdrawn'), at(58, 'quest_lead'), at(57, 'hunt_settled'), at(56, 'sight_found'), at(55, 'town_found')];
+    expect(latestNews(day, null, 4)).toEqual([day[0], day[1], day[2], day[5]]);
+    // of two the later, none in place of another, and not for ever
+    expect(fewOf([at(60, 'town_found'), ...day], 3)[0]!.type).toBe('town_found');
+    expect(types(fewOf([at(60, 'town_found'), ...day], 3))).toEqual(['town_found', 'quest_lead', 'hunt_withdrawn']);
+    expect(types(fewOf([at(60 + 25 * 60, 'level_up'), ...day], 3))).toEqual(['level_up', 'quest_lead', 'hunt_withdrawn']);
   });
 
   it('keep what the server ordered', () => {

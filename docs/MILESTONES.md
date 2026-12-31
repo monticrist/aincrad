@@ -213,6 +213,17 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
 
+## What a second look at the game found (A80, 2026-12-31)
+Another session played the game again as a critic. What it found was checked in the code first; all of it held.
+- [x] A death in a raid tells how the raid ended and leads to its report; the next character finds it among 지난 전투.
+- [x] The raid page and the booking say what the boss's known attacks would take from one's own HP; nothing of those one does not know, and no setting is changed.
+- [x] The headline of a return and the talk at supper no longer repeat themselves ([GAME_DESIGN.md](GAME_DESIGN.md) 3.0b and the evening).
+- [x] The gate of the opening and the raid page say in their own words that a line one has drawn is no promise (user decision). Everywhere else the sentence stands as it was.
+- [x] The quest of a floor whose boss has fallen no longer promises a raid. 「후퇴 임계값」 and 「다음 정산」 are gone from the warnings of a hunt.
+- [x] Found on the way: with places to come upon (A77) a newly found town had dropped out of the latest news. What is rare keeps a place there for a day.
+- [x] Tests: `boss-blow.test.ts`, `evening.test.ts`, `moment.test.ts`, `events.test.ts`, `raid.api.test.ts`, `evening.api.test.ts`, `away.api.test.ts`; `tests/e2e/raid-death.spec.ts`. No migration; no fight comes out otherwise.
+- [ ] Whoever comes to a floor after its boss has fallen has no raid until the next floor has a boss. The owner decides.
+
 ## Floors 1 and 2 made rich (A75–A79, 2026-12-31)
 Asked for by the owner. What the two floors had was counted first; what was missing was a second floor as wide as the first, something everybody does together outside a raid, a reason to look at the map, and stories to smile at.
 - [x] A75: floor 2 has four more grounds, a third village (하얀굴), nine species and two companions, with their foods, chests, errands and incidents ([floors-2-5.md](floors-2-5.md)).

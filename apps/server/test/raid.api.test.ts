@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { eq } from 'drizzle-orm';
+import { and, eq, like } from 'drizzle-orm';
 import type { BattleView, DashboardResponse, PartyResponse, PresetApplyResult, PresetsResponse, QuestAdvanceResult, QuestsResponse, RaidResponse } from '@aincrad/shared';
 import { CALIBRATION_RULES_VERSION, isOrder, runCombat } from '@aincrad/game-engine';
 import { BALANCE, BOSS_PATTERNS } from '@aincrad/game-data';
@@ -8,7 +8,7 @@ import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
 import { seedWorld } from '../src/db/seed.ts';
-import { battleReplays, battles, characterEvents, characters, parties, partyMembers, worldFloors } from '../src/db/schema.ts';
+import { accountKnowledge, battleReplays, battles, characterEvents, characters, parties, partyMembers, worldFloors } from '../src/db/schema.ts';
 import { grantItem } from '../src/services/inventory.ts';
 import { clearFloor, keepReplays } from '../src/services/battle.ts';
 
@@ -441,12 +441,41 @@ describe('raids', () => {
     expect(finalLog.at(-2)).toBe(`${cause.monsterName}${cause.abilityName ? `의 ${cause.abilityName}` : ''}에 ${cause.damage} 피해`);
     expect(finalLog.at(-1)).toContain('토벌 중 쓰러짐');
     expect(finalLog[0]).toContain('48명을 기준으로');
+    // how it went on without them, and where that can be read: by the dead as by whoever comes after
+    expect(death!.raid).toEqual({ battleId, floor: 1, won: false, bossLeft: expect.any(Number) });
+    expect(death!.raid!.bossLeft).toBeGreaterThan(0);
+    expect((await p.get(`/api/battles/${battleId}`)).statusCode).toBe(200);
+    await p.post('/api/death/acknowledge');
+    await p.post('/api/characters', { name: 'fewLater', startingWeapon: 'rapier' });
+    expect(((await p.get('/api/party')).json() as PartyResponse).recentBattles.map((b) => b.id)).toContain(battleId);
     // the next raid no larger than this one hears of it
     const next = await player('few2', 6);
     await next.post('/api/party', { name: '다음 파티', role: 'striker' });
     await finishQuest(next);
     await next.post('/api/raid', { name: '다음 공략대' });
     expect(((await next.get('/api/raid')).json() as RaidResponse).raid!.strength.lostAlike).toBe(before.lostAlike + 1);
+  });
+
+  it('says what an attack one knows would take, in words until it is known better, and nothing of the others', async () => {
+    const p = await player('blows', 6);
+    await handle.db.update(characters).set({ huntingPolicy: { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: null, swordSkills: 'balanced' }, maxHp: 500, hp: 500 }).where(eq(characters.id, p.id));
+    await p.post('/api/party', { name: '묻는 파티', role: 'striker' });
+    await finishQuest(p);
+    await p.post('/api/raid', { name: '묻는 공략대' });
+    const blows = async () => ((await p.get('/api/raid')).json() as RaidResponse).raid!.blows;
+    const [me] = await handle.db.select().from(characters).where(eq(characters.id, p.id));
+    const learn = (id: string, confidence: 'observed' | 'verified') => handle.db.insert(accountKnowledge)
+      .values({ accountId: me!.accountId, fragmentId: `monster:koboldLord:ability:${id}`, confidence, observations: 1, source: 'battle' })
+      .onConflictDoUpdate({ target: [accountKnowledge.accountId, accountKnowledge.fragmentId], set: { confidence } });
+    await handle.db.delete(accountKnowledge).where(and(eq(accountKnowledge.accountId, me!.accountId), like(accountKnowledge.fragmentId, 'monster:koboldLord:ability:%')));
+    expect(await blows()).toEqual({ retreatAt: 25, known: [] });
+    await learn('lordCleave', 'observed');
+    expect(await blows()).toEqual({ retreatAt: 25, known: [{ nameKo: '전방 휩쓸기', share: null, band: expect.any(String), over: expect.any(Boolean) }] });
+    await learn('lordCleave', 'verified');
+    await learn('lordSlash', 'verified');
+    const { known } = await blows();
+    expect(known.map((b) => b.nameKo)).toEqual(['전방 휩쓸기', '도끼 휘두르기']);
+    for (const b of known) { expect(b.share! % 5).toBe(0); expect(b.over).toBe(b.share! >= 25); }
   });
 
   it('capacity (A34): a party holds 6; a party saved under the old limit keeps its 7 members but cannot enter a raid', async () => {

@@ -8,6 +8,7 @@ import { TacticalDirectives } from '../components/game/TacticalDirectives.tsx';
 import { OperationPlanEditor, type MissionDrafts } from '../components/game/RaidOperation.tsx';
 import { FloorPicker, TravelButton } from '../components/game/FloorPicker.tsx';
 import { RaidPath } from '../components/game/RaidPath.tsx';
+import { KnownBlows } from '../components/game/Blows.tsx';
 import { Eve } from '../components/game/Eve.tsx';
 import { MeetingScene } from '../components/game/MeetingScene.tsx';
 import { TownsAlong } from '../components/game/TownsAlong.tsx';
@@ -194,6 +195,7 @@ export function RaidPage() {
             {enc.enemies.map((x) => <span key={x.nameKo}>{x.nameKo} ×{x.count}</span>)}
             {enc.unknownEnemies > 0 && <span>{ko.party.enemyUnknown(enc.unknownEnemies)}</span>}
           </span>
+          <KnownBlows of={raid.blows} />
         </Plate>
         <Plate id="raid-last" title={C.lastAttack}>
           <label className="check">
@@ -217,7 +219,7 @@ export function RaidPage() {
             <div className="hunt-target"><span>{enc.nameKo}</span><span className="faint">{ko.party.suggested(enc.level)}</span></div>
             {raid.startsAt ? <DepartureLine at={Date.parse(raid.startsAt)} now={now} notice={res.timetable?.noticeMinutes ?? 0} />
               : <StatusLine tone="info">{raid.isRaidLeader ? K.booking.none : K.booking.noneOther}</StatusLine>}
-            <p className="faint">{ko.hunting.policyNote}</p>
+            <p className="faint">{K.limits}</p>
           </>
         )}
         {raid.isPartyLeader && (

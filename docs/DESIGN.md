@@ -197,6 +197,7 @@ Starting training requires an explicit action. Mobile uses a native bottom dialo
 
 ## 11. Permanent-death UX rules
 1. Before any non-safe activity: show HP thresholds, emergency behavior, recovery resources, known dangerous
-   capabilities, escape limitations, and the sentence "임계값은 정책이며 생존을 보장하지 않습니다."
+   capabilities, escape limitations, and the sentence "임계값은 정책이며 생존을 보장하지 않습니다." The gate of the opening and the
+   raid page say the same in the words of their scene (`ko.opening.limits`, `ko.raid.limits`).
 2. No green on any risk that is not zero.
 3. Death screen separates **잃은 것** (character progression) from **남은 것** (knowledge, tactics) explicitly.

@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import type { DeathView } from '@aincrad/shared';
-import { attackNameKo, getHuntingArea, getMonster } from '@aincrad/game-data';
+import { attackNameKo, getEncounter, getHuntingArea, getMonster } from '@aincrad/game-data';
 import type { DeathCause } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
 import { absences, activities, battleParticipants, battles, characterDeaths, characterSkills, characters, gardenPlots, inventoryItems, raids } from '../db/schema.ts';
@@ -65,8 +65,9 @@ export async function pendingDeathView(db: Db, accountId: string): Promise<Death
   const known = await fragmentSet(db, accountId);
   const [told] = await db.select({ peril: absences.peril }).from(absences).where(and(eq(absences.characterId, c.id), isNotNull(absences.moment)));
   // of a death in a raid: what it had said the night before (A71)
-  const [last] = await db.select({ result: battles.result, words: battles.words, unit: battleParticipants.unitId }).from(battleParticipants)
+  const [last] = await db.select({ id: battles.id, raidId: battles.raidId, status: battles.status, encounter: battles.encounterId, result: battles.result, words: battles.words, unit: battleParticipants.unitId }).from(battleParticipants)
     .innerJoin(battles, eq(battles.id, battleParticipants.battleId)).where(eq(battleParticipants.characterId, c.id)).orderBy(desc(battles.startedAt)).limit(1);
+  const fell = last?.result?.rewards[c.id]?.died ? last : null, left = fell?.result?.raid?.bossHpLeft;
   return {
     characterId: c.id,
     scene: lastFight(told),
@@ -92,7 +93,8 @@ export async function pendingDeathView(db: Db, accountId: string): Promise<Death
     retained: { fragments: known.size, tactics: 0 },
     finalLog: d.finalLog,
     life: await lifeOf(db, c.id),
-    saidKo: last?.result?.rewards[c.id]?.died ? last.words?.[last.unit] ?? null : null,
+    saidKo: fell?.words?.[fell.unit] ?? null,
+    raid: fell?.raidId ? { battleId: fell.id, floor: getEncounter(fell.encounter)!.floor, won: fell.status === 'won', bossLeft: left === undefined ? null : Math.ceil(left * 100) } : null,
   };
 }
 

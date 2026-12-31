@@ -256,9 +256,10 @@ export async function partyResponse(db: Db, accountId: string, now: Date, ask: {
   const floor = ch?.floor ?? 1;
   const encounters = ENCOUNTERS.filter((e) => e.floor <= floor).map((e) => encounterView(e, known));
   const enc = getEncounter(ask.encounter ?? '') ?? ENCOUNTERS.find((e) => e.floor <= floor);
+  // of the whole account: whoever died in one can still read afterwards how it went on
   const recent = ch
     ? await db.select({ id: battles.id, encounterId: battles.encounterId, status: battles.status, startedAt: battles.startedAt }).from(battleParticipants)
-      .innerJoin(battles, eq(battles.id, battleParticipants.battleId)).where(eq(battleParticipants.characterId, ch.id))
+      .innerJoin(battles, eq(battles.id, battleParticipants.battleId)).where(eq(battleParticipants.accountId, accountId))
       .orderBy(desc(battles.startedAt)).limit(5)
     : [];
   const recentBattles = recent.map((r) => ({ id: r.id, encounterNameKo: getEncounter(r.encounterId)?.nameKo ?? '', status: r.status, startedAt: r.startedAt.toISOString() }));

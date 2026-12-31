@@ -151,11 +151,12 @@ function MainQuest({ q, busy, said, act, elsewhere }: {
   /** why it cannot be taken further from here: it is another floor's */
   elsewhere: string | null;
 } & QuestActions) {
-  const kind = 'primary';
+  const kind = 'primary', fallen = (useGame().data?.world.frontier ?? 1) > q.floor;
   return (
       <div className="qs">
         <p className="muted">{q.summaryKo}</p>
-        {q.unlocksBossRaid && <p className="faint">{Q.bossUnlocked}{q.status === 'done' && <> · <Link to="/raid">{ko.raid.title}</Link></>}</p>}
+        {q.unlocksBossRaid && (fallen ? <p className="faint">{Q.bossFallen} <Link to="/climb">{Q.bossFallenLink}</Link></p>
+          : <p className="faint">{Q.bossUnlocked}{q.status === 'done' && <> · <Link to="/raid">{ko.raid.title}</Link></>}</p>)}
         <Said about={q.id} said={said} />
         {q.status === 'available' ? (
           <div><Button kind={kind} busy={busy === `acc-${q.id}`} onClick={() => act(q.id, `acc-${q.id}`, () => api.acceptQuest(q.id), Q.accepted)}>{Q.accept}</Button></div>

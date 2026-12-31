@@ -4,7 +4,7 @@ import { ko, type AwayMark, type AwayView, type CharacterView } from '@aincrad/s
 import { useGame } from '../../api/GameContext.tsx';
 import { api, ApiFailure } from '../../api/client.ts';
 import { appointment, duration, fmt } from '../../lib/format.ts';
-import { closestFight, taleOf, type Beat, type Tale } from '../../lib/moment.ts';
+import { closestFight, hooksOf, taleOf, type Beat, type Hook, type Tale } from '../../lib/moment.ts';
 import { Button } from '../ui/Button.tsx';
 import { Skeleton } from '../ui/EmptyState.tsx';
 import { Plate } from '../ui/Plate.tsx';
@@ -13,20 +13,36 @@ import { equippedLook, type Outfit } from './hunterRig.ts';
 import { HuntingStage } from './HuntingStage.tsx';
 
 const W = ko.away;
-/** at and under this it was close, over the other there is little to tell */
-const CLOSE = 0.3, CALM = 0.6;
+/** At and under the first it was close; over the other there is little to tell: six who know their ground still come down to half now and then. */
+const CLOSE = 0.3, CALM = 0.45;
 /** alive is never told as nothing */
 const pct = (hp: number) => (hp > 0 ? Math.max(1, Math.round(hp * 100)) : 0);
 
-/** What turned it, for the headline. */
-function turnOf(b: Beat | null, who: string): string {
-  if (!b || b.k === 'met' || b.k === 'hurt' || b.k === 'dead' || b.k === 'fell') return '';
-  return 'by' in b ? W.turn[b.k](b.by, who) : W.turn[b.k];
+/** The ways to say what turned it, for the headline. */
+function turnOf(b: Beat | null, who: string): string[] {
+  if (!b || b.k === 'met' || b.k === 'hurt' || b.k === 'dead' || b.k === 'fell') return [''];
+  return 'by' in b ? W.turn[b.k](b.by, who) : W.turn[b.k]();
 }
-function headOf({ turn, low, who }: Tale): string {
+function saysOf(h: Hook, { turn, who }: Tale): string[] {
+  switch (h.k) {
+    case 'turn': return turnOf(turn, who);
+    case 'big': return W.hook.big(h.foe);
+    case 'one': return W.hook.one(W.beat.blow(h.foe, h.ability));
+    case 'crowd': case 'many': return W.hook[h.k](h.n);
+    default: return W.hook[h.k];
+  }
+}
+/**
+ * `at`: when the fight was. It decides which of the true things is said, so that the same fight always reads the same. Where nothing
+ * came near to a death, the rarest of what was found or done is the news.
+ */
+function headOf(tale: Tale, at: string, [find]: AwayView['finds']): string {
+  const { turn, low, who } = tale, n = Math.floor(Date.parse(at) / 60_000), pick = <T,>(all: readonly T[], k: number) => all[k % all.length]!;
   if (turn?.k === 'dead') return W.died(turn.foe, turn.ability);
   if (turn?.k === 'fell') return W.fell(who);
-  return low > CALM ? W.calm : W.head(who, pct(low), turnOf(turn, who));
+  if (low > CALM) return find ? W.calmBut(pick(W.find[find.k](find.nameKo), n)) : pick(W.calm, n);
+  const hooks = hooksOf(tale);
+  return W.head(who, pct(low), hooks.length ? pick(saysOf(pick(hooks, n), tale), Math.floor(n / hooks.length)) : '');
 }
 
 function lineOf(b: Beat, who: string): string {
@@ -61,7 +77,7 @@ function Scene({ view, outfit, now, run, last }: { view: AwayView; outfit?: Outf
     <div className="scene">
       <div className="scene-head">
         <p className="muted num">{last ? W.lastFight : tale.low > CALM ? W.least : W.most} · {W.where(appointment(Date.parse(bout.at), now), view.areaKo)}</p>
-        <h3 className="title-face">{headOf(tale)}</h3>
+        <h3 className="title-face">{headOf(tale, bout.at, view.finds)}</h3>
       </div>
       <HuntingStage key={run} glance onTell={tell} outfit={outfit} companions={bout.party ?? []} hp={bout.h0} maxHp={bout.maxHp} stage={stage} areaName={view.areaKo} phase={bout.phase} />
       <div className="scene-told">

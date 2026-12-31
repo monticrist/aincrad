@@ -16,7 +16,7 @@ import { RaidPath } from '../components/game/RaidPath.tsx';
 import { StoryGlance } from '../components/game/StoryMarks.tsx';
 import { Waiting } from '../components/game/Waiting.tsx';
 import { WorldGlance } from '../components/game/WorldNews.tsx';
-import { latestNews } from '../lib/events.ts';
+import { fewOf, latestNews } from '../lib/events.ts';
 import { useWide } from '../lib/view.ts';
 
 /** as many of the latest events as tell how it went while one was away; fewer where they stand under everything else */
@@ -35,7 +35,7 @@ export function DashboardPage() {
   }, [away]);
   if (!c || !data) return null;
   const location = c.activity?.locationNameKo ?? (c.activity?.type === 'training' ? ko.activity.trainingAt(c.town.nameKo) : c.town.nameKo);
-  const events = c.recentEvents, latest = wide ? events.slice(0, LATEST.wide) : latestNews(events, c.activity, LATEST.narrow), more = events.length - latest.length;
+  const events = c.recentEvents, latest = wide ? fewOf(events, LATEST.wide) : latestNews(events, c.activity, LATEST.narrow), more = events.length - latest.length;
   return (
     <Board
       className="dash" sideLabel={ko.dashboard.waiting.title}

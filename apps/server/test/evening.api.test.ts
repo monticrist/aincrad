@@ -90,6 +90,19 @@ describe('an evening at the inn (A73)', () => {
     expect(await p.evening()).toEqual(e);
   });
 
+  it('does not begin with what was said the evening before, though the days are alike', async () => {
+    const p = await player('EvaWeek'), alike = { switches: 40, potionsUsed: 14, newFragments: 12, partyPsyche: { protections: 3 }, campReport: { rests: 2, breaks: 0, found: 1 }, chests: ['x'] } as unknown as Partial<ActivityState>;
+    const said: string[][] = [];
+    for (let i = 0; i < 12; i++) {
+      await p.cameHome([BAREN, KAEL, SERA], 600, { report: alike });
+      const talk = (await p.evening())!.talk;
+      expect(talk).toHaveLength(3);
+      said.push(talk.map((l) => l.textKo));
+    }
+    for (let i = 1; i < said.length; i++) expect(said[i]!.filter((x) => said[i - 1]!.includes(x)), `evening ${i}`).toEqual([]);
+    expect(new Set(said.flat()).size).toBeGreaterThan(12);
+  });
+
   it('one who stays is told one part an evening, and the last part asks something', async () => {
     const p = await player('Eva3'), tale = TALES[BAREN]!;
     await p.cameHome([BAREN]);

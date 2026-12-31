@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
-import { BALANCE, ENCOUNTERS, getDirective, getEncounter, getNpc, type DirectiveCategory } from '@aincrad/game-data';
-import type { Tactics } from '@aincrad/game-engine';
+import { attackNameKo, BALANCE, ENCOUNTERS, getDirective, getEncounter, getItem, getNpc, type DirectiveCategory } from '@aincrad/game-data';
+import { bossAttackIds, normalizePolicy, plainBlow, STARTING_POLICY, type Confidence, type Tactics } from '@aincrad/game-engine';
 import {
   OPERATION_ZONES, WAVE_ZONES, floor1Template, ko, validateOperation, type MissionStep, type OperationPlan, type RaidOperationView, type RaidResponse, type RaidStrength, type RaidView,
 } from '@aincrad/shared';
@@ -394,6 +394,23 @@ async function strengthOf(db: Db, encounterId: string, people: number): Promise<
   return { people, full: BALANCE.capacity.raidMembers, thin: isThin(people), lostAlike: row?.n ?? 0 };
 }
 
+const BAND = { hurts: 0.2, half: 0.45 };
+/**
+ * What the boss's attacks would take from this character (none it does not know of its own). An attack that has only been seen is
+ * told in words, a better known one to the nearest 5 %; whether it goes past one's own line follows from what is told.
+ */
+function blowsOf(c: typeof characters.$inferSelect, armor: number, monsterId: string, known: Record<string, Confidence>): RaidView['blows'] {
+  const retreatAt = Math.max(10, normalizePolicy(c.huntingPolicy ?? STARTING_POLICY).retreatAt);
+  const all = bossAttackIds(monsterId).flatMap((id) => {
+    const sure = known[`monster:${monsterId}:ability:${id}`], dmg = sure ? plainBlow(monsterId, id, armor) : null;
+    return dmg === null ? [] : [{ nameKo: attackNameKo(monsterId, id) ?? id, sure, part: dmg / c.maxHp }];
+  }).sort((a, b) => b.part - a.part);
+  return { retreatAt, known: all.map(({ nameKo, sure, part }) => {
+    const band = part >= BAND.half ? 'half' : part >= BAND.hurts ? 'hurts' : 'light', share = sure === 'observed' ? null : Math.max(5, Math.round(part * 20) * 5);
+    return { nameKo, share, band, over: (share ?? { light: 0, hurts: BAND.hurts * 100, half: BAND.half * 100 }[band]) >= retreatAt };
+  }) };
+}
+
 async function raidView(db: Db, raidId: string, meId: string, myPartyId: string, now: Date): Promise<RaidView | null> {
   const [r] = await db.select().from(raids).where(eq(raids.id, raidId));
   if (!r || r.status === 'disbanded') return null;
@@ -401,7 +418,8 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string,
     .innerJoin(characters, eq(characters.id, parties.leaderCharacterId)).where(eq(parties.raidId, r.id)).orderBy(asc(parties.createdAt));
   if (!ps.length) return null; // dissolved between the two questions
   const enc = getEncounter(r.encounterId)!;
-  const viewer = (await db.select({ accountId: characters.accountId }).from(characters).where(eq(characters.id, meId)))[0]!.accountId;
+  const [me] = await db.select().from(characters).where(eq(characters.id, meId)), viewer = me!.accountId;
+  const [coat] = await db.select({ itemId: inventoryItems.itemId }).from(inventoryItems).where(and(eq(inventoryItems.characterId, meId), eq(inventoryItems.equippedSlot, 'armor')));
   const known = await knowledgeMap(db, viewer, ['monster:', `town:f${r.floor}-`]);
   const seen = Object.fromEntries([...known].filter(([id]) => id.startsWith('monster:')).map(([id, f]) => [id, f.confidence]));
   const shared = await sharedKnowledge(db, ps.map((x) => x.leaderAccount), enc);
@@ -435,6 +453,7 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string,
     ...companiesView(towns, (id) => known.has(id)),
     strength: await strengthOf(db, enc.id, [...ready.values()].reduce((n, p) => n + p.members, 0) + towns.coming.reduce((n, c) => n + c.people.length, 0)),
     encounter: encounterView(enc, seen),
+    blows: blowsOf(me!, getItem(coat?.itemId ?? '')?.armor?.def ?? 0, enc.enemies[0]!.monsterId, seen),
     directives: directiveViews(leaderParty?.tactics ?? ps[0]!.p.tactics, enc, shared).filter((d) => isRaidCategory(d.category)),
     battleId: running?.id ?? null,
     startsAt: r.startsAt?.toISOString() ?? null,

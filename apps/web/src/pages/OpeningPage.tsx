@@ -43,7 +43,7 @@ function Gate({ c, o, scene, child }: { c: CharacterView; o: OpeningView; scene:
 }
 /** Where one draws the line before going out, and that it is a policy and no promise. */
 const Limits = ({ c }: { c: CharacterView }) => (c.huntingPolicy
-  ? <div className="opening-limits"><LimitsLine policy={c.huntingPolicy} potions={potionsLeft(c)} /><p className="faint">{ko.hunting.policyNote}</p></div> : null);
+  ? <div className="opening-limits"><LimitsLine policy={c.huntingPolicy} potions={potionsLeft(c)} /><p className="faint">{O.limits}</p></div> : null);
 /** The press that takes the two of them out: at once where the ground is held to be safe, and after one more word where not. */
 function SetOut({ o, c, icon, label, busy, disabled, go }: {
   o: OpeningView; c: CharacterView; icon: ReactNode; label: string; busy: boolean; disabled?: boolean; go: (acknowledgeRisk: boolean) => Promise<void>;

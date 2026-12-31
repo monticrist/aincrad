@@ -56,6 +56,9 @@ below it. The scene takes the place of 현재 활동 until it is read, and can b
   own, having needed a crystal counts for more than the bar says, and a death for more than everything (`BALANCE.hunting.away`).
 - **Nothing is made up.** Every line is read out of the server's record of that fight. Where nobody fell under 60 % it says that there was no
   narrow escape. An ability the account has not made out is a 특수 공격 here as everywhere.
+- **Not the same words every day (A80).** The headline says one of the things that are true of that fight: what turned it, that they were many, that one
+  blow did it, that it was the leader of its kind; when the fight was decides which, so that it never changes on a second look. A great beast is always
+  the headline. Where nothing came near to a death, it is the rarest thing found or done in that time: a beast wounded, a town, a place.
 - **When.** Nobody is looking once six minutes have passed since the last look. What is settled then belongs to the absence, whoever settles it.
   An absence that has not been read goes on into the next one; a new hunt or training closes it.
 - **A death** shows the last fight above its record, also when somebody was looking on.
@@ -152,7 +155,9 @@ not, and what to do when something comes up that nobody knows of. It is the way 
 **Back in the evening (A73).** People one hunts with every day were numbers in a list. Whoever comes back to a town from a hunt of an hour or more with hired
 companions now finds them at supper in the inn (`/evening`, `packages/game-data/src/evening.ts`, `services/evening.ts`).
 - Up to three of them say something of the day, each something else, and only what the record of that hunt says: how low the player's HP went, a chief that
-  fell, somebody who went to bed early. What is true every day takes turns, so that two evenings running are not the same.
+  fell, somebody who went to bed early. What is true every day takes turns. They remember what was spoken of on the last evenings (at least eight,
+  `BALANCE.evening.recall`) and begin with what has not been heard for longest (A80): over many simulated evenings what is said is about the same thing as the
+  evening before in 2 % of the lines; it was 46 %.
 - Then the others go to bed and one stays up. Whoever sits on with them is told a part of their story, one part an evening. Two stories go side by side to
   their end before a third begins, and the last of the three parts asks something: one says one of two things, or only listens.
 - All 24 companions of the first floor and the nine of the second have a story of their own. Those of the floors above have only the talk of the day so far.
@@ -190,6 +195,14 @@ and every player may leave one line, which can be another until they set out.
 - It is kept with the battle. The report says it again, those who fell first. Whoever died in it reads their own line on the page of their death. And if the
   raid gathers again, the leader's next eve names those who are missing, with what they had said.
 - It has no effect whatever: no attack, no morale, no reward. The page does not speak of any, so that nobody looks for the best line.
+
+**What a blow would take (A80).** Somebody whose line for turning back was at 25 % could be struck down from half of their HP and had not been told that it
+was possible. The raid page now says beside the boss what its attacks would take from this character, unguarded and with the armour it wears: only
+those its own account knows, in words for one that has been seen, to the nearest 5 % for a better known one. If one of them takes more than what is left at one's
+own line, that is said there and again before a time is booked. No setting is touched, and no number of the fight has changed (`bossBlow.ts`).
+
+**After a death in a raid (A80).** The page of the death says whether the boss fell and leads to the report, which the dead can read before a new character is made.
+The fight stays among the last fights of the account. A death is written down when the raid is over, so there is always an outcome to tell.
 
 **The boss is as strong before a few as before a full raid (A64).** Its health used to shrink with every party that was missing, so that four
 parties did as well as eight and gathering more meant nothing; the warning of A61 was not true. Now it has what eight parties give it, whoever

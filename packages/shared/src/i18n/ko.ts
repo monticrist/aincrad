@@ -534,6 +534,7 @@ export const ko = {
     stepDone: (reward: string) => `단계를 마쳤습니다. ${reward}`,
     completed: '퀘스트를 완료했습니다.',
     bossUnlocked: '이 퀘스트를 마치면 이 층 보스에 도전하는 레이드를 꾸릴 수 있습니다.',
+    bossFallen: '이 층의 보스는 이미 쓰러져서 레이드는 더 꾸릴 수 없습니다. 퀘스트는 끝까지 할 수 있습니다.', bossFallenLink: '쓰러뜨린 사람들 보기',
     none: '이 층에는 지금 받을 수 있는 퀘스트가 없습니다.',
     progress: (have: number, need: number) => `${have}/${need}`,
     floorCleared: '이 층의 보스는 이미 쓰러졌습니다. 다음 층이 열렸습니다.',
@@ -823,6 +824,15 @@ export const ko = {
     raidDirectives: '레이드 지시',
     raidDirectivesLead: '대형, 특수 공격 대응, 후퇴는 레이드 전체에 적용됩니다. 나머지 범주는 각 파티장이 파티 화면에서 정합니다.',
     raidLeaderOnly: '레이드 리더만 변경할 수 있습니다',
+    /** what a known attack of the boss would take from oneself */
+    limits: '후퇴선을 정해 두어도 살아 돌아온다는 보장은 없습니다. 죽은 캐릭터는 돌아오지 않습니다.',
+    blows: {
+      title: '내가 그대로 맞으면', band: { light: '가벼운 편', hurts: '아픔', half: '절반 가까이 또는 그 이상' },
+      share: (p: number) => (p >= 100 ? '한 번에 쓰러짐' : `HP의 약 ${p}%`),
+      over: (names: string[], line: number) => `내 후퇴선은 HP ${line}%입니다. ${names.map((n) => `「${n}」`).join(', ')}에 맞으면 물러나기 전에 쓰러질 수 있습니다.`,
+      note: '막거나 피하지 못했을 때 · 내가 아는 공격만',
+      none: '이 보스의 공격을 아직 하나도 모릅니다. 얼마나 아픈지도 알 수 없습니다.',
+    },
     /** the night before it sets out (A71) */
     eve: {
       title: '출발 전야',
@@ -1347,6 +1357,7 @@ export const ko = {
     crystalOk: '전이 크리스털 사용 가능',
     crystalBlocked: '전이 크리스털 사용 불가 구역',
     policy: '안전 정책',
+    /** word for word wherever one sets out; the gate of the opening and the raid page say it in their own words (`opening.limits`, `raid.limits`) */
     policyNote: '임계값은 정책이며 생존을 보장하지 않습니다.',
     potionAt: '회복 포션 사용',
     /** by where the hurt recover (A48) */
@@ -1566,8 +1577,8 @@ export const ko = {
     },
     timingLine: (breaks: number, reads: number) => `예비 동작 끊기 ${breaks}회 · 읽혀서 빗나감 ${reads}회`,
     thresholdsWhy: '각 기준이 하는 일',
-    belowRetreat: 'HP가 후퇴 임계값 아래입니다. 다음 정산에서 사망할 수 있습니다.',
-    belowDisengage: { field: 'HP가 교전 중지 임계값 아래입니다. 현재 전투가 끝나면 쉽니다.', town: 'HP가 교전 중지 임계값 아래입니다. 현재 전투가 끝나면 귀환합니다.' },
+    belowRetreat: 'HP가 후퇴선보다 낮습니다. 이대로 싸우면 죽을 수 있습니다.',
+    belowDisengage: { field: 'HP가 교전 중지선보다 낮습니다. 이번 싸움이 끝나면 쉽니다.', town: 'HP가 교전 중지선보다 낮습니다. 이번 싸움이 끝나면 마을로 돌아갑니다.' },
     stats: { bouts: '사냥 시간', xp: '경험치', col: '콜' },
     stage: {
       clash: '공격 충돌',
@@ -1776,6 +1787,12 @@ export const ko = {
   death: {
     title: '사망',
     said: '떠나기 전에 남긴 말',
+    /** how the raid it died in went on */
+    raid: {
+      label: '그 레이드', report: '전투 보고 보기', back: '사망 기록으로 돌아가기',
+      won: (floor: number) => `보스가 쓰러지고 제${floor + 1}층이 열렸다.`,
+      lost: (floor: number, left: number | null) => `제${floor}층 보스는 쓰러지지 않았다${left === null ? '' : `(체력 ${left}% 남음)`}.`,
+    },
     epitaph: (name: string, lv: number) => `${name} · 레벨 ${lv}`,
     cause: '사인',
     causeLine: (m: string, ab: string | null, dmg: number, hp: number) =>
@@ -1941,6 +1958,7 @@ export const ko = {
     go: '같이 나간다',
     alone: '혼자 먼저 둘러본다',
     aloneNote: '거절해도 이 이야기는 퀘스트에 남습니다.',
+    limits: '물러날 선을 정해 두어도 살아 돌아온다는 보장은 없습니다. 그 전에 쓰러질 수 있습니다.',
     facts: {
       where: (area: string) => `지금 바로 ${withParticle(area, '으로', '로')} 나갑니다.`,
       mate: (who: string) => `${subject(who)} 동료로 함께 싸웁니다. 사냥에는 삯을 받지 않습니다.`,
@@ -2159,12 +2177,29 @@ export const ko = {
     hp: (p: number) => `${p}%`, noHp: '–',
     /** `who`: 나 or a companion; how low, and what turned it */
     head: (who: string, p: number, turn: string) => `${who === '나' ? '' : `${who}, `}HP ${p}%${turn ? `. ${turn}` : ''}`,
-    calm: '큰 고비는 없었다',
+    /** what is true of it can be put in more than one way, so that coming back does not read the same every day */
+    calm: ['큰 고비는 없었다', '별 탈 없이 지나갔다', '위험하다고 할 만한 싸움은 없었다'],
+    calmBut: (what: string) => `큰 고비 없이 ${what}`,
+    find: {
+      felled: (n: string) => [`${withParticle(n, '을', '를')} 쓰러뜨리는 데 한몫했다`],
+      wound: (n: string) => [`${withParticle(n, '과', '와')} 맞서 상처를 남겼다`],
+      town: (n: string) => [`${withParticle(n, '으로', '로')} 가는 길을 찾아냈다`, `${withParticle(n, '이', '가')} 있는 곳을 알아냈다`],
+      place: (n: string) => [`「${n}」${particle(n, '을', '를')} 찾아냈다`, `「${n}」까지 가 보았다`],
+    },
+    hook: {
+      big: (foe: string) => [`${withParticle(foe, '과', '와')} 맞붙은 싸움이었다`, `상대는 ${withParticle(foe, '이었다', '였다')}`],
+      camp: ['쉬던 자리를 들켰다', '숨을 돌리던 때였다'], ambush: ['기습에서 시작된 싸움이었다', '느닷없이 덤벼든 적이었다'],
+      crowd: (n: number) => [`한꺼번에 ${n}마리였다`, `${n}마리가 몰려왔다`],
+      one: (blow: string) => [`${blow} 한 번에 여기까지 밀렸다`, `${withParticle(blow, '을', '를')} 그대로 맞았다`],
+      many: (n: number) => [`${n}번을 맞고도 서 있었다`, `${n}번째 공격까지 버텼다`],
+    },
     turn: {
-      cover: (by: string) => `${subject(by)} 앞을 막아섰다`, step: (by: string) => `${subject(by)} 대신 앞으로 나섰다`,
-      aid: (by: string) => `${subject(by)} 포션을 던져 주었다`, drank: '포션으로 버텼다', broke: (by: string) => `${subject(by)} 적의 공격을 끊었다`,
-      won: (by: string, who: string) => (by === who ? '물러서지 않고 이겼다' : `${subject(by)} 싸움을 끝냈다`), fled: '등을 돌려 달아났다', crystal: '전이 크리스털로 빠져나왔다',
-      parted: '적이 물러갔다',
+      cover: (by: string) => [`${subject(by)} 앞을 막아섰다`, `${subject(by)} 사이로 뛰어들었다`, `${subject(by)} 몸으로 가로막았다`],
+      step: (by: string) => [`${subject(by)} 대신 앞으로 나섰다`, `${subject(by)} 자리를 바꿔 섰다`],
+      aid: (by: string) => [`${subject(by)} 포션을 던져 주었다`, `${subject(by)} 던진 포션이 늦지 않았다`],
+      drank: () => ['포션으로 버텼다', '포션 한 병이 살렸다'], broke: (by: string) => [`${subject(by)} 적의 공격을 끊었다`, `${subject(by)} 틈을 놓치지 않았다`],
+      won: (by: string, who: string) => (by === who ? ['물러서지 않고 이겼다', '끝까지 버텨 이겼다'] : [`${subject(by)} 싸움을 끝냈다`, `${subject(by)} 마지막 일격을 넣었다`]),
+      fled: () => ['등을 돌려 달아났다'], crystal: () => ['전이 크리스털로 빠져나왔다'], parted: () => ['적이 물러갔다'],
     },
     fell: (who: string) => `${subject(who)} 쓰러졌다`,
     died: (foe: string, ability: string | null) => `마지막은 ${foe}의 ${withParticle(ability ?? '공격', '이었다', '였다')}`,
@@ -2542,7 +2577,7 @@ export const ko = {
     party_not_ready: '준비되지 않은 구성원이 있습니다.',
     in_battle: '전투 중에는 다른 활동을 시작할 수 없습니다.',
     not_hunting: '사냥 중이 아닙니다. 사냥을 시작할 때 운용 방식이 함께 적용됩니다.',
-    invalid_policy: '안전 정책 값이 올바르지 않습니다. 후퇴 임계값은 교전 중지 임계값보다 높을 수 없습니다.',
+    invalid_policy: '안전 정책 값이 올바르지 않습니다. 후퇴선은 교전 중지선보다 높을 수 없습니다.',
     town_unwilling: '그 마을의 이야기를 끝까지 함께한 사람이 레이드에 없습니다.',
     risk_not_acknowledged: '위험한 사냥터는 위험 확인이 필요합니다.',
     character_dead: '캐릭터가 사망했습니다.',

@@ -11,8 +11,8 @@ export type Beat = {
   t: number;
   hp: number;
 } & (
-  /** `amb`: they came unseen; `camp`: and at a rest */
-  | { k: 'met'; foes: { name: string; n: number }[]; amb: boolean; camp: boolean }
+  /** `amb`: they came unseen; `camp`: and at a rest; `big`: the one in front was the leader of its kind (A63) or a great beast (A76) */
+  | { k: 'met'; foes: { name: string; n: number }[]; amb: boolean; camp: boolean; big?: 'chief' | 'great' }
   /** hit so often up to the worst of it, and the heaviest blow among them */
   | { k: 'hurt'; n: number; foe: string; ability: string | null; dmg: number }
   /** somebody stepped in for whoever was in danger: in front of them, or in their turn */
@@ -35,6 +35,22 @@ export interface Tale {
   beats: Beat[];
   /** what turned it: the help that came, or how it was over */
   turn: Beat | null;
+}
+
+/** What a headline can hang on: what turned it, or something else that is true of that fight. */
+export type Hook = { k: 'turn' } | { k: 'big'; foe: string } | { k: 'camp' | 'ambush' } | { k: 'crowd' | 'many'; n: number } | { k: 'one'; foe: string; ability: string | null };
+const CROWD = 3, MANY = 4;
+/** How a fight was lost or left goes before everything, and then that it was a great beast; otherwise there is more than one thing to say of it. */
+export function hooksOf({ turn, beats }: Tale): Hook[] {
+  if (turn && ['dead', 'fell', 'fled', 'crystal'].includes(turn.k)) return [{ k: 'turn' }];
+  const met = beats.find((b) => b.k === 'met'), hurt = beats.find((b) => b.k === 'hurt'), foes = met?.foes.reduce((n, f) => n + f.n, 0) ?? 0;
+  const big = met?.big ? [{ k: 'big' as const, foe: met.foes[0]!.name }] : [];
+  if (met?.big === 'great') return big;
+  return [
+    ...(turn ? [{ k: 'turn' as const }] : []), ...big, ...(met?.camp ? [{ k: 'camp' as const }] : met?.amb ? [{ k: 'ambush' as const }] : []),
+    ...(foes >= CROWD ? [{ k: 'crowd' as const, n: foes }] : []),
+    ...(hurt?.n === 1 ? [{ k: 'one' as const, foe: hurt.foe, ability: hurt.ability }] : hurt && hurt.n >= MANY ? [{ k: 'many' as const, n: hurt.n }] : []),
+  ];
 }
 
 const ME = '나';
@@ -90,7 +106,7 @@ export function taleOf(b: StageBoutView): Tale | null {
       const foe = i ? enc.others?.[i - 1]?.name ?? enc.name : enc.name, seen = foes.find((f) => f.name === foe);
       if (seen) seen.n++; else foes.push({ name: foe, n: 1 });
     }
-    beats.push(beat(meet, { k: 'met' as const, foes, amb: enc.amb, camp: enc.amb && ev.slice(0, meet).some((e) => e.k === 'camp' || e.k === 'rest') }));
+    beats.push(beat(meet, { k: 'met' as const, foes, amb: enc.amb, camp: enc.amb && ev.slice(0, meet).some((e) => e.k === 'camp' || e.k === 'rest'), ...((enc.great || enc.chief) && { big: enc.great ? 'great' as const : 'chief' as const }) }));
   }
 
   // every blow on them up to the worst one, and who dealt the heaviest

@@ -132,6 +132,23 @@ describe('coming back after having been away (A62)', () => {
     expect(await p.row()).toBeUndefined();
   });
 
+  it('names what was found and done in that time, the rarest first, each once, and nothing of before', async () => {
+    const p = await player('AwayFinds'), log = (type: string, payload: Record<string, unknown>, at: number) => handle.db.insert(characterEvents).values({ characterId: p.id, type, payload, createdAt: new Date(at) });
+    await log('sight_found', { name: '전에 본 곳' }, t - HOUR);
+    await p.hunt();
+    const from = t;
+    t += 2 * HOUR;
+    await p.dash();
+    const own = (await p.away())!.finds;
+    expect(own.map((f) => f.nameKo)).not.toContain('전에 본 곳');
+    for (const name of ['갈라진 바위', '갈라진 바위']) await log('sight_found', { name }, from + HOUR);
+    await log('town_found', { town: 'f1-tolbana', by: 'map' }, from + HOUR);
+    await log('beast_met', { nameKo: '달아난 짐승', won: false }, from + HOUR);
+    await log('beast_met', { nameKo: '등나무', won: true }, from + HOUR);
+    const { finds } = (await p.away())!, mine = finds.filter((f) => !own.some((x) => x.nameKo === f.nameKo));
+    expect(mine).toEqual([{ k: 'town', nameKo: '톨바나' }, { k: 'wound', nameKo: '등나무' }, { k: 'place', nameKo: '갈라진 바위' }]);
+  });
+
   it('says how the hunt came to its end', async () => {
     const p = await player('AwayFive', null);
     await p.hunt({ ...SAFE, potionAt: 60, restAt: 90, recoverIn: 'town' }, 'f1-east-pass');

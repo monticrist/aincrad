@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router';
 import { ko } from '@aincrad/shared';
 import { GameProvider, useGame } from './api/GameContext.tsx';
 import { AppShell } from './components/AppShell.tsx';
@@ -76,6 +76,16 @@ function Gate() {
   if (!me) return <Boot rows={3} slow={ko.status.waking} />;
   if (!me.account) return <LoginPage />;
   if (!data) return <Boot rows={4} slow={ko.status.catchingUp} />;
+  // the report of the raid it died in is the one thing the dead can still look at
+  if (!data.character && data.death?.raid && pathname === `/battle/${data.death.raid.battleId}`) {
+    return (
+      <div className="main-col after-death">
+        <ScrollReset stage="death" />
+        <nav><Link to="/">{ko.death.raid.back}</Link></nav>
+        <main className="content" data-tactical=""><Routes><Route path="battle/:id" element={<BattlePage />} /></Routes></main>
+      </div>
+    );
+  }
   if (!data.character && data.death) return <><ScrollReset stage="death" /><DeathPage death={data.death} /></>;
   if (!data.character) return <CreateCharacterPage />;
   // somebody stands before a new character: until that is answered, nothing else is asked of it here

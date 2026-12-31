@@ -1,7 +1,10 @@
 import { ko, type DeathView } from '@aincrad/shared';
+import { Link } from 'react-router';
 import { getSkill } from '@aincrad/game-data/public';
 import { duration, fmt } from '../../lib/format.ts';
 import { LifeStory } from './LifeStory.tsx';
+
+const R = ko.death.raid;
 
 /** Death record: what died with the character (잃은 것) vs what the account keeps (남은 것), and before both what it did in its time. */
 export function DeathSummary({ d }: { d: DeathView }) {
@@ -12,6 +15,7 @@ export function DeathSummary({ d }: { d: DeathView }) {
         <dl className="facts">
           <div><dt>{ko.death.cause}</dt><dd>{ko.death.causeLine(d.cause.monsterName, d.cause.abilityName, d.cause.damage, Math.ceil(d.cause.hpBefore))}</dd></div>
           {d.areaName && <div><dt>{ko.death.where}</dt><dd>{d.areaName}</dd></div>}
+          {d.raid && <div><dt>{R.label}</dt><dd>{d.raid.won ? R.won(d.raid.floor) : R.lost(d.raid.floor, d.raid.bossLeft)} <Link to={`/battle/${d.raid.battleId}`}>{R.report}</Link></dd></div>}
           <div><dt>{ko.death.lived}</dt><dd className="num">{duration(d.livedMs)}</dd></div>
         </dl>
         {d.saidKo && <figure className="death-said"><figcaption>{ko.death.said}</figcaption><blockquote className="title-face">{d.saidKo.startsWith('(') ? d.saidKo : <q>{d.saidKo}</q>}</blockquote></figure>}

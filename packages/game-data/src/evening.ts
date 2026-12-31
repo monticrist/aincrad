@@ -55,6 +55,7 @@ export const DAY_LINES: Readonly<Record<DayTopic, readonly DayLine[]>> = {
   ],
   worn: [
     { say: '네 무기, 마지막에는 소리가 달랐어. 대장간부터 들러.', polite: '무기 소리가 달라졌더라고요. 일어나면 대장간부터 가요.' },
+    { say: '날 나간 데를 손끝으로 만져 봤어. 이대로는 못 나가.', polite: '날이 많이 상했더라고요. 대장간 문 열 때 같이 가요.' },
   ],
   long: [
     { say: '{n}시간이야. 신발부터 벗자. 이야기는 그다음이고.', polite: '{n}시간이나 밖에 있었어요. 신발부터 벗어요, 우리.' },
@@ -62,9 +63,11 @@ export const DAY_LINES: Readonly<Record<DayTopic, readonly DayLine[]>> = {
   ],
   unhurt: [
     { say: '긁힌 데도 별로 없네. 이런 날은 밥이 더 맛있어.', polite: '오늘은 붕대를 거의 안 풀었어요. 제일 좋은 날이에요.' },
+    { say: '붕대 감을 데가 없으니까 할 일이 없네. 좋은 뜻이야.', polite: '약 냄새가 안 나는 저녁이네요. 국 냄새만 나요.' },
   ],
   camp: [
     { say: '불 앞에 앉은 건 잠깐이었는데, 그게 제일 기억나네.', polite: '중간에 불 피우고 앉았던 게 좋았어요. 자주 그래요, 우리.' },
+    { say: '옷에 아직 연기 냄새가 남았네. 나쁘지 않아.', polite: '옷에서 아직 모닥불 냄새가 나요. 저는 이 냄새 좋아해요.' },
   ],
   switches: [
     { say: '교대가 딱딱 맞더라. 언제 그렇게 맞췄지?', polite: '교대할 때 이제 안 불러도 되더라고요. 신기했어요.' },
@@ -75,6 +78,7 @@ export const DAY_LINES: Readonly<Record<DayTopic, readonly DayLine[]>> = {
   ],
   learned: [
     { say: '오늘 본 건 적어 둬. 자고 나면 반은 까먹어.', polite: '오늘 알게 된 건 적어 두세요. 저도 적을게요. 나중에 맞춰 보게요.' },
+    { say: '아까 그거, 다음에는 먼저 알아보겠지. 그럼 된 거야.', polite: '한 번 본 건 다음에 덜 무섭더라고요. 오늘 그런 게 늘었어요.' },
   ],
   quiet: [
     { way: 'front', say: '미궁 쪽 하늘이 낮아 보이더라. 이제 멀지 않은 거야.', polite: '미궁 쪽 하늘이 낮아 보였어요. 이제 멀지 않은가 봐요.' },
@@ -82,34 +86,57 @@ export const DAY_LINES: Readonly<Record<DayTopic, readonly DayLine[]>> = {
     { way: 'escort', say: '다 같이 돌아왔으니 됐어. 문 지날 때 세어 봤거든.', polite: '다 같이 돌아왔으니까 됐어요. 문 지날 때 세어 봤거든요.' },
     { way: 'homebody', say: '역시 문 안쪽에서 먹는 밥이 맛있네. 나가 보니까 더 그래.', polite: '역시 안에서 먹는 밥이 맛있어요. 나가 보니까 더요.' },
     { say: '별일 없는 하루였어. 그런 날이 제일 비싸.', polite: '오늘은 별일이 없었네요. 저는 그게 제일 좋아요.' },
+    { say: '오늘 국은 좀 짜다. 그래도 다 먹을 거야.', polite: '오늘 국이 조금 짜죠? 저만 그런가 했어요.' },
+    { say: '아무도 말 안 하길래 내가 한다. 수고했어.', polite: '다들 조용하시네요. 저는 이런 저녁도 좋아요.' },
   ],
 };
 const TOPICS = Object.keys(DAY_LINES) as DayTopic[];
 
-/**
- * Who says what of the day: up to `most` of those at the table, everybody at most once. `turn` counts the evenings, so that what is
- * true every day is not said every evening, and not in the same words.
- */
-export function dayTalk(facts: Partial<Record<DayTopic, DayFact>>, table: readonly { id: string; way: NpcWay }[], turn: number, most: number): { npc: string; textKo: string }[] {
+/** One evening: what was true of that day, and who sat at the table. */
+export interface Supper { facts: Partial<Record<DayTopic, DayFact>>; table: readonly { id: string; way: NpcWay }[] }
+type Spoken = Map<DayTopic | DayLine, number>;
+
+/** What is said on evening number `turn`; `spoken` keeps when a topic and a line were last heard, and is added to. */
+function sayings({ facts, table }: Supper, turn: number, most: number, spoken: Spoken): { npc: string; line: DayLine; fact: DayFact }[] {
   const n = table.length;
   if (!n) return [];
+  const last = (x: DayTopic | DayLine) => spoken.get(x) ?? -1;
+  const from = <T>(all: readonly T[]) => all.map((_, i) => all[(i + turn) % all.length]!);
   const lead = FIRST.find((t) => facts[t] && (!facts[t]!.npc || table.some((p) => p.id === facts[t]!.npc)));
-  const rest = TOPICS.filter((t) => facts[t] && !FIRST.includes(t)), from = rest.length ? turn % rest.length : 0;
-  const topics = [...(lead ? [lead] : []), ...rest.slice(from), ...rest.slice(0, from)].slice(0, most);
+  // of the rest whatever has not been spoken of for the longest time
+  const rest = from(TOPICS).filter((t) => facts[t] && !FIRST.includes(t)).sort((a, b) => last(a) - last(b));
+  const topics = [...(lead ? [lead] : []), ...rest].slice(0, Math.min(most, n));
   while (topics.length < Math.min(most, n)) topics.push('quiet');
-  const waiting = [...table.slice(turn % n), ...table.slice(0, turn % n)], said = new Set<DayLine>(), out: { npc: string; textKo: string }[] = [];
+  const waiting = from(table), said = new Set<DayLine>(), out: { topic: DayTopic; npc: string; line: DayLine; fact: DayFact }[] = [];
   for (const topic of topics) {
     const fact = facts[topic] ?? {}, who = waiting.findIndex((p) => !fact.npc || p.id === fact.npc);
     if (who < 0) continue;
-    const by = waiting[who]!, own = DAY_LINES[topic].filter((l) => !said.has(l) && (!l.way || l.way === by.way));
-    const line = own[Math.floor(turn / Math.max(1, rest.length)) % own.length];
+    const by = waiting[who]!, line = from(DAY_LINES[topic].filter((l) => !said.has(l) && (!l.way || l.way === by.way))).sort((a, b) => last(a) - last(b))[0];
     if (!line) continue;
     waiting.splice(who, 1);
     said.add(line);
-    const text = TALES[by.id]?.polite ? line.polite : line.say;
-    out.push({ npc: by.id, textKo: text.replaceAll('{n}', String(fact.n ?? '')).replaceAll('{who}', fact.who ?? '') });
+    out.push({ topic, npc: by.id, line, fact });
   }
+  for (const { topic, line } of out) { spoken.set(topic, turn); spoken.set(line, turn); }
   return out;
+}
+
+/**
+ * The first evening that is still remembered on evening number `turn`. It moves on by whole stretches of `recall` evenings, not by
+ * one a day: what is remembered is worked out anew every time, and only from the same beginning does it come out the same.
+ */
+export const rememberedFrom = (turn: number, recall: number): number => Math.max(0, (Math.floor(turn / recall) - 1) * recall);
+
+/**
+ * Who says what of the day: up to `most` of those at the table, everybody at most once. `turn` counts the evenings and `before` are
+ * the last of them, the oldest first: what is true every day is not said every evening, and not in the same words.
+ */
+export function dayTalk(facts: Supper['facts'], table: Supper['table'], turn: number, most: number, before: readonly Supper[] = []): { npc: string; textKo: string }[] {
+  const spoken: Spoken = new Map();
+  before.forEach((e, i) => sayings(e, Math.max(0, turn - before.length + i), most, spoken));
+  return sayings({ facts, table }, turn, most, spoken).map(({ npc, line, fact }) => ({
+    npc, textKo: (TALES[npc]?.polite ? line.polite : line.say).replaceAll('{n}', String(fact.n ?? '')).replaceAll('{who}', fact.who ?? ''),
+  }));
 }
 
 /**

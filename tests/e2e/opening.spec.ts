@@ -29,7 +29,7 @@ test('a new character is asked along, chooses, grows and may leave', async ({ pa
   // the gate: one question, what it means, and nothing else
   await expect(page.getByRole('heading', { name: '서문 앞' })).toBeVisible();
   await expect(page.getByRole('main')).toContainText('미오라고 해요');
-  await expect(page.getByRole('main')).toContainText('임계값은 정책이며 생존을 보장하지 않습니다.');
+  await expect(page.getByRole('main')).toContainText('물러날 선을 정해 두어도 살아 돌아온다는 보장은 없습니다. 그 전에 쓰러질 수 있습니다.');
   await expect(page.getByRole('navigation')).toHaveCount(0);
   const go = page.getByRole('button', { name: '같이 나간다' });
   await expect(go).toBeInViewport();

@@ -1,9 +1,9 @@
-import { and, eq, gt, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { BALANCE, getHuntingArea } from '@aincrad/game-data';
 import { FATAL, getTown, type HuntResult } from '@aincrad/game-engine';
 import { FIELD_VERSION, type AwayMark, type AwayView } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
-import { absences, characterDeaths, characters, type AbsenceSums, type HuntEnd } from '../db/schema.ts';
+import { absences, characterDeaths, characterEvents, characters, type AbsenceSums, type HuntEnd } from '../db/schema.ts';
 import { stageBout, findLivingCharacter, type CharacterRow } from './characters.ts';
 import { fragmentSet } from './knowledge.ts';
 
@@ -61,6 +61,19 @@ export async function awayMark(db: Db, characterId: string): Promise<AwayMark | 
 /** Is it the fight the character died in? One it had not read of yet stays behind when it dies in a raid. */
 export const lastFight = (row: { peril: number } | undefined) => !!row && row.peril >= FATAL;
 
+const RAREST = ['felled', 'town', 'wound', 'place'] as const;
+/** What else there is to tell of that time, from what was written down in it; each thing once. */
+async function findsOf(db: Db, characterId: string, from: Date, until: Date): Promise<AwayView['finds']> {
+  const E = characterEvents, rows = await db.select({ type: E.type, p: E.payload }).from(E)
+    .where(and(eq(E.characterId, characterId), inArray(E.type, ['beast_met', 'town_found', 'sight_found']), gte(E.createdAt, from), lte(E.createdAt, until))).orderBy(desc(E.id));
+  const all = rows.flatMap(({ type, p }): AwayView['finds'] => {
+    if (type === 'beast_met') return p.won ? [{ k: p.felled ? 'felled' : 'wound', nameKo: String(p.nameKo) }] : [];
+    const nameKo = type === 'town_found' ? getTown(String(p.town))?.nameKo : String(p.name);
+    return nameKo ? [{ k: type === 'town_found' ? 'town' : 'place', nameKo }] : [];
+  });
+  return all.filter((f, i) => all.findIndex((x) => x.nameKo === f.nameKo) === i).sort((a, b) => RAREST.indexOf(a.k) - RAREST.indexOf(b.k));
+}
+
 /** The absence as the player reads it; after a death that has not been acknowledged yet, the last fight of that character. */
 export async function awayView(db: Db, accountId: string): Promise<AwayView | null> {
   const living = await findLivingCharacter(db, accountId);
@@ -83,6 +96,7 @@ export async function awayView(db: Db, accountId: string): Promise<AwayView | nu
       bouts: [stageBout({ ...moment.bout, at: moment.at }, known, id)],
     },
     sums: { ...sums, minutes: Math.round(bouts * BALANCE.hunting.boutSeconds / 60) },
+    finds: await findsOf(db, id, row.fromAt, until),
     ending: ending && { at: new Date(ending.at).toISOString(), how: ending.how, townKo: getTown(ending.town)?.nameKo ?? '', reason: ending.reason },
   };
 }

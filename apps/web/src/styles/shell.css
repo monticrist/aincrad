@@ -121,7 +121,7 @@
 }
 .facts { display: grid; gap: var(--sp-2); margin: 0; }
 .facts > div { display: flex; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-sm); }
-.facts dt { color: var(--c-ivory-2); overflow-wrap: normal; }
+.facts dt { flex: none; max-width: 60%; color: var(--c-ivory-2); overflow-wrap: normal; }
 .facts dd { margin: 0; text-align: right; }
 .more-list { list-style: none; margin: 0; padding: 0; }
 .more-link { display: flex; gap: var(--sp-3); align-items: center; min-height: 48px; padding: 0 var(--sp-4); color: var(--c-ivory); text-decoration: none; border-bottom: 1px solid var(--c-rule); }
@@ -160,6 +160,10 @@
 
 /* ---------- Create ---------- */
 .create { max-width: 720px; margin: var(--sp-6) auto; padding: 0 var(--sp-4); }
+/* the report of a fight as the dead read it, without the menu of the living */
+.after-death { min-height: 100dvh; background: var(--hud-fill); }
+.after-death > nav { padding: var(--sp-2) var(--sp-5); border-bottom: 1px solid var(--c-rule); background: var(--c-navy); font-size: var(--fs-sm); }
+.after-death > nav a { display: inline-block; padding-block: var(--sp-2); }
 .create-form { display: grid; gap: var(--sp-4); }
 .create-form p { margin: 0; font-size: var(--fs-sm); }
 .create-form :is(.faint, .attr-legend) { font-size: var(--fs-xs); }

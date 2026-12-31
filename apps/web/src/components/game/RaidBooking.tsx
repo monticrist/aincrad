@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CalendarClock, FastForward, Swords } from 'lucide-react';
 import { ko, type RaidBookingView, type RaidStrength, type RaidTimetable, type RaidView } from '@aincrad/shared';
 import { appointment, clockTime, dayName, midnight, timeLeft } from '../../lib/format.ts';
+import { BlowWarning } from './Blows.tsx';
 import { Button } from '../ui/Button.tsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
@@ -103,6 +104,7 @@ export function RaidBooking({ raid, table, now, busy, onBook, onCancel, onDevDep
       <ConfirmDialog open={asking && at !== null} title={at === null ? '' : B.confirmTitle(appointment(at, now))} confirmLabel={B.confirm} cancelLabel={ko.common.cancel} busy={busy === 'book'}
         onConfirm={() => { if (at !== null) void onBook(new Date(at).toISOString()).then(() => { setAsking(false); setPicked(null); setDay(null); }); }} onCancel={() => setAsking(false)}>
         <StrengthLine s={raid.strength} />
+        <BlowWarning of={raid.blows} />
         <p>{B.confirmBody}</p>
         <ul className="kn-recent">{raid.parties.map((p) => <li key={p.id}><span>{p.name}</span><span className="faint">{p.notReadyKo ?? ko.raid.ready} · {ko.party.membersCount(p.members, 6)}</span></li>)}</ul>
       </ConfirmDialog>

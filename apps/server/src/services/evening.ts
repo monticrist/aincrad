@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, lt, sql } from 'drizzle-orm';
-import { BALANCE, TALES, dayTalk, getHuntingArea, getMonster, getNpc, nextTeller, type DayFact, type DayTopic } from '@aincrad/game-data';
+import { BALANCE, TALES, dayTalk, getHuntingArea, getMonster, getNpc, nextTeller, rememberedFrom, type DayFact, type DayTopic, type Supper } from '@aincrad/game-data';
 import { getTown, taleFragment } from '@aincrad/game-engine';
 import type { EveningAct, EveningMark, EveningView, TaleView } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
@@ -125,6 +125,14 @@ function dayOf(e: Hunt, early: string[]): Partial<Record<DayTopic, DayFact>> {
   }).filter(([, v]) => v)) as Partial<Record<DayTopic, DayFact>>;
 }
 
+/** An evening that is over, as far as its hunt tells: what was spoken of then is not what one hears first now. */
+function supperOf(e: Hunt, turn: number): Supper {
+  const early = new Set(e.payload.report?.restingAllies ?? []), all = hired(e.payload.report).flatMap((c) => { const n = getNpc(c.id); return n ? [{ n, key: c.key }] : []; });
+  const facts = dayOf(e, all.filter((c) => early.has(c.key)).map((c) => c.n.nameKo));
+  if (turn === 0) facts.first = {};
+  return { facts, table: all.filter((c) => !early.has(c.key)).map((c) => c.n) };
+}
+
 /** The evening as this player comes to it; null when there is none. Read-only. */
 export async function eveningView(db: Db | Tx, accountId: string): Promise<EveningView | null> {
   const me = await findLivingCharacter(db, accountId);
@@ -134,12 +142,14 @@ export async function eveningView(db: Db | Tx, accountId: string): Promise<Eveni
   if (!e) return null;
   const { there, early } = await atTable(db, e.payload.report), ids = there.map((n) => n.id);
   if (!there.length) return null;
-  const [turn, heard, before] = await Promise.all([
-    db.select({ turn: sql<number>`count(*)::int` }).from(characterEvents)
-      .where(and(eq(characterEvents.characterId, me.id), inArray(characterEvents.type, ENDED), lt(characterEvents.id, e.id), SPOKEN_OF)).then(([r]) => r!.turn),
+  const spoken = and(eq(characterEvents.characterId, me.id), inArray(characterEvents.type, ENDED), lt(characterEvents.id, e.id), SPOKEN_OF);
+  const [turn, past, heard, before] = await Promise.all([
+    db.select({ turn: sql<number>`count(*)::int` }).from(characterEvents).where(spoken).then(([r]) => r!.turn),
+    db.select().from(characterEvents).where(spoken).orderBy(desc(characterEvents.id)).limit(2 * V.recall).then((rows) => (rows as Hunt[]).reverse()),
     heardFrom(db, accountId), satBefore(db, me, ids, e),
   ]);
-  const day = dayOf(e, early);
+  const day = dayOf(e, early), since = rememberedFrom(turn, V.recall);
+  const remembered = turn > since ? past.slice(since - turn).map((h, i) => supperOf(h, since + i)) : [];
   if (before) day.before = before;
   else if (turn === 0) day.first = {};
   const teller = kept ? null : nextTeller(ids, heard.told, heard.last), tale = kept?.teller ? TALES[kept.teller] : undefined;
@@ -147,7 +157,7 @@ export async function eveningView(db: Db | Tx, accountId: string): Promise<Eveni
   const area = getHuntingArea(e.payload.areaId);
   return {
     townKo: getTown(e.payload.town)!.nameKo, areaKo: area?.nameKo ?? '', minutes: Math.round(minutesOf(e)), people: there.map((n) => n.nameKo), early,
-    talk: dayTalk(day, there, turn, V.lines).map((l) => ({ who: getNpc(l.npc)!.nameKo, textKo: l.textKo })),
+    talk: dayTalk(day, there, turn, V.lines, remembered).map((l) => ({ who: getNpc(l.npc)!.nameKo, textKo: l.textKo })),
     stays: teller ? getNpc(teller)!.nameKo : null, over: Boolean(kept),
     tale: tale && kept?.teller ? {
       who: getNpc(kept.teller)!.nameKo, ...tale.parts[part - 1]!, before: tale.parts.slice(0, part - 1).map((p) => ({ ...p })),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StageBoutView, StageEventView } from '@aincrad/shared';
-import { closestFight, taleOf } from '../src/lib/moment.ts';
+import { closestFight, hooksOf, taleOf } from '../src/lib/moment.ts';
 
 /** A recorded bout told as a scene (A62): what is said is what the record says, about whoever came nearest to a death. */
 const mate = (name: string, hp = 100) => ({ name, hp, maxHp: 100 }) as NonNullable<StageBoutView['party']>[number];
@@ -85,5 +85,18 @@ describe('the worst moment of an absence, told', () => {
     const b = bout([met(0), hit(1000), kill(1000, 100)]);
     expect(taleOf(b)).toBeNull();
     expect(closestFight(b)).toBe(b);
+  });
+
+  it('has more than one true thing to begin with, unless somebody fell or ran', () => {
+    const of = (ev: StageEventView[], over: Partial<StageBoutView> = {}) => hooksOf(taleOf(bout(ev, over))!);
+    const cover = { t: 3500, k: 'switch', from: 0, to: 1, cover: 1 } as StageEventView, three = { pack: 3, others: [{ name: '그린 웜', sprite: 'worm' }, { name: '그린 웜', sprite: 'worm' }] };
+    expect(of([met(0, '프렌지 보어', { ...three, amb: true }), blow(1000, 70, 30, '돌진'), cover, kill(6000, 30)], { party: [mate('미오')] }))
+      .toEqual([{ k: 'turn' }, { k: 'ambush' }, { k: 'crowd', n: 3 }, { k: 'one', foe: '프렌지 보어', ability: '돌진' }]);
+    expect(of([met(0), blow(1000, 20, 80), blow(1500, 20, 60), blow(2000, 20, 40), blow(2500, 20, 20), kill(6000, 20)])).toEqual([{ k: 'turn' }, { k: 'many', n: 4 }]);
+    expect(of([met(0, '프렌지 보어', three), blow(1000, 70, 30), { t: 2000, k: 'flee', ok: true } as StageEventView])).toEqual([{ k: 'turn' }]);
+    // the leader of its kind is one more thing to say; a great beast is the one thing, unless one ran from it
+    expect(of([met(0, '무리의 우두머리', { chief: 1 }), blow(1000, 70, 30), kill(6000, 30)])).toEqual([{ k: 'turn' }, { k: 'big', foe: '무리의 우두머리' }, { k: 'one', foe: '무리의 우두머리', ability: null }]);
+    expect(of([met(0, '등나무', { great: 1 }), blow(1000, 70, 30), kill(6000, 30)])).toEqual([{ k: 'big', foe: '등나무' }]);
+    expect(of([met(0, '등나무', { great: 1 }), blow(1000, 70, 30), { t: 2000, k: 'flee', ok: true } as StageEventView])).toEqual([{ k: 'turn' }]);
   });
 });

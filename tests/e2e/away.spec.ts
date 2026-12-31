@@ -57,6 +57,22 @@ test('the worst moment of an absence is played, told, and closed', async ({ page
   await expect(scene).toHaveCount(0);
 });
 
+test('where nothing came near to a death, the news is what was found', async ({ page }, info) => {
+  // six of them, strong for this ground, and it has not been walked yet
+  await newcomer(page.request, 'quiet');
+  await post(page.request, '/api/dev/character', { level: 12, items: { healingPotion: 20 } });
+  await fullParty(page.request, '여섯이 함께');
+  await hunt(page.request, 'f1-west-field');
+  await gone(page, 240);
+  const { away } = await get(page.request, '/api/away');
+  expect(away.finds.length).toBeGreaterThan(0);
+  await page.goto('/');
+  const head = page.getByRole('region', { name: '자리를 비운 동안' }).getByRole('heading', { level: 3 });
+  await expect(head).toHaveText(/^큰 고비 없이 .+다$/);
+  await expect(head).toContainText(away.finds[0].nameKo);
+  await shots(page, info.project.name)('away-6-quiet');
+});
+
 test('six people and a night away keep to the layout budget', async ({ page }, info) => {
   test.setTimeout(120_000);
   const wide = info.project.name.startsWith('desktop');
