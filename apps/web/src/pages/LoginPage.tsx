@@ -1,11 +1,12 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { LogIn, UserPlus } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { LogIn, UserPlus, UserRoundPlus } from 'lucide-react';
 import { LOGIN_NAME_RE, PASSWORD_LENGTH, ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
 import { api, ApiFailure } from '../api/client.ts';
 import { Button } from '../components/ui/Button.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { CastleTiers } from '../components/CastleTiers.tsx';
+import { invite } from '../lib/invite.ts';
 
 const L = ko.login;
 const errorText = (code: string) => (ko.errors as Record<string, string>)[code] ?? ko.errors.generic;
@@ -125,6 +126,8 @@ function DevLoginForm({ codeRequired, primary }: { codeRequired: boolean; primar
 
 export function LoginPage() {
   const { me } = useGame();
+  const [by, setBy] = useState<string | null>(null);
+  useEffect(() => { const code = invite(); if (code) api.inviter(code).then((r) => setBy(r.name), () => undefined); }, []);
   const [googleFailed] = useState(() => new URLSearchParams(location.search).has('error'));
   const own = me?.passwordLoginAvailable ?? false, first = Boolean(me?.googleLoginAvailable && !me.passwordSignUpAvailable);
   return (
@@ -134,6 +137,7 @@ export function LoginPage() {
         <h1 className="login-title title-face">AINCRAD</h1>
         <p className="login-sub">{ko.app.tagline}</p>
         <p className="muted login-lead">{L.lead}</p>
+        {by && <p className="login-by"><UserRoundPlus aria-hidden="true" strokeWidth={1.75} />{ko.invite.by(by)}</p>}
         {own && !first && <div className="login-actions"><AccountForm closed={false} /></div>}
         {/* Without accounts of its own the server has to have Google; that it is missing is then worth saying. */}
         {(me?.googleLoginAvailable || !own) && (

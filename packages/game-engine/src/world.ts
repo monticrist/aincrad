@@ -169,6 +169,16 @@ export function beastStage(b: FieldBeastDef, wounds: number): { stage: BeastStag
   }
   return null;
 }
+/** Which of its kind is about in a step, and since which step: those before it fell in these, the first of them first. The last of them while its ground still rests. */
+export function beastRound(b: FieldBeastDef, fell: readonly number[], step: number): { round: number; since: number } {
+  let round = 1, since = -Infinity;
+  for (const f of fell) {
+    if (step < f + W.beast.rest[b.floor - 1]!) break;
+    round++;
+    since = f + W.beast.rest[b.floor - 1]!;
+  }
+  return { round, since };
+}
 /** What whoever wounded it is thanked with once it has fallen. */
 export function beastThanks(b: FieldBeastDef, wounds: number): { col: number; items: Record<string, number> } {
   const T = W.beast;

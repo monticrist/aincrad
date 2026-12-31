@@ -26,6 +26,8 @@ const envSchema = z.object({
   PASSWORD_SIGNUP: z.string().optional().transform((v) => (v ? v !== 'false' : null)),
   /** accounts with a password made from one address in a day; empty: a few in production */
   SIGNUPS_PER_DAY: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(1).optional()),
+  /** whoever runs the game: the numbers of their accounts, with commas between them. They get to see the report (/report) */
+  ADMIN_ACCOUNTS: z.string().optional().transform((v) => (v ?? '').split(',').map((id) => id.trim().toLowerCase()).filter(Boolean)),
   /** login attempts per IP per minute (raised only for the isolated E2E server) */
   AUTH_RATE_MAX: z.coerce.number().int().min(1).max(10000).default(20),
   /** requests per client per minute (a client = a signed-in session, else an IP; several QA testers may share one IP) */

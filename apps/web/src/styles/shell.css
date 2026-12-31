@@ -166,6 +166,17 @@
 /* ---------- Account ---------- */
 .account-ways { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .account-ways li { display: flex; align-items: center; gap: var(--sp-2); }
+/* the report for whoever runs the game: how far people came beside the days */
+.ops-report .br-table :is(th, td) { padding-inline: var(--sp-1); }
+.ops-report .br-table th[scope='row'], .ops-report .br-table thead th:first-child { min-width: 0; }
+.ops-report .br-table thead th { white-space: normal; overflow-wrap: normal; word-break: keep-all; vertical-align: bottom; }
+.ops-report .br-table th > time { white-space: nowrap; }
+@media (min-width: 1024px) { .page-grid.ops-report { max-width: none; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; } }
+.account-number { overflow-wrap: anywhere; user-select: all; }
+.login-by { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); color: var(--c-bronze-bright); }
+.login-by svg { width: var(--icon-md); height: var(--icon-md); flex: none; }
+.invite-head { font-size: var(--fs-md); }
+.invite-came { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); }
 .account-ways svg { width: var(--icon-md); height: var(--icon-md); color: var(--c-steel-bright); }
 
 /* ---------- Create ---------- */

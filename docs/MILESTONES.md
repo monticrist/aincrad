@@ -213,6 +213,17 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
 
+## So that the game goes on, and people can be called to it (A81, A82, 2026-12-31)
+Asked for by the owner: Google in the place of accounts without end, a game that is still there after the free database has ended, people who can be invited, and something to learn from those who come.
+- [x] Signing in with Google works from end to end but for the key, which only the owner can make ([DEPLOYMENT.md](DEPLOYMENT.md), 구글 로그인 켜기). With it new accounts are made with Google only; an old one signs in as before and is tied to Google on the new page 계정.
+- [x] Until then so many new accounts an address a day. Of Google only the number by which it knows somebody again is asked for.
+- [x] A sixth of the traffic out of the database, so that it can move to a free one without an end date; how to move is written down step by step ([DEPLOYMENT.md](DEPLOYMENT.md)). `render.yaml` no longer sets `DATABASE_URL`.
+- [x] A81: a link to call somebody with, seen with a picture in a messenger; and `/report` for whoever runs the game: how far people came, where they stopped, who came on which day. Migration `0038_invites_and_visits`.
+- [x] A82: days after a great beast has fallen another of its kind comes ([WORLD.md](WORLD.md) §7). Migration `0039_beast_rounds`.
+- [x] Tests: `google.api.test.ts`, `kept.api.test.ts`, `invites.api.test.ts`, `page.test.ts`, `beasts.api.test.ts`, `beasts.test.ts`; `tests/e2e/{google,invite,beasts}.spec.ts`. No fight comes out otherwise. The whole browser suite ran at four sizes; its one failure (`attitude.spec.ts`, a leader gone by when the page opened) came from the real clock, and the test now looks for the next one.
+- [ ] The owner's part: the Google key, the new database before 2027-01-22, and the word to deploy.
+- [ ] What a raid being watched takes out of the database has not been weighed.
+
 ## What a second look at the game found (A80, 2026-12-31)
 Another session played the game again as a critic. What it found was checked in the code first; all of it held.
 - [x] A death in a raid tells how the raid ended and leads to its report; the next character finds it among 지난 전투.
@@ -488,7 +499,7 @@ Rules: [GAME_DESIGN §5.1](GAME_DESIGN.md), A50. A hunt under way keeps the rule
 - Personal combat ratings (A12) use provisional growth rates and caps. See [Game design §4.7](GAME_DESIGN.md#47-personal-combat-ratings-a12).
 
 ## Milestone 1 known issues
-- Google OAuth is implemented but untested against Google (no client credentials yet); covered by code review only.
+- Google OAuth is untested against Google itself (no client credentials yet); `google.api.test.ts` plays Google with a key of its own.
 - Canon register items are all status R (unverified against the texts).
 - UI reference register rows are "Prior" (not yet live-inspected).
 - Training XP/proficiency numbers are placeholders pending playtesting.

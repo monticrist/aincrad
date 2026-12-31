@@ -3,7 +3,7 @@ import type { MonsterDef, MonsterStats } from './monsters.ts';
 /**
  * The great beasts of the open floors (A76, docs/WORLD.md §7). There is one on a floor. It is met on an ordinary hunt, by whoever has
  * decided to go after it and at most once in a step of the world; whoever wins such a meeting leaves a wound that stays, whoever
- * struck it, and all wounds together bring it down, for good and for everybody. It is no raid: nobody books it, nobody waits for
+ * struck it, and all wounds together bring it down, for everybody. Days later another of its kind comes (A82). It is no raid: nobody books it, nobody waits for
  * anybody. With its wounds it changes, so each part of its life is a creature of its own to fight and to learn about.
  *
  * All of it is ours. That a floor's roads are held by creatures of the field which have to be beaten before the tower is reached is
@@ -38,6 +38,11 @@ export interface FieldBeastDef {
   stays: { kind: 'tree' | 'horns'; nameKo: string; textKo: string; shade?: true };
   /** what whoever wounded it keeps in the room */
   keeps: { kind: 'bough' | 'tip' };
+  /**
+   * Another of its kind (A82): that one may come, said of the one that has fallen; the news of its coming; what goes round about it;
+   * and how its end is told, where that of the first would not be true again. What the first barred stays open.
+   */
+  again: { waitKo: string; comesKo: string; leadKo: string; fallKo?: string };
 }
 
 export const FIELD_BEASTS: readonly FieldBeastDef[] = [
@@ -66,6 +71,11 @@ export const FIELD_BEASTS: readonly FieldBeastDef[] = [
     thanksKo: '서문 앞에 꽃가지를 꽂은 술통이 놓였다. 다시 수레를 낼 수 있게 된 마부들이 이름을 하나씩 부르며 잔을 채운다.',
     stays: { kind: 'tree', nameKo: '멈춰 선 등나무', textKo: '등나무 한 그루가 서 있다. 이제는 걷지 않는다. 그늘이 넓어서, 그 밑에서 쉬면 긴장이 빨리 풀린다.', shade: true },
     keeps: { kind: 'bough' },
+    again: {
+      waitKo: '멈춘 나무 둘레에 씨앗이 떨어져 있다. 들의 사람들은 이것이 마지막 한 그루라고 말하지 않는다.',
+      comesKo: '걸어 다니는 나무가 또 보였다고 한다. 멈춰 선 등나무는 그 자리에 그대로 있다.',
+      leadKo: '멈춘 등나무에서 떨어진 씨앗을 누가 등에 지고 갔다고 한다. 뿌리가 자리를 잡는 동안 멧돼지는 들 끝에서 자고 있었을 것이다.',
+    },
   },
   {
     id: 'f2-bolt', floor: 2, nameKo: '빗장뿔', level: 99, town: 'f2-urbus',
@@ -92,6 +102,12 @@ export const FIELD_BEASTS: readonly FieldBeastDef[] = [
     thanksKo: '울바스의 광장에 협곡 너머에서 온 짐이 쌓였다. 못 열린 장이 하루에 한꺼번에 섰다. 값을 묻는 소리보다 안부를 묻는 소리가 더 크다.',
     stays: { kind: 'horns', nameKo: '문이 된 뿔', textKo: '협곡 끝에 두 뿔이 문설주처럼 서 있다. 지나는 사람마다 손으로 한 번씩 짚고 간다.' },
     keeps: { kind: 'tip' },
+    again: {
+      waitKo: '소 떼를 모는 사람들은 이만한 소가 한 마리뿐이었던 적이 없다고 한다. 협곡은 물이 있고 바람이 없어서, 비워 두면 누가 온다.',
+      comesKo: '협곡에서 벽 긁는 소리가 다시 들린다고 한다. 문이 된 뿔 사이에 다른 소가 와서 섰다.',
+      leadKo: '문이 된 뿔 사이에 다른 소가 섰다. 사람은 벽에 붙어 옆으로 빠져나가지만 수레는 지나지 못한다. 짐이 양쪽에 쌓이고 있다.',
+      fallKo: '빗장뿔이 또 쓰러졌다. 협곡 양쪽에서 기다리던 수레가 한꺼번에 움직였고, 바큇소리가 한나절 끊이지 않았다고 한다.',
+    },
   },
 ];
 

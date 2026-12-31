@@ -4,6 +4,7 @@ import { seedWorld } from './db/seed.ts';
 import { backfillStarterKits } from './services/inventory.ts';
 import { buildApp } from './app.ts';
 import { startWorker } from './worker.ts';
+import { writeVisits } from './services/visits.ts';
 
 const config = loadConfig();
 const handle = await openDb(config.DATABASE_URL, { migrate: true });
@@ -16,6 +17,7 @@ const shutdown = async (signal: string) => {
   app.log.info({ signal }, 'shutting down');
   stopWorker();
   await app.close();
+  await writeVisits(handle.db, new Date(), true).catch((err) => app.log.error({ err }, 'the visits of the last minute are lost'));
   await handle.close();
   process.exit(0);
 };

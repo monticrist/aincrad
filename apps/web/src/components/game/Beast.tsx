@@ -1,12 +1,13 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { Clock, Footprints, MapPin, PawPrint, Swords, TriangleAlert, TreeDeciduous, Users } from 'lucide-react';
-import { ko, type BeastView } from '@aincrad/shared';
+import { ko, type BeastHunterView, type BeastView } from '@aincrad/shared';
 import { useGame } from '../../api/GameContext.tsx';
 import { api } from '../../api/client.ts';
 import { appointment, timeLeft } from '../../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
+import { Folds } from '../ui/Folds.tsx';
 import { Plate } from '../ui/Plate.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { FieldPicture } from './FieldPicture.tsx';
@@ -70,14 +71,20 @@ const Moves = ({ b }: { b: BeastView }) => (b.moves.length === 0 ? null : (
   <ul className="hloc-abilities" aria-label={T.knows}>{b.moves.map((m) => <li key={m.nameKo}><strong>{m.nameKo}</strong> — {m.factKo}</li>)}</ul>
 ));
 
+const Names = ({ of }: { of: BeastHunterView[] }) => (
+  <ol className="beast-names">{of.map((n) => (
+    <li key={n.name} data-mine={n.mine ? '' : undefined}>{n.name}{n.mine && <span className="muted"> {T.me}</span>}{n.last && <span className="chip">{T.last}</span>}</li>
+  ))}</ol>
+);
+
 /** All that is told of the beast of the floor, on the page of the news: standing, or what stayed of it, with everybody who wounded it. */
 export function BeastPlate({ b }: { b: BeastView }) {
-  const { now } = useGame();
+  const { now } = useGame(), [open, setOpen] = useState<string | null>(null);
   return (
     <Plate id="beast" title={T.title} meta={<span className="num">{woundsKo(b)}</span>} flush>
       <BeastScene b={b} />
       <div className="beast">
-        <h3 className="beast-name">{b.nameKo}</h3>
+        <h3 className="beast-name">{b.nameKo}{b.round > 1 && <span className="beast-nth"> {T.nth(b.round)}</span>}</h3>
         <WoundMarks b={b} />
         <p>{b.textKo}</p>
         <p className="hloc-facts muted">
@@ -86,17 +93,18 @@ export function BeastPlate({ b }: { b: BeastView }) {
           {b.leavesAt && <span className="num"><Clock aria-hidden="true" strokeWidth={1.75} />{T.moves(timeLeft(Date.parse(b.leavesAt) - now))}</span>}
           {b.mine > 0 && <span className="num"><Swords aria-hidden="true" strokeWidth={1.75} />{T.mine(b.mine)}</span>}
         </p>
-        {!b.fallenAt && <p className="muted">{b.barsKo ?? b.leadKo}</p>}
+        <p className="muted">{b.barsKo ?? b.leadKo}</p>
         <Moves b={b} />
         <SeekBeast b={b} />
         {!b.fallenAt && <p className="faint">{T.how}</p>}
         <h4 className="beast-names-title"><Users aria-hidden="true" strokeWidth={1.75} />{T.names}</h4>
         {b.names?.length ? <>
-          <ol className="beast-names">{b.names.map((n) => (
-            <li key={n.name} data-mine={n.mine ? '' : undefined}>{n.name}{n.mine && <span className="muted"> {T.me}</span>}{n.last && <span className="chip">{T.last}</span>}</li>
-          ))}</ol>
+          <Names of={b.names} />
           <p className="faint">{T.namesLead}</p>
         </> : <p className="muted">{T.namesNone}</p>}
+        {b.before && <Folds label={T.names} level="h4" open={open} onOpen={setOpen} items={b.before.map((r) => ({
+          id: `beast-${r.round}`, title: T.before(T.nth(r.round), appointment(Date.parse(r.fallenAt), now)), body: <Names of={r.names} />,
+        }))} />}
       </div>
     </Plate>
   );

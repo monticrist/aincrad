@@ -54,6 +54,8 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'party_ended': return E.party_ended(String(p.party));
     case 'party_dismissed': return E.party_dismissed(String(p.party));
     case 'party_asked': return E.party_asked(String(p.name), Number(p.level));
+    case 'invited_came': return E.invited_came(String(p.name));
+    case 'invited_by': return E.invited_by(String(p.name));
     case 'party_invited': return E.party_invited(String(p.name), String(p.party));
     case 'party_accepted': return E.party_accepted(String(p.party));
     case 'party_refused': return E.party_refused(String(p.party));

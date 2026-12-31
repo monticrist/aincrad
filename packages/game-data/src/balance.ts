@@ -809,8 +809,9 @@ export const BALANCE = {
      * monster (`quest.quarryChance`). Measured (scripts/beast-trials.mjs, in the floor's gear): six drive it off in nine meetings out
      * of ten, three in one of two; one alone never did, and died in one of four. So fewer than `least` who can still fight keep
      * their distance. Thanks for each wound up to so many, by floor, and a crystal for whoever left one at all.
+     * Another of its kind comes (A82) so many steps after one has fallen, by floor: five days, and a week.
      */
-    beast: { least: 3, perWound: [200, 420], upTo: 4, crystals: 1 },
+    beast: { least: 3, perWound: [200, 420], upTo: 4, crystals: 1, rest: [20, 28] },
   },
   /** errands: small favours asked for again and again (A49); what each takes and gives is in ERRAND_LOTS below */
   errand: {

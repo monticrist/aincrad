@@ -76,6 +76,17 @@ test('a tree that walks: seen from the first page, sought out, and a tree again'
   await expect(plate.getByRole('button', { name: '맞서 나서기' })).toHaveCount(0);
   await expect(plate.locator('.beast-names')).toContainText('나');
   await shot(page, 'beast-fallen', info.project.name);
+  // days later another of its kind is there, and who brought down the first is still told (A82)
+  await expect(plate).toContainText('마지막 한 그루라고 말하지 않는다');
+  await post(page.request, '/api/dev/beast', { id: TREE, wounds: 0, round: 2 });
+  await page.reload();
+  await expect(plate).toContainText('등나무 두 번째');
+  await expect(plate).toContainText('상처 0/15');
+  await plate.getByRole('button', { name: /첫 번째 · .*쓰러짐/ }).click();
+  await expect(plate.getByRole('listitem').filter({ hasText: '나' }).first()).toBeVisible();
+  await fits(page);
+  await shot(page, 'beast-second', info.project.name);
+  await post(page.request, '/api/dev/beast', { id: TREE, wounds: 15 });
   await page.goto('/');
   await expect(page.getByRole('region', { name: '지금 정할 일' })).toContainText('「등나무」에게 남긴 상처의 보답');
   await expect(page.locator('main')).toContainText('등꽃 가지');

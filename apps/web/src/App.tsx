@@ -15,6 +15,7 @@ import { AccountPage } from './pages/AccountPage.tsx';
 import { MorePage } from './pages/MorePage.tsx';
 import { OpeningMeet, OpeningPage } from './pages/OpeningPage.tsx';
 import { DeathPage } from './pages/DeathPage.tsx';
+import { forgetInvite } from './lib/invite.ts';
 
 const HuntingPage = lazy(() => import('./pages/HuntingPage.tsx').then((m) => ({ default: m.HuntingPage })));
 const EquipmentPage = lazy(() => import('./pages/EquipmentPage.tsx').then((m) => ({ default: m.EquipmentPage })));
@@ -27,6 +28,7 @@ const BattlePage = lazy(() => import('./pages/BattlePage.tsx').then((m) => ({ de
 const QuestsPage = lazy(() => import('./pages/QuestsPage.tsx').then((m) => ({ default: m.QuestsPage })));
 const MeetingPage = lazy(() => import('./pages/MeetingPage.tsx').then((m) => ({ default: m.MeetingPage })));
 const EveningPage = lazy(() => import('./pages/EveningPage.tsx').then((m) => ({ default: m.EveningPage })));
+const ReportPage = lazy(() => import('./pages/ReportPage.tsx').then((m) => ({ default: m.ReportPage })));
 const RaidPage = lazy(() => import('./pages/RaidPage.tsx').then((m) => ({ default: m.RaidPage })));
 
 const LOCKED: { path: string; title: string; milestone: number; description: string }[] = [];
@@ -73,7 +75,9 @@ function NowInWorld({ view }: { view: string }) {
 function Gate() {
   const { me, data } = useGame();
   const { pathname } = useLocation();
-  const stage = !me?.account ? 'login' : !data?.character ? 'create' : 'game';
+  const stage = !me?.account ? 'login' : !data?.character ? 'create' : 'game', living = !!data?.character;
+  // whoever plays already needs nobody to call them
+  useEffect(() => { if (living) forgetInvite(); }, [living]);
   if (!me) return <Boot rows={3} slow={ko.status.waking} />;
   if (!me.account) return <LoginPage />;
   if (!data) return <Boot rows={4} slow={ko.status.catchingUp} />;
@@ -101,6 +105,8 @@ function Gate() {
         <Route path="skills" element={<SkillsPage />} />
         <Route path="more" element={<MorePage />} />
         <Route path="account" element={<AccountPage />} />
+        <Route path="report" element={<ReportPage />} />
+        <Route path="i/:code" element={<Navigate replace to="/" />} />
         <Route path="hunting" element={<HuntingPage />} />
         <Route path="equipment" element={<EquipmentPage />} />
         <Route path="inventory" element={<InventoryPage />} />

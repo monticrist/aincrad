@@ -9,6 +9,7 @@ import { hashPassword, passwordMatches, weakPassword } from '../auth/password.ts
 import { createPasswordAccount, createSession, destroySession, findPasswordAccount, linkGoogle, loginKey, upsertAccount, waysInto } from '../auth/sessions.ts';
 import { auditLog } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
+import { atTheDoor } from '../services/visits.ts';
 import { audit } from '../services/events.ts';
 
 const devLoginSchema = z.object({ name: z.string().trim().min(1).max(32), accessCode: z.string().max(64).optional() });
@@ -23,14 +24,17 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
   const { db, config } = ctx;
   const authLimit = { config: { rateLimit: { max: ctx.config.AUTH_RATE_MAX, timeWindow: '1 minute' } } };
 
-  app.get('/api/me', async (req): Promise<MeResponse> => ({
-    account: req.account && { ...req.account, ways: await waysInto(db, req.account.id) },
-    devLoginAvailable: config.devLoginEnabled,
-    googleLoginAvailable: config.googleEnabled,
-    passwordLoginAvailable: config.passwordLoginEnabled,
-    passwordSignUpAvailable: config.passwordSignUpEnabled,
-    devAccessCodeRequired: config.devLoginEnabled && config.DEV_ACCESS_CODE !== '',
-  }));
+  app.get('/api/me', async (req): Promise<MeResponse> => {
+    if (!req.account) atTheDoor(db, 'front', ctx.now());
+    return {
+      account: req.account && { ...req.account, ways: await waysInto(db, req.account.id) },
+      devLoginAvailable: config.devLoginEnabled,
+      googleLoginAvailable: config.googleEnabled,
+      passwordLoginAvailable: config.passwordLoginEnabled,
+      passwordSignUpAvailable: config.passwordSignUpEnabled,
+      devAccessCodeRequired: config.devLoginEnabled && config.DEV_ACCESS_CODE !== '',
+    };
+  });
 
   app.get('/api/auth/google/start', authLimit, async (req, reply) => {
     if (!config.googleEnabled) throw new GameError('not_found');

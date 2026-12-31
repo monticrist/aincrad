@@ -79,6 +79,7 @@ details[open] > summary > .story-fold { transform: rotate(180deg); }
 /* a great beast of the field (A76, components/game/Beast.tsx) */
 .beast { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); }
 .beast-name { font-family: var(--font-title); font-size: var(--fs-lg); line-height: var(--lh-tight); }
+.beast-nth { font-family: var(--font-ui); font-size: var(--fs-sm); color: var(--c-bronze-bright); }
 .beast-scene .stage-canvas { border-width: 0 0 1px; }
 .wounds { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
 .wounds > span { display: flex; gap: 3px; }

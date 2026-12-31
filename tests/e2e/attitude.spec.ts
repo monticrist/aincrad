@@ -61,16 +61,19 @@ test('a leader is seen on the stage and told of afterwards; a quieter hunt can b
   const { inventory, huntingPolicy } = await character(page);
   for (const itemId of ['ironSword', 'leatherCoat']) await post(page.request, '/api/inventory/equip', { inventoryId: inventory.find((i) => i.itemId === itemId)!.id });
   await post(page.request, '/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', acknowledgeRisk: true, policy: { ...huntingPolicy, breakAt: 75, chiefs: true } });
-  // minute by minute until one is on the stage: the page begins with the latest bout
+  // minute by minute until one is on the stage. The page begins with the latest bout, and the hunt goes on by the real clock as well:
+  // where another bout has come between finding it and opening the page, the next one is looked for
   let met = false;
   for (let i = 0; i < 240 && !met; i++) {
     await post(page.request, '/api/dev/advance', { minutes: 1, ...(i === 0 && { rngState: 77 }) });
     const c = await character(page);
     expect(c.activity, 'still out hunting').toBeTruthy();
-    met = !!c.activity!.stage?.bouts.at(-1)?.ev.some(leader);
+    if (!c.activity!.stage?.bouts.at(-1)?.ev.some(leader)) continue;
+    const first = page.waitForResponse((r) => r.url().includes('/api/dashboard'));
+    await page.goto('/hunting');
+    met = !!((await (await first).json()) as { character: typeof c }).character.activity?.stage?.bouts.at(-1)?.ev.some(leader);
   }
   expect(met).toBe(true);
-  await page.goto('/hunting');
   await expect(page.locator('figure.stage .stage-log')).toContainText('우두머리', { timeout: 40_000 });
   await page.locator('figure.stage').screenshot({ path: `test-results/screens/${info.project.name}/attitude-leader.png` });
   await noOverflow(page);

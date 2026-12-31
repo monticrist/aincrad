@@ -43,7 +43,9 @@ test('an account with a password can be tied to Google', async ({ page }, info) 
   await page.getByRole('link', { name: '계정', exact: true }).click();
   await expect(page.getByRole('list', { name: '들어오는 방법' })).toHaveText('아이디와 비밀번호');
   await expect(page.getByRole('link', { name: 'Google 계정과 잇기' })).toHaveAttribute('href', '/api/auth/google/start?link=1');
-  expect(await screens(page)).toBeLessThanOrEqual(1.01);
+  await expect(page.getByRole('link', { name: 'Google 계정과 잇기' })).toBeInViewport({ ratio: 1 });
+  // the way to call others stands under it: on a phone that is a second screen
+  expect(await screens(page)).toBeLessThanOrEqual(wide ? 1.01 : 2);
   expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: `test-results/screens/${info.project.name}/account-1.png` });
   await page.goto('/account?google=taken');

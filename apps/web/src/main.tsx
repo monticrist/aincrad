@@ -13,6 +13,9 @@ import './styles/battle.css';
 import './styles/stories.css';
 import './styles/layout.css';
 import { App } from './App.tsx';
+import { rememberInvite } from './lib/invite.ts';
+
+rememberInvite();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -3,6 +3,8 @@ import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { setNpcPlanSchema, type OriginView, type StageSubscription } from '@aincrad/shared';
 import { changeFieldCommand, setNpcPlan } from '../services/party.ts';
+import { INVITE_CODE, cameByInvite, inviteView, inviter } from '../services/invites.ts';
+import { atTheDoor, atTheScreen, report } from '../services/visits.ts';
 import { fieldCommandSchema } from '@aincrad/shared';
 import { workshop } from '../services/workshop.ts';
 import { eveningSchema, lifeActionSchema, WAY_IDS, type EveningResponse, type RoomView } from '@aincrad/shared';
@@ -112,8 +114,9 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     after: z.coerce.number().int().nonnegative().optional(),
   });
   app.get('/api/dashboard', async (req, reply) => {
-    const sub = parse(subscription, req.query);
-    return packed(req, reply, await dashboard(requireAccount(req).id, sub));
+    const sub = parse(subscription, req.query), account = requireAccount(req);
+    atTheScreen(db, account.id, now());
+    return packed(req, reply, await dashboard(account.id, sub));
   });
 
   /** What happened while one was away, with the fight that came nearest to a death (A62); null when there is nothing to tell. */
@@ -163,9 +166,27 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const account = requireAccount(req);
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (typeof body.name !== 'string' || typeof body.startingWeapon !== 'string') throw new GameError('invalid_request');
-    await createCharacter(db, account.id, body as never, now(), req.ip);
+    const { invite, ...asked } = body;
+    const id = await createCharacter(db, account.id, asked as never, now(), req.ip);
+    // whose link they came by: whatever becomes of it, the character is there
+    if (typeof invite === 'string' && INVITE_CODE.test(invite)) await cameByInvite(db, account.id, id, invite, now()).catch((err) => req.log.error({ err }, 'an invitation came to nothing'));
     reply.code(201);
     return dashboard(account.id);
+  });
+
+  /** One's own link, and who has come by it (A81). */
+  app.get('/api/invites', async (req) => inviteView(db, requireAccount(req).id));
+  /** Whose link somebody has come by, asked before they are signed in. */
+  app.get('/api/invites/:code', async (req) => {
+    const { code } = req.params as { code: string }, by = INVITE_CODE.test(code) ? await inviter(db, code) : null;
+    if (!by) throw new GameError('not_found');
+    if (!req.account) atTheDoor(db, 'invited', now());
+    return by;
+  });
+  /** For whoever runs the game (ADMIN_ACCOUNTS); nobody else is told that there is one. */
+  app.get('/api/report', async (req) => {
+    if (requireAccount(req).role !== 'admin') throw new GameError('not_found');
+    return report(db, now());
   });
 
   app.post('/api/character/growth', mutateLimit, async (req) => {
@@ -823,10 +844,10 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     /** QA only: wounds the caller has left a great beast in the steps before this one; as many as it has bring it down */
     app.post('/api/dev/beast', async (req) => {
       const account = requireAccount(req);
-      const { id, wounds } = parse(z.object({ id: z.string().refine((x) => !!getBeast(x)), wounds: z.number().int().min(0).max(30) }), req.body);
+      const { id, wounds, round } = parse(z.object({ id: z.string().refine((x) => !!getBeast(x)), wounds: z.number().int().min(0).max(30), round: z.number().int().min(1).max(5).optional() }), req.body);
       const ch = await findLivingCharacter(db, account.id);
       if (!ch) throw new GameError('no_character');
-      await devBeast(db, ch, id, wounds, now());
+      await devBeast(db, ch, id, wounds, now(), round);
       return { ok: true };
     });
     /** QA only: pin the origin (attributes, features, character seed) of the next character this account creates */

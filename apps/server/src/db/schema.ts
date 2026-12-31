@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  bigint, bigserial, boolean, check, customType, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
+  type AnyPgColumn, bigint, bigserial, boolean, check, customType, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import type { Attributes, GrowthPackage, LearntWay, WayId, MemberTimelineView, NpcPlan, OperationPlan, PartyPurpose, RiskLevel, WeaponType } from '@aincrad/shared';
 import type { AttackFamiliarity, AttackStats, CombatInit, Command, HuntingPolicy, HuntState, Tactics, TraceBout, NpcCareer, QuestRun, WorldState } from '@aincrad/game-engine';
@@ -19,7 +19,25 @@ export const accounts = pgTable('accounts', {
   knowledgeSeenAt: ts('knowledge_seen_at'),
   /** quests heard of after this are shown as new (A46) */
   questsSeenAt: ts('quests_seen_at'),
+  /** its own link to give to others, made when it is first looked at (A81) */
+  inviteCode: text('invite_code').unique(),
+  /** whose link brought it here */
+  invitedBy: uuid('invited_by').references((): AnyPgColumn => accounts.id, { onDelete: 'set null' }),
 });
+
+/** The days an account was there, and for how many minutes the game was on its screen (A81, services/visits.ts). */
+export const accountDays = pgTable('account_days', {
+  accountId: uuid('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  day: date('day', { mode: 'string' }).notNull(),
+  minutes: integer('minutes').notNull(),
+}, (t) => [primaryKey({ columns: [t.accountId, t.day] }), index('account_days_day_idx').on(t.day)]);
+
+/** How often the game was opened by somebody who was not signed in, on a day: nobody is told apart. */
+export const doorDays = pgTable('door_days', {
+  day: date('day', { mode: 'string' }).notNull(),
+  door: text('door', { enum: ['front', 'invited'] }).notNull(),
+  n: integer('n').notNull(),
+}, (t) => [primaryKey({ columns: [t.day, t.door] })]);
 
 export const authIdentities = pgTable('auth_identities', {
   provider: text('provider', { enum: ['google', 'dev', 'password'] }).notNull(),
@@ -306,18 +324,21 @@ export const worldThanks = pgTable('world_thanks', {
   claimedAt: ts('claimed_at'),
 }, (t) => [primaryKey({ columns: [t.characterId, t.incident] })]);
 
-/** How it stands with a great beast of the field (A76). No row: nobody has wounded it yet. It falls once, for everybody. */
+/** How it stands with a great beast of the field (A76). No row: nobody has wounded it yet. It falls for everybody; another of its kind that comes later has a row of its own (A82). */
 export const fieldBeasts = pgTable('field_beasts', {
-  beast: text('beast').primaryKey(),
+  beast: text('beast').notNull(),
+  /** the first of its kind, the second, … */
+  round: integer('round').notNull().default(1),
   wounds: integer('wounds').notNull().default(0),
   fallenAt: ts('fallen_at'),
   /** the ground it fell on, where something of it stays */
   areaId: text('area_id'),
-});
+}, (t) => [primaryKey({ columns: [t.beast, t.round] })]);
 /** One meeting with it: a character has at most one in a step of the world. The name stays as it was that day. */
 export const fieldBeastMeetings = pgTable('field_beast_meetings', {
   beast: text('beast').notNull(),
   characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  round: integer('round').notNull().default(1),
   step: integer('step').notNull(),
   /** the part of its life it was in, counted from 0 */
   stage: integer('stage').notNull(),
@@ -327,13 +348,14 @@ export const fieldBeastMeetings = pgTable('field_beast_meetings', {
   name: text('name').notNull(),
   at: ts('at').notNull(),
 }, (t) => [primaryKey({ columns: [t.beast, t.characterId, t.step] }), index('field_beast_meetings_character_idx').on(t.characterId)]);
-/** Whether a character goes after a beast, and whether it has been thanked for its part. */
+/** Whether a character goes after a beast, and whether it has been thanked for its part. Said of each of its kind anew: the risk is another one. */
 export const fieldBeastHunters = pgTable('field_beast_hunters', {
   characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
   beast: text('beast').notNull(),
+  round: integer('round').notNull().default(1),
   seeking: boolean('seeking').notNull().default(false),
   thankedAt: ts('thanked_at'),
-}, (t) => [primaryKey({ columns: [t.characterId, t.beast] })]);
+}, (t) => [primaryKey({ columns: [t.characterId, t.beast, t.round] })]);
 
 /** One name on the monument, as it was that day */
 export interface MonumentName {

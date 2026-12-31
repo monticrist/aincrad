@@ -280,7 +280,7 @@ export async function takeThanks(db: Db, accountId: string, key: string, now: Da
       if (await standingIn(tx, ch) !== due.beast.town) throw new GameError('quest_away');
       await assertInTown(tx, ch.id);
       const rewardKo = payText(due.pay);
-      await thankedFor(tx, ch.id, due.beast.id, now);
+      await thankedFor(tx, ch.id, due.beast.id, due.round, now);
       await grant(tx, ch, due.pay, now, due.beast.floor, 'bounty');
       await addEvent(tx, ch.id, 'incident_thanked', { incidentKo: due.beast.nameKo, payKo: rewardKo }, now);
       await audit(tx, accountId, 'world.thanks', { characterId: ch.id, beast: due.beast.id });

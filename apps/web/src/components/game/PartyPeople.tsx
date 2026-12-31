@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { PARTY_ENTRIES, PARTY_PURPOSES, ROLE_IDS, ko, type PartyEntry, type PartyPurpose, type PartyResponse, type PartyView, type RoleId } from '@aincrad/shared';
 import { BALANCE } from '@aincrad/game-data/public';
 import { api } from '../../api/client.ts';
@@ -192,6 +193,7 @@ function Invite({ res, own, look, setLook, act, busy, blocked, sent }: {
         <Button size="sm" type="submit" busy={busy === `invite-${name.trim()}`} disabled={!name.trim() || !!blocked}>{W.invite}</Button>
         <FloorPick res={res} own={own} look={look} setLook={setLook} />
       </form>
+      <p className="faint">{W.outside} <Link to="/account#invite">{ko.invite.link}</Link></p>
       <strong>{W.seekers}</strong>
       {res.seekers.length === 0 && <p className="faint">{W.noSeekers}</p>}
       <MoreList items={rows} {...PEOPLE} keep={(r) => r.sent}>{(r) => r.row}</MoreList>

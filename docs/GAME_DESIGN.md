@@ -680,6 +680,9 @@ there, and its towns fare accordingly: supplies cost less or more, and where it 
 come up that everybody hunting there ends together or fails to, each with two aftermaths, and whoever lent a hand is thanked. A trader goes
 from town to town with weapons sold nowhere else. News is told only of places one knows, and nobody is ranked. [WORLD.md](WORLD.md)
 
+Whoever comes late finds something left to do together: days after a great beast of the field has fallen another of its kind is there (A82).
+A floor's boss falls once and for all.
+
 ## 9. Quests (A46, A47, A49)
 But for the one a new character is asked into (A61, 3.0), stories are come upon, not listed: by mapping a ground, coming into a town, finding something, ending another story, or stopping at a place on the way (A77, A78). A new
 player sees the strategy quest alone, and nothing says that there is more. What they ask for fills by itself during ordinary

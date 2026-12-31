@@ -1,7 +1,7 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
@@ -59,6 +59,7 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
       }
     }
     if (req.url.startsWith('/api/')) req.account = await resolveSession(ctx.db, req, ctx.now());
+    if (req.account && ctx.config.ADMIN_ACCOUNTS.includes(req.account.id)) req.account.role = 'admin';
   });
 
   app.setErrorHandler((err, req, reply) => {
@@ -91,14 +92,18 @@ export async function buildApp(ctx: AppContext, opts: { logger?: boolean } = {})
     : ctx.config.NODE_ENV === 'production' ? resolve(dirname(fileURLToPath(import.meta.url)), '../../web/dist') : null;
   if (webDist && existsSync(resolve(webDist, 'index.html'))) {
     const hashed = resolve(webDist, 'assets') + sep;
+    // whoever shows a link to the game (a messenger) takes the picture only from a full address
+    const page = readFileSync(resolve(webDist, 'index.html'), 'utf8').replace('content="/share.jpg"', `content="${ctx.config.PUBLIC_ORIGIN}/share.jpg"`);
+    const sendPage = (reply: FastifyReply) => reply.code(200).header('cache-control', 'no-cache').type('text/html; charset=utf-8').send(page);
+    app.get('/', (_req, reply) => sendPage(reply));
     await app.register(fastifyStatic, {
-      root: webDist, wildcard: false, cacheControl: false,
+      root: webDist, wildcard: false, cacheControl: false, index: false, globIgnore: ['index.html'],
       // The build puts a hash into the name of everything under assets/: such a file never changes. The rest is asked for again.
       setHeaders: (reply, path) => { void reply.header('cache-control', path.startsWith(hashed) ? 'public, max-age=31536000, immutable' : 'no-cache'); },
     });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'not_found', message: 'not found' });
-      return reply.sendFile('index.html');
+      return sendPage(reply);
     });
   } else {
     app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: 'not_found', message: 'not found' }));

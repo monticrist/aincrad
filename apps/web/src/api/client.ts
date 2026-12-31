@@ -1,4 +1,5 @@
 import type {
+  InviteView, ReportView,
   ApiError, ClimbResponse, FloorsResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreasResponse, HuntingPolicy, InfoPurchaseResult,
   KnowledgeResponse, MarketResponse, MeResponse, ShopResponse, WorldNewsResponse, WeaponType, PartyEntry, PartyNotice, PartyPurpose, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
   AwayView, OpeningAnswer, QuestsResponse, EveningAct, EveningResponse, RoomView, MeetingResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
@@ -30,6 +31,9 @@ async function call<T>(method: 'GET' | 'POST', url: string, body?: unknown): Pro
 }
 
 export const api = {
+  invites: () => call<InviteView>('GET', '/api/invites'),
+  inviter: (code: string) => call<{ name: string }>('GET', `/api/invites/${encodeURIComponent(code)}`),
+  report: () => call<ReportView>('GET', '/api/report'),
   climb: (floor?: number) => call<ClimbResponse>('GET', `/api/climb${floor ? `?floor=${floor}` : ''}`),
   setLastAttack: (seek: boolean) => call<RaidResponse>('POST', '/api/raid/last-attack', { seek }),
   sayWords: (line: string | null) => call<RaidResponse>('POST', '/api/raid/words', { line }),
@@ -111,8 +115,8 @@ export const api = {
   origin: () => call<OriginView>('GET', '/api/characters/origin'),
   rerollOrigin: () => call<OriginView>('POST', '/api/characters/origin', {}),
   /** `origin`: the draw on the screen, so that no other one becomes the character */
-  createCharacter: (name: string, startingWeapon: string, origin: string) =>
-    call<DashboardResponse>('POST', '/api/characters', { name, startingWeapon, origin }),
+  createCharacter: (name: string, startingWeapon: string, origin: string, invite: string | null) =>
+    call<DashboardResponse>('POST', '/api/characters', { name, startingWeapon, origin, ...(invite && { invite }) }),
   chooseGrowth: (choiceId: string, optionIndex: number) =>
     call<DashboardResponse>('POST', '/api/character/growth', { choiceId, optionIndex }),
   life: (action: import('@aincrad/shared').LifeAction) =>

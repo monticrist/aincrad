@@ -6,6 +6,7 @@ import { settleDueAuctions } from './services/market.ts';
 import { keepReplays, settleDueBattles } from './services/battle.ts';
 import { settleNpcCareers } from './services/npcCareer.ts';
 import { keepAppointments } from './services/raid.ts';
+import { writeVisits } from './services/visits.ts';
 
 /**
  * What has to happen whether or not anybody asks for it. What has its hour comes first: a fight that is over leaves the
@@ -14,6 +15,7 @@ import { keepAppointments } from './services/raid.ts';
 const STEPS: [string, (db: Db, now: Date) => Promise<number | void>][] = [
   ['battles', settleDueBattles], ['appointments', keepAppointments], ['auctions', settleDueAuctions], ['replays', keepReplays],
   ['world', turnWorld], ['activities', settleOverdue], ['careers', settleNpcCareers],
+  ['visits', writeVisits],
 ];
 
 /** Once through everything. A step that fails is reported and holds up none of the others: a raid sets out all the same. */

@@ -47,6 +47,7 @@ accounts (1) ──< characters        — status alive|dead; partial unique ind
 accounts (1) ──< account_knowledge  — survives character death
 characters (1) ──< character_skills, level_up_choices, character_events, activities(0..1)
 world_floors                        — shared world progression
+accounts.invited_by                 — whose link brought it here (A81); account_days, door_days: how many came, on which days
 ```
 
 Account ID ≠ character ID. Multiple characters per account are supported by the schema; the single-living rule is a
@@ -219,6 +220,16 @@ version), `combat-fingerprint.mjs` and `decision-fingerprint.mjs`: not one value
   the server refuses to start in production with `DEV_LOGIN=true`.
 - Secrets from environment only. `.env.example` has placeholders.
 - `audit_log` records logins, character creation/death, level choices.
+
+- New password accounts are counted per address and day (`SIGNUPS_PER_DAY`), and closed once there is Google (`PASSWORD_SIGNUP`).
+
+### Little traffic between server and database (2026-12-31)
+A free database allows 5 GB a month out of it, and a page asks every 15 seconds. Three things are large and read with nearly every
+question: the state of the running hunt, the careers of the hired people, and all that an account knows. `db/kept.ts` keeps what it
+last read of them and asks the database only whether the line is still the same (`xmin` and `ctid` say so, whoever wrote it); what has
+changed is sent. What it gives out is a copy, with the keys in the order the database has them, so that a hunt comes out the same
+from either (`kept.api.test.ts`). Weighed with `scripts/db-traffic.mjs`, one at the screen with a party of six: 13.6 MB an hour for a
+new character and 13.2 for one who knows two floors; before it was 82 to 96.
 
 ### Many at once
 - Every row lock is `FOR NO KEY UPDATE`. `FOR UPDATE` would also hold up inserts that merely refer to the row (an event about

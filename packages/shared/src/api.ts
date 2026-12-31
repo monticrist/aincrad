@@ -281,6 +281,21 @@ export interface MeResponse {
   devAccessCodeRequired: boolean;
 }
 
+/** One's own link to give to others, and who has come by it (A81). */
+export interface InviteView {
+  /** the address is /i/<code> */
+  code: string;
+  came: { name: string; level: number; alive: boolean }[];
+}
+
+/** How many come, how far they get and where they stop; for whoever runs the game. It names nobody. */
+export interface ReportView {
+  people: number;
+  steps: { k: 'account' | 'character' | 'hunt' | 'level3' | 'again' | 'level5' | 'story' | 'level8' | 'raid'; /** how many got this far */ n: number; /** how many got no further and have not been back for three days */ stopped: number }[];
+  /** the latest first, as days go in Korea */
+  days: { day: string; /** opened without being signed in */ door: number; links: number; /** accounts made */ fresh: number; invited: number; players: number; /** of them, those of an earlier day */ back: number; minutes: number }[];
+}
+
 export interface GrowthPackage {
   archetype: GrowthArchetype;
   deltas: Partial<Record<AttributeKey, number>>;
@@ -730,8 +745,10 @@ export interface BeastView {
   id: string;
   floor: number;
   nameKo: string;
+  /** the how-manieth of its kind (A82) */
+  round: number;
   look: MonsterSprite;
-  /** what goes round about it, and how it is seen now; once it has fallen, what stayed of it */
+  /** what goes round about it, and how it is seen now; once it has fallen, whether that was the last of them, and what stayed of it */
   leadKo: string;
   textKo: string;
   /** the ground it is on now, or fell on. Null: one the character cannot find */
@@ -759,8 +776,11 @@ export interface BeastView {
   barsKo: string | null;
   fallenAt: string | null;
   /** on the page of the news: whoever wounded it, by the time of their first wound */
-  names?: { name: string; mine?: true; last?: true }[];
+  names?: BeastHunterView[];
+  /** and those before it that have fallen, the latest first */
+  before?: { round: number; fallenAt: string; names: BeastHunterView[] }[];
 }
+export interface BeastHunterView { name: string; mine?: true; last?: true }
 export interface WorldNewsView { kind: 'incident' | 'ground' | 'town' | 'trader' | 'beast'; tone: 'good' | 'bad' | 'plain'; textKo: string; /** says only where a beast was seen */ where?: true }
 export interface WorldView {
   floor: number;

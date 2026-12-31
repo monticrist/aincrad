@@ -126,7 +126,7 @@ describe('a great beast that roams the first floor (A76)', () => {
     const wound = (p: typeof a, step: number) => w.db.insert(fieldBeastMeetings).values({ beast: TREE.id, characterId: p.id, step, stage: 0, won: true, areaId: beastGround(TREE, step), name: p === a ? 'Early' : 'Late', at: new Date(worldStepStart(step) + HOUR) });
     const before = (await w.db.select().from(fieldBeastMeetings)).length, from = BASE + 7 - total;
     for (let i = before; i < total - 1; i++) await wound(a, from + i);
-    await w.db.insert(fieldBeasts).values({ beast: TREE.id, wounds: total - 1 }).onConflictDoUpdate({ target: fieldBeasts.beast, set: { wounds: total - 1 } });
+    await w.db.insert(fieldBeasts).values({ beast: TREE.id, wounds: total - 1 }).onConflictDoUpdate({ target: [fieldBeasts.beast, fieldBeasts.round], set: { wounds: total - 1 } });
     await w.db.insert(fieldBeastHunters).values({ characterId: a.id, beast: TREE.id, seeking: true });
     // back on the first ground of its round, with one wound to go
     w.at(BASE + 7);
@@ -164,6 +164,58 @@ describe('a great beast that roams the first floor (A76)', () => {
     expect(await b.says('/api/world/thanks', { id })).not.toBe('ok');
     expect((await a.get<RoomView>('/api/room')).things.map((x) => x.kind)).toContain('bough');
     expect((await other.get<RoomView>('/api/room')).things.map((x) => x.kind)).not.toContain('bough');
+  });
+
+  it('is followed by another of its kind, which nobody goes after without saying so again (A82)', async () => {
+    const rest = BALANCE.world.beast.rest[0]!, fell = BASE + 7, a = await w.player('Again'), b = await w.player('Newer');
+    const old = await w.db.select().from(fieldBeastMeetings);
+    // settling five days of the hunts from before is not the subject
+    await w.db.delete(activities);
+    // so long nothing is there, and its page says that it may not have been the last
+    w.at(fell + rest - 1, 1);
+    expect(await a.beast()).toBeNull();
+    expect((await a.get<WorldNewsResponse>('/api/world/news')).beast).toMatchObject({ round: 1, leadKo: TREE.again.waitKo, textKo: TREE.stays.textKo });
+    expect(await a.seek(TREE.id)).toBe('beast_fallen');
+
+    // then there it is, whole again, on the ground whose turn it is, and the way the first one was is not lost
+    const step = fell + rest, here = beastGround(TREE, step);
+    w.at(step, 0.5);
+    for (const p of [a, b]) await p.learn(visited('f1-west-field'), ...cells('f1-west-field'), ...TREE.grounds.map(visited));
+    expect(await a.beast()).toMatchObject({ round: 2, wounds: 0, mine: 0, seeking: false, met: null, fallenAt: null, textKo: TREE.stages[0]!.signKo, leadKo: TREE.again.leadKo, area: { id: here } });
+    const news = await a.get<WorldNewsResponse>('/api/world/news');
+    expect(news.steps[0]!.news.map((n) => n.textKo)).toContain(TREE.again.comesKo);
+    expect(news.beast!.names).toEqual([]);
+    expect(news.beast!.before).toMatchObject([{ round: 1, names: [{ name: 'Early' }, { name: 'Hunter' }, { name: 'Late', last: true }] }]);
+    expect((await a.grounds()).areas.find((x) => x.id === TREE.grounds[0])!.stays?.nameKo).toBe(TREE.stays.nameKo);
+
+    // whoever went after the first has not said it of this one
+    const [late] = await w.db.select().from(characters).where(eq(characters.name, 'Late'));
+    expect((await w.db.select().from(fieldBeastHunters).where(eq(fieldBeastHunters.characterId, late!.id))).map((h) => [h.round, h.seeking])).toEqual([[1, true]]);
+    expect(await a.seek(TREE.id)).toBe('ok');
+    await a.hunt(here);
+    await b.hunt(here);
+    w.at(step, 5.9);
+    await a.dash();
+    await b.dash();
+    expect(await a.met()).toMatchObject([{ round: 2, step, stage: 0, won: true, areaId: here }]);
+    expect(await b.met()).toEqual([]);
+    expect((await w.db.select().from(fieldBeasts)).map((r) => [r.round, r.wounds, !!r.fallenAt]).sort()).toEqual([[1, beastWounds(TREE), true], [2, 1, false]]);
+    expect((await w.db.select().from(fieldBeastMeetings)).filter((m) => m.round === 1)).toEqual(old);
+
+    // it falls like the first, both stay standing, and each is thanked for by itself
+    for (const p of [a, b]) await p.says('/api/activity/stop', {});
+    await w.db.update(fieldBeasts).set({ wounds: beastWounds(TREE), fallenAt: w.now(), areaId: here }).where(eq(fieldBeasts.round, 2));
+    w.at(step + 1, 1);
+    const stands = (await a.grounds()).areas.filter((x) => x.stays).map((x) => x.id);
+    expect(stands.sort()).toEqual([...new Set([TREE.grounds[0]!, here])].sort());
+    await w.db.update(characters).set({ town: TREE.town }).where(eq(characters.id, a.id));
+    const id = `beast:${TREE.id}`, col = (await a.dash()).character!.col;
+    expect((await a.dash()).around!.thanks).toMatchObject([{ id, wounds: 1, ready: true }]);
+    expect(await a.says('/api/world/thanks', { id })).toBe('ok');
+    expect((await a.dash()).character!.col - col).toBe(beastThanks(TREE, 1).col);
+    expect(await a.says('/api/world/thanks', { id })).toBe('not_found');
+    expect(await a.beast()).toBeNull();
+    expect((await a.get<WorldNewsResponse>('/api/world/news')).beast).toMatchObject({ round: 2, names: [{ name: 'Again', mine: true, last: true }], before: [{ round: 1 }] });
   });
 });
 
@@ -204,6 +256,14 @@ describe('a great beast that stands in the way on the second floor (A76)', () =>
     expect(await towns(p)).toContain(TARAN);
     expect(await areas(p)).toContain(LABYRINTH);
     expect(await p.events('town_found')).toContainEqual({ town: TARAN, by: 'map', areaId: GORGE });
+
+    // the next one stands in the same gorge and bars nothing any more, not even to whoever comes late (A82)
+    w.at(BASE + 1 + BALANCE.world.beast.rest[1]!, 1);
+    const late = await w.player('Latecomer', { floor: 2, level: 12, team: false });
+    await late.learn(...known);
+    expect(await late.beast()).toMatchObject({ id: BOLT.id, round: 2, wounds: 0, barsKo: null, leadKo: BOLT.again.leadKo });
+    expect((await late.grounds()).areas.find((a) => a.id === GORGE)!.stays).toMatchObject({ nameKo: BOLT.stays.nameKo });
+    expect(await areas(late)).toContain(LABYRINTH);
   });
 });
 

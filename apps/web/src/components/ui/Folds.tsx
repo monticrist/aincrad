@@ -18,7 +18,7 @@ export interface Fold {
  * controls. One is open at a time, so the list stays as long as it is.
  */
 export function Folds({ items, open, onOpen, label, level = 'h3' }: {
-  items: readonly Fold[]; open: string | null; onOpen: (id: string | null) => void; label?: string; level?: 'h2' | 'h3';
+  items: readonly Fold[]; open: string | null; onOpen: (id: string | null) => void; label?: string; level?: 'h2' | 'h3' | 'h4';
 }) {
   const H = level;
   return (

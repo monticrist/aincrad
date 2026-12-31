@@ -13,6 +13,7 @@ import { TrainingStage } from '../components/game/TrainingStage.tsx';
 import { WeaponGlyph } from '../components/game/WeaponGlyph.tsx';
 import { AttributeTable, StatusMark } from '../components/game/AttributeTable.tsx';
 import { StatusHelp, StatusSummary, WeaponGuide } from '../components/game/WeaponGuide.tsx';
+import { invite } from '../lib/invite.ts';
 
 const C = ko.create;
 const VIEWS = ['self', 'stats', 'weapon'] as const;
@@ -88,7 +89,7 @@ export function CreateCharacterPage() {
     if (!valid || !weapon || !origin || busy) return;
     setBusy('create');
     setError(null);
-    const err = await mutate(() => api.createCharacter(name.trim(), weapon, origin.draw));
+    const err = await mutate(() => api.createCharacter(name.trim(), weapon, origin.draw, invite()));
     // Drawn anew elsewhere: show what is pending now, and let the player decide again.
     if (err === 'origin_changed') { setPicked(weapon); setNews(null); await load(); }
     setBusy(null);

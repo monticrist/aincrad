@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BALANCE, FIELD_BEASTS, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, QUESTS, SOURCE_PEOPLE, beastWounds, getBeast, shopWeapon, type FieldBeastDef } from '@aincrad/game-data';
-import { STARTING_POLICY, beastGround, beastStage, beastThanks, fieldMonster, getTown, npcAlly, simulateHunting, townFragment, type HuntState } from '../src/index.ts';
+import { STARTING_POLICY, beastGround, beastRound, beastStage, beastThanks, fieldMonster, getTown, npcAlly, simulateHunting, townFragment, type HuntState } from '../src/index.ts';
 import { liveState } from './hunting-helpers.ts';
 
 /** The great beasts of the field (A76). How strong they are is measured by scripts/beast-trials.mjs; what a meeting is, is held to here. */
@@ -42,7 +42,7 @@ describe('the great beasts of the field (A76)', () => {
   });
 
   it('are told of without a name of the source works, and briefly enough for a phone', () => {
-    for (const b of FIELD_BEASTS) for (const text of [b.leadKo, b.thanksKo, b.stays.nameKo, b.stays.textKo, b.bars?.wordKo ?? '', ...b.stages.flatMap((s) => [s.signKo, s.overKo])]) {
+    for (const b of FIELD_BEASTS) for (const text of [b.leadKo, b.thanksKo, b.stays.nameKo, b.stays.textKo, b.bars?.wordKo ?? '', b.again.waitKo, b.again.comesKo, b.again.leadKo, b.again.fallKo ?? '', ...b.stages.flatMap((s) => [s.signKo, s.overKo])]) {
       expect(text.length, text).toBeLessThanOrEqual(140);
       for (const who of SOURCE_PEOPLE) if (who.length > 2) expect(text.includes(who), who).toBe(false);
       expect(/[가-힣](이\(가\)|을\(를\)|은\(는\)|와\(과\))/.test(text), text).toBe(false);
@@ -62,6 +62,21 @@ describe('the great beasts of the field (A76)', () => {
       expect(wounds).toBe(beastWounds(b));
       expect(beastStage(b, wounds)).toBeNull();
       expect(beastStage(b, wounds + 4)).toBeNull();
+    }
+  });
+
+  it('are followed by another of their kind once the ground has rested, and by none before', () => {
+    for (const b of FIELD_BEASTS) {
+      const rest = BALANCE.world.beast.rest[b.floor - 1]!;
+      expect(rest, b.id).toBeGreaterThan(0);
+      expect(beastRound(b, [], 5)).toEqual({ round: 1, since: -Infinity });
+      // while it rests it is the one that has fallen that is told of
+      for (const step of [90, 100, 100 + rest - 1]) expect(beastRound(b, [100], step)).toEqual({ round: 1, since: -Infinity });
+      expect(beastRound(b, [100], 100 + rest)).toEqual({ round: 2, since: 100 + rest });
+      expect(beastRound(b, [100, 100 + rest + 3], 100 + 2 * rest + 2)).toEqual({ round: 2, since: 100 + rest });
+      expect(beastRound(b, [100, 100 + rest + 3], 100 + 2 * rest + 3)).toEqual({ round: 3, since: 100 + 2 * rest + 3 });
+      // looked at again later, a step of long ago is still what it was
+      expect(beastRound(b, [100, 100 + rest + 3], 40).round).toBe(1);
     }
   });
 
