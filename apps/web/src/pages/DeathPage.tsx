@@ -7,6 +7,7 @@ import { Plate } from '../components/ui/Plate.tsx';
 import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { LastFight } from '../components/game/AwayScene.tsx';
 import { DeathSummary } from '../components/game/DeathSummary.tsx';
+import { LogoutButton } from '../components/game/LogoutButton.tsx';
 
 /** Shown once after a permanent death, before a new character can be created. */
 export function DeathPage({ death }: { death: DeathView }) {
@@ -15,7 +16,7 @@ export function DeathPage({ death }: { death: DeathView }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="create">
-      <Plate title={ko.death.title} headingLevel="h1" tone="danger">
+      <Plate title={ko.death.title} headingLevel="h1" tone="danger" meta={<LogoutButton />}>
         {death.scene ? <div className="death-told"><LastFight of={death.characterId} /><DeathSummary d={death} /></div> : <DeathSummary d={death} />}
         <div className="death-actions">
           <Button

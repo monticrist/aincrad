@@ -225,6 +225,7 @@ Asked for by the owner: Google in the place of accounts without end, a game that
 - [x] A83: `/privacy`, what is kept of whoever plays, for how long and whom to write to, open to everybody; Google publishes no app without one. The address somebody signs in from is now forgotten after 90 days (it was kept for good). `privacy.spec.ts`, `google.api.test.ts`. No migration.
 - [ ] A way to delete one's own account: until there is one the owner does it by hand when asked.
 - [x] Google sign-in is on at saotrpg.online since the evening of 2026-12-31: seen from the first screen to Google's own page of consent. New accounts are made with Google only.
+- [x] Signing out from the page a character is made on, and from the page of a death: neither has a menu, and whoever pressed Google before tying their old account to it could not get back.
 - [ ] The owner's part: the new database before 2027-01-22.
 - [ ] What a raid being watched takes out of the database has not been weighed.
 

@@ -118,7 +118,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const activity = data?.character?.activity;
   useEffect(() => {
     cursor.current = undefined;
-    if (!loggedIn) look.current = { fresh: [], shown: {} };
+    // whoever signs in next is not shown how things stand with somebody else, nor that they have no character
+    if (!loggedIn) { look.current = { fresh: [], shown: {} }; setData(null); }
     if (loggedIn) void refresh();
     return () => { serial.current++; };
   }, [loggedIn, refresh]);

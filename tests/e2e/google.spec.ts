@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { MeResponse } from '@aincrad/shared';
-import { sidewaysScroll } from './fixtures.ts';
-import { newcomer } from './people.ts';
+import { answerAlone, sidewaysScroll } from './fixtures.ts';
+import { newcomer, post } from './people.ts';
 
 const screens = async (page: Page) => page.evaluate(() => document.documentElement.scrollHeight / window.innerHeight);
 
@@ -50,4 +50,26 @@ test('an account with a password can be tied to Google', async ({ page }, info) 
   await page.screenshot({ path: `test-results/screens/${info.project.name}/account-1.png` });
   await page.goto('/account?google=taken');
   await expect(page.getByRole('alert')).toContainText('다른 Google 계정을 고르세요');
+});
+
+test('whoever came in by the wrong door leaves again before they make a character', async ({ page }, info) => {
+  const id = Date.now().toString(36).slice(-7), hero = `W${id}`, name = `먼저-${id}`, password = 'seven swords and a lake';
+  // somebody has a character under a name of their own, and pressed Google first: that makes an empty account beside it
+  await post(page.request, '/api/auth/register', { name, password });
+  await post(page.request, '/api/characters', { name: hero, startingWeapon: 'dagger' });
+  await answerAlone(page.request);
+  await post(page.request, '/api/auth/dev-login', { name: `empty-${id}` });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: '새 캐릭터' })).toBeVisible();
+  const leave = page.getByRole('button', { name: '로그아웃' });
+  await expect(leave).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: '아인크라드에 들어간다' })).toBeInViewport({ ratio: 1 });
+  await leave.click();
+  // back at the way in, and what they had is there again
+  const form = page.locator('form.login-form').first();
+  await form.getByLabel('아이디', { exact: true }).fill(name);
+  await form.getByLabel('비밀번호', { exact: true }).fill(password);
+  await form.locator('button[type=submit]').click();
+  await expect(page.getByRole('region', { name: '현재 상태' }).getByText(hero)).toBeVisible();
+  await expect(page.getByRole('heading', { name: '새 캐릭터' })).toHaveCount(0);
 });

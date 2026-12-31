@@ -9,6 +9,7 @@ import { StatusLine } from '../components/ui/StatusLine.tsx';
 import { Skeleton } from '../components/ui/EmptyState.tsx';
 import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
 import { defaultOutfit } from '../components/game/hunterRig.ts';
+import { LogoutButton } from '../components/game/LogoutButton.tsx';
 import { TrainingStage } from '../components/game/TrainingStage.tsx';
 import { WeaponGlyph } from '../components/game/WeaponGlyph.tsx';
 import { AttributeTable, StatusMark } from '../components/game/AttributeTable.tsx';
@@ -98,7 +99,7 @@ export function CreateCharacterPage() {
 
   return (
     <div className="create">
-      <Plate title={C.title} headingLevel="h1">
+      <Plate title={C.title} headingLevel="h1" meta={<LogoutButton />}>
         <form className="create-form" onSubmit={submit} noValidate>
           {loadFailed && (
             <div className="create-section">

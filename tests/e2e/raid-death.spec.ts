@@ -43,6 +43,7 @@ test('a raid says what a known blow would take, and the dead read how it ended',
   await page.goto('/');
   const how = page.locator('.death .facts > div').filter({ hasText: '그 레이드' });
   await expect(how).toContainText(/제1층 보스는 쓰러지지 않았다\(체력 \d+% 남음\)\./);
+  await expect(page.getByRole('button', { name: '로그아웃' })).toBeVisible(); // there is no menu here either
   await noOverflow();
   await shot('raid-death');
   await how.getByRole('link', { name: '전투 보고 보기' }).click();
