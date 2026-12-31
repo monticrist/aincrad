@@ -1458,6 +1458,11 @@ export const ERRAND_LOTS = {
   'f2-buttons': { wants: { lesserTaurusStrikerMaterial: 8 }, gives: { col: 60, items: { cream: 5 } } },
   'f2-hoops': { wants: { taurusRingHurlerMaterial: 10 }, gives: { col: 55, items: { blackBread: 4 } } },
   'f2-litters': { wants: { taurusIronGuardMaterial: 10 }, gives: { col: 105 } },
+  'f2-turning': { wants: { rindMoldMaterial: 10 }, gives: { col: 80, items: { hollowCheese: 3 } } },
+  'f2-insoles': { wants: { backStepperMaterial: 10 }, gives: { col: 105 } },
+  'f2-vanes': { wants: { bronzeQuillMaterial: 10 }, gives: { col: 105 } },
+  'f2-curtains': { wants: { cattleGadflyMaterial: 12 }, gives: { col: 122 } },
+  'f2-hammocks': { wants: { netFighterMaterial: 10 }, gives: { col: 60, items: { healingPotion: 1 } } },
   // the third floor (A59): its materials bring 10 Col each
   'f3-treads': { wants: { barkBulwarkMaterial: 10 }, gives: { col: 130 } },
   'f3-needles': { wants: { raftSpiderMaterial: 10 }, gives: { col: 25, items: { healingPotion: 2 } } },
@@ -1486,6 +1491,7 @@ export const ERRAND_LOTS = {
  * A59, A60), or nobody would go there. Not in BALANCE, which goes to the browser: these are names of creatures.
  */
 export const MONSTER_DEARER: Readonly<Record<string, number>> = { hornDrover: 1.5, lesserTaurusStriker: 1.7, taurusRingHurler: 1.5, taurusIronGuard: 1.7,
+  backStepper: 1.25, rindMold: 1.25, bronzeQuill: 1.45, skyOx: 1.45, netFighter: 1.6, hornMask: 1.7, arenaBull: 1.6,
   fogBellow: 1.1, kopisSpider: 1.1, mistRootGuard: 1.4, barkBulwark: 1.5, raftSpider: 1.35,
   scuttleCrab: 1.25, fallenElvenGuard: 1.25, currentOtter: 1.05, fordSkipper: 1.05, reedLurker: 1.1, weirBloom: 1.2, ichthyoidCultivator: 1.4, lockShell: 1.5, ruinGolem: 1.2, nicheStinger: 1.1, dustSprayer: 1.2, hallPillarGuard: 1.4, glyphBulwark: 1.5 };
 

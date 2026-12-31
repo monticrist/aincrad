@@ -6,10 +6,10 @@ describe('first floor adventurers', () => {
   it('preserves authored recruitment responsibilities independently of growth-package preferences', () => {
     expect(NPC_ADVENTURERS.map(n => adventurer(n).role)).toEqual([
       'tank', 'tank', 'striker', 'striker', 'support', 'support',
-      // the rest of the gate town, Horunka, Razel, Medai, Tolbana, the ferry, the lamp dell; Urbus, Marome, Taran; Zumfut, the charcoal burners, Dessel (A53, A59)
+      // the rest of the gate town, Horunka, Razel, Medai, Tolbana, the ferry, the lamp dell; Urbus, Marome, the white hollow (A75), Taran; Zumfut, the charcoal burners, Dessel (A53, A59)
       'support', 'tank', 'striker', 'striker', 'tank', 'striker', 'striker', 'support', 'striker', 'tank', 'support',
       'tank', 'striker', 'support', 'striker', 'support', 'tank', 'striker',
-      'tank', 'striker', 'support', 'striker', 'tank', 'striker', 'support', 'tank', 'striker',
+      'tank', 'striker', 'support', 'striker', 'tank', 'striker', 'support', 'striker', 'support', 'tank', 'striker',
       'striker', 'support', 'tank', 'tank', 'striker', 'tank', 'support',
       // Rovia, the locks, Usco; Karluin, the old wall, Mananarena (A60)
       'striker', 'striker', 'support', 'tank', 'striker', 'striker', 'support',

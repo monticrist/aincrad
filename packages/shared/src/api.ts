@@ -477,7 +477,7 @@ export type StageEventView = StagePayload & {
 /** Backdrop family of a field, and silhouette family of what lives there. Generic on purpose: neither says more than a sighting. */
 export const FIELD_SCENES = ['meadow', 'forest', 'ruins', 'crag', 'marsh'] as const;
 export type FieldScene = (typeof FIELD_SCENES)[number];
-export const MONSTER_SPRITES = ['beast', 'goat', 'canine', 'bird', 'plant', 'humanoid', 'insect', 'beetle', 'worm', 'slime', 'elemental'] as const;
+export const MONSTER_SPRITES = ['beast', 'goat', 'canine', 'bird', 'plant', 'humanoid', 'insect', 'beetle', 'worm', 'slime', 'elemental', 'cattle', 'bullLord', 'bullLordHurt', 'boarLord'] as const;
 export type MonsterSprite = (typeof MONSTER_SPRITES)[number];
 
 type StagePayload =

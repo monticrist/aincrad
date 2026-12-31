@@ -672,7 +672,7 @@ export async function battleView(db: Db, accountId: string, battleId: string, si
     return {
       id: u.id, side: u.side, kind: u.kind, role: u.role as RoleId | null, nameKo: u.side === 'enemy' && strange(u.monsterId, 'sighted') ? ko.party.unknownEnemy : u.nameKo, partyId: u.partyId,
       maxHp: u.side === 'ally' ? u.maxHp : null, isMe: Boolean(mine && mine.unitId === u.id),
-      ...(u.side === 'ally' ? { weapon: u.weaponType ?? null, body: bodyRadius(u) } : { sprite: mon?.sprite ?? null, boss: Boolean(mon?.boss), body: bodyRadius(u) }),
+      ...(u.side === 'ally' ? { weapon: u.weaponType ?? null, body: bodyRadius(u) } : { sprite: mon?.art ?? mon?.sprite ?? null, boss: Boolean(mon?.boss), body: bodyRadius(u) }),
     };
   });
   const enemyIds = new Set(s.units.filter((u) => u.side === 'enemy').map((u) => u.id));

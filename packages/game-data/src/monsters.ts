@@ -103,7 +103,10 @@ export interface MonsterDef {
   field?: { hp: number; atk: number; intervalMs?: number };
   id: string;
   nameKo: string;
+  /** its family: what is learned of one of them helps with the others */
   sprite: MonsterSprite;
+  /** how it is drawn, where that is not how its family is */
+  art?: MonsterSprite;
   level: number;
   hp: number;
   atk: number;

@@ -463,8 +463,8 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
       case 'enc': {
         monId = e.mon;
         const m = getMonster(e.mon);
-        const others = e.others?.map((id) => getMonster(id)!).map((o) => ({ name: o.nameKo, sprite: o.sprite }));
-        return { t: e.t, k: 'enc', ...(others && { others }), ...(e.variant && { variant: e.variant }), ...(e.chief && { chief: 1 as const }), ...(e.m !== undefined && { m: e.m }), name: (e.chief ? '우두머리 ' : '') + (e.variant === 'fruit' ? '열매 달린 ' : e.variant === 'flower' ? '꽃 핀 ' : '') + (m?.nameKo ?? '?'), sprite: m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
+        const others = e.others?.map((id) => getMonster(id)!).map((o) => ({ name: o.nameKo, sprite: o.art ?? o.sprite }));
+        return { t: e.t, k: 'enc', ...(others && { others }), ...(e.variant && { variant: e.variant }), ...(e.chief && { chief: 1 as const }), ...(e.m !== undefined && { m: e.m }), name: (e.chief ? '우두머리 ' : '') + (e.variant === 'fruit' ? '열매 달린 ' : e.variant === 'flower' ? '꽃 핀 ' : '') + (m?.nameKo ?? '?'), sprite: m?.art ?? m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
       }
       case 'hit': return {
         t: e.t, k: 'hit', ...(e.way && { way: e.way }), ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),

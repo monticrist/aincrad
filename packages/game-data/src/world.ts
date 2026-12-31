@@ -24,7 +24,7 @@ export interface IncidentDef {
 }
 
 const CITY = 'f1-town-of-beginnings', HORUNKA = 'f1-horunka', RAZEL = 'f1-razel', MEDAI = 'f1-medai', TOLBANA = 'f1-tolbana', FERRY = 'f1-reed-ferry', LAMPS = 'f1-lamp-dell';
-const URBUS = 'f2-urbus', MAROME = 'f2-marome', TARAN = 'f2-taran';
+const URBUS = 'f2-urbus', MAROME = 'f2-marome', HOLLOW = 'f2-white-hollow', TARAN = 'f2-taran';
 const ZUMFUT = 'f3-zumfut', KILN = 'f3-kiln-hollow', DESSEL = 'f3-dessel';
 const ROVIA = 'f4-rovia', SLUICE = 'f4-sluice-dell', USCO = 'f4-usco';
 const KARLUIN = 'f5-karluin', MOSS = 'f5-moss-wall', MANANA = 'f5-mananarena';
@@ -133,7 +133,35 @@ export const INCIDENTS: readonly IncidentDef[] = [
     startKo: '사바나의 풀이 물결처럼 눕는다. 바람은 없다.',
     laterKo: '울타리의 첫 줄이 넘어갔다. 마로메 사람들이 둘째 줄에 어깨를 대고 있다.',
     won: { textKo: '떼는 물가에서 멈춰 섰다. 이튿날 아침 우유 통이 모자랐다.' },
-    lost: { textKo: '울타리가 두 줄 다 넘어갔다. 마로메는 소를 찾으러 다니느라 비어 있다.' },
+    lost: { textKo: '울타리가 두 줄 다 넘어갔다. 마로메는 소를 찾으러 다니느라 비어 있다.', then: 'f2-drowned-fence' },
+  },
+  {
+    id: 'f2-drowned-fence', floor: 2, nameKo: '물에 뜬 울타리', areaId: 'f2-wet-pasture', town: MAROME, steps: 2,
+    startKo: '젖은 목장의 소들이 물 밖으로 나오지 못한다. 물가가 온통 웅웅거린다.',
+    laterKo: '소들이 목까지 잠겼다. 목동들이 연기를 피우며 울타리를 따라 걷는다.',
+    won: { textKo: '소들이 제 발로 걸어 나왔다. 아이들이 연기 냄새가 밴 우유를 찾는다.' },
+    lost: { textKo: '말뚝이 물에 떠다닌다. 마로메는 남은 소를 산기슭으로 옮기고 있다.' },
+  },
+  {
+    id: 'f2-hollow-breath', floor: 2, nameKo: '굴이 숨을 들이쉴 때', areaId: 'f2-echo-cave', town: HOLLOW, steps: 2,
+    startKo: '하얀굴 안쪽으로 바람이 빨려 든다. 등불이 모두 안쪽으로 눕는다.',
+    laterKo: '치즈 선반을 문가로 옮겼다. 안쪽 굴에는 둘씩 짝을 지어 들어간다.',
+    won: { textKo: '바람이 바깥으로 돌아섰다. 선반을 제자리에 놓고 빈 칸에 이름을 적는다.' },
+    lost: { textKo: '안쪽 굴을 널빤지로 막았다. 하루에 한 번씩 안에서 두드리는 소리가 난다.' },
+  },
+  {
+    id: 'f2-iron-rain', floor: 2, nameKo: '쇠로 된 비', areaId: 'f2-mesa-top', town: URBUS, steps: 2,
+    startKo: '울바스의 꼭대기에 쇠로 된 깃이 떨어진다. 빨래를 널던 사람들이 층계로 뛰어 들어왔다.',
+    laterKo: '꼭대기로 가는 문을 닫았다. 지붕을 때리는 소리가 밤새 그치지 않는다.',
+    won: { textKo: '비가 그쳤다. 아이들이 깃을 주우러 꼭대기로 올라간다.' },
+    lost: { textKo: '꼭대기 층을 비웠다. 하늘을 보려면 아래쪽 문까지 내려가야 한다.' },
+  },
+  {
+    id: 'f2-empty-seats', floor: 2, nameKo: '빈 자리의 발소리', areaId: 'f2-arena', town: TARAN, steps: 3,
+    startKo: '투기장에서 발 구르는 소리가 타란까지 온다. 아무도 앉아 있지 않은 자리에서 나는 소리다.',
+    laterKo: '발소리에 박자가 생겼다. 광장의 사람들이 저도 모르게 발을 맞추고 있다.',
+    won: { textKo: '소리가 그쳤다. 모래판이 다시 반반해졌다고 한다.' },
+    lost: { textKo: '투기장의 문이 안에서 잠겼다. 소리는 그치지 않는다.' },
   },
   {
     id: 'f2-shelf-roots', floor: 2, nameKo: '선반이 우는 밤', areaId: 'f2-ledge-wood', town: URBUS, steps: 2,
@@ -289,6 +317,10 @@ const GROUND_LINES: Readonly<Record<string, readonly [swarmKo: string, calmKo: s
   'f2-savanna': ['사바나의 물가가 발굽으로 진창이 되었다.', '사바나에서 떼가 천천히 풀을 뜯는다.'],
   'f2-ledge-wood': ['선반 숲의 아래 단에서 무언가 자꾸 뛰어내린다.', '선반 숲에서 나무하는 소리가 난다.'],
   'f2-east-crags': ['바위산에서 날개 소리가 그치지 않는다.', '바위산을 짐꾼들이 오르내린다.'],
+  'f2-wet-pasture': ['젖은 목장의 물가가 하루 종일 웅웅거린다.', '젖은 목장에 소들이 한가로이 서 있다.'],
+  'f2-echo-cave': ['굴에서 소 우는 소리가 겹쳐 울린다.', '굴에서 물 떨어지는 소리만 돌아온다.'],
+  'f2-mesa-top': ['고원의 하늘에서 쇠 스치는 소리가 난다.', '고원의 풀이 바람에 고르게 눕는다.'],
+  'f2-arena': ['투기장에서 밤새 발 구르는 소리가 난다.', '투기장의 모래에 새 발자국이 없다.'],
   'f2-horn-gorge': ['협곡에서 채찍 소리가 겹쳐 울린다.', '협곡에서 물소리가 들린다.'],
   'f2-labyrinth': ['탑 둘레의 안개 속에서 쇠 부딪는 소리가 난다.', '탑 앞 야영지에 불이 켜져 있다.'],
   'f3-mist': ['안개 숲에서 나무가 갈라지는 소리가 이어진다.', '안개 숲에 햇살이 줄을 그으며 든다.'],
@@ -320,6 +352,7 @@ const TOWN_LINES: Readonly<Record<string, readonly [easyKo: string, uneasyKo: st
   [LAMPS]: ['처마의 등잔이 모두 켜져 있다.', '기름을 아끼느라 등을 하나 걸러 켠다.', '갱도 앞에 삽을 든 사람들이 서 있다.'],
   [URBUS]: ['창마다 빨래가 널려 있다.', '아래쪽 문에 파수를 세웠다.', '복도에 피난 온 사람들이 앉아 있다.'],
   [MAROME]: ['아침부터 우유 통 부딪는 소리가 난다.', '소들을 안쪽 울타리로 옮겼다.', '울타리에 사람들이 기대어 밤을 새운다.'],
+  [HOLLOW]: ['굴마다 문을 열고 치즈 냄새를 내보낸다.', '안쪽 굴에 등불을 하나 더 켰다.', '선반을 비우고 굴 어귀에 모여 잔다.'],
   [TARAN]: ['광장 벽에 들것이 나란히 서 있다.', '종을 치는 간격이 짧아졌다.', '광장에 앉을 자리가 없다.'],
   [ZUMFUT]: ['층마다 창을 열어 두고 아래층과 이야기한다.', '아래층 창에 덧문을 달았다.', '맨 위층까지 사람이 가득하다.'],
   [KILN]: ['가마마다 연기가 곧게 오른다.', '장작을 지키는 사람을 따로 세웠다.', '가마 하나에만 불이 있고 모두 그 옆에서 잔다.'],

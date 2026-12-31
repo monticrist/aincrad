@@ -124,7 +124,7 @@ export function simulateRaidLab(input: RaidLabInput) {
     units:s.units.map(u=>{const m=u.monsterId?getMonster(u.monsterId):undefined;return {
       id:u.id,side:u.side,kind:u.kind,role:u.role,nameKo:u.nameKo,partyId:u.partyId,
       maxHp:u.side==='ally'?u.maxHp:null,isMe:u.id===allies[0]?.id,
-      ...(u.side==='ally'?{weapon:u.weaponType??null,body:bodyRadius(u)}:{sprite:m?.sprite??null,boss:Boolean(m?.boss),body:bodyRadius(u)})};}),
+      ...(u.side==='ally'?{weapon:u.weaponType??null,body:bodyRadius(u)}:{sprite:m?.art??m?.sprite??null,boss:Boolean(m?.boss),body:bodyRadius(u)})};}),
     frames,events,isLeader:false,partyId:parties[0]??null,lockReasons:{},
     raid:{nameKo:'실험실 레이드',isRaidLeader:false,parties:parties.map((id,i)=>({id,name:id+' 파티',isMine:i===0}))},
     directives:[],operation:null,report:null};

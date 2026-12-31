@@ -3424,7 +3424,7 @@ class Pass {
         cast = null;
         recoverMonster(ability, timing);
         if (webDisabled && ability?.fieldEffect === 'web') {
-          this.log('실샘이 손상되어 거미줄 발사 실패');
+          this.log(`${ability.nameKo}: 먼저 찔려 던지지 못함`);
           continue;
         }
         if (ability?.kind === 'packHowl') {

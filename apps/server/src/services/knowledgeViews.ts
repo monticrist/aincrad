@@ -182,7 +182,7 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
   // a floor boss and its guard stand on no ground: the raid page of their floor names them to whoever has seen them (encounterView)
   const guarded = f('sighted') ? ENCOUNTERS.filter((e) => e.boss && e.enemies.some((x) => x.monsterId === mon.id)).map((e) => e.floor) : [];
   return {
-    id: mon.id, nameKo: mon.nameKo, sprite: mon.sprite, floors: [...new Set(habitats.length ? habitats : guarded)], places: grounds.map((a) => ({ id: a.id, nameKo: a.nameKo })), isNew: slots.some((s) => s.isNew),
+    id: mon.id, nameKo: mon.nameKo, sprite: mon.art ?? mon.sprite, floors: [...new Set(habitats.length ? habitats : guarded)], places: grounds.map((a) => ({ id: a.id, nameKo: a.nameKo })), isNew: slots.some((s) => s.isNew),
     slots, known: slots.filter((s) => s.state !== 'unknown').length,
   };
 }

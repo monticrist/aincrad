@@ -321,10 +321,97 @@ function drawElemental(c: Ctx, now: number) {
   }
 }
 
+/** Cattle of the second floor: the hump over the shoulder, the dewlap, the horns and the tufted tail tell them from a boar. */
+function drawCattle(c: Ctx, step: number) {
+  cattleLegs(c, '#3f2c26', step);
+  tail(c, '#3f2c26', '#2b1d1a', step);
+  cattleBody(c, '#7a4b34', '#4d3128', '#a56a45');
+  // the far horn behind the head, the near one before it
+  horn(c, '#8f8468', 4, -22, -37, -19, -47, -27, -52);
+  cattleHead(c, '#7a4b34', '#4d3128', '#c39a78');
+  horn(c, '#e9dfc2', 4.6, -17, -37, -10, -46, -17, -54);
+}
+function cattleLegs(c: Ctx, dark: string, step: number) {
+  for (const i of [-1, 1]) for (const side of [-1, 1]) {
+    const x = 3 + i * 13 + side * 3;
+    line(c, dark, 5.4, x, -18, x + side * step * 5, -7); line(c, '#1f1614', 5.6, x + side * step * 5, -4, x - 1 + side * step * 6, -1.5);
+  }
+}
+function tail(c: Ctx, coat: string, tuft: string, step: number) {
+  c.beginPath(); c.lineWidth = 2.6; c.lineCap = 'round'; c.strokeStyle = coat;
+  c.moveTo(25, -31); c.quadraticCurveTo(35, -28, 32 + step * 2, -13); c.stroke();
+  oval(c, tuft, 32 + step * 2, -10, 3, 5.5, 0.15);
+}
+function cattleBody(c: Ctx, coat: string, dark: string, lit: string) {
+  oval(c, dark, 5, -22, 23, 12.5);
+  oval(c, coat, 6, -26, 22, 12);
+  poly(c, coat, -20, -28, -15, -41, -6, -45, 5, -38, 24, -36, 26, -26, 0, -20);
+  poly(c, lit, -15, -38, -7, -44, 4, -37, 20, -35, 8, -32, -6, -34);
+  // the dewlap hangs from the throat to between the forelegs
+  poly(c, dark, -22, -24, -8, -27, -4, -14, -10, -9, -17, -14);
+}
+function cattleHead(c: Ctx, coat: string, dark: string, muzzle: string) {
+  poly(c, dark, -10, -38, -3, -41, -6, -33);
+  poly(c, coat, -11, -38, -24, -39, -30, -27, -34, -18, -27, -13, -19, -17, -9, -26);
+  oval(c, muzzle, -30.5, -17, 6, 5, 0.5);
+  oval(c, '#2b1d1a', -33, -17.5, 1.6, 1.3);
+  oval(c, '#ffd58a', -22.5, -30, 2, 1.7);
+}
+function horn(c: Ctx, color: string, width: number, ...[x, y, bx, by, tx, ty]: [number, number, number, number, number, number]) {
+  // thick at the root and pointed at the tip
+  c.beginPath(); c.moveTo(x - width / 2, y + 1);
+  c.quadraticCurveTo(bx - width / 2, by, tx, ty);
+  c.quadraticCurveTo(bx + width / 2, by + width / 2, x + width / 2, y + 1);
+  c.closePath(); c.fillStyle = color; c.fill();
+}
+
+/** The bull whose horns reach from one wall of a canyon to the other; `hurt`: the near one is broken off. */
+function drawBullLord(c: Ctx, step: number, hurt: boolean) {
+  cattleLegs(c, '#231c22', step);
+  tail(c, '#231c22', '#120e12', step);
+  // it holds the far horn straight out behind the head, like a beam
+  beam(c, '#9b927e', '#6f6656', -19, -39, 40, -58, 3.4);
+  cattleBody(c, '#40363f', '#231c22', '#665763');
+  // stone dust of the walls on the back, and old scars
+  poly(c, '#8d8377', -13, -41, -7, -45, 3, -39, -5, -39); poly(c, '#8d8377', 10, -37, 20, -36, 14, -33);
+  line(c, '#8a5a52', 1.4, 2, -29, 9, -23); line(c, '#8a5a52', 1.4, 7, -30, 13, -25);
+  cattleHead(c, '#40363f', '#231c22', '#82736c');
+  if (hurt) {
+    beam(c, '#efe5c9', '#a89a78', -16, -38, -25, -42, 4.4, true);
+    poly(c, '#d8c9a6', -24, -45, -30, -46, -27, -43, -31, -42, -26, -40, -28, -38, -22, -39);
+  } else beam(c, '#efe5c9', '#a89a78', -16, -38, -62, -46, 4.4);
+}
+/** A horn as straight as a door bolt: worn flat at the end where it has rubbed on the rock. */
+function beam(c: Ctx, color: string, shade: string, x: number, y: number, tx: number, ty: number, w: number, stump = false) {
+  const lift = stump ? 0 : 5, mx = (x + tx) / 2, my = (y + ty) / 2 + lift;
+  c.beginPath(); c.moveTo(x, y - w); c.quadraticCurveTo(mx, my - w * 0.8, tx, ty - w * 0.45);
+  c.lineTo(tx, ty + w * 0.45); c.quadraticCurveTo(mx, my + w * 0.8, x, y + w); c.closePath(); c.fillStyle = shade; c.fill();
+  c.beginPath(); c.moveTo(x, y - w); c.quadraticCurveTo(mx, my - w * 0.8, tx, ty - w * 0.45);
+  c.lineTo(tx, ty); c.quadraticCurveTo(mx, my + w * 0.15, x, y + w * 0.2); c.closePath(); c.fillStyle = color; c.fill();
+}
+
+/** The old boar on whose back a wisteria has taken root. */
+function drawBoarLord(c: Ctx, step: number, now: number) {
+  drawQuadruped(c, 'beast', step);
+  // moss where the bristles were, the trunk that grew out of it, and the clusters hanging from its boughs
+  poly(c, '#4d6b45', -14, -36, -4, -40, 10, -37, 23, -31, 14, -29, -2, -31);
+  c.lineCap = 'round'; c.strokeStyle = '#5c4a3b';
+  c.beginPath(); c.lineWidth = 5; c.moveTo(4, -33); c.quadraticCurveTo(0, -45, 7, -54); c.stroke();
+  c.beginPath(); c.lineWidth = 3; c.moveTo(6, -52); c.quadraticCurveTo(-6, -62, -21, -57); c.stroke();
+  c.beginPath(); c.moveTo(6, -52); c.quadraticCurveTo(18, -64, 32, -55); c.stroke();
+  for (const [x, y, w, h] of [[-13, -61, 11, 6], [3, -65, 13, 7], [20, -61, 13, 6.5]] as const) oval(c, '#587a46', x, y, w, h);
+  for (const [x, y, w, h] of [[-15, -63, 7, 3], [1, -68, 8, 3.5], [18, -64, 8, 3]] as const) oval(c, '#86a75c', x, y, w, h);
+  for (const [i, [x, y, n]] of ([[-21, -56, 4], [-11, -56, 5], [0, -58, 4], [13, -57, 5], [23, -56, 5], [31, -54, 3]] as const).entries()) {
+    const sway = Math.sin(now / 700 + i) * 1.6 + step * 1.5;
+    for (let j = 0; j < n; j++) oval(c, j % 2 ? '#a88bd0' : '#8a6cb8', x + sway * j / n, y + j * 4.1, 3.9 - j * 0.6, 2.9 - j * 0.3);
+  }
+}
+
 /** The body colour of a kind of foe, for figures too small to draw (the combat stage's lowest level of detail). */
 export const BODY_COLOR: Record<Species, string> = {
   beast: '#834837', goat: '#b3a58c', canine: '#536983', bird: '#28314a', plant: '#225b47', humanoid: '#663c36',
   insect: '#dc9825', beetle: '#3d5b86', worm: '#3b7a43', slime: '#71875a', elemental: '#b7a27a',
+  cattle: '#7a4b34', bullLord: '#40363f', bullLordHurt: '#40363f', boarLord: '#834837',
 };
 
 /** Draws one of the newer shapes; false for those drawn by the caller. */
@@ -334,6 +421,9 @@ export function drawCreature(c: Ctx, sprite: Species, step: number, now: number)
   else if (sprite === 'worm') drawWorm(c, step, now);
   else if (sprite === 'slime') drawSlime(c, step, now);
   else if (sprite === 'elemental') drawElemental(c, now);
+  else if (sprite === 'cattle') drawCattle(c, step);
+  else if (sprite === 'bullLord' || sprite === 'bullLordHurt') drawBullLord(c, step, sprite === 'bullLordHurt');
+  else if (sprite === 'boarLord') drawBoarLord(c, step, now);
   else return false;
   return true;
 }

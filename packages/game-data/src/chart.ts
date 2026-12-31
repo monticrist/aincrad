@@ -16,7 +16,8 @@ export const CHART: Record<string, { x: number; y: number }> = {
   'f1-reed-marsh': { x: 71, y: 31 }, 'f1-mist-lake': { x: 90, y: 35 }, 'f1-reed-ferry': { x: 87, y: 19 },
 
   'f2-urbus': { x: 20, y: 50 }, 'f2-ledge-wood': { x: 24, y: 72 }, 'f2-savanna': { x: 44, y: 56 }, 'f2-marome': { x: 52, y: 78 }, 'f2-east-crags': { x: 68, y: 60 },
-  'f2-horn-gorge': { x: 72, y: 38 }, 'f2-taran': { x: 54, y: 24 }, 'f2-labyrinth': { x: 80, y: 14 },
+  'f2-mesa-top': { x: 12, y: 30 }, 'f2-white-hollow': { x: 34, y: 34 }, 'f2-echo-cave': { x: 49, y: 41 }, 'f2-wet-pasture': { x: 34, y: 89 },
+  'f2-horn-gorge': { x: 72, y: 38 }, 'f2-arena': { x: 58, y: 8 }, 'f2-taran': { x: 54, y: 24 }, 'f2-labyrinth': { x: 80, y: 14 },
 
   'f3-zumfut': { x: 40, y: 84 }, 'f3-mist': { x: 46, y: 62 }, 'f3-goat-ridge': { x: 18, y: 70 }, 'f3-kiln-hollow': { x: 17, y: 48 },
   'f3-thicket': { x: 52, y: 38 }, 'f3-breathing-marsh': { x: 80, y: 56 }, 'f3-dessel': { x: 78, y: 32 }, 'f3-labyrinth': { x: 56, y: 12 },

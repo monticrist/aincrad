@@ -30,6 +30,7 @@ export const TOWN_WEAPONS: readonly TownWeaponLine[] = [
   { floor: 1, tier: 1, ...HEAVY, key: 'delver', title: '갱부의', town: 'f1-lamp-dell', price: price(1, 1.05), descKo: '갱도에서 바위와 함께 닳은 날. 무게가 스스로 일을 한다.' },
   { floor: 1, tier: 1.06, atk: 1, interval: 1, strength: 1, key: 'mill', title: '풍차지기의', town: 'f1-tolbana', price: price(1, 1.4), descKo: '미궁에 들어갈 사람을 위해 하나씩 벼린 날. 1층 상점의 무기 가운데 가장 낫다.' },
   { floor: 2, tier: 1, ...QUICK, key: 'drover', title: '목동의', town: 'f2-marome', price: price(2, 1.05), descKo: '소 떼 사이에서 쓰던 가벼운 날.' },
+  { floor: 2, tier: 1, atk: 1.04, interval: 1, strength: 0.6, key: 'cellar', title: '굴지기의', town: 'f2-white-hollow', price: price(2, 1), descKo: '치즈를 자르던 얇은 날. 힘이 약해도 제 몫을 하고, 힘을 키워도 크게 달라지지 않는다.' },
   { floor: 2, tier: 1, ...HEAVY, key: 'bell', title: '종장이의', town: 'f2-taran', price: price(2, 1.05), descKo: '종을 부어 만들고 남은 쇠로 벼린 무거운 날.' },
   { floor: 3, tier: 1, ...HEAVY, key: 'kiln', title: '숯장이의', town: 'f3-kiln-hollow', price: price(3, 1.05), descKo: '사흘 타는 불에 달군 날. 식는 데 하루가 걸려 그만큼 무겁다.' },
   { floor: 3, tier: 1, ...QUICK, key: 'rope', title: '줄잡이의', town: 'f3-dessel', price: price(3, 1.05), descKo: '한 손에 밧줄을 쥔 채 휘두르는 날. 짧게 치고 곧 거둔다.' },

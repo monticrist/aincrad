@@ -15,6 +15,7 @@ const ROOMS: Readonly<Record<string, RoomDef>> = {
   'f1-lamp-dell': { nameKo: '바위 속 방', lineKo: '낮과 밤을 등잔 기름으로 안다. 벽을 만지면 늘 조금 따뜻하다.', look: 'stone' },
   'f2-urbus': { nameKo: '산속 층계참의 방', lineKo: '산을 파낸 방이라 발소리가 오래 남는다. 창은 하나뿐이고 하늘만 보인다.', look: 'stone' },
   'f2-marome': { nameKo: '외양간 위층', lineKo: '아침마다 젖 짜는 소리에 깬다. 우유 한 잔은 방값에 들어 있다.', look: 'farm' },
+  'f2-white-hollow': { nameKo: '치즈 굴 옆방', lineKo: '벽이 희고 서늘하다. 하룻밤이면 옷에 냄새가 배고, 사흘이면 그 냄새가 좋아진다.', look: 'stone' },
   'f2-taran': { nameKo: '광장 옆 여관방', lineKo: '탑에 오르려는 사람들이 밤늦도록 떠든다. 귀를 기울이면 쓸 만한 이야기도 있다.', look: 'inn' },
   'f3-zumfut': { nameKo: '나무 속 방', lineKo: '벽에 나이테가 그대로 있다. 바람이 세면 방이 아주 천천히 기운다.', look: 'tree' },
   'f3-kiln-hollow': { nameKo: '가마 뒤편의 방', lineKo: '벽 너머가 숯가마라 겨울에도 이불이 필요 없다. 콧속은 까맣게 된다.', look: 'loft' },
