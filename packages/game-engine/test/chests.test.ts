@@ -46,6 +46,17 @@ describe('coming past a chest', () => {
     }
   });
 
+  it('puts what was in it to use at once, so that it comes to the same in one go and bit by bit', () => {
+    const chests = shut(FOREST.id).map((c) => ({ ...c, brings: { healingPotion: 3, teleportCrystal: 1, blackBread: 2 } })), start = { ...strong(), potions: 0, crystals: 0, pantry: {} };
+    const whole = simulateHunting({ ...start, chests }, FOREST, SURVEY, 400, 5);
+    expect(whole.chests!.length).toBe(2);
+    expect(whole.state.potions + whole.potionsUsed).toBe(6);
+    expect(whole.state.crystals).toBe(2);
+    let state: typeof whole.state = { ...start, chests }, seed = 5, used = 0;
+    for (let i = 0; i < 20; i++) { const r = simulateHunting(state, FOREST, SURVEY, 20, seed); state = r.state; seed = r.rngState; used += r.potionsUsed; }
+    expect([state.hp, state.xp, state.potions, used]).toEqual([whole.state.hp, whole.state.xp, whole.state.potions, whole.potionsUsed]);
+  });
+
   it('opens a plain one when its cell is drawn, and not before', () => {
     const r = simulateHunting({ ...strong(), chests: shut(FOREST.id) }, FOREST, SURVEY, 400, 5, { traceBouts: 400 });
     expect(r.chests!.map((c) => c.how)).toEqual(['opened', 'opened']);

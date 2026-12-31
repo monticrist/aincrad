@@ -196,3 +196,48 @@ details[open] > summary > .story-fold { transform: rotate(180deg); }
 .death-said figcaption { font-size: var(--fs-sm); color: var(--c-ivory-2); }
 .death-said blockquote { margin: 0; font-size: var(--fs-lg); color: var(--c-ivory); }
 .death-said q { quotes: '“' '”'; }
+
+/* ---------- What the towns build together (A85, components/game/Works.tsx) ---------- */
+.twork { font-size: var(--fs-sm); }
+.twork .story-text { max-width: none; font-size: var(--fs-sm); }
+.twork-have { display: grid; gap: var(--sp-1); }
+.twork-ways { min-width: 0; margin: 0; padding: 0; border: 0; }
+.twork-ways > legend { padding: 0; margin-bottom: var(--sp-2); font-weight: var(--fw-semibold); }
+.twork-ways > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.twork-way { padding: 0; font-size: var(--fs-sm); }
+.twork-way:has(input:disabled) { cursor: default; }
+.twork-way input:disabled { cursor: default; }
+.twork-scene .stage-canvas { display: block; width: 100%; border-width: 0 0 1px; }
+.twork-way-body { display: grid; align-content: start; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3) var(--sp-3); }
+.twork-does { color: var(--c-ivory-2); }
+/* the number, and beside it the button that carries it; why it cannot be pressed stands under it */
+.twork-give { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; justify-items: start; gap: var(--sp-2) var(--sp-3); }
+.twork-give .input { width: 8rem; }
+.twork-give > :not(label, .status-line) { margin-top: calc(var(--fs-xs) * var(--lh-body)); }
+.twork-quick { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.twork-give > .status-line { grid-column: 1 / -1; }
+.twork-names { display: grid; gap: var(--sp-1); }
+.twork-state { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.twork-state svg { flex: none; }
+/* the arrow of its row turns when it opens; this one does not */
+.split .fold-title .fold-now .twork-state svg { transform: none; }
+.twork-state[data-state='worn'] { color: var(--c-caution); }
+.twork-state[data-state='keep'] svg { color: var(--c-safe); }
+@media (min-width: 768px) {
+  .twork-give { grid-template-columns: auto auto auto minmax(0, 1fr); }
+  .twork-give > .status-line { grid-column: auto; }
+}
+@media (max-width: 767px), (min-width: 1024px) and (max-height: 700px) {
+  /* no room for a picture over its words: beside them */
+  .twork-way { grid-template-columns: 38% minmax(0, 1fr); gap: 0; align-items: stretch; }
+  .twork-scene .stage-canvas { border-width: 0 1px 1px 0; }
+}
+@media (min-width: 1024px) and (max-height: 700px), (min-width: 1024px) and (max-width: 1279px) and (max-height: 820px) {
+  /* the button stays in sight: what those who are for a way say has no room here */
+  .twork { gap: var(--sp-2); }
+  .twork-way .faint { display: none; }
+}
+@media (max-width: 767px) {
+  .twork-ways > div { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+  .twork-give > .twork-quick { grid-column: 1 / -1; margin-top: 0; }
+}

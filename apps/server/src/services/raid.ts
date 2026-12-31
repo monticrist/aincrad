@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
 import { attackNameKo, BALANCE, ENCOUNTERS, getDirective, getEncounter, getItem, getNpc, type DirectiveCategory } from '@aincrad/game-data';
-import { bossAttackIds, normalizePolicy, plainBlow, STARTING_POLICY, type Confidence, type Tactics } from '@aincrad/game-engine';
+import { bossAttackIds, normalizePolicy, plainBlow, raidFee, STARTING_POLICY, type Confidence, type Tactics } from '@aincrad/game-engine';
 import {
   OPERATION_ZONES, WAVE_ZONES, floor1Template, ko, validateOperation, type MissionStep, type OperationPlan, type RaidOperationView, type RaidResponse, type RaidStrength, type RaidView,
 } from '@aincrad/shared';
@@ -17,6 +17,7 @@ import { companiesOf, companiesView } from './companies.ts';
 import { bossRoomTaken, launch, settleMembers, sharedKnowledge } from './battle.ts';
 import { settleAccount } from './activity.ts';
 import { agreedFee } from './companions.ts';
+import { worksNow } from './standing.ts';
 import { readNpcCareers } from './npcCareer.ts';
 import { bookings, calledHome, dissolveRaid, isThin, partyCount, tellRaid } from './raidRoster.ts';
 import { eveView, forgetWords } from './eve.ts';
@@ -306,7 +307,7 @@ async function depart(db: Db, raidId: string, now: Date): Promise<{ battleId: st
     if (r?.status !== 'forming' || !r.startsAt || r.startsAt > now) return null;
     // town is where everyone recovers, as after a hunt or in training: they have been there since the notice at least
     if (ms.length) await tx.update(characters).set({ hp: characters.maxHp }).where(and(them, eq(characters.status, 'alive')));
-    const ready = await partyReadiness(tx, ps);
+    const ready = await partyReadiness(tx, ps, r.floor);
     const goes = (p: PartyRow | undefined) => Boolean(p && !ready.get(p.id)!.whyKo);
     const own = ps.find((p) => p.leaderCharacterId === r.leaderCharacterId);
     const lapsed: Lapse | null = now.getTime() - r.startsAt.getTime() > GRACE ? 'late' : occupied ? 'room' : goes(own) ? null : 'leader';
@@ -423,7 +424,7 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string,
   const known = await knowledgeMap(db, viewer, ['monster:', `town:f${r.floor}-`]);
   const seen = Object.fromEntries([...known].filter(([id]) => id.startsWith('monster:')).map(([id, f]) => [id, f.confidence]));
   const shared = await sharedKnowledge(db, ps.map((x) => x.leaderAccount), enc);
-  const ready = await partyReadiness(db, ps.map((x) => x.p));
+  const ready = await partyReadiness(db, ps.map((x) => x.p), r.floor);
   const leaderParty = ps.find((x) => x.p.leaderCharacterId === r.leaderCharacterId)?.p;
   const [running] = await db.select({ id: battles.id }).from(battles).where(and(eq(battles.raidId, r.id), eq(battles.status, 'running'))).limit(1);
   const [mine] = await db.select({ seeks: partyMembers.seeksLast }).from(partyMembers).where(eq(partyMembers.characterId, meId));
@@ -467,22 +468,22 @@ async function raidView(db: Db, raidId: string, meId: string, myPartyId: string,
  * Why a party would be left behind if the raid set out now (null: it goes). A member who is hunting is called back in
  * time and rests in town, so that only counts at the hour itself; the dead no longer count at all, unless they lead.
  */
-async function partyReadiness(db: Db | Tx, ps: PartyRow[]) {
+async function partyReadiness(db: Db | Tx, ps: PartyRow[], floor: number) {
   const out = new Map<string, { members: number; whyKo: string | null }>();
   if (ps.length === 0) return out;
   const W = K.notReadyWhy;
   const ms = await db.select({ m: partyMembers, c: characters }).from(partyMembers)
     .leftJoin(characters, eq(characters.id, partyMembers.characterId)).where(inArray(partyMembers.partyId, ps.map((p) => p.id)));
   const ids = ms.flatMap((x) => (x.c ? [x.c.id] : []));
-  const [hunting, armed, careers] = await Promise.all([
+  const [hunting, armed, careers, works] = await Promise.all([
     ids.length ? db.select({ id: activities.characterId }).from(activities).where(and(inArray(activities.characterId, ids), eq(activities.type, 'hunting'))) : [],
     ids.length ? db.select({ id: inventoryItems.characterId }).from(inventoryItems).where(and(inArray(inventoryItems.characterId, ids), eq(inventoryItems.equippedSlot, 'weapon'))) : [],
-    readNpcCareers(db),
+    readNpcCareers(db), worksNow(db, floor),
   ]);
   for (const p of ps) {
     const all = ms.filter((x) => x.m.partyId === p.id), alive = all.filter((x) => x.c?.status !== 'dead');
     const leader = alive.find((x) => x.c?.id === p.leaderCharacterId)?.c;
-    const fee = alive.reduce((n, x) => n + agreedFee(x.m, careers), 0);
+    const fee = raidFee(alive.reduce((n, x) => n + agreedFee(x.m, careers), 0), works);
     const players = alive.flatMap((x) => (x.c ? [x.c] : []));
     const whyKo = !leader ? W.leader
       : alive.length > BALANCE.capacity.partyMembers ? W.size

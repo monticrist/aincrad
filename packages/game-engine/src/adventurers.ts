@@ -29,10 +29,16 @@ const B = BALANCE.npc;
  * when it is hired; a companion that grows afterwards asks more of the next party.
  */
 export function npcFee(level: number, proficiency: number, features: readonly FeatureId[]): number {
-  const f = B.fee, has = (id: FeatureId) => features.includes(id);
-  const asks = (has('profitSeeker') ? f.profitSeeker : has('frugal') ? f.frugal : 1) * (has('helper') ? f.helper : has('selfless') ? f.selfless : 1);
-  return Math.max(f.step, Math.round((f.perLevel * level + f.perLevelSquared * level * level + f.perProficiency * proficiency) * asks / f.step) * f.step);
+  const f = B.fee;
+  return Math.max(f.step, Math.round((f.perLevel * level + f.perLevelSquared * level * level + f.perProficiency * proficiency) * asksFor(features) / f.step) * f.step);
 }
+/** What somebody of this character makes of an ordinary price. */
+function asksFor(features: readonly FeatureId[]): number {
+  const f = B.fee, has = (id: FeatureId) => features.includes(id);
+  return (has('profitSeeker') ? f.profitSeeker : has('frugal') ? f.frugal : 1) * (has('helper') ? f.helper : has('selfless') ? f.selfless : 1);
+}
+/** What a companion keeps of the Col from every kill it hunts along for, in % (A84). It goes by who they are, so it never changes on the way. */
+export const npcShare = (n: Pick<NpcAdventurerDef, 'features'>): number => Math.round(B.share * asksFor(n.features ?? []));
 /** Nobody risks their life under somebody far below them. The leader's level decides whom they can win over, never how strong that one is. */
 export const followsLeader = (npcLevel: number, leaderLevel: number) => npcLevel <= leaderLevel + B.followMargin;
 /** What one can tell of a stranger's level: a range that holds it, the same for everybody who asks. */

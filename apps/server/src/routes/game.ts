@@ -15,13 +15,13 @@ import {
   bidSchema, buySchema, createPartySchema, directiveSchema, hireNpcSchema, joinPartySchema, setRoleSchema, startBattleSchema, chooseGrowthSchema, createAuctionSchema, createInfoListingSchema, equipSchema, sellSchema, slotSkillSchema, startActivitySchema, stopActivitySchema, unequipSchema, updateHuntPolicySchema,
   type DashboardResponse, type HuntingAreasResponse, type KnowledgeResponse, type MarketResponse, type PartyResponse, type BattleView, type QuestsResponse, type QuestAdvanceResult, type MeetingResponse, type RaidResponse, type RaidPathResponse,
   knowledgeSeenSchema, answerLetterSchema, invitePlayerSchema, leadPartySchema, partyNoticeSchema, seekPartySchema,
-  type PresetsResponse, type PresetApplyResult, type ShopResponse, type WorldNewsResponse, thanksSchema, seekBeastSchema,
+  type PresetsResponse, type PresetApplyResult, type ShopResponse, type WorldNewsResponse, type WorksResponse, type WorkGivenResponse, thanksSchema, seekBeastSchema, workGiftSchema,
 } from '@aincrad/shared';
 import type { AppContext } from '../app.ts';
 import { requireAccount } from '../auth/sessions.ts';
 import { readActivity } from '../db/kept.ts';
 import { accountKnowledge, activities, characterQuests, characters, inventoryItems, partyMembers, worldFloors } from '../db/schema.ts';
-import { BALANCE, QUESTS, getBeast, getHuntingArea, getItem, incident } from '@aincrad/game-data';
+import { BALANCE, QUESTS, getBeast, getTownWork, getHuntingArea, getItem, incident } from '@aincrad/game-data';
 import { factKind, getTown, maxHpFor } from '@aincrad/game-engine';
 import { GameError } from '../errors.ts';
 import { devAdvance, headHome, keepWorld, settleAccount, startActivity, stopActivity, updateHuntPolicy } from '../services/activity.ts';
@@ -52,7 +52,8 @@ import { devOpenFloors, floorsResponse, travel } from '../services/travel.ts';
 import { townOf, townViews, whereabouts } from '../services/towns.ts';
 import { leftStanding } from '../services/barred.ts';
 import { devBeast, seekBeast } from '../services/beasts.ts';
-import { devThanks, devWorld, shopItems, takeThanks, worldMarks, worldNewsOf, worldView } from '../services/world.ts';
+import { devWork, giveToWork, worksOf } from '../services/works.ts';
+import { devThanks, devWorld, forgetSteps, shopItems, takeThanks, worldMarks, worldNewsOf, worldView } from '../services/world.ts';
 import { applyPresetInBattle, applyPresetToParty, createPreset, deletePreset, presetsResponse } from '../services/presets.ts';
 import { buyInfo, cancelAuction, closeInfoListing, createAuction, createInfoListing, marketView, placeBid } from '../services/market.ts';
 
@@ -653,7 +654,7 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     const [at, seenAt, marks] = await Promise.all([whereabouts(db, ch), knowledgeSeenAt(db, account.id), questMarks(db, ch, now())]);
     const [errands, world, plaque, stays] = await Promise.all([errandMarks(db, ch, at.facts, at.barred), worldMarks(db, ch, now()), plaqueLine(db, account.id), leftStanding(db, ch.floor)]);
     return {
-      areas: areaViews(at.facts, ch.level, ch.floor, seenAt, at.barred, at.here, at.told).map((a) => {
+      areas: areaViews(at.facts, ch.level, ch.floor, seenAt, at.barred, at.here, at.told, at.works).map((a) => {
         const spared = marks.spared(a.id);
         return {
           ...a, ...(marks.areas.has(a.id) && { stories: marks.areas.get(a.id) }), ...(errands.areas.has(a.id) && { errands: errands.areas.get(a.id) }), now: world.ground(a.id),
@@ -707,6 +708,21 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
     await settleAccount(db, account.id, t);
     await seekBeast(db, account.id, parse(questParam, req.params).id, parse(seekBeastSchema, req.body).seek, t);
     return dashboard(account.id);
+  });
+  /** The works of the towns (A85): how they stand, and Col or a voice for one of them. */
+  app.get('/api/world/works', async (req): Promise<WorksResponse> => {
+    const account = requireAccount(req), t = now();
+    await settleAccount(db, account.id, t);
+    const ch = await findLivingCharacter(db, account.id);
+    if (!ch) throw new GameError('no_character');
+    return worksOf(db, ch, t);
+  });
+  app.post('/api/world/works/:id', mutateLimit, async (req): Promise<WorkGivenResponse> => {
+    const account = requireAccount(req), t = now();
+    await settleAccount(db, account.id, t);
+    const did = await giveToWork(db, account.id, parse(questParam, req.params).id, parse(workGiftSchema, req.body), t);
+    const works = await worksOf(db, (await findLivingCharacter(db, account.id))!, t);
+    return { ...did, works, dashboard: await dashboard(account.id) };
   });
   app.post('/api/world/thanks', mutateLimit, async (req): Promise<{ dashboard: DashboardResponse; rewardKo: string }> => {
     const account = requireAccount(req);
@@ -839,6 +855,18 @@ export async function gameRoutes(app: FastifyInstance, ctx: AppContext) {
       await keepWorld(db, now());
       await devWorld(db, ch.floor, now(), as);
       if (thanks) await devThanks(db, ch.id, thanks.id, thanks.kills, now());
+      return { ok: true };
+    });
+    /** QA only: how a work of a town stands on the caller's floor (see devWork) */
+    app.post('/api/dev/work', async (req) => {
+      requireAccount(req);
+      const { id, ...as } = parse(z.object({
+        id: z.string().refine((x) => !!getTownWork(x)), stands: z.string().optional(), worn: z.boolean().optional(), given: z.number().int().min(0).optional(), people: z.number().int().min(1).max(60).optional(),
+      }), req.body);
+      if (as.stands && !getTownWork(id)!.ways.some((w) => w.id === as.stands)) throw new GameError('invalid_request');
+      await keepWorld(db, now());
+      await devWork(db, id, as, now());
+      forgetSteps(db);
       return { ok: true };
     });
     /** QA only: wounds the caller has left a great beast in the steps before this one; as many as it has bring it down */

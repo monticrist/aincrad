@@ -3,7 +3,7 @@ import type { ActivityView, CharacterEventView } from '@aincrad/shared';
 /** What one does oneself and sees happen there and then: an order, a purchase, a choice. */
 const OWN_DEEDS = new Set([
   'activity_started', 'activity_stopped', 'hunt_recall', 'hunt_policy_changed', 'shop_buy', 'shop_sell', 'equipped', 'growth_chosen',
-  'errand_taken', 'quest_accepted', 'garden_sown', 'life_started',
+  'errand_taken', 'quest_accepted', 'garden_sown', 'life_started', 'work_given',
 ]);
 /** the server gives such orders as well: a raid that sets out calls everybody home, a training may end by itself */
 const ownDeed = ({ type, payload: { reason } }: CharacterEventView) =>
@@ -19,7 +19,7 @@ export function latestNews(events: CharacterEventView[], a: Pick<ActivityView, '
 }
 
 /** What happens to somebody a few times in a life. For a day it is not crowded out by what happens on every walk. */
-const RARE = new Set(['town_found', 'incident_won', 'quest_ended', 'battle_end']), RARE_FOR_MS = 24 * 3_600_000;
+const RARE = new Set(['town_found', 'incident_won', 'quest_ended', 'battle_end', 'work_paid']), RARE_FOR_MS = 24 * 3_600_000;
 
 /**
  * The first few. One walk can pass several places (A77): the last of them stands for all. If something rare of the same day would

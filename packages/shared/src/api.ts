@@ -245,6 +245,9 @@ export const buySchema = z.object({ itemId: z.string().min(1).max(64), quantity:
 export const thanksSchema = z.object({ id: z.string().regex(/^(?:[a-z0-9-]{1,48}@\d{1,9}|beast:[a-z0-9-]{1,48})$/) });
 /** Going after a great beast of the field (A76), which the player accepts the risk of, or leaving it be. */
 export const seekBeastSchema = z.union([z.object({ seek: z.literal(true), acknowledgeRisk: z.literal(true) }), z.object({ seek: z.literal(false) })]);
+/** Col for a work of a town (A85), and which way of doing it one is for; either of them alone will do. */
+export const workGiftSchema = z.object({ amount: z.number().int().min(1).max(1_000_000).optional(), way: z.string().max(32).optional(), request: z.string().min(8).max(64).optional() })
+  .refine((g) => g.amount !== undefined || g.way !== undefined);
 export const sellSchema = z.object({ inventoryId: z.string().uuid(), quantity: z.number().int().min(1).max(999), request: z.string().min(8).max(64).optional() });
 export const equipSchema = z.object({ inventoryId: z.string().uuid() });
 export const unequipSchema = z.object({ slot: z.enum(['weapon', 'armor']) });
@@ -415,6 +418,8 @@ export interface HuntReportView {
   potionsUsed: number;
   /** of the Col so far, what the towns paid on top (A55) */
   bounty: number;
+  /** what the hired companions have kept of it: it is not in the Col told anywhere else (A84) */
+  shares: number;
   damageTaken: number;
   allyDamageTaken: number;
   regeneration: number;
@@ -599,6 +604,8 @@ export interface StageView {
   scene: FieldScene;
   /** what a great beast left standing on this ground (A76) */
   landmark?: 'tree' | 'horns';
+  /** what the towns have standing on this ground (A85) */
+  works?: WorkLook[];
   weapon: WeaponType | null;
   bouts: StageBoutView[];
 }
@@ -706,12 +713,16 @@ export interface GroundNowView {
   others: number;
   /** the trouble that goes on there */
   trouble?: string;
+  /** what the towns have standing there (A85) */
+  works?: GroundWorkView[];
 }
 export interface TownNowView {
   mood: 'easy' | 'uneasy' | 'dire';
   /** per cent on or off the price of supplies */
   supplies: number;
   trader?: true;
+  /** the work of this town that stands (A85) */
+  work?: GroundWorkView;
 }
 /** A trouble that everybody on the floor can lend a hand with, by hunting on its ground. */
 export interface IncidentView {
@@ -785,7 +796,7 @@ export interface BeastView {
   before?: { round: number; fallenAt: string; names: BeastHunterView[] }[];
 }
 export interface BeastHunterView { name: string; mine?: true; last?: true }
-export interface WorldNewsView { kind: 'incident' | 'ground' | 'town' | 'trader' | 'beast'; tone: 'good' | 'bad' | 'plain'; textKo: string; /** says only where a beast was seen */ where?: true }
+export interface WorldNewsView { kind: 'incident' | 'ground' | 'town' | 'trader' | 'beast' | 'work'; tone: 'good' | 'bad' | 'plain'; textKo: string; /** says only where a beast was seen */ where?: true }
 export interface WorldView {
   floor: number;
   /** when the world takes its next step */
@@ -795,9 +806,45 @@ export interface WorldView {
   news: WorldNewsView[];
   /** the great beast of the floor, if word of it has come round and it stands */
   beast: BeastView | null;
+  /** a work of a town that is being paid for (A85): the one worth a word now */
+  work: WorkGlanceView | null;
   /** the trader, where it is in a town one knows; `late`: it could not get where it wanted */
   trader: { townKo: string; here: boolean; late: boolean } | null;
 }
+/* ---- the works of the towns (A85) ---- */
+export interface WorkGlanceView { id: string; nameKo: string; townKo: string; need: number; have: number; mine: number }
+/** One of the two ways a work can be done. `voices`: how many are for it, each counted once; `before`: it was done this way last. */
+export interface WorkWayView { id: string; nameKo: string; textKo: string; doesKo: string; look: WorkLook; voices: number; mine?: true; before?: true }
+/** What stands on a ground or in a town, and what it does there. */
+export interface GroundWorkView { nameKo: string; doesKo: string; look: WorkLook }
+export interface TownWorkView {
+  id: string;
+  nameKo: string;
+  townKo: string;
+  /** the character is in that town */
+  here: boolean;
+  /** 1: it is being built; from 2 on it is kept up */
+  round: number;
+  /** whom it was meant for */
+  level: number;
+  textKo: string;
+  need: number;
+  /** what has come together, the town's own part included; what one gave oneself; and how much more one may */
+  have: number;
+  mine: number;
+  most: number;
+  /** it is being paid for now; otherwise that is done, and `next` says from when it holds */
+  open: boolean;
+  ways: WorkWayView[];
+  /** it stands until then; `worn`: that is over, and it does nothing until it has been seen to */
+  stands: { wayKo: string; doneKo: string; doesKo: string; look: WorkLook; until: string; worn?: true } | null;
+  next: { wayKo: string; from: string } | null;
+  /** everybody who gave to this round, by when they first did: nobody is told how much */
+  names: { name: string; mine?: true }[];
+}
+export interface WorksResponse { floor: number; /** one can only give while in a town */ inTown: boolean; /** the least one gives at a time, and how many days one round holds */ least: number; days: number; works: TownWorkView[] }
+export interface WorkGivenResponse { /** what was taken: never more than was missing */ given: number; /** that was the last of it */ paid: boolean; works: WorksResponse; dashboard: DashboardResponse }
+
 export interface WorldNewsResponse { floor: number; /** standing or fallen, with the names of whoever wounded it */ beast: BeastView | null; steps: { at: string; news: WorldNewsView[] }[] }
 
 /**
@@ -1150,6 +1197,8 @@ export interface ChestView {
   /** what is written in it, once any character of the account has opened it */
   noteKo?: string;
 }
+/** What a work of a town looks like once it stands (A85). */
+export type WorkLook = 'path' | 'lamps' | 'hut' | 'bells' | 'bridge' | 'cart' | 'tower' | 'store' | 'tent' | 'wall' | 'door';
 /** What stands at a place on the map, for its picture. */
 export type SightLook =
   | 'hill' | 'bed' | 'tree' | 'stump' | 'reeds' | 'scarecrow' | 'sign' | 'posts' | 'tower' | 'ladder' | 'lamp' | 'hearth' | 'mill' | 'vent'
@@ -1279,7 +1328,7 @@ export interface AwayView extends AwayMark {
   areaKo: string;
   /** the one bout that came nearest to a death, to be played as it was fought */
   stage: StageView;
-  sums: { minutes: number; kills: number; chiefs?: number; chests?: number; sights?: number; /** left a great beast of the field (A76) */ wounds?: number; xp: number; col: number; levels: number; learned: number; potions: number };
+  sums: { minutes: number; kills: number; chiefs?: number; chests?: number; sights?: number; /** left a great beast of the field (A76) */ wounds?: number; xp: number; col: number; /** kept by the hired companions (A84) */ shares?: number; levels: number; learned: number; potions: number };
   /** what was come upon or done in that time that is rarer than a fight, the rarest first: a great beast brought down or wounded, a town, a place on the map */
   finds: { k: 'felled' | 'town' | 'wound' | 'place'; nameKo: string }[];
   /** how and where the hunt ended; null while it goes on. `reason`: as in the event of it, or 'trip' for a walk that has arrived */
@@ -1472,8 +1521,9 @@ export interface PartyMemberView {
   maxHp: number;
   isLeader: boolean;
   isMe: boolean;
-  /** what this companion asked for a raid when it was hired */
+  /** what this companion asked for a raid when it was hired, and what it keeps of the Col from every kill in %; null: a player */
   fee: number | null;
+  share: number | null;
   /** the member's field timeline, style and position (null when it cannot be built, e.g. no weapon) */
   timeline: MemberTimelineView | null;
   /** player members: their own safety line (retreat %) and potions */
@@ -1540,8 +1590,9 @@ interface NpcStrangerView {
   weapon: WeaponType;
   equipment: string;
   strengths: AttributeKey[];
-  /** what it asks for a raid, agreed on when it is hired */
+  /** what it asks for a raid, agreed on when it is hired, and what it keeps of the Col from every kill, in % (A84) */
   fee: number;
+  share: number;
   hired: boolean;
   /** it would not follow this leader: the character's level is too far below its own */
   unwilling: boolean;
@@ -1583,6 +1634,8 @@ export interface PartyView {
   directives: DirectiveCategoryView[];
   battleId: string | null;
   totalFee: number;
+  /** what a work of the town pays of it (A85); `totalFee` is what is left */
+  feePaidFor?: number;
   /** the raid this party belongs to */
   raidId: string | null;
   notice: PartyNotice & { areaNameKo: string | null };

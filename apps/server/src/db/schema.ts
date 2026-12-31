@@ -182,6 +182,12 @@ export interface ActivityState {
   /** what the towns have paid on top for this hunt so far (A55), and the hundredths of a Col left over */
   bounty?: number;
   bountyRest?: number;
+  /**
+   * What the hired companions have kept of the Col so far (A84), and the hundredths left over. Agreed on when they set out: a hunt
+   * without the number is one they take nothing of, as every one begun before there were shares.
+   */
+  shares?: number;
+  sharesRest?: number;
   /** Phase 13: hired NPCs that asked to rest and left this expedition, by ally key */
   restingAllies?: string[];
   /** a camp break in progress, and what the breaks of this hunt came to (A48) */
@@ -222,7 +228,7 @@ export interface ActivityState {
   trace?: (TraceBout & { at: number })[];
 }
 /** What an absence came to (A62), added up over the hunts settled in it. */
-export interface AbsenceSums { bouts: number; kills: number; chiefs?: number; chests?: number; sights?: number; /** left a great beast of the field (A76) */ wounds?: number; xp: number; col: number; levels: number; learned: number; potions: number }
+export interface AbsenceSums { bouts: number; kills: number; chiefs?: number; chests?: number; sights?: number; /** left a great beast of the field (A76) */ wounds?: number; xp: number; col: number; /** kept by the hired companions (A84) */ shares?: number; levels: number; learned: number; potions: number }
 export interface HuntEnd { at: number; how: 'withdrawn' | 'escaped'; town: string; reason: string | null }
 
 export interface ActivityTotals {
@@ -323,6 +329,36 @@ export const worldThanks = pgTable('world_thanks', {
   kills: integer('kills').notNull(),
   claimedAt: ts('claimed_at'),
 }, (t) => [primaryKey({ columns: [t.characterId, t.incident] })]);
+
+/**
+ * One round of a work of a town (A85, services/works.ts): the first builds it, those after it keep it up. What was asked for is
+ * settled when it begins. Once it is paid for, it stands from one step of the world up to another, and none of that changes again.
+ */
+export const townWorks = pgTable('town_works', {
+  work: text('work').notNull(),
+  round: integer('round').notNull(),
+  /** how many it was reckoned for, and the Col that comes to */
+  people: integer('people').notNull(),
+  need: integer('need').notNull(),
+  /** what players have given; what the town puts together by itself follows from the step it began in */
+  given: integer('given').notNull().default(0),
+  since: integer('since').notNull(),
+  paidAt: ts('paid_at'),
+  way: text('way'),
+  fromStep: integer('from_step'),
+  /** the first step in which it does not stand any more */
+  untilStep: integer('until_step'),
+}, (t) => [primaryKey({ columns: [t.work, t.round] })]);
+/** What a character gave to it, and which way it is for: one voice, whatever was given. The name stays as it was that day. */
+export const townWorkGifts = pgTable('town_work_gifts', {
+  work: text('work').notNull(),
+  round: integer('round').notNull(),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  amount: integer('amount').notNull(),
+  way: text('way'),
+  name: text('name').notNull(),
+  firstAt: ts('first_at').notNull(),
+}, (t) => [primaryKey({ columns: [t.work, t.round, t.characterId] }), index('town_work_gifts_character_idx').on(t.characterId)]);
 
 /** How it stands with a great beast of the field (A76). No row: nobody has wounded it yet. It falls for everybody; another of its kind that comes later has a row of its own (A82). */
 export const fieldBeasts = pgTable('field_beasts', {

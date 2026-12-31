@@ -45,12 +45,12 @@ const limits = (p: HuntingPolicy, potions: number) => {
  */
 export function Departure({ c, area, policy, potions, crystals, mates, forecast, unslotted }: {
   c: CharacterView; area: HuntingAreaView | null; policy: HuntingPolicy; potions: number; crystals: number;
-  mates: { id: string; name: string; kind: string }[]; forecast: string | null; unslotted: boolean;
+  mates: { id: string; name: string; kind: string; share: number | null }[]; forecast: string | null; unslotted: boolean;
 }) {
   const weapon = c.inventory.find((i) => i.equippedSlot === 'weapon');
   const spares = policy.spareWeapons === false ? 0 : sparesOf(c);
-  const hired = mates.some((m) => m.kind === 'npc');
-  const { now } = useGame(), struck = c.activity?.strike ? struckBy(c.activity.strike, c.activity.checkpointAt, now) : 0;
+  const hired = mates.filter((m) => m.kind === 'npc');
+  const { data, now } = useGame(), struck = c.activity?.strike ? struckBy(c.activity.strike, c.activity.checkpointAt, now) : 0;
   return (
     <Plate title={H.prepare} id="departure" className="departure" meta={<Link to={`/hunting#${settingId('safety')}`}>{H.change}</Link>}>
       <StatusLine tone="caution">{H.policyNote} {H.death}</StatusLine>
@@ -70,7 +70,8 @@ export function Departure({ c, area, policy, potions, crystals, mates, forecast,
       <div className="departure-party">
         <p><strong>{[c.name, ...mates.map((m) => m.name)].join(' · ')}</strong> <Link to="/party">{mates.length ? ko.nav.party : H.soloFind}</Link></p>
         {forecast && <p className="num">{forecast}</p>}
-        <p className="muted">{hired ? H.groupWarning : H.soloWarning}</p>
+        {hired.length > 0 && <p className="num">{data?.opening?.phase === 'together' ? H.sharesNone : H.shares(hired.length, hired.reduce((sum, m) => sum + (m.share ?? 0), 0))}</p>}
+        <p className="muted">{hired.length ? H.groupWarning : H.soloWarning}</p>
         {!mates.length && <p>{H.soloHint}</p>}
       </div>
     </Plate>

@@ -51,6 +51,8 @@ export interface HuntingAreaDef extends LocationDef {
   spawns: SpawnDef[];
   /** whoever makes camp here calms down sooner (A76): something stands on this ground that did not before */
   shade?: true;
+  /** a camp here is found less often (A85): somebody keeps watch over it */
+  guarded?: true;
   /** backdrop family for the battle playback */
   scene: FieldScene;
   /** the towns one can walk to from here, nearest first; the floor's gate town is always among them */

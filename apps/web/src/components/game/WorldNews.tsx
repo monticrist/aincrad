@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { CircleCheck, Clock, Flag, House, PawPrint, Store, TriangleAlert, Users, type LucideIcon } from 'lucide-react';
+import { CircleCheck, Clock, Flag, Hammer, House, PawPrint, Store, TriangleAlert, Users, type LucideIcon } from 'lucide-react';
 import { ko, type GroundNowView, type IncidentView, type TownNowView, type WorldNewsResponse, type WorldNewsView } from '@aincrad/shared';
 import { useGame } from '../../api/GameContext.tsx';
 import { api, ApiFailure } from '../../api/client.ts';
@@ -11,6 +11,7 @@ import { StatusLine } from '../ui/StatusLine.tsx';
 import { useWide } from '../../lib/view.ts';
 import { BeastLine, BeastPlate } from './Beast.tsx';
 import { ShareMeter } from './StoryMarks.tsx';
+import { WorkLine, WorkMarks } from './Works.tsx';
 
 const T = ko.world;
 /** lines of news that fit one look, on a wide screen and on a phone, where two troubles at once are enough; the page with all of them is a press away */
@@ -39,13 +40,13 @@ function Incident({ i, brief }: { i: IncidentView; brief: boolean }) {
   );
 }
 
-const KIND: Record<WorldNewsView['kind'], LucideIcon> = { incident: Flag, ground: PawPrint, town: House, trader: Store, beast: PawPrint };
+const KIND: Record<WorldNewsView['kind'], LucideIcon> = { incident: Flag, ground: PawPrint, town: House, trader: Store, beast: PawPrint, work: Hammer };
 /** Bad news is marked as such; everything else goes by what it is about. */
 export function NewsLines({ news }: { news: WorldNewsView[] }) {
   return (
     <ul className="world-news">
       {news.map((n) => {
-        const Icon = n.tone === 'bad' ? TriangleAlert : n.tone === 'good' && (n.kind === 'incident' || n.kind === 'beast') ? CircleCheck : KIND[n.kind];
+        const Icon = n.tone === 'bad' ? TriangleAlert : n.tone === 'good' && (n.kind === 'incident' || n.kind === 'beast' || n.kind === 'work') ? CircleCheck : KIND[n.kind];
         return <li key={n.textKo} data-tone={n.tone}><Icon aria-hidden="true" strokeWidth={1.75} /><span>{n.textKo}</span></li>;
       })}
     </ul>
@@ -64,6 +65,7 @@ export function WorldGlance() {
     <Plate id="world-news" title={T.title} meta={<Link to="/world?view=news">{T.all}</Link>}>
       {w.incidents.length > 0 && <ul className="incidents">{w.incidents.map((i) => <Incident key={i.id} i={i} brief={crowded} />)}</ul>}
       {w.beast && <BeastLine b={w.beast} />}
+      {w.work && <WorkLine w={w.work} />}
       {news.length > 0 && <NewsLines news={news} />}
       {w.trader && (
         <p className="world-trader">
@@ -72,7 +74,7 @@ export function WorldGlance() {
           {w.trader.here && <Link to="/inventory?view=shop#shop-road">{T.trader.go}</Link>}
         </p>
       )}
-      {!w.incidents.length && !news.length && !w.trader && !w.beast && <p className="muted">{T.none}</p>}
+      {!w.incidents.length && !news.length && !w.trader && !w.beast && !w.work && <p className="muted">{T.none}</p>}
       {/* on a phone the hours left of a trouble say as much */}
       {(wide || !w.incidents.length) && <p className="world-next faint num"><Clock aria-hidden="true" strokeWidth={1.75} />{T.next(timeLeft(Date.parse(w.nextAt) - now))}</p>}
     </Plate>
@@ -111,6 +113,7 @@ export function GroundNow({ at }: { at: GroundNowView | undefined }) {
   return <>
     {at.mood !== 'calm' && <span className="mood num" data-mood={at.mood}><PawPrint aria-hidden="true" strokeWidth={1.75} />{T.ground.mood[at.mood]}{at.bounty > 0 && ` · ${T.ground.bounty(at.bounty)}`}</span>}
     {at.others > 0 && <span className="num"><Users aria-hidden="true" strokeWidth={1.75} />{T.ground.others(at.others)}</span>}
+    <WorkMarks of={at.works} />
   </>;
 }
 export function GroundTrouble({ at }: { at: GroundNowView | undefined }) {
@@ -137,5 +140,6 @@ export function TownNow({ at, brief }: { at: TownNowView | null | undefined; bri
   return <>
     <span className="mood num" data-mood={at.mood}><House aria-hidden="true" strokeWidth={1.75} />{T.town.mood[at.mood]}{at.supplies !== 0 && !brief && ` · ${T.town.supplies(at.supplies)}`}</span>
     {at.trader && <span><Store aria-hidden="true" strokeWidth={1.75} />{T.trader.mark}</span>}
+    {at.work && <WorkMarks of={[at.work]} />}
   </>;
 }

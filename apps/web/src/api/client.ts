@@ -1,7 +1,7 @@
 import type {
   InviteView, ReportView,
   ApiError, ClimbResponse, FloorsResponse, CreateAuctionRequest, CreateInfoListingRequest, DashboardResponse, HuntingAreasResponse, HuntingPolicy, InfoPurchaseResult,
-  KnowledgeResponse, MarketResponse, MeResponse, ShopResponse, WorldNewsResponse, WeaponType, PartyEntry, PartyNotice, PartyPurpose, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
+  KnowledgeResponse, MarketResponse, MeResponse, ShopResponse, WorksResponse, WorkGivenResponse, WorldNewsResponse, WeaponType, PartyEntry, PartyNotice, PartyPurpose, PartyResponse, BattleView, RoleId, DirectiveCategoryId,
   AwayView, OpeningAnswer, QuestsResponse, EveningAct, EveningResponse, RoomView, MeetingResponse, RaidPathResponse, QuestAdvanceResult, RaidResponse, PresetsResponse, PresetApplyResult, NpcPlan, OriginView, MissionStep, LiveOrder,
 } from '@aincrad/shared';
 
@@ -134,6 +134,8 @@ export const api = {
   /** `price`: the one on the screen; the shop never takes more */
   buy: (itemId: string, quantity: number, price: number, request?: string) => call<DashboardResponse>('POST', '/api/shop/buy', { itemId, quantity, price, request }),
   worldNews: () => call<WorldNewsResponse>('GET', '/api/world/news'),
+  works: () => call<WorksResponse>('GET', '/api/world/works'),
+  giveToWork: (id: string, give: { amount?: number; way?: string; request?: string }) => call<WorkGivenResponse>('POST', `/api/world/works/${encodeURIComponent(id)}`, give),
   decideChest: (id: string, go: boolean) => call<DashboardResponse>('POST', `/api/chests/${encodeURIComponent(id)}`, go ? { go, acknowledgeRisk: true } : { go }),
   seekBeast: (id: string, seek: boolean) => call<DashboardResponse>('POST', `/api/beasts/${encodeURIComponent(id)}`, seek ? { seek, acknowledgeRisk: true } : { seek }),
   takeThanks: (id: string) => call<{ dashboard: DashboardResponse; rewardKo: string }>('POST', '/api/world/thanks', { id }),

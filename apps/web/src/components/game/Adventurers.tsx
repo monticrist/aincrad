@@ -78,7 +78,7 @@ export function Adventurers({ npcs, here, blocked, busy, hire, lanes }: {
           <div className="adv-one">
             <div className="adv-head">
               <span className="muted">{levelText(n)} · {ko.weapons[n.weapon]}{n.known && ` · HP ${n.hp}`}</span>
-              <div><span className="num">{P.fee(String(n.fee))}</span>
+              <div><span className="num">{P.share(n.share)} · {P.fee(String(n.fee))}</span>
                 {!n.hired && hire &&
                   <Button size="sm" kind="primary" busy={busy === 'hire-' + n.id} disabled={!!blocked || !!busy} disabledReason={blocked ? null : isDead(n) ? P.notReady.dead : n.unwilling ? C.unwilling : null} onClick={() => hire(n.id)}>{P.hire}</Button>}
               </div>

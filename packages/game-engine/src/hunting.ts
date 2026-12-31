@@ -242,7 +242,11 @@ export interface HuntState {
 
 /** How many come when the alarm of a sealed chest goes off. */
 export const alarmCalls = (floor: number, hunters: number): number => hunters + H.chest.extra[floor - 1]!;
-export interface HuntChest { id: string; x: number; y: number; sealed?: true; seek?: true }
+export interface HuntChest {
+  id: string; x: number; y: number; sealed?: true; seek?: true;
+  /** the things in it, by item: what one drinks, eats or breaks is at hand once it is open, not from the next settlement on */
+  brings?: Readonly<Record<string, number>>;
+}
 /** A place on the map and what one knows from having stood there: the cells around it, some facts as a guess, the way to a town. */
 export interface HuntSight { id: string; x: number; y: number; view?: true; teaches?: readonly string[]; town?: string }
 /** `seen`: its cell was drawn, and it is sealed. `lost`: the alarm went off and the ring was not beaten; it is still shut. */
@@ -285,6 +289,8 @@ export interface HuntAlly {
   key: string;
   nameKo: string;
   kind: 'npc' | 'player';
+  /** what it keeps of the Col from every kill, in %, if that was agreed on when they set out (A84) */
+  share?: number;
   role: RoleId;
   weapon: WeaponType;
   level: number;
@@ -491,6 +497,8 @@ export interface HuntResult {
   xpGained: number;
   levelsGained: number[];
   col: number;
+  /** of that Col what the hired companions keep, in hundredths so that it does not matter how often a hunt is settled (A84); absent when they keep none */
+  shares?: number;
   drops: Record<string, number>;
   kills: Record<string, number>;
   /** leaders of their kind among them (A63); absent when there were none */
@@ -1165,7 +1173,8 @@ class Pass {
     // What the bout is about comes first, ahead of the recovery it brings.
     this.cur?.ev.unshift(ev);
     // Nobody rests unseen for certain: the more dangerous the ground, the sooner something comes along.
-    const risk = this.area.encounterChance * H.rest.found[this.area.risk] * (settling ? H.rest.settling : 1) * (known ? BALANCE.knowledge.campRestFactor : 1);
+    const risk = this.area.encounterChance * H.rest.found[this.area.risk] * (settling ? H.rest.settling : 1) * (known ? BALANCE.knowledge.campRestFactor : 1)
+      * (this.area.guarded ? BALANCE.world.work.does.guard : 1);
     if (this.rng.next() < risk) {
       this.r.camp.found++;
       const res = this.fight(pickSpawn(this.area, this.rng), false);
@@ -3336,6 +3345,8 @@ class Pass {
         const share = (1 + P.bonusPerMember * (n - 1)) / n;
         const col = this.scaled(this.rng.int(mon.col[0], mon.col[1]), H.lootScale * share * (pocketPicked ? 0.5 : 1));
         this.r.col += col;
+        const kept = allies.reduce((sum, al) => sum + (al.a.share ?? 0), 0);
+        if (kept) this.r.shares = (this.r.shares ?? 0) + col * kept;
         const got: string[] = [];
         for (const d of mon.drops) {
           const dropRoll = this.rng.next(); // Keep later encounter rolls independent of flowering.
@@ -3941,8 +3952,14 @@ class Pass {
   noteChest(c: HuntChest, how: ChestFound['how']) {
     (this.r.chests ??= []).push({ id: c.id, how });
     this.ev({ t: how === 'lost' || c.sealed && how === 'opened' ? this.lastFightMs : 0, k: 'chest', id: c.id, how });
-    if (how === 'opened') this.s.chests = this.s.chests!.filter((o) => o !== c);
-    else delete c.seek;
+    if (how === 'opened') {
+      this.s.chests = this.s.chests!.filter((o) => o !== c);
+      for (const [itemId, n] of Object.entries(c.brings ?? {})) {
+        if (itemId === 'healingPotion') this.s.potions += n;
+        else if (itemId === 'teleportCrystal') this.s.crystals += n;
+        else this.store(itemId, n);
+      }
+    } else delete c.seek;
   }
   /** Makes for the sealed chest it has set out to open; what comes at the alarm is one of the ground's own. */
   chestInReach(): MonsterDef | undefined {

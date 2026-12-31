@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, FLOORS, NPC_ADVENTURERS, NPC_WAYS, getItem, type NpcAdventurerDef } from '@aincrad/game-data';
 import {
-  advanceNpcCareer, adventurer, createNpcCareer, followsLeader, gateTown, guessedLevel, hasSettled, npcFee, npcStepMs, NPC_CAREER_STEP_MS, townFragment, type NpcCareer,
+  advanceNpcCareer, adventurer, createNpcCareer, followsLeader, gateTown, guessedLevel, hasSettled, npcFee, npcShare, npcStepMs, NPC_CAREER_STEP_MS, townFragment, type NpcCareer,
 } from '../src/index.ts';
 
 /** A53: companions are people of the world, and differ for reasons of their own. */
@@ -91,6 +91,15 @@ describe('companions of the world (A53)', () => {
     expect(npcFee(8, 200, ['profitSeeker'])).toBeGreaterThan(npcFee(8, 200, []));
     expect(npcFee(8, 200, ['helper'])).toBeLessThan(npcFee(8, 200, []));
     for (const f of fees) expect(f % BALANCE.npc.fee.step).toBe(0);
+  });
+
+  it('keep a tenth of what a hunt brings, more or less by who they are and never by how strong (A84)', () => {
+    expect(npcShare({ features: [] })).toBe(BALANCE.npc.share);
+    expect(npcShare({ features: ['profitSeeker'] })).toBeGreaterThan(BALANCE.npc.share);
+    expect(npcShare({ features: ['helper'] })).toBeLessThan(BALANCE.npc.share);
+    // the dearest five of them still leave their leader a good part
+    const dearest = NPC_ADVENTURERS.map(npcShare).sort((a, b) => b - a).slice(0, BALANCE.capacity.partyMembers - 1);
+    expect(dearest.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(65);
   });
 
   it('give a stranger a guess at their level that holds, and is not always in the same place of it', () => {

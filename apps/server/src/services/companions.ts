@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { NPC_ADVENTURERS, getHuntingArea, getNpc } from '@aincrad/game-data';
 import {
-  adventurer, attackIntervalMs, followsLeader, getTown, guessedLevel, hasSettled, metFragment, npcFee, npcLeadership, townKnown, type NpcCareer,
+  adventurer, attackIntervalMs, followsLeader, getTown, guessedLevel, hasSettled, metFragment, npcFee, npcLeadership, npcShare, townKnown, type NpcCareer,
 } from '@aincrad/game-engine';
 import type { KnownNpcView, NpcHireView, NpcPlan } from '@aincrad/shared';
 import type { Tx } from '../db/client.ts';
@@ -55,7 +55,7 @@ export function companionViews(
     const base = {
       id: n.id, role: build.role, nameKo: n.nameKo, floor: n.floor, home: { id: n.home, nameKo: getTown(n.home)!.nameKo }, way: n.way, noteKo: n.noteKo,
       weapon: n.weapon, equipment: build.equipment, strengths: n.focus.filter((k) => k !== 'positioning').slice(0, 2),
-      fee: mine?.fee ?? npcFee(build.level, build.proficiency, build.features), hired: Boolean(mine), unwilling: !mine && !followsLeader(build.level, who.level),
+      fee: mine?.fee ?? npcFee(build.level, build.proficiency, build.features), share: npcShare(n), hired: Boolean(mine), unwilling: !mine && !followsLeader(build.level, who.level),
     };
     if (!known) {
       const guess = guessedLevel(n, build.level);

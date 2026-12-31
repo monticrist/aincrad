@@ -24,11 +24,13 @@ export function PotionsLast({ a, potions }: { a: ActivityView; potions: number }
 export function HuntNumbers({ a, glance }: { a: ActivityView; glance?: boolean }) {
   const r = a.report, unseen = useUnseen(a.stage), left = (n: number, less: number) => fmt(Math.max(0, n - less));
   if (!r) return null;
+  // the blows still to be played bring what they bring; what stays with the hired companions is taken off as in the sum itself
+  const col = a.totals.col ?? 0, unseenCol = Math.round(unseen.col * col / Math.max(1, col + r.shares));
   return <>
     <dl className="activity-stats hunt-numbers">
       <div><dt>{ko.hunting.kills}</dt><dd className="num">{left(r.kills.reduce((s, k) => s + k.count, 0), unseen.kills)}</dd></div>
       <div><dt>{ko.hunting.stats.xp}</dt><dd className="num">+{left(a.totals.xp, unseen.xp)}</dd></div>
-      <div><dt>{ko.hunting.stats.col}</dt><dd className="num">+{left(a.totals.col ?? 0, unseen.col)}</dd></div>
+      <div><dt>{ko.hunting.stats.col}</dt><dd className="num">+{left(col, unseenCol)}</dd></div>
       <div><dt>{ko.hunting.lowestHp}</dt><dd className="num" data-low={r.minHpFraction < 0.3 ? '' : undefined}>{Math.round(r.minHpFraction * 100)}%</dd></div>
     </dl>
     {r.ways && <WayTally ways={glance ? r.ways.slice(0, 1) : r.ways} />}
@@ -45,6 +47,7 @@ export function HuntReport({ a }: { a: ActivityView }) {
       <p className="hreport-loot num">나 · 받은 피해 {fmt(r.damageTaken)} · 회복 +{fmt(r.regeneration)}</p>
       {(r.allyDamageTaken > 0 || r.allyRegeneration > 0) && <p className="hreport-loot num">동료 합계 · 받은 피해 {fmt(r.allyDamageTaken)} · 회복 +{fmt(r.allyRegeneration)}</p>}
       {r.bounty > 0 && <p className="hreport-loot num">{ko.world.ground.paid(fmt(r.bounty))}</p>}
+      {r.shares > 0 && <p className="hreport-loot num">{ko.hunting.sharesKept(fmt(r.shares))}</p>}
       {r.chiefs && <p className="hreport-loot num">{ko.hunting.chiefsMet(r.chiefs.map((x) => `${x.nameKo} ${x.count}`).join(' · '))}</p>}
       {r.chests && <p className="hreport-loot">{ko.hunting.chestsOpened(r.chests.join(' · '))}</p>}
       {r.sights && <p className="hreport-loot">{ko.hunting.sightsFound(r.sights.join(' · '))}</p>}

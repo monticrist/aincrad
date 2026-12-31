@@ -43,7 +43,7 @@ server-only; before, the web bundle carried it to everybody.
 those, so their people live on the ground from which the way there leaves (`homeGrounds`): the eastern pass on floor 1, the savanna on floor 2.
 
 **The first one comes to you (A61).** A new character is asked along by Mio at the west gate, or by Tabi, Marta or Ode if Mio is dead or would not follow
-a Lv 1. It is an ordinary hire into an ordinary party of the new character: a hunt costs no fee, the companion's level is what their life has made it, and they can be let go
+a Lv 1. It is an ordinary hire into an ordinary party of the new character: a hunt costs no fee, and while that first story lasts not even a share (A84), the companion's level is what their life has made it, and they can be let go
 like anybody. Before, nothing recommended going out with companions, and the line on the party page read as if it cost something; it now says what it brings.
 
 **Names.** A companion must not carry the name of somebody else in a story: the stonemason of 울바스 was called 브람 like the scout of Tolbana, and is 홀름 now.
@@ -51,8 +51,22 @@ like anybody. Before, nothing recommended going out with companions, and the lin
 **Kept as it was:** the same companion can be hired by several parties at once. Exclusive hiring would let the first eleven players leave none for
 the twelfth.
 
-**Not built, for the user to decide:** hired companions taking about 10 % of the Col of a hunt ([ECONOMY_REFERENCES.md](ECONOMY_REFERENCES.md)).
-The fee here is still paid only for a raid. If the share comes, `way` and the features that move the fee could move the share as well.
+## A84. What a hired companion keeps
+
+Decided by the user on 2026-12-31. A hired companion keeps about 10 % of the Col every kill brings while it hunts along (`BALANCE.npc.share`); a player keeps
+nothing of anybody's. Reasons and figures: [ECONOMY_REFERENCES.md](ECONOMY_REFERENCES.md).
+
+| Question | Answer | Why |
+|---|---|---|
+| Of what? | Of the Col of kills alone: not of drops, bounties, chests, stories or thanks | A share grows with what is earned. Nobody is out of pocket, and nobody too poor to take somebody along |
+| Always 10 %? | Moved by the same traits as the fee (`npcShare`): who looks to profit asks for more, who wants to help for less | A person asks for what fits them |
+| Who has a share? | Everybody hired who came along, those knocked down in that fight as well | They took the blows; nobody is docked for them |
+| When is it said? | Before hiring, on the party page, at the gate before leaving, in the report and on coming back: how much they kept | No cost is found out afterwards |
+| How is it counted? | In hundredths of a Col, the rest carried over (`sharesRest`), under `share` in the ledger | The same whether a hunt is settled once or a hundred times |
+| And the companion at the gate? | Keeps nothing on hunts begun while the first story lasts (A61), and its share afterwards, like anybody | It asked the newcomer along, not the other way round |
+| And the fee? | As before, for a raid only. A town's store may pay 30 % of it (A85) | |
+
+With two hired companions at level 5 it is 12 % of all a party of three makes on floor 1, with five at level 8 32 % (`scripts/work-trials.mjs`). Either party still keeps more than somebody alone makes.
 
 ## A57. Parties of people
 

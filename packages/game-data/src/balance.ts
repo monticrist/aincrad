@@ -145,6 +145,8 @@ export const BALANCE = {
     followMargin: 4,
     /** what it asks for a raid: by level and weapon proficiency, times what its character makes of that, in steps */
     fee: { perLevel: 6, perLevelSquared: 1.2, perProficiency: 0.1, step: 5, profitSeeker: 1.3, frugal: 1.1, helper: 0.85, selfless: 0.85 },
+    /** % of the Col from every kill it keeps while it hunts along, times the same (A84); of a bounty, a chest or a reward it takes nothing */
+    share: 10,
     /** how many levels wide the guess at a stranger's level is */
     guessWidth: 2,
   },
@@ -812,6 +814,28 @@ export const BALANCE = {
      * Another of its kind comes (A82) so many steps after one has fallen, by floor: five days, and a week.
      */
     beast: { least: 3, perWound: [200, 420], upTo: 4, crystals: 1, rest: [20, 28] },
+    /**
+     * The works of a town (A85): everybody gives Col to them, and what they do holds for everybody. They are where Col goes that
+     * one has no other use for, so what is asked for grows with how many are about, and it is asked for again and again.
+     */
+    work: {
+      /** Col for each person who is about, by the size of the work, on floor 1; times this on each floor, as hunting pays there */
+      cost: { small: 900, middle: 2000, large: 3600 }, floors: [1, 2, 2.8, 3.6, 4.4],
+      /** who is about: on that floor, of the work's level, and seen within so many days; more than so many are not counted */
+      seenDays: 7, people: 60,
+      /** keeping it up costs this much of building it, and it stands for so many steps each time: a week */
+      upkeep: 0.7, lasts: 28,
+      /** what the town puts together by itself in a step: a work nobody gives to is done all the same, some day */
+      own: 0.01,
+      /** one person gives at most so many times what falls to one, and at least so much at a time */
+      most: 3, least: 10,
+      /**
+       * What it does. Nothing of it makes anybody stronger. `road`: a mended one takes this much of the walk; `guard`: a camp is
+       * found this much as often; `watch`: taken off how full a ground is in every step; `trader`: how often the trader makes for
+       * that town whatever else it had in mind; `raid`: the share of what hired hands ask that is paid for the leader.
+       */
+      does: { road: 0.6, guard: 0.5, watch: 6, trader: 0.5, raid: 0.3 },
+    },
   },
   /** errands: small favours asked for again and again (A49); what each takes and gives is in ERRAND_LOTS below */
   errand: {

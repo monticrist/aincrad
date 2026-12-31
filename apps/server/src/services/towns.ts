@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, like, ne, or } from 'drizzle-orm';
 import { HUNTING_AREAS, getNpc, type HuntingAreaDef } from '@aincrad/game-data';
 import {
-  gateTown, getTown, nearestTown, surer, townKnown, townRoutes, townsAround, turnTo, type Confidence, type NpcCareer,
+  gateTown, getTown, mended, nearestTown, surer, townKnown, townRoutes, townsAround, turnTo, type Confidence, type NpcCareer, type WorkStanding,
 } from '@aincrad/game-engine';
 import type { TownDistance, TownPlaceView } from '@aincrad/shared';
 import type { Db, Tx } from '../db/client.ts';
@@ -12,6 +12,7 @@ import { fieldKnowledge, trailProgress, type Facts, type KnownFact } from './kno
 import { readNpcCareers } from './npcCareer.ts';
 import { membershipOf } from './party.ts';
 import { barredNow, showsBarred, type Barred } from './barred.ts';
+import { worksNow } from './standing.ts';
 
 type MemberRow = typeof partyMembers.$inferSelect;
 
@@ -23,11 +24,11 @@ export function townOf(ch: Pick<CharacterRow, 'floor' | 'town'>) {
   return town?.floor === ch.floor ? town : getTown(gateTown(ch.floor))!;
 }
 
-/** What one can reach from a town, going by what is known: the towns, the grounds, and the walks between them (A44). */
-export function reachFrom(floor: number, here: string, known: Facts, barred: Barred) {
+/** What one can reach from a town, going by what is known: the towns, the grounds, and the walks between them (A44), over roads as they are (A85). */
+export function reachFrom(floor: number, here: string, known: Facts, barred: Barred, works: readonly WorkStanding[] = []) {
   const knows = (town: string) => townKnown(town, (f) => known.has(f));
   const open = (areaId: string) => trailProgress(HUNTING_AREAS[areaId]!, known, barred).open;
-  return { here, knows, open, routes: townRoutes(floor, here, knows, open) };
+  return { here, knows, open, routes: townRoutes(floor, here, knows, open, (a) => mended(a, works)) };
 }
 
 /** The towns one can turn to from where the character is on a ground or its roads, nearest first. */
@@ -106,11 +107,11 @@ export async function sharedFacts(db: Db | Tx, ch: Pick<CharacterRow, 'id' | 'ac
   return { facts, told, barred };
 }
 
-/** Where the character stands and what lies within its reach, its companions' word included. */
-export async function whereabouts(db: Db | Tx, ch: CharacterRow) {
+/** Where the character stands and what lies within its reach, its companions' word included. `then`: the works that stood at an earlier hour. */
+export async function whereabouts(db: Db | Tx, ch: CharacterRow, then?: readonly WorkStanding[]) {
   const here = townOf(ch);
-  const { facts, told, barred } = await sharedFacts(db, ch, [`map:f${ch.floor}-`, `town:f${ch.floor}-`, 'monster:']);
-  return { ...reachFrom(ch.floor, here.id, facts, barred), facts, told, barred };
+  const [{ facts, told, barred }, works] = await Promise.all([sharedFacts(db, ch, [`map:f${ch.floor}-`, `town:f${ch.floor}-`, 'monster:']), then ?? worksNow(db, ch.floor)]);
+  return { ...reachFrom(ch.floor, here.id, facts, barred, works), facts, told, barred, works };
 }
 export type Whereabouts = Awaited<ReturnType<typeof whereabouts>>;
 

@@ -3,6 +3,7 @@ import {
   type BeastStage, type FieldBeastDef, type GroundMood, type HuntingAreaDef, type IncidentDef, type TownMood,
 } from '@aincrad/game-data';
 import { Rng } from './rng.ts';
+import { workWatch, type WorkStanding } from './works.ts';
 
 /**
  * The world goes on by itself (A55, docs/WORLD.md). It is worked out a step at a time, by floor: from how things stood, from what
@@ -46,6 +47,8 @@ export interface WorldState {
   coming: string[];
   /** the trader: the town it stands in (null: none of them), and the one it could not get to */
   trader: { town: string | null; kept?: string };
+  /** what the towns have standing (A85); absent: nothing yet */
+  works?: readonly WorkStanding[];
 }
 
 export const incidentKey = (g: Pick<Going, 'id' | 'since'>): string => `${g.id}@${g.since}`;
@@ -78,10 +81,11 @@ const nearestRoad = (a: HuntingAreaDef) => [...a.roads].sort((x, y) => x.bouts -
 /**
  * The state of a floor in `step`. `last`: how it stood in the step before, with the kills everybody made there by ground, those of
  * earlier steps that were only heard of in it, and how many are out hunting on the floor. Without a step before it, the world begins, and it begins quietly.
+ * `works`: what the towns have standing in this step (A85).
  */
-export function nextWorldState(floor: number, step: number, last: { state: WorldState; kills: Readonly<Record<string, number>>; late?: Readonly<Record<string, number>>; hunters: number } | null): WorldState {
+export function nextWorldState(floor: number, step: number, last: { state: WorldState; kills: Readonly<Record<string, number>>; late?: Readonly<Record<string, number>>; hunters: number } | null, works: readonly WorkStanding[] = []): WorldState {
   const rng = new Rng((floor * 7_368_787) ^ Math.imul(step, 2_654_435_761)), P = W.pressure, I = W.incident;
-  const grounds = groundsOf(floor), towns = FLOORS[floor]!.towns.map((t) => t.id);
+  const grounds = groundsOf(floor), towns = FLOORS[floor]!.towns.map((t) => t.id), { watched, traders } = workWatch(works);
   const pressure: Record<string, number> = {};
   for (const { id } of grounds) {
     const was = last?.state.pressure[id];
@@ -89,9 +93,10 @@ export function nextWorldState(floor: number, step: number, last: { state: World
     let p = was + rng.int(P.rises[0]!, P.rises[1]!) - rng.int(P.hired[0]!, P.hired[1]!);
     const mustered = rng.next() < P.muster.chance;
     if (mustered && was >= P.swarm) p -= P.muster.takes;
+    if (watched.includes(id)) p -= W.work.does.watch;
     pressure[id] = clamp(p - Math.min(P.atMost, P.perHunter * ((last!.kills[id] ?? 0) + (last!.late?.[id] ?? 0)) / P.hunterKills));
   }
-  const s: WorldState = { pressure, going: [], after: [], recent: last?.state.recent ?? [], coming: last?.state.coming ?? [], trader: { town: null } };
+  const s: WorldState = { pressure, going: [], after: [], recent: last?.state.recent ?? [], coming: last?.state.coming ?? [], trader: { town: null }, ...(works.length && { works }) };
   for (const a of last?.state.after ?? []) if (a.left > 1) s.after.push({ ...a, left: a.left - 1 });
   for (const g of last?.state.going ?? []) {
     const def = incident(g.id);
@@ -124,7 +129,8 @@ export function nextWorldState(floor: number, step: number, last: { state: World
   // the trader goes on to another town, unless things are bad there; where there is only one, it comes and goes
   const at = last?.state.trader.town ?? null;
   const ways = towns.filter((t) => t !== at);
-  const wants = ways.length && (towns.length > 1 || rng.next() < 0.6) ? rng.pick(ways) : null;
+  const drawn = traders.filter((t) => t !== at), pulled = drawn.length > 0 && rng.next() < W.work.does.trader;
+  const wants = pulled ? rng.pick(drawn) : ways.length && (towns.length > 1 || rng.next() < 0.6) ? rng.pick(ways) : null;
   s.trader = wants && townMood(s, wants) === 'dire' ? { town: at, kept: wants } : { town: wants };
   return s;
 }

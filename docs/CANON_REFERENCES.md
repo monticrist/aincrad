@@ -156,6 +156,8 @@ canon items are marked **R** until someone records a citation. This is deliberat
 | A81 | A link by which a player calls somebody into the game (who called is told, an invitation to a party with room goes along, nothing else is had by it), and for whoever runs the game a count of how many come and how far they get. Nothing of either is claimed of the source. | docs/DEPLOYMENT.md, "사람과 기록". Original |
 | A82 | Days after a great beast of the field has fallen another of its kind comes: whole again, on the same grounds, with thanks and names of its own. What the first left standing stays, and what it barred stays open. That creatures of the field come back is not claimed of the source, where a boss of the field that has been beaten is gone; the towers' bosses here stay beaten for good. | docs/WORLD.md §7. Original |
 | A83 | A page that says what is kept of whoever plays, open to everybody, and the address somebody signed in from forgotten after 90 days. Nothing to do with the source. | docs/DEPLOYMENT.md, "개인정보처리방침". Original |
+| A84 | What a hired companion keeps of the Col of a kill: about a tenth, by what kind of person it is; players keep nothing of each other's. Not claimed of the source. | docs/COMPANIONS_AND_PARTIES.md. Original |
+| A85 | Works the towns ask everybody for: fifteen on floors 1 to 5, each to be done in one of two ways, standing for a week. The towns named are those of the entries above; every work, its place, its ways and its texts are ours, and none is claimed to be of the source. | docs/WORLD.md §9, `packages/game-data/src/townWorks.ts`. Original |
 | A17 | Recall walks back to town (return time per area; superseded by A44's roads) and ambushes can occur on the way | Original rule to keep retreat meaningful |
 
 ## Process

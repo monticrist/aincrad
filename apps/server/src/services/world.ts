@@ -14,6 +14,7 @@ import { addEvent, audit } from './events.ts';
 import { assertInTown, itemInfo, itemName } from './inventory.ts';
 import { grant, standingIn } from './quests.ts';
 import { reachFrom, sharedFacts, townOf, type Whereabouts } from './towns.ts';
+import { beginWorks, turnWorks, workGlance, workMarks, workNews } from './works.ts';
 
 /**
  * The world that goes on by itself (A55, docs/WORLD.md). The engine works out each step; here it is written down, once, when
@@ -64,6 +65,7 @@ export async function takeSteps(db: Db, now: Date, settle: (areas: string[], end
   for (const { floor, step: last } of await lastSteps(db)) {
     if (last === null) {
       await db.insert(worldSteps).values({ floor, step: to, state: nextWorldState(floor, to, null) }).onConflictDoNothing();
+      await beginWorks(db, floor, to, now);
       taken++;
       continue;
     }
@@ -77,21 +79,23 @@ export async function takeSteps(db: Db, now: Date, settle: (areas: string[], end
       state = await closeStep(db, floor, step, state, grounds);
       taken++;
     }
+    await beginWorks(db, floor, to, now);
   }
   return taken;
 }
 
 async function closeStep(db: Db, floor: number, step: number, state: WorldState, grounds: string[]): Promise<WorldState> {
+  const at = new Date(worldStepStart(step + 1));
   return db.transaction(async (tx) => {
+    const works = await turnWorks(tx, floor, step + 1, at);
     const deeds = await tx.select({ areaId: worldDeeds.areaId, kills: sql<number>`sum(${worldDeeds.kills})::int`, late: sql<number>`sum(${worldDeeds.late})::int` }).from(worldDeeds)
       .where(and(eq(worldDeeds.step, step), inArray(worldDeeds.areaId, grounds))).groupBy(worldDeeds.areaId);
     const next = nextWorldState(floor, step + 1, {
       state, hunters: [...(await huntersOn(tx)).entries()].reduce((n, [id, k]) => n + (grounds.includes(id) ? k : 0), 0),
       kills: Object.fromEntries(deeds.map((d) => [d.areaId, d.kills])), late: Object.fromEntries(deeds.map((d) => [d.areaId, d.late])),
-    });
+    }, works);
     const [written] = await tx.insert(worldSteps).values({ floor, step: step + 1, state: next }).onConflictDoNothing().returning();
     if (!written) return (await worldIn(tx, floor, step + 1))!;
-    const at = new Date(worldStepStart(step + 1));
     for (const a of next.after.filter((x) => !state.after.some((b) => incidentKey(b) === incidentKey(x)))) await tellHelpers(tx, a, step, at);
     // no trouble lasts as long as the world is caught up on: nothing asks for what was done before that any more
     await tx.delete(worldDeeds).where(lt(worldDeeds.step, step - W.catchUp));
@@ -210,13 +214,15 @@ export async function worldView(db: Db, ch: CharacterRow, now: Date): Promise<Wo
   const state = states[0]?.state;
   if (!state) return null;
   const step = states[0]!.step;
-  const [incidents, thanks, beast, told] = await Promise.all([incidentsFor(db, ch, at, state, now), thanksFor(db, ch, at), beastView(db, ch, at, now), beastNews(db, ch, at, [step])]);
+  const [incidents, thanks, beast, told, built, work] = await Promise.all([
+    incidentsFor(db, ch, at, state, now), thanksFor(db, ch, at), beastView(db, ch, at, now), beastNews(db, ch, at, [step]), workNews(db, at, [step]), workGlance(db, ch, at, now),
+  ]);
   const { town, kept } = state.trader;
   return {
     floor: ch.floor, nextAt: new Date(worldStepStart(worldStepAt(now.getTime()) + 1)).toISOString(), incidents, thanks,
-    beast: beast && !beast.fallenAt ? beast : null,
+    beast: beast && !beast.fallenAt ? beast : null, work,
     // what is going on has a place of its own; the rest is news
-    news: [...told.get(step) ?? [], ...newsFor(at, states, 0).filter((n) => !incidents.some((i) => i.textKo === n.textKo))],
+    news: [...built.get(step) ?? [], ...told.get(step) ?? [], ...newsFor(at, states, 0).filter((n) => !incidents.some((i) => i.textKo === n.textKo))],
     trader: town && at.knows(town) ? { townKo: getTown(town)!.nameKo, here: town === at.here, late: !!kept } : null,
   };
 }
@@ -224,27 +230,27 @@ export async function worldView(db: Db, ch: CharacterRow, now: Date): Promise<Wo
 /** What has been told of the floor lately, step by step. */
 export async function worldNewsOf(db: Db, ch: CharacterRow, now: Date): Promise<WorldNewsResponse> {
   const [states, at] = await Promise.all([recentSteps(db, ch.floor, now), reachOf(db, ch)]), steps = states.slice(0, W.told);
-  const [beast, told] = await Promise.all([beastView(db, ch, at, now, true), beastNews(db, ch, at, steps.map((s) => s.step))]);
+  const ns = steps.map((s) => s.step), [beast, told, built] = await Promise.all([beastView(db, ch, at, now, true), beastNews(db, ch, at, ns), workNews(db, at, ns)]);
   return {
     floor: ch.floor, beast,
-    steps: steps.map((s, i) => ({ at: new Date(worldStepStart(s.step)).toISOString(), news: [...told.get(s.step) ?? [], ...newsFor(at, states, i)] })).filter((s) => s.news.length > 0),
+    steps: steps.map((s, i) => ({ at: new Date(worldStepStart(s.step)).toISOString(), news: [...built.get(s.step) ?? [], ...told.get(s.step) ?? [], ...newsFor(at, states, i)] })).filter((s) => s.news.length > 0),
   };
 }
 
 /** What a hunt on this ground, and a stay in this town, are like now. */
 export async function worldMarks(db: Db, ch: CharacterRow, now: Date): Promise<{ ground: (areaId: string) => GroundNowView | undefined; town: (id: string) => TownNowView | undefined }> {
-  const [[current], others] = await Promise.all([recentSteps(db, ch.floor, now), huntersOn(db, ch.id)]);
-  const state = current?.state;
+  const [[current], others, reach] = await Promise.all([recentSteps(db, ch.floor, now), huntersOn(db, ch.id), reachOf(db, ch)]);
+  const state = current?.state, built = workMarks(state?.works ?? [], reach);
   return {
     ground: (areaId) => {
       if (!state) return undefined;
       const mood = groundMood(state, areaId), trouble = state.going.find((g) => incident(g.id)!.areaId === areaId);
-      return { mood, bounty: bountyOn(100, mood).col, others: others.get(areaId) ?? 0, ...(trouble && { trouble: incident(trouble.id)!.nameKo }) };
+      return { mood, bounty: bountyOn(100, mood).col, others: others.get(areaId) ?? 0, ...(trouble && { trouble: incident(trouble.id)!.nameKo }), ...(built.ground(areaId).length > 0 && { works: built.ground(areaId) }) };
     },
     town: (id) => {
       if (!state) return undefined;
       const mood = townMood(state, id);
-      return { mood, supplies: Math.round(100 * W.prices[mood]) - 100, ...(state.trader.town === id && { trader: true }) };
+      return { mood, supplies: Math.round(100 * W.prices[mood]) - 100, ...(state.trader.town === id && { trader: true }), ...(built.town(id) && { work: built.town(id) }) };
     },
   };
 }
@@ -307,13 +313,15 @@ export async function devWorld(db: Db, floor: number, now: Date, as: { pressure?
   const step = worldStepAt(now.getTime()), first = nextWorldState(floor, step, null), def = (id: string) => incident(id)!;
   const end = (won: boolean) => (id: string): Aftermath => ({ id, since: step - def(id).steps, won, left: W.incident.felt, helped: 120, need: 340 });
   const state: WorldState = {
-    ...first, pressure: { ...first.pressure, ...as.pressure }, trader: { town: as.trader ?? null },
+    ...first, works: (await worldIn(db, floor, step))?.works, pressure: { ...first.pressure, ...as.pressure }, trader: { town: as.trader ?? null },
     going: (as.going ?? []).map((id): Going => ({ id, since: step, left: def(id).steps, need: 340, hired: 200, done: 90 })),
     after: [...(as.won ?? []).map(end(true)), ...(as.lost ?? []).map(end(false))],
   };
   await db.insert(worldSteps).values({ floor, step, state }).onConflictDoUpdate({ target: [worldSteps.floor, worldSteps.step], set: { state } });
   read.delete(db);
 }
+/** Development only: a written step has been changed after all. */
+export const forgetSteps = (db: Db) => { read.delete(db); };
 /** Development only: a trouble the character has helped to end. */
 export async function devThanks(db: Db, characterId: string, id: string, kills: number, now: Date) {
   await db.insert(worldThanks).values({ characterId, incident: incidentKey({ id, since: worldStepAt(now.getTime()) - 2 }), kills }).onConflictDoNothing();

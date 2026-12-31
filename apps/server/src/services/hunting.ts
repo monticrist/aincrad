@@ -1,6 +1,6 @@
 import { ko, type LearnedRange, type HuntingAreaView, type MonsterMoveView, type RiskLevel } from '@aincrad/shared';
 import { fieldInterval, BALANCE, HUNTING_AREAS, PATTERN_NAMES, getMonster, monsterRole, type HuntingAreaDef, type MonsterDef, type MoveTiming } from '@aincrad/game-data';
-import { atLeast, boutsToGround, cellFragment, moveConditions, fieldGrowthScale, fieldReference, fieldXpScale, fieldMonster, gateTown, getTown, townsAround } from '@aincrad/game-engine';
+import { atLeast, boutsToGround, cellFragment, moveConditions, fieldGrowthScale, fieldReference, fieldXpScale, fieldMonster, gateTown, getTown, mended, townsAround, type WorkStanding } from '@aincrad/game-engine';
 import { trailProgress, type Facts, type KnownFact } from './knowledge.ts';
 import { monsterView } from './knowledgeViews.ts';
 import { reachFrom } from './towns.ts';
@@ -120,12 +120,12 @@ const hasPlace = (a: HuntingAreaDef, kind: 'C' | 'W', facts: Map<string, KnownFa
  * can act on; `told` names the companion for what it has only been told (A44).
  */
 export function areaViews(
-  facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null, barred: Barred, here = gateTown(floor), told: Map<string, string> = new Map(),
+  facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null, barred: Barred, here = gateTown(floor), told: Map<string, string> = new Map(), works: readonly WorkStanding[] = [],
 ): HuntingAreaView[] {
   const known = new Set(facts.keys());
-  const { knows, open, routes } = reachFrom(floor, here, facts, barred);
+  const { knows, open, routes } = reachFrom(floor, here, facts, barred, works);
   const own = { has: (id: string) => facts.has(id) && !told.has(id) };
-  const areas = Object.values(HUNTING_AREAS).filter((a) => a.floor === floor);
+  const areas = Object.values(HUNTING_AREAS).filter((a) => a.floor === floor).map((a) => mended(a, works));
   /** the companion without whose map this ground would not be found */
   const guide = (a: HuntingAreaDef) => (trailProgress(a, own, barred).open ? undefined
     : told.get(`map:${a.id}:visited`) ?? [...told].find(([id]) => id.startsWith(`map:${a.trail!.from}:`))?.[1]);

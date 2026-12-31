@@ -229,6 +229,17 @@ Asked for by the owner: Google in the place of accounts without end, a game that
 - [ ] The owner's part: the new database before 2027-01-22.
 - [ ] What a raid being watched takes out of the database has not been weighed.
 
+## Where the Col goes (A84, A85, 2027-01-01)
+Why: only 2 to 16 % of what was made was ever spent ([ECONOMY_REFERENCES.md](ECONOMY_REFERENCES.md)). Both decided by the user.
+- [x] A84: a hired companion keeps about 10 % of the Col of every kill, and it is said before, during and after a hunt ([COMPANIONS_AND_PARTIES.md](COMPANIONS_AND_PARTIES.md)).
+- [x] A85: fifteen joint works of the towns, two ways each, one voice a person, no ranking, nobody stronger ([WORLD.md](WORLD.md) §9). Migration `0040_town_works`.
+- [x] Measured with `scripts/work-trials.mjs`, and the prices lowered by it.
+- [x] Found on the way: what lay in a chest (A68) could be used only after a hunt had been settled, so the same hunt came out differently by how often somebody looked in. It is in the pack at once now.
+- [x] Tests: `shares.api.test.ts`, `works.api.test.ts`, `works.test.ts`, `chests.test.ts`, `companions.test.ts`; `tests/e2e/works.spec.ts`, and the new view in `layout.spec.ts`.
+- [ ] Not deployed. The migration needs a backup first.
+- [ ] How much people really give is not known. To be read from the ledger (`work`) once they do.
+- [ ] How long floor 1 should take, and what to fill it with, is measured and proposed in [FLOOR1_PLAYTIME.md](FLOOR1_PLAYTIME.md); its four questions are for the user.
+
 ## What a second look at the game found (A80, 2026-12-31)
 Another session played the game again as a critic. What it found was checked in the code first; all of it held.
 - [x] A death in a raid tells how the raid ended and leads to its report; the next character finds it among 지난 전투.

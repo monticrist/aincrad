@@ -5,6 +5,7 @@ import { useKnowledge } from '../api/useKnowledge.ts';
 import { Bestiary } from '../components/game/Bestiary.tsx';
 import { FloorMaps } from '../components/game/FloorMaps.tsx';
 import { KnownSoFar } from '../components/game/KnownSoFar.tsx';
+import { WorksPage } from '../components/game/Works.tsx';
 import { WorldNewsPage } from '../components/game/WorldNews.tsx';
 import { Board } from '../components/ui/Board.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -15,15 +16,16 @@ import { ViewPanel, ViewTabs } from '../components/ui/ViewTabs.tsx';
 import { useView } from '../lib/view.ts';
 
 const k = ko.knowledge;
-const VIEWS = ['map', 'monsters', 'known', 'news'] as const;
+const VIEWS = ['map', 'monsters', 'known', 'news', 'works'] as const;
 type View = typeof VIEWS[number];
-/** Which view an entry stands in: `#town-…`, `#map-…`, `#monster-…`, `#kn-recent`. */
-const HOME: Record<string, View> = { town: 'map', map: 'map', monster: 'monsters', kn: 'known' };
+/** Which view an entry stands in: `#town-…`, `#map-…`, `#monster-…`, `#kn-recent`, `#work-…`. */
+const HOME: Record<string, View> = { town: 'map', map: 'map', monster: 'monsters', kn: 'known', work: 'works' };
 /** What of the news about one's knowledge a view shows: all of it stands in `known`. */
-const SHOWS: Record<View, readonly KnowledgeKind[] | undefined> = { map: ['area', 'town'], monsters: ['monster'], known: undefined, news: [] };
+const SHOWS: Record<View, readonly KnowledgeKind[] | undefined> = { map: ['area', 'town'], monsters: ['monster'], known: undefined, news: [], works: [] };
 
 /**
- * The world as far as one knows it: its floors, who lives there, what one has learnt of late, and what is told. The floor one
+ * The world as far as one knows it: its floors, who lives there, what one has learnt of late, what is told, and what its towns
+ * build together. The floor one
  * looks at stays the same from one view to the next.
  */
 export function WorldPage() {
@@ -38,6 +40,7 @@ export function WorldPage() {
       }))} />
       <ViewPanel view={view}>
         {view === 'news' ? <WorldNewsPage />
+          : view === 'works' ? <WorksPage />
           // what stands there already stays: the status bar says that the connection is gone
           : error && !data ? (
             <Plate title={ko.nav.world} headingLevel="h1">

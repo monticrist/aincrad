@@ -7,7 +7,7 @@ import { STARTING_POLICY, adventurer, atLeast, followsLeader, npcAlly, playerAll
 import { CHAIN_BASIC, CHAIN_WAIT, type MemberTimelineView, type NpcPlan } from '@aincrad/shared';
 import { loadHuntState, settleLocked } from './activity.ts';
 import { DIRECT_ORDER_MIN, NPC_COMMAND_MIN, type FieldCommandRequest } from '@aincrad/shared';
-import { fieldSuggestion, npcLeadership } from '@aincrad/game-engine';
+import { fieldSuggestion, npcLeadership, npcShare, raidFee } from '@aincrad/game-engine';
 import { timelineOf } from './timeline.ts';
 import { hiredNpcIds, lockNpcCareer, readNpcCareer, readNpcCareers } from './npcCareer.ts';
 import {
@@ -21,6 +21,7 @@ import { addEvent, audit } from './events.ts';
 import { findLivingCharacter, lockLivingCharacter } from './characters.ts';
 import { knowledgeMap, openFieldFloor, type Facts } from './knowledge.ts';
 import { agreedFee, askingFee, companionViews, getToKnow } from './companions.ts';
+import { worksNow } from './standing.ts';
 import { groundName, leaderAway, leadsRaid, myLetters, openParties, partyLettersOf, seekers } from './partyPeople.ts';
 import { takeOut } from './partyRoster.ts';
 import { sharedFacts, whereabouts } from './towns.ts';
@@ -330,7 +331,7 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
       return {
         id: m.id, npcId: n.id, npcPlan: m.npcPlan ?? undefined, kind: 'npc', name: n.nameKo, role: build.role, level: build.level,
         hp: build.hp, maxHp: build.hp, isLeader: false, isMe: false, timeline: timelines.get(m.id) ?? null,
-        fee: agreedFee(m, careers), retreatAt: null, potions: null, floor: null, hunting: null, awayHours: null, ready: true, notReadyReason: null,
+        fee: agreedFee(m, careers), share: npcShare(n), retreatAt: null, potions: null, floor: null, hunting: null, awayHours: null, ready: true, notReadyReason: null,
       };
     }
     const c = chars.find((x) => x.id === m.characterId)!;
@@ -342,18 +343,19 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
     return {
       id: m.id, kind: 'player', name: c.name, role: m.role, level: c.level, hp: c.hp, maxHp: c.maxHp, isLeader: c.id === p.leaderCharacterId, isMe: c.id === meId,
       timeline: timelines.get(m.id) ?? null,
-      fee: null, retreatAt: c.huntingPolicy?.retreatAt ?? 25, potions: potions.find((x) => x.characterId === c.id)?.quantity ?? 0, floor: c.floor,
+      fee: null, share: null, retreatAt: c.huntingPolicy?.retreatAt ?? 25, potions: potions.find((x) => x.characterId === c.id)?.quantity ?? 0, floor: c.floor,
       hunting: hunting ? { areaId: ground ? area! : null, nameKo: ground } : null, awayHours: c.status === 'alive' && away >= BALANCE.party.awayHours ? away : null,
       ready: reason === null, notReadyReason: reason,
     };
   });
+  const asked = views.reduce((s, v) => s + (v.fee ?? 0), 0), totalFee = enc ? raidFee(asked, await worksNow(db, enc.floor)) : asked;
   return {
     id: p.id, name: p.name, status: p.status, isLeader, members: views, maxMembers: BALANCE.capacity.partyMembers,
     myLeadership: chars.find(c => c.id === meId)?.familiarity.abilityPractice?.leadership?.value ?? 0,
     ...(commander && { fieldSuggestion: { ...fieldSuggestion(commander, me.role, careers.get(commander.id)),
       reply: me.fieldDuty === 'accepted' || me.fieldDuty === 'declined' ? me.fieldDuty : null } }),
     directives: directiveViews(p.tactics, enc, known), battleId: running?.id ?? null,
-    totalFee: views.reduce((s, v) => s + (v.fee ?? 0), 0),
+    totalFee, ...(totalFee < asked && { feePaidFor: asked - totalFee }),
     raidId: p.raidId,
     notice: { purpose: p.purpose, entry: p.entry, areaId: p.areaId, minLevel: p.minLevel, roles: p.wanted, areaNameKo: p.areaId ? groundName(p.areaId, facts, barred) : null },
     letters: isLeader ? await partyLettersOf(db, p.id, now) : [],

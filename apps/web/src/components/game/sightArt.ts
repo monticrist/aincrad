@@ -4,24 +4,24 @@ import { line, oval, poly } from './fieldScene.ts';
 type Ctx = CanvasRenderingContext2D;
 const tau = 2 * Math.PI;
 
-const shade = (c: Ctx, w: number, h = w * 0.24) => oval(c, '#153d443b', 4, 2, w, h);
+export const shade = (c: Ctx, w: number, h = w * 0.24) => oval(c, '#153d443b', 4, 2, w, h);
 /** a stone lying at x, y: half its width, its height */
-const stone = (c: Ctx, x: number, y: number, w: number, h: number) => {
+export const stone = (c: Ctx, x: number, y: number, w: number, h: number) => {
   poly(c, '#5f7472', x - w, y, x - w * 0.8, y - h * 0.7, x, y - h, x + w * 0.75, y - h * 0.75, x + w, y - h * 0.1, x + w * 0.4, y + h * 0.18, x - w * 0.6, y + h * 0.16);
   poly(c, '#a5b4ac', x - w, y, x - w * 0.8, y - h * 0.7, x, y - h, x + w * 0.3, y - h * 0.45, x - w * 0.3, y + h * 0.08);
   poly(c, '#d9dfcb', x - w * 0.8, y - h * 0.7, x, y - h, x + w * 0.75, y - h * 0.75, x + w * 0.25, y - h * 0.5);
 };
 /** a round post standing at x, y */
-const post = (c: Ctx, x: number, y: number, w: number, h: number, head = '#c9ab7c') => {
+export const post = (c: Ctx, x: number, y: number, w: number, h: number, head = '#c9ab7c') => {
   poly(c, '#4b3b30', x - w, y, x - w * 0.8, y - h, x + w, y - h - 1, x + w * 1.15, y);
   poly(c, '#8a6c50', x - w, y, x - w * 0.8, y - h, x, y - h, x, y + 1.5);
   oval(c, head, x + w * 0.1, y - h, w * 0.95, w * 0.5);
 };
-const curve = (c: Ctx, color: string, width: number, x: number, y: number, bx: number, by: number, tx: number, ty: number) => {
+export const curve = (c: Ctx, color: string, width: number, x: number, y: number, bx: number, by: number, tx: number, ty: number) => {
   c.beginPath(); c.lineCap = 'round'; c.lineWidth = width; c.strokeStyle = color; c.moveTo(x, y); c.quadraticCurveTo(bx, by, tx, ty); c.stroke();
 };
 const mud = (c: Ctx, w = 54, h = 17) => { oval(c, '#7a5f42a0', 0, -4, w + 5, h + 3); oval(c, '#a18157', 0, -5, w, h); oval(c, '#c3a275', -8, -9, w * 0.62, h * 0.5); };
-const water = (c: Ctx) => { oval(c, '#3f6b67', 0, 2, 62, 16); oval(c, '#6fa7a8', 0, 1, 57, 13); oval(c, '#c6e6dc77', -20, -4, 24, 3); };
+export const water = (c: Ctx) => { oval(c, '#3f6b67', 0, 2, 62, 16); oval(c, '#6fa7a8', 0, 1, 57, 13); oval(c, '#c6e6dc77', -20, -4, 24, 3); };
 /** the face of a rock, big enough to have something on it */
 const wall = (c: Ctx) => {
   shade(c, 50, 11);

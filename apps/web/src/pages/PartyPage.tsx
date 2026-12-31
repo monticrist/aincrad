@@ -171,7 +171,7 @@ export function PartyPage() {
                     {m.isLeader && <span className="chip">{P.leader}</span>}
                     {m.isMe && <span className="chip">{P.me}</span>}
                     {m.floor !== null && m.floor !== floor && <span className="chip">{P.onFloor(m.floor)}</span>}
-                    {m.kind === 'npc' && <span className="chip">{P.npc} · {P.fee(fmt(m.fee ?? 0))}</span>}
+                    {m.kind === 'npc' && <span className="chip">{P.npc} · {P.share(m.share ?? 0)} · {P.fee(fmt(m.fee ?? 0))}</span>}
                   </span>
                   <HealthBar hp={m.hp} maxHp={m.maxHp} compact />
                   {m.kind === 'player' && <span className="faint">{P.safety(m.retreatAt ?? 25, m.potions ?? 0)}</span>}
@@ -186,6 +186,7 @@ export function PartyPage() {
               </li>
             ))}
           </ul>
+          {party.totalFee + (party.feePaidFor ?? 0) > 0 && <p className="hunt-pad muted num">{P.totalFee(fmt(party.totalFee))}{party.feePaidFor && ` · ${ko.work.feePaid(fmt(party.feePaidFor))}`}</p>}
           {me && (
             <div className="hunt-pad">
               <span className="tac-label">{P.changeRole}</span>

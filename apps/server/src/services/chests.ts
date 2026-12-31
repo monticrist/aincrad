@@ -26,7 +26,7 @@ export async function chestsAhead(tx: Tx | Db, characterId: string, areaId: stri
   const state = new Map(rows.map((r) => [r.chestId, r.state]));
   return all.flatMap((c) => {
     const id = chestId(c), s = state.get(id);
-    return s === 'open' ? [] : [{ id, x: c.x, y: c.y, ...(c.sealed && { sealed: true as const, ...(s === 'seek' && { seek: true as const }) }) }];
+    return s === 'open' ? [] : [{ id, x: c.x, y: c.y, ...(c.sealed && { sealed: true as const, ...(s === 'seek' && { seek: true as const }) }), ...(c.holds.items && { brings: c.holds.items }) }];
   });
 }
 

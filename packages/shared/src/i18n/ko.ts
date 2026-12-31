@@ -319,7 +319,7 @@ export const ko = {
     npc: 'NPC',
     hire: '고용',
     hireTitle: 'NPC 모험가 고용',
-    hireLead: '고용한 모험가는 사냥에 함께 나갑니다. 함께일수록 같은 시간에 더 많이 잡고 더 많이 배우며, 사냥에는 삯을 받지 않습니다. 고용비는 고용할 때 정해지고, 레이드에 나갈 때만 파티장이 냅니다.',
+    hireLead: '고용한 모험가는 사냥에 함께 나갑니다. 함께일수록 같은 시간에 더 많이 잡고 더 많이 배웁니다. 대신 함께 잡아서 번 콜의 일부를 제 몫으로 가져갑니다. 토벌 보상, 상자, 의뢰와 이야기의 보답은 나누지 않습니다. 고용비는 고용할 때 정해지고, 레이드에 나갈 때만 파티장이 냅니다.',
     /** companions as people of the world (A53) */
     companion: {
       ways: { front: '최전선', hunter: '생업 사냥꾼', escort: '호위', homebody: '마을 사람' },
@@ -356,7 +356,7 @@ export const ko = {
       seconds: (s: string) => `${s}초`, save: '타임라인 적용', saved: '동료 타임라인을 적용했습니다.', edit: '순서 조정',
       reset: '변경 취소', dirty: '미적용', limit: '준비 중인 파티의 파티장만 바꿀 수 있습니다.',
     },
-    fee: (n: string) => `레이드 출전당 ${n} 콜`,
+    fee: (n: string) => `레이드 출전당 ${n} 콜`, share: (pct: number) => `사냥 몫 ${pct}%`,
     dismiss: '내보내기',
     hired: '고용 중',
     totalFee: (n: string) => `레이드 고용비 ${n} 콜`,
@@ -661,6 +661,36 @@ export const ko = {
       beastReady: (name: string) => `「${name}」에게 남긴 상처의 보답을 받을 수 있습니다.`, beastWaits: (name: string, town: string) => `「${name}」에게 남긴 상처의 보답이 ${town}에서 기다립니다.`,
     },
   },
+  /** the works of the towns (A85): paid for by everybody together, and there for everybody */
+  work: {
+    title: '마을의 공동 사업',
+    lead: '마을 혼자서는 할 수 없는 일입니다. 여럿이 콜을 모으면 이루어지고, 이루어진 것은 이 층의 모두에게 돌아갑니다.',
+    none: '아직 아는 마을 가운데 일을 벌인 곳이 없습니다.',
+    /** how far it is: being built, kept up, paid for, or worn */
+    state: { build: '세우는 중', keep: '손보는 중', next: '곧 시작', done: '다 모음', worn: '낡아서 멈춤', stands: '서 있음' },
+    have: (have: string, need: string) => `${have}/${need}콜`, haveLabel: (name: string) => `${name}에 모인 콜`, mine: (col: string) => `내가 낸 몫 ${col}콜`,
+    own: '아무도 내지 않아도 마을이 조금씩 모읍니다.',
+    ways: '어떤 방식으로 할까', waysLead: '콜을 낸 사람은 저마다 한 표입니다. 많이 냈다고 더 세지 않습니다. 다 모일 때까지 바꿀 수 있습니다.', voices: (n: number) => `${n}표`, before: '지난번 방식', chosen: '내가 고른 방식',
+    give: (col: string) => `${col}콜 내기`, amount: '낼 콜', all: '모자란 만큼 다', allMine: '낼 수 있는 만큼', giveNone: '콜 내기', here: '지금 있는 마을', goOut: '다른 마을을 찾으러 가기', gave: (col: string, name: string) => `「${name}」에 ${col}콜을 냈습니다.`, paid: (name: string) => `「${name}」에 필요한 콜이 다 모였습니다. 다음 소식부터 달라집니다.`,
+    changed: (way: string) => `「${way}」 쪽에 표를 주었습니다.`,
+    stop: { field: '사냥에서 돌아와 마을에 있을 때 낼 수 있습니다.', most: '한 사람이 낼 수 있는 만큼 다 냈습니다. 나머지는 다른 사람과 마을의 몫입니다.', least: (n: number) => `${n}콜부터 낼 수 있습니다.`, more: (col: string) => `지금은 ${col}콜까지 낼 수 있습니다.`, poor: '콜이 부족합니다.', way: '먼저 방식을 고르세요.' },
+    until: (left: string) => `${left} 뒤까지 서 있음`, next: (way: string, left: string) => `「${way}」 · ${left} 뒤부터`, waits: '다음 모금은 새로 시작할 때 열립니다.',
+    worn: '제때 손보지 못해 지금은 아무 도움이 되지 않습니다. 콜이 다 모이면 다시 살아납니다.',
+    lasts: (days: number) => `한 번 다 모이면 ${days}일 동안 서 있습니다. 그동안 다음 손볼 콜을 모읍니다.`,
+    level: (n: number) => `레벨 ${n}쯤부터 함께하는 일`,
+    names: '함께 낸 사람들', namesLead: '먼저 낸 순서입니다. 얼마를 냈는지는 보이지 않습니다.', namesNone: '아직 아무도 내지 않았습니다.', me: '나', more: (n: number) => `외 ${n}명`,
+    glance: (name: string, town: string) => `${town} 「${name}」`, go: '함께하기',
+    does: {
+      where: (names: string, more: boolean) => (more ? `${names} 등` : names), nowhere: '아직 가 보지 못한 사냥터',
+      road: (where: string, pct: number) => `${where}: 이 마을과 오가는 길 ${pct}% 짧아짐`, shade: (where: string, times: number) => `${where}: 야영하면 긴장이 ${times}배 빨리 풀림`,
+      guard: (where: string, pct: number) => `${where}: 야영 중 습격 ${pct}% 줄어듦`, watch: (where: string) => `${where}: 몬스터가 덜 몰려 마을이 평온해짐. 대신 토벌 보상도 드물어짐`,
+      trader: '떠돌이 상단이 이 마을에 더 자주 들름', raid: (pct: number) => `이 층의 레이드에 따라나서는 동료의 고용비를 ${pct}% 대신 냄`,
+    },
+    /** the same, said on the ground itself */
+    on: { road: '오가는 길이 짧아짐', shade: '야영하면 긴장이 빨리 풀림', guard: '야영 중 습격이 줄어듦', watch: '몬스터가 덜 몰림' },
+    news: { kept: (town: string, way: string) => `${town} 사람들이 「${way}」 손보기를 마쳤다.`, worn: (town: string, way: string) => `${town}의 「${way}」 손보기가 밀렸다. 지금은 쓰는 사람이 없다.` },
+    feePaid: (col: string) => `마을의 원정 창고가 ${col}콜을 대신 냅니다`,
+  },
   /** the great beasts of the field (A76): one on a floor, brought down by everybody's wounds together */
   beast: {
     title: '이 층의 큰 짐승',
@@ -911,7 +941,7 @@ export const ko = {
       verified: '충분히 확인했습니다.',
     },
     legend: '확실성 표시 읽는 법',
-    views: { map: '지도', monsters: '몬스터', known: '지식', news: '소식' },
+    views: { map: '지도', monsters: '몬스터', known: '지식', news: '소식', works: '공동 사업' },
     isNew: '새로 발견',
     observations: (n: number) => `관찰 ${n}회`,
     terrain: {
@@ -1443,6 +1473,9 @@ export const ko = {
     soloWarning: '혼자면 포위되기 쉽고, 스트레스가 쌓일수록 더 그렇습니다.',
     soloHint: '동료와 나가면 더 안전하고 더 많이 배웁니다. 삯은 없습니다.', trains: (how: string) => `훈련 효과 · ${how}`, soloFind: '동료 구하기',
     groupWarning: '고용한 동료는 함께 출발합니다. 다른 플레이어는 같은 지역에서 사냥할 때 합류합니다.',
+    /** what the hired companions keep of the Col from every kill (A84) */
+    shares: (n: number, pct: number) => `고용한 ${n > 1 ? `동료 ${n}명이` : '동료가'} 잡아서 번 콜의 ${pct}%를 몫으로 가져갑니다.`, sharesNone: '이번 첫 사냥에서는 동료가 몫을 받지 않습니다.',
+    sharesKept: (col: string) => `동료들의 몫으로 나눈 콜 ${col} (번 콜에서 이미 빠짐)`,
     exertion: (hp: number) => `전투 피로 · HP −${hp}`,
     recoveryNote: (floor: number) => `HP는 교전 사이에 저절로 회복되고, 휴식에 들어가면 훨씬 빨리 회복됩니다. 모든 기준을 0%로 두어도 HP ${floor}% 이하에서는 쉽니다.`,
     fieldScale: (level: number) => `성장 기준 Lv.${level} · 몬스터별 편차 ±5%`,
@@ -2284,7 +2317,7 @@ export const ko = {
     },
     sums: '그동안의 결과',
     sum: {
-      time: '사냥', kills: '처치', chiefs: '우두머리', chests: '연 상자', sights: '찾아낸 곳', places: (n: number) => `${n}곳`, wounds: '큰 짐승의 상처', times: (n: number) => `${n}번`, heads: (n: number) => `${n}마리`, xp: '경험치', col: '콜', levels: '레벨', learned: '새로 안 것', potions: '쓴 포션',
+      time: '사냥', kills: '처치', chiefs: '우두머리', chests: '연 상자', sights: '찾아낸 곳', places: (n: number) => `${n}곳`, wounds: '큰 짐승의 상처', times: (n: number) => `${n}번`, heads: (n: number) => `${n}마리`, xp: '경험치', col: '콜', shares: '동료들의 몫', levels: '레벨', learned: '새로 안 것', potions: '쓴 포션',
       pieces: (n: number) => `${n}개`,
     },
     goesOn: '사냥은 아직 이어지고 있습니다.',
@@ -2374,6 +2407,8 @@ export const ko = {
     incident_won: (name: string, kills: number) => `「${name}」 무사히 끝남 · 내가 도운 몫 ${kills}마리`,
     incident_lost: (name: string, kills: number) => `「${name}」 막지 못함 · 내가 도운 몫 ${kills}마리`,
     incident_thanked: (name: string, pay: string) => `「${name}」의 보답을 받음 · ${pay}`,
+    work_given: (name: string, town: string, col: string) => `${town} 「${name}」에 ${col}콜을 냄`,
+    work_paid: (name: string, town: string, way: string) => `${town} 「${name}」에 콜이 다 모임 · ${way}`,
     battle_start: '전투 시작',
     battle_end: '토벌 종료',
     raid_joined: (party: string, stays: string | null) => `파티 「${party}」 레이드 합류${stays ? ` · 자리를 내어 준 ${stays}` : ''}`,
@@ -2636,6 +2671,7 @@ export const ko = {
     town_unknown: '여기서는 갈 수 없는 마을입니다. 가는 길을 아는 마을만 고를 수 있습니다.',
     no_boss_yet: '이 층의 보스 레이드는 아직 준비 중입니다.',
     quest_unmet: '아직 조건을 채우지 못했습니다.', beast_fallen: '이미 쓰러진 짐승입니다.',
+    work_over: '이번 콜은 이미 다 모였습니다.', work_enough: '한 사람이 낼 수 있는 만큼 다 냈습니다.', work_voice: '콜을 낸 사람만 방식을 고를 수 있습니다.',
     opening_over: '이미 답한 말입니다.',
     quest_done: '이미 끝난 퀘스트입니다.',
     quest_branch: '진행할 길을 골라야 합니다.',

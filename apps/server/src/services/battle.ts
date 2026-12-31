@@ -9,7 +9,7 @@ import {
   combatBonuses, bodyRadius, BOSS_RULES_VERSION, CALIBRATION_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyFloorXp, killXpMultiplier, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   raidContributions, swordSkillEffect, battleTechniques, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder, gateTown, townFragment, townsAround,
-  grownBy, learningBy,
+  grownBy, learningBy, raidFee,
 } from '@aincrad/game-engine';
 import {
   OPERATION_ZONES, WAVE_ZONES, checkOrder, ko, type BattleEventView, type BattleFrame, type BattleUnitReport, type BattleView, type LiveOrder, type OperationPlan,
@@ -34,6 +34,7 @@ import { dissolveRaid, isThin, tellRaid } from './raidRoster.ts';
 import { addObservations, fieldKnowledge, mergeObservations, seenEnemyHp } from './knowledge.ts';
 import { commanderKnowledge, directiveUnlocked, directiveViews, membershipOf } from './party.ts';
 import { agreedFee } from './companions.ts';
+import { worksNow } from './standing.ts';
 import { playersOf, takeOut } from './partyRoster.ts';
 import { EncounterCache } from './encounterCache.ts';
 import { keepReplay, keptReplay } from './replays.ts';
@@ -108,9 +109,9 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
   }
   // each party leader pays their own NPC fees
   let feeTotal = 0;
-  const careers=await readNpcCareers(tx);
+  const careers=await readNpcCareers(tx), works = await worksNow(tx, enc.floor);
   for (const p of ps) {
-    const fee = ms.filter((x) => x.partyId === p.id).reduce((s, x) => s + agreedFee(x, careers), 0);
+    const fee = raidFee(ms.filter((x) => x.partyId === p.id).reduce((s, x) => s + agreedFee(x, careers), 0), works);
     if (fee === 0) continue;
     const paid = await tx.update(characters).set({ col: sql`${characters.col} - ${fee}` })
       .where(and(eq(characters.id, p.leaderCharacterId), sql`${characters.col} >= ${fee}`)).returning({ id: characters.id });

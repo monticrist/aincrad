@@ -6,7 +6,7 @@ import {
   STARTING_POLICY, getRecipe, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, practiceBudget, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
   ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponGuide, weaponRecommendations,
   regenerationEffect, swordSkillEffect, unlockedSwordSkills, xpForNext, type TraceBout,
-  currentStress, gateTown, getTown, type CampReport,
+  currentStress, gateTown, getTown, mended, worksOnGround, type CampReport, type WorkStanding,
   grownBy, isWayLevel, learningOf, wayLevelOf, wayOffer, wayOrder, type WayReport,
 } from '@aincrad/game-engine';
 import type { Db, Tx } from '../db/client.ts';
@@ -20,6 +20,7 @@ import { addEvent, audit } from './events.ts';
 import { familiarityView } from './familiarity.ts';
 import { grantStarterKit, itemInfo, itemName } from './inventory.ts';
 import { leftStanding } from './barred.ts';
+import { worksNow } from './standing.ts';
 import { chestNames } from './chests.ts';
 import { sightNames } from './sights.ts';
 import { fragmentSet } from './knowledge.ts';
@@ -301,6 +302,7 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
     }),
     ways: ch.ways,
     activity: a ? activityView(a, ch, a.type === 'hunting' && sub.interest === 'stage' ? await fragmentSet(db, ch.accountId) : new Set(), inv, sub, a.params.strike && await rockNow(db, ch),
+      a.type === 'hunting' ? await worksNow(db, ch.floor) : [],
       a.type === 'hunting' && sub.interest === 'stage' ? (await leftStanding(db, ch.floor)).get(a.params.areaId ?? '')?.kind : undefined) : null,
     inventory: inv.map((i) => ({ ...itemInfo(i.itemId, i), id: i.id, quantity: i.quantity, equippedSlot: i.equippedSlot })),
     huntingPolicy: normalizePolicy(ch.huntingPolicy ?? STARTING_POLICY),
@@ -338,13 +340,13 @@ export function campReportView(c: CampReport): CampReportView {
 
 function activityView(
   a: typeof activities.$inferSelect, ch: CharacterRow, known: Set<string>, inv: (typeof inventoryItems.$inferSelect)[], sub: StageSubscription, strike?: NonNullable<CharacterView['activity']>['strike'],
-  /** what a great beast left standing on the ground (A76) */ landmark?: 'tree' | 'horns',
+  /** the works of the towns that stand (A85) */ works: readonly WorkStanding[] = [], /** what a great beast left standing on the ground (A76) */ landmark?: 'tree' | 'horns',
 ): CharacterView['activity'] {
   const hunting = a.type === 'hunting';
-  const area = hunting ? getHuntingArea(a.params.areaId ?? '') : undefined;
+  const plain = hunting ? getHuntingArea(a.params.areaId ?? '') : undefined, area = plain && mended(plain, works);
   const policy = a.params.policy ? normalizePolicy(a.params.policy) : null;
   const pct = (ch.hp / ch.maxHp) * 100;
-  const st = a.state;
+  const st = a.state, built = area ? worksOnGround(area.id, works).map(({ look }) => look) : [];
   const risk = !hunting ? townOf(ch).risk
     : policy && pct <= policy.retreatAt ? 'immediate' as const
     : st.risk ?? area?.risk ?? 'uncertain';
@@ -388,7 +390,7 @@ function activityView(
       ...(st.sights && { sights: sightNames(st.sights) }),
       ...(st.ways && { ways: wayMoments(st.ways) }),
       drops: Object.entries(st.drops ?? {}).map(([id, count]) => ({ id, nameKo: itemName(id), count })),
-      potionsUsed: st.potionsUsed ?? 0, bounty: st.bounty ?? 0,
+      potionsUsed: st.potionsUsed ?? 0, bounty: st.bounty ?? 0, shares: st.shares ?? 0,
       allyDamageTaken: st.allyDamageTaken ?? 0,
       regeneration: st.regeneration ?? 0, allyRegeneration: st.allyRegeneration ?? 0,
       damageTaken: st.damageTaken ?? 0, minHpFraction: st.minHpFraction ?? 1,
@@ -424,7 +426,7 @@ function activityView(
     stage: hunting && area && sub.interest === 'stage' ? {
       version: FIELD_VERSION, cursor: a.checkpointAt.getTime(),
       boutMs: BALANCE.hunting.boutSeconds * 1000,
-      scene: area.scene, ...(landmark && { landmark }),
+      scene: area.scene, ...(landmark && { landmark }), ...(built.length && { works: built }),
       weapon: getItem(inv.find((i) => i.equippedSlot === 'weapon')?.itemId ?? '')?.weapon?.type ?? null,
       bouts: (st.trace ?? []).slice(-STAGE_BOUTS)
         .filter(b => sub.after === undefined || sub.after > a.checkpointAt.getTime() || b.at >= sub.after)

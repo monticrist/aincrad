@@ -18,6 +18,9 @@ const PAGES: [path: string, act?: RegExp][] = [
   ['/party', /^파티 만들기$/], ['/party#party-hire'], ['/raid', /^(레이드 결성|파티 꾸리기)$/], ['/market'], ['/market#info'],
 ];
 
+/** The works of the towns (A85): beside their list the first of them is open, on a phone one picks one first. */
+const works = (page: Page): typeof PAGES[number] => ['/world?view=works', page.viewportSize()!.width >= 1024 ? /콜 내기$/ : /세우는 중|서 있음|낡아서 멈춤/];
+
 async function lookAt(page: Page, pages: typeof PAGES) {
   const { width, height } = page.viewportSize()!;
   for (const [path, act] of pages) {
@@ -56,7 +59,7 @@ test('every page keeps to the layout budget', async ({ page }) => {
     going: ['f1-boar-drive', 'f1-crow-bells'], won: ['f1-rockfall'], lost: ['f1-howling'], trader: 'f1-town-of-beginnings', thanks: { id: 'f1-keep-fires', kills: 64 },
     pressure: { 'f1-reed-marsh': 90, 'f1-east-pass': 55, 'f1-barren-terrace': 82 },
   });
-  await look(PAGES);
+  await look([...PAGES, works(page)]);
   // with a way of fighting to choose (A67), wherever it says so
   await post(page.request, '/api/dev/character', { level: 14, grow: true });
   await look([['/character#growth', /^싸움법 고르기/], ['/']]);
@@ -77,7 +80,7 @@ test('every page keeps to the layout budget', async ({ page }) => {
   // a window that does not fill the screen: the narrowest that still gets two columns
   if (full.width !== 1366) return;
   await page.setViewportSize({ width: 1024, height: 768 });
-  await lookAt(page, [...field, ...party.slice(3), ['/world'], ['/world?view=monsters'], ['/world?view=known'], ['/quests'], ['/character']]);
+  await lookAt(page, [...field, ...party.slice(3), ['/world'], ['/world?view=monsters'], ['/world?view=known'], works(page), ['/quests'], ['/character']]);
 });
 
 test('nor do the pages grow with the floors one knows', async ({ page }) => {
@@ -86,8 +89,8 @@ test('nor do the pages grow with the floors one knows', async ({ page }) => {
   await climbed(page.request, 5);
   try {
     await lookAt(page, [
-      ['/'], ['/hunting', /^사냥 시작$/], ['/hunting?view=monsters'], ['/world'], ['/world#map-f1-horunka-forest'], ['/world?view=monsters'], ['/world#monster-frenzyBoar'], ['/world?view=known'],
-      ['/quests'], ['/quests?view=heard'], ['/quests?view=errands'], ['/climb'], ['/market#info'],
+      ['/'], ['/hunting', /^사냥 시작$/], ['/hunting?view=monsters'], ['/world'], ['/world#map-f1-horunka-forest'], ['/world?view=monsters'], ['/world#monster-frenzyBoar'], ['/world?view=known'], 
+      ['/quests'], ['/quests?view=heard'], ['/quests?view=errands'], ['/climb'], ['/market#info'], works(page),
     ]);
   } finally { await post(page.request, '/api/dev/floor', { frontier: 1 }); }
 });

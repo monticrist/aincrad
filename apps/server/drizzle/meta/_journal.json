@@ -281,6 +281,13 @@
       "when": 1798704087722,
       "tag": "0039_beast_rounds",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798728238240,
+      "tag": "0040_town_works",
+      "breakpoints": true
     }
   ]
 }

@@ -86,6 +86,8 @@ constraint, not a structural limitation (drop/relax the partial index to allow m
 | `world_steps` | `(floor, step) pk`, `state jsonb` | How a floor stands in one step of six hours (A55, [WORLD.md](WORLD.md)). Written once, by whoever comes first, after every hunt on a troubled ground has been settled up to the end of the step before |
 | `world_deeds` | `(character_id, step, area_id) pk`, `kills`, `late` | What each character did where, for the next step to be worked out from. `late`: hunted in an earlier step and only heard of in this one. Rows older than `BALANCE.world.catchUp` steps are deleted when a step closes |
 | `world_thanks` | `(character_id, incident) pk`, `kills`, `claimed_at` | Thanks for having lent a hand, taken once in the town it concerns |
+| `town_works` | `(work, round) pk`, `people`, `need`, `given`, `since`, `way`, `paid_at`, `from_step`, `until_step` | A round of a town's joint work (A85, [WORLD.md](WORLD.md) §9): the first builds it, later ones keep it up. It stands from a step that is not written yet, so a hunt finds the same ground whenever it is settled |
+| `town_work_gifts` | `(work, round, character_id) pk`, `amount`, `way`, `name`, `first_at` | What each has given to a round and the way they are for; the name stays as it was that day. Sums of others are never sent |
 | `audit_log` | `id`, `account_id`, `action`, `detail jsonb`, `ip`, `created_at` | Security-relevant actions; `ip` is emptied after 90 days (A83) |
 
 Migrations: `drizzle-kit generate` → SQL files in `apps/server/drizzle/`, applied at boot by `drizzle-orm` migrator

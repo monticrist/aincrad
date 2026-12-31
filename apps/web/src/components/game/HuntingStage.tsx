@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { drawDashTrail, drawFloater, drawFoe, drawLandmark, drawSlashArc, fieldLayout, landmarkSpot, makeLandscape, outlinedText } from './fieldScene.ts';
+import { drawBuilt } from './workArt.ts';
 import { headOf } from './foeArt.ts';
 import { campFocus, campJobs, campLight, campSeat, type CampScene } from './campArt.ts';
 import {
@@ -708,6 +709,11 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
         const spot = s.camp ? { at: layout.point(0.34,-0.62), size: 1.25*seat.in } : landmarkSpot(layout, s.scroll);
         if (spot.size > 0.02) jobs.push({ y: spot.at.y, draw: () => drawLandmark(ctx, stage.landmark!, spot.at, spot.size*layout.scale, clock) });
       }
+      // and so is what the towns have built (A85): one after the other, and round the camp
+      stage.works?.forEach((look, i) => {
+        const spot = s.camp ? { at: layout.point(-0.62-0.3*i,-0.7), size: seat.in } : landmarkSpot(layout, s.scroll + 700 + 420*i);
+        if (spot.size > 0.02) jobs.push({ y: spot.at.y, draw: () => drawBuilt(ctx, look, spot.at.x, spot.at.y, spot.size*0.8*layout.scale) });
+      });
       if (s.camp) {
         campLight(ctx, layout, s.camp, seat.in, W, SCENE_H);
         jobs.push(...campJobs(ctx, layout, stage.scene, s.camp, campSeat(layout, 0, s.allies.length + 1), scale, clock));

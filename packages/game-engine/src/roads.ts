@@ -51,7 +51,8 @@ export function boutsTo(area: HuntingAreaDef, town: string, walk?: Walk): number
   const length = roadTo(area, town, walk);
   if (length === undefined) return null;
   if (!walk) return length;
-  return walk.on === town ? length - walk.off : walk.off + length;
+  // a road that was mended while somebody walked it may end sooner than they are along (A85)
+  return walk.on === town ? Math.max(0, length - walk.off) : walk.off + length;
 }
 
 /** Every town that can be reached from here, nearest first. */
@@ -108,8 +109,11 @@ const legBouts = (a: number, b: number) => Math.max(T.minLegBouts, a + b - T.nea
  * The shortest walks from a town to every other known town, over ground that is open to the walker. Whoever knows a town
  * can always walk between it and the gate town, even over ground a companion once opened: nobody is ever stranded.
  */
-export function townRoutes(floor: number, here: string, knows: (town: string) => boolean, open: (areaId: string) => boolean): Map<string, TownRoute> {
-  const areas = areasOf(floor), gate = gateTown(floor);
+export function townRoutes(
+  floor: number, here: string, knows: (town: string) => boolean, open: (areaId: string) => boolean,
+  /** the ground as its roads are now (A85) */ asNow: (area: HuntingAreaDef) => HuntingAreaDef = (a) => a,
+): Map<string, TownRoute> {
+  const areas = areasOf(floor).map(asNow), gate = gateTown(floor);
   const towns = FLOORS[floor]!.towns.map((x) => x.id).filter((id) => id === here || id === gate || knows(id));
   const legs = new Map<string, { bouts: number; via: string }>();
   const join = (a: string, b: string, via: HuntingAreaDef) => {

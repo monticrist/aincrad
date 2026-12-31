@@ -22,6 +22,7 @@ export * from './chests.ts';
 export * from './sights.ts';
 export * from './world.ts';
 export * from './fieldBeasts.ts';
+export * from './townWorks.ts';
 export * from './canon.ts';
 export * from './monsterRoles.ts';
 export { FLOOR_BOSS_NOTES } from './upperFloors.ts';

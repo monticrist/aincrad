@@ -35,6 +35,7 @@ export * from './quests.ts';
 export * from './errands.ts';
 export * from './roads.ts';
 export * from './world.ts';
+export * from './works.ts';
 export * from './familiarity.ts';
 export * from './combat.ts';
 export * from './raidOperation.ts';

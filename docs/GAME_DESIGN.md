@@ -583,6 +583,8 @@ What a map is for besides camps and roads: 47 chests lie on the 34 grounds of fl
   scouting. Its alarm calls in one creature of the ground for every hunter and one more (floor 1) or two more (above). Beaten, the chest is
   open; otherwise it stays shut and going again is a new decision. The policy holds as in every fight, crystals included.
 - Every character finds each chest once, so what they are worth is bounded: on floor 1 about 2,000 Col, 23 potions, two crystals and a weapon of the road's line in all.
+- What was in it is in the pack at once, and a potion out of it can save the same hunt. Until 2027-01-01 it was there only once the hunt had been settled, so that
+  the same hunt went differently by how often somebody looked in on it.
 - What is written in them stays with the account. Nine on floor 1 are the notes of one surveyor, from the wall of the first town to the halls of the tower.
 
 Measured with `scripts/chest-trials.mjs` (floor 1, level 5, five potions): alone 18 to 58 % get it open and 8 to 30 % die; three of them 57 to 100 % and 0 to 22 %;
@@ -630,7 +632,8 @@ six nearly always. With two more instead of one, 57 to 74 % of the lone ones die
 - **One rule set.** Solo hunting is a party of one. Every hunter — the character, hired NPCs and party members joining
   as stand-ins — runs its own timeline as a strict timetable from its position's first-move time (+ an NPC's own
   delay). Ordinary party skirmishes were merged into hunting (the server answers `hunt_together`); floor bosses are
-  still fought as raids. NPC hire fees are paid when a raid launches.
+  still fought as raids. NPC hire fees are paid when a raid launches; on a hunt a hired companion keeps about 10 % of the Col of every kill
+  ([A84](COMPANIONS_AND_PARTIES.md#a84-what-a-hired-companion-keeps)).
 - **Weapon styles** (`game-data/styles.ts`, 3 per weapon, fit solo / team / both): base modifiers (damage, interval,
   evade, guard, parry, hit, hate) plus concrete conditional edges — alone (no living ally: e.g. evade +8 %),
   not targeted (damage +20 %), opener, switch-in (damage, startup cut, sure guard of the covered blow, crush),
@@ -679,6 +682,9 @@ A floor lives on by itself (A55). Every six hours its grounds fill with monsters
 there, and its towns fare accordingly: supplies cost less or more, and where it swarms the towns pay a bounty on every kill. Troubles
 come up that everybody hunting there ends together or fails to, each with two aftermaths, and whoever lent a hand is thanked. A trader goes
 from town to town with weapons sold nowhere else. News is told only of places one knows, and nobody is ranked. [WORLD.md](WORLD.md)
+
+The towns ask everybody for Col for works none of them can pay for alone (A85): a road, a place to rest, a bridge, a store before the tower. One of two ways of doing
+each is chosen, one voice a person, and what it does holds for everybody for a week. Nobody grows stronger by it, and what others gave is not shown. [WORLD.md](WORLD.md) §9
 
 Whoever comes late finds something left to do together: days after a great beast of the field has fallen another of its kind is there (A82).
 A floor's boss falls once and for all.
