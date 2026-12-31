@@ -206,7 +206,7 @@ Managed Postgres: enable daily snapshots + point-in-time recovery (Render: paid 
 1. Render에서 데이터베이스 `aincrad-game-db`의 **Networking**에 내 주소를 허용합니다(Inbound IP Rules → 내 IP 추가).
 2. 같은 데이터베이스의 **Connect → External**에서 **External Database URL**을 복사합니다. 비밀번호가 들어 있으니 채팅이나 파일에 적지 않습니다.
 3. `npm run db:backup`을 실행하고 붙여 넣습니다. 화면에는 보이지 않고, 어디에도 남지 않습니다.
-4. 끝나면 1에서 더한 주소를 지웁니다.
+4. 끝나면 1에서 더한 주소를 지웁니다. **Save**를 누르면 확인 창이 뜨고, `block all internet traffic to PostgreSQL`이라고 적어야 저장됩니다. 화면을 새로 고쳐 「0 IP ranges」인지 봅니다.
 
 파일은 `data/backup/`에 생깁니다(git에 올라가지 않음). 계정과 비밀번호 해시가 들어 있으니 남에게 주지 않습니다. 되살릴 때는 **빈** 데이터베이스에
 `npm run db:restore -- <파일>`. 모든 줄을 대조하고, 하나라도 다르면 아무것도 남기지 않습니다. 그다음 서버를 켜면 새 버전의 표로 올라갑니다.

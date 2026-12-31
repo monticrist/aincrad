@@ -221,7 +221,8 @@ Asked for by the owner: Google in the place of accounts without end, a game that
 - [x] A81: a link to call somebody with, seen with a picture in a messenger; and `/report` for whoever runs the game: how far people came, where they stopped, who came on which day. Migration `0038_invites_and_visits`.
 - [x] A82: days after a great beast has fallen another of its kind comes ([WORLD.md](WORLD.md) §7). Migration `0039_beast_rounds`.
 - [x] Tests: `google.api.test.ts`, `kept.api.test.ts`, `invites.api.test.ts`, `page.test.ts`, `beasts.api.test.ts`, `beasts.test.ts`; `tests/e2e/{google,invite,beasts}.spec.ts`. No fight comes out otherwise. The whole browser suite ran at four sizes; its one failure (`attitude.spec.ts`, a leader gone by when the page opened) came from the real clock, and the test now looks for the next one.
-- [ ] The owner's part: the Google key, the new database before 2027-01-22, and the word to deploy.
+- [x] Deployed on 2026-12-31 (`render`, f3f95c4), after a backup and a rehearsal with it.
+- [ ] The owner's part: the Google key, and the new database before 2027-01-22.
 - [ ] What a raid being watched takes out of the database has not been weighed.
 
 ## What a second look at the game found (A80, 2026-12-31)
