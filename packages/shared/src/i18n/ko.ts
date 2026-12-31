@@ -905,6 +905,8 @@ export const ko = {
     },
     terrainHint: { den: '몬스터가 자주 나타나는 곳', camp: '비교적 안전하게 쉴 수 있는 곳' },
     explored: (n: number, total: number) => `${total}칸 중 ${n}칸 탐사`,
+    /** the same in a line of a list */
+    exploredShort: (n: number, total: number) => `${n}/${total}칸 탐사`,
     notVisited: '아직 가 본 적 없는 사냥터입니다. 사냥하며 돌아다니면 지도가 채워집니다.',
     slot: {
       identity: '정체', habitat: '서식지', attack: '기본 공격', interval: '공격 간격', defense: '방어', pursuit: '추격',
@@ -972,6 +974,15 @@ export const ko = {
         now: (hunters: number, foes: number) => `지금 ${hunters === 1 ? '혼자' : `${hunters}명`}이니 ${foes}마리입니다.`,
         body: '모두 물리쳐야 상자가 열리고, 물러나면 닫힌 채 남습니다. 안전 정책대로 움직이더라도 사망할 수 있으며, 사망은 되돌릴 수 없습니다.',
         tips: ['혼자보다 셋 이상이 함께할 때 훨씬 덜 위험합니다.', '사냥 화면의 안전 정책과 포션 수를 먼저 확인하세요.', '닿기 전에는 언제든 그만둘 수 있습니다.'],
+      },
+    },
+    sight: {
+      title: '찾아낸 곳', onCell: '찾아낸 곳', story: (name: string) => `이야기 「${name}」`, openStory: (name: string) => `이야기 「${name}」 보기`,
+      /** what one knows from having stood there */
+      gave: {
+        view: '둘레의 땅이 보였다', camp: '쉴 만한 자리를 알았다', town: (town: string) => `${town} 가는 길을 알았다`,
+        moves: (who: string, what: string) => `${who}의 버릇을 짐작했다 — ${what}`, stranger: '아직 만나지 못한 몬스터', fruit: '붉은 열매',
+        facts: { attack: '공격 방식', interval: '공격 간격', defense: '방어', pursuit: '추격' },
       },
     },
     chart: {
@@ -1407,6 +1418,7 @@ export const ko = {
     },
     chiefsMet: (names: string) => `쓰러뜨린 우두머리 · ${names}`,
     chestsOpened: (names: string) => `연 상자 · ${names}`,
+    sightsFound: (names: string) => `찾아낸 곳 · ${names}`,
     prepare: '출발 준비', change: '운용 고치기',
     death: 'HP가 0이 되면 캐릭터는 영구히 사망합니다.',
     how: '사냥이 진행되는 방식',
@@ -1647,6 +1659,7 @@ export const ko = {
         seen: (name: string) => `${name} · 봉인되어 있다`, opened: (name: string) => `${withParticle(name, '을', '를')} 열었다`,
         call: (name: string) => `${name}의 봉인을 풀자 경보가 울린다`, lost: (name: string) => `${withParticle(name, '을', '를')} 두고 물러났다`,
       },
+      sight: (name: string) => `「${name}」에 발을 멈춘다`,
       potion: '포션 · 9초 재생',
       levelUp: '레벨 업',
       fled: '이탈 성공',
@@ -2170,7 +2183,7 @@ export const ko = {
     },
     sums: '그동안의 결과',
     sum: {
-      time: '사냥', kills: '처치', chiefs: '우두머리', chests: '연 상자', wounds: '큰 짐승의 상처', times: (n: number) => `${n}번`, heads: (n: number) => `${n}마리`, xp: '경험치', col: '콜', levels: '레벨', learned: '새로 안 것', potions: '쓴 포션',
+      time: '사냥', kills: '처치', chiefs: '우두머리', chests: '연 상자', sights: '찾아낸 곳', places: (n: number) => `${n}곳`, wounds: '큰 짐승의 상처', times: (n: number) => `${n}번`, heads: (n: number) => `${n}마리`, xp: '경험치', col: '콜', levels: '레벨', learned: '새로 안 것', potions: '쓴 포션',
       pieces: (n: number) => `${n}개`,
     },
     goesOn: '사냥은 아직 이어지고 있습니다.',
@@ -2202,7 +2215,7 @@ export const ko = {
     hunt_started: (walkMin: number | null) => (walkMin === null ? '사냥 시작' : `사냥터로 출발 — 걸어서 약 ${walkMin}분`),
     travel_started: (town: string) => `${town} 방면으로 출발`,
     town_found: (town: string, by: string, turned: boolean) => `새 마을 발견 · ${town}${({
-      map: ' — 지도에 가는 길이 드러났습니다', arrival: ' — 직접 도착했습니다', told: ' — 이야기에서 가는 길을 들었습니다',
+      map: ' — 지도에 가는 길이 드러났습니다', arrival: ' — 직접 도착했습니다', sight: ' — 사냥터에서 그곳을 가리키는 것을 찾았습니다', told: ' — 이야기에서 가는 길을 들었습니다',
       road: turned ? ' — 돌아가는 길에 찾아 그곳으로 향합니다' : ' — 길을 걷다가 찾았습니다',
     } as Record<string, string>)[by] ?? ''}`,
     hunt_withdrawn: (town: string, why: string) => `${({
@@ -2243,6 +2256,7 @@ export const ko = {
     skill_taught: (name: string, slotted: boolean) => `엑스트라 스킬 「${name}」${particle(name, '을', '를')} 익혔습니다 · ${slotted ? '빈 슬롯에 장착했습니다' : '빈 슬롯이 없어 장착하지 않았습니다'}`,
     strike_started: '맨손으로 바위를 치기 시작',
     chest_opened: (name: string, got: string) => `「${name}」${particle(name, '을', '를')} 열었습니다 · ${got}`,
+    sight_found: (name: string, got: string) => `「${name}」${particle(name, '을', '를')} 찾아냈습니다${got && ` · ${got}`}`,
     chest_seen: (name: string) => `「${name}」${particle(name, '을', '를')} 찾았습니다 · 봉인되어 있어 열러 갈지 정해야 합니다`,
     chest_lost: (name: string) => `「${name}」의 경보에 몰려온 적을 물리치지 못했습니다 · 상자는 닫힌 채 남았습니다`,
     quest_scene: (quest: string, scene: string) => `「${quest}」 · 새 장면 「${scene}」`,

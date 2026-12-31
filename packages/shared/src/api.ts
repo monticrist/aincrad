@@ -386,6 +386,8 @@ export interface HuntReportView {
   chiefs?: CountView[];
   /** the chests opened, by name (A68); absent when there were none */
   chests?: string[];
+  /** the places come upon, by name (A77); absent when there were none */
+  sights?: string[];
   /** what its ways of fighting did (A67); absent without any */
   ways?: WayMomentsView[];
   drops: CountView[];
@@ -536,7 +538,8 @@ type StagePayload =
   /** a round of a camp break (A48): why, at a known camp spot or in hiding, what is cooking, eaten or caught */
   | { t: number; k: 'camp'; why: CampView['reason']; known: boolean; /** bouts of settling in left, this one included */ setup?: number; fish?: 1; cookKo?: string; ateKo?: string; caughtKo?: string; over?: 1 }
   /** a chest (A68): sealed and come upon, opened, its alarm gone off, or left shut because the ring was not beaten */
-  | { t: number; k: 'chest'; how: 'seen' | 'opened' | 'call' | 'lost'; nameKo: string };
+  | { t: number; k: 'chest'; how: 'seen' | 'opened' | 'call' | 'lost'; nameKo: string }
+  | { t: number; k: 'sight'; nameKo: string };
 
 /** walking out to the ground, hunting there, or walking to a town */
 export type HuntPhase = 'approach' | 'hunting' | 'returning';
@@ -1112,12 +1115,32 @@ export interface ChestView {
   /** what is written in it, once any character of the account has opened it */
   noteKo?: string;
 }
+/** What stands at a place on the map, for its picture. */
+export type SightLook =
+  | 'hill' | 'bed' | 'tree' | 'stump' | 'reeds' | 'scarecrow' | 'sign' | 'posts' | 'tower' | 'ladder' | 'lamp' | 'hearth' | 'mill' | 'vent'
+  | 'tracks' | 'stones' | 'swirl' | 'fruit' | 'hole' | 'glints' | 'heap' | 'ford' | 'log' | 'quills' | 'shield' | 'net'
+  | 'gate' | 'pillar' | 'seats' | 'marks' | 'plan' | 'stairs' | 'holds' | 'ring' | 'statue' | 'bull';
+/** A place the account has stood at (A77), and what it knows from there. */
+export interface SightView {
+  id: string;
+  x: number;
+  y: number;
+  look: SightLook;
+  nameKo: string;
+  noteKo: string;
+  gaveKo: string[];
+  /** the story that begins here, once it has been heard of */
+  story?: { id: string; nameKo: string };
+}
 export interface ChestToDecide { areaId: string; nameKo: string }
 /** A ground one knows the way to: its own map, and where it lies. */
 export interface MapGroundView extends AreaMapView {
   at: ChartPoint;
+  scene: FieldScene;
   /** the chests on the cells one knows (A68): how many are left on the others is not said */
   chests: ChestView[];
+  /** the places one has stood at: that there are others is not said */
+  sights: SightView[];
   /** the known towns with a road from here, nearest first */
   towns: TownDistance[];
   /** the ground whose map showed the way here */
@@ -1221,7 +1244,7 @@ export interface AwayView extends AwayMark {
   areaKo: string;
   /** the one bout that came nearest to a death, to be played as it was fought */
   stage: StageView;
-  sums: { minutes: number; kills: number; chiefs?: number; chests?: number; /** left a great beast of the field (A76) */ wounds?: number; xp: number; col: number; levels: number; learned: number; potions: number };
+  sums: { minutes: number; kills: number; chiefs?: number; chests?: number; sights?: number; /** left a great beast of the field (A76) */ wounds?: number; xp: number; col: number; levels: number; learned: number; potions: number };
   /** how and where the hunt ended; null while it goes on. `reason`: as in the event of it, or 'trip' for a walk that has arrived */
   ending: { at: string; how: 'withdrawn' | 'escaped'; townKo: string; reason: string | null } | null;
 }

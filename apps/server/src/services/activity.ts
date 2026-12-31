@@ -27,6 +27,7 @@ import { calledHome, departureOf } from './raidRoster.ts';
 import { floorCleared } from './quests.ts';
 import { beforeRock, followHunt, quarryIn, sparedIn, storiesOf, strikeRock } from './questLog.ts';
 import { chestsAhead, takeChests } from './chests.ts';
+import { noteSights, sightsAhead } from './sights.ts';
 import { errandsOf, followErrands, hearErrands } from './errands.ts';
 import { estimateAreaRisk, needsWord } from './hunting.ts';
 import { addDeeds, takeSteps, troubledGrounds, worldIn } from './world.ts';
@@ -142,7 +143,7 @@ async function settleTraining(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts:
 
 /** What a hunt in this area can make use of: its map, who lives there, and the towns of the floor. */
 const factsFor = (area: HuntingAreaDef, quarry: readonly string[] = []) =>
-  [`map:${area.id}:`, `town:f${area.floor}-`, ...[...area.spawns.map((sp) => sp.monsterId), ...quarry].map((id) => `monster:${id}:`)];
+  [`map:${area.id}:`, `sight:${area.id}:`, `town:f${area.floor}-`, ...[...area.spawns.map((sp) => sp.monsterId), ...quarry].map((id) => `monster:${id}:`)];
 
 /** Builds the engine's hunting state from persisted rows. */
 export async function loadHuntState(
@@ -296,6 +297,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   const mates = await matesOf(tx, ch.id);
   const party = await huntPartyFor(tx, ch, mates, area.id, loaded.state.phase === 'hunting', act.state.allyHp, { stress: act.state.allyStress, resting: act.state.restingAllies });
   if (party) loaded.state.party = party;
+  loaded.state.sights = sightsAhead(area.id, loaded.state.knowledge ?? {});
   if (mates) loaded.state.told = Object.fromEntries([...await partyWord(tx, ch.id, mates.rows, mates.careers, factsFor(area, quarry))].map(([id, t]) => [id, t.confidence]));
   const step = worldStepAt(act.checkpointAt.getTime()), world = await worldIn(tx, area.floor, step), mood = world ? groundMood(world, area.id) : 'calm';
   const r = await inTurns(huntInTurns(loaded.state, groundNow(area, mood), policy, bouts, act.rngState,
@@ -372,6 +374,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     kills: addCounts(prev.kills, r.kills),
     ...((prev.chiefs || r.chiefs) && { chiefs: addCounts(prev.chiefs, r.chiefs ?? {}) }),
     ...((prev.chests || chests.opened.length > 0) && { chests: [...prev.chests ?? [], ...chests.opened] }),
+    ...((prev.sights || r.sights) && { sights: [...prev.sights ?? [], ...r.sights ?? []] }),
     ...((prev.ways || r.ways) && { ways: addWays(prev.ways, r.ways) }),
     drops: addCounts(prev.drops, r.drops),
     potionsUsed: (prev.potionsUsed ?? 0) + r.potionsUsed,
@@ -409,6 +412,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
     towns: area.roads.map((road) => road.town).filter((id) => townKnown(id, heard)),
     risk: act.params.travelTo ? prev.risk : riskWith(estimateAreaRisk(area, { has: (f) => heard(f) !== undefined }, r.state.level), policy, 1 + (party?.allies.length ?? 0)),
   };
+  await noteSights(tx, ch, r.sights ?? [], { has: (f) => heard(f) !== undefined }, settledTo);
   for (const town of r.townsFound) await addEvent(tx, ch.id, 'town_found', { town: town.id, by: town.by, areaId: area.id, ...(town.turned && { turned: true }) }, settledTo);
   // A hired NPC worn out on a hunt without camp breaks has gone home; it is not taken out again on this expedition.
   for (const a of party?.allies.filter((ally) => r.left.includes(ally.key)) ?? []) {
@@ -429,7 +433,7 @@ async function settleHunting(tx: Tx, ch: CharacterRow, act: ActivityRow, bouts: 
   // Home for a repair only (A58): the weapon is seen to, and the hunt goes on where it was.
   const goesOn = r.outcome === 'withdrawn' && report.stopReason === 'worn' && !act.params.travelTo && inHand ? inHand : null;
   await noteAbsence(tx, ch, now, {
-    sums: { bouts: r.boutsUsed, kills: killsN, chiefs, chests: chests.opened.length, wounds, xp: r.xpGained, col, levels: r.levelsGained.length, learned: newFragments, potions: r.potionsUsed },
+    sums: { bouts: r.boutsUsed, kills: killsN, chiefs, chests: chests.opened.length, sights: r.sights?.length ?? 0, wounds, xp: r.xpGained, col, levels: r.levelsGained.length, learned: newFragments, potions: r.potionsUsed },
     areaId: area.id, from: base, boutMs: HUNT_BOUT_MS, closest: r.closest, dead: r.outcome === 'dead',
     end: reached && !goesOn ? { at: settledTo.getTime(), how: backInTown && r.outcome === 'escaped' ? 'escaped' : 'withdrawn', town: reached.id, reason: act.params.travelTo ? 'trip' : report.stopReason ?? null } : null,
   });

@@ -402,10 +402,10 @@
   #kn-bestiary .fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {
-  /* a monster has a short name: with what one knows of it in the same line, the list and an open entry keep to three screens */
-  #kn-bestiary .split .fold-title > button { grid-template-columns: minmax(0, 1fr) auto auto; min-height: var(--hit-min); padding-block: 0; }
-  #kn-bestiary .split .fold-now { grid-column: 2; grid-row: 1; }
-  #kn-bestiary .split .fold-title svg { grid-column: 3; grid-row: 1; }
+  /* a monster has a short name, and so have most places: with what one knows of it in the same line, the list and an open entry keep to three screens */
+  :is(#kn-bestiary, #kn-world) .split .fold-title > button { grid-template-columns: minmax(0, 1fr) auto auto; min-height: var(--hit-min); padding-block: 0; }
+  :is(#kn-bestiary, #kn-world) .split .fold-now { grid-column: 2; grid-row: 1; }
+  :is(#kn-bestiary, #kn-world) .split .fold-title svg { grid-column: 3; grid-row: 1; }
   /* nothing is known: the mark says so */
   #kn-bestiary .fact[data-state='unknown'] .fact-value { display: none; }
 }

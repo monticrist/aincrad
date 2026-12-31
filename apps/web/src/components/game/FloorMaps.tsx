@@ -9,6 +9,7 @@ import { Plate } from '../ui/Plate.tsx';
 import { Split, SplitNow } from '../ui/Split.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { Chests } from './Chests.tsx';
+import { Sights } from './Sights.tsx';
 import { FloorChart } from './FloorChart.tsx';
 import { FloorChips } from './FloorChips.tsx';
 import { MapKnowledgeGrid, MapLegend, NewMarker } from './Knowledge.tsx';
@@ -65,13 +66,13 @@ export function FloorMaps({ data, seen, onFloor, reload }: { data: KnowledgeResp
     const met = monsters.filter((m) => m.places.some((p) => p.id === a.id));
     return {
       id: `map-${a.id}`, title: a.nameKo, sub: true,
-      now: <SplitNow>{a.id === c?.activity?.areaId && <span>{k.chart.here}</span>}<span className="num">{k.explored(a.explored, a.total)}</span>{a.newCount > 0 && <NewMarker />}</SplitNow>,
+      now: <SplitNow>{a.id === c?.activity?.areaId && <span>{k.chart.here}</span>}<span className="num">{k.exploredShort(a.explored, a.total)}</span>{a.newCount > 0 && <NewMarker />}</SplitNow>,
       body: (
         <div className="kn-map-body kn-ground">
           {a.explored === 0 && !a.visited ? <p className="muted">{k.notVisited}</p> : <div className="kn-map-body">
             <p className="num">{k.explored(a.explored, a.total)}</p>
-            <MapKnowledgeGrid area={a} chests={a.chests} />
-            <MapLegend chests={a.chests.length > 0} />
+            <MapKnowledgeGrid area={a} chests={a.chests} sights={a.sights} />
+            <MapLegend chests={a.chests.length > 0} sights={a.sights.length > 0} />
           </div>}
           <div className="kn-map-body">
             {a.newCount > 0 && <StatusLine tone="caution">{k.newCount(a.newCount)}</StatusLine>}
@@ -96,6 +97,7 @@ export function FloorMaps({ data, seen, onFloor, reload }: { data: KnowledgeResp
               ))}</ul>
             </div>
           </div>
+          <Sights sights={a.sights} scene={a.scene} />
         </div>
       ),
     };

@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test';
-import { ERRANDS, FLOORS, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, QUESTS } from '../../packages/game-data/src/index.ts';
+import { ERRANDS, FLOORS, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, QUESTS, sightId, sightsOn } from '../../packages/game-data/src/index.ts';
 import { answerAlone } from './fixtures.ts';
 
 /**
@@ -45,6 +45,7 @@ function lore(top = 1): Record<string, number> {
     a.map.forEach((row, y) => {
       for (let x = 0; x < row.length; x++) if ((x + y * 3 + i) % 4 !== 0) counts[`map:${a.id}:${x}.${y}`] = 1 + ((x + y) % 5);
     });
+    for (const s of sightsOn(a.id)) { counts[`sight:${sightId(s)}`] = 1; counts[`map:${sightId(s)}`] ??= 1; }
     for (const m of a.spawns) {
       met.add(m.monsterId);
       counts[`monster:${m.monsterId}:habitat:${a.id}`] = 2 + (i % 5);

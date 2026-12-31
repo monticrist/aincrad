@@ -1,0 +1,94 @@
+import type { SightLook } from '@aincrad/shared';
+
+/**
+ * Places worth stopping at (A77, docs/WORLD.md §8). Each has a cell of its ground's map and is come upon by walking over it on an
+ * ordinary hunt. Where a chest holds things, a place leaves nothing but what one now knows, and that stays with the account for
+ * good, as all knowledge does: from a height one sees the cells around it, tracks tell how a creature of the ground moves, a post
+ * tells the way to a town, and at some of them a story begins. What is read here is never more than a guess (it is raised to
+ * `inferred`): whoever wants to be sure has to see for itself.
+ *
+ * Server-only: a place nobody has come upon is not said to exist, not even as a mark on the map. A map bought in town shows the
+ * cell, not what stands on it.
+ */
+export interface SightDef {
+  /** its cell, as in `map:<area>:<x>.<y>` */
+  areaId: string;
+  x: number;
+  y: number;
+  /** what stands there, for its picture */
+  look: SightLook;
+  nameKo: string;
+  noteKo: string;
+  /** seen from here: the cells all around */
+  view?: true;
+  /** facts raised to a guess: about creatures of this ground, or cells of its map */
+  teaches?: readonly string[];
+  /** a town whose way is shown, one the ground has a road to */
+  town?: string;
+}
+
+type Gives = Pick<SightDef, 'view' | 'teaches' | 'town'>;
+const at = (areaId: string, x: number, y: number, look: SightLook, nameKo: string, noteKo: string, gives: Gives = {}): SightDef => ({ areaId, x, y, look, nameKo, noteKo, ...gives });
+const VIEW: Gives = { view: true };
+const reads = (...facts: string[]): Gives => ({ teaches: facts.map((f) => `monster:${f}`) });
+const camp = (areaId: string, x: number, y: number): Gives => ({ teaches: [`map:${areaId}:${x}.${y}`] });
+
+export const SIGHTS: readonly SightDef[] = [
+  at('f1-west-field', 5, 3, 'hill', '성벽이 보이는 둔덕', '돌아보면 시작의 도시 성벽이 손바닥만 하다. 풀 위에 앉았던 자리가 여럿 나 있다. 처음 나온 사람은 다들 여기서 한 번 돌아보는 모양이다.', VIEW),
+  at('f1-west-field', 1, 4, 'tree', '껍질이 벗겨진 나무', '나무껍질이 허리 높이까지 벗겨졌다. 둘레의 흙에는 앞발로 긁은 줄이 나란하고, 그 끝마다 곧게 달려 나간 자국이 이어진다. 긁고 나서 달린다.', reads('frenzyBoar:ability:charge')),
+  at('f1-north-plain', 4, 0, 'sign', '큰길의 이정표', '화살표 셋 가운데 둘은 비바람에 지워졌다. 남은 하나에 ‘톨바나’라고 적혀 있고, 누가 그 밑에 ‘빵이 맛있음’이라고 보태 두었다.', { town: 'f1-tolbana' }),
+  at('f1-north-plain', 5, 3, 'stones', '뒤집힌 돌', '사람 머리만 한 돌이 줄지어 뒤집혀 있다. 모두 아래에서 위로 들린 자국이다. 뿔이 땅에 닿을 만큼 낮아지면, 다음은 위쪽이다.', reads('hornBeetle:ability:hornLift')),
+  at('f1-east-pass', 3, 0, 'hill', '바람목의 돌무더기', '고갯마루를 넘은 사람마다 돌을 하나씩 얹었다. 맨 위의 것에는 아직 이끼가 없다. 여기서는 구르는 돌보다 소리가 먼저 온다.', VIEW),
+  at('f1-east-pass', 7, 2, 'lamp', '돌 틈의 등잔', '벼랑 틈에 등잔이 걸려 있다. 낮인데 불이 켜져 있고 기름도 넉넉하다. 그을음이 번진 쪽으로 좁은 길이 이어진다.', { town: 'f1-lamp-dell' }),
+  at('f1-horunka-forest', 3, 4, 'tree', '열일곱 번째 나무', '나무마다 번호가 새겨져 있는데 열일곱 번째 나무에만 두 번 새겨졌다. 같은 자리로 돌아온 사람이 여기서부터 다시 센 것이다. 덕분에 둘레의 길은 믿을 만하다.', VIEW),
+  at('f1-horunka-forest', 6, 2, 'log', '녹아내린 줄기', '줄기 한쪽이 녹아 속이 비었다. 녹은 자국은 부채꼴이고, 부채의 손잡이 쪽에는 뿌리째 뒤로 젖힌 흔적이 있다. 뱉기 전에 몸을 젖힌다.', reads('littleNepenthes:ability:acidSpit')),
+  at('f1-horunka-forest', 4, 3, 'hearth', '재를 덮은 불자리', '돌로 두른 불자리에 재가 고르게 덮여 있다. 불을 덮고 떠난 사람은 다시 올 생각이 있는 사람이다. 바로 위가 바람을 막는 빈터다.', camp('f1-horunka-forest', 4, 2)),
+  at('f1-labyrinth-outskirts', 4, 2, 'pillar', '쓰러진 기둥 위', '기둥에 올라서면 탑의 벽이 하늘을 반쯤 가린다. 꼭대기가 구름에 가린 것이 아니다. 저 위에서 하늘이 끝난다.', VIEW),
+  at('f1-labyrinth-outskirts', 1, 3, 'marks', '도끼 자국이 겹친 벽', '돌벽에 똑같은 자국이 일곱 번 겹쳐 있다. 모두 어깨 위에서 시작해 무릎 높이에서 끝난다. 코볼트가 여기서 도끼 쓰는 법을 배웠다.', reads('ruinKoboldTrooper:ability:heavyCleave')),
+  at('f1-labyrinth-outskirts', 5, 3, 'heap', '골라 놓은 돌더미', '주먹만 한 돌이 크기대로 쌓여 있다. 더미에서 더미까지 작은 발자국이 오간다. 다 던지고 나면 다음 더미까지 걸어가야 한다.', reads('koboldSlinger:interval', 'koboldSlinger:ability:stoneVolley')),
+  at('f1-wind-grassland', 6, 1, 'bed', '누운 자리', '풀이 사람 등 모양으로 눌려 있다. 누워 보면 하늘이 아니라 위층의 바닥이 보인다. 오래 보고 있으면 저 위에도 누가 누워 있을 것 같다.', VIEW),
+  at('f1-wind-grassland', 3, 4, 'reeds', '침 자국이 난 풀줄기', '굵은 풀줄기마다 침에 찔린 구멍이 두 개씩, 같은 간격으로 나 있다. 한 번 찌르고, 숨을 고르고, 한 번 더 찌른다.', reads('yellowWasp:interval')),
+  at('f1-barren-terrace', 4, 0, 'scarecrow', '맨 윗단의 밭', '돌로 쌓은 단마다 마른 밭이다. 맨 윗단에 서면 바람이 없는 날에도 먼지가 어디서 이는지 보인다. 밭 가운데 허수아비만 아직 일을 한다.', VIEW),
+  at('f1-barren-terrace', 2, 1, 'swirl', '모래에 남은 소용돌이', '모래 위에 같은 크기의 소용돌이가 셋 남았다. 가운데는 하나같이 발자국 없이 깨끗하다. 먼지가 일어도 그 한가운데는 앞이 보인다는 뜻이다.', reads('dustElemental:ability:dustVeil')),
+  at('f1-nepent-grove', 3, 0, 'fruit', '열매가 터진 자리', '붉은 껍질 조각 둘레로 풀이 둥글게 누웠다. 그 둘레에 뿌리 끌린 자국이 여러 겹이다. 냄새를 맡고 모인 것이다. 열매는 건드리지 않는 편이 낫다.', reads('littleNepenthes:ability:fruit')),
+  at('f1-nepent-grove', 5, 1, 'stump', '녹아 부러진 그루터기', '셋이 둘러앉을 만한 그루터기다. 잘린 것이 아니라 녹아서 부러졌다. 녹은 자국이 사람 키의 두 배 높이에서 시작한다.', reads('largeNepenthes:ability:acidSpit')),
+  at('f1-reed-marsh', 4, 2, 'tower', '갈대 위의 망대', '통나무 셋을 묶어 세운 망대다. 널빤지가 하나 빠졌지만 한 사람은 버틴다. 올라서면 갈대가 눕지 않는 줄이 보인다. 물길은 거기 있다.', VIEW),
+  at('f1-reed-marsh', 0, 3, 'posts', '흰 칠을 한 말뚝', '말뚝 하나를 찾으면 다음 말뚝이 보인다. 마지막 말뚝에 적혀 있다. ‘배는 종을 쳐서 부를 것. 세 번 넘게 치지 말 것. 들린다.’', { town: 'f1-reed-ferry' }),
+  at('f1-reed-marsh', 6, 2, 'posts', '물 밑의 밧줄', '물 밑 밧줄을 따라가면 방울이 하나, 말뚝이 둘, 그리고 뒷걸음질한 발자국이 나온다. 달아나는 척하는 쪽을 따라가면 밧줄에 걸린다.', reads('swampKoboldTrapper:ability:snareLure')),
+  at('f1-fallen-keep', 4, 0, 'gate', '성문이었던 자리', '문짝은 없고 문틀만 남았다. 지키던 사람이 서 있던 돌이 신발 모양으로 닳았다. 거기 서 보면 성채터가 한눈에 들어온다.', VIEW),
+  at('f1-fallen-keep', 5, 4, 'hole', '빈 주머니가 든 구멍', '돌 밑에 판 구멍마다 빈 주머니가 하나씩 들어 있다. 주머니마다 끈이 잘렸고, 잘린 쪽이 모두 허리 뒤다. 도굴꾼은 앞에서 오지 않는다.', reads('goblinLooter:ability:cutpurse')),
+  at('f1-mist-lake', 5, 2, 'posts', '줄지어 선 말뚝', '안개가 걷히자 말뚝 사이로 지붕이 보인다. 배 한 척이 종을 한 번 치고 지나간다. 물 위의 마을까지 길이 이어져 있다.', { town: 'f1-reed-ferry' }),
+  at('f1-mist-lake', 2, 2, 'ford', '깃털이 떠 있는 여울', '왜가리가 서 있던 자리에는 물결도 발자국도 없다. 긴 깃털 하나와, 물 밑 바위에 뚫린 구멍 하나뿐이다. 움직이지 않을 때가 가장 위험하다.', reads('spearHeron:ability:stillSpear')),
+  at('f1-dim-mine', 2, 3, 'plan', '벽에 새긴 갱도 그림', '벽에 갱도 그림이 새겨져 있다. 막힌 굴에는 가위표를, 물이 나는 굴에는 물방울을 그렸다. 가위표 하나는 나중에 누가 지웠다.', VIEW),
+  at('f1-dim-mine', 4, 0, 'lamp', '아직 따뜻한 등잔', '꺼진 등잔 가운데 하나만 따뜻하다. 유리에 날개 자국이 찍혀 있다. 박쥐는 사람보다 불을 먼저 친다. 불이 흔들리면 곧 온다.', reads('mineBat:ability:lampSnuff')),
+  at('f1-dim-mine', 5, 4, 'stones', '솟아오른 바닥', '바닥 돌이 한 장씩 솟아 있다. 솟은 돌마다 먼저 튄 모래가 둥글게 남았다. 발밑에서 모래가 튀면 그 자리에 서 있지 말아야 한다.', reads('oreMole:ability:underPush')),
+  at('f1-windmill-vale', 2, 0, 'mill', '날개 없는 풍차', '날개를 떼어 낸 풍차인데 사다리는 튼튼하다. 꼭대기 창으로 골짜기가 다 보인다. 풍차는 모두 같은 쪽을 보고, 하나만 반대쪽을 본다.', VIEW),
+  at('f1-windmill-vale', 4, 4, 'glints', '반짝이는 것이 떨어진 자리', '단추와 유리 조각이 한 줄로 흩어져 있다. 모두 해가 있는 쪽에서 떨어졌다. 큰까마귀는 해를 등지고 내려온다.', reads('valeCrow:ability:swoop')),
+  at('f1-labyrinth-halls', 5, 3, 'stairs', '숯으로 그린 계단', '벽에 누가 숯으로 계단을 그렸다. 한 층에 한 사람씩 서 있고 얼굴은 없다. 그림 밑에 이 회랑의 갈림길이 빠짐없이 적혀 있다.', VIEW),
+  at('f1-labyrinth-halls', 3, 1, 'statue', '어깨가 깎인 석상', '석상의 어깨가 위에서 아래로 깎여 나갔다. 깎인 깊이가 모두 같다. 무거운 팔은 한번 들면 내리칠 때까지 멈추지 못한다.', reads('toughElemental:ability:heavyCleave')),
+
+  at('f2-savanna', 6, 1, 'hill', '소들이 돌아가는 둔덕', '소 떼가 이 둔덕만 돌아서 간다. 올라가 보니 까닭을 알겠다. 여기서는 사바나가 다 보이고, 사바나에서도 이쪽이 다 보인다.', VIEW),
+  at('f2-savanna', 5, 3, 'tracks', '길게 밀린 발굽 자국', '깊은 자국 둘이 나란하고 그 뒤로 흙이 길게 밀렸다. 뒷발에 힘을 실은 자리다. 고개를 숙이고 뒷발을 고르면 곧 달려온다.', reads('tremblingCow:ability:charge', 'tremblingOx:ability:charge')),
+  at('f2-savanna', 0, 1, 'bed', '이슬이 없는 자리', '풀밭 한가운데 소 한 마리만큼 이슬이 없다. 누웠던 자리는 늘 여기인데, 걸어온 발굽 자국은 날마다 다른 쪽에서 온다.'),
+  at('f2-east-crags', 4, 0, 'hill', '버린 돌의 언덕', '도시를 파내고 남은 돌을 여기까지 끌어다 버렸다. 돌마다 정으로 새긴 번호가 있다. 번호가 끝나는 곳에서 사바나가 시작된다.', VIEW),
+  at('f2-east-crags', 4, 3, 'shield', '움푹 팬 방패', '방패 한가운데가 그릇처럼 움푹하다. 주인은 길게 밀린 다음에야 넘어졌다. 껍데기를 낮추면 버티지 말고 비켜야 한다.', reads('redSpottedBeetle:ability:shellRam')),
+  at('f2-ledge-wood', 5, 1, 'ladder', '매듭마다 천을 묶은 사다리', '단과 단 사이에 밧줄 사다리가 걸려 있다. 매듭마다 천을 묶어 두었는데 붉은 천은 잡지 말라는 뜻이다. 내려다보면 숲이 층층이 접혀 있다.', VIEW),
+  at('f2-ledge-wood', 3, 4, 'tracks', '앞뒤에서 온 발자국', '큰 발자국은 앞에서, 작은 발자국은 뒤에서 왔다. 앞의 것은 한 번도 뛰지 않았다. 보이는 놈은 눈길을 끌고, 무는 놈은 따로 있다.', reads('ledgeJackal:ability:flank')),
+  at('f2-wet-pasture', 4, 0, 'posts', '꼬리털이 엉킨 말뚝', '말뚝에 소의 꼬리털이 뭉쳐 있다. 등에를 떼려고 비빈 자리다. 등에는 꼬리가 닿지 않는 곳에 앉고, 한번 앉으면 비벼도 떨어지지 않는다.', reads('cattleGadfly:ability:latch')),
+  at('f2-wet-pasture', 4, 3, 'hearth', '물 가운데 마른 섬', '사방이 물인데 여기만 마르다. 소가 누웠던 자리에 사람이 누웠던 자리가 겹쳐 있다. 불을 피운 자국도 있다.', camp('f2-wet-pasture', 5, 3)),
+  at('f2-echo-cave', 1, 3, 'tracks', '나가기만 한 발자국', '굴 바닥의 발굽 자국은 모두 밖을 향한다. 세어 보니 열한 마리가 나갔는데 들어온 자국은 한 줄도 없다. 안에서 소가 한 번 운다.'),
+  at('f2-echo-cave', 4, 0, 'gate', '소리가 돌아오는 방', '손뼉을 치면 네 번 돌아온다. 네 번째가 가장 크다. 그쪽에 굴이 더 있다는 뜻이다. 소리로 둘레를 다 그릴 수 있을 것 같다.', VIEW),
+  at('f2-mesa-top', 6, 1, 'vent', '도시의 굴뚝', '땅에서 김이 올라온다. 귀를 대면 아래에서 그릇 부딪치는 소리가 난다. 울바스의 지붕 위에 서 있는 셈이다.', VIEW),
+  at('f2-mesa-top', 4, 3, 'quills', '깃이 박힌 통나무', '통나무 한쪽에만 쇠 깃이 빽빽하다. 반대쪽은 풀이 사람 하나 웅크린 모양으로 눌려 있다. 누군가 여기서 비가 그치기를 기다렸다.', reads('bronzeQuill:ability:quillRain')),
+  at('f2-horn-gorge', 5, 3, 'holds', '벼랑의 발판', '벼랑에 발 하나씩 디딜 홈이 나 있다. 소가 지나가는 동안 여기 매달려 있던 사람이 여럿이었던 듯, 턱이 반들반들하다. 위에서는 협곡이 다 보인다.', VIEW),
+  at('f2-horn-gorge', 4, 1, 'marks', '걸음 수가 적힌 벽', '긁힌 자국마다 사람이 그은 금이 붙어 있고, 금마다 걸음 수가 적혀 있다. 채찍 소리를 듣고 이만큼 안에 벽에 붙으면 피한다고 한다.', reads('hornDrover:ability:charge', 'tremblingOx:ability:charge')),
+  at('f2-labyrinth', 2, 1, 'bull', '소머리 석상', '소머리 석상 둘이 입구를 보고 있다. 망치는 둘 다 어깨 위에 들렸고, 받침돌에는 내리칠 자리가 미리 파여 있다.', reads('lesserTaurusStriker:ability:heavyCleave')),
+  at('f2-labyrinth', 6, 3, 'ring', '벽에 박힌 쇠고리', '쇠고리가 벽에 반쯤 박혀 있다. 그 앞의 바닥에 발을 벌리고 돌아선 자국이 깊다. 고리는 한 바퀴 돌고 나서야 날아온다.', reads('taurusRingHurler:ability:ringThrow')),
+  at('f2-arena', 3, 0, 'seats', '맨 윗줄의 방석', '관중석 맨 윗줄에 방석이 하나 남아 있다. 모래판이 다 내려다보인다. 앉은 자리 앞의 돌만 손톱으로 긁혀 있다.', VIEW),
+  at('f2-arena', 5, 4, 'net', '아래쪽이 찢어진 그물', '그물의 구멍은 모두 아래쪽에 났다. 걸린 사람이 앉아서 자른 것이다. 그물잡이가 어깨를 크게 돌리면 먼저 비켜야 한다.', reads('netFighter:ability:netCast')),
+  at('f2-arena', 4, 2, 'marks', '이름을 깎아 낸 돌', '모래판 가장자리의 돌에 이긴 횟수만 적혀 있다. 서른아홉. 이름이 있어야 할 자리는 누가 일부러 깎아 냈다.'),
+];
+
+export const sightId = (s: Pick<SightDef, 'areaId' | 'x' | 'y'>): string => `${s.areaId}:${s.x}.${s.y}`;
+export const sightsOn = (areaId: string): SightDef[] => SIGHTS.filter((s) => s.areaId === areaId);
+export const getSight = (id: string): SightDef | undefined => SIGHTS.find((s) => sightId(s) === id);

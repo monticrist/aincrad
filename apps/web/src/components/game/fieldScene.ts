@@ -6,17 +6,17 @@ type Scene = StageView['scene'];
 type Species = MonsterSprite;
 type Point = { x: number; y: number };
 const tau = 2 * Math.PI;
-function poly(c: Ctx, fill: string, ...xy: number[]) {
+export function poly(c: Ctx, fill: string, ...xy: number[]) {
   c.fillStyle = fill;
   c.beginPath();
   for (let i = 0; i < xy.length; i += 2) c.lineTo(xy[i]!, xy[i + 1]!);
   c.closePath();
   c.fill();
 }
-function oval(c: Ctx, fill: string, x: number, y: number, w: number, h: number, tilt = 0) {
+export function oval(c: Ctx, fill: string, x: number, y: number, w: number, h: number, tilt = 0) {
   c.beginPath(); c.ellipse(x, y, w, h, tilt, 0, tau); c.fillStyle = fill; c.fill();
 }
-function line(c: Ctx, color: string, width: number, ...xy: number[]) {
+export function line(c: Ctx, color: string, width: number, ...xy: number[]) {
   c.beginPath(); c.lineWidth = width; c.strokeStyle = color; c.lineCap = 'round'; c.lineJoin = 'round';
   for (let i = 0; i < xy.length; i += 2) c.lineTo(xy[i]!, xy[i + 1]!);
   c.stroke();

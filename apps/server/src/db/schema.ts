@@ -151,6 +151,8 @@ export interface ActivityState {
   chiefs?: Record<string, number>;
   /** chests opened on this hunt (A68) */
   chests?: string[];
+  /** places come upon on this hunt (A77) */
+  sights?: string[];
   /** Phase 12: shocks, panic flights and rational withdrawals since the start */
   psyche?: import('@aincrad/game-engine').PsycheReport;
   /** Phase 13: protections taken/declined and companions' panic since the start */
@@ -202,7 +204,7 @@ export interface ActivityState {
   trace?: (TraceBout & { at: number })[];
 }
 /** What an absence came to (A62), added up over the hunts settled in it. */
-export interface AbsenceSums { bouts: number; kills: number; chiefs?: number; chests?: number; /** left a great beast of the field (A76) */ wounds?: number; xp: number; col: number; levels: number; learned: number; potions: number }
+export interface AbsenceSums { bouts: number; kills: number; chiefs?: number; chests?: number; sights?: number; /** left a great beast of the field (A76) */ wounds?: number; xp: number; col: number; levels: number; learned: number; potions: number }
 export interface HuntEnd { at: number; how: 'withdrawn' | 'escaped'; town: string; reason: string | null }
 
 export interface ActivityTotals {

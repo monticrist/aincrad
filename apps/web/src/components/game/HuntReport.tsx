@@ -47,6 +47,7 @@ export function HuntReport({ a }: { a: ActivityView }) {
       {r.bounty > 0 && <p className="hreport-loot num">{ko.world.ground.paid(fmt(r.bounty))}</p>}
       {r.chiefs && <p className="hreport-loot num">{ko.hunting.chiefsMet(r.chiefs.map((x) => `${x.nameKo} ${x.count}`).join(' · '))}</p>}
       {r.chests && <p className="hreport-loot">{ko.hunting.chestsOpened(r.chests.join(' · '))}</p>}
+      {r.sights && <p className="hreport-loot">{ko.hunting.sightsFound(r.sights.join(' · '))}</p>}
       {r.packs > 0 && <p className="hreport-loot num">{ko.hunting.packReport(r.packs, r.largestPack)}</p>}
       {!!r.timetableAttempts && <p className="hreport-loot num">
         <Link to="/hunting#monster-rules">몬스터별 타임테이블</Link> · 공격 {fmt(r.timetableAttempts)}회 중

@@ -721,6 +721,8 @@ export const BALANCE = {
       lead: [1, 1], step: [1, 1], ending: [1, 1],
       /** a favour somebody keeps asking for */
       heard: [1, 1],
+      /** a place on the map one has stood at (A77) */
+      sight: [1, 1],
       /** a companion one has gone out with: from then on it is no stranger */
       met: [1, 1],
     },

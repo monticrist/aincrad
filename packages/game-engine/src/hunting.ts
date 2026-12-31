@@ -29,7 +29,7 @@ import { evolveFeatures } from './featureEvolution.ts';
 import { hitRating, parryRating, evadeRating, guardActionRating, escapeRating, awarenessRating, selfCareMultiplier, handlingMultiplier } from './statusRules.ts';
 import type { MomentId, NpcPlan, WayId } from '@aincrad/shared';
 import { FIST_EVERY_MS, followingBlow, handsOf } from './martial.ts';
-import { atLeast, cellFragment, confidenceFor, factKind, surer, townFragment, type Confidence } from './knowledge.ts';
+import { atLeast, cellFragment, confidenceFor, factKind, sightFragment, surer, townFragment, type Confidence } from './knowledge.ts';
 import { boutsTo, gateTown, headFor, homeBouts, nearestTown, townKnown, townsAround, walkOn, type Walk } from './roads.ts';
 import { proficiencyStat, statsAtFloor } from './opponent.ts';
 import { applyFloorXp, killXpMultiplier } from './xp.ts';
@@ -232,6 +232,8 @@ export interface HuntState {
   spare?: string[];
   /** the chests of this ground the character has not opened yet (A68); `seek`: a sealed one it has set out to open */
   chests?: HuntChest[];
+  /** the places of this ground the account has not stood at yet (A77) */
+  sights?: HuntSight[];
   /** recovering at a camp spot or in hiding (A48); absent while hunting */
   camp?: CampState;
   /** food carried along: ingredients a camp can cook and meals (A48). Drops join it as the hunt goes on. */
@@ -241,6 +243,8 @@ export interface HuntState {
 /** How many come when the alarm of a sealed chest goes off. */
 export const alarmCalls = (floor: number, hunters: number): number => hunters + H.chest.extra[floor - 1]!;
 export interface HuntChest { id: string; x: number; y: number; sealed?: true; seek?: true }
+/** A place on the map and what one knows from having stood there: the cells around it, some facts as a guess, the way to a town. */
+export interface HuntSight { id: string; x: number; y: number; view?: true; teaches?: readonly string[]; town?: string }
 /** `seen`: its cell was drawn, and it is sealed. `lost`: the alarm went off and the ring was not beaten; it is still shut. */
 export interface ChestFound { id: string; how: 'seen' | 'opened' | 'lost' }
 
@@ -400,7 +404,8 @@ export type TraceEvent =
    * included), and what was done there */
   | { t: number; k: 'camp'; why: CampReason; known: boolean; setup?: number; fish?: 1; cook?: string; ate?: string; caught?: string; over?: 1 }
   /** a chest (A68): come upon, opened, or its alarm gone off (`call`) and beaten back or not */
-  | { t: number; k: 'chest'; id: string; how: ChestFound['how'] | 'call' };
+  | { t: number; k: 'chest'; id: string; how: ChestFound['how'] | 'call' }
+  | { t: number; k: 'sight'; id: string };
 
 export interface TraceBout {
   slots?: number[];
@@ -481,7 +486,7 @@ export interface HuntResult {
   /** the town reached, when the outcome is 'withdrawn' or 'escaped' */
   arrivedAt?: string;
   /** towns whose place this pass brought to light: by the map, on the road, or by walking in on a companion's word */
-  townsFound: { id: string; by: 'map' | 'road' | 'arrival'; /** the walk now leads there */ turned?: true }[];
+  townsFound: { id: string; by: 'map' | 'road' | 'arrival' | 'sight'; /** the walk now leads there */ turned?: true }[];
   boutsUsed: number;
   xpGained: number;
   levelsGained: number[];
@@ -494,6 +499,8 @@ export interface HuntResult {
   met?: { id: string; bout: number; won: boolean }[];
   /** chests come upon and opened, in order (A68); absent when there were none */
   chests?: ChestFound[];
+  /** places come upon, in order (A77); absent when there were none */
+  sights?: string[];
   /** how often the character's ways of fighting had their moment (A67); absent when none had */
   ways?: WayReport;
   /** weapons that broke, in order, and what was drawn in their place (A58) */
@@ -775,7 +782,7 @@ class Pass {
     const cells = this.area.map.reduce((n, row, y) => n + [...row].filter((_, x) => this.known(cellFragment(this.area.id, x, y))).length, 0);
     for (const r of hidden) if (cells >= r.cells) this.findTown(r.town, 'map');
   }
-  findTown(id: string, by: 'map' | 'road' | 'arrival', turned = false) {
+  findTown(id: string, by: 'map' | 'road' | 'arrival' | 'sight', turned = false) {
     this.addFragment(townFragment(id));
     this.r.townsFound.push({ id, by, ...(turned && { turned }) });
     // Known from here on, not only from the next pass: a retreat may need it in the very next bout.
@@ -800,6 +807,19 @@ class Pass {
       if (!confidence && factKind(id) === 'cell') this.newCells++;
     }
     this.r.observations[id] = (this.r.observations[id] ?? 0) + 1;
+  }
+  /** Knows a fact as well as `n` observations of it would tell, without having made them: nothing is practised by it. */
+  learn(id: string, n: number) {
+    const counts = this.s.knowledgeCounts ??= {}, more = n - (counts[id] ?? 0);
+    if (more <= 0) return;
+    counts[id] = n;
+    this.discovered.add(id);
+    if (!this.frag.has(id)) {
+      this.frag.add(id);
+      this.r.fragments.push(id);
+      if (!this.own(id) && factKind(id) === 'cell') this.newCells++;
+    }
+    this.r.observations[id] = (this.r.observations[id] ?? 0) + more;
   }
   /** what works as information here: the character's own, or what anyone in the party has told */
   known(id: string): Confidence | undefined {
@@ -3900,10 +3920,23 @@ class Pass {
   alarm?: HuntChest;
   /** Whoever comes past a chest it knows of opens it; of a sealed one it only takes note, when it is new. */
   passBy(x: number, y: number, fresh: boolean) {
-    const c = this.s.chests?.find((o) => o.x === x && o.y === y);
-    if (!c || !(fresh || this.own(cellFragment(this.area.id, x, y)) || this.frag.has(cellFragment(this.area.id, x, y)))) return;
+    const c = this.s.chests?.find((o) => o.x === x && o.y === y), sight = this.s.sights?.find((o) => o.x === x && o.y === y);
+    if (!(c || sight) || !(fresh || this.own(cellFragment(this.area.id, x, y)) || this.frag.has(cellFragment(this.area.id, x, y)))) return;
+    if (sight) this.standAt(sight);
+    if (!c) return;
     if (!c.sealed) this.noteChest(c, 'opened');
     else if (fresh) this.noteChest(c, 'seen');
+  }
+  /** Coming upon a place (A77): once for the account, and what it shows is known from then on. Nothing is rolled. */
+  standAt(s: HuntSight) {
+    this.s.sights = this.s.sights!.filter((o) => o !== s);
+    (this.r.sights ??= []).push(s.id);
+    this.ev({ t: 0, k: 'sight', id: s.id });
+    this.learn(sightFragment(s.id), 1);
+    if (s.view) for (let y = s.y - 1; y <= s.y + 1; y++) for (let x = s.x - 1; x <= s.x + 1; x++) if (this.area.map[y]?.[x]) this.learn(cellFragment(this.area.id, x, y), 1);
+    for (const f of s.teaches ?? []) this.learn(f, BALANCE.knowledge.thresholds[factKind(f)!][0]);
+    // a way that is barred is not on the ground's list, and no post tells it (A76)
+    if (s.town && !this.own(townFragment(s.town)) && this.area.roads.some((r) => r.town === s.town)) this.findTown(s.town, 'sight');
   }
   noteChest(c: HuntChest, how: ChestFound['how']) {
     (this.r.chests ??= []).push({ id: c.id, how });

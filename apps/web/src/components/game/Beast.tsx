@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { Clock, Footprints, MapPin, PawPrint, Swords, TriangleAlert, TreeDeciduous, Users } from 'lucide-react';
 import { ko, type BeastView } from '@aincrad/shared';
@@ -9,7 +9,8 @@ import { Button } from '../ui/Button.tsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 import { Plate } from '../ui/Plate.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
-import { drawFoe, drawLandmark, fieldLayout, makeLandscape, paintSky } from './fieldScene.ts';
+import { FieldPicture } from './FieldPicture.tsx';
+import { drawFoe, drawLandmark } from './fieldScene.ts';
 
 const T = ko.beast;
 
@@ -30,46 +31,15 @@ export function WoundMarks({ b }: { b: BeastView }) {
 const woundsKo = (b: BeastView) => T.wounds(b.wounds, b.stages.reduce((n, s) => n + s, 0));
 
 /** The beast on its ground, or what stands where it fell. Only a picture: what is known of it stands beside it. */
+const sceneHeight = (w: number) => Math.max(130, Math.min(220, w * 0.42, window.innerHeight * 0.26));
 function BeastScene({ b }: { b: BeastView }) {
-  const wrapRef = useRef<HTMLDivElement>(null), canvasRef = useRef<HTMLCanvasElement>(null);
-  const { look, stays } = b, scene = b.area?.scene ?? 'meadow';
-  useEffect(() => {
-    const wrap = wrapRef.current, canvas = canvasRef.current, ctx = canvas?.getContext('2d');
-    if (!wrap || !canvas || !ctx) return;
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)'), terrain = makeLandscape(scene, false);
-    let W = 0, H = 0, layout = fieldLayout(640, 300), frame = 0, visible = true;
-    const draw = (now: number) => {
-      const clock = motion.matches ? 0 : now, at = layout.point(0.04, 0.1);
-      paintSky(ctx, W, H, scene, clock * 0.35);
-      ctx.save();
-      // its back is higher than anything else that stands on a ground: the ground makes room above
-      ctx.translate(0, H * 0.13);
-      terrain(ctx, layout, 150, 0);
-      if (stays) drawLandmark(ctx, stays, at, H / 160, clock);
-      else drawFoe(ctx, at, H / 125, look, clock, false, false);
-      ctx.restore();
-    };
-    const resize = () => {
-      W = wrap.clientWidth;
-      if (!W) return;
-      H = Math.round(Math.max(130, Math.min(220, W * 0.42, window.innerHeight * 0.26)));
-      layout = fieldLayout(W, H);
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      canvas.style.height = `${H}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      draw(performance.now());
-    };
-    const tick = (now: number) => { if (visible && !motion.matches) draw(now); frame = requestAnimationFrame(tick); };
-    resize();
-    const ro = new ResizeObserver(resize); ro.observe(wrap);
-    const io = new IntersectionObserver(([entry]) => { visible = Boolean(entry?.isIntersecting); }); io.observe(wrap);
-    const still = () => draw(performance.now());
-    motion.addEventListener('change', still);
-    frame = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(frame); ro.disconnect(); io.disconnect(); motion.removeEventListener('change', still); };
-  }, [look, stays, scene]);
-  return <div ref={wrapRef} className="beast-scene"><canvas ref={canvasRef} className="stage-canvas" role="img" aria-label={b.textKo} /></div>;
+  const { look, stays } = b;
+  const draw = useCallback((c: CanvasRenderingContext2D, x: number, y: number, H: number, clock: number) => {
+    if (stays) drawLandmark(c, stays, { x, y }, H / 160, clock);
+    else drawFoe(c, { x, y }, H / 125, look, clock, false, false);
+  }, [look, stays]);
+  // its back is higher than anything else that stands on a ground
+  return <FieldPicture scene={b.area?.scene ?? 'meadow'} label={b.textKo} className="beast-scene" height={sceneHeight} lift={0.13} draw={draw} alive />;
 }
 
 /** Going after it is the player's to say, and to accept (A76); leaving it be is not asked about. */

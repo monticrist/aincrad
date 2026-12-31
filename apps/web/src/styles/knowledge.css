@@ -69,8 +69,8 @@
 }
 .map-cell[data-terrain='camp'] { background: var(--c-bronze-wash); }
 .map-cell[data-terrain='camp']::after { border-radius: 50%; transform: none; border-color: var(--c-bronze-bright); }
-.map-chest { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: var(--c-ivory); }
-.map-chest svg { width: 62%; height: 62%; padding: 1px; background: var(--c-night); border: 1px solid var(--c-bronze); }
+.map-chest, .map-sight { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: var(--c-ivory); }
+.map-chest svg, .map-sight svg { width: 62%; height: 62%; padding: 1px; background: var(--c-night); border: 1px solid var(--c-bronze); }
 .map-chest[data-state='open'] svg { color: var(--c-ivory-3); border-color: var(--c-rule-strong); }
 .map-legend-chest { width: var(--icon-sm); height: var(--icon-sm); color: var(--c-ivory); }
 .kn-chests > ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; gap: var(--sp-3); font-size: var(--fs-sm); }
@@ -78,6 +78,16 @@
 .kn-chests > ul > li > svg { width: var(--icon-sm); height: var(--icon-sm); margin-top: 3px; color: var(--c-bronze-bright); }
 .kn-chests > ul > li[data-state='open'] > svg { color: var(--c-ivory-3); }
 .kn-chests > ul p { margin: 0; }
+/* the places one has stood at (A77): a picture and what is known from there */
+.kn-sights > ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: grid; gap: var(--sp-3); font-size: var(--fs-sm); }
+.kn-sights > ul > li { display: grid; grid-template-columns: minmax(104px, 28%) minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
+.kn-sights p { margin: 0; }
+.sight-scene .stage-canvas { border: 1px solid var(--c-rule-strong); }
+.sight-open { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; min-height: var(--hit-min); padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.sight-open svg { flex: none; width: var(--icon-md); height: var(--icon-md); color: var(--c-ivory-3); }
+.sight-open[aria-expanded='true'] svg { transform: rotate(180deg); }
+.sight-gave { color: var(--c-bronze-bright); }
+.map-sight svg { color: var(--c-steel-bright); border-color: var(--c-steel-bright); }
 .kn-chest-do { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
 .map-new { position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; background: var(--c-caution); transform: rotate(45deg); }
 .map-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); font-size: var(--fs-xs); color: var(--c-ivory-2); }
@@ -115,7 +125,9 @@
 .kn-floors { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-2) var(--sp-4); border-bottom: 1px solid var(--c-rule); }
 .kn-note { margin: 0; font-size: var(--fs-xs); }
 @media (min-width: 1024px) {
-  .kn-ground { grid-template-columns: minmax(0, 520px) minmax(180px, 1fr); gap: var(--sp-5); align-items: start; }
+  .kn-ground { grid-template-columns: minmax(0, 520px) minmax(180px, 1fr); grid-template-rows: auto 1fr; gap: var(--sp-4) var(--sp-5); align-items: start; }
+  /* the places stand under the map they are on, whatever stands beside it */
+  .kn-ground > :nth-child(2) { grid-area: 1 / 2 / span 2; }
 }
 .kn-ways ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .kn-ways .chip-btn { display: inline-flex; align-items: center; gap: var(--sp-2); }

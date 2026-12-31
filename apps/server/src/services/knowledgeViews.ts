@@ -12,6 +12,7 @@ import type { Db, Tx } from '../db/client.ts';
 import { accounts } from '../db/schema.ts';
 import { itemName } from './inventory.ts';
 import { chestViews } from './chests.ts';
+import { sightViews } from './sights.ts';
 import { trailProgress, openFieldFloor, fieldKnowledge, seenEnemyHp, type KnownFact } from './knowledge.ts';
 import { recentKnowledge } from './recentKnowledge.ts';
 import { barredNow } from './barred.ts';
@@ -210,7 +211,7 @@ function floorCharts(open: HuntingAreaDef[], known: Map<string, KnownFact>, seen
   const fresh = (f: KnownFact | undefined) => !!f && (!seenAt || f.changedAt > seenAt);
   return {
     areas: open.map((a) => ({
-      ...areaMapView(a, known, seenAt), at: CHART[a.id]!, chests: chests(a.id),
+      ...areaMapView(a, known, seenAt), at: CHART[a.id]!, scene: a.scene, chests: chests(a.id), sights: sightViews(a.id, known),
       towns: townsAround(a).filter((t) => knows(t.town)).map((t) => ({ id: t.town, nameKo: getTown(t.town)!.nameKo, bouts: t.bouts })),
       ...(a.trail && ids.has(a.trail.from) && { from: a.trail.from }),
     })),

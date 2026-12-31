@@ -18,7 +18,8 @@ export function recentKnowledge(known: Map<string, KnownFact>, seenAt: Date | nu
   let left = 0;
   for (const [id, f] of known) {
     if (seenAt && f.changedAt <= seenAt) continue;
-    const about = id.split(':', 2).join(':');
+    // a place one has stood at is part of what one knows of its ground
+    const about = id.split(':', 2).join(':').replace(/^sight:/, 'map:');
     counts.set(about, (counts.get(about) ?? 0) + 1);
     left += 1;
   }

@@ -72,6 +72,7 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'rock_layer': return E.rock_layer(String(p.questKo), Number(p.layer), Number(p.layers));
     case 'skill_taught': return E.skill_taught(skillName(p.skillId), p.slotted === true);
     case 'chest_opened': return E.chest_opened(String(p.name), String(p.got));
+    case 'sight_found': return E.sight_found(String(p.name), String(p.got));
     case 'chest_seen': return E.chest_seen(String(p.name));
     case 'chest_lost': return E.chest_lost(String(p.name));
     case 'quest_scene': return E.quest_scene(String(p.questKo), String(p.sceneKo));

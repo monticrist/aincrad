@@ -7,7 +7,7 @@ import { type DashboardResponse, type HuntingAreasResponse, type RoomView, type 
 import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { openDb } from '../src/db/client.ts';
-import { characterEvents, characters, fieldBeastHunters, fieldBeastMeetings, fieldBeasts, worldFloors } from '../src/db/schema.ts';
+import { activities, characterEvents, characters, fieldBeastHunters, fieldBeastMeetings, fieldBeasts, worldFloors } from '../src/db/schema.ts';
 import { seedWorld } from '../src/db/seed.ts';
 import { settleOverdue } from '../src/services/activity.ts';
 import { mergeObservations } from '../src/services/knowledge.ts';
@@ -121,6 +121,8 @@ describe('a great beast that roams the first floor (A76)', () => {
 
   it('changes with its wounds when a step is over, falls at once, and is remembered by everybody who wounded it', async () => {
     const [a, b] = [await w.player('Early'), await w.player('Late')], other = await w.player('Onlooker', { team: false }), total = beastWounds(TREE);
+    // those of the tests before have been out for days, and settling them is not the subject
+    await w.db.delete(activities);
     const wound = (p: typeof a, step: number) => w.db.insert(fieldBeastMeetings).values({ beast: TREE.id, characterId: p.id, step, stage: 0, won: true, areaId: beastGround(TREE, step), name: p === a ? 'Early' : 'Late', at: new Date(worldStepStart(step) + HOUR) });
     const before = (await w.db.select().from(fieldBeastMeetings)).length, from = BASE + 7 - total;
     for (let i = before; i < total - 1; i++) await wound(a, from + i);

@@ -23,6 +23,7 @@ export function factKind(id: string): FactKind | null {
   if (p[0] === 'quest') return p[2] === 'lead' && p.length === 3 ? 'lead' : (p[2] === 'step' || p[2] === 'ending') && p.length === 4 ? p[2] : null;
   // one is told once: to know that much of somebody is to know it for sure
   if (p[0] === 'npc') return (p.length === 3 && p[2] === 'met') || (p.length === 4 && (p[2] === 'tale' || p[2] === 'said')) ? 'met' : null;
+  if (p[0] === 'sight' && p.length === 3) return /^\d+\.\d+$/.test(p[2]!) ? 'sight' : null;
   if (p[0] === 'errand' && p.length === 3) return p[2] === 'heard' ? 'heard' : null;
   if (p[0] === 'monster' && p[2] && Object.prototype.hasOwnProperty.call(K.thresholds, p[2])) return p[2] as FactKind;
   return null;
@@ -42,6 +43,8 @@ export function tradedObservations(id: string, sellerObservations: number): numb
 }
 
 export const cellFragment = (areaId: string, x: number, y: number) => `map:${areaId}:${x}.${y}`;
+/** Having stood at a place of a ground (A77): `id` is the place's own. */
+export const sightFragment = (id: string) => `sight:${id}`;
 /** Knowing where a town lies: enough to walk there, or to make for it in a retreat (A44). */
 export const townFragment = (townId: string) => `town:${townId}:place`;
 /** What there is to know of a quest without having lived it: that it exists, what a step takes, how it can end (A46). */

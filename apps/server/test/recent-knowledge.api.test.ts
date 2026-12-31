@@ -77,6 +77,7 @@ const heard = 'quest:f1-runaway:lead', sighted = 'monster:koboldLord:sighted';
 const EVERY_KIND: Record<FactKind, { id: string; after?: string; under: Omit<RecentKnowledgeView, 'count'> }> = {
   visited: { id: 'map:f1-west-field:visited', under: west },
   cell: { id: 'map:f1-west-field:1.1', under: west },
+  sight: { id: 'sight:f1-west-field:5.3', under: west },
   place: { id: 'town:f1-razel:place', under: { kind: 'town', id: 'f1-razel', nameKo: '라젤 마을' } },
   lead: { id: heard, under: story },
   step: { id: 'quest:f1-runaway:step:rock', after: heard, under: story },
@@ -117,7 +118,7 @@ describe('what is new to an account', () => {
     const all = await p.archive();
     expect(all.summary.newCount).toBe(all.summary.total);
     expect(all.recent).toEqual([
-      { ...west, count: 2 }, { ...EVERY_KIND.place.under, count: 1 }, { ...story, count: 3 }, { ...EVERY_KIND.heard.under, count: 1 }, { ...lord, count: 11 },
+      { ...west, count: 3 }, { ...EVERY_KIND.place.under, count: 1 }, { ...story, count: 3 }, { ...EVERY_KIND.heard.under, count: 1 }, { ...lord, count: 11 },
       { ...EVERY_KIND.met.under, count: 1 },
     ]);
     await p.look();
