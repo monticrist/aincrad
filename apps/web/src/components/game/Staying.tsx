@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Archive, Coffee, Flag, Flame, Gift, MapPin, Mountain, Newspaper, ScrollText, Signature, Trophy, Waypoints, type LucideIcon } from 'lucide-react';
+import { Archive, Coffee, Flag, Flame, Flower2, Gift, MapPin, Mountain, Newspaper, ScrollText, Signature, Trophy, Triangle, Waypoints, type LucideIcon } from 'lucide-react';
 import { ko, type CharacterView, type RoomThing, type RoomView } from '@aincrad/shared';
 import { api } from '../../api/client.ts';
 import { Button } from '../ui/Button.tsx';
@@ -11,7 +11,7 @@ import { RoomStage } from './RoomStage.tsx';
 const R = ko.room;
 const ICONS: Record<RoomThing['kind'], LucideIcon> = {
   notes: ScrollText, plan: Waypoints, map: MapPin, chest: Archive, stone: Mountain, horn: Trophy, banner: Flag, candle: Flame, poster: Newspaper, cup: Coffee,
-  ribbon: Gift, plate: Signature,
+  ribbon: Gift, plate: Signature, bough: Flower2, tip: Triangle,
 };
 
 /** Where the character is while nothing else goes on (A74): the room, and what each thing in it is there for. */

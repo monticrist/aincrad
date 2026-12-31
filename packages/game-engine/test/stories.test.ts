@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BALANCE, FLOORS, HUNTING_AREAS, ITEMS, MONSTERS, QUESTS, RECIPES, SOURCE_PEOPLE, shopStock,
+  BALANCE, FIELD_BEASTS, FLOORS, HUNTING_AREAS, ITEMS, MONSTERS, QUESTS, RECIPES, SOURCE_PEOPLE, shopStock,
   type QuestAsk, type QuestDef, type QuestGoal, type QuestReward,
 } from '@aincrad/game-data';
 import { factKind, getTown, isGoal, leadsTo, pathsFrom, questStep, xpForNext } from '../src/index.ts';
@@ -175,7 +175,9 @@ describe('the stories (A46)', () => {
     expect(named.length).toBeGreaterThanOrEqual(3);
     for (const m of named) {
       for (const a of Object.values(HUNTING_AREAS)) expect(lives(a.id).has(m.id), `${m.id} in ${a.id}`).toBe(false);
-      expect(steps.some(({ s }) => s.requirement?.kind === 'quarry' && s.requirement.monsterId === m.id), m.id).toBe(true);
+      // a great beast belongs to the whole floor instead of to a story (A76, beasts.test.ts)
+      if (m.named!.great) expect(FIELD_BEASTS.filter((b) => b.stages.some((s) => s.monsterId === m.id)), m.id).toHaveLength(1);
+      else expect(steps.some(({ s }) => s.requirement?.kind === 'quarry' && s.requirement.monsterId === m.id), m.id).toBe(true);
       // one that calls for company would call itself
       expect(m.abilities.some((a) => a.kind === 'packHowl'), m.id).toBe(false);
     }

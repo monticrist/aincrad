@@ -4,6 +4,7 @@ import { atLeast, boutsToGround, cellFragment, moveConditions, fieldGrowthScale,
 import { trailProgress, type Facts, type KnownFact } from './knowledge.ts';
 import { monsterView } from './knowledgeViews.ts';
 import { reachFrom } from './towns.ts';
+import type { Barred } from './barred.ts';
 
 /**
  * Risk shown to the player. Uses only (a) the area's public reputation and (b) what this account has actually
@@ -98,9 +99,9 @@ function roleHint(m: MonsterDef, facts: Map<string, KnownFact>) {
 }
 
 /** What the ways on from a ground have come to: those found by name, and how far the next one is off. */
-function trailHint(from: HuntingAreaDef, areas: HuntingAreaDef[], known: Facts): string | undefined {
-  const ways = areas.filter((a) => a.trail?.from === from.id).map((a) => ({ a, cells: a.trail!.cells, ...trailProgress(a, known) }));
-  const found = ways.filter((w) => w.open), next = ways.filter((w) => !w.open).sort((x, y) => x.cells - y.cells)[0];
+function trailHint(from: HuntingAreaDef, areas: HuntingAreaDef[], known: Facts, barred: Barred): string | undefined {
+  const ways = areas.filter((a) => a.trail?.from === from.id).map((a) => ({ a, cells: a.trail!.cells, ...trailProgress(a, known, barred) }));
+  const found = ways.filter((w) => w.open), next = ways.filter((w) => !w.open && !barred.has(w.a.id)).sort((x, y) => x.cells - y.cells)[0];
   return [
     ...(found.length ? [ko.hunting.trail.open(found.map((w) => w.a.nameKo).join(', '))] : []),
     ...(next ? [ko.hunting.trail.next(Math.min(next.count, next.cells), next.cells)] : []),
@@ -119,17 +120,17 @@ const hasPlace = (a: HuntingAreaDef, kind: 'C' | 'W', facts: Map<string, KnownFa
  * can act on; `told` names the companion for what it has only been told (A44).
  */
 export function areaViews(
-  facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null, here = gateTown(floor), told: Map<string, string> = new Map(),
+  facts: Map<string, KnownFact>, level: number, floor: number, seenAt: Date | null, barred: Barred, here = gateTown(floor), told: Map<string, string> = new Map(),
 ): HuntingAreaView[] {
   const known = new Set(facts.keys());
-  const { knows, open, routes } = reachFrom(floor, here, facts);
+  const { knows, open, routes } = reachFrom(floor, here, facts, barred);
   const own = { has: (id: string) => facts.has(id) && !told.has(id) };
   const areas = Object.values(HUNTING_AREAS).filter((a) => a.floor === floor);
   /** the companion without whose map this ground would not be found */
-  const guide = (a: HuntingAreaDef) => (trailProgress(a, own).open ? undefined
+  const guide = (a: HuntingAreaDef) => (trailProgress(a, own, barred).open ? undefined
     : told.get(`map:${a.id}:visited`) ?? [...told].find(([id]) => id.startsWith(`map:${a.trail!.from}:`))?.[1]);
   return areas.filter((a) => open(a.id)).map((a) => ({
-    ...(trailHint(a, areas, known) && { trailHint: trailHint(a, areas, known) }),
+    ...(trailHint(a, areas, known, barred) && { trailHint: trailHint(a, areas, known, barred) }),
     ...(guide(a) && { toldBy: guide(a) }),
     ...(a.spawns.some(s => s.monsterId === 'littleNepenthes') && {
       ...(known.has('monster:littleNepenthes:ability:fruit') && { fruitKnown: true }),

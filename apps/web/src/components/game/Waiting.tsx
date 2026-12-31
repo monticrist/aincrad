@@ -71,7 +71,7 @@ export function Waiting({ c }: { c: CharacterView }) {
           {thanks.map((t) => (
             <li key={t.id}>
               <HandHeart aria-hidden="true" strokeWidth={1.75} />
-              <span>{t.ready ? T.ready(t.nameKo) : T.waits(t.nameKo, t.townKo)} <span className="muted num">{t.payKo}</span></span>
+              <span>{t.wounds ? (t.ready ? T.beastReady(t.nameKo) : T.beastWaits(t.nameKo, t.townKo!)) : t.ready ? T.ready(t.nameKo) : T.waits(t.nameKo, t.townKo)} <span className="muted num">{t.payKo}</span></span>
               {t.ready ? <Button size="sm" busy={taking === t.id} onClick={() => void take(t.id)}>{T.take}</Button>
                 : t.townKo && !c.activity && <Link className="btn" data-kind="secondary" data-size="sm" to="/hunting">{W.go.town}</Link>}
             </li>

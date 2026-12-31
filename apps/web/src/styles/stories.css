@@ -76,6 +76,29 @@ details[open] > summary > .story-fold { transform: rotate(180deg); }
 .world-steps > li { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
 .world-steps > li + li { border-top: 1px solid var(--c-rule); }
 .world-steps h2 { font-size: var(--fs-sm); color: var(--c-ivory-2); }
+/* a great beast of the field (A76, components/game/Beast.tsx) */
+.beast { display: grid; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); }
+.beast-name { font-family: var(--font-title); font-size: var(--fs-lg); line-height: var(--lh-tight); }
+.beast-scene .stage-canvas { border-width: 0 0 1px; }
+.wounds { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); }
+.wounds > span { display: flex; gap: 3px; }
+.wounds i { width: 14px; height: 8px; border: 1px solid var(--c-rule-strong); transform: skewX(-24deg); }
+.wounds i[data-on] { border-color: var(--c-bronze); background: var(--c-bronze); }
+.beast-seek { display: grid; justify-items: start; gap: var(--sp-2); }
+.beast-few, .ground-stays, .beast-line { display: flex; align-items: baseline; gap: var(--sp-2); }
+:is(.beast-few, .ground-stays, .beast-line, .beast-names-title) svg { flex: none; align-self: flex-start; width: var(--icon-sm); height: var(--icon-sm); margin-top: 0.2em; color: var(--c-steel); }
+.beast-few { color: var(--c-ivory-2); }
+.beast-few svg { color: var(--c-caution); }
+.beast-line { font-size: var(--fs-sm); }
+.beast-line > span { flex: 1 1 auto; min-width: 0; }
+.beast-line a { flex: none; }
+.beast-names-title { display: flex; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--c-ivory-2); }
+.beast-names { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.beast-names li { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.beast-names li[data-mine] { font-weight: var(--fw-semibold); }
+.ground-beast { padding: var(--sp-3); border-left: 2px solid var(--c-bronze); background: var(--c-bronze-wash); }
+.news-board { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--sp-3); }
+@media (min-width: 1024px) { .news-board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-4); } }
 .mood[data-mood='swarm'], .mood[data-mood='dire'] { color: var(--c-caution); }
 
 /* ---------- Coming back (A62, components/game/AwayScene.tsx) ---------- */

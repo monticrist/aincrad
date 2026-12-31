@@ -837,11 +837,11 @@ describe('floor progression and existing saves', () => {
     const fact = { confidence: 'observed' as const, observations: 1, changedAt: at, acquiredAt: at, source: 'hunting' };
     const view = (confidence: 'observed' | 'verified') => areaViews(new Map<string, import('../src/services/knowledge.ts').KnownFact>([
       ['monster:frenzyBoar:sighted', fact], ['monster:frenzyBoar:attack', { ...fact, confidence }],
-    ]), 1, 1, null).find(a => a.id === 'f1-west-field')!.knownMonsters[0]!;
+    ]), 1, 1, null, new Set()).find(a => a.id === 'f1-west-field')!.knownMonsters[0]!;
     expect(view('verified').roleHint).toBeUndefined();
     const charge = (confidence: 'observed' | 'verified') => areaViews(new Map<string, import('../src/services/knowledge.ts').KnownFact>([
       ['monster:frenzyBoar:sighted', fact], ['monster:frenzyBoar:ability:charge', { ...fact, confidence }],
-    ]), 1, 1, null).find(a => a.id === 'f1-west-field')!.knownMonsters[0]!;
+    ]), 1, 1, null, new Set()).find(a => a.id === 'f1-west-field')!.knownMonsters[0]!;
     expect(charge('observed').roleHint).toBeUndefined();
     expect(charge('verified').roleHint).toContain('돌진형');
     expect(view('observed').practiceHint).toBeUndefined();

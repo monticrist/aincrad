@@ -8,6 +8,7 @@ import { ko, type GroundNowView, type IncidentView, type ShopItemView, type Than
 import type { Db, Tx } from '../db/client.ts';
 import { activities, characters, worldDeeds, worldFloors, worldSteps, worldThanks } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
+import { beastNews, beastView, gratefulTown, soughtGrounds, thankedFor, thanksDue } from './beasts.ts';
 import { lockLivingCharacter, type CharacterRow } from './characters.ts';
 import { addEvent, audit } from './events.ts';
 import { assertInTown, itemInfo, itemName } from './inventory.ts';
@@ -47,10 +48,10 @@ async function lastSteps(db: Db) {
   return open.map(({ floor }) => ({ floor, step: last.find((l) => l.floor === floor)?.step ?? null }));
 }
 
-/** The grounds with trouble that is going on now. */
+/** The grounds where what is hunted now is everybody's business: those with trouble going on, and those where somebody goes after a great beast. */
 export async function troubledGrounds(db: Db, now: Date): Promise<string[]> {
-  const rows = await db.select({ state: worldSteps.state }).from(worldSteps).where(eq(worldSteps.step, worldStepAt(now.getTime())));
-  return rows.flatMap((r) => r.state.going.map((g) => incident(g.id)!.areaId));
+  const step = worldStepAt(now.getTime()), rows = await db.select({ state: worldSteps.state }).from(worldSteps).where(eq(worldSteps.step, step));
+  return [...new Set([...rows.flatMap((r) => r.state.going.map((g) => incident(g.id)!.areaId)), ...await soughtGrounds(db, step)])];
 }
 
 /**
@@ -70,7 +71,7 @@ export async function takeSteps(db: Db, now: Date, settle: (areas: string[], end
     let state = last < to ? (await worldIn(db, floor, last))! : null;
     for (let step = from; state && step < to; step++) {
       const grounds = Object.values(HUNTING_AREAS).filter((a) => a.floor === floor).map((a) => a.id);
-      const troubled = state.going.map((g) => incident(g.id)!.areaId);
+      const troubled = [...new Set([...state.going.map((g) => incident(g.id)!.areaId), ...await soughtGrounds(db, step, floor)])];
       // after a silence longer than is worked out, that trouble is long over
       if (troubled.length && (step > from || from === last)) await settle(troubled, new Date(worldStepStart(step + 1) - 1));
       state = await closeStep(db, floor, step, state, grounds);
@@ -136,8 +137,8 @@ async function recentSteps(db: Db, floor: number, now: Date) {
 
 type Reach = Pick<Whereabouts, 'knows' | 'open' | 'here'> & { floor: number };
 async function reachOf(db: Db, ch: CharacterRow): Promise<Reach> {
-  const { facts } = await sharedFacts(db, ch, [`map:f${ch.floor}-`, `town:f${ch.floor}-`]);
-  return { ...reachFrom(ch.floor, townOf(ch).id, facts), floor: ch.floor };
+  const { facts, barred } = await sharedFacts(db, ch, [`map:f${ch.floor}-`, `town:f${ch.floor}-`]);
+  return { ...reachFrom(ch.floor, townOf(ch).id, facts, barred), floor: ch.floor };
 }
 
 /**
@@ -189,13 +190,16 @@ const thanksPay = (key: string, kills: number) => incidentThanks(incident(key.sp
 async function thanksFor(db: Db, ch: CharacterRow, at: Reach): Promise<ThanksView[]> {
   const rows = await db.select().from(worldThanks).where(and(eq(worldThanks.characterId, ch.id), isNull(worldThanks.claimedAt)));
   const standing = rows.length ? await standingIn(db, ch) : null;
-  return rows.filter((r) => incident(r.incident.split('@')[0])).map((r) => {
+  const beasts = await thanksDue(db, ch.id), at0 = beasts.length ? standing ?? await standingIn(db, ch) : null;
+  return [...beasts.map(({ beast, wounds, pay }): ThanksView => ({
+    id: `beast:${beast.id}`, nameKo: beast.nameKo, textKo: beast.thanksKo, kills: 0, wounds, payKo: payText(pay), townKo: gratefulTown(beast).nameKo, ready: at0 === beast.town,
+  })), ...rows.filter((r) => incident(r.incident.split('@')[0])).map((r) => {
     const def = incident(r.incident.split('@')[0])!, pay = thanksPay(r.incident, r.kills);
     return {
       id: r.incident, nameKo: def.nameKo, textKo: tellable(at, def.won.textKo) ? def.won.textKo : null, kills: r.kills, payKo: payText(pay),
       townKo: at.knows(def.town) || def.floor !== ch.floor ? getTown(def.town)!.nameKo : null, ready: standing === def.town,
     };
-  });
+  })];
 }
 const payText = (pay: { col: number; items: Record<string, number> }) =>
   [ko.errand.pay.col(pay.col), ...Object.entries(pay.items).map(([id, n]) => ko.errand.pay.item(itemName(id), n))].join(' · ');
@@ -205,22 +209,25 @@ export async function worldView(db: Db, ch: CharacterRow, now: Date): Promise<Wo
   const [states, at] = await Promise.all([recentSteps(db, ch.floor, now), reachOf(db, ch)]);
   const state = states[0]?.state;
   if (!state) return null;
-  const [incidents, thanks] = await Promise.all([incidentsFor(db, ch, at, state, now), thanksFor(db, ch, at)]);
+  const step = states[0]!.step;
+  const [incidents, thanks, beast, told] = await Promise.all([incidentsFor(db, ch, at, state, now), thanksFor(db, ch, at), beastView(db, ch, at, now), beastNews(db, ch, at, [step])]);
   const { town, kept } = state.trader;
   return {
     floor: ch.floor, nextAt: new Date(worldStepStart(worldStepAt(now.getTime()) + 1)).toISOString(), incidents, thanks,
+    beast: beast && !beast.fallenAt ? beast : null,
     // what is going on has a place of its own; the rest is news
-    news: newsFor(at, states, 0).filter((n) => !incidents.some((i) => i.textKo === n.textKo)),
+    news: [...told.get(step) ?? [], ...newsFor(at, states, 0).filter((n) => !incidents.some((i) => i.textKo === n.textKo))],
     trader: town && at.knows(town) ? { townKo: getTown(town)!.nameKo, here: town === at.here, late: !!kept } : null,
   };
 }
 
 /** What has been told of the floor lately, step by step. */
 export async function worldNewsOf(db: Db, ch: CharacterRow, now: Date): Promise<WorldNewsResponse> {
-  const [states, at] = await Promise.all([recentSteps(db, ch.floor, now), reachOf(db, ch)]);
+  const [states, at] = await Promise.all([recentSteps(db, ch.floor, now), reachOf(db, ch)]), steps = states.slice(0, W.told);
+  const [beast, told] = await Promise.all([beastView(db, ch, at, now, true), beastNews(db, ch, at, steps.map((s) => s.step))]);
   return {
-    floor: ch.floor,
-    steps: states.slice(0, W.told).map((s, i) => ({ at: new Date(worldStepStart(s.step)).toISOString(), news: newsFor(at, states, i) })).filter((s) => s.news.length > 0),
+    floor: ch.floor, beast,
+    steps: steps.map((s, i) => ({ at: new Date(worldStepStart(s.step)).toISOString(), news: [...told.get(s.step) ?? [], ...newsFor(at, states, i)] })).filter((s) => s.news.length > 0),
   };
 }
 
@@ -266,7 +273,20 @@ export const shopItems = async (db: Db, ch: CharacterRow, now: Date): Promise<Sh
 
 export async function takeThanks(db: Db, accountId: string, key: string, now: Date): Promise<{ rewardKo: string }> {
   return db.transaction(async (tx) => {
-    const ch = await lockLivingCharacter(tx, accountId), mine = and(eq(worldThanks.characterId, ch.id), eq(worldThanks.incident, key), isNull(worldThanks.claimedAt));
+    const ch = await lockLivingCharacter(tx, accountId);
+    if (key.startsWith('beast:')) {
+      const due = (await thanksDue(tx, ch.id)).find((d) => `beast:${d.beast.id}` === key);
+      if (!due) throw new GameError('not_found');
+      if (await standingIn(tx, ch) !== due.beast.town) throw new GameError('quest_away');
+      await assertInTown(tx, ch.id);
+      const rewardKo = payText(due.pay);
+      await thankedFor(tx, ch.id, due.beast.id, now);
+      await grant(tx, ch, due.pay, now, due.beast.floor, 'bounty');
+      await addEvent(tx, ch.id, 'incident_thanked', { incidentKo: due.beast.nameKo, payKo: rewardKo }, now);
+      await audit(tx, accountId, 'world.thanks', { characterId: ch.id, beast: due.beast.id });
+      return { rewardKo };
+    }
+    const mine = and(eq(worldThanks.characterId, ch.id), eq(worldThanks.incident, key), isNull(worldThanks.claimedAt));
     const [row] = await tx.select().from(worldThanks).where(mine), def = incident(key.split('@')[0]);
     if (!row || !def) throw new GameError('not_found');
     if (await standingIn(tx, ch) !== def.town) throw new GameError('quest_away');

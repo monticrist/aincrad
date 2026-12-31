@@ -11,6 +11,7 @@ import { estimateAreaRisk } from './hunting.ts';
 import { fieldKnowledge, trailProgress, type Facts, type KnownFact } from './knowledge.ts';
 import { readNpcCareers } from './npcCareer.ts';
 import { membershipOf } from './party.ts';
+import { barredNow, showsBarred, type Barred } from './barred.ts';
 
 type MemberRow = typeof partyMembers.$inferSelect;
 
@@ -23,9 +24,9 @@ export function townOf(ch: Pick<CharacterRow, 'floor' | 'town'>) {
 }
 
 /** What one can reach from a town, going by what is known: the towns, the grounds, and the walks between them (A44). */
-export function reachFrom(floor: number, here: string, known: Facts) {
+export function reachFrom(floor: number, here: string, known: Facts, barred: Barred) {
   const knows = (town: string) => townKnown(town, (f) => known.has(f));
-  const open = (areaId: string) => trailProgress(HUNTING_AREAS[areaId]!, known).open;
+  const open = (areaId: string) => trailProgress(HUNTING_AREAS[areaId]!, known, barred).open;
   return { here, knows, open, routes: townRoutes(floor, here, knows, open) };
 }
 
@@ -59,11 +60,13 @@ export async function matesOf(db: Db | Tx, characterId: string) {
 
 /**
  * What the others in a party know under these prefixes (A44). One of them knowing is enough for all of them to act on it,
- * whether or not that one is out hunting: they told the others before setting out. Of several, the surest counts.
+ * whether or not that one is out hunting: they told the others before setting out. Of several, the surest counts. Nobody's word
+ * leads past what bars the way (A76).
  */
 export async function partyWord(db: Db | Tx, selfId: string, rows: MemberRow[], careers: Map<string, NpcCareer>, prefixes: string[]): Promise<Map<string, Told>> {
-  const out = new Map<string, Told>();
+  const out = new Map<string, Told>(), barred = await barredNow(db);
   const tell = (id: string, t: Told) => {
+    if (showsBarred(id, barred)) return;
     const cur = out.get(id)?.confidence;
     if (!cur || surer(cur, t.confidence) !== cur) out.set(id, t);
   };
@@ -88,7 +91,7 @@ export async function partyWord(db: Db | Tx, selfId: string, rows: MemberRow[], 
 
 /** Facts to act on: what the account knows (and what is common knowledge), with the party's word where it is surer. */
 export async function sharedFacts(db: Db | Tx, ch: Pick<CharacterRow, 'id' | 'accountId'>, prefixes: string[]) {
-  const [own, party] = await Promise.all([fieldKnowledge(db, ch.accountId, prefixes), matesOf(db, ch.id)]);
+  const [own, party, barred] = await Promise.all([fieldKnowledge(db, ch.accountId, prefixes), matesOf(db, ch.id), barredNow(db)]);
   const word = party ? await partyWord(db, ch.id, party.rows, party.careers, prefixes) : new Map<string, Told>();
   const facts = new Map<string, KnownFact>(own);
   /** who told it, for what the character has not seen for itself */
@@ -100,14 +103,14 @@ export async function sharedFacts(db: Db | Tx, ch: Pick<CharacterRow, 'id' | 'ac
     // hearsay is never "newly found": that is for what one sees for oneself
     facts.set(id, { observations: t.observations, confidence: t.confidence, changedAt: new Date(0), acquiredAt: new Date(0), source: 'party' });
   }
-  return { facts, told };
+  return { facts, told, barred };
 }
 
 /** Where the character stands and what lies within its reach, its companions' word included. */
 export async function whereabouts(db: Db | Tx, ch: CharacterRow) {
   const here = townOf(ch);
-  const { facts, told } = await sharedFacts(db, ch, [`map:f${ch.floor}-`, `town:f${ch.floor}-`, 'monster:']);
-  return { ...reachFrom(ch.floor, here.id, facts), facts, told };
+  const { facts, told, barred } = await sharedFacts(db, ch, [`map:f${ch.floor}-`, `town:f${ch.floor}-`, 'monster:']);
+  return { ...reachFrom(ch.floor, here.id, facts, barred), facts, told, barred };
 }
 export type Whereabouts = Awaited<ReturnType<typeof whereabouts>>;
 

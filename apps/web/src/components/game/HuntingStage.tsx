@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { drawDashTrail, drawFloater, drawFoe, drawSlashArc, fieldLayout, makeLandscape, outlinedText } from './fieldScene.ts';
+import { drawDashTrail, drawFloater, drawFoe, drawLandmark, drawSlashArc, fieldLayout, landmarkSpot, makeLandscape, outlinedText } from './fieldScene.ts';
 import { campFocus, campJobs, campLight, campSeat, type CampScene } from './campArt.ts';
 import {
   activeStrike, attackCycle, clearanceFor, CONTACT_CLEARANCE, DODGE_STEP, KNOCK, contactPoint, DEATH_FADE_MS, dodgeArc, FLOAT_MS, formationAt, HURT_RECOIL, playbackDelta, recoil, SLASH_MS, smooth, strikePose,
@@ -47,13 +47,17 @@ function readPalette(el: Element): Palette {
 
 interface Floater { text: string; color: string; x: number; y: number; born: number; size: number }
 interface Particle { kind: 'spark' | 'shard' | 'dust'; x: number; y: number; vx: number; vy: number; rot: number; vr: number; size: number; born: number; life: number; color: string }
-const CHIEF_SIZE = 1.4;
+const CHIEF_SIZE = 1.4, GREAT_SIZE = 1.7;
+/** how much higher than over any other foe the name of a great beast stands: over what grows on its back */
+const GREAT_TAG = 2.1;
 interface Monster {
   pack: number; level: number; target: number;
   /** a mixed group: who stands behind the one in front, in that order */
   others: readonly { name: string; sprite: MonsterSprite }[];
   /** the leader of its kind stands taller than the rest (A63) */
   chief?: boolean;
+  /** a great beast of the field (A76): it towers over everybody, and leaves when it is beaten */
+  great?: boolean;
   variant?: 'flower' | 'fruit'; name: string; sprite: MonsterSprite; frac: number; chip: number; chipAt: number; enterAt: number; dieAt: number | null; leaveAt: number | null;
   lungeAt: number; flashAt: number; knockAt: number; knock: number;
 }
@@ -387,12 +391,12 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
           if (!e.continuing) s.combo = 0;
           s.flankAt = e.continuing ? s.flankAt.slice(1) : [];
           s.flankTargets = e.continuing ? s.flankTargets.slice(1) : [];
-          s.monster = { variant:e.variant, chief:!!e.chief, others:e.others ?? [], pack:e.pack ?? 1, level:e.level ?? 1, target:0, name: e.name, sprite: e.sprite, frac: e.m ?? 1, chip: e.m ?? 1, chipAt: 0, enterAt: e.continuing ? now - 340 : now, dieAt: null, leaveAt: null, lungeAt: -1e9, flashAt: -1e9, knockAt: -1e9, knock: 0 };
+          s.monster = { variant:e.variant, chief:!!e.chief, great:!!e.great, others:e.others ?? [], pack:e.pack ?? 1, level:e.level ?? 1, target:0, name: e.name, sprite: e.sprite, frac: e.m ?? 1, chip: e.m ?? 1, chipAt: 0, enterAt: e.continuing ? now - 340 : now, dieAt: null, leaveAt: null, lungeAt: -1e9, flashAt: -1e9, knockAt: -1e9, knock: 0 };
           if (e.continuing) {
             setCaption(ko.hunting.packLeft(e.name, e.pack ?? 1));
             break;
           }
-          pop(found ? S.camp.foundPop : e.chief ? S.chiefPop : S.encounterPop, found || e.amb ? pal.hpMid : pal.ivory);
+          pop(found ? S.camp.foundPop : e.great ? S.greatPop : e.chief ? S.chiefPop : S.encounterPop, found || e.amb ? pal.hpMid : pal.ivory);
           burst('dust', cx - 8, layout.hunter(0).y, 6, pal.ivory3);
           setCaption((e.pack ?? 1) > 1 ? ko.hunting.packStart(groupNames(e.name, e.others, e.pack!)) : S.encounter(e.name, e.amb, e.scout));
           pushLog(S.encounter(e.name, e.amb, e.scout));
@@ -634,8 +638,11 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
         case 'kill': {
           if (e.h != null) setHp(e.h);
           if (e.effort) pushLog(ko.hunting.exertion(e.effort));
-          if (s.monster) {
-            s.monster.frac = 0;
+          const left = s.monster?.great;
+          if (s.monster) s.monster.frac = 0;
+          // a great beast is not slain in one meeting: it turns and goes, with one more wound
+          if (s.monster && left) s.monster.leaveAt = now;
+          else if (s.monster) {
             s.monster.dieAt = now;
             // the body shatters into shards
             burst('shard', mx + 6, layout.enemy(0).y - 23, 18, pal.ivory, 1);
@@ -644,11 +651,12 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
           s.wind = null;
           hitStop(140);
           shake(4);
-          pop(S.killPop, pal.bronzeBright);
+          pop(left ? ko.beast.left : S.killPop, pal.bronzeBright);
           const loot = [e.col > 0 ? S.col(e.col) : null, ...e.drops].filter(Boolean).join(' · ');
           if (loot) float(loot, pal.bronzeBright, mx, 52);
-          setCaption(S.killed(s.monster?.name ?? ''));
-          pushLog(`${S.killed(s.monster?.name ?? '')}${loot ? ` — ${loot}` : ''}`);
+          const over = (left ? S.drivenOff : S.killed)(s.monster?.name ?? '');
+          setCaption(over);
+          pushLog(`${over}${loot ? ` — ${loot}` : ''}`);
           break;
         }
         case 'dead':
@@ -690,6 +698,11 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
       const seat = seatAt(now);
       terrain(ctx, layout, s.scroll, s.camp ? 0 : dir);
       const jobs: { y: number; draw: () => void }[] = [];
+      if (stage.landmark) {
+        // what a great beast left here is passed on the way, and camp is made beside it
+        const spot = s.camp ? { at: layout.point(0.34,-0.62), size: 1.25*seat.in } : landmarkSpot(layout, s.scroll);
+        if (spot.size > 0.02) jobs.push({ y: spot.at.y, draw: () => drawLandmark(ctx, stage.landmark!, spot.at, spot.size*layout.scale, clock) });
+      }
       if (s.camp) {
         campLight(ctx, layout, s.camp, seat.in, W, SCENE_H);
         jobs.push(...campJobs(ctx, layout, stage.scene, s.camp, campSeat(layout, 0, s.allies.length + 1), scale, clock));
@@ -697,10 +710,10 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
       // Names and health stand over the figures, not between them. Where they would lie on one another, whoever watches is
       // told first which one they are, then what is fought, then who stands in front; the others keep their bar alone.
       const tags: Tag[] = [];
-      const label = (at: {x:number; y:number}, name: string, fraction: number, enemy: boolean, charged: boolean, key: string, alpha = 1) => {
+      const label = (at: {x:number; y:number}, name: string, fraction: number, enemy: boolean, charged: boolean, key: string, alpha = 1, tall = 1) => {
         const margin = crowded ? 18 : 39;
         tags.push({ key, name, fraction, enemy, charged, alpha, front: at.y, rank: key === ME ? 0 : key === 'foe0' ? 1 : 2,
-          x: Math.min(W-margin,Math.max(margin,at.x)), y: Math.max(18, at.y - (enemy ? 53 : 63 - 21*seat.sit)*scale) });
+          x: Math.min(W-margin,Math.max(margin,at.x)), y: Math.max(18, at.y - (enemy ? 53*tall : 63 - 21*seat.sit)*scale) });
       };
       const drawTags = () => {
         const size = W < 460 ? 10 : 12, width = Math.round(43*scale), taken: { x: number; y: number; w: number }[] = [];
@@ -763,11 +776,11 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
             jobs.push({ y:at.y, draw:() => {
               ctx.save(); ctx.globalAlpha = 1-Math.max(0,fade);
               ring(at, '#fe7455', 25);
-              drawFoe(ctx, at,m.chief && !i ? scale*CHIEF_SIZE : scale, i ? m.others[i-1]?.sprite ?? m.sprite : m.sprite,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
+              drawFoe(ctx, at,i ? scale : m.great ? scale*GREAT_SIZE : m.chief ? scale*CHIEF_SIZE : scale, i ? m.others[i-1]?.sprite ?? m.sprite : m.sprite,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
                 reduced?0:pose.lift*0.45, reduced?0:!i?recoil(now-m.knockAt):0,undefined,
                 isSentinel(m.name) ? axePose(wind ? (now-wind.start)/Math.max(1,wind.ms) : 0,
                   stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined, i ? undefined : m.variant);
-              label(at,i ? (crowded ? '' : m.others[i-1]?.name ?? '◆') : m.name, i ? 1 : m.frac,true,false,`foe${i}`,1-Math.max(0,fade));
+              label(at,i ? (crowded ? '' : m.others[i-1]?.name ?? '◆') : m.name, i ? 1 : m.frac,true,false,`foe${i}`,1-Math.max(0,fade),m.great && !i ? GREAT_TAG : 1);
               if(wind) {
                 const k=Math.min(1,(now-wind.start)/Math.max(1,wind.ms));
                 ctx.fillStyle='#ffcd43'; ctx.fillRect(at.x-22*scale, at.y-47*scale,44*scale*k,3);
@@ -1191,7 +1204,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
     };
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); window.removeEventListener('resize', resize); };
-  }, [stage.boutMs, stage.scene, preview, glance, outfit?.armor, outfit?.cape, outfit?.stance]);
+  }, [stage.boutMs, stage.scene, stage.landmark, preview, glance, outfit?.armor, outfit?.cape, outfit?.stance]);
 
   return (
     <figure className="stage" ref={wrapRef}>

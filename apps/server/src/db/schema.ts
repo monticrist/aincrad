@@ -202,7 +202,7 @@ export interface ActivityState {
   trace?: (TraceBout & { at: number })[];
 }
 /** What an absence came to (A62), added up over the hunts settled in it. */
-export interface AbsenceSums { bouts: number; kills: number; chiefs?: number; chests?: number; xp: number; col: number; levels: number; learned: number; potions: number }
+export interface AbsenceSums { bouts: number; kills: number; chiefs?: number; chests?: number; /** left a great beast of the field (A76) */ wounds?: number; xp: number; col: number; levels: number; learned: number; potions: number }
 export interface HuntEnd { at: number; how: 'withdrawn' | 'escaped'; town: string; reason: string | null }
 
 export interface ActivityTotals {
@@ -303,6 +303,35 @@ export const worldThanks = pgTable('world_thanks', {
   kills: integer('kills').notNull(),
   claimedAt: ts('claimed_at'),
 }, (t) => [primaryKey({ columns: [t.characterId, t.incident] })]);
+
+/** How it stands with a great beast of the field (A76). No row: nobody has wounded it yet. It falls once, for everybody. */
+export const fieldBeasts = pgTable('field_beasts', {
+  beast: text('beast').primaryKey(),
+  wounds: integer('wounds').notNull().default(0),
+  fallenAt: ts('fallen_at'),
+  /** the ground it fell on, where something of it stays */
+  areaId: text('area_id'),
+});
+/** One meeting with it: a character has at most one in a step of the world. The name stays as it was that day. */
+export const fieldBeastMeetings = pgTable('field_beast_meetings', {
+  beast: text('beast').notNull(),
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  step: integer('step').notNull(),
+  /** the part of its life it was in, counted from 0 */
+  stage: integer('stage').notNull(),
+  /** it was driven off with one more wound */
+  won: boolean('won').notNull(),
+  areaId: text('area_id').notNull(),
+  name: text('name').notNull(),
+  at: ts('at').notNull(),
+}, (t) => [primaryKey({ columns: [t.beast, t.characterId, t.step] }), index('field_beast_meetings_character_idx').on(t.characterId)]);
+/** Whether a character goes after a beast, and whether it has been thanked for its part. */
+export const fieldBeastHunters = pgTable('field_beast_hunters', {
+  characterId: uuid('character_id').notNull().references(() => characters.id, { onDelete: 'cascade' }),
+  beast: text('beast').notNull(),
+  seeking: boolean('seeking').notNull().default(false),
+  thankedAt: ts('thanked_at'),
+}, (t) => [primaryKey({ columns: [t.characterId, t.beast] })]);
 
 /** One name on the monument, as it was that day */
 export interface MonumentName {

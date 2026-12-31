@@ -9,6 +9,7 @@ import { EmptyState, Skeleton } from '../ui/EmptyState.tsx';
 import { Plate } from '../ui/Plate.tsx';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { useWide } from '../../lib/view.ts';
+import { BeastLine, BeastPlate } from './Beast.tsx';
 import { ShareMeter } from './StoryMarks.tsx';
 
 const T = ko.world;
@@ -38,13 +39,13 @@ function Incident({ i, brief }: { i: IncidentView; brief: boolean }) {
   );
 }
 
-const KIND: Record<WorldNewsView['kind'], LucideIcon> = { incident: Flag, ground: PawPrint, town: House, trader: Store };
+const KIND: Record<WorldNewsView['kind'], LucideIcon> = { incident: Flag, ground: PawPrint, town: House, trader: Store, beast: PawPrint };
 /** Bad news is marked as such; everything else goes by what it is about. */
 export function NewsLines({ news }: { news: WorldNewsView[] }) {
   return (
     <ul className="world-news">
       {news.map((n) => {
-        const Icon = n.tone === 'bad' ? TriangleAlert : n.tone === 'good' && n.kind === 'incident' ? CircleCheck : KIND[n.kind];
+        const Icon = n.tone === 'bad' ? TriangleAlert : n.tone === 'good' && (n.kind === 'incident' || n.kind === 'beast') ? CircleCheck : KIND[n.kind];
         return <li key={n.textKo} data-tone={n.tone}><Icon aria-hidden="true" strokeWidth={1.75} /><span>{n.textKo}</span></li>;
       })}
     </ul>
@@ -57,10 +58,12 @@ export function WorldGlance() {
   const w = data?.around, wide = useWide();
   if (!w) return null;
   const crowded = !wide && w.incidents.length > 1;
-  const news = w.news.filter((n) => n.kind !== 'trader').slice(0, wide ? GLANCE : crowded ? 0 : GLANCE_NARROW);
+  // where it was seen is said of the beast itself
+  const news = w.news.filter((n) => n.kind !== 'trader' && !(n.kind === 'beast' && n.where)).slice(0, wide ? GLANCE : crowded ? 0 : GLANCE_NARROW);
   return (
     <Plate id="world-news" title={T.title} meta={<Link to="/world?view=news">{T.all}</Link>}>
       {w.incidents.length > 0 && <ul className="incidents">{w.incidents.map((i) => <Incident key={i.id} i={i} brief={crowded} />)}</ul>}
+      {w.beast && <BeastLine b={w.beast} />}
       {news.length > 0 && <NewsLines news={news} />}
       {w.trader && (
         <p className="world-trader">
@@ -69,7 +72,7 @@ export function WorldGlance() {
           {w.trader.here && <Link to="/inventory?view=shop#shop-road">{T.trader.go}</Link>}
         </p>
       )}
-      {!w.incidents.length && !news.length && !w.trader && <p className="muted">{T.none}</p>}
+      {!w.incidents.length && !news.length && !w.trader && !w.beast && <p className="muted">{T.none}</p>}
       {/* on a phone the hours left of a trouble say as much */}
       {(wide || !w.incidents.length) && <p className="world-next faint num"><Clock aria-hidden="true" strokeWidth={1.75} />{T.next(timeLeft(Date.parse(w.nextAt) - now))}</p>}
     </Plate>
@@ -86,8 +89,9 @@ export function WorldNewsPage() {
     let live = true;
     api.worldNews().then((r) => { if (live) { setRes(r); setError(null); } }, (e) => { if (live) setError(e instanceof ApiFailure ? e.code : 'generic'); });
     return () => { live = false; };
-  }, [floor, step]);
-  return (
+    // and whenever there is one more wound, or the player has decided about it
+  }, [floor, step, data?.around?.beast?.wounds, data?.around?.beast?.seeking]);
+  const told = (
     <Plate id="world-told" title={T.title} headingLevel="h1" flush>
       <p className="fold-lead muted">{T.pageLead}</p>
       {error ? <StatusLine tone="danger" role="alert">{(ko.errors as Record<string, string>)[error] ?? ko.errors.generic}</StatusLine>
@@ -98,6 +102,7 @@ export function WorldNewsPage() {
         ))}</ol>}
     </Plate>
   );
+  return res?.beast ? <div className="news-board"><BeastPlate b={res.beast} />{told}</div> : told;
 }
 
 /** How a ground is now, as facts of its row. A quiet one with nobody on it says nothing. */

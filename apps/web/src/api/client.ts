@@ -131,6 +131,7 @@ export const api = {
   buy: (itemId: string, quantity: number, price: number, request?: string) => call<DashboardResponse>('POST', '/api/shop/buy', { itemId, quantity, price, request }),
   worldNews: () => call<WorldNewsResponse>('GET', '/api/world/news'),
   decideChest: (id: string, go: boolean) => call<DashboardResponse>('POST', `/api/chests/${encodeURIComponent(id)}`, go ? { go, acknowledgeRisk: true } : { go }),
+  seekBeast: (id: string, seek: boolean) => call<DashboardResponse>('POST', `/api/beasts/${encodeURIComponent(id)}`, seek ? { seek, acknowledgeRisk: true } : { seek }),
   takeThanks: (id: string) => call<{ dashboard: DashboardResponse; rewardKo: string }>('POST', '/api/world/thanks', { id }),
   sell: (inventoryId: string, quantity: number, request?: string) => call<DashboardResponse>('POST', '/api/shop/sell', { inventoryId, quantity, request }),
   basicWeapon: () => call<DashboardResponse>('POST', '/api/inventory/basic-weapon', {}),

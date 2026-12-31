@@ -8,7 +8,7 @@ it('discloses only sampled actions and narrows stat and timing bands with confid
   const inspect = (confidence: KnownFact['confidence'], keys = ['sighted', 'attack', 'interval']) => {
     const fact = { observations: 1, changedAt: new Date(0), acquiredAt: new Date(0), source: 'hunt', confidence };
     const facts = new Map(keys.map(key => ['monster:frenzyBoar:' + key, fact]));
-    return areaViews(facts, 1, 1, null).find(area => area.id === 'f1-west-field')!.knownMonsters[0]!;
+    return areaViews(facts, 1, 1, null, new Set()).find(area => area.id === 'f1-west-field')!.knownMonsters[0]!;
   };
   const sighted = inspect('observed', ['sighted']);
   expect(sighted.moves).toHaveLength(0);

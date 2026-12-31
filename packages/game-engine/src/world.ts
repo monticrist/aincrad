@@ -1,6 +1,6 @@
 import {
   BALANCE, FLOORS, HUNTING_AREAS, INCIDENTS, MEALS, MONSTERS, groundLine, incident, roadWeapons, getItem, townLine,
-  type GroundMood, type HuntingAreaDef, type IncidentDef, type TownMood,
+  type BeastStage, type FieldBeastDef, type GroundMood, type HuntingAreaDef, type IncidentDef, type TownMood,
 } from '@aincrad/game-data';
 import { Rng } from './rng.ts';
 
@@ -154,6 +154,25 @@ export function incidentThanks(def: IncidentDef, kills: number): { col: number; 
   const T = W.incident.thanks;
   if (kills < T.from) return null;
   return { col: Math.round(Math.min(T.upTo, kills) * T.share * carriedCol(HUNTING_AREAS[def.areaId]!)), items: { healingPotion: T.potions } };
+}
+
+/* ------------------------------------------------------------ the great beasts of the field (A76) */
+
+/** The ground a beast is on in a step of the world. */
+export const beastGround = (b: FieldBeastDef, step: number): string => { const n = b.grounds.length; return b.grounds[((step % n) + n) % n]!; };
+/** Which part of its life so many wounds have brought it to, and how many it has of that one. Null: they have brought it down. */
+export function beastStage(b: FieldBeastDef, wounds: number): { stage: BeastStage; index: number; have: number } | null {
+  let have = wounds;
+  for (const [index, stage] of b.stages.entries()) {
+    if (have < stage.wounds) return { stage, index, have };
+    have -= stage.wounds;
+  }
+  return null;
+}
+/** What whoever wounded it is thanked with once it has fallen. */
+export function beastThanks(b: FieldBeastDef, wounds: number): { col: number; items: Record<string, number> } {
+  const T = W.beast;
+  return { col: Math.min(T.upTo, wounds) * T.perWound[b.floor - 1]!, items: { teleportCrystal: T.crystals } };
 }
 
 export interface ShelfItem { itemId: string; price: number }

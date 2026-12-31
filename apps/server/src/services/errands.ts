@@ -11,6 +11,7 @@ import { assertInTown, consumeStack, itemName } from './inventory.ts';
 import { addFragments, knowledgeMap, requireFloor, trailProgress, type Facts, type KnownFact } from './knowledge.ts';
 import { grant, standingIn } from './quests.ts';
 import { sharedFacts } from './towns.ts';
+import type { Barred } from './barred.ts';
 
 /**
  * Errands (A49, docs/QUESTS.md): small favours people keep asking for. One is told of them on coming into their town with
@@ -135,14 +136,14 @@ function markOf(e: ErrandDef, pack: Record<string, number>, here: string | null)
 }
 
 /** The grounds one knows to have what an errand wants: something that lives there has been seen to leave it behind. */
-function groundsFor(e: ErrandDef, facts: Facts): HuntingAreaDef[] {
+function groundsFor(e: ErrandDef, facts: Facts, barred: Barred): HuntingAreaDef[] {
   const carriers = Object.values(MONSTERS).filter((m) => m.drops.some((d) => e.wants[d.itemId] && facts.has(`monster:${m.id}:drop:${d.itemId}`)));
-  return Object.values(HUNTING_AREAS).filter((a) => a.floor === e.floor && trailProgress(a, facts).open && carriers.some((m) => facts.has(`monster:${m.id}:habitat:${a.id}`)));
+  return Object.values(HUNTING_AREAS).filter((a) => a.floor === e.floor && trailProgress(a, facts, barred).open && carriers.some((m) => facts.has(`monster:${m.id}:habitat:${a.id}`)));
 }
 
 /** Every errand of the floor one has been told of, and those taken on elsewhere, for the quest page. */
 export async function errandViews(db: Db, ch: CharacterRow, here: string | null, seenAt: Date | null): Promise<ErrandView[]> {
-  const [rows, { facts, told }] = await Promise.all([rowsOf(db, ch.id), sharedFacts(db, ch, ['errand:', 'monster:', `map:f${ch.floor}-`])]);
+  const [rows, { facts, told, barred }] = await Promise.all([rowsOf(db, ch.id), sharedFacts(db, ch, ['errand:', 'monster:', `map:f${ch.floor}-`])]);
   const taken = takenIn(rows);
   const listed = ERRANDS.filter((e) => taken.includes(e) || (e.floor === ch.floor && facts.has(errandFragment(e.id))));
   const pack = await packOf(db, ch.id, listed);
@@ -151,7 +152,7 @@ export async function errandViews(db: Db, ch: CharacterRow, here: string | null,
     const fact = facts.get(errandFragment(e.id)), { townKo } = mark.giver;
     return {
       ...mark, ready: going && mark.ready, taken: going, asksKo: visitAfter(e, visits).asksKo, thanksKo: visits ? visitAfter(e, visits - 1).thanksKo : null,
-      payKo: payText(e.gives), payAllKo: mark.lots > 1 ? payText(payFor(e, mark.lots)) : null, foundKo: groundsFor(e, facts).map((a) => a.nameKo),
+      payKo: payText(e.gives), payAllKo: mark.lots > 1 ? payText(payFor(e, mark.lots)) : null, foundKo: groundsFor(e, facts, barred).map((a) => a.nameKo),
       awayKo: e.floor !== ch.floor ? E.away.floor(e.floor) : e.giver.town === here ? null : (going ? E.away.hand : E.away.take)(townKo),
       toldBy: told.get(errandFragment(e.id)) ?? null, isNew: !row && isNewly(fact, seenAt),
     };
@@ -169,14 +170,14 @@ export async function errandGlance(db: Db, ch: CharacterRow, here: string | null
 }
 
 /** Where on this floor the errands taken on are known to be filled, where a full lot is waited for, and what past ones have left behind. */
-export async function errandMarks(db: Db, ch: CharacterRow, facts: Facts) {
+export async function errandMarks(db: Db, ch: CharacterRow, facts: Facts, barred: Barred) {
   const areas = new Map<string, ErrandMarkView[]>(), towns = new Map<string, ErrandMarkView[]>(), traces = new Map<string, string[]>();
   const push = <T>(to: Map<string, T[]>, key: string, value: T) => void to.set(key, [...(to.get(key) ?? []), value]);
   const [rows, here] = await Promise.all([rowsOf(db, ch.id), standingIn(db, ch)]);
   const taken = takenIn(rows).filter((e) => e.floor === ch.floor), pack = await packOf(db, ch.id, taken);
   for (const e of taken) {
     const mark = markOf(e, pack, here);
-    for (const a of groundsFor(e, facts)) push(areas, a.id, mark);
+    for (const a of groundsFor(e, facts, barred)) push(areas, a.id, mark);
     if (mark.lots) push(towns, e.giver.town, mark);
   }
   for (const e of ERRANDS) if (rows.some((r) => r.errandId === e.id && r.visits >= e.visits.length)) push(traces, e.giver.town, e.traceKo);

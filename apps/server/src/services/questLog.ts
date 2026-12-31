@@ -19,6 +19,7 @@ import { assertInTown, consumeStack, inventoryOf } from './inventory.ts';
 import { addFragments, fieldKnowledge, knowledgeMap, mappedCells, mergeObservations, requireFloor, type KnownFact } from './knowledge.ts';
 import { check, floorCleared, grant, mainQuestView, rewardText, standingIn, weaponOf, type QuestRow } from './quests.ts';
 import { sharedFacts } from './towns.ts';
+import { withoutBarred } from './barred.ts';
 
 /**
  * Stories (A46, docs/QUESTS.md): how one comes upon them, how they go on during a hunt and while nobody is there, and how
@@ -60,7 +61,7 @@ async function learnStep(tx: Tx, ch: CharacterRow, q: QuestDef, stepId: string, 
   await tell(tx, ch, { [F.step(q.id, stepId)]: 1, ...questStep(q, stepId)!.tells }, at);
 }
 async function tell(tx: Tx, ch: CharacterRow, told: Record<string, number>, at: Date) {
-  const { changed } = await mergeObservations(tx, ch.accountId, told, 'quest', at);
+  const { changed } = await mergeObservations(tx, ch.accountId, await withoutBarred(tx, told), 'quest', at);
   for (const id of changed) if (id.startsWith('town:')) await addEvent(tx, ch.id, 'town_found', { town: id.split(':')[1], by: 'told' }, at);
 }
 

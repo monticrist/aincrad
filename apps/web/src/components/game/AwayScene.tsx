@@ -86,7 +86,7 @@ function Sums({ view }: { view: AwayView }) {
   const all: [string, string][] = [
     // how long it was away stands over it all: how long it hunted only where that is not the same
     ...(view.ending ? [[S.time, duration(s.minutes * 60_000)] as [string, string]] : []),
-    [S.kills, fmt(s.kills)], ...(s.chiefs ? [[S.chiefs, S.heads(s.chiefs)] as [string, string]] : []), ...(s.chests ? [[S.chests, S.pieces(s.chests)] as [string, string]] : []), ...(s.xp ? [[S.xp, `+${fmt(s.xp)}`] as [string, string]] : []), [S.col, `+${fmt(s.col)}`],
+    [S.kills, fmt(s.kills)], ...(s.chiefs ? [[S.chiefs, S.heads(s.chiefs)] as [string, string]] : []), ...(s.chests ? [[S.chests, S.pieces(s.chests)] as [string, string]] : []), ...(s.wounds ? [[S.wounds, S.times(s.wounds)] as [string, string]] : []), ...(s.xp ? [[S.xp, `+${fmt(s.xp)}`] as [string, string]] : []), [S.col, `+${fmt(s.col)}`],
     ...(s.levels ? [[S.levels, `+${s.levels}`] as [string, string]] : []),
     ...(s.learned ? [[S.learned, S.pieces(s.learned)] as [string, string]] : []),
     ...(s.potions ? [[S.potions, S.pieces(s.potions)] as [string, string]] : []),

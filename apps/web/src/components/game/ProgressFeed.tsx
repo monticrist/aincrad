@@ -79,6 +79,7 @@ export function describe(e: CharacterEventView, now: number): string {
     case 'errand_taken': return E.errand_taken(String(p.errandKo));
     case 'errand_filled': return E.errand_filled(String(p.errandKo), String(p.townKo));
     case 'errand_handed': return E.errand_handed(String(p.errandKo), String(p.payKo));
+    case 'beast_met': return E.beast_met(String(p.nameKo), Boolean(p.won), Boolean(p.felled));
     case 'incident_won': return E.incident_won(String(p.incidentKo), Number(p.kills));
     case 'incident_lost': return E.incident_lost(String(p.incidentKo), Number(p.kills));
     case 'incident_thanked': return E.incident_thanked(String(p.incidentKo), String(p.payKo));

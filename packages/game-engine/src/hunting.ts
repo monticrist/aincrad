@@ -352,7 +352,7 @@ export type TraceEvent =
   /** the character's weapon broke; item ids of it and of the one drawn in its place (A58) */
   | { t: number; k: 'broke'; weapon: string | null; next: string | null }
   /** `others`: who waits behind the front enemy, in order, when a group is of more than one species (A45) */
-  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; mon: string; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; others?: string[]; /** the leader of its kind (A63) */ chief?: 1; /** its HP fraction as it steps up, when it was hurt before */ m?: number }
+  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; mon: string; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; others?: string[]; /** the leader of its kind (A63) */ chief?: 1; /** a great beast of the field (A76) */ great?: 1; /** its HP fraction as it steps up, when it was hurt before */ m?: number }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
   /**
    * `aff`: +1 / −1 when the hit landed on a pattern this account already knows the monster to be weak / strong against;
@@ -490,6 +490,8 @@ export interface HuntResult {
   kills: Record<string, number>;
   /** leaders of their kind among them (A63); absent when there were none */
   chiefs?: Record<string, number>;
+  /** great beasts of the field stood up to, in order (A76); absent when there were none */
+  met?: { id: string; bout: number; won: boolean }[];
   /** chests come upon and opened, in order (A68); absent when there were none */
   chests?: ChestFound[];
   /** how often the character's ways of fighting had their moment (A67); absent when none had */
@@ -1119,7 +1121,7 @@ class Pass {
     if (settling) camp.setup--;
     else {
       const pace = (camp.reason !== 'stress' ? PSY.relief.woundRestBout : known ? PSY.relief.campRestBout : PSY.relief.hiddenRestBout)
-        * sharedWatch(this.allyHp.filter((hp) => hp > 0).length);
+        * sharedWatch(this.allyHp.filter((hp) => hp > 0).length) * (this.area.shade ? CAMP.shade : 1);
       this.stress(-pace * (known || rod ? 1 + this.lifeBonus('fishing') : 1), false);
       (s.party?.allies ?? []).forEach((al, j) => {
         if (this.allyHp[j]! > 0) this.allyStress[j] = Math.max(0, this.allyStress[j]! - pace);
@@ -1657,7 +1659,7 @@ class Pass {
       ? leaderCoordination(abilityRating(this.s.familiarity.abilityPractice?.leadership), 'composed') : 0;
     if (captain && PP.enabled && PSY.enabled) this.coordination = leaderCoordination(captain.leadership, 'composed');
     const n = allies.length + 1;
-    this.ev({ t: 0, k: 'enc', ...(variant && { variant }), ...(mon.chief && { chief: 1 }), mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...behind(), ...(scouting && { scout: true }) });
+    this.ev({ t: 0, k: 'enc', ...(variant && { variant }), ...(mon.chief && { chief: 1 }), ...(mon.named?.great && { great: 1 }), mon: mon.id, level: mon.level, pack: flankTimers.length + 1, amb: ambushed, ...behind(), ...(scouting && { scout: true }) });
     // Keep the same maximum throughout a pack. Rewards and post-kill exertion use the species' base HP.
     const packBonus = this.shared && pack > 1 && n > 2 && !returning && !scouting
       ? Math.min(H.field.packHpBonusCap, (n - 2) * H.field.packHpPerHunterOverTwo) : 0;
@@ -2664,7 +2666,7 @@ class Pass {
       this.ev({ t, k: 'crystal', done: true });
       return end('crystal');
     };
-    while (t < (first.chief || this.alarm ? H.chief : H).maxFightMs || castEnd !== null) {
+    while (t < (first.chief || first.named?.great || this.alarm ? H.chief : H).maxFightMs || castEnd !== null) {
       t += H.tickMs;
       this.now = t;
       if (castEnd !== null && t >= castEnd) return finishCrystal();
@@ -3827,6 +3829,7 @@ class Pass {
       this.grow('searching', H.profPerEncounter, fieldGrowthScale(this.area.floor, s.level), `search:${this.area.id}`, monster);
       const res = this.fight(monster, false);
       if (this.alarm) this.leaveChest(res === 'won');
+      if (found?.named?.great) this.partFromBeast(found, res === 'won');
       if (res === 'dead') return 'dead';
       if (res === 'crystal') return this.teleport();
       if (res === 'fled') return this.breakOff();
@@ -3844,9 +3847,26 @@ class Pass {
   quarryInSight(): MonsterDef | undefined {
     if (!this.s.quarry?.length) return undefined;
     const rng = new Rng(deriveSeed(this.rng.state, 0x9a55));
-    const id = this.s.quarry.find(() => rng.next() < BALANCE.quest.quarryChance);
+    // Of a great beast there is one meeting in a long while: nobody walks into it half spent (A76).
+    const id = this.s.quarry.find((q) => rng.next() < BALANCE.quest.quarryChance && (!getMonster(q)?.named?.great || (this.partyHp() >= H.chief.fitHp && this.standing() >= BALANCE.world.beast.least)));
     const mon = id && getMonster(id);
-    return mon ? fieldMonster(this.area, mon, 0.5) : undefined;
+    if (!mon) return undefined;
+    const m = fieldMonster(this.area, mon, 0.5);
+    if (!mon.named?.great) return m;
+    // it is worth as much to each of many hunters as to one
+    const hunters = 1 + (this.s.party?.allies.length ?? 0);
+    return { ...m, xp: m.xp * hunters, col: [m.col[0] * hunters, m.col[1] * hunters] };
+  }
+  /** how many of the party can fight, the character included */
+  private standing(): number {
+    return 1 + this.allyHp.filter((hp) => hp > 0).length;
+  }
+  /** Whoever stood up to a great beast has had this meeting, won or lost; whoever only watched it may see it again (A76). */
+  private partFromBeast(mon: MonsterDef, won: boolean) {
+    if (this.shouldAvoid(mon, this.encounterPolicy(mon))) return;
+    this.s.quarry = this.s.quarry?.filter((id) => id !== mon.id);
+    (this.r.met ??= []).push({ id: mon.id, bout: this.bout, won });
+    this.log(won ? `${withParticle(mon.nameKo, '이', '가')} 상처를 입고 물러남` : `${withParticle(mon.nameKo, '을', '를')} 물리치지 못함`);
   }
 
   /**

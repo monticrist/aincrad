@@ -18,6 +18,7 @@ import { recordCol } from './ledger.ts';
 import { addEvent, audit } from './events.ts';
 import { familiarityView } from './familiarity.ts';
 import { grantStarterKit, itemInfo, itemName } from './inventory.ts';
+import { leftStanding } from './barred.ts';
 import { chestNames } from './chests.ts';
 import { fragmentSet } from './knowledge.ts';
 import { retreats, townOf } from './towns.ts';
@@ -297,7 +298,8 @@ export async function buildCharacterView(db: Db | Tx, ch: CharacterRow, now: Dat
       way: { offer: offered(ch, p), due: waitingLevels(ch, p, packaged).length, until: p.level + BALANCE.ways.every - 1 },
     }),
     ways: ch.ways,
-    activity: a ? activityView(a, ch, a.type === 'hunting' && sub.interest === 'stage' ? await fragmentSet(db, ch.accountId) : new Set(), inv, sub, a.params.strike && await rockNow(db, ch)) : null,
+    activity: a ? activityView(a, ch, a.type === 'hunting' && sub.interest === 'stage' ? await fragmentSet(db, ch.accountId) : new Set(), inv, sub, a.params.strike && await rockNow(db, ch),
+      a.type === 'hunting' && sub.interest === 'stage' ? (await leftStanding(db, ch.floor)).get(a.params.areaId ?? '')?.kind : undefined) : null,
     inventory: inv.map((i) => ({ ...itemInfo(i.itemId, i), id: i.id, quantity: i.quantity, equippedSlot: i.equippedSlot })),
     huntingPolicy: normalizePolicy(ch.huntingPolicy ?? STARTING_POLICY),
     // by when it happened: a long absence is settled at once, and its scenes are written down after its result
@@ -334,6 +336,7 @@ export function campReportView(c: CampReport): CampReportView {
 
 function activityView(
   a: typeof activities.$inferSelect, ch: CharacterRow, known: Set<string>, inv: (typeof inventoryItems.$inferSelect)[], sub: StageSubscription, strike?: NonNullable<CharacterView['activity']>['strike'],
+  /** what a great beast left standing on the ground (A76) */ landmark?: 'tree' | 'horns',
 ): CharacterView['activity'] {
   const hunting = a.type === 'hunting';
   const area = hunting ? getHuntingArea(a.params.areaId ?? '') : undefined;
@@ -418,7 +421,7 @@ function activityView(
     stage: hunting && area && sub.interest === 'stage' ? {
       version: FIELD_VERSION, cursor: a.checkpointAt.getTime(),
       boutMs: BALANCE.hunting.boutSeconds * 1000,
-      scene: area.scene,
+      scene: area.scene, ...(landmark && { landmark }),
       weapon: getItem(inv.find((i) => i.equippedSlot === 'weapon')?.itemId ?? '')?.weapon?.type ?? null,
       bouts: (st.trace ?? []).slice(-STAGE_BOUTS)
         .filter(b => sub.after === undefined || sub.after > a.checkpointAt.getTime() || b.at >= sub.after)
@@ -464,7 +467,7 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
         monId = e.mon;
         const m = getMonster(e.mon);
         const others = e.others?.map((id) => getMonster(id)!).map((o) => ({ name: o.nameKo, sprite: o.art ?? o.sprite }));
-        return { t: e.t, k: 'enc', ...(others && { others }), ...(e.variant && { variant: e.variant }), ...(e.chief && { chief: 1 as const }), ...(e.m !== undefined && { m: e.m }), name: (e.chief ? '우두머리 ' : '') + (e.variant === 'fruit' ? '열매 달린 ' : e.variant === 'flower' ? '꽃 핀 ' : '') + (m?.nameKo ?? '?'), sprite: m?.art ?? m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
+        return { t: e.t, k: 'enc', ...(others && { others }), ...(e.variant && { variant: e.variant }), ...(e.chief && { chief: 1 as const }), ...(e.great && { great: 1 as const }), ...(e.m !== undefined && { m: e.m }), name: (e.chief ? '우두머리 ' : '') + (e.variant === 'fruit' ? '열매 달린 ' : e.variant === 'flower' ? '꽃 핀 ' : '') + (m?.nameKo ?? '?'), sprite: m?.art ?? m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
       }
       case 'hit': return {
         t: e.t, k: 'hit', ...(e.way && { way: e.way }), ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),

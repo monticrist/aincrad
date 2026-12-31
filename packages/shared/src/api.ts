@@ -240,7 +240,9 @@ export const knowledgeSeenSchema = z.object({ until: z.string().datetime().optio
 /** `request` names one press of the button: whoever got no answer asks again with the same one, and it is done once */
 export const buySchema = z.object({ itemId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(99), price: z.number().int().nonnegative().optional(), request: z.string().min(8).max(64).optional() });
 /** thanks for having helped with a trouble: which one, and the step it began with */
-export const thanksSchema = z.object({ id: z.string().regex(/^[a-z0-9-]{1,48}@\d{1,9}$/) });
+export const thanksSchema = z.object({ id: z.string().regex(/^(?:[a-z0-9-]{1,48}@\d{1,9}|beast:[a-z0-9-]{1,48})$/) });
+/** Going after a great beast of the field (A76), which the player accepts the risk of, or leaving it be. */
+export const seekBeastSchema = z.union([z.object({ seek: z.literal(true), acknowledgeRisk: z.literal(true) }), z.object({ seek: z.literal(false) })]);
 export const sellSchema = z.object({ inventoryId: z.string().uuid(), quantity: z.number().int().min(1).max(999), request: z.string().min(8).max(64).optional() });
 export const equipSchema = z.object({ inventoryId: z.string().uuid() });
 export const unequipSchema = z.object({ slot: z.enum(['weapon', 'armor']) });
@@ -477,11 +479,11 @@ export type StageEventView = StagePayload & {
 /** Backdrop family of a field, and silhouette family of what lives there. Generic on purpose: neither says more than a sighting. */
 export const FIELD_SCENES = ['meadow', 'forest', 'ruins', 'crag', 'marsh'] as const;
 export type FieldScene = (typeof FIELD_SCENES)[number];
-export const MONSTER_SPRITES = ['beast', 'goat', 'canine', 'bird', 'plant', 'humanoid', 'insect', 'beetle', 'worm', 'slime', 'elemental', 'cattle', 'bullLord', 'bullLordHurt', 'boarLord'] as const;
+export const MONSTER_SPRITES = ['beast', 'goat', 'canine', 'bird', 'plant', 'humanoid', 'insect', 'beetle', 'worm', 'slime', 'elemental', 'cattle', 'bullLord', 'bullLordHurt', 'boarLord', 'boarLordBare', 'boarLordRooted'] as const;
 export type MonsterSprite = (typeof MONSTER_SPRITES)[number];
 
 type StagePayload =
-  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; name: string; sprite: MonsterSprite; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; /** the leader of its kind (A63); its name says so as well */ chief?: 1; /** its HP fraction as it steps up, when it was hurt before */ m?: number;
+  | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; name: string; sprite: MonsterSprite; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; /** the leader of its kind (A63); its name says so as well */ chief?: 1; /** a great beast of the field (A76): beaten, it leaves wounded */ great?: 1; /** its HP fraction as it steps up, when it was hurt before */ m?: number;
       /** a mixed group (A45): the others waiting behind this one, in the order they step up */
       others?: { name: string; sprite: MonsterSprite }[] }
   | { t: number; k: 'flank'; side: number; dmg: number; h: number; tgt?: number; ah?: number }
@@ -564,6 +566,8 @@ export interface StageView {
   cursor?: number;
   boutMs: number;
   scene: FieldScene;
+  /** what a great beast left standing on this ground (A76) */
+  landmark?: 'tree' | 'horns';
   weapon: WeaponType | null;
   bouts: StageBoutView[];
 }
@@ -696,6 +700,8 @@ export interface IncidentView {
   others: number;
 }
 export interface ThanksView {
+  /** the wounds one left a great beast of the field, where it is that one is thanked for (A76) */
+  wounds?: number;
   id: string;
   nameKo: string;
   textKo: string | null;
@@ -705,7 +711,45 @@ export interface ThanksView {
   /** the character stands in that town */
   ready: boolean;
 }
-export interface WorldNewsView { kind: 'incident' | 'ground' | 'town' | 'trader'; tone: 'good' | 'bad' | 'plain'; textKo: string }
+/**
+ * A great beast of the field (A76), as word of it goes round. Everybody's wounds bring it down together; nobody is ranked by theirs.
+ */
+export interface BeastView {
+  id: string;
+  floor: number;
+  nameKo: string;
+  look: MonsterSprite;
+  /** what goes round about it, and how it is seen now; once it has fallen, what stayed of it */
+  leadKo: string;
+  textKo: string;
+  /** the ground it is on now, or fell on. Null: one the character cannot find */
+  area: { id: string; nameKo: string; scene: FieldScene } | null;
+  /** what stands where it fell; null before that */
+  stays: 'tree' | 'horns' | null;
+  /** how many the character would stand before it with now, itself included */
+  together: number;
+  /** when it moves on; null: it keeps to its ground */
+  leavesAt: string | null;
+  wounds: number;
+  /** the wounds of each part of its life: with every part it changes */
+  stages: number[];
+  /** the character's own */
+  mine: number;
+  seeking: boolean;
+  /** what the account has found out about how it fights as it is now */
+  moves: { nameKo: string; factKo: string }[];
+  /** how its meeting in this step of the world ended, once it had one; and when there can be another */
+  met: 'won' | 'lost' | null;
+  againAt: string;
+  /** fewer than so many who can fight keep their distance */
+  least: number;
+  /** what cannot be reached as long as it stands */
+  barsKo: string | null;
+  fallenAt: string | null;
+  /** on the page of the news: whoever wounded it, by the time of their first wound */
+  names?: { name: string; mine?: true; last?: true }[];
+}
+export interface WorldNewsView { kind: 'incident' | 'ground' | 'town' | 'trader' | 'beast'; tone: 'good' | 'bad' | 'plain'; textKo: string; /** says only where a beast was seen */ where?: true }
 export interface WorldView {
   floor: number;
   /** when the world takes its next step */
@@ -713,10 +757,12 @@ export interface WorldView {
   incidents: IncidentView[];
   thanks: ThanksView[];
   news: WorldNewsView[];
+  /** the great beast of the floor, if word of it has come round and it stands */
+  beast: BeastView | null;
   /** the trader, where it is in a town one knows; `late`: it could not get where it wanted */
   trader: { townKo: string; here: boolean; late: boolean } | null;
 }
-export interface WorldNewsResponse { floor: number; steps: { at: string; news: WorldNewsView[] }[] }
+export interface WorldNewsResponse { floor: number; /** standing or fallen, with the names of whoever wounded it */ beast: BeastView | null; steps: { at: string; news: WorldNewsView[] }[] }
 
 /**
  * One move of a sighted monster as this account knows it (A29). Timing is a band when only observed, about 0.1 s when
@@ -803,6 +849,8 @@ export interface HuntingAreaView {
   /** the errands it has taken on that it knows to be filled here */
   errands?: ErrandMarkView[];
   now?: GroundNowView;
+  /** something on this ground that was not always there (A76) */
+  stays?: { nameKo: string; textKo: string };
   trailHint?: string;
   /** the companion whose map shows the way here */
   toldBy?: string;
@@ -864,6 +912,8 @@ export interface LifeView {
   heard: string[];
   /** bosses it stood before, how often, and whether it was there when the way opened */
   bosses: { floor: number; times: number; opened: boolean }[];
+  /** the great beasts of the field it wounded, and whether they have fallen (A76) */
+  beasts: { nameKo: string; wounds: number; felled: boolean }[];
   /** the companion of its stories, who put its name on the plaque */
   engravedBy: string | null;
 }
@@ -1146,7 +1196,7 @@ export interface TaleView { parts: TalePartView[]; saidKo: string | null; replyK
 
 /** What stands in the room one stays in (A74), by what it is there for; `n`: how many of it. */
 export interface RoomThing {
-  kind: 'notes' | 'plan' | 'map' | 'chest' | 'stone' | 'horn' | 'banner' | 'candle' | 'poster' | 'cup' | 'ribbon' | 'plate';
+  kind: 'notes' | 'plan' | 'map' | 'chest' | 'stone' | 'horn' | 'banner' | 'candle' | 'poster' | 'cup' | 'ribbon' | 'plate' | 'bough' | 'tip';
   n: number;
   nameKo: string;
   textKo: string;
@@ -1171,7 +1221,7 @@ export interface AwayView extends AwayMark {
   areaKo: string;
   /** the one bout that came nearest to a death, to be played as it was fought */
   stage: StageView;
-  sums: { minutes: number; kills: number; chiefs?: number; chests?: number; xp: number; col: number; levels: number; learned: number; potions: number };
+  sums: { minutes: number; kills: number; chiefs?: number; chests?: number; /** left a great beast of the field (A76) */ wounds?: number; xp: number; col: number; levels: number; learned: number; potions: number };
   /** how and where the hunt ended; null while it goes on. `reason`: as in the event of it, or 'trip' for a walk that has arrived */
   ending: { at: string; how: 'withdrawn' | 'escaped'; townKo: string; reason: string | null } | null;
 }

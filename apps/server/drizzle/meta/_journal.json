@@ -260,6 +260,13 @@
       "when": 1798647868146,
       "tag": "0036_eve",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798693983246,
+      "tag": "0037_beasts",
+      "breakpoints": true
     }
   ]
 }

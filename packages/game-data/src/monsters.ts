@@ -1,3 +1,4 @@
+import { BEAST_MONSTERS } from './fieldBeasts.ts';
 import { UPPER_MONSTERS } from './upperFloors.ts';
 import type { MonsterRoleId } from './monsterRoles.ts';
 import type { AttackPattern, AttackProfile } from './attacks.ts';
@@ -89,7 +90,7 @@ export interface MonsterDef {
    * There is only one of it, and only whoever has decided to go after it ever meets it (A47). It belongs to no ground's
    * table; in a group the others are of the species `company`, or there are none.
    */
-  named?: { company?: string };
+  named?: { company?: string; /** one of the great beasts of the field (A76): beaten off it leaves wounded, and others meet it again */ great?: true };
   /** the leader of its kind, met by whoever looks for one (A63); made from its species by the hunt, never written down */
   chief?: true;
   nativeFloor?: number;
@@ -480,6 +481,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     canon: true, canonRef: ['C05'],
   },
   ...UPPER_MONSTERS,
+  ...BEAST_MONSTERS,
 };
 
 /**

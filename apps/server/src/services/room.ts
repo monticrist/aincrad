@@ -4,6 +4,7 @@ import { asLived, getTown } from '@aincrad/game-engine';
 import { ko, type RoomThing, type RoomView } from '@aincrad/shared';
 import type { Db } from '../db/client.ts';
 import { battleParticipants, battles, characterEvents, characterQuests, characters } from '../db/schema.ts';
+import { woundsOf } from './beasts.ts';
 import type { CharacterRow } from './characters.ts';
 import { townOf } from './towns.ts';
 
@@ -16,7 +17,7 @@ const EVENTS = ['chest_opened', 'rock_layer', 'cake_eaten', 'cake_shared', 'tale
 const HOME = ['hunt_withdrawn', 'hunt_escaped'];
 
 export async function roomView(db: Db, me: Pick<CharacterRow, 'id' | 'accountId' | 'floor' | 'town'>): Promise<RoomView> {
-  const [quests, events, hunts, fights, dead] = await Promise.all([
+  const [quests, events, hunts, fights, dead, beasts] = await Promise.all([
     db.select().from(characterQuests).where(and(eq(characterQuests.characterId, me.id), isNotNull(characterQuests.ending))).orderBy(asc(characterQuests.updatedAt)),
     db.select({ type: characterEvents.type, p: characterEvents.payload }).from(characterEvents)
       .where(and(eq(characterEvents.characterId, me.id), inArray(characterEvents.type, [...EVENTS]))).orderBy(asc(characterEvents.id)),
@@ -27,6 +28,7 @@ export async function roomView(db: Db, me: Pick<CharacterRow, 'id' | 'accountId'
       .where(and(eq(battleParticipants.characterId, me.id), isNotNull(battles.raidId), isNotNull(battles.endedAt))).orderBy(asc(battles.startedAt)),
     db.select({ name: characters.name }).from(characters)
       .where(and(eq(characters.accountId, me.accountId), eq(characters.status, 'dead'))).orderBy(desc(characters.diedAt)),
+    woundsOf(db, me.id),
   ]);
   const of = (...types: (typeof EVENTS)[number][]) => events.filter((e) => (types as string[]).includes(e.type)).map((e) => e.p);
   const names = (list: Record<string, unknown>[], key: string) => [...new Set(list.map((p) => String(p[key])))];
@@ -52,6 +54,8 @@ export async function roomView(db: Db, me: Pick<CharacterRow, 'id' | 'accountId'
   for (const h of hunts) for (const [id, n] of Object.entries(h.chiefs ?? {})) { const was = chiefs.get(id) ?? 0; chiefs.delete(id); chiefs.set(id, was + Number(n)); }
   const slain = [...chiefs.values()].reduce((s, n) => s + n, 0);
   put('horn', slain, () => T.horn.text(slain, getMonster([...chiefs.keys()].at(-1)!)?.nameKo ?? ''));
+
+  for (const { beast, wounds } of beasts.filter((b) => b.fallen)) put(beast.keeps.kind, wounds, () => T[beast.keeps.kind].text(wounds, beast.nameKo));
 
   const opened = new Set(of('floor_cleared').map((p) => Number(p.floor)));
   const floors = [...new Set(fights.flatMap((f) => getEncounter(f.encounter)?.floor ?? []))];

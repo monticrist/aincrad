@@ -2,6 +2,7 @@ import { Footprints, Gem, Eye, EyeOff, Fish, Tent, Undo2 } from 'lucide-react';
 import { ko, type HuntingAreaView } from '@aincrad/shared';
 import { walkMinutes } from '../../lib/format.ts';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
+import { BeastMark, GroundBeast, GroundStays } from './Beast.tsx';
 import { ErrandMarks } from './ErrandMarks.tsx';
 import { StoryMark } from './StoryMarks.tsx';
 import { ToldBy } from './TownGrounds.tsx';
@@ -33,6 +34,7 @@ export function HuntingLocation({ area, selected, onSelect, name, aside = false 
           {(aside || !selected) && area.knownMonsters.length > 0 && <span>{area.knownMonsters.map((m) => m.nameKo).join(' · ')}</span>}
         </span>
         <GroundTrouble at={area.now} />
+        <BeastMark areaId={area.id} />
         {area.stories?.map((m) => <StoryMark key={m.questId} m={m} />)}
         <ErrandMarks marks={area.errands} on="ground" />
       </label>
@@ -46,7 +48,9 @@ export function GroundDetail({ area }: { area: HuntingAreaView }) {
   return (
     <div className="ground">
       <p className="muted">{area.publicNoteKo}</p>
+      <GroundStays at={area.stays} />
       <GroundIncident areaId={area.id} />
+      <GroundBeast areaId={area.id} />
       <p>{ko.hunting.fieldScale(area.referenceLevel)} · {ko.hunting.growthRate(area.growthRate, area.xpRate)}</p>
       {area.trailHint && <p>{area.trailHint}</p>}
       <p className="hloc-facts muted">

@@ -12,6 +12,7 @@ import { addEvent, audit } from './events.ts';
 import { trailProgress, type Facts } from './knowledge.ts';
 import { disband, inParty, passLead, playersOf, takeOut, tellParty } from './partyRoster.ts';
 import { whereabouts } from './towns.ts';
+import type { Barred } from './barred.ts';
 
 /**
  * How people find each other and stay together (A57): a leader's notice, asking and inviting, handing the lead on, leaving.
@@ -271,14 +272,14 @@ export async function waitingLetters(db: Db, characterId: string, now: Date): Pr
 
 const W = ko.party.people.why;
 /** The name of a ground, for whoever knows the way to it. */
-export const groundName = (areaId: string, facts: Facts): string | null => {
+export const groundName = (areaId: string, facts: Facts, barred: Barred): string | null => {
   const area = HUNTING_AREAS[areaId];
-  return area && trailProgress(area, facts).open ? area.nameKo : null;
+  return area && trailProgress(area, facts, barred).open ? area.nameKo : null;
 };
-const areaView = (areaId: string | null, facts: Facts) => (areaId ? { nameKo: groundName(areaId, facts) } : null);
+const areaView = (areaId: string | null, facts: Facts, barred: Barred) => (areaId ? { nameKo: groundName(areaId, facts, barred) } : null);
 
 /** Parties that look for people on these floors, newest first. */
-export async function openParties(db: Db, ch: CharacterRow, myPartyId: string | null, floors: number[], facts: Facts, now: Date): Promise<OpenPartyView[]> {
+export async function openParties(db: Db, ch: CharacterRow, myPartyId: string | null, floors: number[], facts: Facts, barred: Barred, now: Date): Promise<OpenPartyView[]> {
   const rows = await db.select({ p: parties, leader: { name: characters.name, level: characters.level, floor: characters.floor } }).from(parties)
     .innerJoin(characters, eq(characters.id, parties.leaderCharacterId))
     .where(and(eq(parties.status, 'forming'), ne(parties.entry, 'closed'), eq(characters.status, 'alive'), inArray(characters.floor, floors),
@@ -299,7 +300,7 @@ export async function openParties(db: Db, ch: CharacterRow, myPartyId: string | 
     const way = myPartyId || (full && !companions) || inIt.length > CAP ? null : letter ? (letter === 'ask' ? 'asked' as const : 'invited' as const) : why ? 'ask' as const : 'join' as const;
     return {
       id: p.id, name: p.name, leaderName: leader.name, leaderLevel: leader.level, floor: leader.floor, members: inIt.length, companions, roles: inIt.map((m) => m.role),
-      maxMembers: CAP, purpose: p.purpose, entry: p.entry, minLevel: p.minLevel, wanted: p.wanted, area: areaView(p.areaId, facts), way, whyKo: why,
+      maxMembers: CAP, purpose: p.purpose, entry: p.entry, minLevel: p.minLevel, wanted: p.wanted, area: areaView(p.areaId, facts, barred), way, whyKo: why,
     };
   });
 }

@@ -26,7 +26,8 @@ export const seatAt = (s: Room) => at(s, -34, 56);
 /** Where each thing stands, and how much room it takes. */
 const PLACE: Readonly<Record<Kind, readonly [x: number, y: number, r: number]>> = {
   banner: [-166, -40, 21], poster: [-120, -41, 19], notes: [14, -41, 31], map: [82, -41, 25],
-  stone: [124, -30, 11], plate: [146, -31, 11], horn: [170, -32, 14],
+  tip: [16, 1, 12],
+  stone: [124, -30, 11], plate: [146, -31, 11], horn: [170, -32, 14], bough: [-69, -55, 13],
   chest: [-92, 26, 17], plan: [4, 40, 12], cup: [26, 38, 12], ribbon: [52, 37, 11], candle: [72, 35, 10],
 };
 export const thingAt = (s: Room, kind: Kind): Point & { r: number } => { const [x, y, r] = PLACE[kind]; return { ...at(s, x, y), r: r * s.k }; };
@@ -213,6 +214,13 @@ const THINGS: Readonly<Record<Kind, Draw>> = {
   stone: (c) => { poly(c, '#6b6862', -8, 10, -9, 3, -3, -6, 5, -4, 9, 4, 8, 10); poly(c, '#918d84', -8, 3, -3, -6, 5, -4, 1, 3); line(c, '#4a4743', 0.9, -1, 3, 2, 9); },
   plate: (c, n) => { for (let i = Math.min(n, 3) - 1; i >= 0; i--) { box(c, i ? '#7b5a3c' : '#8a6242', -8 + i * 2.6, -9 + i * -2, 16, 20 + i * 2); } for (let r = 0; r < 3; r++) box(c, '#4f3524', -5, -4 + r * 4.4, 10, 1.1); },
   horn: (c) => { c.lineCap = 'round'; c.strokeStyle = '#6d5a43'; c.lineWidth = 7; c.beginPath(); c.moveTo(-9, 9); c.quadraticCurveTo(9, 10, 9, -9); c.stroke(); c.strokeStyle = '#d8c8a4'; c.lineWidth = 4.2; c.beginPath(); c.moveTo(-8, 8.5); c.quadraticCurveTo(8, 9, 9, -9); c.stroke(); box(c, '#a47a52', -14, 4, 6, 9); },
+  // hung in the window, and stood against the wall
+  bough: (c, _n, clock) => {
+    line(c, '#5c4a3b', 2, -14, -4, -4, -6, 13, -3);
+    for (const [x, y] of [[-10, -6], [2, -7], [10, -5]] as const) oval(c, '#6d8f55', x, y, 4.4, 2);
+    for (const [i, x] of [-11, -4, 3, 10].entries()) for (let j = 0; j < 4; j++) oval(c, j % 2 ? '#b59bdc' : '#8a6cb8', x + Math.sin(clock / 1300 + i) * j * 0.3, -3 + j * 2.7, 2.5 - j * 0.4, 1.8 - j * 0.2);
+  },
+  tip: (c) => { oval(c, '#00000030', 1, 9, 10, 2.6); poly(c, '#a89a78', -6, 9, -3, -9, 2, -13, 7, 8); poly(c, '#efe5c9', -6, 9, -3, -9, 2, -13, 1, 9); line(c, '#7d725d', 0.9, -4, 2, 3, 0); },
   chest: (c) => { oval(c, '#00000030', 0, 14, 20, 4); poly(c, '#8a5a34', -16, 0, 16, 0, 15, 14, -15, 14); poly(c, '#6d4429', -16, -2, 16, -2, 18, -12, -14, -13); poly(c, '#2a1d15', -14, -1, 14, -1, 13, 3, -13, 3); for (const x of [-10, 8]) box(c, '#c79a4c', x, 0, 3, 14); box(c, '#e0b95e', -2.4, 1, 5, 5); },
   plan: (c) => { poly(c, '#00000022', -10, 4, 12, 4, 10, -3, -8, -3); poly(c, '#eee2c2', -11, 3, 11, 3, 9, -4, -9, -4); line(c, '#8f3f3a', 1, -6, 0, 0, -2, 5, 1); line(c, '#8c7a5a', 0.7, 0, -4, 0, 3); },
   cup: (c, n) => { for (let i = 0; i < Math.min(n, 4); i++) { const x = (i - (Math.min(n, 4) - 1) / 2) * 6.4, y = (i % 2) * 2.4; poly(c, ['#c9d6d8', '#c98f63', '#8aa07a', '#d9c07c'][i]!, x - 2.8, y - 4, x + 2.8, y - 4, x + 2.1, y + 2.6, x - 2.1, y + 2.6); oval(c, '#5a3a26', x, y - 4, 2.8, 1); } },

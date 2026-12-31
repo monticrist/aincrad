@@ -60,7 +60,7 @@ const homeOf = (id: string): View | undefined => (id.startsWith('doctrine-') || 
   : id.startsWith('timetable-') || id === 'monster-rules' ? 'monsters' : id.startsWith('ground-') ? 'grounds' : undefined);
 
 export function HuntingPage() {
-  const { data, mutate } = useGame();
+  const { data, mutate } = useGame(), beast = data?.around?.beast;
   const c = data?.character;
   const [places, setPlaces] = useState<HuntingAreasResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -222,7 +222,7 @@ export function HuntingPage() {
                   const around = areas.filter((a) => (a.towns[0]?.id ?? places.towns[0]?.id) === t.id);
                   return (
                     <TownGrounds
-                      key={t.id} town={t} count={around.length} folds={!wide && !t.here} open={around.some((a) => a.id === area?.id)} trouble={around.some((a) => a.now?.trouble)} busy={pending === t.id} blocked={weapon ? null : K.needWeapon}
+                      key={t.id} town={t} count={around.length} folds={!wide && !t.here} open={around.some((a) => a.id === area?.id)} trouble={around.some((a) => a.now?.trouble)} beast={around.some((a) => a.id === beast?.area?.id) ? beast!.nameKo : undefined} busy={pending === t.id} blocked={weapon ? null : K.needWeapon}
                       error={refused?.what === t.id ? refused.text : null} onTravel={() => askOrGo(t, isRisky(t.via!.risk))}
                     >
                       {around.map((a) => (

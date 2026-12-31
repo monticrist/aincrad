@@ -8,6 +8,7 @@ import type { Tx } from '../db/client.ts';
 import { characters, partyMembers } from '../db/schema.ts';
 import { taleOf, talesIn } from './evening.ts';
 import { addObservations, trailProgress, type Facts } from './knowledge.ts';
+import type { Barred } from './barred.ts';
 
 /** Companions as a player meets them (A53): who they are, what can be told of them, and what they ask. */
 
@@ -33,14 +34,14 @@ export async function getToKnow(tx: Tx, partyId: string, at: Date) {
 }
 
 /** Where one hunts is told by its name only to who knows the way there. */
-const knownGround = (areaId: string | null | undefined, facts: Facts) => {
+const knownGround = (areaId: string | null | undefined, facts: Facts, barred: Barred) => {
   const area = areaId ? getHuntingArea(areaId) : undefined;
-  return area && trailProgress(area, facts).open ? area.nameKo : null;
+  return area && trailProgress(area, facts, barred).open ? area.nameKo : null;
 };
 
 /** The companions a character can come across: those of the towns it knows, on this floor and below. */
 export function companionViews(
-  who: { floor: number; level: number }, facts: Facts, careers: Map<string, NpcCareer>, occupied: ReadonlySet<string>, hired: ReadonlyMap<string, { plan?: NpcPlan; fee: number }>,
+  who: { floor: number; level: number }, facts: Facts, barred: Barred, careers: Map<string, NpcCareer>, occupied: ReadonlySet<string>, hired: ReadonlyMap<string, { plan?: NpcPlan; fee: number }>,
   /** what they have told the account itself (A73), not what others in its party have heard */
   heard: ReturnType<typeof talesIn>,
 ): NpcHireView[] {
@@ -64,7 +65,7 @@ export function companionViews(
       ...base, known: true, level: build.level, hp: build.hp, leadership: npcLeadership(n, career), ownPlan: build.plan, plan: mine?.plan ?? build.plan,
       features: build.features, acquiredFeatures: career?.hunt.familiarity.featureHistory?.acquired ?? [],
       career: {
-        activity: career?.activity ?? 'town', areaNameKo: knownGround(career?.areaId, facts), paused: occupied.has(n.id),
+        activity: career?.activity ?? 'town', areaNameKo: knownGround(career?.areaId, facts, barred), paused: occupied.has(n.id),
         days: Math.floor((career?.steps ?? 0) / DAY), kills: career?.kills ?? 0, scares: career?.scares ?? 0, settled: hasSettled(n, build.level),
       },
       attributes: build.attributes, proficiency: build.proficiency, supplies: n.supplies, intervalMs: attackIntervalMs(build.weapon, build.attributes),

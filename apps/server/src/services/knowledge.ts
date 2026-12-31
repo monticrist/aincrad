@@ -4,6 +4,7 @@ import { factKind, confidenceFor, townFragment, type Confidence } from '@aincrad
 import type { Db, Tx } from '../db/client.ts';
 import { accountKnowledge, worldFloors } from '../db/schema.ts';
 import { GameError, type ErrorCode } from '../errors.ts';
+import { withoutBarred, type Barred } from './barred.ts';
 
 export interface KnownFact {
   observations: number;
@@ -88,18 +89,19 @@ export async function learnBossTraces(tx: Tx, accountId: string, area: HuntingAr
 export async function learnTowns(tx: Tx, accountId: string, area: HuntingAreaDef, at: Date) {
   const cells = mappedCells(area.id, await knowledgeMap(tx, accountId, [`map:${area.id}:`]));
   const shown = area.roads.filter((r) => r.cells > 0 && cells >= r.cells);
-  return mergeObservations(tx, accountId, Object.fromEntries(shown.map((r) => [townFragment(r.town), 1])), 'exploration', at);
+  return mergeObservations(tx, accountId, await withoutBarred(tx, Object.fromEntries(shown.map((r) => [townFragment(r.town), 1]))), 'exploration', at);
 }
 
 /**
  * Whether the way to a ground is known. A visit cannot be purchased. Once there, mapped terrain (including shared maps) can
- * guide exploration. Whoever has been to the ground itself, led there by a companion's map, finds it again.
+ * guide exploration. Whoever has been to the ground itself, led there by a companion's map, finds it again. No map leads past
+ * what bars the way (A76).
  */
-export function trailProgress(area: HuntingAreaDef, known: Facts) {
+export function trailProgress(area: HuntingAreaDef, known: Facts, barred: Barred) {
   if (!area.trail) return { open: true, count: 0 };
   const { from, cells } = area.trail;
   const count = mappedCells(from, known);
-  return { open: known.has(`map:${area.id}:visited`) || (known.has(`map:${from}:visited`) && count >= cells), count };
+  return { open: known.has(`map:${area.id}:visited`) || (!barred.has(area.id) && known.has(`map:${from}:visited`) && count >= cells), count };
 }
 
 export async function fragmentSet(db: Db | Tx, accountId: string): Promise<Set<string>> {

@@ -132,6 +132,40 @@ export function prop(c: Ctx, scene: Scene, x: number, y: number, size: number, k
   c.restore();
 }
 
+/** Where what stands on a ground for good is, on the far side of the track: it goes by with the ground, once in two lengths of it. */
+export function landmarkSpot(l: Layout, scroll: number): { at: Point; size: number } {
+  const u = (((520 - scroll) % 1536) + 1536) % 1536 / 384 - 1;
+  return { at: l.point(Math.min(1, u), -0.8), size: Math.max(0, Math.min(1, (1 - Math.abs(u)) * 7)) };
+}
+/** What a great beast of the field left standing where it fell (A76): the wisteria that took root, or two horns like the posts of a door. */
+export function drawLandmark(c: Ctx, kind: 'tree' | 'horns', at: Point, size: number, now: number) {
+  c.save(); c.translate(at.x, at.y); c.scale(size, size);
+  oval(c, '#153d443b', 4, 1, kind === 'tree' ? 44 : 34, kind === 'tree' ? 12 : 8);
+  if (kind === 'tree') wisteria(c, now);
+  else for (const [x, lean] of [[-24, -9], [24, 9]] as const) {
+    poly(c, '#7d725d', x - 11, 2, x - 7, -7, x + 8, -8, x + 12, 1, x, 5);
+    // worn flat at the top, where it rubbed on the rock; a red cord for whoever goes through
+    poly(c, '#a89a78', x - 8, 0, x + lean - 4, -84, x + lean + 4, -85, x + 8, 0);
+    poly(c, '#efe5c9', x - 8, 0, x + lean - 4, -84, x + lean + 0.5, -84.5, x + 1, 0);
+    poly(c, '#b5492f', x - 7 + lean * 0.45, -42, x + 7 + lean * 0.45, -43, x + 7 + lean * 0.42, -38, x - 7 + lean * 0.42, -37);
+    line(c, '#b5492f', 1.6, x + 4 + lean * 0.45, -39, x + 6 + lean * 0.4 + Math.sin(now / 800 + x) * 1.5, -28);
+  }
+  c.restore();
+}
+/** It lies on its side under the turf, and the tree has the whole of it for its roots. */
+function wisteria(c: Ctx, now: number) {
+  oval(c, '#4d6b45', 2, -5, 33, 11); oval(c, '#6d8f55', -3, -9, 23, 6);
+  for (const [x, tx, ty] of [[-10, -34, 2], [8, 34, 3], [0, -14, 6], [4, 18, 6]] as const) { c.beginPath(); c.lineWidth = 4; c.lineCap = 'round'; c.strokeStyle = '#4b3b30'; c.moveTo(0, -18); c.quadraticCurveTo(x, -8, tx, ty); c.stroke(); }
+  c.strokeStyle = '#5c4a3b'; c.lineCap = 'round';
+  for (const [w, x, y, bx, by, tx, ty] of [[10, 0, -8, -7, -34, 3, -56], [6, 2, -50, -14, -72, -38, -68], [6, 3, -52, 20, -76, 42, -68], [5, 2, -54, 2, -74, 8, -84]] as const) { c.beginPath(); c.lineWidth = w; c.moveTo(x, y); c.quadraticCurveTo(bx, by, tx, ty); c.stroke(); }
+  for (const [x, y, w, h] of [[-32, -73, 20, 9], [-6, -83, 25, 12], [24, -80, 24, 11], [42, -70, 15, 8]] as const) oval(c, '#587a46', x, y, w, h);
+  for (const [x, y, w, h] of [[-34, -77, 12, 5], [-9, -89, 15, 6], [21, -86, 14, 5]] as const) oval(c, '#86a75c', x, y, w, h);
+  for (const [i, [x, y, n]] of ([[-48, -68, 5], [-37, -66, 7], [-25, -67, 6], [-13, -73, 7], [0, -74, 5], [13, -73, 7], [25, -71, 8], [37, -66, 6], [49, -65, 5]] as const).entries()) {
+    const sway = Math.sin(now / 900 + i * 0.8) * 2.2;
+    for (let j = 0; j < n; j++) oval(c, j % 2 ? '#b59bdc' : '#9276c2', x + sway * j / n, y + j * 4.6, 4.8 - j * 0.45, 3.4 - j * 0.24);
+  }
+}
+
 /** Sky, distant hills and drifting clouds behind any field (shared by the hunting stage and the raid stage). */
 export function paintSky(c: Ctx, w: number, h: number, scene: Scene, scroll: number) {
   const sky = c.createLinearGradient(0, 0, 0, h);
@@ -390,8 +424,8 @@ function beam(c: Ctx, color: string, shade: string, x: number, y: number, tx: nu
   c.lineTo(tx, ty); c.quadraticCurveTo(mx, my + w * 0.15, x, y + w * 0.2); c.closePath(); c.fillStyle = color; c.fill();
 }
 
-/** The old boar on whose back a wisteria has taken root. */
-function drawBoarLord(c: Ctx, step: number, now: number) {
+/** The old boar on whose back a wisteria has taken root: in flower, bare, and with its roots down to the ground. */
+function drawBoarLord(c: Ctx, step: number, now: number, how: 'boarLord' | 'boarLordBare' | 'boarLordRooted') {
   drawQuadruped(c, 'beast', step);
   // moss where the bristles were, the trunk that grew out of it, and the clusters hanging from its boughs
   poly(c, '#4d6b45', -14, -36, -4, -40, 10, -37, 23, -31, 14, -29, -2, -31);
@@ -399,11 +433,20 @@ function drawBoarLord(c: Ctx, step: number, now: number) {
   c.beginPath(); c.lineWidth = 5; c.moveTo(4, -33); c.quadraticCurveTo(0, -45, 7, -54); c.stroke();
   c.beginPath(); c.lineWidth = 3; c.moveTo(6, -52); c.quadraticCurveTo(-6, -62, -21, -57); c.stroke();
   c.beginPath(); c.moveTo(6, -52); c.quadraticCurveTo(18, -64, 32, -55); c.stroke();
+  if (how === 'boarLordBare') {
+    for (const [x, y, tx, ty] of [[-10, -61, -16, -70], [-17, -59, -27, -63], [7, -53, 5, -70], [6, -62, 14, -72], [19, -61, 26, -70], [27, -58, 38, -60]] as const) line(c, '#5c4a3b', 1.8, x, y, tx, ty);
+    for (const [x, y] of [[-21, -56], [-3, -56], [13, -57], [31, -54]] as const) line(c, '#7b6a58', 1.3, x, y, x + step, y + 8);
+    return;
+  }
+  if (how === 'boarLordRooted') for (const [x, by, tx, ty] of [[-6, -18, -17, 1], [2, -14, -2, 4], [12, -16, 15, 3], [21, -20, 27, 0]] as const) {
+    c.beginPath(); c.lineWidth = 3.4; c.strokeStyle = '#4b3b30'; c.moveTo(x * 0.5 + 4, -35); c.quadraticCurveTo(x + 6, by, tx, ty); c.stroke();
+  }
   for (const [x, y, w, h] of [[-13, -61, 11, 6], [3, -65, 13, 7], [20, -61, 13, 6.5]] as const) oval(c, '#587a46', x, y, w, h);
   for (const [x, y, w, h] of [[-15, -63, 7, 3], [1, -68, 8, 3.5], [18, -64, 8, 3]] as const) oval(c, '#86a75c', x, y, w, h);
   for (const [i, [x, y, n]] of ([[-21, -56, 4], [-11, -56, 5], [0, -58, 4], [13, -57, 5], [23, -56, 5], [31, -54, 3]] as const).entries()) {
     const sway = Math.sin(now / 700 + i) * 1.6 + step * 1.5;
-    for (let j = 0; j < n; j++) oval(c, j % 2 ? '#a88bd0' : '#8a6cb8', x + sway * j / n, y + j * 4.1, 3.9 - j * 0.6, 2.9 - j * 0.3);
+    // it buds anew where it means to stay
+    for (let j = 0; j < (how === 'boarLordRooted' ? 2 : n); j++) oval(c, j % 2 ? '#a88bd0' : '#8a6cb8', x + sway * j / n, y + j * 4.1, 3.9 - j * 0.6, 2.9 - j * 0.3);
   }
 }
 
@@ -411,7 +454,7 @@ function drawBoarLord(c: Ctx, step: number, now: number) {
 export const BODY_COLOR: Record<Species, string> = {
   beast: '#834837', goat: '#b3a58c', canine: '#536983', bird: '#28314a', plant: '#225b47', humanoid: '#663c36',
   insect: '#dc9825', beetle: '#3d5b86', worm: '#3b7a43', slime: '#71875a', elemental: '#b7a27a',
-  cattle: '#7a4b34', bullLord: '#40363f', bullLordHurt: '#40363f', boarLord: '#834837',
+  cattle: '#7a4b34', bullLord: '#40363f', bullLordHurt: '#40363f', boarLord: '#834837', boarLordBare: '#834837', boarLordRooted: '#834837',
 };
 
 /** Draws one of the newer shapes; false for those drawn by the caller. */
@@ -423,7 +466,7 @@ export function drawCreature(c: Ctx, sprite: Species, step: number, now: number)
   else if (sprite === 'elemental') drawElemental(c, now);
   else if (sprite === 'cattle') drawCattle(c, step);
   else if (sprite === 'bullLord' || sprite === 'bullLordHurt') drawBullLord(c, step, sprite === 'bullLordHurt');
-  else if (sprite === 'boarLord') drawBoarLord(c, step, now);
+  else if (sprite === 'boarLord' || sprite === 'boarLordBare' || sprite === 'boarLordRooted') drawBoarLord(c, step, now, sprite);
   else return false;
   return true;
 }

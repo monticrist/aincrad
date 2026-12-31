@@ -24,6 +24,7 @@ import { agreedFee, askingFee, companionViews, getToKnow } from './companions.ts
 import { groundName, leaderAway, leadsRaid, myLetters, openParties, partyLettersOf, seekers } from './partyPeople.ts';
 import { takeOut } from './partyRoster.ts';
 import { sharedFacts, whereabouts } from './towns.ts';
+import type { Barred } from './barred.ts';
 
 const HUNTING_GROUNDS = Object.values(HUNTING_AREAS);
 type PartyRow = typeof parties.$inferSelect;
@@ -267,15 +268,15 @@ export async function partyResponse(db: Db, accountId: string, now: Date, ask: {
   if (!ch) return none;
   const looked = ask.floor === 0 ? floors : [ask.floor && ask.floor <= top ? ask.floor : floor];
   const m = await membershipOf(db, ch.id);
-  const [{ facts }, careers, occupied, acts, heard] = await Promise.all([
+  const [{ facts, barred }, careers, occupied, acts, heard] = await Promise.all([
     sharedFacts(db, ch, ['map:', 'town:', 'npc:']), readNpcCareers(db), hiredNpcIds(db),
     db.select({ type: activities.type }).from(activities).where(eq(activities.characterId, ch.id)),
     heardFrom(db, accountId),
   ]);
-  const party = m ? await partyView(db, m.party, ch.id, accountId, enc, facts, now) : null;
+  const party = m ? await partyView(db, m.party, ch.id, accountId, enc, facts, barred, now) : null;
   const hired = new Map(party?.members.flatMap((x) => (x.npcId ? [[x.npcId, { plan: x.npcPlan, fee: x.fee ?? 0 }] as const] : [])));
   const [open, letters, people, at] = await Promise.all([
-    openParties(db, ch, party?.id ?? null, looked, facts, now),
+    openParties(db, ch, party?.id ?? null, looked, facts, barred, now),
     party ? [] : myLetters(db, ch.id, now),
     party?.isLeader ? seekers(db, party.id, looked, now) : [],
     party?.isLeader ? whereabouts(db, ch) : null,
@@ -283,12 +284,12 @@ export async function partyResponse(db: Db, accountId: string, now: Date, ask: {
   return {
     ...none, party, openParties: open, floor: ask.floor ?? floor, letters, seeking: ch.seeking, seekers: people,
     grounds: at ? HUNTING_GROUNDS.filter((a) => a.floor === ch.floor && at.open(a.id)).map((a) => ({ id: a.id, nameKo: a.nameKo })) : [],
-    npcs: companionViews(ch, facts, careers, occupied, hired, heard),
+    npcs: companionViews(ch, facts, barred, careers, occupied, hired, heard),
     inTown: acts[0]?.type !== 'hunting',
   };
 }
 
-async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, enc: EncounterDef | undefined, facts: Facts, now: Date): Promise<PartyView | null> {
+async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, enc: EncounterDef | undefined, facts: Facts, barred: Barred, now: Date): Promise<PartyView | null> {
   const ms = await members(db, p.id);
   const me = ms.find((m) => m.characterId === meId);
   if (!me) return null; // out of it since the caller looked: dead, dismissed or gone
@@ -333,7 +334,7 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
     }
     const c = chars.find((x) => x.id === m.characterId)!;
     const out = acts.find((a) => a.characterId === c.id && a.type === 'hunting'), hunting = Boolean(out);
-    const area = out?.params.areaId, ground = area ? groundName(area, facts) : null;
+    const area = out?.params.areaId, ground = area ? groundName(area, facts, barred) : null;
     const away = Math.floor((now.getTime() - c.lastSeenAt.getTime()) / 3_600_000);
     const lowHp = c.hp < c.maxHp * BALANCE.combat.minHpToStart;
     const reason = c.status !== 'alive' ? P.notReady.dead : hunting ? P.notReady.hunting : lowHp ? P.notReady.hp : null;
@@ -353,7 +354,7 @@ async function partyView(db: Db, p: PartyRow, meId: string, accountId: string, e
     directives: directiveViews(p.tactics, enc, known), battleId: running?.id ?? null,
     totalFee: views.reduce((s, v) => s + (v.fee ?? 0), 0),
     raidId: p.raidId,
-    notice: { purpose: p.purpose, entry: p.entry, areaId: p.areaId, minLevel: p.minLevel, roles: p.wanted, areaNameKo: p.areaId ? groundName(p.areaId, facts) : null },
+    notice: { purpose: p.purpose, entry: p.entry, areaId: p.areaId, minLevel: p.minLevel, roles: p.wanted, areaNameKo: p.areaId ? groundName(p.areaId, facts, barred) : null },
     letters: isLeader ? await partyLettersOf(db, p.id, now) : [],
     canTakeLead: !isLeader && p.status === 'forming' && leaderAway(chars.find((c) => c.id === p.leaderCharacterId && c.status === 'alive'), now) && !(await leadsRaid(db, p)),
     lockReasons: Object.fromEntries(DIRECTIVE_CATEGORIES.flatMap((c) =>

@@ -702,6 +702,8 @@ export const BALANCE = {
        * everyone's strain ease faster by this share. It is what lets a party stay where one alone wears out.
        */
       watch: 0.2,
+      /** the shade of what was left standing on a ground (A76): strain eases so many times as fast there */
+      shade: 1.25,
     },
   },
   /** knowledge fragments: confidence from observation counts (Milestone 3) */
@@ -800,6 +802,13 @@ export const BALANCE = {
     caravan: { dishes: 3, dishPerRelief: 4, weapons: 1.6 },
     /** steps told of on the news page */
     told: 5,
+    /**
+     * The great beasts of the field (A76). Once in a step of the world a hunter gets to meet one, and it is as rare a sight as a named
+     * monster (`quest.quarryChance`). Measured (scripts/beast-trials.mjs, in the floor's gear): six drive it off in nine meetings out
+     * of ten, three in one of two; one alone never did, and died in one of four. So fewer than `least` who can still fight keep
+     * their distance. Thanks for each wound up to so many, by floor, and a crystal for whoever left one at all.
+     */
+    beast: { least: 3, perWound: [200, 420], upTo: 4, crystals: 1 },
   },
   /** errands: small favours asked for again and again (A49); what each takes and gives is in ERRAND_LOTS below */
   errand: {

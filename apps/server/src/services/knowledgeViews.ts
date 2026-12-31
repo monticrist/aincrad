@@ -14,6 +14,7 @@ import { itemName } from './inventory.ts';
 import { chestViews } from './chests.ts';
 import { trailProgress, openFieldFloor, fieldKnowledge, seenEnemyHp, type KnownFact } from './knowledge.ts';
 import { recentKnowledge } from './recentKnowledge.ts';
+import { barredNow } from './barred.ts';
 
 const k = ko.knowledge;
 const v = k.value;
@@ -221,7 +222,7 @@ function floorCharts(open: HuntingAreaDef[], known: Map<string, KnownFact>, seen
 export async function knowledgeView(db: Db | Tx, accountId: string, now: Date): Promise<KnowledgeResponse> {
   const seenAt = await knowledgeSeenAt(db, accountId);
   const floor = await openFieldFloor(db);
-  const known = await fieldKnowledge(db, accountId);
+  const known = await fieldKnowledge(db, accountId), barred = await barredNow(db);
   const byState: Record<FragmentState, number> = { observed: 0, inferred: 0, verified: 0 };
   for (const f of known.values()) byState[f.confidence] += 1;
   const keys = new Set(known.keys());
@@ -230,7 +231,7 @@ export async function knowledgeView(db: Db | Tx, accountId: string, now: Date): 
     const m = /^monster:([^:]+):sighted$/.exec(id);
     if (m) monsterIds.add(m[1]!);
   }
-  const areas = Object.values(HUNTING_AREAS).filter(a => a.floor <= floor && trailProgress(a, keys).open);
+  const areas = Object.values(HUNTING_AREAS).filter(a => a.floor <= floor && trailProgress(a, keys, barred).open);
   const recent = recentKnowledge(known, seenAt, areas);
   const told = (kind: 'lead' | 'step' | 'ending') => [...keys].filter((id) => /^quest:[^:]+:([a-z]+)/.exec(id)?.[1] === kind).length;
   return {

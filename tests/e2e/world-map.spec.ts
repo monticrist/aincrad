@@ -234,7 +234,7 @@ test('the addresses of the pages that stand in this one now lead to their views'
 
 // the floors above are wide since A54, A59 and A60; what lies on them is told by their ids alone here
 for (const { floor, grounds, towns, open } of [
-  { floor: 2, grounds: ['savanna', 'ledge-wood', 'east-crags', 'horn-gorge', 'labyrinth'], towns: ['marome', 'taran'], open: ['울바스', '마로메', '타란'] },
+  { floor: 2, grounds: ['savanna', 'ledge-wood', 'east-crags', 'horn-gorge', 'wet-pasture', 'echo-cave', 'mesa-top', 'arena', 'labyrinth'], towns: ['marome', 'white-hollow', 'taran'], open: ['울바스', '마로메', '하얀굴', '타란'] },
   { floor: 3, grounds: ['mist', 'thicket', 'goat-ridge', 'breathing-marsh', 'labyrinth'], towns: ['kiln-hollow', 'dessel'], open: ['줌푸트', '숯막골', '데셀'] },
   { floor: 4, grounds: ['bear-wood', 'sunken', 'otter-rapids', 'crescent-lake', 'labyrinth'], towns: ['sluice-dell', 'usco'], open: ['로비아', '수문골', '우스코'] },
   { floor: 5, grounds: ['undercity', 'stone-hall', 'root-stairs', 'niche-lane', 'labyrinth'], towns: ['moss-wall', 'mananarena'], open: ['카를루인', '이끼담', '마나레나'] },

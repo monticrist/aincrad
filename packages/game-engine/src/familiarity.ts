@@ -80,7 +80,7 @@ export function familiarityEffect(axis: FamiliarityAxis, stat: FamiliarityStat |
 export type MonsterFamily = 'beast' | 'humanoid' | 'plant' | 'insect' | 'formless';
 const FAMILY: Record<MonsterDef['sprite'], MonsterFamily> = {
   beast: 'beast', goat: 'beast', canine: 'beast', bird: 'beast', humanoid: 'humanoid', plant: 'plant',
-  insect: 'insect', beetle: 'insect', worm: 'insect', slime: 'formless', elemental: 'formless', cattle: 'beast', bullLord: 'beast', bullLordHurt: 'beast', boarLord: 'beast',
+  insect: 'insect', beetle: 'insect', worm: 'insect', slime: 'formless', elemental: 'formless', cattle: 'beast', bullLord: 'beast', bullLordHurt: 'beast', boarLord: 'beast', boarLordBare: 'beast', boarLordRooted: 'beast',
 };
 export function monsterFamily(sprite: MonsterDef['sprite']): MonsterFamily {
   return FAMILY[sprite];

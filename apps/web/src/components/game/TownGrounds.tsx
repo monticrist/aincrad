@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ChevronDown, Flag, Footprints, MapPin, PackageCheck, ScrollText, ShieldOff, Users } from 'lucide-react';
+import { ChevronDown, Flag, Footprints, MapPin, PackageCheck, PawPrint, ScrollText, ShieldOff, Users } from 'lucide-react';
 import { ko, type TownPlaceView } from '@aincrad/shared';
 import { walkMinutes } from '../../lib/format.ts';
 import { Button } from '../ui/Button.tsx';
@@ -18,10 +18,10 @@ export function ToldBy({ name }: { name: string }) {
 /**
  * One known town and, as its children, the hunting grounds nearest to it. The town one stands in only says so; the others
  * say how far the walk is and what it crosses, and offer it. `folds`: where there is little room its name is a button, with
- * the grounds and all but the shortest of what there is to say behind it; `open` says how it starts out. `trouble`: on one of its grounds.
+ * the grounds and all but the shortest of what there is to say behind it; `open` says how it starts out. `trouble`, `beast` (its name): on one of its grounds.
  */
-export function TownGrounds({ town, children, count, folds, open, trouble, onTravel, busy, blocked, error }: {
-  town: TownPlaceView; children: ReactNode; count: number; folds: boolean; open: boolean; trouble: boolean; onTravel: () => void; busy: boolean; blocked: string | null; error: string | null;
+export function TownGrounds({ town, children, count, folds, open, trouble, beast, onTravel, busy, blocked, error }: {
+  town: TownPlaceView; children: ReactNode; count: number; folds: boolean; open: boolean; trouble: boolean; beast?: string; onTravel: () => void; busy: boolean; blocked: string | null; error: string | null;
 }) {
   const id = `town-${town.id}`;
   const [asked, setAsked] = useState<boolean | null>(null);
@@ -45,6 +45,7 @@ export function TownGrounds({ town, children, count, folds, open, trouble, onTra
             {town.toldBy && <ToldBy name={town.toldBy} />}
             {!shown && <>
               {trouble && <span className="story-mark"><Flag aria-hidden="true" strokeWidth={1.75} />{K.troubleNear}</span>}
+              {beast && <span className="story-mark"><PawPrint aria-hidden="true" strokeWidth={1.75} />{beast}</span>}
               {town.stories && <span className="story-mark"><ScrollText aria-hidden="true" strokeWidth={1.75} />{K.storiesHere(town.stories.length)}</span>}
               {!!town.errands?.length && <span className="story-mark"><PackageCheck aria-hidden="true" strokeWidth={1.75} />{K.errandsHere(town.errands.length)}</span>}
             </>}

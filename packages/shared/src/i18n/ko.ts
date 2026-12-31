@@ -655,7 +655,29 @@ export const ko = {
     thanks: {
       ready: (name: string) => `「${name}」의 보답을 받을 수 있습니다.`, waits: (name: string, town: string | null) => `「${name}」의 보답이 ${town ?? '아직 모르는 마을'}에서 기다립니다.`,
       take: '보답 받기', got: (pay: string) => `고맙다는 인사와 함께 받았습니다: ${pay}`,
+      /** for the wounds left a great beast of the field (A76) */
+      beastReady: (name: string) => `「${name}」에게 남긴 상처의 보답을 받을 수 있습니다.`, beastWaits: (name: string, town: string) => `「${name}」에게 남긴 상처의 보답이 ${town}에서 기다립니다.`,
     },
+  },
+  /** the great beasts of the field (A76): one on a floor, brought down by everybody's wounds together */
+  beast: {
+    title: '이 층의 큰 짐승',
+    here: (name: string) => `「${name}」 나타남`,
+    seen: (name: string, ground: string) => `${withParticle(name, '이', '가')} ${ground}에서 보였다고 한다.`,
+    wounds: (have: number, all: number) => `상처 ${have}/${all}`, woundsLabel: (name: string) => `${name}에게 남은 상처`, mine: (n: number) => `내가 남긴 상처 ${n}번`,
+    at: (ground: string) => `지금 ${ground}`, nowhere: '지금은 아직 모르는 사냥터에 있음', moves: (left: string) => `${left} 뒤 자리를 옮김`, fell: (ground: string | null, when: string) => (ground ? `${ground}에서 쓰러짐 · ${when}` : `쓰러짐 · ${when}`),
+    how: '여럿이 남긴 상처가 모두 차면 쓰러집니다. 누가 남긴 상처든 아물지 않고, 상처가 늘면 모습과 싸우는 법이 바뀝니다. 레이드가 아니므로 예약 없이 사냥 중에 맞섭니다.',
+    seeking: (ground: string) => `맞서는 중입니다. ${ground}에서 사냥하는 동안 마주칩니다.`, seekingAway: '맞서기로 했습니다. 아는 사냥터로 옮겨 오면 그곳에서 마주칠 수 있습니다.',
+    few: (least: number, now: number) => `${least}명 이상이 함께여야 다가갑니다. 지금은 ${now}명입니다.`,
+    won: (left: string) => `상처를 남기고 물러나게 했습니다. ${left} 뒤에 다시 맞설 수 있습니다.`, lost: (left: string) => `물리치지 못했습니다. ${left} 뒤에 다시 맞설 수 있습니다.`,
+    go: '맞서 나서기', stop: '그만 맞서기', look: '자세히', ground: '사냥터 보기', knows: '알아낸 움직임',
+    confirm: {
+      title: '큰 짐승에게 맞섭니다', yes: '위험을 이해하고 맞서기',
+      body: (name: string) => `${withParticle(name, '은', '는')} 이 층의 들에서 가장 강합니다. 안전 정책대로 움직이더라도 사망할 수 있으며, 사망은 되돌릴 수 없습니다.`,
+      tips: (least: number) => [`${least}명보다 적으면 다가가지 않습니다. ${least}명이면 이길 때도 질 때도 있고, 여섯이면 대체로 물러나게 합니다.`, '사냥 화면의 안전 정책과 포션 수를 먼저 확인하세요.', '소식이 바뀔 때마다 한 번씩 맞설 수 있습니다. 언제든 그만둘 수 있습니다.'],
+    },
+    names: '상처를 남긴 사람들', namesLead: '먼저 상처를 낸 순서입니다. 순위가 아닙니다.', namesNone: '아직 아무도 상처를 남기지 못했습니다.', last: '마지막 상처', me: '나',
+    left: '물러남',
   },
   errand: {
     title: '되풀이 의뢰', open: '의뢰 보기', bar: (n: number) => `건네줄 의뢰 ${n}`,
@@ -1550,6 +1572,7 @@ export const ko = {
         ? (ambush ? `${name} 관찰 중 기습당함` : `${name} 관찰 · 교전 회피 시도`)
         : (ambush ? `${name}에게 기습당함` : `${withParticle(name, '과', '와')} 교전`),
       killed: (name: string) => `${name} 처치`,
+      drivenOff: (name: string) => `${withParticle(name, '이', '가')} 상처를 입고 물러남`,
       skill: (name: string, dmg: number) => `소드 스킬 「${name}」 — ${dmg} 피해`,
       ability: (mon: string, ability: string, res: string) =>
         `${mon}의 ${ability}${res === 'hit' || res === 'counter' ? ' — 직격' : res === 'guard' ? ' — 방어' : ' — 피함'}`,
@@ -1605,7 +1628,7 @@ export const ko = {
       allyDown: (name: string) => `${name} 쓰러짐 — 다음 교전에 복귀`,
       aid: (name: string) => `${subject(name)} 포션을 던짐`,
       me: '나',
-      encounterPop: '조우!', chiefPop: '우두머리!',
+      encounterPop: '조우!', chiefPop: '우두머리!', greatPop: '큰 짐승!',
       lanes: { me: '나', foe: '적', ally: '동료', wait: '대기' },
       waitPop: '대기',
       combo: (n: number) => `${n}연타`,
@@ -1769,6 +1792,7 @@ export const ko = {
       heard: (names: string[]) => `이야기를 끝까지 들어 준 동료: ${names.join(', ')}`,
       towns: (names: string[]) => `제 발로 찾아낸 마을: ${names.join(', ')}`,
       troubles: (names: string[]) => `함께 막아 낸 일: ${names.join(', ')}`,
+      beasts: (list: { nameKo: string; wounds: number; felled: boolean }[]) => `상처를 남긴 큰 짐승: ${list.map((b) => `「${b.nameKo}」 ${b.wounds}번${b.felled ? ', 쓰러짐' : ''}`).join(' · ')}`,
       engraved: (name: string, by: string | null) => (by
         ? `${subject(by)} 서문 안쪽 명판, 돌아오지 못한 사람들의 줄에 ‘${name}’ 이름을 새겼다.`
         : `서문 안쪽 명판, 돌아오지 못한 사람들의 줄에 ‘${name}’ 이름이 더해졌다.`),
@@ -2107,6 +2131,8 @@ export const ko = {
       candle: { name: '타다 남은 초', text: (said: string) => `레이드 전날 밤에 켰던 초. 그때 한 말. “${said}”` },
       poster: { name: '끝난 벽보', text: (n: number, last: string) => `${n > 1 ? `여럿이 함께 넘긴 일 ${n}건. 마지막은 ` : '여럿이 함께 넘긴 일. '}「${last}」.` },
       cup: { name: '짝 안 맞는 잔', text: (names: string[]) => `밤늦도록 이야기를 들려준 사람이 두고 간 잔. ${names.join(', ')}.` },
+      bough: { name: '등꽃 가지', text: (n: number, beast: string) => `「${beast}」에게 상처를 ${n}번 남기고 받아 온 가지. 물에 꽂지 않아도 꽃이 지지 않는다.` },
+      tip: { name: '뿔 조각', text: (n: number, beast: string) => `「${beast}」에게 상처를 ${n}번 남겼다. 협곡의 벽에 박혀 있던 뿔에서 떨어져 나온 조각이다.` },
       ribbon: { name: '케이크 리본', text: (withWhom: string[]) => (withWhom.length ? `${withParticle(withWhom.join(', '), '과', '와')} 나눠 먹은 케이크의 리본.` : '혼자 다 먹은 케이크의 리본.') },
       plate: { name: '이름 새긴 나무판', text: (names: string[], n: number) => `${names.join(', ')}${n > names.length ? ` 외 ${n - names.length}명` : ''}. 먼저 간 사람의 이름이다.` },
     },
@@ -2144,7 +2170,7 @@ export const ko = {
     },
     sums: '그동안의 결과',
     sum: {
-      time: '사냥', kills: '처치', chiefs: '우두머리', chests: '연 상자', heads: (n: number) => `${n}마리`, xp: '경험치', col: '콜', levels: '레벨', learned: '새로 안 것', potions: '쓴 포션',
+      time: '사냥', kills: '처치', chiefs: '우두머리', chests: '연 상자', wounds: '큰 짐승의 상처', times: (n: number) => `${n}번`, heads: (n: number) => `${n}마리`, xp: '경험치', col: '콜', levels: '레벨', learned: '새로 안 것', potions: '쓴 포션',
       pieces: (n: number) => `${n}개`,
     },
     goesOn: '사냥은 아직 이어지고 있습니다.',
@@ -2227,6 +2253,7 @@ export const ko = {
     errand_taken: (errand: string) => `의뢰를 맡음 · 「${errand}」`,
     errand_filled: (errand: string, town: string) => `「${errand}」에 건넬 것이 모임 · ${town}`,
     errand_handed: (errand: string, pay: string) => `「${errand}」에 건네줌 · ${pay}`,
+    beast_met: (name: string, won: boolean, felled: boolean) => (felled ? `「${name}」에게 마지막 상처를 남김 · 쓰러졌습니다` : won ? `「${name}」에게 상처를 남기고 물러나게 함` : `「${name}」${particle(name, '을', '를')} 물리치지 못함`),
     incident_won: (name: string, kills: number) => `「${name}」 무사히 끝남 · 내가 도운 몫 ${kills}마리`,
     incident_lost: (name: string, kills: number) => `「${name}」 막지 못함 · 내가 도운 몫 ${kills}마리`,
     incident_thanked: (name: string, pay: string) => `「${name}」의 보답을 받음 · ${pay}`,
@@ -2489,7 +2516,7 @@ export const ko = {
     other_floor: '지금 있는 층에서 할 수 있는 일이 아닙니다. 그 층으로 이동한 뒤 다시 시도하세요.',
     town_unknown: '여기서는 갈 수 없는 마을입니다. 가는 길을 아는 마을만 고를 수 있습니다.',
     no_boss_yet: '이 층의 보스 레이드는 아직 준비 중입니다.',
-    quest_unmet: '아직 조건을 채우지 못했습니다.',
+    quest_unmet: '아직 조건을 채우지 못했습니다.', beast_fallen: '이미 쓰러진 짐승입니다.',
     opening_over: '이미 답한 말입니다.',
     quest_done: '이미 끝난 퀘스트입니다.',
     quest_branch: '진행할 길을 골라야 합니다.',
