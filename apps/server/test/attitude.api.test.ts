@@ -79,7 +79,8 @@ describe('how one goes out (A63)', () => {
 
   it('says nothing of leaders to whoever leaves them alone', async () => {
     const p = await player('AttitudeThree');
-    await handle.db.update(characters).set({ hp: 50_000, maxHp: 50_000 }).where(eq(characters.id, p.id));
+    // far above the ground: at level 4 one in a hundred such nights ends in a death, which is not the subject here
+    await p.post('/api/dev/character', { level: 20 });
     await p.go(STARTING_POLICY);
     t += 6 * HOUR;
     expect((await p.dash()).character!.activity!.report).not.toHaveProperty('chiefs');

@@ -422,17 +422,19 @@ async function applyResult(tx: Tx, b: BattleRow, s: CombatState, events: CombatE
     if (u.state === 'down') {
       const lethal = events.find((e): e is Extract<CombatEvent, { k: 'down' }> => e.k === 'down' && e.u === u.id);
       const deathAt = lethal ? new Date(b.startedAt.getTime() + lethal.t * C.tickMs) : at;
-      const killer = s.units.find((x) => x.id === u.lastHitBy);
+      // who struck it down, not who struck last: a wide blow a moment later also reaches whoever is already lying there
+      const slayer = lethal?.by ?? u.lastHitBy, killer = s.units.find((x) => x.id === slayer);
       rewards[c.id] = { xp: 0, col: 0, items: {}, died: true, hpEnd: 0, potionsUsed: used };
       const blows = events.filter((e): e is Extract<CombatEvent, { k: 'hit' }> => e.k === 'hit' && e.target === u.id && !!lethal && e.t <= lethal.t);
-      const last = blows.findLast((e) => e.u === u.lastHitBy);
+      const last = blows.findLast((e) => e.u === slayer);
+      const told = last ? blows.slice(0, blows.lastIndexOf(last) + 1) : blows;
       const hpBefore = Math.round(u.hpAtFall ?? 0);
       await killCharacter(tx, c, c.level, {
         monsterId: killer?.monsterId ?? 'unknown', abilityId: last?.ability ?? null, damage: Math.max(hpBefore, Math.round(last?.dmg ?? 0)), hpBefore,
       }, enc.areaId, [
         // whoever dies in it never gets to the report
         ...(thin ? [ko.battle.causeNumbers(raidResult!.people!, BALANCE.capacity.raidMembers)] : []),
-        ...blows.slice(-LAST_BLOWS).map((e) => {
+        ...told.slice(-LAST_BLOWS).map((e) => {
           const by = s.units.find((x) => x.id === e.u), what = attackNameKo(by?.monsterId ?? '', e.ability);
           return `${by?.nameKo ?? ''}${what ? `의 ${what}` : ''}에 ${e.dmg} 피해`;
         }),
