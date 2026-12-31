@@ -11,6 +11,7 @@ import { CreateCharacterPage } from './pages/CreateCharacterPage.tsx';
 import { DashboardPage } from './pages/DashboardPage.tsx';
 import { CharacterPage } from './pages/CharacterPage.tsx';
 import { SkillsPage } from './pages/SkillsPage.tsx';
+import { AccountPage } from './pages/AccountPage.tsx';
 import { MorePage } from './pages/MorePage.tsx';
 import { OpeningMeet, OpeningPage } from './pages/OpeningPage.tsx';
 import { DeathPage } from './pages/DeathPage.tsx';
@@ -99,6 +100,7 @@ function Gate() {
         <Route path="character" element={<CharacterPage />} />
         <Route path="skills" element={<SkillsPage />} />
         <Route path="more" element={<MorePage />} />
+        <Route path="account" element={<AccountPage />} />
         <Route path="hunting" element={<HuntingPage />} />
         <Route path="equipment" element={<EquipmentPage />} />
         <Route path="inventory" element={<InventoryPage />} />

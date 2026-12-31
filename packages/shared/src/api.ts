@@ -270,11 +270,13 @@ export type SlotSkillRequest = z.infer<typeof slotSkillSchema>;
 /* ---------- responses ---------- */
 
 export interface MeResponse {
-  account: { id: string; displayName: string; role: 'player' | 'admin' } | null;
+  account: { id: string; displayName: string; role: 'player' | 'admin'; /** the ways into it */ ways: ('google' | 'password')[] } | null;
   devLoginAvailable: boolean;
   googleLoginAvailable: boolean;
   /** accounts with a name and a password of their own (PASSWORD_LOGIN) */
   passwordLoginAvailable: boolean;
+  /** whether new ones can be made (PASSWORD_SIGNUP): not any more once there is Google */
+  passwordSignUpAvailable: boolean;
   /** dev login needs the QA access code shown on the host's terminal */
   devAccessCodeRequired: boolean;
 }

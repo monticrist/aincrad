@@ -3,7 +3,7 @@ import { and, eq, gt, lt } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Config } from '../config.ts';
 import type { Db } from '../db/client.ts';
-import { accounts, authIdentities, sessions } from '../db/schema.ts';
+import { accounts, authIdentities, characters, sessions } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 
 export const SESSION_COOKIE = 'aincrad_session';
@@ -18,15 +18,46 @@ export interface SessionAccount {
 }
 
 export async function upsertAccount(
-  db: Db, provider: 'google' | 'dev', subject: string, displayName: string, email: string | null,
+  db: Db, provider: 'google' | 'dev', subject: string, displayName: string,
 ): Promise<string> {
   return db.transaction(async (tx) => {
     const [existing] = await tx.select().from(authIdentities)
       .where(and(eq(authIdentities.provider, provider), eq(authIdentities.subject, subject))).limit(1);
     if (existing) return existing.accountId;
-    const [acc] = await tx.insert(accounts).values({ displayName, email }).returning({ id: accounts.id });
+    const [acc] = await tx.insert(accounts).values({ displayName }).returning({ id: accounts.id });
     await tx.insert(authIdentities).values({ provider, subject, accountId: acc!.id });
     return acc!.id;
+  });
+}
+
+/** The ways into an account. */
+export async function waysInto(db: Db, accountId: string): Promise<('google' | 'password')[]> {
+  const rows = await db.select({ provider: authIdentities.provider }).from(authIdentities).where(eq(authIdentities.accountId, accountId));
+  return (['google', 'password'] as const).filter((p) => rows.some((r) => r.provider === p));
+}
+
+/**
+ * Ties an account to Google. Whoever pressed the button of Google first has an empty account there, and wants the old one: an
+ * account nobody has ever made a character on gives way. `taken`: there is a character on the other one. `already`: to another Google account.
+ */
+export async function linkGoogle(db: Db, accountId: string, subject: string): Promise<'linked' | 'taken' | 'already'> {
+  return db.transaction(async (tx) => {
+    const I = authIdentities, isIt = and(eq(I.provider, 'google'), eq(I.subject, subject));
+    await tx.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, accountId)).for('update');
+    const [mine] = await tx.select().from(I).where(and(eq(I.provider, 'google'), eq(I.accountId, accountId))).limit(1);
+    if (mine) return mine.subject === subject ? 'linked' : 'already';
+    const [other] = await tx.select().from(I).where(isIt).limit(1);
+    if (!other) {
+      const [made] = await tx.insert(I).values({ provider: 'google', subject, accountId }).onConflictDoNothing().returning({ subject: I.subject });
+      return made ? 'linked' : 'taken';
+    }
+    await tx.select({ id: accounts.id }).from(accounts).where(eq(accounts.id, other.accountId)).for('update');
+    const [played] = await tx.select({ id: characters.id }).from(characters).where(eq(characters.accountId, other.accountId)).limit(1);
+    const ways = await tx.select({ provider: I.provider }).from(I).where(eq(I.accountId, other.accountId));
+    if (played || ways.length > 1) return 'taken';
+    await tx.update(I).set({ accountId }).where(isIt);
+    await tx.delete(accounts).where(eq(accounts.id, other.accountId));
+    return 'linked';
   });
 }
 

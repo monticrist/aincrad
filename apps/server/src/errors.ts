@@ -3,7 +3,7 @@ export type ErrorCode =
   | 'living_character_exists' | 'no_character' | 'choice_resolved' | 'choice_order' | 'skill_not_slotted'
   | 'skill_unknown' | 'no_free_slot' | 'slot_out_of_range' | 'activity_busy' | 'character_dead' | 'origin_mismatch' | 'origin_changed'
   | 'weapon_not_needed' | 'weapon_given_today' | 'insufficient_col' | 'insufficient_items' | 'not_for_sale' | 'not_in_town' | 'item_equipped' | 'not_equippable'
-  | 'login_failed' | 'login_paused' | 'login_taken' | 'login_name_invalid' | 'password_length' | 'password_weak'
+  | 'signup_closed' | 'signup_limit' | 'login_failed' | 'login_paused' | 'login_taken' | 'login_name_invalid' | 'password_length' | 'password_weak'
   | 'access_code_invalid' | 'no_weapon' | 'weapon_worn' | 'area_unknown' | 'invalid_policy' | 'risk_not_acknowledged' | 'no_death' | 'sword_skill_unavailable' | 'not_hunting'
   | 'town_unwilling' | 'monster_not_sighted' | 'condition_unavailable' | 'leadership_required'
   | 'not_leader' | 'party_full' | 'not_in_party' | 'already_in_party' | 'directive_locked' | 'battle_running' | 'battle_over' | 'party_not_ready' | 'in_battle'
@@ -30,7 +30,7 @@ const STATUS: Record<ErrorCode, number> = {
   battle_running: 409, battle_over: 409, party_not_ready: 409, in_battle: 409, market_limit: 409, auction_closed: 409, own_listing: 409, bid_too_low: 409,
   auction_has_bids: 409, nothing_to_sell: 409, nothing_new: 409, already_purchased: 409,
   weapon_not_needed: 409, weapon_given_today: 409, insufficient_col: 409, insufficient_items: 409, not_for_sale: 404, not_in_town: 409, item_equipped: 409, not_equippable: 400,
-  login_failed: 403, login_paused: 429, login_taken: 409, login_name_invalid: 400, password_length: 400, password_weak: 400,
+  signup_closed: 403, signup_limit: 429, login_failed: 403, login_paused: 429, login_taken: 409, login_name_invalid: 400, password_length: 400, password_weak: 400,
   access_code_invalid: 403, no_weapon: 409, weapon_worn: 409, area_unknown: 404, invalid_policy: 400, risk_not_acknowledged: 409, no_death: 404,
 };
 

@@ -1,4 +1,4 @@
-import { LogOut } from 'lucide-react';
+import { LogOut, UserCog } from 'lucide-react';
 import { NavLink, useOutletContext } from 'react-router';
 import { ko } from '@aincrad/shared';
 import { useGame } from '../api/GameContext.tsx';
@@ -27,6 +27,7 @@ export function MorePage() {
           </ul>
         </Plate>
       ))}
+      <NavLink to="/account" className="more-link"><UserCog aria-hidden="true" strokeWidth={1.75} /><span>{ko.account.title}</span></NavLink>
       <button className="more-link more-logout" type="button" onClick={logout}>
         <LogOut aria-hidden="true" /> {ko.nav.logout}
       </button>

@@ -16,6 +16,8 @@ export interface OAuthPending {
   state: string;
   verifier: string;
   nonce: string;
+  /** the account that is to be tied to Google; without it somebody signs in */
+  link?: string;
 }
 
 const b64url = (buf: Buffer) => buf.toString('base64url');
@@ -24,14 +26,15 @@ export function redirectUri(config: Config) {
   return `${config.PUBLIC_ORIGIN}/api/auth/google/callback`;
 }
 
-export function beginGoogleLogin(config: Config): { url: string; pending: OAuthPending } {
-  const pending: OAuthPending = { state: b64url(randomBytes(24)), verifier: b64url(randomBytes(48)), nonce: b64url(randomBytes(24)) };
+export function beginGoogleLogin(config: Config, link?: string): { url: string; pending: OAuthPending } {
+  const pending: OAuthPending = { state: b64url(randomBytes(24)), verifier: b64url(randomBytes(48)), nonce: b64url(randomBytes(24)), ...(link && { link }) };
   const challenge = b64url(createHash('sha256').update(pending.verifier).digest());
   const params = new URLSearchParams({
     client_id: config.GOOGLE_CLIENT_ID,
     redirect_uri: redirectUri(config),
     response_type: 'code',
-    scope: 'openid email profile',
+    // the number Google knows somebody by, and nothing else: no name, no address
+    scope: 'openid',
     state: pending.state,
     nonce: pending.nonce,
     code_challenge: challenge,
@@ -41,13 +44,8 @@ export function beginGoogleLogin(config: Config): { url: string; pending: OAuthP
   return { url: `${AUTH_URL}?${params}`, pending };
 }
 
-export interface GoogleProfile {
-  sub: string;
-  email: string | null;
-  name: string;
-}
-
-export async function completeGoogleLogin(config: Config, code: string, pending: OAuthPending): Promise<GoogleProfile> {
+/** The number Google knows whoever comes back by. */
+export async function completeGoogleLogin(config: Config, code: string, pending: OAuthPending): Promise<string> {
   const res = await fetch(TOKEN_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -69,10 +67,5 @@ export async function completeGoogleLogin(config: Config, code: string, pending:
   });
   if (payload.nonce !== pending.nonce) throw new Error('nonce mismatch');
   if (typeof payload.sub !== 'string') throw new Error('no subject');
-  const emailVerified = payload.email_verified === true;
-  return {
-    sub: payload.sub,
-    email: emailVerified && typeof payload.email === 'string' ? payload.email : null,
-    name: typeof payload.name === 'string' && payload.name ? payload.name.slice(0, 64) : '모험가',
-  };
+  return payload.sub;
 }

@@ -13,8 +13,11 @@ const codeOf = (err: unknown) => (err instanceof ApiFailure ? err.code : 'generi
 
 type Field = 'name' | 'password' | 'again';
 
-/** Sign in, or make an account. Switching keeps what was typed; what a new account needs is said before it is asked for. */
-function AccountForm() {
+/**
+ * Sign in, or make an account. Switching keeps what was typed; what a new account needs is said before it is asked for. `closed`: new
+ * accounts are made with Google only, and this is for whoever has an old one.
+ */
+function AccountForm({ closed }: { closed: boolean }) {
   const { refreshMe } = useGame();
   const [joining, setJoining] = useState(false);
   const [values, setValues] = useState<Record<Field, string>>({ name: '', password: '', again: '' });
@@ -66,13 +69,13 @@ function AccountForm() {
       {joining && input('again', L.again, 'new-password')}
       {joining && <StatusLine tone="caution">{L.lost}</StatusLine>}
       {fault && <StatusLine tone="danger" role="alert">{errorText(fault.code)}</StatusLine>}
-      <Button type="submit" kind="primary" icon={joining ? <UserPlus aria-hidden="true" strokeWidth={1.75} /> : <LogIn aria-hidden="true" strokeWidth={1.75} />} busy={busy}>
+      <Button type="submit" kind={closed ? 'secondary' : 'primary'} icon={joining ? <UserPlus aria-hidden="true" strokeWidth={1.75} /> : <LogIn aria-hidden="true" strokeWidth={1.75} />} busy={busy}>
         {joining ? L.join : L.signIn}
       </Button>
-      <div className="login-switch">
+      {closed ? <p className="faint login-note">{L.byNameNote}</p> : <div className="login-switch">
         <span>{joining ? L.known : L.newHere}</span>
         <Button kind="quiet" onClick={() => { setJoining(!joining); setFault(null); }}>{joining ? L.backToSignIn : L.join}</Button>
-      </div>
+      </div>}
     </form>
   );
 }
@@ -123,7 +126,7 @@ function DevLoginForm({ codeRequired, primary }: { codeRequired: boolean; primar
 export function LoginPage() {
   const { me } = useGame();
   const [googleFailed] = useState(() => new URLSearchParams(location.search).has('error'));
-  const own = me?.passwordLoginAvailable ?? false;
+  const own = me?.passwordLoginAvailable ?? false, first = Boolean(me?.googleLoginAvailable && !me.passwordSignUpAvailable);
   return (
     <div className="login">
       <div className="login-panel">
@@ -131,21 +134,25 @@ export function LoginPage() {
         <h1 className="login-title title-face">AINCRAD</h1>
         <p className="login-sub">{ko.app.tagline}</p>
         <p className="muted login-lead">{L.lead}</p>
-        {own && <div className="login-actions"><AccountForm /></div>}
+        {own && !first && <div className="login-actions"><AccountForm closed={false} /></div>}
         {/* Without accounts of its own the server has to have Google; that it is missing is then worth saying. */}
         {(me?.googleLoginAvailable || !own) && (
           <div className="login-actions">
             {googleFailed && <StatusLine tone="danger" role="alert">{L.googleFailed}</StatusLine>}
             {me?.googleLoginAvailable ? (
-              <a className="btn" data-kind={own ? 'secondary' : 'primary'} href="/api/auth/google/start">
-                <LogIn aria-hidden="true" strokeWidth={1.75} />
-                {L.google}
-              </a>
+              <>
+                <a className="btn" data-kind={own && !first ? 'secondary' : 'primary'} data-size="md" href="/api/auth/google/start">
+                  <LogIn aria-hidden="true" strokeWidth={1.75} />
+                  {first ? L.start : L.google}
+                </a>
+                {first && <p className="faint login-note">{L.startNote}</p>}
+              </>
             ) : (
               <Button kind="primary" disabledReason={L.googleUnavailable}>{L.google}</Button>
             )}
           </div>
         )}
+        {own && first && <details className="login-actions login-old"><summary>{L.byName}</summary><AccountForm closed /></details>}
         {me?.devLoginAvailable && (
           <div className="login-actions"><DevLoginForm codeRequired={me.devAccessCodeRequired} primary={!own && !me.googleLoginAvailable} /></div>
         )}

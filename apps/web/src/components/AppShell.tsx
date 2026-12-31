@@ -5,7 +5,7 @@ import { Skeleton } from './ui/EmptyState.tsx';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import {
   Backpack, Castle, Compass, Gauge, LogOut, Map as MapIcon, Mountain, ScrollText, Shield, Sparkles,
-  Store, Swords, User, Users,
+  Store, Swords, User, UserCog, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { ko } from '@aincrad/shared';
@@ -125,10 +125,13 @@ export function AppShell() {
             </ul>
           </div>
         ))}
-        <button type="button" className="rail-link rail-logout" onClick={logout} title={ko.nav.logout}>
-          <LogOut aria-hidden="true" strokeWidth={1.75} />
-          <span>{ko.nav.logout}</span>
-        </button>
+        <div className="rail-foot">
+          <button type="button" className="rail-link rail-logout" onClick={logout} title={ko.nav.logout}>
+            <LogOut aria-hidden="true" strokeWidth={1.75} />
+            <span>{ko.nav.logout}</span>
+          </button>
+          <NavLink to="/account" className="rail-link rail-account" aria-label={ko.account.title} title={ko.account.title}><UserCog aria-hidden="true" strokeWidth={1.75} /></NavLink>
+        </div>
       </nav>
       <div className="main-col">
         <ActivityBar />

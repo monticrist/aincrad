@@ -1,0 +1,51 @@
+import { expect, test, type Page } from '@playwright/test';
+import type { MeResponse } from '@aincrad/shared';
+import { sidewaysScroll } from './fixtures.ts';
+import { newcomer } from './people.ts';
+
+const screens = async (page: Page) => page.evaluate(() => document.documentElement.scrollHeight / window.innerHeight);
+
+/**
+ * What the way in looks like once there is Google: the server of these tests has none, so what it says of itself is changed on its
+ * way to the page. What Google and the server say to each other: apps/server/test/google.api.test.ts.
+ */
+const say = (page: Page, change: (me: MeResponse) => Partial<MeResponse>) => page.route('**/api/me', async (route) => {
+  const me = (await (await route.fetch()).json()) as MeResponse;
+  await route.fulfill({ json: { ...me, googleLoginAvailable: true, passwordSignUpAvailable: false, devLoginAvailable: false, ...change(me) } });
+});
+
+test('new accounts are made with Google, and an old one still comes in', async ({ page }, info) => {
+  const shot = (name: string) => page.screenshot({ path: `test-results/screens/${info.project.name}/${name}.png` });
+  await say(page, () => ({}));
+  await page.goto('/');
+  const google = page.getByRole('link', { name: 'Google 계정으로 시작하기' });
+  await expect(google).toBeInViewport();
+  await expect(google).toHaveAttribute('href', '/api/auth/google/start');
+  await expect(page.getByLabel('아이디', { exact: true })).toBeHidden();
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+  await shot('google-1-door');
+  await page.getByText('아이디로 만든 계정으로 들어가기').click();
+  await page.getByLabel('아이디', { exact: true }).fill('없는-사람');
+  await page.getByLabel('비밀번호', { exact: true }).fill('seven swords and a lake');
+  await expect(page.getByRole('button', { name: '계정 만들기' })).toHaveCount(0);
+  await shot('google-2-old');
+  await page.getByRole('button', { name: '로그인', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('아이디나 비밀번호가 맞지 않습니다.');
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+});
+
+test('an account with a password can be tied to Google', async ({ page }, info) => {
+  const wide = info.project.name !== 'mobile-390';
+  await newcomer(page.request, 'tied');
+  await say(page, (me) => ({ account: me.account && { ...me.account, ways: ['password'] } }));
+  await page.goto('/');
+  if (!wide) await page.getByRole('link', { name: '전체 메뉴' }).click();
+  await page.getByRole('link', { name: '계정', exact: true }).click();
+  await expect(page.getByRole('list', { name: '들어오는 방법' })).toHaveText('아이디와 비밀번호');
+  await expect(page.getByRole('link', { name: 'Google 계정과 잇기' })).toHaveAttribute('href', '/api/auth/google/start?link=1');
+  expect(await screens(page)).toBeLessThanOrEqual(1.01);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `test-results/screens/${info.project.name}/account-1.png` });
+  await page.goto('/account?google=taken');
+  await expect(page.getByRole('alert')).toContainText('다른 Google 계정을 고르세요');
+});

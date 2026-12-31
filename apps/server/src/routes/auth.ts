@@ -1,11 +1,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { and, eq, gt, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { signInSchema, signUpSchema, type MeResponse } from '@aincrad/shared';
 import type { AppContext } from '../app.ts';
 import { beginGoogleLogin, completeGoogleLogin, OAUTH_COOKIE, type OAuthPending } from '../auth/google.ts';
 import { hashPassword, passwordMatches, weakPassword } from '../auth/password.ts';
-import { createPasswordAccount, createSession, destroySession, findPasswordAccount, loginKey, upsertAccount } from '../auth/sessions.ts';
+import { createPasswordAccount, createSession, destroySession, findPasswordAccount, linkGoogle, loginKey, upsertAccount, waysInto } from '../auth/sessions.ts';
+import { auditLog } from '../db/schema.ts';
 import { GameError } from '../errors.ts';
 import { audit } from '../services/events.ts';
 
@@ -22,16 +24,19 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
   const authLimit = { config: { rateLimit: { max: ctx.config.AUTH_RATE_MAX, timeWindow: '1 minute' } } };
 
   app.get('/api/me', async (req): Promise<MeResponse> => ({
-    account: req.account,
+    account: req.account && { ...req.account, ways: await waysInto(db, req.account.id) },
     devLoginAvailable: config.devLoginEnabled,
     googleLoginAvailable: config.googleEnabled,
     passwordLoginAvailable: config.passwordLoginEnabled,
+    passwordSignUpAvailable: config.passwordSignUpEnabled,
     devAccessCodeRequired: config.devLoginEnabled && config.DEV_ACCESS_CODE !== '',
   }));
 
-  app.get('/api/auth/google/start', authLimit, async (_req, reply) => {
+  app.get('/api/auth/google/start', authLimit, async (req, reply) => {
     if (!config.googleEnabled) throw new GameError('not_found');
-    const { url, pending } = beginGoogleLogin(config);
+    const link = (req.query as { link?: string }).link === '1';
+    if (link && !req.account) return reply.redirect('/login');
+    const { url, pending } = beginGoogleLogin(config, link ? req.account!.id : undefined);
     reply.setCookie(OAUTH_COOKIE, JSON.stringify(pending), {
       httpOnly: true, sameSite: 'lax', secure: config.secureCookies, path: '/api/auth/google', maxAge: 600, signed: true,
     });
@@ -51,26 +56,42 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
     } catch {
       return reply.redirect('/login?error=oauth');
     }
-    if (pending.state !== q.data.state) return reply.redirect('/login?error=oauth');
+    const back = pending.link ? '/account?google=failed' : '/login?error=oauth';
+    if (pending.state !== q.data.state) return reply.redirect(back);
     try {
-      const profile = await completeGoogleLogin(config, q.data.code, pending);
-      const accountId = await upsertAccount(db, 'google', profile.sub, profile.name, profile.email);
+      const subject = await completeGoogleLogin(config, q.data.code, pending);
+      if (pending.link) {
+        // whoever set out has to be whoever comes back
+        if (req.account?.id !== pending.link) return reply.redirect(back);
+        const how = await linkGoogle(db, pending.link, subject);
+        if (how === 'linked') await db.transaction((tx) => audit(tx, pending.link!, 'auth.link', { provider: 'google' }, req.ip));
+        return reply.redirect(`/account?google=${how}`);
+      }
+      const accountId = await upsertAccount(db, 'google', subject, '모험가');
       await createSession(db, config, reply, accountId);
       await db.transaction((tx) => audit(tx, accountId, 'auth.login', { provider: 'google' }, req.ip));
       return reply.redirect('/');
     } catch (err) {
       req.log.warn({ err }, 'google login failed');
-      return reply.redirect('/login?error=oauth');
+      return reply.redirect(back);
     }
   });
 
   if (config.passwordLoginEnabled) {
+    /** made from this address within a day; behind a proxy an address can be made up, so this slows somebody down and no more */
+    const madeToday = async (ip: string) => {
+      const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(auditLog)
+        .where(and(eq(auditLog.action, 'auth.register'), eq(auditLog.ip, ip), gt(auditLog.createdAt, new Date(Date.now() - 86_400_000))));
+      return row!.n;
+    };
     app.post('/api/auth/register', authLimit, async (req, reply) => {
+      if (!config.passwordSignUpEnabled) throw new GameError('signup_closed');
       const parsed = signUpSchema.safeParse(req.body);
       if (!parsed.success) throw new GameError(parsed.error.issues.some((i) => i.path[0] === 'name') ? 'login_name_invalid' : 'password_length');
       const { name, password } = parsed.data;
       if (weakPassword(password, name)) throw new GameError('password_weak');
       if (await findPasswordAccount(db, name)) throw new GameError('login_taken'); // before the costly part
+      if (await madeToday(req.ip) >= config.signUpsPerDay) throw new GameError('signup_limit');
       const accountId = await createPasswordAccount(db, name, await hashPassword(password));
       await createSession(db, config, reply, accountId);
       await db.transaction((tx) => audit(tx, accountId, 'auth.register', { provider: 'password' }, req.ip));
@@ -103,7 +124,7 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
       if (config.DEV_ACCESS_CODE && !codeMatches(config.DEV_ACCESS_CODE, parsed.data.accessCode)) {
         throw new GameError('access_code_invalid');
       }
-      const accountId = await upsertAccount(db, 'dev', parsed.data.name, parsed.data.name, null);
+      const accountId = await upsertAccount(db, 'dev', parsed.data.name, parsed.data.name);
       await createSession(db, config, reply, accountId);
       await db.transaction((tx) => audit(tx, accountId, 'auth.login', { provider: 'dev' }, req.ip));
       return { ok: true };

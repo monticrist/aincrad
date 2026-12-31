@@ -19,6 +19,13 @@ const envSchema = z.object({
   DEV_LOGIN: z.string().optional().transform((v) => v === 'true'),
   /** Accounts with a name and a password of their own. On unless switched off, so that a new server can be played at once. */
   PASSWORD_LOGIN: z.string().optional().transform((v) => v !== 'false'),
+  /**
+   * Whether new accounts of that kind can still be made. Left empty: until there is Google to sign in with. Whoever has one signs in
+   * with it either way, and can tie it to Google.
+   */
+  PASSWORD_SIGNUP: z.string().optional().transform((v) => (v ? v !== 'false' : null)),
+  /** accounts with a password made from one address in a day; empty: a few in production */
+  SIGNUPS_PER_DAY: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(1).optional()),
   /** login attempts per IP per minute (raised only for the isolated E2E server) */
   AUTH_RATE_MAX: z.coerce.number().int().min(1).max(10000).default(20),
   /** requests per client per minute (a client = a signed-in session, else an IP; several QA testers may share one IP) */
@@ -32,7 +39,7 @@ const envSchema = z.object({
 });
 
 export type Config = Omit<z.infer<typeof envSchema>, 'PUBLIC_ORIGIN'> & {
-  PUBLIC_ORIGIN: string; devLoginEnabled: boolean; googleEnabled: boolean; passwordLoginEnabled: boolean; secureCookies: boolean;
+  PUBLIC_ORIGIN: string; devLoginEnabled: boolean; googleEnabled: boolean; passwordLoginEnabled: boolean; passwordSignUpEnabled: boolean; signUpsPerDay: number; secureCookies: boolean;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -53,13 +60,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     }
     if (parsed.DATABASE_URL.startsWith('pglite:')) throw new Error('Production requires PostgreSQL (postgres://)');
   }
-  const PUBLIC_ORIGIN = publicOrigin ?? 'http://localhost:5180';
+  const PUBLIC_ORIGIN = publicOrigin ?? 'http://localhost:5180', googleEnabled = Boolean(parsed.GOOGLE_CLIENT_ID && parsed.GOOGLE_CLIENT_SECRET);
   return {
     ...parsed,
     PUBLIC_ORIGIN,
     devLoginEnabled: !isProd && parsed.DEV_LOGIN === true,
     passwordLoginEnabled: parsed.PASSWORD_LOGIN,
-    googleEnabled: Boolean(parsed.GOOGLE_CLIENT_ID && parsed.GOOGLE_CLIENT_SECRET),
+    passwordSignUpEnabled: parsed.PASSWORD_LOGIN && (parsed.PASSWORD_SIGNUP ?? !googleEnabled),
+    signUpsPerDay: parsed.SIGNUPS_PER_DAY ?? (isProd ? 5 : 1000),
+    googleEnabled,
     secureCookies: PUBLIC_ORIGIN.startsWith('https://'),
   };
 }

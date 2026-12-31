@@ -57,7 +57,11 @@
 .rail-link[data-locked] { color: var(--c-ivory-3); }
 .rail-lock { margin-left: auto; font-size: 11px; color: var(--c-ivory-3); border: 1px dashed var(--c-rule-strong); padding: 0 5px; border-radius: var(--r-sm); white-space: nowrap; }
 .rail-badge { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--c-caution); color: var(--c-night); font-size: var(--fs-xs); font-weight: var(--fw-bold); display: inline-flex; align-items: center; justify-content: center; }
-.rail-logout { margin-top: auto; }
+.rail-foot { display: flex; align-items: center; gap: var(--sp-1); margin-top: auto; }
+.rail-foot .rail-logout { white-space: nowrap; }
+.rail-foot .rail-account { width: auto; flex: none; border-radius: 50%; }
+.rail-foot .rail-account.active { background: none; clip-path: none; }
+.rail-foot .rail-account.active::after { content: none; }
 @media (max-height: 840px) and (min-width: 1024px) {
   .rail { gap: var(--sp-2); padding-block: var(--sp-2); }
   .rail-link { min-height: var(--hit-min); }
@@ -156,7 +160,13 @@
 .login-form .btn, .login-actions > .btn { min-height: 44px; }
 .login-form .field { width: 100%; }
 .login-switch { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--c-ivory-2); }
-.login-notice { font-size: var(--fs-xs); }
+.login-notice, .login-note { font-size: var(--fs-xs); }
+.login-old summary { cursor: pointer; min-height: var(--hit-min); display: flex; align-items: center; justify-content: center; font-size: var(--fs-sm); color: var(--c-steel-bright); }
+.login-old[open] summary { margin-bottom: var(--sp-2); }
+/* ---------- Account ---------- */
+.account-ways { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.account-ways li { display: flex; align-items: center; gap: var(--sp-2); }
+.account-ways svg { width: var(--icon-md); height: var(--icon-md); color: var(--c-steel-bright); }
 
 /* ---------- Create ---------- */
 .create { max-width: 720px; margin: var(--sp-6) auto; padding: 0 var(--sp-4); }
@@ -236,6 +246,8 @@
   .login { justify-content: center; align-items: end; padding-top: 31vh; }
   .rail-link.active .rail-badge { margin-right: 0; }
   .rail-link.active { clip-path: none; border-radius: 50%; }
+  .rail-foot { flex-direction: column; }
+  .rail-foot .rail-account { width: 44px; }
 }
 @media (max-width: 767px) {
   .shell { grid-template-columns: minmax(0, 1fr); padding-bottom: calc(var(--tabbar-h) + var(--sp-2)); background: none; }
