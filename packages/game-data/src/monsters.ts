@@ -2,7 +2,7 @@ import { BEAST_MONSTERS } from './fieldBeasts.ts';
 import { UPPER_MONSTERS } from './upperFloors.ts';
 import type { MonsterRoleId } from './monsterRoles.ts';
 import type { AttackPattern, AttackProfile } from './attacks.ts';
-import type { MonsterSprite } from '@aincrad/shared';
+import type { MonsterBody, MonsterSprite } from '@aincrad/shared';
 
 export type MonsterAbilityKind = 'charge' | 'acidSpit' | 'packHowl' | 'arcCut' | 'heavyCleave' | 'lordSweep' | 'lordLeap' | 'fieldMove';
 
@@ -41,7 +41,7 @@ export interface MonsterAbility {
   timing: MoveTiming;
 }
 
-export type { MonsterSprite };
+export type { MonsterBody, MonsterSprite };
 
 /**
  * A boss phase: when HP first falls to `atHp`, the monster changes behaviour (C05 weapon change) and/or calls
@@ -105,7 +105,7 @@ export interface MonsterDef {
   id: string;
   nameKo: string;
   /** its family: what is learned of one of them helps with the others */
-  sprite: MonsterSprite;
+  sprite: MonsterBody;
   /** how it is drawn, where that is not how its family is */
   art?: MonsterSprite;
   level: number;
@@ -182,7 +182,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       telegraphed: true, timing: { windupMs: 800, recoverMs: 1250, breakable: true } }],
   },
   forestWasp: {
-    role: 'stinger', id: 'forestWasp', nameKo: '포레스트 와스프', sprite: 'insect', canon: false,
+    role: 'stinger', id: 'forestWasp', nameKo: '포레스트 와스프', sprite: 'insect', art: 'greenWasp', canon: false,
     stats: { quickness: 12, footwork: 10, precision: 14, deception: 8, poise: 2, pressure: 4 },
     level: 3, hp: 46, atk: 8, def: 1, intervalMs: 1900, evasion: 0.05, pursuit: 0.1,
     field: { hp: 38, atk: 24 }, xp: 14, col: [4, 8], drops: [{ itemId: 'waspSting', chance: 0.4 }],
@@ -195,7 +195,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     // The quickest bite of the floor, so a light one: at 30 a kill cost a lone level 5 hunter half its HP, twice what others of
     // its level take, and it lives on three grounds (scripts/species-trials.mjs). Now 30 %.
     field: { hp: 62, atk: 21, intervalMs: 1250 },
-    id: 'forestWolf', sprite: 'canine', nameKo: '숲 늑대', level: 4, hp: 90, atk: 12, def: 2, intervalMs: 1800, evasion: 0.08, pursuit: 0.2,
+    id: 'forestWolf', sprite: 'canine', art: 'woodWolf', nameKo: '숲 늑대', level: 4, hp: 90, atk: 12, def: 2, intervalMs: 1800, evasion: 0.08, pursuit: 0.2,
     xp: 30, col: [8, 17],
     drops: [{ itemId: 'wolfFang', chance: 0.3 }],
     attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 250, recoverMs: 400, breakable: true },
@@ -277,7 +277,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   /* the lake and the mine (A56): ours */
   mistNewt: {
-    role: 'sprayer', id: 'mistNewt', nameKo: '물안개 도롱뇽', sprite: 'worm', canon: false,
+    role: 'sprayer', id: 'mistNewt', nameKo: '물안개 도롱뇽', sprite: 'worm', art: 'newt', canon: false,
     stats: { quickness: 6, footwork: 5, precision: 9, deception: 10, poise: 8, pressure: 7 },
     level: 5, hp: 104, atk: 13, def: 1, intervalMs: 2500, evasion: 0.03, pursuit: 0.08,
     field: { hp: 92, atk: 26, intervalMs: 1950 }, xp: 36, col: [12, 22], drops: [{ itemId: 'newtSlough', chance: 0.32 }],
@@ -288,7 +288,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       chance: 0.24, power: 1.35, unblockable: true, telegraphed: true, timing: { windupMs: 900, recoverMs: 900, breakable: true } }],
   },
   spearHeron: {
-    role: 'stinger', id: 'spearHeron', nameKo: '창부리 왜가리', sprite: 'bird', canon: false,
+    role: 'stinger', id: 'spearHeron', nameKo: '창부리 왜가리', sprite: 'bird', art: 'heron', canon: false,
     stats: { quickness: 13, footwork: 11, precision: 15, deception: 7, poise: 3, pressure: 6 },
     level: 6, hp: 82, atk: 15, def: 1, intervalMs: 2100, evasion: 0.07, pursuit: 0.14,
     field: { hp: 74, atk: 30, intervalMs: 1700 }, xp: 37, col: [12, 23], drops: [{ itemId: 'heronPlume', chance: 0.34 }],
@@ -299,7 +299,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       chance: 0.22, power: 1.7, telegraphed: true, timing: { windupMs: 1150, recoverMs: 1100, breakable: true } }],
   },
   mineBat: {
-    role: 'skirmisher', id: 'mineBat', nameKo: '갱도 박쥐', sprite: 'bird', canon: false,
+    role: 'skirmisher', id: 'mineBat', nameKo: '갱도 박쥐', sprite: 'bird', art: 'bat', canon: false,
     stats: { quickness: 16, footwork: 15, precision: 8, deception: 12, poise: 2, pressure: 6 },
     level: 6, hp: 70, atk: 12, def: 0, intervalMs: 1700, evasion: 0.09, pursuit: 0.18,
     field: { hp: 66, atk: 23, intervalMs: 1350 }, xp: 38, col: [12, 22], drops: [{ itemId: 'batWing', chance: 0.34 }],
@@ -310,7 +310,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       chance: 0.22, power: 1.25, telegraphed: true, timing: { windupMs: 750, recoverMs: 800, breakable: true } }],
   },
   oreMole: {
-    role: 'bulwark', id: 'oreMole', nameKo: '돌이마 두더지', sprite: 'beast', canon: false,
+    role: 'bulwark', id: 'oreMole', nameKo: '돌이마 두더지', sprite: 'beast', art: 'mole', canon: false,
     stats: { quickness: 5, footwork: 6, precision: 8, deception: 9, poise: 15, pressure: 11 },
     level: 7, hp: 140, atk: 17, def: 4, intervalMs: 2700, evasion: 0.01, pursuit: 0.06,
     field: { hp: 118, atk: 32, intervalMs: 2150 }, xp: 56, col: [15, 30], drops: [{ itemId: 'moleClaw', chance: 0.32 }],
@@ -332,7 +332,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       chance: 0.24, power: 1.45, unblockable: true, telegraphed: true, timing: { windupMs: 1000, recoverMs: 950, breakable: true } }],
   },
   goblinLooter: {
-    role: 'skirmisher', id: 'goblinLooter', nameKo: '고블린 도굴꾼', sprite: 'humanoid', canon: false,
+    role: 'skirmisher', id: 'goblinLooter', nameKo: '고블린 도굴꾼', sprite: 'humanoid', art: 'looter', canon: false,
     stats: { quickness: 12, footwork: 12, precision: 8, deception: 13, poise: 5, pressure: 7 },
     level: 5, hp: 100, atk: 14, def: 2, intervalMs: 1950, evasion: 0.06, pursuit: 0.18,
     // The quickest hand of level 5, so a lighter one: at 27 its bands killed one party in ten in a night at the keep, at 25 one
@@ -345,7 +345,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       chance: 0.24, power: 1.2, telegraphed: true, timing: { windupMs: 700, recoverMs: 800, breakable: true } }],
   },
   koboldSlinger: {
-    role: 'stinger', id: 'koboldSlinger', nameKo: '코볼트 투석병', sprite: 'humanoid', canon: false,
+    role: 'stinger', id: 'koboldSlinger', nameKo: '코볼트 투석병', sprite: 'humanoid', art: 'slinger', canon: false,
     stats: { quickness: 7, footwork: 8, precision: 15, deception: 6, poise: 5, pressure: 9 },
     level: 5, hp: 96, atk: 15, def: 2, intervalMs: 2300, evasion: 0.04, pursuit: 0.1,
     field: { hp: 84, atk: 29, intervalMs: 1850 }, xp: 42, col: [14, 26], drops: [{ itemId: 'koboldScrap', chance: 0.2 }],
@@ -356,7 +356,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       chance: 0.24, power: 1.7, telegraphed: true, timing: { windupMs: 1200, recoverMs: 1000, breakable: true } }],
   },
   swampKoboldTrapper: {
-    role: 'skirmisher', id: 'swampKoboldTrapper', nameKo: '스왐프 코볼트 트래퍼', sprite: 'humanoid', canon: false,
+    role: 'skirmisher', id: 'swampKoboldTrapper', nameKo: '스왐프 코볼트 트래퍼', sprite: 'humanoid', art: 'snarer', canon: false,
     stats: { quickness: 9, footwork: 10, precision: 9, deception: 15, poise: 7, pressure: 9 },
     level: 5, hp: 112, atk: 15, def: 3, intervalMs: 2200, evasion: 0.05, pursuit: 0.14,
     field: { hp: 98, atk: 29, intervalMs: 1700 }, xp: 45, col: [14, 26],
@@ -369,7 +369,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       chance: 0.24, power: 1.3, telegraphed: true, timing: { windupMs: 900, recoverMs: 900, breakable: true } }],
   },
   largeNepenthes: {
-    role: 'sprayer', id: 'largeNepenthes', nameKo: '라지 네펜데스', sprite: 'plant', canon: false,
+    role: 'sprayer', id: 'largeNepenthes', nameKo: '라지 네펜데스', sprite: 'plant', art: 'greatPlant', canon: false,
     stats: { quickness: 4, footwork: 1, precision: 10, deception: 13, poise: 13, pressure: 12 },
     level: 5, hp: 190, atk: 16, def: 3, intervalMs: 2700, evasion: 0.01, pursuit: 0,
     field: { hp: 150, atk: 28, intervalMs: 1950 }, xp: 66, col: [18, 34], drops: [{ itemId: 'nepenthesSap', chance: 0.8 }],
@@ -380,7 +380,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       chance: 0.22, power: 1.75, unblockable: true, telegraphed: true, timing: { windupMs: 1250, recoverMs: 1200, breakable: true } }],
   },
   toughElemental: {
-    role: 'bulwark', id: 'toughElemental', nameKo: '터프 엘리멘탈', sprite: 'elemental', canon: false,
+    role: 'bulwark', id: 'toughElemental', nameKo: '터프 엘리멘탈', sprite: 'elemental', art: 'boulders', canon: false,
     stats: { quickness: 3, footwork: 3, precision: 7, deception: 4, poise: 18, pressure: 15 },
     level: 7, hp: 230, atk: 21, def: 6, intervalMs: 2700, evasion: 0.01, pursuit: 0.04,
     field: { hp: 180, atk: 32, intervalMs: 1900 }, xp: 84, col: [21, 41], drops: [{ itemId: 'oreShard', chance: 0.35 }],
@@ -392,7 +392,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
   },
   /* ---- the named ones of floor 1's stories (A47). They stand on no ground's table: only whoever is after them meets them. */
   greyMuzzle: {
-    named: {}, role: 'charger', id: 'greyMuzzle', nameKo: '잿빛주둥이', sprite: 'canine', canon: false,
+    named: {}, role: 'charger', id: 'greyMuzzle', nameKo: '잿빛주둥이', sprite: 'canine', art: 'greyMuzzle', canon: false,
     stats: { quickness: 11, footwork: 14, precision: 12, deception: 9, poise: 11, pressure: 11 },
     level: 5, hp: 180, atk: 14, def: 3, intervalMs: 2100, evasion: 0.06, pursuit: 0.2,
     field: { hp: 170, atk: 24, intervalMs: 1700 }, xp: 110, col: [20, 34], drops: [{ itemId: 'wolfFang', chance: 1 }],
@@ -404,7 +404,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
       telegraphed: true, timing: { windupMs: 900, recoverMs: 1500, breakable: true } }],
   },
   oldTrapper: {
-    named: { company: 'swampKoboldTrapper' }, role: 'skirmisher', id: 'oldTrapper', nameKo: '늙은 덫꾼', sprite: 'humanoid', canon: false,
+    named: { company: 'swampKoboldTrapper' }, role: 'skirmisher', id: 'oldTrapper', nameKo: '늙은 덫꾼', sprite: 'humanoid', art: 'greybeard', canon: false,
     stats: { quickness: 10, footwork: 10, precision: 12, deception: 17, poise: 10, pressure: 12 },
     level: 6, hp: 230, atk: 18, def: 4, intervalMs: 2200, evasion: 0.05, pursuit: 0.16,
     field: { hp: 220, atk: 31, intervalMs: 1700 }, xp: 190, col: [40, 64], drops: [{ itemId: 'trapCord', chance: 1 }],
@@ -421,7 +421,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     ],
   },
   nameThief: {
-    named: { company: 'goblinLooter' }, role: 'skirmisher', id: 'nameThief', nameKo: '이름 꿴 도굴꾼', sprite: 'humanoid', canon: false,
+    named: { company: 'goblinLooter' }, role: 'skirmisher', id: 'nameThief', nameKo: '이름 꿴 도굴꾼', sprite: 'humanoid', art: 'tagger', canon: false,
     stats: { quickness: 14, footwork: 14, precision: 11, deception: 15, poise: 8, pressure: 10 },
     level: 6, hp: 220, atk: 17, def: 3, intervalMs: 1900, evasion: 0.07, pursuit: 0.2,
     field: { hp: 210, atk: 29, intervalMs: 1450 }, xp: 190, col: [50, 80], drops: [{ itemId: 'lootedTrinket', chance: 1 }],

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { drawDashTrail, drawFloater, drawFoe, drawLandmark, drawSlashArc, fieldLayout, landmarkSpot, makeLandscape, outlinedText } from './fieldScene.ts';
+import { headOf } from './foeArt.ts';
 import { campFocus, campJobs, campLight, campSeat, type CampScene } from './campArt.ts';
 import {
   activeStrike, attackCycle, clearanceFor, CONTACT_CLEARANCE, DODGE_STEP, KNOCK, contactPoint, DEATH_FADE_MS, dodgeArc, FLOAT_MS, formationAt, HURT_RECOIL, playbackDelta, recoil, SLASH_MS, smooth, strikePose,
@@ -780,14 +781,16 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
             jobs.push({ y:at.y, draw:() => {
               ctx.save(); ctx.globalAlpha = 1-Math.max(0,fade);
               ring(at, '#fe7455', 25);
-              drawFoe(ctx, at,i ? scale : m.great ? scale*GREAT_SIZE : m.chief ? scale*CHIEF_SIZE : scale, i ? m.others[i-1]?.sprite ?? m.sprite : m.sprite,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
+              const look = i ? m.others[i-1]?.sprite ?? m.sprite : m.sprite, head = headOf(look);
+              const tall = m.great && !i ? GREAT_TAG : head/53*(m.chief && !i && head>53 ? CHIEF_SIZE : 1);
+              drawFoe(ctx, at,i ? scale : m.great ? scale*GREAT_SIZE : m.chief ? scale*CHIEF_SIZE : scale, look,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
                 reduced?0:pose.lift*0.45, reduced?0:!i?recoil(now-m.knockAt):0,undefined,
                 isSentinel(m.name) ? axePose(wind ? (now-wind.start)/Math.max(1,wind.ms) : 0,
                   stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined, i ? undefined : m.variant);
-              label(at,i ? (crowded ? '' : m.others[i-1]?.name ?? '◆') : m.name, i ? 1 : m.frac,true,false,`foe${i}`,1-Math.max(0,fade),m.great && !i ? GREAT_TAG : 1);
+              label(at,i ? (crowded ? '' : m.others[i-1]?.name ?? '◆') : m.name, i ? 1 : m.frac,true,false,`foe${i}`,1-Math.max(0,fade),tall);
               if(wind) {
                 const k=Math.min(1,(now-wind.start)/Math.max(1,wind.ms));
-                ctx.fillStyle='#ffcd43'; ctx.fillRect(at.x-22*scale, at.y-47*scale,44*scale*k,3);
+                ctx.fillStyle='#ffcd43'; ctx.fillRect(at.x-22*scale, at.y-(53*tall-6)*scale,44*scale*k,3);
               }
               ctx.restore();
             }});

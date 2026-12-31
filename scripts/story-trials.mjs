@@ -53,7 +53,7 @@ function live(q, way, level, size, seed) {
   const fresh = hunter(level, size, q.floor), sum = { field: 0, road: 0, wait: 0, xp: 0, col: 0, dead: 0, homes: 0, steps: {}, gather: 0, lost: 0 };
   let state = fresh, rng = seed * 104729, now = 0, run = beginQuest(q, 0);
   /** a town, or the ground one stands on */
-  let at = { town: q.giver?.town ?? q.lead?.town ?? null, area: q.giver || q.lead?.town ? null : HUNTING_AREAS[q.lead?.map?.areaId] ?? null };
+  let at = { town: q.giver?.town ?? q.lead?.town ?? null, area: q.giver || q.lead?.town ? null : HUNTING_AREAS[q.lead?.map?.areaId ?? /^sight:([^:]+):/.exec(q.lead?.knows ?? '')?.[1]] ?? null };
   at.town ??= at.area ? null : HUNTING_AREAS[q.lead?.map?.areaId ?? 'f1-west-field'].roads[0].town;
   const cells = q.lead?.map ? { [q.lead.map.areaId]: q.lead.map.cells } : {};
   for (const [id, n] of Object.entries(cells)) for (let i = 0; i < n; i++) state = { ...state, knowledge: { ...state.knowledge, [cellFragment(id, i % 8, Math.floor(i / 8))]: 'observed' } };

@@ -3,6 +3,7 @@ import { STORIES_2 } from './stories2.ts';
 import { STORIES_3 } from './stories3.ts';
 import { STORIES_4 } from './stories4.ts';
 import { STORIES_5 } from './stories5.ts';
+import { STORIES_1_FOUND, STORIES_2_FOUND } from './storiesFound.ts';
 
 /**
  * Server-only floor quests (they reference monsters and fragments). The strategy quest is original content (A24); the
@@ -238,7 +239,9 @@ export const QUESTS: readonly QuestDef[] = [
     ],
   },
   ...STORIES,
+  ...STORIES_1_FOUND,
   ...STORIES_2,
+  ...STORIES_2_FOUND,
   ...STORIES_3, ...STORIES_4, ...STORIES_5,
 ];
 

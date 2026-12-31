@@ -1,4 +1,5 @@
 import type { MonsterSprite, StageView, WeaponType } from '@aincrad/shared';
+import { drawOwnLook } from './foeArt.ts';
 import { drawSentinel, type axePose } from './sentinel.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -268,12 +269,12 @@ export function drawSpecialBlade(c: Ctx, weapon: WeaponType | null, x: number, y
   return true;
 }
 
-export function drawWasp(c: Ctx) {
-  oval(c, '#ccebf9', -6, -49, 16, 6, 0.8);
-  oval(c, '#a0d5e9', 9, -49, 18, 6, -0.7);
+export function drawWasp(c: Ctx, { body, band, near, far } = { body: '#392e38', band: '#ecaa2f', near: '#ccebf9', far: '#a0d5e9' }) {
+  oval(c, near, -6, -49, 16, 6, 0.8);
+  oval(c, far, 9, -49, 18, 6, -0.7);
   poly(c, '#332632', -28, -32, -13, -37, -12, -28);
-  oval(c, '#392e38', 2, -33, 19, 11);
-  for (const x of [-7, 3, 12]) oval(c, '#ecaa2f', x, -33, 3, 10, -0.12);
+  oval(c, body, 2, -33, 19, 11);
+  for (const x of [-7, 3, 12]) oval(c, band, x, -33, 3, 10, -0.12);
   oval(c, '#332632', -15, -35, 8, 8);
   oval(c, '#ffeb9d', -18, -37, 2, 2);
   line(c, '#463447', 2, -8, -27, -12, -19, -16, -17);
@@ -384,14 +385,14 @@ function cattleBody(c: Ctx, coat: string, dark: string, lit: string) {
   // the dewlap hangs from the throat to between the forelegs
   poly(c, dark, -22, -24, -8, -27, -4, -14, -10, -9, -17, -14);
 }
-function cattleHead(c: Ctx, coat: string, dark: string, muzzle: string) {
+export function cattleHead(c: Ctx, coat: string, dark: string, muzzle: string) {
   poly(c, dark, -10, -38, -3, -41, -6, -33);
   poly(c, coat, -11, -38, -24, -39, -30, -27, -34, -18, -27, -13, -19, -17, -9, -26);
   oval(c, muzzle, -30.5, -17, 6, 5, 0.5);
   oval(c, '#2b1d1a', -33, -17.5, 1.6, 1.3);
   oval(c, '#ffd58a', -22.5, -30, 2, 1.7);
 }
-function horn(c: Ctx, color: string, width: number, ...[x, y, bx, by, tx, ty]: [number, number, number, number, number, number]) {
+export function horn(c: Ctx, color: string, width: number, ...[x, y, bx, by, tx, ty]: [number, number, number, number, number, number]) {
   // thick at the root and pointed at the tip
   c.beginPath(); c.moveTo(x - width / 2, y + 1);
   c.quadraticCurveTo(bx - width / 2, by, tx, ty);
@@ -454,6 +455,11 @@ function drawBoarLord(c: Ctx, step: number, now: number, how: 'boarLord' | 'boar
 export const BODY_COLOR: Record<Species, string> = {
   beast: '#834837', goat: '#b3a58c', canine: '#536983', bird: '#28314a', plant: '#225b47', humanoid: '#663c36',
   insect: '#dc9825', beetle: '#3d5b86', worm: '#3b7a43', slime: '#71875a', elemental: '#b7a27a',
+  bullman: '#6f4634', bullguard: '#6f7883', ringer: '#8d6a48', drover: '#7c4e3b', netter: '#a8765a', gladiator: '#a8765a', champion: '#8b3640', sneak: '#454d63',
+  looter: '#7c9a55', tagger: '#66804c', slinger: '#a8674a', snarer: '#6f8a5f', greybeard: '#7e8676',
+  spotted: '#b8352f', longhorn: '#35535a', gadfly: '#55525a', buffalo: '#4d4b50', fightingBull: '#5a2a26', bronzeBird: '#a87f3e', mould: '#ded9c6',
+  mole: '#51474d', newt: '#5a919c', bat: '#4d3f4b', heron: '#7f93a6', cork: '#8d7255', greatPlant: '#8d2944', boulders: '#7a7f89', ox: '#5b3b2e', oneHorn: '#8f8a80',
+  woodWolf: '#6f6353', jackal: '#c08a4e', greyMuzzle: '#6f7782', greenWasp: '#7fae3f', paleWasp: '#dfeaf2',
   cattle: '#7a4b34', bullLord: '#40363f', bullLordHurt: '#40363f', boarLord: '#834837', boarLordBare: '#834837', boarLordRooted: '#834837',
 };
 
@@ -467,7 +473,7 @@ export function drawCreature(c: Ctx, sprite: Species, step: number, now: number)
   else if (sprite === 'cattle') drawCattle(c, step);
   else if (sprite === 'bullLord' || sprite === 'bullLordHurt') drawBullLord(c, step, sprite === 'bullLordHurt');
   else if (sprite === 'boarLord' || sprite === 'boarLordBare' || sprite === 'boarLordRooted') drawBoarLord(c, step, now, sprite);
-  else return false;
+  else return drawOwnLook(c, sprite, step, now, ({ coat, dark, lit }, shade) => { cattleLegs(c, shade, step); tail(c, shade, '#17100f', step); cattleBody(c, coat, dark, lit); });
   return true;
 }
 
@@ -479,9 +485,9 @@ const COATS = {
 };
 
 /** Boar, wolf and goat share a body; ears, tail, tusks and horns tell them apart. */
-export function drawQuadruped(c: Ctx, sprite: 'beast' | 'canine' | 'goat', step: number) {
+export function drawQuadruped(c: Ctx, sprite: 'beast' | 'canine' | 'goat', step: number, own?: { coat: string; dark: string; lit: string; muzzle: string }) {
   const wolf = sprite === 'canine', goat = sprite === 'goat', lean = wolf || goat;
-  const { coat, dark, lit, muzzle } = COATS[sprite];
+  const { coat, dark, lit, muzzle } = own ?? COATS[sprite];
   for (const i of [-1,1]) for (const side of [-1,1]) {
     const x = i * 14+side*3;
     line(c,dark,goat?4:5,x,-17,x+side*step*5,-5,x-2+side*step*6,-2);

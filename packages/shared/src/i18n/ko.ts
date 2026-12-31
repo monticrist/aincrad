@@ -574,7 +574,7 @@ export const ko = {
       turn: '내 차례', waitsIn: (town: string) => `${town}에서 기다림`, newScene: '새 장면', newScenes: (n: number) => `새 장면 ${n}`, newLead: '새로 들음',
       more: (n: number) => `이야기 ${n}개 더 진행 중`,
       heardNew: (n: number) => `새로 들은 이야기 ${n}개`, heardOld: (n: number) => `맡지 않은 이야기 ${n}개`,
-      heard: '들은 이야기', heardLead: '아직 맡지 않은 이야기입니다. 의뢰인이 있는 마을에서 시작할 수 있습니다.',
+      heard: '들은 이야기', heardLead: '아직 맡지 않은 이야기입니다. 의뢰인이 있으면 그 마을에서, 없으면 어디서든 시작합니다.',
       none: '아직 들은 이야기가 없습니다. 사냥터를 돌아다니고 마을에 들어서면 하나씩 듣게 됩니다.',
       noMore: '지금 맡을 수 있는 이야기가 없습니다. 더 돌아다니면 새 이야기를 듣게 됩니다.',
       goHunting: '사냥터 고르기', goThere: '사냥 화면에서 길 떠나기',

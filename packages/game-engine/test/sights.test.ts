@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, CHESTS, HUNTING_AREAS, MONSTERS, SIGHTS, SOURCE_PEOPLE, chestId, sightId, sightsOn } from '@aincrad/game-data';
+import { BALANCE, CHESTS, HUNTING_AREAS, MONSTERS, QUESTS, SIGHTS, SOURCE_PEOPLE, chestId, getSight, sightId, sightsOn } from '@aincrad/game-data';
 import { STARTING_POLICY, cellFragment, factKind, sightFragment, simulateHunting, townFragment, type HuntSight, type HuntState, type HuntingPolicy } from '../src/index.ts';
 import { liveState } from './hunting-helpers.ts';
 
@@ -21,6 +21,19 @@ describe('places as they lie (A77)', () => {
     }
     // the first two floors have something to find on every ground
     for (const a of Object.values(HUNTING_AREAS).filter((x) => x.floor <= 2)) expect(sightsOn(a.id).length, a.id).toBeGreaterThanOrEqual(2);
+  });
+
+  it('leave something with whoever stops: something one now knows, or the beginning of a story (A78)', () => {
+    const begins = new Map(QUESTS.flatMap((q) => (q.lead?.knows?.startsWith('sight:') ? [[q.lead.knows.slice('sight:'.length), q] as const] : [])));
+    expect(begins.size).toBeGreaterThanOrEqual(7);
+    for (const s of SIGHTS) expect(Boolean(s.view || s.teaches || s.town || begins.has(sightId(s))), sightId(s)).toBe(true);
+    for (const [id, q] of begins) {
+      const s = getSight(id);
+      expect(s, q.id).toBeDefined();
+      expect(HUNTING_AREAS[s!.areaId]!.floor, q.id).toBe(q.floor);
+      // whoever asks for help lives where a road from that ground leads
+      if (q.giver) expect(HUNTING_AREAS[s!.areaId]!.roads.some((r) => r.town === q.giver!.town), q.id).toBe(true);
+    }
   });
 
   it('tell of what lives there, of its own map, and of towns it has a road to', () => {

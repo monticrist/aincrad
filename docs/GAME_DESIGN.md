@@ -668,11 +668,11 @@ come up that everybody hunting there ends together or fails to, each with two af
 from town to town with weapons sold nowhere else. News is told only of places one knows, and nobody is ranked. [WORLD.md](WORLD.md)
 
 ## 9. Quests (A46, A47, A49)
-But for the one a new character is asked into (A61, 3.0), stories are come upon, not listed: by mapping a ground, coming into a town, finding something, or ending another story. A new
+But for the one a new character is asked into (A61, 3.0), stories are come upon, not listed: by mapping a ground, coming into a town, finding something, ending another story, or stopping at a place on the way (A77, A78). A new
 player sees the strategy quest alone, and nothing says that there is more. What they ask for fills by itself during ordinary
 hunts, scenes open while the player is away, and only choices, handing over and visits wait for a person. What one learns of
-a story can be told to the party, sold at the market or put up on the notice board. Floor 1 has eighteen, seven of them
-parts of one affair. Rules, stories and measured lengths: [QUESTS.md](QUESTS.md).
+a story can be told to the party, sold at the market or put up on the notice board. Floor 1 has 22, seven of them
+parts of one affair, floor 2 thirteen. Rules, stories and measured lengths: [QUESTS.md](QUESTS.md).
 
 Beside the stories there are errands: small favours the people of a town keep asking for, which give a use to materials only
 the shop would take. One is told of them on coming into the town with something they want in the pack, takes each on once, and

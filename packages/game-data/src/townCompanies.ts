@@ -59,5 +59,7 @@ export const COMPANY_WORDS: Readonly<Record<string, { who: string; textKo: strin
   'f1-windmill': { who: '헨릭', textKo: '풍차는 사흘 치를 미리 돌려 뒀네. 굶고 싸우는 사람은 없어야지.' },
   'f1-lamps': { who: '로엔', textKo: '계단에 등불을 놓아 두겠습니다. 오늘은 사람 수만큼요.' },
   'f1-post': { who: '티모', textKo: '배 여섯 척을 물가에 대 놨어요. 다친 사람은 저한테 먼저 보내세요!' },
+  'f1-eighteen': { who: '구스타', textKo: '도끼는 나무 말고 다른 데도 쓸 줄 안다네. 이번에는 본 사람도 많을 테고.' },
+  'f1-fourth-bell': { who: '얀', textKo: '급하면 종을 쳐. 세 번이든 네 번이든, 이제는 그냥 간다.' },
   'f1-tally': { who: '페르', textKo: '벽에 금은 긋지 않기로 했습니다. 며칠씩 걸릴 일이 아니니까요.' },
 };

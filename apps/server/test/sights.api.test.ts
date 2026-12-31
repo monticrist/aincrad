@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { and, eq } from 'drizzle-orm';
-import type { DashboardResponse, HuntingPolicy, KnowledgeResponse, SightView } from '@aincrad/shared';
+import type { DashboardResponse, HuntingPolicy, KnowledgeResponse, QuestsResponse, SightView } from '@aincrad/shared';
 import { HUNTING_AREAS, SIGHTS, sightId, sightsOn } from '@aincrad/game-data';
 import { cellFragment, sightFragment, townFragment } from '@aincrad/game-engine';
 import { buildApp } from '../src/app.ts';
@@ -71,6 +71,33 @@ describe('places on the map (A77)', () => {
     expect(JSON.stringify(r)).toContain(all[0]!.nameKo);
     // it counts among what is new of the ground, which is where one finds it
     expect((await p.knowledge()).recent.filter((x) => x.nameKo === '북문 대평원')).toHaveLength(1);
+  });
+
+  it('are where some stories begin: told of once one has stood there, taken up there or with whoever asks (A78)', async () => {
+    const p = await player('SightTale'), quests = async () => ((await p.get('/api/quests')).json() as QuestsResponse).quests;
+    const SIGN = 'f1-north-plain:4.0', TREE = 'f1-horunka-forest:3.4';
+    await p.learn([`map:${PLAIN}:visited`, ...cellsOf(PLAIN), 'map:f1-horunka-forest:visited']);
+    await p.dash();
+    const before = JSON.stringify([await quests(), await p.knowledge(), await p.dash()]);
+    for (const word of ['f1-signpost', '이정표의 말다툼', 'f1-eighteen', '열여덟 번째 나무']) expect(before.includes(word), word).toBe(false);
+    await p.hunt(PLAIN);
+    for (let h = 0; h < 12; h++) { t += HOUR; await p.dash(); }
+    expect((await p.sights(PLAIN)).find((s) => s.id === SIGN)!.story).toEqual({ id: 'f1-signpost', nameKo: '이정표의 말다툼' });
+    const told = (await quests()).find((q) => q.id === 'f1-signpost')!;
+    expect(told).toMatchObject({ status: 'available', steps: [], story: { giver: null, awayKo: null } });
+    // nobody in a town has to be asked: it is taken up right there, and the hunt goes on
+    expect((await p.post('/api/quests/f1-signpost/accept')).statusCode).toBe(200);
+    expect((await quests()).find((q) => q.id === 'f1-signpost')!.status).toBe('active');
+    expect((await p.dash()).character!.activity!.type).toBe('hunting');
+
+    // the other has somebody who asks, and one has to go to them
+    await p.learn([sightFragment(TREE)]);
+    t += HOUR;
+    await p.dash();
+    const asked = (await quests()).find((q) => q.id === 'f1-eighteen')!;
+    expect(asked).toMatchObject({ status: 'available', story: { giver: { nameKo: '나무꾼 구스타', townKo: '호른카 마을' } } });
+    expect(asked.story!.awayKo).not.toBeNull();
+    expect((await p.post('/api/quests/f1-eighteen/accept')).statusCode).not.toBe(200);
   });
 
   it('stay with the account when the character is gone, and are not found again', async () => {

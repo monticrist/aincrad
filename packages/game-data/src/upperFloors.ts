@@ -2,7 +2,7 @@ import type { AttackPattern, AttackProfile } from './attacks.ts';
 import { BALANCE, MONSTER_DEARER } from './balance.ts';
 import type { FloorDef, HuntingAreaDef } from './floors.ts';
 import type { ItemDef } from './items.ts';
-import type { MonsterAbility, MonsterDef, MonsterStats } from './monsters.ts';
+import type { MonsterAbility, MonsterBody, MonsterDef, MonsterSprite, MonsterStats } from './monsters.ts';
 
 // See docs/floors-2-5.md. All layouts, timings, ratings and loot tables are adaptations.
 export const UPPER_FLOORS: Record<number, FloorDef> = {};
@@ -24,8 +24,12 @@ function move(id: string, nameKo: string, pattern: AttackPattern, windupMs: numb
   };
 }
 
-/** `cattle` are beasts like the boars to whoever has learned to fight one, and look like what they are. */
-function species(floor: number, id: string, nameKo: string, look: MonsterDef['sprite'], role: MonsterDef['role'],
+/** What a look of its own is underneath: cattle are beasts like the boars to whoever has learned to fight one, and look like what they are. */
+const BODY_OF: Partial<Record<MonsterSprite, MonsterBody>> = {
+  cattle: 'beast', buffalo: 'beast', fightingBull: 'beast', bullman: 'humanoid', bullguard: 'humanoid', ringer: 'humanoid', drover: 'humanoid', netter: 'humanoid',
+  gladiator: 'humanoid', sneak: 'humanoid', ox: 'beast', jackal: 'canine', cork: 'plant', paleWasp: 'insect', spotted: 'insect', gadfly: 'insect', longhorn: 'beetle', bronzeBird: 'bird', mould: 'slime',
+};
+function species(floor: number, id: string, nameKo: string, look: MonsterSprite, role: MonsterDef['role'],
   stats: MonsterStats, hp: number, atk: number, def: number, intervalMs: number,
   pattern: AttackPattern, weapon: AttackProfile['weapon'], affinity: MonsterDef['affinity'],
   ability: MonsterAbility, material: string, hintKo?: string) {
@@ -35,7 +39,7 @@ function species(floor: number, id: string, nameKo: string, look: MonsterDef['sp
   // authored against first-floor gear; met in the gear of their own floor (A42). XP keeps to the authored size.
   const { weaponPerFloor, armorPerFloor, monsterHp, monsterAtk, monsterCol } = BALANCE.gear, above = floor - 1;
   UPPER_MONSTERS[id] = {
-    id, nameKo, sprite: look === 'cattle' ? 'beast' : look, ...(look === 'cattle' && { art: look }), role, stats, def, intervalMs, level: floor, nativeFloor: floor, hintKo,
+    id, nameKo, sprite: BODY_OF[look] ?? look as MonsterBody, ...(BODY_OF[look] && { art: look }), role, stats, def, intervalMs, level: floor, nativeFloor: floor, hintKo,
     hp: Math.round(hp * (1 + weaponPerFloor * above * monsterHp)), atk: atk + Math.round(armorPerFloor * above * monsterAtk),
     evasion: 0.02, pursuit: stats.footwork / 65, xp: Math.round(hp * 0.35),
     col: monsterCol[floor]!.map((n) => Math.round(n * (MONSTER_DEARER[id] ?? 1))) as [number, number],
@@ -47,45 +51,45 @@ function species(floor: number, id: string, nameKo: string, look: MonsterDef['sp
 
 species(2, 'tremblingCow', '트렘블링 카우', 'cattle', 'charger', ratings(5,4,4,2,7,7), 55,23,1,2450,
   'strike', null, { thrust: 1.2 }, move('charge','짧은 들이받기','charge',1150,1.45,'앞발로 땅을 긁고 직선으로 달린다. 준비 중 소드 스킬로 끊을 수 있다.'), '사바나 우유');
-species(2, 'tremblingOx', '트렘블링 옥스', 'cattle', 'charger', ratings(6,3,5,2,11,13), 82,28,2,2650,
+species(2, 'tremblingOx', '트렘블링 옥스', 'ox', 'charger', ratings(6,3,5,2,11,13), 82,28,2,2650,
   'thrust', null, { thrust: 0.85, slash: 1.2 }, move('charge','뿔 쓸어올리기','charge',1450,1.85,'양 뿔을 지면에 대고 가속한다. 돌진이 끝나면 긴 빈틈이 생긴다.'), '질긴 황소 고기');
-species(2, 'redSpottedBeetle', '레드 스포티드 비틀', 'insect', 'bulwark', ratings(4,4,5,3,14,7), 72,25,3,2400,
+species(2, 'redSpottedBeetle', '레드 스포티드 비틀', 'spotted', 'bulwark', ratings(4,4,5,3,14,7), 72,25,3,2400,
   'bite','fangs',{ slash: 0.7, strike: 1.45 }, move('shellRam','등딱지 밀기','strike',900,1.4,'머리를 등딱지 아래로 숨긴다. 타격으로 갑각을 깨뜨리기 좋다.'), '붉은 반점 갑각');
-species(2, 'windWasp', '윈드 와스프', 'insect', 'stinger', ratings(14,12,10,5,2,4), 42,22,0,1750,
+species(2, 'windWasp', '윈드 와스프', 'paleWasp', 'stinger', ratings(14,12,10,5,2,4), 42,22,0,1750,
   'thrust',null,{ thrust: 1.4 }, move('dive','역풍 급강하','thrust',650,1.4,'날갯소리가 끊기자마자 급강하한다. 짧은 준비 동작은 끊을 수 없다.'), '바람벌의 날개');
 
 // the forest terraces under the city, the gorge and the foot of the tower (A54)
-species(2, 'ledgeJackal', '벼랑 승냥이', 'canine', 'skirmisher', ratings(10,11,6,7,4,6), 50,22,1,1800,
+species(2, 'ledgeJackal', '벼랑 승냥이', 'jackal', 'skirmisher', ratings(10,11,6,7,4,6), 50,22,1,1800,
   'bite','fangs',{ sweep: 1.35, thrust: 0.9 }, move('flank','벼랑 타기','bite',600,1.35,'한 단 위의 바위로 올라섰다가 옆에서 뛰어내린다. 준비가 짧아 끊을 수 없지만 휩쓸기에 걸리기 쉽다.'), '승냥이 꼬리털');
-species(2, 'corkVine', '코르크 덩굴', 'plant', 'sprayer', ratings(4,1,8,9,9,5), 74,23,2,2450,
+species(2, 'corkVine', '코르크 덩굴', 'cork', 'sprayer', ratings(4,1,8,9,9,5), 74,23,2,2450,
   'strike','vine',{ slash: 1.35, strike: 0.75 }, move('acidSpit','껍질 가루','spray',950,1.2,'껍질을 터뜨려 가루를 뿌린다. 가루는 가드를 통과한다. 기술 추론 후 회피 위주로 싸우면 가루의 피해가 절반이 된다.','foam'), '코르크 껍질','두드리면 튕깁니다. 줄기를 베고, 가루가 날리면 막지 말고 비키세요.');
-species(2, 'hornDrover', '뿔몰이', 'humanoid', 'charger', ratings(8,7,7,6,10,10), 78,26,2,2350,
+species(2, 'hornDrover', '뿔몰이', 'drover', 'charger', ratings(8,7,7,6,10,10), 78,26,2,2350,
   'thrust',null,{ slash: 1.25, sweep: 1.1, thrust: 0.85 }, move('charge','숙인 뿔 돌진','charge',800,1.5,'뿔을 숙이자마자 한 줄로 달린다. 준비가 짧아 끊을 수 없고, 지나친 직후에 옆구리가 빈다.'), '몰이꾼의 채찍끈');
-species(2, 'lesserTaurusStriker', '레서 토러스 스트라이커', 'humanoid', 'bruiser', ratings(6,5,8,6,13,14), 94,29,3,2600,
+species(2, 'lesserTaurusStriker', '레서 토러스 스트라이커', 'bullman', 'bruiser', ratings(6,5,8,6,13,14), 94,29,3,2600,
   'strike',null,{ slash: 1.25, thrust: 1.1, strike: 0.8 }, move('heavyCleave','쌍수 내려찍기','slam',1250,1.8,'두 손으로 망치를 머리 위까지 들었다가 내려찍는다. 긴 준비 중에 소드 스킬을 맞히면 끊긴다.'), '짧은 뿔 조각','망치가 머리 위로 올라가면 소드 스킬로 끊으세요.');
-species(2, 'taurusRingHurler', '토러스 링헐러', 'humanoid', 'stinger', ratings(8,6,14,8,6,9), 66,25,1,2200,
+species(2, 'taurusRingHurler', '토러스 링헐러', 'ringer', 'stinger', ratings(8,6,14,8,6,9), 66,25,1,2200,
   'strike',null,{ thrust: 1.3, charge: 1.2, slash: 0.9 }, move('ringThrow','고리 던지기','strike',800,1.5,'고리를 머리 위로 돌리다가 던진다. 준비가 짧아 끊을 수 없지만, 던진 뒤에는 한동안 빈손이다.'), '투척 고리','고리가 돌기 시작하면 찌르기나 돌진으로 거리를 지우세요.');
-species(2, 'taurusIronGuard', '토러스 아이언가드', 'humanoid', 'bulwark', ratings(5,4,8,3,17,9), 98,25,4,2500,
+species(2, 'taurusIronGuard', '토러스 아이언가드', 'bullguard', 'bulwark', ratings(5,4,8,3,17,9), 98,25,4,2500,
   'slash','blade',{ strike: 1.45, slam: 1.2, slash: 0.75 }, move('shove','철갑 밀치기','strike',950,1.4,'철갑을 앞으로 세운 뒤 어깨로 민다. 준비 중에 소드 스킬로 끊을 수 있다.'), '녹슨 철갑 조각');
 
 // the wet pasture, the white caves, the top of the table mountain and the arena (A75)
-species(2, 'cattleGadfly', '쇠등에', 'insect', 'skirmisher', ratings(13,14,8,8,2,6), 46,22,0,1750,
+species(2, 'cattleGadfly', '쇠등에', 'gadfly', 'skirmisher', ratings(13,14,8,8,2,6), 46,22,0,1750,
   'bite','fangs',{ sweep: 1.35, thrust: 0.9 }, move('latch','등에 달라붙기','bite',600,1.4,'소리 없이 뒤로 돌아 등에 붙는다. 준비가 짧아 끊을 수 없지만, 붙기 직전에 날갯소리가 뚝 그친다. 휩쓸기로 등 뒤를 비우면 떨어진다.'), '비치는 날개');
-species(2, 'mireBuffalo', '진흙 물소', 'cattle', 'bruiser', ratings(4,3,5,3,15,13), 90,27,3,2700,
+species(2, 'mireBuffalo', '진흙 물소', 'buffalo', 'bruiser', ratings(4,3,5,3,15,13), 90,27,3,2700,
   'strike',null,{ slash: 1.2, thrust: 1.1, strike: 0.8 }, move('heavyCleave','진흙째 뒤엎기','slam',1400,1.75,'앞발을 빼 들고 진흙째 내려찍는다. 긴 준비 중에 소드 스킬을 맞히면 끊긴다.'), '넓은 뿔테','앞발이 진흙에서 빠지면 곧 내려찍습니다. 그때 끊으세요.');
-species(2, 'backStepper', '뒷걸음꾼', 'humanoid', 'skirmisher', ratings(12,13,9,15,4,6), 64,24,1,1950,
+species(2, 'backStepper', '뒷걸음꾼', 'sneak', 'skirmisher', ratings(12,13,9,15,4,6), 64,24,1,1950,
   'slash','blade',{ sweep: 1.3, charge: 1.15, thrust: 0.9 }, move('snatch','뒤로 낚아채기','strike',650,0.9,'등을 보이고 걸어 들어와 주머니를 잡아채고 간다. 가드 없이 맞으면 이 개체의 콜 보상이 절반이 된다. 기술 추론 후 방어 위주로 싸우면 지킬 수 있다.','snatch'), '거꾸로 댄 신발창');
-species(2, 'rindMold', '굴 곰팡이', 'slime', 'sprayer', ratings(2,2,8,10,11,6), 78,24,2,2500,
+species(2, 'rindMold', '굴 곰팡이', 'mould', 'sprayer', ratings(2,2,8,10,11,6), 78,24,2,2500,
   'strike',null,{ slash: 1.3, sweep: 1.1, strike: 0.75 }, move('acidSpit','포자 터뜨리기','spray',1000,1.25,'겉이 하얗게 부풀다가 포자를 터뜨린다. 포자는 가드를 통과한다. 기술 추론 후 회피 위주로 싸우면 포자의 피해가 절반이 된다.','foam'), '하얀 껍질','겉이 부풀면 막지 말고 비키세요.');
-species(2, 'bronzeQuill', '청동깃새', 'bird', 'stinger', ratings(13,10,14,6,6,9), 66,26,2,2050,
+species(2, 'bronzeQuill', '청동깃새', 'bronzeBird', 'stinger', ratings(13,10,14,6,6,9), 66,26,2,2050,
   'thrust',null,{ strike: 1.3, thrust: 1.15, slash: 0.85 }, move('quillRain','깃 쏟기','sweep',950,1.5,'날개를 활짝 펴고 쇠로 된 깃을 비처럼 쏟는다. 펴는 동안 소드 스킬로 끊을 수 있고, 쏟은 뒤에는 한동안 날지 못한다.'), '청동 깃','날개를 활짝 펴면 깃이 쏟아집니다. 그 전에 끊으세요.');
-species(2, 'skyOx', '고원 하늘소', 'beetle', 'bulwark', ratings(6,5,8,4,16,11), 92,25,4,2500,
+species(2, 'skyOx', '고원 하늘소', 'longhorn', 'bulwark', ratings(6,5,8,4,16,11), 92,25,4,2500,
   'bite','fangs',{ strike: 1.45, slam: 1.2, slash: 0.7 }, move('shellRam','더듬이 걸기','strike',900,1.45,'긴 더듬이로 발목을 걸고 등딱지로 민다. 준비 중에 소드 스킬로 끊을 수 있다. 베기는 등딱지에서 미끄러진다.'), '마디진 더듬이');
-species(2, 'netFighter', '그물잡이', 'humanoid', 'stinger', ratings(11,10,13,10,6,8), 74,26,1,2150,
+species(2, 'netFighter', '그물잡이', 'netter', 'stinger', ratings(11,10,13,10,6,8), 74,26,1,2150,
   'thrust',null,{ thrust: 1.3, sweep: 1.15, slam: 0.85 }, move('netCast','그물 던지기','spray',950,0.75,'그물을 머리 위로 돌리다 덮어씌운다. 막을 수 없고 다음 행동이 늦어진다. 이 기술을 추론한 뒤 찌르기를 적중시키면 그물을 쥔 손이 풀려, 해당 개체는 더 던지지 못한다.','web'), '해진 그물','그물이 돌기 시작하면 손을 노려 찌르세요.');
-species(2, 'hornMask', '소머리 검투사', 'humanoid', 'bruiser', ratings(8,8,10,9,13,14), 96,29,3,2550,
+species(2, 'hornMask', '소머리 검투사', 'gladiator', 'bruiser', ratings(8,8,10,9,13,14), 96,29,3,2550,
   'slash','blade',{ thrust: 1.25, strike: 1.1, slash: 0.8 }, move('heavyCleave','관중을 향한 일격','slam',1350,1.8,'무기를 높이 들고 빈 관중석을 한 번 돌아본 뒤 내려친다. 긴 준비 중에 소드 스킬을 맞히면 끊긴다.'), '금 간 뿔 가면','빈 관중석을 돌아볼 때 소드 스킬로 끊으세요.');
-species(2, 'arenaBull', '모래판 싸움소', 'cattle', 'charger', ratings(9,7,6,4,12,15), 88,28,2,2450,
+species(2, 'arenaBull', '모래판 싸움소', 'fightingBull', 'charger', ratings(9,7,6,4,12,15), 88,28,2,2450,
   'thrust',null,{ slash: 1.25, sweep: 1.1, thrust: 0.85 }, move('charge','모래판 돌진','charge',1100,1.65,'옆모습을 보이며 서 있다가 고개를 낮추고 곧게 달려온다. 준비 중에 소드 스킬로 끊을 수 있고, 벽에 부딪히면 긴 빈틈이 생긴다.'), '붉은 천 조각');
 
 species(3, 'treantSapling', '트렌트 새플링', 'plant', 'bruiser', ratings(5,2,6,13,8,7), 73,25,1,2450,
@@ -249,7 +253,7 @@ zone(2,'arena','무너진 투기장','ruins',{},
 
 /** The named one of floor 2's stories (A47, A54). It stands on no ground's table: only whoever is after it meets it. */
 UPPER_MONSTERS.oneHorn = {
-  named: { company: 'tremblingCow' }, role: 'charger', id: 'oneHorn', nameKo: '외뿔', sprite: 'beast', art: 'cattle', canon: false, nativeFloor: 2, level: 2,
+  named: { company: 'tremblingCow' }, role: 'charger', id: 'oneHorn', nameKo: '외뿔', sprite: 'beast', art: 'oneHorn', canon: false, nativeFloor: 2, level: 2,
   stats: ratings(8,7,10,6,16,16), hp: 290, atk: 33, def: 4, intervalMs: 2400, evasion: 0.03, pursuit: 0.15,
   xp: 180, col: [60, 90], drops: [{ itemId: 'tremblingOxMaterial', chance: 1 }],
   attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 600, recoverMs: 700, breakable: true },
@@ -258,6 +262,21 @@ UPPER_MONSTERS.oneHorn = {
   abilities: [{ id: 'charge', kind: 'charge', attack: { pattern: 'charge', weapon: null }, nameKo: '외뿔 받기',
     factKo: '고개를 한쪽으로 기울이고 길게 달려온다. 준비가 길어 소드 스킬로 끊을 수 있고, 빗나가면 한참 뒤에야 멈춘다.', chance: 0.3, power: 1.8,
     telegraphed: true, timing: { windupMs: 1300, recoverMs: 1700, breakable: true } }],
+};
+/** Whoever won thirty-nine times in the arena and has waited for the fortieth since (A78): looks at the empty seats before it strikes. */
+UPPER_MONSTERS.thirtyNine = {
+  named: {}, role: 'bruiser', id: 'thirtyNine', nameKo: '서른아홉', sprite: 'humanoid', art: 'champion', canon: false, nativeFloor: 2, level: 2,
+  stats: ratings(11,10,14,10,16,16), hp: 460, atk: 40, def: 5, intervalMs: 2300, evasion: 0.05, pursuit: 0.1,
+  xp: 260, col: [110, 160], drops: [{ itemId: 'hornMaskMaterial', chance: 1 }],
+  attack: { pattern: 'slash', weapon: 'blade' }, timing: { windupMs: 500, recoverMs: 650, breakable: true },
+  affinity: { thrust: 1.25, strike: 1.1, slash: 0.85 },
+  hintKo: '관중석을 돌아보는 버릇이 있습니다. 그때 파고드세요.',
+  abilities: [{ id: 'heavyCleave', kind: 'heavyCleave', attack: { pattern: 'slam', weapon: 'blade' }, nameKo: '마지막 줄까지 보이게',
+    factKo: '무기를 머리 위로 세워 들고 관중석의 맨 윗줄을 본 뒤에 내려친다. 준비가 길어 소드 스킬로 끊을 수 있고, 친 뒤에는 박수를 기다리듯 멈춰 선다.', chance: 0.28, power: 1.8,
+    telegraphed: true, timing: { windupMs: 1350, recoverMs: 1800, breakable: true } },
+  { id: 'charge', kind: 'charge', attack: { pattern: 'charge', weapon: 'blade' }, nameKo: '소에게 배운 돌진',
+    factKo: '옆모습을 보이고, 고개를 낮추고, 발로 모래를 한 번 긁은 다음 곧게 달려온다. 셋을 세는 동안 끊거나 비킬 수 있다.', chance: 0.18, power: 1.6,
+    telegraphed: true, timing: { windupMs: 1200, recoverMs: 1500, breakable: true } }],
 };
 const ZUMFUT = GATES[3]!.id, KILN = 'f3-kiln-hollow', DESSEL = 'f3-dessel';
 const mist = zone(3,'mist','길 잃는 안개 숲','forest',{ treantSapling: 60, roaringWolf: 40 },

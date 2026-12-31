@@ -481,8 +481,15 @@ export type StageEventView = StagePayload & {
 /** Backdrop family of a field, and silhouette family of what lives there. Generic on purpose: neither says more than a sighting. */
 export const FIELD_SCENES = ['meadow', 'forest', 'ruins', 'crag', 'marsh'] as const;
 export type FieldScene = (typeof FIELD_SCENES)[number];
-export const MONSTER_SPRITES = ['beast', 'goat', 'canine', 'bird', 'plant', 'humanoid', 'insect', 'beetle', 'worm', 'slime', 'elemental', 'cattle', 'bullLord', 'bullLordHurt', 'boarLord', 'boarLordBare', 'boarLordRooted'] as const;
-export type MonsterSprite = (typeof MONSTER_SPRITES)[number];
+export const MONSTER_BODIES = ['beast', 'goat', 'canine', 'bird', 'plant', 'humanoid', 'insect', 'beetle', 'worm', 'slime', 'elemental'] as const;
+/** The body plan of a creature: what a hunter learns to read, and what is drawn when it has no look of its own. */
+export type MonsterBody = (typeof MONSTER_BODIES)[number];
+/** Looks of their own over one of those bodies. */
+export const MONSTER_LOOKS = ['cattle', 'bullLord', 'bullLordHurt', 'boarLord', 'boarLordBare', 'boarLordRooted',
+  'bullman', 'bullguard', 'ringer', 'drover', 'netter', 'gladiator', 'champion', 'sneak', 'looter', 'tagger', 'slinger', 'snarer', 'greybeard',
+  'spotted', 'longhorn', 'gadfly', 'buffalo', 'fightingBull', 'bronzeBird', 'mould',
+  'mole', 'newt', 'bat', 'heron', 'cork', 'greatPlant', 'boulders', 'ox', 'oneHorn', 'woodWolf', 'jackal', 'greyMuzzle', 'greenWasp', 'paleWasp'] as const;
+export type MonsterSprite = MonsterBody | (typeof MONSTER_LOOKS)[number];
 
 type StagePayload =
   | { t: number; k: 'enc'; variant?: 'flower' | 'fruit'; name: string; sprite: MonsterSprite; amb: boolean; scout?: boolean; pack?: number; continuing?: boolean; level?: number; /** the leader of its kind (A63); its name says so as well */ chief?: 1; /** a great beast of the field (A76): beaten, it leaves wounded */ great?: 1; /** its HP fraction as it steps up, when it was hurt before */ m?: number;

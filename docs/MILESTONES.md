@@ -213,6 +213,17 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
 
+## Floors 1 and 2 made rich (A75–A79, 2026-12-31)
+Asked for by the owner. What the two floors had was counted first; what was missing was a second floor as wide as the first, something everybody does together outside a raid, a reason to look at the map, and stories to smile at.
+- [x] A75: floor 2 has four more grounds, a third village (하얀굴), nine species and two companions, with their foods, chests, errands and incidents ([floors-2-5.md](floors-2-5.md)).
+- [x] A76: one great beast on each of the two floors, wounded by many hunts and brought down once ([WORLD.md](WORLD.md) §7). Migration `0037_beasts`.
+- [x] A77: 52 places to come upon while hunting; they leave knowledge or begin a story ([WORLD.md](WORLD.md) §8). No migration.
+- [x] A78: nine stories that begin at such places or in the new villages ([QUESTS.md](QUESTS.md) §7-1). Those of floor 1 give no XP. No migration.
+- [x] A79: every species and named monster of the two floors has a picture of its own ([floors-2-5.md](floors-2-5.md), 생김새). No migration; no fight comes out otherwise.
+- [x] Found on the way: a death in a raid named whoever struck last, even when that was a moment after the fall. It now names who struck the fighter down.
+- [x] Tests: `looks.test.ts`, `sights.test.ts`, `sights.api.test.ts`, `beasts.api.test.ts`, `stories.test.ts`; `tests/e2e/{beasts,sights,found-stories}.spec.ts`.
+- [ ] The species of floors 3 to 5 are still drawn after their body plan.
+
 ## Where one stays (A74, 2026-12-31)
 The page that is open longest said 대기 중 beside three select boxes. The rule is in [GAME_DESIGN.md](GAME_DESIGN.md) §3.1.
 - [x] At rest the character is seen in a room, one for each of the 19 towns of floors 1 to 5, with the player's own hour in the window. No migration.
