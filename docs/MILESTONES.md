@@ -224,7 +224,18 @@ Asked for by the owner: "지금 사냥터가 몬스터가 다 똑같잖아." Cou
 - [x] More to tell, and no longer pages on a phone: what a ground's creatures do opens at a touch, one at a time; 32 species stand two to a row in the encyclopedia; opened chests stand behind their heading. Every ground's map keeps to three screens with five floors known (eight of fourteen did not, two of those before this).
 - [x] The hunting page told what a move does after one sight of it, the encyclopedia only from a guess on. Both now do what the encyclopedia did, or a manner would have been given away.
 - [x] Tests: `manners.test.ts`, `looks.test.ts`, `foe-motion.test.ts`, `monster-moves.test.ts`, `hunting.api.test.ts`, `tests/e2e/creatures.spec.ts`. No migration.
-- [ ] Floors 2 to 5 have not been looked at in this way. Floor 2 has five pairs of species that fight alike, one of its grounds has nothing of its own, and the species of floors 3 to 5 are still drawn after their body plan.
+- [x] Floor 2 has been looked at in the same way: A89, below.
+
+## Creatures of its own for every ground of floor 2 (A89, 2027-01-02)
+The owner's word after floor 1: "2층도 하기." Counted first again: 19 species, but 14 different fights. Five pairs differed by name and picture alone, the savanna one comes up to had nothing of its own, and the jackal and the wasp each lived on three grounds.
+- [x] Eight species, one or two to a ground, and ten of the older ones fight in a way of their own now. 27 species, 27 different fights, and two or three creatures on every ground that are met nowhere else ([floors-2-5.md](floors-2-5.md), 사냥터마다 다른 짐승).
+- [x] Where floor 1 teaches how a blow is met, floor 2 asks when a Sword Skill is used. Five more manners (`past`, `lurk`, `grow`, `flight`, `feign`), an eye for the technique one uses most (`keen`) and a call that brings another kind ([GAME_DESIGN.md](GAME_DESIGN.md) 5.1.1b). Small and pure: nothing new is kept in the saved hunt, no roll is made for a creature without them, and what a hunt comes to is the same however often it is settled.
+- [x] Nothing is taken from anybody when something gets away, and neither leaders nor named ones do. Found on the way and mended: a hunter low on HP no longer runs from what lies there playing dead, and the encyclopedia no longer promises to get out of the way of what is no blow (a call, playing dead, what makes off).
+- [x] A picture for each of the eight (`secondFloorFoeArt.ts`), ten more motions (27 in all), eight places that give a habit away (70 on the two floors, [WORLD.md](WORLD.md) §8).
+- [x] Seven errands and a dish for what they leave ([QUESTS.md](QUESTS.md) §8, [LIFE_SKILLS.md](LIFE_SKILLS.md)).
+- [x] Col and XP moved by −4 to +8 % on the nine grounds; 44 deaths in 18,000 hours alone before, 52 after, which is chance. Measured on the rules of A87 and A88, a thousand hours a cell.
+- [x] Tests: `manners-floor2.test.ts`, `upperFloors.test.ts`, `monster-moves.test.ts`, `foe-art.test.ts` (every look and place is drawn on a canvas that writes down what it is told), `foe-motion.test.ts`, `tests/e2e/creatures.spec.ts`. No migration.
+- [ ] Floors 3 to 5 have not been looked at in this way, and their species are still drawn after their body plan. They open only after floor 2's boss, which is not built yet.
 
 ## So that the game goes on, and people can be called to it (A81, A82, 2026-12-31)
 Asked for by the owner: Google in the place of accounts without end, a game that is still there after the free database has ended, people who can be invited, and something to learn from those who come.

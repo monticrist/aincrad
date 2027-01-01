@@ -79,8 +79,8 @@ export function monsterMoves(m: MonsterDef, facts: Map<string, KnownFact>): Mons
     });
   };
   add('basic', 'attack', 'basic', ko.hunting.moves.basic, PATTERN_NAMES[m.attack.pattern], m.timing, false);
-  // numbered by what is sent, not by the species' full list: a gap would tell of a move not yet seen
-  for (const ab of m.abilities) add(`move-${out.filter((x) => x.key !== 'basic').length}`, `ability:${ab.id}`, ab.id, ab.nameKo, ab.attack ? PATTERN_NAMES[ab.attack.pattern] : null, ab.timing, Boolean(ab.unblockable), ab.manner);
+  // numbered by what is sent, not by the species' full list: a gap would tell of a move not yet seen. Playing dead is no move to time (A89).
+  for (const ab of m.abilities) if (ab.manner !== 'feign') add(`move-${out.filter((x) => x.key !== 'basic').length}`, `ability:${ab.id}`, ab.id, ab.nameKo, ab.attack ? PATTERN_NAMES[ab.attack.pattern] : null, ab.timing, Boolean(ab.unblockable), ab.manner);
   return out;
 }
 

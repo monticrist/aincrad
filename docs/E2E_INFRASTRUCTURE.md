@@ -36,6 +36,14 @@ every threshold at 0. If a rule or balance change alters an outcome, that test o
 the seed with the same route sequence, and try it at many hours over some days: the grounds change with the clock (A55), and a
 seed that holds now may not hold tonight. Never weaken the rules or the assertions to keep a seed.
 
+## Pages that depend on the hour
+
+The world turns every six hours (A55), and so do the goods of the travelling trader. `layout.spec.ts` can therefore fail at one hour and pass at the next:
+on a phone, with everybody out hunting, `/inventory?view=shop` is 3.03 screens high (the limit is 3) while the trader has both a one-handed sword and
+크림 바른 검은 빵, which is one step in four. Seen on 2027-01-02 between 0:00 and 6:00 Korean time, with A89 and without it, and not mended there.
+The test stops at the first page that is too high and does not look at those after it. To see them, let the server's clock alone run a day ahead: a small
+module that replaces `Date` where `DATABASE_URL` is set, loaded through `NODE_OPTIONS="--import file:///…"`.
+
 ## Silent exit 127
 
 Symptom: `playwright test` exits with code 127 and prints nothing. Seen repeatedly during earlier sessions; the

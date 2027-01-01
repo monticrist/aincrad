@@ -5,7 +5,8 @@ import type { Confidence } from './knowledge.ts';
 /** Only facts the account already holds can make a move selectable. */
 export function moveConditions(mon: MonsterDef, known: (key: string) => Confidence | undefined) {
   const result: MoveCondition[] = [];
-  for (const ability of [null, ...mon.abilities]) {
+  // there is nothing to time a plan by in one that only plays dead (A89)
+  for (const ability of [null, ...mon.abilities.filter((ab) => ab.manner !== 'feign')]) {
     const move = ability?.id ?? 'basic';
     const confidence = known('monster:' + mon.id + ':' + (ability ? 'ability:' + move : 'attack'));
     if (!confidence) continue;

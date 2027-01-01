@@ -369,8 +369,12 @@ export type TraceEvent =
   | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
   /** a Sword Skill broken off by a hit during its startup */
   | { t: number; k: 'cut'; ss: string; i?: number }
-  /** the monster winds up an attack (w ms) aimed at companion `tgt` (omitted = the character) */
-  | { t: number; k: 'wind'; ab: string | null; w: number; tgt?: number }
+  /**
+   * the monster winds up an attack (w ms) aimed at companion `tgt` (omitted = the character). `sprung`: what it lay in wait for has
+   * come, and the blow it was winding up already falls `w` ms from now; `grown`: how often it has done this before in the fight, where
+   * that makes it harder (A89)
+   */
+  | { t: number; k: 'wind'; ab: string | null; w: number; tgt?: number; sprung?: 1; grown?: number }
   /** a hunter starts an action: `d` = committed ms, `s` = startup of a technique; `i` = companion (omitted = character) */
   | { t: number; k: 'act'; a: 'skill' | 'basic' | 'wait'; d: number; s?: number; ss?: string; i?: number }
   /** a Sword Skill landing during a breakable wind-up cancelled it (`by` = companion index; omitted = the character) */
@@ -398,6 +402,8 @@ export type TraceEvent =
   | { t: number; k: 'kill'; h: number; effort: number; col: number; drops: string[]; xp: number }
   | { t: number; k: 'dead' }
   | { t: number; k: 'reset' }
+  /** the enemy in front has made off, and left nothing behind (A89) */
+  | { t: number; k: 'gone' }
   /** `ring`: slipped out of a ring of enemies before it closed (A48) */
   | { t: number; k: 'avoid'; ok: boolean; ring?: 1 }
   /** one bout of a rest (A48): why, at a known camp spot or in hiding, how many bouts of settling in are left (this one
@@ -1390,12 +1396,12 @@ class Pass {
    * Picks the technique for this attack from the rotation. Known affinity overrides the rotation order: a technique
    * the monster is known to be weak to comes first, and one it is known to resist is skipped while another remains.
    */
-  chooseSwordSkill<T extends SwordSkillDef>(rotation: readonly T[], turn: number, mon: MonsterDef, readId: string | null = null): T | undefined {
+  chooseSwordSkill<T extends SwordSkillDef>(rotation: readonly T[], turn: number, mon: MonsterDef, read: readonly string[] = []): T | undefined {
     if (rotation.length === 0) return undefined;
     const band = (s: T) => this.knownBand(mon, playerAttack(this.s.weapon.type, s.id).pattern);
     const order = rotation.map((_, i) => rotation[(turn + i) % rotation.length]!);
     // A technique the monster has started to read is set aside for one turn when another usable one exists (A31).
-    const fresh = order.filter((s) => s.id !== readId);
+    const fresh = order.filter((s) => !read.includes(s.id));
     const pool = fresh.some((s) => band(s) !== 'resist') ? fresh : order;
     return pool.find((s) => band(s) === 'weak') ?? pool.find((s) => band(s) !== 'resist') ?? pool[0];
   }
@@ -1460,7 +1466,9 @@ class Pass {
         if (this.rng.next() < observationChance(`monster:${mon.id}:interval`)) this.addFragment(`monster:${mon.id}:interval`);
         const seen = mon.abilities.find((ab) => this.rng.next() < ab.chance);
         if (seen) this.observe(mon, seen, true, tracking);
-        if (mon.front && this.rng.next() < mon.front.chance) this.addFragment(`monster:${mon.id}:ability:${mon.front.id}`);
+        for (const habit of [mon.front, mon.keen]) {
+          if (habit && this.rng.next() < habit.chance) this.addFragment(`monster:${mon.id}:ability:${habit.id}`);
+        }
       }
       return;
     }
@@ -1703,6 +1711,21 @@ class Pass {
     const done = new Map<string, number>();
     /** what is being settled was thrown: caught on a weapon, it flies back */
     let flying = false;
+    /** the move being settled, when it is one that runs on past whoever is not there (A89) */
+    let passing: string | null = null;
+    /** the front one has been seen to see through a technique */
+    let keenMet = false;
+    /** the front one has played dead already, and lies there until then (0: it does not) */
+    let shammed = false, lying = 0;
+    /** a leader, one with a name and what an alarm has called neither run nor play dead: somebody came for them */
+    const stays = () => !!mon.chief || !!mon.named || !!this.alarm;
+    /** whether a move is open to it now: not one too often, and no flight before it is badly hurt */
+    const ready = (ab: MonsterAbility) => !(ab.limit && (done.get(ab.id) ?? 0) >= ab.limit) && ab.manner !== 'feign'
+      && (ab.manner !== 'flight' || (!stays() && monHp <= maxMonHp * H.manner.flightBelow));
+    /** it lies in wait for hunter `i` to be bound by a technique */
+    const stalks = (i: number) => cast?.ability?.manner === 'lurk' && !cast.sprung && cast.tgt === i;
+    /** the character knows that, and what it waits for */
+    const wary = () => stalks(0) && knowsMove(cast!.ability!.id);
     const comingAs = () => (cast && t < cast.landAt ? cast.ability?.manner : undefined);
     const aloft = () => comingAs() === 'aloft';
     /** out of reach, or behind its quills: whoever knows the move holds its blow until it is over */
@@ -1909,6 +1932,7 @@ class Pass {
 
     // ---- the monster's current attack: wind-up until landAt, aimed at tgt (`cover`: a partner stepped in front)
     type Cast = { ability: MonsterAbility | null; timing: MoveTiming; startedAt: number; landAt: number; tgt: number; cover?: number;
+      /** what it lay in wait for has come (A89) */ sprung?: true;
       /** of several blows, which one this is, whom it has hold of, and whose guard is up already (A86) */ nth?: number; held?: number; braced?: number; responseChecked?: boolean; featureHeld?: boolean; planHeld?: boolean; stage?: CueStage; errMs?: number };
     let cast = null as Cast | null;
     let failedFlights = 0;
@@ -1918,6 +1942,8 @@ class Pass {
       ({ base, evade: defense ? sidestep(defense, pattern, agility) : mon.evasion, roll, read });
     const resolveAim = (shot: Aim, punishable = false) => {
       if (aloft()) return false;
+      // what lies there as if dead gets out of nobody's way (A89)
+      if (lying) return true;
       const locked = defense && (cast || t < recoveryUntil || t < monStunUntil);
       const chance = clamp(shot.base - (locked ? 0 : shot.evade), 0.3, 0.98);
       const accuracy = punishable ? Math.min(0.98, chance + H.punish.accuracy) : chance;
@@ -1953,6 +1979,8 @@ class Pass {
       this.ev({ t, k: 'break', ab: cast.ability?.id ?? null, ...(by ? { by } : {}) });
       this.log(`${mon.nameKo}의 ${withParticle(cast.ability?.nameKo ?? '공격', '을', '를')} 소드 스킬로 끊음`);
       recoveryUntil = monNext = monSeen = t + cast.timing.recoverMs;
+      // what had grown with every time it was done begins anew (A89)
+      if (cast.ability?.manner === 'grow') done.delete(cast.ability.id);
       cast = null;
       addHate(by, H.hate.breakBonus);
       return true;
@@ -2042,6 +2070,11 @@ class Pass {
       // It has closed on nothing: there is nobody for the rest of it. And a guard that is up stays up for the rest of a flurry.
       if (!wing && !met && cast?.ability?.manner === 'grip') cast = null;
       if (!wing && met && cast?.ability?.manner === 'flurry') cast.braced = i;
+      // It has run on past, and until it has turned round its side is open (A89).
+      if (!wing && !met && passing) {
+        foeRecovery = recoveryUntil;
+        foeRecoveryCue = { from: t, fact: `monster:${mon.id}:ability:${passing}` };
+      }
       if (!wayed[i]) return;
       if (met) {
         if (hasWay(waysOf(i), 'riposte')) echoes.push({ at: t + 2 * H.tickMs, i, power: WAYS_AT.riposte.power, way: 'riposte', ...(wing && { wing }) });
@@ -2128,6 +2161,22 @@ class Pass {
       if (learnStack > 0) this.ev({ t, k: 'read', who, ss: id, n: learnStack });
       return learnStack;
     };
+    /** the technique the character has used most of those it can use now: a keen eye has long known it (A89) */
+    const wonted = () => {
+      const uses = (id: string) => this.s.familiarity.swordSkills?.[id]?.seen ?? 0;
+      const most = unlockedNow().reduce<SwordSkillDef | null>((best, s) => (uses(s.id) > (best ? uses(best.id) : 0) ? s : best), null);
+      return most?.id ?? null;
+    };
+    /** what a technique begun now loses because the monster has met it before */
+    const seenThrough = (who: number, id: string) => {
+      if (who || !mon.keen || id !== wonted()) return readSkill(who, id) * H.learn.perStack;
+      if (!keenMet) {
+        keenMet = true;
+        this.addFragment(`monster:${mon.id}:ability:${mon.keen.id}`);
+      }
+      this.ev({ t, k: 'read', who, ss: id, n: H.learn.maxStacks });
+      return H.manner.keen;
+    };
 
     // ---- Switch: overlap preparations, or hand over to the next eligible partner.
     const switchMode = (i: number): SwitchMode => policy.switch === 'off' ? 'off'
@@ -2167,7 +2216,7 @@ class Pass {
     /** the wind-up of the next blow, as the character sees it or, knowing the rhythm, expects it; null: nothing to go by */
     const nextWindup = (): { from: number; to: number } | null => {
       // An enemy Sword Skill is for whoever has chosen to counter those (`interrupt`).
-      if (cast) return cast.landAt > t && cast.stage !== 'unnoticed' && !cast.ability?.swordSkill ? { from: t, to: cast.landAt } : null;
+      if (cast) return cast.landAt > t && cast.stage !== 'unnoticed' && !cast.ability?.swordSkill && !wary() ? { from: t, to: cast.landAt } : null;
       if (!this.known(`monster:${mon.id}:interval`)) return null;
       if (guessFor !== monSeen) { guessFor = monSeen; guessErr = (guessRng.next() * 2 - 1) * guessSpread; }
       const from = Math.max(t, monSeen + guessErr);
@@ -2681,7 +2730,7 @@ class Pass {
     const face = (next: MonsterDef) => {
       const timed = !!timetable;
       mon = next;
-      frontMet = false;
+      frontMet = keenMet = false;
       defense = monsterDefense(getMonster(mon.id)!, this.area.floor);
       policy = underCaptain({ ...this.encounterPolicy(mon), ...entered });
       speciesRule = !scouting && this.known(`monster:${mon.id}:sighted`) ? policy.monsterRules?.find(r => r.monsterId === mon.id) : undefined;
@@ -2715,6 +2764,68 @@ class Pass {
       this.log('전이 크리스털로 마을에 전이');
       this.ev({ t, k: 'crystal', done: true });
       return end('crystal');
+    };
+    /** The front enemy is gone from there: the next of the group takes its place, then whoever has been called. False: there is nobody left. */
+    const stepsUp = () => {
+      const next = flankTimers.shift() ?? (called.length ? { mon: called.shift()!, seen: false } : undefined);
+      if (!next) return false;
+      settlePractice();
+      const before = mon;
+      facing++;
+      if (next.mon !== mon) face(next.mon);
+      this.practice = new FieldPractice(mon, styleId);
+      // one of another species was already seen when the group came
+      if (!next.seen) this.observe(mon, undefined, scouting && !survey, tracking);
+      variant = undefined;
+      webDisabled = pocketPicked = frontMet = keenMet = shammed = false;
+      lying = 0;
+      // what the last one had made of its move is not this one's (A89)
+      for (const ab of mon.abilities) if (ab.manner === 'grow') done.delete(ab.id);
+      monHp = maxMonHp - Math.round(('hurt' in next && next.hurt) || 0);
+      whole = monHp / maxMonHp;
+      // Rotate same-tick priority without changing party indices, prep deadlines or explicit waits.
+      if (shared && allies.length > 1) firstAlly = (firstAlly + 1) % allies.length;
+      poise = freshPoise();
+      recoveryUntil = 0;
+      monStunUntil = 0;
+      foeRecovery = 0;
+      cast = null;
+      reading = undefined;
+      armor = { until: 0, pct: 0 };
+      bleeds = [];
+      monNext = monSeen = t + mon.intervalMs * 0.5;
+      this.log(mon.id === before.id ? `${mon.nameKo} 무리가 합류` : `뒤에 있던 ${withParticle(mon.nameKo, '과', '와')} 맞섬`);
+      this.ev({ t, k: 'enc', mon: mon.id, level: mon.level, pack: flankTimers.length + 1, continuing: true, amb: false, ...(monHp < maxMonHp && { m: frac() }), ...behind(), ...(scouting && { scout: true }) });
+      return true;
+    };
+    /** The front enemy got away (A89): nothing is taken from anybody, and nothing is left of it. Like `stepsUp`, whether the fight goes on. */
+    const makesOff = () => {
+      this.log(`${withParticle(mon.nameKo, '이', '가')} 달아남`);
+      this.ev({ t, k: 'gone' });
+      return stepsUp();
+    };
+    const partsWith = () => {
+      if (castEnd !== null) { t = castEnd; return finishCrystal(); }
+      return end('reset');
+    };
+    /** hunter `i` has begun a technique, or has not got over it yet */
+    const bound = (i: number) => i ? !!allies[i - 1]!.pending || t < allies[i - 1]!.stiff : pending !== null || (lockId !== null && t < stiffUntil);
+    /**
+     * The last one of its group, beaten, plays dead once (A89). Who does not know the trick lowers the weapon. Who knows it strikes once
+     * more, and so do companions, who have seen such things before; what bleeds gives itself away.
+     */
+    const playsDead = () => {
+      const trick = mon.abilities.find((ab) => ab.manner === 'feign');
+      if (!trick || shammed || stays() || flankTimers.length || called.length || this.rng.next() >= trick.chance) return false;
+      shammed = true;
+      monHp = 1;
+      cast = null;
+      lying = recoveryUntil = t + trick.timing.windupMs;
+      monNext = monSeen = lying + H.tickMs;
+      this.observe(mon, trick, scouting && !survey, tracking);
+      this.ev({ t, k: 'wind', ab: trick.id, w: trick.timing.windupMs });
+      if (!knowsMove(trick.id)) charNext = Math.max(charNext, lying + H.tickMs);
+      return true;
     };
     while (t < (first.chief || first.named?.great || this.alarm ? H.chief : H).maxFightMs || castEnd !== null) {
       t += H.tickMs;
@@ -2851,7 +2962,8 @@ class Pass {
       const lethalRisk = PSY.enabled && !scouting && this.condition() === 'composed' && lethalRiskSeen(this.s.hp, this.psy.largest);
       const urgentCrystal = policy.crystalAt !== null && this.s.crystals > 0 && this.area.crystalAllowed &&
         (this.hpFrac <= policy.crystalAt / 100 || this.condition() === 'panicked' || lethalRisk);
-      if ((free || urgentCrystal) && castEnd === null) {
+      // nobody runs from what lies there beaten, whether it is or not (A89)
+      if ((free || urgentCrystal) && castEnd === null && !lying) {
         const pct = this.hpFrac * 100;
         const p = policy;
         // Out of potions, the line at which it would have drunk one is where a hunter breaks away (A48).
@@ -2988,13 +3100,16 @@ class Pass {
         // ---- perception shared by every doctrine (pure: no RNG, no evidence)
         // When will an attack reach the character? The monster's hate values are not visible; who it is facing is.
         const charTargeted = cast ? cast.tgt === 0 : top() === 0;
-        const threatAt = (_sk: SwordSkillDef) => (cast && cast.tgt === 0 ? cast.landAt
+        const threatAt = (_sk: SwordSkillDef) => (wary() ? t : cast && cast.tgt === 0 ? cast.landAt
           : charTargeted ? Math.max(monSeen, t) + mon.timing.windupMs : Infinity);
         const breaks = (startup:number) => cast !== null && t + startup + H.breakMarginMs <= cast.landAt && expectsBreak();
         const rotationList = allowSkills ? swordSkillRotation(policy, unlocked) : [];
         // (closures update these; read them through a widened type)
         const key = learnKey as string | null;
-        const readId = key?.startsWith('0:') && (learnStack as number) >= 2 ? key.slice(2) : null;
+        /** techniques the monster reads, as far as the character can tell: another one goes first */
+        const aside = key?.startsWith('0:') && (learnStack as number) >= 2 ? [key.slice(2)] : [];
+        const wont = mon.keen && knowsMove(mon.keen.id) ? wonted() : null;
+        if (wont) aside.push(wont);
         // Reactive counter selection is distinct from the ordinary rotation.
         // A pinned skill or 'never' weight is still binding. With no explicit selection, all learned techniques are eligible.
         const assessReactive = (mode: SwordSkillUsage): ReactiveAssessment<SwordSkillDef> => {
@@ -3062,7 +3177,7 @@ class Pass {
               const readyAt = Math.ceil((cue.startedAt + lat.recallMs + lat.judgmentMs) / H.tickMs) * H.tickMs;
               // Not judged in time: the character commits to the step as planned.
               if (t < readyAt) return null;
-              if (this.openingKind(step.skill, t, cue.landAt, mon.id, stance.marginMs, breaks) !== null) return null;
+              if (this.openingKind(step.skill, t, wary() ? t : cue.landAt, mon.id, stance.marginMs, breaks) !== null) return null;
               dangerSeen = true;
               return { until: Math.ceil(cue.landAt / H.tickMs) * H.tickMs + H.tickMs, reasons: ['unsafeStep', 'visibleAttack'],
                 timing: { recallMs: lat.recallMs, judgmentMs: lat.judgmentMs, readyAt, deadline: cue.landAt } };
@@ -3143,7 +3258,7 @@ class Pass {
           const usage = forced ? { ...policy, swordSkills: 'opportunistic' as const, lowHpSwordSkills: 'same' as const } : policy;
           const wants = (sk: SwordSkillDef, evidence = !forced) => this.wantsSwordSkill(sk, attacks, t, threatAt(sk), monHp / maxMonHp, mon.id, usage, stance.marginMs, breaks, evidence);
           const safe = (sk: SwordSkillDef) => this.skillOpening(sk,t,threatAt(sk),mon.id,stance.marginMs,breaks);
-          let candidate = this.chooseSwordSkill(rotationList, ssTurn, mon, readId);
+          let candidate = this.chooseSwordSkill(rotationList, ssTurn, mon, aside);
           // Evaluate without training every hypothetical action. Only the actual choice earns evidence.
           const mode = this.usageNow(usage);
           let hasSafeTechnique = false;
@@ -3151,7 +3266,7 @@ class Pass {
             const options = unlocked.map(s => {
               const affinity = this.knownBand(mon,playerAttack(this.s.weapon.type,s.id).pattern);
               return { skill:{...s,startupMs:swordSkillEffect(this.s.familiarity,s).startupMs},
-                allowed:mode==='aggressive'||wants(s,false),safe:safe(s),read:s.id===readId,
+                allowed:mode==='aggressive'||wants(s,false),safe:safe(s),read:aside.includes(s.id),
                 affinity:affinity==='weak'?'weak' as const:affinity==='resist'?'resist' as const:affinity?'normal' as const:'unknown' as const };
             });
             hasSafeTechnique = options.some(s=>s.allowed&&s.safe);
@@ -3211,7 +3326,7 @@ class Pass {
           const bonus = attackBonus(this.s.familiarity, attack, 'use', a.anticipation);
           const adapt = this.knownBand(mon, attack.pattern) === 'weak' ? clamp(d8(a.adaptability) * 0.01, 0, 0.08) : 0;
           const base = H.hitBase + H.perPointAccuracy * d8(hitRating(a)) - pen + bonus + adapt + hitBonus(0);
-          const read = ss ? readSkill(0, ss.id) * H.learn.perStack : 0;
+          const read = ss ? seenThrough(0, ss.id) : 0;
           const shot = aim(base, attack.pattern, a.agility, this.rng.next(), read);
           this.s.familiarity = learnAttack(familiarity, { side: 'use', attack, swordSkillId: ss?.id }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
           const roll = 0.85 + this.rng.next() * 0.3;
@@ -3314,10 +3429,10 @@ class Pass {
         // Whoever goes out for hire has seen such things before.
         if (shielded()) { al.next = cast!.landAt + H.tickMs; continue; }
         if (shared && crowded(i)) { al.next = t + H.tickMs; this.r.roomWaits = (this.r.roomWaits ?? 0) + 1; continue; }
-        // The timeline is a timetable, exactly as for the character.
+        // The timeline is a timetable, exactly as for the character. But nobody who knows better binds itself before what waits for that (A89).
         const step = takeTimetableStep(al.a.chain, al.step, (id) => {
           const skill = al.a.skills.find((s) => s.id === id);
-          return skill ? { skill } : { blocked: 'skillNotUnlocked' };
+          return !skill ? { blocked: 'skillNotUnlocked' } : stalks(i) ? { blocked: 'skillsDisallowed' } : { skill };
         });
         al.step = step.next;
         this.decide({ actor: i, action: step.action, source: 'timetable', reasons: step.reasons, step: step.step,
@@ -3330,7 +3445,7 @@ class Pass {
           continue;
         }
         const use = step.skill;
-        const read = use ? readSkill(i, use.id) * H.learn.perStack : 0;
+        const read = use ? seenThrough(i, use.id) : 0;
         const hitRoll = this.rng.next();
         const pattern = use ? playerAttack(al.a.weapon, use.id).pattern : swing(al.a.weapon, i).pattern;
         const base = P.hitBase + H.perPointAccuracy * d8(al.a.accuracy ?? 8) + hitBonus(i);
@@ -3362,7 +3477,7 @@ class Pass {
       }
 
       // ---- monster defeated
-      if (monHp <= 0) {
+      if (monHp <= 0 && !playsDead()) {
         this.r.kills[mon.id] = (this.r.kills[mon.id] ?? 0) + 1;
         if (mon.named) this.s.quarry = this.s.quarry?.filter((id) => id !== mon.id);
         if (mon.chief) {
@@ -3400,43 +3515,24 @@ class Pass {
         }
         this.r.minHpFraction = Math.min(this.r.minHpFraction, this.hpFrac);
         this.ev({ t, k: 'kill', col, drops: got, xp: this.gainXp(xp), effort, h: Math.round(this.s.hp) });
-        const next = flankTimers.shift() ?? (called.length ? { mon: called.shift()!, seen: false } : undefined);
-        if (next) {
-          settlePractice();
-          const beaten = mon;
-          facing++;
-          if (next.mon !== mon) face(next.mon);
-          this.practice = new FieldPractice(mon, styleId);
-          // one of another species was already seen when the group came
-          if (!next.seen) this.observe(mon, undefined, scouting && !survey, tracking);
-          variant = undefined;
-          webDisabled = pocketPicked = frontMet = false;
-          monHp = maxMonHp - Math.round(('hurt' in next && next.hurt) || 0);
-          whole = monHp / maxMonHp;
-          // Rotate same-tick priority without changing party indices, prep deadlines or explicit waits.
-          if (shared && allies.length > 1) firstAlly = (firstAlly + 1) % allies.length;
-          poise = freshPoise();
-          recoveryUntil = 0;
-          monStunUntil = 0;
-          foeRecovery = 0;
-          cast = null;
-          reading = undefined;
-          armor = { until: 0, pct: 0 };
-          bleeds = [];
-          monNext = monSeen = t + mon.intervalMs * 0.5;
-          this.log(mon.id === beaten.id ? `${mon.nameKo} 무리가 합류` : `뒤에 있던 ${withParticle(mon.nameKo, '과', '와')} 맞섬`);
-          this.ev({ t, k: 'enc', mon: mon.id, level: mon.level, pack: flankTimers.length + 1, continuing: true, amb: false, ...(monHp < maxMonHp && { m: frac() }), ...behind(), ...(scouting && { scout: true }) });
-          continue;
-        }
+        if (stepsUp()) continue;
         // The last enemy may fall to a companion or bleed during the two-second channel.
         if (castEnd !== null) { t = castEnd; return finishCrystal(); }
         return end('won');
       }
+      // ---- it was not dead: whoever believed that stands there with the weapon lowered, and it is gone (A89)
+      if (lying && t >= lying) {
+        if (makesOff()) continue;
+        return partsWith();
+      }
 
       // ---- monster begins an attack: it picks the move and its target (the hunter it hates most), then winds up
       if (!cast && t >= monNext) {
-        const ability = mon.abilities.find((ab) => this.rng.next() < ab.chance && !(ab.limit && (done.get(ab.id) ?? 0) >= ab.limit)) ?? null;
-        if (ability?.limit) done.set(ability.id, (done.get(ability.id) ?? 0) + 1);
+        const chosen = mon.abilities.find((ab) => this.rng.next() < ab.chance && ready(ab)) ?? null;
+        /** how often it has done so before, where that makes it harder (A89) */
+        const grown = chosen?.manner === 'grow' ? done.get(chosen.id) ?? 0 : 0;
+        if (chosen && (chosen.limit || chosen.manner === 'grow')) done.set(chosen.id, (done.get(chosen.id) ?? 0) + 1);
+        const ability = chosen && grown ? { ...chosen, power: chosen.power * (1 + H.manner.grown * Math.min(grown, H.manner.grownTimes)) } : chosen;
         const timing = ability?.timing ?? mon.timing;
         cast = { ability, timing, startedAt: t, landAt: t + timing.windupMs, tgt: top() };
         // Phase 14: does the character notice that a technique is being prepared, and when does it think it lands?
@@ -3452,7 +3548,7 @@ class Pass {
         if (++monSwings === 2) this.addFragment(`monster:${mon.id}:interval`);
         if (ability) this.observe(mon, ability, scouting && !survey, tracking);
         else this.addFragment(`monster:${mon.id}:attack`);
-        this.ev({ t, k: 'wind', ab: ability?.id ?? null, w: timing.windupMs, ...(cast.tgt ? { tgt: cast.tgt } : {}) });
+        this.ev({ t, k: 'wind', ab: ability?.id ?? null, w: timing.windupMs, ...(cast.tgt ? { tgt: cast.tgt } : {}), ...(grown && { grown }) });
         // The rear steps in front of a hunter in danger the monster is going for.
         if (party) {
           const victim = cast.tgt;
@@ -3474,6 +3570,13 @@ class Pass {
         assessTable(cast, false);
       }
 
+      // ---- what lies in wait springs as soon as whoever it is after can neither dodge nor guard (A89)
+      if (cast && stalks(cast.tgt) && t + H.manner.springMs < cast.landAt && bound(cast.tgt)) {
+        cast.sprung = true;
+        cast.landAt = t + H.manner.springMs;
+        this.ev({ t, k: 'wind', ab: cast.ability!.id, w: H.manner.springMs, ...(cast.tgt ? { tgt: cast.tgt } : {}), sprung: 1 });
+      }
+
       // ---- the attack lands
       if (cast && t >= cast.landAt) {
         const { ability, timing, nth = 1 } = cast;
@@ -3485,6 +3588,7 @@ class Pass {
         cast = null;
         recoverMonster(ability, timing);
         flying = ability?.manner === 'thrown';
+        passing = ability?.manner === 'past' ? ability.id : null;
         // The next of several blows is on its way before this one is settled, so whatever stops it stops the rest as well (A86).
         if (ability && nth < (ability.blows ?? 1)) {
           cast = { ability, timing, startedAt: t, landAt: t + H.manner.blowGapMs, tgt, nth: nth + 1, ...(ability.manner === 'grip' && { held: tgt }) };
@@ -3497,10 +3601,14 @@ class Pass {
           continue;
         }
         if (ability?.kind === 'packHowl') {
-          called.push(mon);
-          this.log(`${withParticle(mon.nameKo, '이', '가')} 무리를 부름`);
+          called.push(ability.calls ? prepared(getMonster(ability.calls)!) : mon);
+          this.log(ability.calls ? `${mon.nameKo}의 울음소리에 무언가 다가옴` : `${withParticle(mon.nameKo, '이', '가')} 무리를 부름`);
           this.ev({ t, k: 'howl' });
           continue;
+        }
+        if (ability?.manner === 'flight') {
+          if (makesOff()) continue;
+          return partsWith();
         }
         if (party) this.r.aimed[tgt === 0 ? 0 : 1]++;
         if (tgt > 0) {
@@ -3545,7 +3653,7 @@ class Pass {
           const avoid = clamp(H.telegraphAvoidBase + stance.telegraph + knownBonus + H.perPointReaction * d8(a.reaction)
             + H.readPerSec * ((windupMs - H.readMinMs) / 1000) - pen + wd.known, 0.05, 0.85);
           // Whoever knows what takes hold, and keeps light on its feet, is out of there before it closes (A86).
-          const slipsOut = styleId === 'evade' && ability?.manner === 'grip' && knowsMove(ability.id);
+          const slipsOut = styleId === 'evade' && (ability?.manner === 'grip' || ability?.manner === 'past') && knowsMove(ability.id);
           if (slipsOut || this.rng.next() < avoid * astray) {
             cameThrough(0, 'dodge');
             this.ev({ t, k: 'mon', res: 'dodge', dmg: 0, ab: ability?.id ?? null, h: Math.round(this.s.hp) });

@@ -626,11 +626,13 @@ six nearly always. With two more instead of one, 57 to 74 % of the lone ones die
   rewards are split: each gets (1 + 0.3 × (n − 1)) / n.
 - The replay shows companions, the wind-up bar and its target, Switch / read / break markers and hate bars.
 
-#### 5.1.1b How a move wants to be met (A86)
+#### 5.1.1b How a move wants to be met (A86, A89)
 Floor 1 had 22 species and, counted by what they make one do, a handful of fights: lowering itself and charging, a spray nothing
 blocks, a long slam. Grounds differed by name. A move can now have a **manner** (`MonsterAbility.manner`) and a creature a covered
 **front** (`MonsterDef.front`); ten new species have them, one lesson each ([FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md)), and the
-older kobold slinger's volley. Everything else fights as before, without one roll more.
+older kobold slinger's volley. Everything else fights as before, without one roll more. Floor 1's ask how a blow is met. The five of
+floor 2 (A89, the lower half of the table) ask **when a Sword Skill is used**: eight new species and ten of the older ones
+([floors-2-5.md](floors-2-5.md)).
 
 | Manner | What is different | What answers it |
 |---|---|---|
@@ -642,13 +644,24 @@ older kobold slinger's volley. Everything else fights as before, without one rol
 | `bristle` 몸을 가림 | Half of any blow while the quills are up, from every side | The same |
 | `thrown` 되돌아감 | Thrown from where no Sword Skill reaches | Guarding or parrying it sends it back: the thrower takes one ordinary blow |
 | a front | Half of any blow by whoever the creature faces, except while it winds up a blow or has lost its balance | Waiting for the opening, or a companion who draws it round: from the side everything counts |
+| `past` 지나쳐 감 | A charge that does not stop: whoever got out of its way has it run on past, and its side is open until it has turned round | Evading it, and striking at once |
+| `lurk` 틈을 노림 | It lies in wait through a long wind-up. Whoever it is after is bound by a technique: 0.3 s later it is upon them, and they can neither dodge nor guard. Nothing breaks it | Plain blows until it comes of itself, late and plain to see |
+| `grow` 갈수록 세짐 | 40 % harder with every time it has been done in this fight, up to four times | Breaking it with a Sword Skill: then it begins anew. Or a short fight |
+| `flight` 달아남 | Below 30 % of its HP it gathers itself to run. When it has done so it is gone: no XP, no Col, nothing left | A Sword Skill while it does so. Whoever keeps theirs for the end comes too late |
+| `feign` 죽은 척함 | Beaten for the first time, one in two of them lies down as if dead. Who believes it lowers the weapon, and it is gone | What is dead here shatters. Knowing the trick, one strikes once more; companions always do, and what bleeds gives itself away |
+| a keen eye (`MonsterDef.keen`) | It knows the technique its hunter has used most in their life and gets out of its way: 45 % less to be hit by it | Any other technique, or a companion's. Knowing it, the character sets that one aside by itself |
 
 - **Knowing it and fighting in the one way that fits is certain.** On guard (`defenseStyle: guard`), whoever has worked a `flurry`, `wide` or `thrown` move out meets it
-  without a roll; light on its feet (`evade`), whoever knows a `grip` slips out of the first coil. Against `aloft` and `bristle` the knowing is enough:
+  without a roll; light on its feet (`evade`), whoever knows a `grip` or a charge that runs `past` slips out of the first of it. Against `aloft` and `bristle` the knowing is enough:
   nobody strikes at what is out of reach once they know it. Before that the styles work as they always do, so the first meeting is no trap.
 - **Settings of the player stay the player's.** Nothing changes style by itself. The page tells the answer once the move is inferred (`ko.hunting.moves.manner`), and the style can be set for each species.
 - **No second system of damage.** No ailments, no triangle of types: the guard, the evasion, the wind-up and the break that were there already count differently by species.
-- A creature may have a move so many times a fight (`limit`): a marmot that is never stopped calls two, not ten.
+- A creature may have a move so many times a fight (`limit`): a marmot that is never stopped calls two, not ten. What a call brings need not be of its own kind (`calls`): the bull frog's brings a cow,
+  and whoever wants milk may let it call.
+- **Nothing is taken from anybody when something gets away.** What is gone is what it would have left. Leaders, named ones and whatever an alarm has called neither run nor play dead: somebody came for them.
+  The next of the group steps up as after a kill.
+- **The same way of using Sword Skills is not right for all of them (A89).** The antelope and the frog want them early, the lynx, the mould and the bull of the arena not at all for a while, the magpie another one than
+  usual. Nothing changes the setting by itself; once the habit is known the character only holds a technique back while it is being lain in wait for, where its setting looks for safe moments anyway. The rest is for the player to set, species by species.
 - What a creature is seen to do is no secret, and the replay gives each kind of move a motion of its own (`motionOf`, sent as `how`). Its name, its manner and the hint are:
   the name from the first sight, the manner from inferred on, the hint only once the habit it speaks of is verified.
 - Numbers: `BALANCE.hunting.manner`. What knowing each of them is worth is measured with `scripts/lesson-trials.mjs`, how many kinds a beginner sees with `scripts/variety-trials.mjs`.

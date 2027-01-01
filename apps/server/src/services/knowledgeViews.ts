@@ -84,12 +84,13 @@ function slot(
 export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seenAt: Date | null): MonsterKnowledgeView {
   const f = (fact: string) => known.get(`monster:${mon.id}:${fact}`);
   /** An attack with a name of its own: the name, then what it does, then how it can be met. */
-  const named = (key: string, category: FactCategory, labelKo: string, a: Pick<MonsterAbility, 'id' | 'nameKo' | 'factKo' | 'telegraphed' | 'unblockable' | 'manner'>) => {
+  const named = (key: string, category: FactCategory, labelKo: string, a: Pick<MonsterAbility, 'id' | 'nameKo' | 'factKo' | 'telegraphed' | 'unblockable' | 'manner'> & { power?: number }) => {
     const notes = [a.telegraphed ? v.telegraphed : null, a.unblockable ? v.unblockable : null, a.manner ? ko.hunting.moves.manner[a.manner].name : null].filter(Boolean).join(' · ');
     return slot(key, category, labelKo, f(`ability:${a.id}`), (c) =>
       c === 'observed' ? a.nameKo : `${a.nameKo} — ${a.factKo}${c === 'verified' && notes ? ` (${notes})` : ''}`,
     seenAt, (c) => {
-      const bonus = BALANCE.knowledge.telegraphBonus[c];
+      // nobody gets out of the way of a call, of playing dead or of what makes off: there is no blow (A89)
+      const bonus = a.power === 0 ? 0 : BALANCE.knowledge.telegraphBonus[c];
       return a.telegraphed && bonus > 0 ? k.effect.telegraph(Math.round(bonus * 100)) : null;
     });
   };

@@ -1,39 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BALANCE, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, habitsOf, motionOf, type HuntingAreaDef, type MonsterDef } from '@aincrad/game-data';
-import type { FeatureId, MoveManner } from '@aincrad/shared';
-import { DEFAULT_POLICY, STARTING_POLICY, npcAlly, simulateHunting, type HuntAlly, type HuntState, type HuntingPolicy, type TraceEvent } from '../src/index.ts';
-import { liveState } from './hunting-helpers.ts';
+import { BALANCE, HUNTING_AREAS, MONSTERS, motionOf, type MonsterDef } from '@aincrad/game-data';
+import type { FeatureId } from '@aincrad/shared';
+import { DEFAULT_POLICY, STARTING_POLICY, simulateHunting, type HuntAlly, type HuntState, type HuntingPolicy, type TraceEvent } from '../src/index.ts';
+import { KIND, ally, during, fights, hunter, known, met, move, only, outOfTheWay, share, uses, windups } from './manner-helpers.ts';
 
 /** How moves come at whoever fights the creature (A86). Every rule is read from what happens in fights, not from the numbers. */
 const M = BALANCE.hunting.manner, TICK = BALANCE.hunting.tickMs;
-const home = (id: string) => Object.values(HUNTING_AREAS).find((a) => a.spawns.some((s) => s.monsterId === id))!;
-/** its own ground with nothing else on it, and a fight in every bout */
-const only = (id: string): HuntingAreaDef => ({ ...home(id), encounterChance: 1, surroundChance: 0, spawns: [{ monsterId: id, weight: 1 }] });
-const move = (id: string, manner?: MoveManner) => MONSTERS[id]!.abilities.find((a) => !manner || a.manner === manner)!;
-const known = (id: string, level: 'inferred' | 'verified' = 'verified') => ({ knowledge: Object.fromEntries(habitsOf(MONSTERS[id]!).map((a) => [`monster:${id}:ability:${a.id}`, level])) });
-const hunter = (id: string, more: Partial<HuntState> = {}): HuntState => ({ ...liveState({ level: Math.max(3, MONSTERS[id]!.level), prof: 90, armorDef: 3, potions: 0 }), ...more });
-const ally = (id: string): HuntAlly => npcAlly(NPC_ADVENTURERS.find((n) => n.id === id)!);
-const KIND: Partial<HuntingPolicy> = { potionAt: 0, disengageAt: 0, retreatAt: 0, crystalAt: null };
-
-/** every fight of `n` hunts of one fight each, as what happened in it */
-function fights(id: string, state: HuntState, policy: Partial<HuntingPolicy> = {}, n = 160, field = only(id)): TraceEvent[][] {
-  return Array.from({ length: n }, (_, i) => simulateHunting(state, field, { ...DEFAULT_POLICY, ...KIND, ...policy }, 1, (i + 1) * 7919, { traceBouts: 1 }).trace.flatMap((b) => b.ev));
-}
-/** what comes of one move, blow by blow: each use as the list of its blows */
-function uses(ev: TraceEvent[], ability: string) {
-  const out: { at: number; blows: { t: number; res: string; dmg: number }[]; cut: boolean }[] = [];
-  let open: (typeof out)[number] | null = null;
-  for (const e of ev) {
-    if (e.k === 'wind') {
-      if (e.ab !== ability) open = null;
-      else if (!open || e.w !== M.blowGapMs) out.push(open = { at: e.t, blows: [], cut: false });
-    } else if (e.k === 'mon' && e.ab === ability && !e.tgt) open?.blows.push({ t: e.t, res: e.res, dmg: e.dmg });
-    else if (e.k === 'break' && open) { open.cut = true; open = null; }
-  }
-  return out;
-}
-const share = <T,>(xs: T[], f: (x: T) => boolean) => xs.filter(f).length / Math.max(1, xs.length);
-const outOfTheWay = (r: string) => r === 'evade' || r === 'dodge', met = (r: string) => r === 'guard' || r === 'parry';
 
 describe('several blows in a row', () => {
   const roll = move('drumHare', 'flurry');
@@ -121,14 +93,6 @@ describe('a sweep that reaches where one steps to, and a blow that comes late', 
     expect(knows).toBeGreaterThan(2 * avoided('pauseMantis', hunter('pauseMantis')));
   });
 });
-
-/** the stretches of a fight in which this move is being prepared, or any: until it lands, or is broken off */
-const windups = (ev: TraceEvent[], ability?: string) => ev.flatMap((e, k) => {
-  if (e.k !== 'wind' || (ability !== undefined && e.ab !== ability)) return [];
-  const end = ev.slice(k + 1).find((x) => x.t > e.t && (x.k === 'break' || x.k === 'stagger' || x.k === 'kill'));
-  return [{ from: e.t, to: Math.min(e.t + e.w, end?.t ?? Infinity) }];
-});
-const during = (w: { from: number; to: number }[], t: number) => w.some((x) => t > x.from && t < x.to);
 
 describe('out of reach, or behind its quills', () => {
   it('nothing touches what is up in the air, and whoever knows that waits until it is down', () => {

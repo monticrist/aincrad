@@ -510,7 +510,8 @@ export const MONSTER_LOOKS = ['cattle', 'bullLord', 'bullLordHurt', 'boarLord', 
   'bullman', 'bullguard', 'ringer', 'drover', 'netter', 'gladiator', 'champion', 'sneak', 'looter', 'tagger', 'slinger', 'snarer', 'greybeard',
   'spotted', 'longhorn', 'gadfly', 'buffalo', 'fightingBull', 'bronzeBird', 'mould',
   'mole', 'newt', 'bat', 'heron', 'cork', 'greatPlant', 'boulders', 'ox', 'oneHorn', 'woodWolf', 'jackal', 'greyMuzzle', 'greenWasp', 'paleWasp',
-  'hare', 'potTurtle', 'marmot', 'broomTail', 'stoneMonkey', 'kite', 'vineSnake', 'mantis', 'porcupine', 'shieldKobold'] as const;
+  'hare', 'potTurtle', 'marmot', 'broomTail', 'stoneMonkey', 'kite', 'vineSnake', 'mantis', 'porcupine', 'shieldKobold',
+  'antelope', 'dungBeetle', 'vulture', 'lynx', 'bullfrog', 'raccoonDog', 'magpie', 'wildAss'] as const;
 export type MonsterSprite = MonsterBody | (typeof MONSTER_LOOKS)[number];
 
 type StagePayload =
@@ -538,8 +539,11 @@ type StagePayload =
    * basic swing or a timeline hold; `d` = the time it commits
    */
   | { t: number; k: 'act'; a: 'skill' | 'basic' | 'wait'; d: number; s?: number; skill?: string; i?: number }
-  /** the monster winds up for `w` ms, aimed at companion tgt (omitted = the character) */
-  | { t: number; k: 'wind'; how?: FoeMotion; ability: string | null; w: number; tgt?: number }
+  /**
+   * the monster winds up for `w` ms, aimed at companion tgt (omitted = the character). `sprung`: the blow it was winding up already
+   * falls sooner, `w` ms from now; `grown`: so many times it has done this before, and it has become harder with each (A89)
+   */
+  | { t: number; k: 'wind'; how?: FoeMotion; ability: string | null; w: number; tgt?: number; sprung?: 1; grown?: number }
   /** a Sword Skill broke the wind-up off (`by` = companion; omitted = the character) */
   | { t: number; k: 'break'; ability: string | null; by?: number }
   /** a companion's attack; dmg 0 = missed */
@@ -562,6 +566,8 @@ type StagePayload =
   | { t: number; k: 'kill'; h: number; effort: number; col: number; drops: string[]; xp: number }
   | { t: number; k: 'dead' }
   | { t: number; k: 'reset' }
+  /** the enemy in front has got away, and has left nothing behind (A89) */
+  | { t: number; k: 'gone' }
   /** `ring`: slipped out of a ring of enemies before it closed */
   | { t: number; k: 'avoid'; ok: boolean; ring?: 1 }
   | { t: number; k: 'rest' }
@@ -1160,7 +1166,8 @@ export type SightLook =
   | 'hill' | 'bed' | 'tree' | 'stump' | 'reeds' | 'scarecrow' | 'sign' | 'posts' | 'tower' | 'ladder' | 'lamp' | 'hearth' | 'mill' | 'vent'
   | 'tracks' | 'stones' | 'swirl' | 'fruit' | 'hole' | 'glints' | 'heap' | 'ford' | 'log' | 'quills' | 'shield' | 'net'
   | 'gate' | 'pillar' | 'seats' | 'marks' | 'plan' | 'stairs' | 'holds' | 'ring' | 'statue' | 'bull'
-  | 'paws' | 'lid' | 'mounds' | 'swept' | 'coat' | 'coils' | 'mown';
+  | 'paws' | 'lid' | 'mounds' | 'swept' | 'coat' | 'coils' | 'mown'
+  | 'hops' | 'groove' | 'bones' | 'mask' | 'pool' | 'hollow' | 'nest' | 'dents';
 /** A place the account has stood at (A77), and what it knows from there. */
 export interface SightView {
   id: string;

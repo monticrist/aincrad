@@ -41,7 +41,7 @@ export function scheduleBout(b: StageBoutView, boutMs: number, start: number): P
   // a wind-up lasts until its blow lands (or is broken off)
   const durs = b.ev.map((e, i) => {
     if (e.k !== 'wind') return 0;
-    const j = b.ev.findIndex((x, n) => n > i && (x.k === 'mon' || x.k === 'howl' || x.k === 'break' || x.k === 'kill' || x.k === 'flee'));
+    const j = b.ev.findIndex((x, n) => n > i && (x.k === 'mon' || x.k === 'howl' || x.k === 'gone' || x.k === 'break' || x.k === 'kill' || x.k === 'flee'));
     return j > 0 ? times[j]! - times[i]! : e.w * k;
   });
   return { bout: b, start, times, durs, next: 0, end: start + (rest && met < 0 ? REST.seen : times.at(-1)! + AFTER), k, motion: buildMotion(b.ev,times,1+(b.party?.length??0), b.slots), moves: planMoves(b.ev, times, k) };

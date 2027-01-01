@@ -4,18 +4,18 @@ import { horn, line, oval, poly } from './fieldScene.ts';
 import type { Bearing } from './foeMotion.ts';
 
 type Ctx = CanvasRenderingContext2D;
-type XY = [number, number];
+export type XY = [number, number];
 
 /**
  * The foes that live on one ground of the first floor each (A86). They are drawn twice over: `tell` 0 is how one stands there, 1 how it
  * looks when it is wound up for the move it teaches, and everything in between lies between the two, so that whoever watches learns to
  * see the move coming. Like every foe they face left, stand at the origin and are ours.
  */
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** from where a point is at rest to where it is when wound up */
-const pose = (k: number) => (x: number, y: number, tx: number, ty: number): XY => [mix(x, tx, k), mix(y, ty, k)];
+export const pose = (k: number) => (x: number, y: number, tx: number, ty: number): XY => [mix(x, tx, k), mix(y, ty, k)];
 /** the measures of a part of its own, placed at x, y and turned by a */
-const frame = (x: number, y: number, a: number) => {
+export const frame = (x: number, y: number, a: number) => {
   const u = Math.cos(a), v = Math.sin(a);
   return (dx: number, dy: number): XY => [x + dx * u - dy * v, y + dx * v + dy * u];
 };

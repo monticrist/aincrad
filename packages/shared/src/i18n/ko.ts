@@ -1557,12 +1557,17 @@ export const ko = {
       /** how a move comes (A86): its mark, and what to do about it */
       manner: {
         flurry: { name: '잇달아 침', advice: '하나를 피해도 다음이 옵니다. 방어 위주로 싸우면 끝까지 막아 내고, 도중에 소드 스킬로 끊으면 나머지는 오지 않습니다.' },
-        grip: { name: '붙잡음', advice: '회피 위주로 싸우면 감기기 전에 빠져나옵니다. 붙잡힌 뒤에는 소드 스킬로 끊어야 풀립니다.' },
+        grip: { name: '붙잡음', advice: '회피 위주로 싸우면 붙잡히기 전에 빠져나옵니다. 끊을 수 있는 공격이면 붙잡힌 뒤에도 소드 스킬로 풀려납니다.' },
         wide: { name: '비켜도 닿음', advice: '옆으로 비켜도 닿습니다. 방어 위주로 싸우면 때맞춰 막아 냅니다.' },
         late: { name: '늦게 옴', advice: '보기보다 한 박자 늦게 옵니다. 버릇을 알았으니 이제는 기다렸다가 피합니다.' },
         aloft: { name: '떠오름', advice: '떠 있는 동안은 닿지 않아 공격을 아낍니다. 내려앉은 뒤가 가장 큰 빈틈입니다.' },
-        bristle: { name: '몸을 가림', advice: '가시를 세운 동안은 쳐도 절반만 들어가 공격을 아낍니다. 끝난 뒤가 가장 큰 빈틈입니다.' },
+        bristle: { name: '몸을 가림', advice: '몸을 가린 동안은 쳐도 절반만 들어가 공격을 아낍니다. 끝난 뒤가 가장 큰 빈틈입니다.' },
         thrown: { name: '되돌아감', advice: '막거나 쳐낸 것은 던진 쪽으로 되돌아갑니다. 방어 위주로 싸우면 번번이 돌려보냅니다.' },
+        past: { name: '지나쳐 감', advice: '회피 위주로 싸우면 때맞춰 비켜섭니다. 그대로 지나쳐 가서, 돌아설 때까지가 가장 큰 빈틈입니다.' },
+        lurk: { name: '틈을 노림', advice: '소드 스킬을 쓰면 몸이 묶인 그 순간에 덮칩니다. 이 몬스터에게는 소드 스킬을 쓰지 않거나 기회 때만 쓰세요. 손이 비어 있으면 늦게, 뻔히 보이게 옵니다.' },
+        grow: { name: '갈수록 세짐', advice: '할 때마다 더 세집니다. 소드 스킬을 아끼지 말고 빨리 끝내세요. 끊으면 처음부터 다시 시작합니다.' },
+        flight: { name: '달아남', advice: '많이 다치면 달아나고, 그러면 아무것도 남지 않습니다. 소드 스킬을 아끼지 말고 빨리 쓰러뜨리거나, 달아나려는 동안 맞혀 붙드세요.' },
+        feign: { name: '죽은 척함', advice: '쓰러져도 몸이 부서지지 않으면 살아 있습니다. 버릇을 알았으니 이제는 한 번 더 칩니다.' },
       } satisfies Record<MoveManner, { name: string; advice: string }>,
       noAttack: '공격 아님',
       advice: {
@@ -1655,6 +1660,11 @@ export const ko = {
       spottedLog: (mon: string) => `${withParticle(mon, '을', '를')} 피하려다 들켜 교전`,
       counterLog: (mon: string) => `소드 스킬 경직 중 ${mon}에게 반격당함`,
       wind: (mon: string, ability: string | null) => `${mon} ${ability ? `${ability} ` : ''}준비`,
+      /** what is to be seen of a foe that lay in wait, has fallen over whole, hops on the spot, or is gone (A89) */
+      sprung: (mon: string) => `${withParticle(mon, '이', '가')} 그 틈에 덮침`,
+      lies: (mon: string) => `${withParticle(mon, '이', '가')} 쓰러짐. 그런데 부서지지 않음`,
+      hops: (mon: string) => `${withParticle(mon, '이', '가')} 제자리에서 껑충거림`,
+      gone: (mon: string) => `${withParticle(mon, '이', '가')} 달아남. 남은 것이 없음`, gonePop: '놓쳤다',
       windAt: (name: string) => `→ ${name}`,
       broke: '끊었다',
       breakLog: (who: string, mon: string) => `${who} 소드 스킬로 ${mon}의 공격을 끊음`,
@@ -1683,7 +1693,7 @@ export const ko = {
       cutLog: (skill: string) => `「${skill}」 시동 중에 맞아 기술이 끊김`,
       weak: '효과적',
       resist: '잘 안 들어감',
-      howl: '무리를 부름 — 더 온다', alarm: '경보',
+      howl: '불러 모음 — 더 온다', alarm: '경보',
       chest: {
         seen: (name: string) => `${name} · 봉인되어 있다`, opened: (name: string) => `${withParticle(name, '을', '를')} 열었다`,
         call: (name: string) => `${name}의 봉인을 풀자 경보가 울린다`, lost: (name: string) => `${withParticle(name, '을', '를')} 두고 물러났다`,

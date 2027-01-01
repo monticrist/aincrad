@@ -462,6 +462,7 @@ export const BODY_COLOR: Record<Species, string> = {
   mole: '#51474d', newt: '#5a919c', bat: '#4d3f4b', heron: '#7f93a6', cork: '#8d7255', greatPlant: '#8d2944', boulders: '#7a7f89', ox: '#5b3b2e', oneHorn: '#8f8a80',
   woodWolf: '#6f6353', jackal: '#c08a4e', greyMuzzle: '#6f7782', greenWasp: '#7fae3f', paleWasp: '#dfeaf2',
   hare: '#b97846', potTurtle: '#475052', marmot: '#947e5e', broomTail: '#62594b', stoneMonkey: '#81715f', kite: '#a95f3a', vineSnake: '#747843', mantis: '#89954b', porcupine: '#48403b', shieldKobold: '#795239',
+  antelope: '#c99a62', dungBeetle: '#2f3048', vulture: '#b8713f', lynx: '#b59a76', bullfrog: '#6f7a45', raccoonDog: '#7d6d5c', magpie: '#22262f', wildAss: '#c7a67a',
   cattle: '#7a4b34', bullLord: '#40363f', bullLordHurt: '#40363f', boarLord: '#834837', boarLordBare: '#834837', boarLordRooted: '#834837',
 };
 
@@ -517,7 +518,7 @@ export function drawQuadruped(c: Ctx, sprite: 'beast' | 'canine' | 'goat', step:
 }
 
 export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: number, flash: boolean, moving: boolean, lift=0, recoil=0,
-  footprint?: { w: number; h: number }, sentinel?:ReturnType<typeof axePose>, variant?: 'fruit' | 'flower', pose?: FoePose) {
+  footprint?: { w: number; h: number }, sentinel?:ReturnType<typeof axePose>, variant?: 'fruit' | 'flower', pose?: FoePose, grown = 0) {
   c.save(); c.translate(at.x,at.y); c.scale(scale,scale);
   // the ground shadow: the sprite's own size, or (combat stage) the body's real footprint in this figure's units
   if (footprint) oval(c,'#29334561',0,1,footprint.w,footprint.h);
@@ -561,7 +562,7 @@ export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: 
     oval(c,'#a46444',-4,-42,12,12);
     poly(c,'#894936',-9,-48,-19,-59,2,-50,11,-61,7,-43);
     oval(c,'#ffd07f',-10,-43,2,1.5);
-  } else if (!drawCreature(c, sprite, step, now, pose)) {
+  } else if (!drawCreature(c, sprite, step, now, { tell: pose?.tell ?? 0, bare: pose?.bare ?? false, grown })) {
     drawQuadruped(c, sprite === 'canine' || sprite === 'goat' ? sprite : 'beast', step);
   }
   if (flash) oval(c,'#ffefbf88',-1,-22,25,18);

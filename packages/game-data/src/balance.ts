@@ -417,8 +417,12 @@ export const BALANCE = {
      * blow against a covered front, or against quills that are up; `astray`: what is left of the chance to get out of the way of a
      * move that sweeps wide, or of one that comes later than it looks; `returned`: what comes back at the thrower, in ordinary
      * blows of whoever caught it.
+     * When a Sword Skill is used (A89): `springMs`: from the moment one is bound by a technique until what lay in wait is upon them;
+     * `grown`: what each time a move was done in a fight adds to its power, for the first `grownTimes` of them; `flightBelow`: the
+     * share of its HP below which a creature that flees thinks of it; `keen`: what a keen eye takes off the chance to be hit by the
+     * technique whoever fights it has used most.
      */
-    manner: { blowGapMs: 500, braced: 0.85, covered: 0.5, astray: 0.5, returned: 1 },
+    manner: { blowGapMs: 500, braced: 0.85, covered: 0.5, astray: 0.5, returned: 1, springMs: 300, grown: 0.4, grownTimes: 4, flightBelow: 0.3, keen: 0.45 },
     /** a monster this many levels above the character counts as "strong" for the engage rule */
     strongLevelGap: 2,
     /** slipping past a monster before it engages is easier than fleeing mid-fight: flee chance × this, capped */
@@ -1493,6 +1497,14 @@ export const ERRAND_LOTS = {
   'f2-vanes': { wants: { bronzeQuillMaterial: 10 }, gives: { col: 105 } },
   'f2-curtains': { wants: { cattleGadflyMaterial: 12 }, gives: { col: 122 } },
   'f2-hammocks': { wants: { netFighterMaterial: 10 }, gives: { col: 60, items: { healingPotion: 1 } } },
+  // what the creatures of floor 2 that are met on one ground only leave (A89)
+  'f2-lost': { wants: { keenMagpieMaterial: 8 }, gives: { col: 84 } },
+  'f2-hoods': { wants: { creviceLynxMaterial: 10 }, gives: { col: 62, items: { healingPotion: 1 } } },
+  'f2-horns': { wants: { springAntelopeMaterial: 10 }, gives: { col: 105 } },
+  'f2-bottles': { wants: { bellowFrogMaterial: 10 }, gives: { col: 84, items: { cream: 5 } } },
+  'f2-drum': { wants: { slyRaccoonDogMaterial: 8 }, gives: { col: 84 } },
+  'f2-smoke': { wants: { dungRollerMaterial: 10 }, gives: { col: 80, items: { highlandStew: 3 } } },
+  'f2-cups': { wants: { stoneKickerMaterial: 10 }, gives: { col: 105 } },
   // the third floor (A59): its materials bring 10 Col each
   'f3-treads': { wants: { barkBulwarkMaterial: 10 }, gives: { col: 130 } },
   'f3-needles': { wants: { raftSpiderMaterial: 10 }, gives: { col: 25, items: { healingPotion: 2 } } },
@@ -1522,6 +1534,8 @@ export const ERRAND_LOTS = {
  */
 export const MONSTER_DEARER: Readonly<Record<string, number>> = { hornDrover: 1.5, lesserTaurusStriker: 1.7, taurusRingHurler: 1.5, taurusIronGuard: 1.7,
   backStepper: 1.25, rindMold: 1.25, bronzeQuill: 1.45, skyOx: 1.45, netFighter: 1.6, hornMask: 1.7, arenaBull: 1.6,
+  // some of these leave nothing at all (A89)
+  springAntelope: 1.1, slyRaccoonDog: 1.15, keenMagpie: 1.25, stoneKicker: 1.3,
   fogBellow: 1.1, kopisSpider: 1.1, mistRootGuard: 1.4, barkBulwark: 1.5, raftSpider: 1.35,
   scuttleCrab: 1.25, fallenElvenGuard: 1.25, currentOtter: 1.05, fordSkipper: 1.05, reedLurker: 1.1, weirBloom: 1.2, ichthyoidCultivator: 1.4, lockShell: 1.5, ruinGolem: 1.2, nicheStinger: 1.1, dustSprayer: 1.2, hallPillarGuard: 1.4, glyphBulwark: 1.5 };
 

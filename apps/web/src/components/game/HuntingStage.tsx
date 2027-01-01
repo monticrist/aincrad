@@ -9,7 +9,7 @@ import { PlaybackBuffer, restRise, SPEED, scheduleBout, type Playing } from './p
 import { sampleHunterPrepVisual } from './swordSkillPrep.ts';
 import { drawRig } from './hunterArt.ts';
 import { axePose, isSentinel } from './sentinel.ts';
-import { foeAt } from './foeMotion.ts';
+import { AIMLESS, foeAt, grownBy } from './foeMotion.ts';
 import { drawFoeMove } from './foeTraces.ts';
 import { defaultOutfit, lookFor, type Outfit } from './hunterRig.ts';
 import { Crosshair } from 'lucide-react';
@@ -441,8 +441,21 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
         }
         case 'wind': {
           const p = s.playing;
-          s.wind = { start: now, ms: p?.durs[idx] || e.w * (p?.k ?? 1 / SPEED), tgt: e.tgt ?? 0, long: e.w >= 700 };
-          if (e.ability || e.w >= 700) setCaption(S.wind(s.monster?.name ?? '', e.ability));
+          const foe = s.monster?.name ?? '';
+          // some of it is no blow on its way, and what it is can be seen without knowing its name (A89)
+          const seen = e.sprung ? S.sprung(foe) : e.how === 'topple' ? S.lies(foe) : e.how === 'bound' ? S.hops(foe) : null;
+          s.wind = e.how === 'topple' ? null : { start: now, ms: p?.durs[idx] || e.w * (p?.k ?? 1 / SPEED), tgt: e.tgt ?? 0, long: e.w >= 700 };
+          if (seen) { setCaption(seen); pushLog(seen); }
+          else if (e.ability || e.w >= 700) setCaption(S.wind(foe, e.ability));
+          break;
+        }
+        case 'gone': {
+          const line = S.gone(s.monster?.name ?? '');
+          s.wind = null;
+          if (s.monster) s.monster.leaveAt = now;
+          float(S.gonePop, pal.steelBright, mx, 52);
+          setCaption(line);
+          pushLog(line);
           break;
         }
         case 'break':
@@ -788,19 +801,21 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
               at.x += (target.x-at.x)*past + side*(target.y-from.y)/d;
               at.y += (target.y-at.y)*past - side*(target.x-from.x)/d*0.6;
             }
-            if (doing?.move.how === 'wrap' && doing.move.after !== undefined) gripped = doing.move.target;
+            if ((doing?.move.how === 'wrap' || doing?.move.how === 'cling') && doing.move.after !== undefined) gripped = doing.move.target;
             const high = reduced ? 0 : doing ? doing.pose.lift : pose.lift*0.45;
             if(!i&&!reduced) { const r=recoil(now-m.knockAt); at.x+=m.knock*r*scale; at.y-=m.knock*r*scale*0.45; }
             at.x += (entering+leaving)*layout.rx*0.31;
             at.y -= (entering+leaving)*layout.ry*0.31;
             // a call is aimed at nobody
-            if (wind && doing?.move.how !== 'call') {
+            if (wind && !(doing && AIMLESS.has(doing.move.how))) {
               const t = ground(wind.tgt);
               const progress = Math.min(1,(now-wind.start)/Math.max(1,wind.ms));
               ctx.save(); ctx.globalAlpha=0.16+progress*0.24; ctx.strokeStyle='#ff4c21';
               ctx.lineWidth=32*scale; ctx.beginPath(); ctx.moveTo(at.x,at.y); ctx.lineTo(t.x,t.y); ctx.stroke();ctx.restore();
               ring(t,'#ff5c20',25);
             }
+            const grown = i ? 0 : grownBy(s.playing?.moves ?? [],relative);
+
             jobs.push({ y:at.y, draw:() => {
               ctx.save(); ctx.globalAlpha = 1-Math.max(0,fade);
               ring(at, '#fe7455', 25);
@@ -809,7 +824,7 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
               drawFoe(ctx, at,i ? scale : m.great ? scale*GREAT_SIZE : m.chief ? scale*CHIEF_SIZE : scale, look,clock,!i && now-m.flashAt<110, entering>0 || (doing ? doing.pose.run : lunge>0.15),
                 high, reduced?0:!i?recoil(now-m.knockAt):0,undefined,
                 isSentinel(m.name) ? axePose(wind ? (now-wind.start)/Math.max(1,wind.ms) : 0,
-                  stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined, i ? undefined : m.variant, doing?.pose);
+                  stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined, i ? undefined : m.variant, doing?.pose, grown);
               label({x:at.x,y:at.y-high*scale},i ? (crowded ? '' : m.others[i-1]?.name ?? '◆') : m.name, i ? 1 : m.frac,true,false,`foe${i}`,1-Math.max(0,fade),tall);
               if(wind) {
                 const k=Math.min(1,(now-wind.start)/Math.max(1,wind.ms));

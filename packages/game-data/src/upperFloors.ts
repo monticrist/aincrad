@@ -2,7 +2,7 @@ import type { AttackPattern, AttackProfile } from './attacks.ts';
 import { BALANCE, MONSTER_DEARER } from './balance.ts';
 import type { FloorDef, HuntingAreaDef } from './floors.ts';
 import type { ItemDef } from './items.ts';
-import type { MonsterAbility, MonsterBody, MonsterDef, MonsterSprite, MonsterStats } from './monsters.ts';
+import type { MonsterAbility, MonsterBody, MonsterDef, MonsterSprite, MonsterStats, MoveTiming } from './monsters.ts';
 
 // See docs/floors-2-5.md. All layouts, timings, ratings and loot tables are adaptations.
 export const UPPER_FLOORS: Record<number, FloorDef> = {};
@@ -14,13 +14,16 @@ function ratings(quickness: number, footwork: number, precision: number, decepti
   return { quickness, footwork, precision, deception, poise, pressure };
 }
 
-function move(id: string, nameKo: string, pattern: AttackPattern, windupMs: number, power: number,
-  factKo: string, effect?: MonsterAbility['fieldEffect']): MonsterAbility {
+/** What a move has besides: an effect, by its name alone, or whatever is not as its wind-up and the kind of its attack would have it (A89). */
+type Besides = MonsterAbility['fieldEffect'] | (Partial<Omit<MonsterAbility, 'timing'>> & Partial<MoveTiming>);
+function move(id: string, nameKo: string, pattern: AttackPattern | null, windupMs: number, power: number,
+  factKo: string, besides?: Besides): MonsterAbility {
+  const { breakable = windupMs >= 850, recoverMs = Math.round(windupMs * 0.8), ...own } = typeof besides === 'object' ? besides : { fieldEffect: besides };
   return {
     id, kind: id === 'heavyCleave' || id === 'charge' || id === 'acidSpit' ? id : 'fieldMove',
-    nameKo, factKo, attack: { pattern, weapon: null }, power, chance: 0.36, telegraphed: true,
-    timing: { windupMs, recoverMs: Math.round(windupMs * 0.8), breakable: windupMs >= 850 },
-    unblockable: pattern === 'spray', fieldEffect: effect,
+    nameKo, factKo, attack: pattern && { pattern, weapon: null }, power, chance: 0.36, telegraphed: true,
+    timing: { windupMs, recoverMs, breakable },
+    unblockable: pattern === 'spray', ...own,
   };
 }
 
@@ -28,11 +31,12 @@ function move(id: string, nameKo: string, pattern: AttackPattern, windupMs: numb
 const BODY_OF: Partial<Record<MonsterSprite, MonsterBody>> = {
   cattle: 'beast', buffalo: 'beast', fightingBull: 'beast', bullman: 'humanoid', bullguard: 'humanoid', ringer: 'humanoid', drover: 'humanoid', netter: 'humanoid',
   gladiator: 'humanoid', sneak: 'humanoid', ox: 'beast', jackal: 'canine', cork: 'plant', paleWasp: 'insect', spotted: 'insect', gadfly: 'insect', longhorn: 'beetle', bronzeBird: 'bird', mould: 'slime',
+  antelope: 'goat', dungBeetle: 'beetle', vulture: 'bird', lynx: 'beast', bullfrog: 'worm', raccoonDog: 'canine', magpie: 'bird', wildAss: 'beast',
 };
 function species(floor: number, id: string, nameKo: string, look: MonsterSprite, role: MonsterDef['role'],
   stats: MonsterStats, hp: number, atk: number, def: number, intervalMs: number,
   pattern: AttackPattern, weapon: AttackProfile['weapon'], affinity: MonsterDef['affinity'],
-  ability: MonsterAbility, material: string, hintKo?: string) {
+  ability: MonsterAbility, material: string, hintKo?: string, own: Partial<MonsterDef> = {}) {
   const itemId = id + 'Material';
   UPPER_ITEMS[itemId] = { id: itemId, nameKo: material, kind: 'material', stackable: true, sell: 4 + floor * 2,
     descKo: nameKo + '에게서 얻은 소재.', canon: false };
@@ -45,16 +49,17 @@ function species(floor: number, id: string, nameKo: string, look: MonsterSprite,
     col: monsterCol[floor]!.map((n) => Math.round(n * (MONSTER_DEARER[id] ?? 1))) as [number, number],
     drops: [{ itemId, chance: 0.3 }], attack: { pattern, weapon }, affinity,
     timing: { windupMs: Math.round(intervalMs / 5), recoverMs: 400, breakable: false },
-    abilities: [ability], canon: false,
+    abilities: [ability], canon: false, ...own,
   };
 }
 
 species(2, 'tremblingCow', '트렘블링 카우', 'cattle', 'charger', ratings(5,4,4,2,7,7), 55,23,1,2450,
   'strike', null, { thrust: 1.2 }, move('charge','짧은 들이받기','charge',1150,1.45,'앞발로 땅을 긁고 직선으로 달린다. 준비 중 소드 스킬로 끊을 수 있다.'), '사바나 우유');
 species(2, 'tremblingOx', '트렘블링 옥스', 'ox', 'charger', ratings(6,3,5,2,11,13), 82,28,2,2650,
-  'thrust', null, { thrust: 0.85, slash: 1.2 }, move('charge','뿔 쓸어올리기','charge',1450,1.85,'양 뿔을 지면에 대고 가속한다. 돌진이 끝나면 긴 빈틈이 생긴다.'), '질긴 황소 고기');
+  'thrust', null, { thrust: 0.85, slash: 1.2 }, move('charge','뿔 쓸어올리기','charge',1450,1.85,'양 뿔을 지면에 대고 가속한다. 비켜서면 멈추지 못하고 지나쳐 달려가, 돌아설 때까지 옆구리가 빈다. 준비가 길어 소드 스킬로 끊을 수도 있다.', { manner: 'past' }), '질긴 황소 고기');
 species(2, 'redSpottedBeetle', '레드 스포티드 비틀', 'spotted', 'bulwark', ratings(4,4,5,3,14,7), 72,25,3,2400,
-  'bite','fangs',{ slash: 0.7, strike: 1.45 }, move('shellRam','등딱지 밀기','strike',900,1.4,'머리를 등딱지 아래로 숨긴다. 타격으로 갑각을 깨뜨리기 좋다.'), '붉은 반점 갑각');
+  'bite','fangs',{ slash: 0.7, strike: 1.45 }, move('shellRam','등딱지 밀기','strike',1100,1.4,'머리를 등딱지 아래로 숨기고 민다. 숨긴 동안은 쳐도 절반만 들어가고 끊기지 않는다. 밀고 나면 머리를 다시 내미느라 크게 빈다. 타격으로 갑각을 깨뜨리기 좋다.', { manner: 'bristle', seenAs: 'rush', breakable: false, recoverMs: 1300 }), '붉은 반점 갑각',
+  '머리를 등딱지 아래로 숨기면 손을 멈추세요. 밀고 나서 머리를 내미는 동안 치세요.', { hintAt: 'ability:shellRam' });
 species(2, 'windWasp', '윈드 와스프', 'paleWasp', 'stinger', ratings(14,12,10,5,2,4), 42,22,0,1750,
   'thrust',null,{ thrust: 1.4 }, move('dive','역풍 급강하','thrust',650,1.4,'날갯소리가 끊기자마자 급강하한다. 짧은 준비 동작은 끊을 수 없다.'), '바람벌의 날개');
 
@@ -64,23 +69,27 @@ species(2, 'ledgeJackal', '벼랑 승냥이', 'jackal', 'skirmisher', ratings(10
 species(2, 'corkVine', '코르크 덩굴', 'cork', 'sprayer', ratings(4,1,8,9,9,5), 74,23,2,2450,
   'strike','vine',{ slash: 1.35, strike: 0.75 }, move('acidSpit','껍질 가루','spray',950,1.2,'껍질을 터뜨려 가루를 뿌린다. 가루는 가드를 통과한다. 기술 추론 후 회피 위주로 싸우면 가루의 피해가 절반이 된다.','foam'), '코르크 껍질','두드리면 튕깁니다. 줄기를 베고, 가루가 날리면 막지 말고 비키세요.');
 species(2, 'hornDrover', '뿔몰이', 'drover', 'charger', ratings(8,7,7,6,10,10), 78,26,2,2350,
-  'thrust',null,{ slash: 1.25, sweep: 1.1, thrust: 0.85 }, move('charge','숙인 뿔 돌진','charge',800,1.5,'뿔을 숙이자마자 한 줄로 달린다. 준비가 짧아 끊을 수 없고, 지나친 직후에 옆구리가 빈다.'), '몰이꾼의 채찍끈');
+  'thrust',null,{ slash: 1.25, sweep: 1.1, thrust: 0.85 }, move('charge','숙인 뿔 돌진','charge',800,1.5,'뿔을 숙이자마자 한 줄로 달린다. 준비가 짧아 끊을 수 없다. 비켜서면 그대로 지나쳐 가고, 돌아설 때까지 옆구리가 빈다.', { manner: 'past' }), '몰이꾼의 채찍끈');
 species(2, 'lesserTaurusStriker', '레서 토러스 스트라이커', 'bullman', 'bruiser', ratings(6,5,8,6,13,14), 94,29,3,2600,
   'strike',null,{ slash: 1.25, thrust: 1.1, strike: 0.8 }, move('heavyCleave','쌍수 내려찍기','slam',1250,1.8,'두 손으로 망치를 머리 위까지 들었다가 내려찍는다. 긴 준비 중에 소드 스킬을 맞히면 끊긴다.'), '짧은 뿔 조각','망치가 머리 위로 올라가면 소드 스킬로 끊으세요.');
 species(2, 'taurusRingHurler', '토러스 링헐러', 'ringer', 'stinger', ratings(8,6,14,8,6,9), 66,25,1,2200,
-  'strike',null,{ thrust: 1.3, charge: 1.2, slash: 0.9 }, move('ringThrow','고리 던지기','strike',800,1.5,'고리를 머리 위로 돌리다가 던진다. 준비가 짧아 끊을 수 없지만, 던진 뒤에는 한동안 빈손이다.'), '투척 고리','고리가 돌기 시작하면 찌르기나 돌진으로 거리를 지우세요.');
-species(2, 'taurusIronGuard', '토러스 아이언가드', 'bullguard', 'bulwark', ratings(5,4,8,3,17,9), 98,25,4,2500,
-  'slash','blade',{ strike: 1.45, slam: 1.2, slash: 0.75 }, move('shove','철갑 밀치기','strike',950,1.4,'철갑을 앞으로 세운 뒤 어깨로 민다. 준비 중에 소드 스킬로 끊을 수 있다.'), '녹슨 철갑 조각');
+  'strike',null,{ thrust: 1.3, charge: 1.2, slash: 0.9 }, move('ringThrow','고리 던지기','strike',800,1.5,'고리를 머리 위로 한 바퀴 돌리다가 던진다. 준비가 짧아 끊을 수 없지만, 던진 뒤에는 한동안 빈손이다. 막거나 쳐낸 고리는 던진 쪽으로 되돌아간다.', { manner: 'thrown' }), '투척 고리',
+  '쳐낸 고리는 던진 쪽으로 되돌아갑니다. 방어 위주로 서거나, 빈손일 때 찌르기로 거리를 지우세요.', { hintAt: 'ability:ringThrow' });
+species(2, 'taurusIronGuard', '토러스 아이언가드', 'bullguard', 'bulwark', ratings(5,4,8,3,17,9), 68,25,3,2500,
+  'slash','blade',{ strike: 1.45, slam: 1.2, slash: 0.75 }, move('shove','철갑 밀치기','strike',950,1.4,'철갑을 앞으로 세운 뒤 어깨로 민다. 준비 중에 소드 스킬로 끊을 수 있다.'), '녹슨 철갑 조각',
+  '철갑을 보고 치면 반만 들어갑니다. 동료와 함께 옆에서 치거나, 밀치려고 어깨를 트는 동안 치세요.', { hintAt: 'ability:ironFront', xp: 32,
+    front: { id: 'ironFront', nameKo: '앞판 철갑', chance: 0.5, factKo: '앞에서 치면 절반만 들어간다. 쇠를 댄 데가 앞쪽뿐이라, 곁에 선 사람은 막지 못한다. 어깨로 밀치려고 몸을 틀 때와 균형을 잃었을 때는 앞에서도 제대로 들어간다.' } });
 
 // the wet pasture, the white caves, the top of the table mountain and the arena (A75)
 species(2, 'cattleGadfly', '쇠등에', 'gadfly', 'skirmisher', ratings(13,14,8,8,2,6), 46,22,0,1750,
-  'bite','fangs',{ sweep: 1.35, thrust: 0.9 }, move('latch','등에 달라붙기','bite',600,1.4,'소리 없이 뒤로 돌아 등에 붙는다. 준비가 짧아 끊을 수 없지만, 붙기 직전에 날갯소리가 뚝 그친다. 휩쓸기로 등 뒤를 비우면 떨어진다.'), '비치는 날개');
+  'bite','fangs',{ sweep: 1.35, thrust: 0.9 }, move('latch','등에 달라붙기','bite',750,0.6,'소리 없이 뒤로 돌아 등에 붙어 세 번 문다. 막을 수 없고, 한번 붙으면 다 물 때까지 떨어지지 않는다. 붙기 직전에 날갯소리가 뚝 그치는데, 그때 비켜서면 빈 데를 문다.', { manner: 'grip', blows: 3, seenAs: 'cling', unblockable: true }), '비치는 날개',
+  '날갯소리가 뚝 그치면 등 뒤에 와 있습니다. 회피 위주로 그 자리를 비우세요.', { hintAt: 'ability:latch' });
 species(2, 'mireBuffalo', '진흙 물소', 'buffalo', 'bruiser', ratings(4,3,5,3,15,13), 90,27,3,2700,
-  'strike',null,{ slash: 1.2, thrust: 1.1, strike: 0.8 }, move('heavyCleave','진흙째 뒤엎기','slam',1400,1.75,'앞발을 빼 들고 진흙째 내려찍는다. 긴 준비 중에 소드 스킬을 맞히면 끊긴다.'), '넓은 뿔테','앞발이 진흙에서 빠지면 곧 내려찍습니다. 그때 끊으세요.');
+  'strike',null,{ slash: 1.2, thrust: 1.1, strike: 0.8 }, move('heavyCleave','진흙째 뒤엎기','slam',1400,1.75,'앞발을 빼 들고 진흙째 뒤엎는다. 옆으로 비켜도 진흙이 덮쳐 피하기 어렵다. 막거나 쳐내면 그 자리에서 멎는다. 긴 준비 중에 소드 스킬을 맞히면 끊긴다.', { manner: 'wide', seenAs: 'slam' }), '넓은 뿔테','앞발이 진흙에서 빠지면 곧 뒤엎습니다. 비킬 데가 없으니 방어 위주로 받아 내거나, 그 전에 끊으세요.');
 species(2, 'backStepper', '뒷걸음꾼', 'sneak', 'skirmisher', ratings(12,13,9,15,4,6), 64,24,1,1950,
   'slash','blade',{ sweep: 1.3, charge: 1.15, thrust: 0.9 }, move('snatch','뒤로 낚아채기','strike',650,0.9,'등을 보이고 걸어 들어와 주머니를 잡아채고 간다. 가드 없이 맞으면 이 개체의 콜 보상이 절반이 된다. 기술 추론 후 방어 위주로 싸우면 지킬 수 있다.','snatch'), '거꾸로 댄 신발창');
 species(2, 'rindMold', '굴 곰팡이', 'mould', 'sprayer', ratings(2,2,8,10,11,6), 78,24,2,2500,
-  'strike',null,{ slash: 1.3, sweep: 1.1, strike: 0.75 }, move('acidSpit','포자 터뜨리기','spray',1000,1.25,'겉이 하얗게 부풀다가 포자를 터뜨린다. 포자는 가드를 통과한다. 기술 추론 후 회피 위주로 싸우면 포자의 피해가 절반이 된다.','foam'), '하얀 껍질','겉이 부풀면 막지 말고 비키세요.');
+  'strike',null,{ slash: 1.3, sweep: 1.1, strike: 0.75 }, move('acidSpit','포자 터뜨리기','spray',1800,1.25,'겉이 하얗게 부푼 채로 가만히 있다가, 가까이에서 소드 스킬을 쓰면 그 바람에 터진다. 건드리지 않으면 한참 뒤에야 저절로 터진다. 포자는 가드를 통과한다. 기술 추론 후 회피 위주로 싸우면 포자의 피해가 절반이 된다.', { manner: 'lurk', seenAs: 'burst', fieldEffect: 'foam', breakable: false, recoverMs: 1000 }), '하얀 껍질','겉이 부풀면 소드 스킬을 멈추세요. 크게 움직이지 않으면 늦게, 뻔히 보이게 터집니다.');
 species(2, 'bronzeQuill', '청동깃새', 'bronzeBird', 'stinger', ratings(13,10,14,6,6,9), 66,26,2,2050,
   'thrust',null,{ strike: 1.3, thrust: 1.15, slash: 0.85 }, move('quillRain','깃 쏟기','sweep',950,1.5,'날개를 활짝 펴고 쇠로 된 깃을 비처럼 쏟는다. 펴는 동안 소드 스킬로 끊을 수 있고, 쏟은 뒤에는 한동안 날지 못한다.'), '청동 깃','날개를 활짝 펴면 깃이 쏟아집니다. 그 전에 끊으세요.');
 species(2, 'skyOx', '고원 하늘소', 'longhorn', 'bulwark', ratings(6,5,8,4,16,11), 92,25,4,2500,
@@ -88,9 +97,50 @@ species(2, 'skyOx', '고원 하늘소', 'longhorn', 'bulwark', ratings(6,5,8,4,1
 species(2, 'netFighter', '그물잡이', 'netter', 'stinger', ratings(11,10,13,10,6,8), 74,26,1,2150,
   'thrust',null,{ thrust: 1.3, sweep: 1.15, slam: 0.85 }, move('netCast','그물 던지기','spray',950,0.75,'그물을 머리 위로 돌리다 덮어씌운다. 막을 수 없고 다음 행동이 늦어진다. 이 기술을 추론한 뒤 찌르기를 적중시키면 그물을 쥔 손이 풀려, 해당 개체는 더 던지지 못한다.','web'), '해진 그물','그물이 돌기 시작하면 손을 노려 찌르세요.');
 species(2, 'hornMask', '소머리 검투사', 'gladiator', 'bruiser', ratings(8,8,10,9,13,14), 96,29,3,2550,
-  'slash','blade',{ thrust: 1.25, strike: 1.1, slash: 0.8 }, move('heavyCleave','관중을 향한 일격','slam',1350,1.8,'무기를 높이 들고 빈 관중석을 한 번 돌아본 뒤 내려친다. 긴 준비 중에 소드 스킬을 맞히면 끊긴다.'), '금 간 뿔 가면','빈 관중석을 돌아볼 때 소드 스킬로 끊으세요.');
+  'slash','blade',{ thrust: 1.25, strike: 1.1, slash: 0.8 }, move('heavyCleave','관중을 향한 일격','slam',1500,1.8,'무기를 높이 든 채 빈 관중석을 한 바퀴 돌아본다. 지금이다 싶을 때는 오지 않고, 다 돌아본 뒤에 내려친다. 이 버릇을 추론하고 나면 보고 피할 수 있다. 긴 준비 중에 소드 스킬을 맞히면 끊긴다.', { manner: 'late' }), '금 간 뿔 가면','관중석을 다 돌아본 뒤에 내려칩니다. 한 박자 기다렸다 비키거나, 돌아보는 동안 소드 스킬로 끊으세요.');
 species(2, 'arenaBull', '모래판 싸움소', 'fightingBull', 'charger', ratings(9,7,6,4,12,15), 88,28,2,2450,
-  'thrust',null,{ slash: 1.25, sweep: 1.1, thrust: 0.85 }, move('charge','모래판 돌진','charge',1100,1.65,'옆모습을 보이며 서 있다가 고개를 낮추고 곧게 달려온다. 준비 중에 소드 스킬로 끊을 수 있고, 벽에 부딪히면 긴 빈틈이 생긴다.'), '붉은 천 조각');
+  'thrust',null,{ slash: 1.25, sweep: 1.1, thrust: 0.85 }, move('charge','모래판 돌진','charge',1700,1.65,'옆모습을 보이며 서서 움직이는 것을 기다린다. 소드 스킬처럼 크게 움직이면 그 순간에 달려든다. 아무도 크게 움직이지 않으면 한참 만에 뻔히 보이게 달려오고, 벽에 부딪혀 긴 빈틈이 생긴다.', { manner: 'lurk', seenAs: 'bide', breakable: false }), '붉은 천 조각',
+  '빛깔이 아니라 움직임을 보고 달려듭니다. 옆모습을 보이며 서 있는 동안은 소드 스킬을 아끼세요.');
+
+/* ---- the eight that make the grounds of floor 2 differ (A89, C50): ours. Floor 1's ask how a blow is met, these when a Sword Skill is
+   used. Each is met on one ground only. Three of the older ones ask for the same again on harder ground: the mould and the bull of the
+   arena for what the lynx teaches, the drover for what the ox does. */
+species(2, 'springAntelope', '껑충영양', 'antelope', 'skirmisher', ratings(13,15,5,6,3,3), 54,20,0,2150,
+  'thrust',null,{ sweep: 1.25, charge: 1.2, strike: 0.9 }, move('springAway','껑충 달아나기',null,1300,0,'크게 다치면 제자리에서 몇 번 껑충껑충 뛰어오르다가 달아난다. 달아나면 아무것도 남지 않는다. 뛰는 동안 소드 스킬을 맞히면 달아나지 못하고 비틀거린다. 우두머리는 무리를 두고 달아나지 않는다.', { manner: 'flight', chance: 1, limit: 2 }), '속 빈 뿔',
+  '껑충껑충 뛰기 시작하면 달아나려는 것입니다. 소드 스킬을 아끼지 말고 그때 맞혀 붙드세요.', { hintAt: 'ability:springAway', canonRef: ['C50'] });
+species(2, 'dungRoller', '경단쇠똥구리', 'dungBeetle', 'bruiser', ratings(5,5,5,3,13,9), 60,20,2,2500,
+  'strike',null,{ strike: 1.4, slam: 1.2, slash: 0.75 }, move('rollBall','경단 굴리기','charge',1050,0.9,'물구나무를 서서 뒷다리로 경단을 굴려 밀어붙인다. 한 번 구를 때마다 경단이 커져, 갈수록 아프다. 굴리기 전에 소드 스킬로 끊으면 경단이 부서져 처음부터 다시 빚는다.', { manner: 'grow', chance: 0.6 }), '마른 경단',
+  '경단은 구를수록 커집니다. 소드 스킬을 아끼지 말고 빨리 끝내거나, 끊어서 부수세요.', { hintAt: 'ability:rollBall', canonRef: ['C50'] });
+species(2, 'helmBreaker', '투구깨기수리', 'vulture', 'stinger', ratings(8,12,12,7,3,6), 50,22,0,2300,
+  'thrust',null,{ thrust: 1.3, sweep: 1.1, slam: 0.8 }, move('boneDrop','뼈 떨구기','slam',1500,1.45,'머리 위로 높이 떠올라 뼈를 떨어뜨린다. 투구를 바위로 아는 모양이다. 떠 있는 동안은 닿지 않고, 떨어지는 뼈는 막을 수 없다. 떨군 뒤에는 깨진 뼈를 주우러 내려앉아 크게 빈다.', { manner: 'aloft', seenAs: 'drop', unblockable: true, breakable: false, recoverMs: 1500 }), '골수 찬 뼈',
+  '그림자가 발밑에 들어오면 막지 말고 비키세요. 깨진 뼈를 주우러 내려앉을 때가 가장 큰 빈틈입니다.', { hintAt: 'ability:boneDrop', canonRef: ['C50'] });
+species(2, 'creviceLynx', '틈새살쾡이', 'lynx', 'skirmisher', ratings(14,11,9,15,3,7), 52,22,0,1950,
+  'slash',null,{ sweep: 1.3, slash: 1.1, charge: 0.85 }, move('creviceLeap','틈새 덮치기','bite',1700,1.6,'바위틈에 납작 엎드려 꼬리 끝만 까딱이며 기다린다. 소드 스킬을 쓰느라 몸이 묶이는 그 순간에 덮친다. 그런 틈을 주지 않으면 기다리다 못해 뻔히 보이게 뛰어나온다.', { manner: 'lurk', chance: 0.45, breakable: false, recoverMs: 1200 }), '귀 끝 털',
+  '엎드려 꼬리를 까딱이면 소드 스킬을 멈추세요. 틈을 주지 않으면 제풀에 뛰어나오고, 그때는 보고 피할 수 있습니다.', { hintAt: 'ability:creviceLeap', canonRef: ['C50'] });
+species(2, 'bellowFrog', '황소개구리', 'bullfrog', 'commander', ratings(7,4,6,11,8,5), 58,23,1,2250,
+  'strike',null,{ slash: 1.3, thrust: 1.1, strike: 0.7 }, move('cowCall','소 울음소리',null,1400,0,'목주머니를 부풀려 소처럼 운다. 다 울고 나면 제 새끼가 우는 줄 안 암소가 싸움에 끼어든다. 부푸는 동안 소드 스킬을 맞히면 끊긴다. 우유가 필요한 사람은 일부러 울게 두기도 한다.', { kind: 'packHowl', calls: 'tremblingCow', limit: 2, chance: 0.3, recoverMs: 900 }), '울음주머니',
+  '목이 부풀면 암소를 부르려는 것입니다. 다 울기 전에 소드 스킬로 끊으세요. 우유가 필요하면 울게 두어도 됩니다.', { hintAt: 'ability:cowCall', canonRef: ['C50'] });
+species(2, 'slyRaccoonDog', '능청너구리', 'raccoonDog', 'skirmisher', ratings(8,9,5,17,5,3), 54,24,1,1900,
+  'bite','fangs',{ charge: 1.25, slash: 1.15, sweep: 0.9 }, move('playDead','죽은 척',null,2800,0,'마지막 일격을 맞으면 벌렁 누워 죽은 척한다. 이 세계에서 죽은 것은 부서져 사라진다. 몸이 그대로 있으면 살아 있는 것이다. 속아서 무기를 내리면 그 틈에 달아나고, 아무것도 남지 않는다.', { manner: 'feign', chance: 0.5, breakable: false }), '팽팽한 뱃가죽',
+  '쓰러졌는데 부서지지 않으면 죽은 것이 아닙니다. 한 번 더 치세요.', { hintAt: 'ability:playDead', canonRef: ['C50'] });
+species(2, 'keenMagpie', '눈썰미까치', 'magpie', 'stinger', ratings(12,12,13,9,2,3), 48,23,0,1750,
+  'strike',null,{ sweep: 1.3, thrust: 1.15, slam: 0.75 }, move('eyePeck','눈 쪼기','thrust',600,1.35,'고개를 한 번 갸웃하고는 곧바로 눈을 쫀다. 준비가 짧아 끊을 수 없다.'), '둥지에 있던 쇠붙이',
+  '가장 손에 익은 소드 스킬은 이미 읽혔습니다. 덜 쓰던 기술로 바꾸거나 동료에게 맡기세요.', { hintAt: 'ability:keenEye', canonRef: ['C50'],
+    keen: { id: 'keenEye', nameKo: '눈썰미', chance: 0.5, factKo: '사람을 하나하나 알아보고, 누가 어떤 소드 스킬을 가장 많이 쓰는지도 기억한다. 그 기술은 훤히 읽고 비켜선다. 손에 덜 익은 기술은 처음 보는 것처럼 맞고, 낯선 동료의 기술도 그렇다.' } });
+species(2, 'stoneKicker', '뒷발질나귀', 'wildAss', 'bruiser', ratings(9,8,7,4,10,11), 74,25,1,2300,
+  'bite',null,{ slash: 1.25, thrust: 1.1, strike: 0.85 }, move('backKick','뒷발질 세 번','strike',900,0.65,'등을 돌리고 뒷발로 돌을 세 번 걷어찬다. 하나를 피해도 다음이 온다. 한 번 막아 내면 그대로 나머지도 막는다. 차는 도중에 소드 스킬로 끊으면 나머지는 오지 않는다.', { manner: 'flurry', blows: 3, seenAs: 'kick', recoverMs: 1000 }), '닳은 발굽',
+  '등을 돌리면 달아나는 것이 아니라 차려는 것입니다. 방어 위주로 세 번을 다 받아 낸 뒤에 치세요.', { hintAt: 'ability:backKick', canonRef: ['C50'] });
+/** what they leave, as it lies in the hand */
+for (const [id, descKo] of Object.entries({
+  springAntelope: '속이 비어 가볍다. 불면 멀리까지 낮은 소리가 난다.',
+  dungRoller: '풀 냄새가 나는 둥근 덩이. 불을 붙이면 아주 천천히 탄다.',
+  helmBreaker: '높은 데서 떨어져 금이 갔다. 그 틈으로 골수가 비친다.',
+  creviceLynx: '귀 끝에 곤두서 있던 검은 털. 물에 적시면 바늘처럼 모인다.',
+  bellowFrog: '불룩하게 부푸는 얇은 주머니. 물을 담아도 새지 않는다.',
+  slyRaccoonDog: '두드리면 통통 울린다. 본래 주인도 가끔 두드렸다고 한다.',
+  keenMagpie: '버클과 고리와 단추. 모두 누가 밖에서 흘린 것이다.',
+  stoneKicker: '돌을 차느라 반들반들하게 닳았다. 오래 고면 풀이 된다.',
+})) UPPER_ITEMS[id + 'Material']!.descKo = descKo;
 
 species(3, 'treantSapling', '트렌트 새플링', 'plant', 'bruiser', ratings(5,2,6,13,8,7), 73,25,1,2450,
   'sweep','vine',{ slash: 1.35 }, move('heavyCleave','뒤집힌 가지','slam',1050,1.55,'앞뒤가 바뀌며 뒤쪽 가지가 떨어진다. 베기로 가지를 자르기 쉽다.'), '뒤틀린 어린 가지','몸통이 돌아갈 때 내려찍기를 끊으세요.');
@@ -189,10 +239,10 @@ function zone(floor: number, key: string, nameKo: string, scene: HuntingAreaDef[
 
 const road = (town: string, bouts: number, cells = 0) => ({ town, bouts, cells });
 const URBUS = GATES[2]!.id, MAROME = 'f2-marome', HOLLOW = 'f2-white-hollow', TARAN = 'f2-taran';
-const savanna = zone(2,'savanna','황금빛 사바나','meadow',{ tremblingCow: 72, tremblingOx: 28 },
+const savanna = zone(2,'savanna','황금빛 사바나','meadow',{ tremblingCow: 52, tremblingOx: 18, springAntelope: 16, dungRoller: 14 },
   '물가에 찍힌 발굽 자국이 동쪽 산기슭까지 이어진다.', ['GGGGGTGG','GGPPCGGG','EPPGPPPG','GDGWWGPG','GGWWGGGG'], undefined,
   { roads: [road(MAROME, 7, 4), road(HOLLOW, 10, 5), road(URBUS, 12)] });
-const crags = zone(2,'east-crags','동부 바위산','meadow',{ redSpottedBeetle: 60, windWasp: 40 },
+const crags = zone(2,'east-crags','동부 바위산','meadow',{ redSpottedBeetle: 50, windWasp: 26, helmBreaker: 24 },
   '바위틈에서 날개가 돌에 부딪히는 소리가 난다.', ['RRRGGDRR','RGGPPPRG','EPPRRPGG','RCPPGPRR','RRGGGRRR'],savanna,
   { roads: [road(MAROME, 9, 3), road(URBUS, 20)] });
 /**
@@ -211,33 +261,35 @@ UPPER_FLOORS[2]!.towns.push(
 zone(2,'ledge-wood','선반 숲','forest',{},
   '도시를 떠받친 산비탈이 선반처럼 층져 있다. 아래 단으로 내려갈수록 머리 위가 어두워진다.', ['TTGPPTTD','TGPPTGTT','EPPTCPPG','TDTPPTGT','TTTGPPDT'],undefined,
   { roads: [road(URBUS, 8), road(MAROME, 14, 7)], surroundChance: 0.015, encounterChance: 0.68, spawns: [
-    { monsterId: 'ledgeJackal', weight: 0.5, with: [{ monsterId: 'corkVine', chance: 0.15 }] },
-    { monsterId: 'corkVine', weight: 0.4, with: [{ monsterId: 'ledgeJackal', chance: 0.3 }] },
-    { monsterId: 'windWasp', weight: 0.1 }] });
+    { monsterId: 'ledgeJackal', weight: 0.4, with: [{ monsterId: 'corkVine', chance: 0.15 }] },
+    { monsterId: 'corkVine', weight: 0.36, with: [{ monsterId: 'ledgeJackal', chance: 0.3 }] },
+    { monsterId: 'creviceLynx', weight: 0.24 }] });
 zone(2,'wet-pasture','젖은 목장','marsh',{},
   '소들이 콧등까지 물에 담그고 서 있다. 더위 때문이 아니라는 것은 물가에 잠깐만 서 보면 안다.', ['GWWGGPPD','GPPWWPWG','EPGPPPWG','WPWWGCPG','WGWWGGWW'],savanna,
   { roads: [road(MAROME, 6, 2), road(URBUS, 17)], trail: { from: savanna, cells: 5 }, risk: 'uncertain', encounterChance: 0.72, surroundChance: 0.015, spawns: [
-    { monsterId: 'cattleGadfly', weight: 0.45, with: [{ monsterId: 'mireBuffalo', chance: 0.2 }] },
-    { monsterId: 'mireBuffalo', weight: 0.35, with: [{ monsterId: 'cattleGadfly', chance: 0.5 }] },
-    { monsterId: 'tremblingCow', weight: 0.2, with: [{ monsterId: 'cattleGadfly', chance: 0.5 }] }] });
+    { monsterId: 'cattleGadfly', weight: 0.34, with: [{ monsterId: 'mireBuffalo', chance: 0.2 }] },
+    { monsterId: 'mireBuffalo', weight: 0.32, with: [{ monsterId: 'cattleGadfly', chance: 0.5 }] },
+    { monsterId: 'bellowFrog', weight: 0.2 },
+    // fewer come by themselves, for the frogs call them
+    { monsterId: 'tremblingCow', weight: 0.14, with: [{ monsterId: 'cattleGadfly', chance: 0.5 }] }] });
 zone(2,'echo-cave','되울림 굴','ruins',{},
   '굴 앞의 발굽 자국은 모두 나오는 쪽을 향한다. 그런데 안에서 소가 운다.', ['RRDPPRRR','RPPRPPCR','EPRRRPRR','RPPPPPPD','RRRGRRRR'],savanna,
   { roads: [road(HOLLOW, 4, 2), road(URBUS, 18)], trail: { from: savanna, cells: 8 }, encounterChance: 0.68, surroundChance: 0.02, spawns: [
     { monsterId: 'backStepper', weight: 0.45, with: [{ monsterId: 'rindMold', chance: 0.2 }] },
     { monsterId: 'rindMold', weight: 0.35, with: [{ monsterId: 'backStepper', chance: 0.3 }] },
-    { monsterId: 'ledgeJackal', weight: 0.2 }] });
+    { monsterId: 'slyRaccoonDog', weight: 0.2 }] });
 zone(2,'mesa-top','탁상 고원','crag',{},
   '도시의 지붕 위쪽이다. 바람이 세고, 풀밭 여기저기에 쇠로 된 깃이 꽂혀 있다.', ['GGGRGGGD','GRPPPPGG','EPPGCRPG','GGPPGPPG','RGGGDGGR'],'f2-ledge-wood',
   { roads: [road(HOLLOW, 9, 4), road(URBUS, 14)], encounterChance: 0.68, surroundChance: 0.02, spawns: [
     { monsterId: 'bronzeQuill', weight: 0.45, with: [{ monsterId: 'skyOx', chance: 0.15 }] },
-    { monsterId: 'skyOx', weight: 0.4, with: [{ monsterId: 'bronzeQuill', chance: 0.25 }] },
-    { monsterId: 'windWasp', weight: 0.15 }] });
+    { monsterId: 'skyOx', weight: 0.37, with: [{ monsterId: 'bronzeQuill', chance: 0.25 }] },
+    { monsterId: 'keenMagpie', weight: 0.18 }] });
 const gorge = zone(2,'horn-gorge','뿔자국 협곡','crag',{},
   '벽 양쪽에 같은 높이로 긁힌 자국이 이어진다. 소가 혼자 낸 자국은 아니다.', ['RRRGPPRR','RDPPRPPG','EPPRRCPP','RGPPPPRR','RRDRGGDR'],crags,
   { roads: [road(TARAN, 5, 3), road(MAROME, 13, 6), road(URBUS, 28)], encounterChance: 0.66, surroundChance: 0.025, spawns: [
-    { monsterId: 'hornDrover', weight: 0.5, with: [{ monsterId: 'tremblingOx', chance: 0.4 }] },
+    { monsterId: 'hornDrover', weight: 0.48, with: [{ monsterId: 'tremblingOx', chance: 0.4 }] },
     { monsterId: 'tremblingOx', weight: 0.3, with: [{ monsterId: 'hornDrover', chance: 0.35 }] },
-    { monsterId: 'ledgeJackal', weight: 0.2 }] });
+    { monsterId: 'stoneKicker', weight: 0.22 }] });
 zone(2,'labyrinth','원통 미궁 외곽','ruins',{},
   '바위산 너머 둥근 탑. 둘레의 발자국은 모두 입구 쪽으로 모이고, 나온 자국은 드물다.', ['RRDPRRPR','RPPPRPCR','EPPPPPPR','RPPRRDPR','RRPPPDPR'],gorge,
   { roads: [road(TARAN, 7, 2), road(URBUS, 34)], encounterChance: 0.66, surroundChance: 0.05, spawns: [

@@ -490,7 +490,7 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
       case 'act': return {
         t: e.t, k: 'act', a: e.a, d: e.d, ...(e.s ? { s: e.s } : {}), ...(e.ss ? { skillId: e.ss, skill: swordSkillName(e.ss) ?? '' } : {}), ...(e.i ? { i: e.i } : {}),
       };
-      case 'wind': return { t: e.t, k: 'wind', how: how(e.ab), ability: abilityName(e.ab), w: e.w, ...(e.tgt ? { tgt: e.tgt } : {}) };
+      case 'wind': return { t: e.t, k: 'wind', how: how(e.ab), ability: abilityName(e.ab), w: e.w, ...(e.tgt ? { tgt: e.tgt } : {}), ...(e.sprung && { sprung: e.sprung }), ...(e.grown && { grown: e.grown }) };
       case 'break': return { t: e.t, k: 'break', ability: abilityName(e.ab), ...(e.by ? { by: e.by } : {}) };
       case 'ally': return { t: e.t, k: 'ally', ...(e.way && { way: e.way }), ...met(e), ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, i: e.i, skill: swordSkillName(e.ss), dmg: e.dmg, m: e.m, ...(e.fx ? { fx: e.fx } : {}) };
       case 'read': return { t: e.t, k: 'read', who: e.who, skill: swordSkillName(e.ss) ?? '', n: e.n };

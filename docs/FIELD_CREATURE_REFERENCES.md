@@ -2,7 +2,7 @@
 
 2026-12-31과 2027-01-01에 조사했다. 사용자가 "1층 몬스터 너무 적다 종류좀 더 늘려봐 다양하게. 지금 사냥터가 몬스터가 다 똑같잖아. 레퍼런스 좀 확보해서, 추가적인 몬스터들을
 만들어줘. 다양한 공격 방식등도 연습할 수 있어도 좋구"라고 한 데서 시작했다. 만든 것은 [1층 필드](FIRST_FLOOR_FIELD.md#사냥터마다-다른-짐승-a86)에, 규칙은
-[GAME_DESIGN.md](GAME_DESIGN.md) 5.1.1b에 있다.
+[GAME_DESIGN.md](GAME_DESIGN.md) 5.1.1b에 있다. 2~5절이 1층(A86), 6절이 2층(A89)이다.
 
 > **한 줄 요약.** 원작에서 가져올 수 있는 것은 **어느 땅에 어떤 갈래의 몬스터가 사는가**까지다. 1층의 종을 늘어놓은 목록은 확인하지 못했고, 새 열 종은 모두 우리가 지었다.
 > 싸우는 법은 **실제 짐승의 버릇**에서, 늘리는 방법은 **"하는 일이 먼저, 생김새는 나중"**이라는 설계 글에서 가져왔다.
@@ -11,11 +11,11 @@
 
 | 표시 | 뜻 |
 |---|---|
-| **읽음** | 그 페이지를 열어 읽었다. 번호는 6절의 출처 |
+| **읽음** | 그 페이지를 열어 읽었다. 번호는 7절의 출처 |
 | **검색** | 검색 결과에 나온 요약만 보았다. 틀릴 수 있다 |
 | **우리 것** | 우리가 정했다. 원작이나 다른 게임에 그런 것이 있다는 말이 아니다 |
 
-원작에 관한 것은 등록부([CANON_REFERENCES.md](CANON_REFERENCES.md))의 C48, C49에 **R**로만 올렸다. 출판사가 열어 두었던 견본 장은 지금 열리지 않아, 본문을 직접 대조하지 못했다.
+원작에 관한 것은 등록부([CANON_REFERENCES.md](CANON_REFERENCES.md))의 C48, C49, C50에 **R**로만 올렸다. 출판사가 열어 두었던 견본 장은 지금 열리지 않아, 본문을 직접 대조하지 못했다.
 
 ## 2. 원작의 1층에 무엇이 사나
 
@@ -68,7 +68,59 @@
 3. **처음에는 싸게 배우고, 깊은 곳에서 다시 묻는다.** 자라의 등딱지는 방패잡이의 방패로, 원숭이의 돌은 투석병의 돌로, 마멋의 휘파람은 숲 늑대의 부름으로 돌아온다.
 4. **두 번째 피해 체계는 없다.** 상태 이상도, 상성 막대도 더하지 않았다. 있던 것(예고, 복구, 가드, 회피, 끊기)이 종마다 다르게 통할 뿐이다.
 
-## 6. 출처
+## 6. 2층 (A89)
+
+2027-01-02에 조사했다. 사용자가 1층 다음으로 "2층도 하기"라고 해서 같은 방법으로 이어 갔다. 만든 것은 [2~5층 사냥터와 몬스터](floors-2-5.md#사냥터마다-다른-짐승-a89)에 있다.
+
+> **한 줄 요약.** 2층은 원작에서도 소의 층이다. 그 밖에 어떤 짐승이 사는지는 확인하지 못했고, 새 여덟 종은 모두 우리가 지었다. 1층이 날아오는 것을 어떻게 받아 내는지를 가르치므로,
+> 2층에는 **소드 스킬을 언제 쓰는가**를 묻는 짐승을 골랐다.
+
+### 원작의 2층에 무엇이 사나
+
+| 무엇 | 근거 | 우리 게임에서 |
+|---|---|---|
+| 탁자 모양의 산 아래 평원과 커다란 소, 미궁의 소머리 토러스, 강화 재료를 얻으려고 잡는 말벌 | [1~3층 자료](FLOORS_1-3_REFERENCES.md) 4절 | 모두 있다 |
+| 영양, 쇠똥구리, 수리, 살쾡이, 개구리, 너구리, 까치, 나귀 | 찾지 못했다 | 새 여덟 종. **모두 우리 것이다**(C50) |
+
+### 때를 묻는 적
+
+| 어디서 | 무엇을 | 근거 | 우리는 |
+|---|---|---|---|
+| Bart Vossen, 2015 | 정해진 방법으로만 이길 수 있는 적이 있다. 적마다 다른 전술을 쓰게 하는 것이 목적이고, 무엇이 통하지 않는지 분명히 보여야 한다 | 앞부분을 읽음 [19] | 종마다 "이 종이 시키는 일"을 한 줄로 먼저 썼다. 까치가 알아본 기술에는 "읽힘"이, 놓친 것에는 "놓쳤다"가 화면에 뜬다 |
+| Andrew Yoder, 2019 | 여러 규칙이 겹쳐 뚜렷한 정답이 없을 때 무엇을 먼저 할지 고르게 된다 | 읽음 [20] | 혼자 나오면 답이 하나지만, 쇠등에와 물소, 승냥이와 덩굴처럼 섞여 나오면 차례를 정해야 한다 |
+| Emil Glans, 2020 | 버릇은 되풀이해 겪으며 배운다. 지형은 그 적이 잘하는 것을 살려 주어야 한다 | 읽음 [21] | 그곳에서 만나는 것 다섯에 하나쯤이 새 종이다. 살쾡이는 바위틈이 많은 선반 숲에, 수리는 뼈를 깰 바위가 있는 산에 산다 |
+| 닌텐도의 단계 만들기 (하야시다 고이치) | 한 가지를 소개하고, 넓히고, 비틀고, 매듭짓는다 | 검색 [22] | 살쾡이가 소개한 참을성을 굴 곰팡이가 이어받고, 투기장의 싸움소가 가장 세게 묻는다 |
+| 엘든 링 | 적이 회복약을 마시려는 것을 보고 거의 동시에 공격한다. 사람들은 입력을 읽는다고 불렀다 | 일부 읽음 [23] | 소드 스킬을 시작하는 것을 보고 덮치되, **그 전에 엎드리는 몸짓이 있다**. 아무 기미도 없이 덮치지는 않는다 |
+| 다크 소울 III | 적의 공격을 벼르고, 치고, 거두는 셋으로 나눈다. 거두는 동안이 내 차례다 | 검색 [24] | 노리는 것은 벼르는 시간이 길고(1.7~1.8초), 덮칠 때는 0.3초다. 지나쳐 간 소와 뼈를 주우러 내려앉은 수리는 거두는 시간이 길다 |
+| 몬스터 헌터 | 크게 다친 몬스터는 절뚝이며 달아나려 하고, 그때가 잡을 기회다. 와일즈의 시험판에서는 너무 자주 옮겨 다녀 불평이 있었고, 감독은 의도한 것이 아니라고 했다 | 검색 [25] | 껑충영양은 크게 다친 뒤에만, 눈에 띄게 뛰어오른 다음에 달아난다. 달아나는 것은 이 한 종뿐이다 |
+| 드래곤 퀘스트의 메탈 슬라임, 디아블로 III의 보물 고블린 | 달아나는 적은 귀한 것을 지녀 쫓게 만든다 | 검색 [26][27] | 귀한 것을 지니게 하지 않았다. 방치형에서는 자리를 비운 사이에 놓친 것이 크면 손해로 느껴진다 |
+
+### 실제 짐승에서 가져온 버릇
+
+| 종 | 가져온 것 | 근거 |
+|---|---|---|
+| 껑충영양 | 가젤은 포식자가 가까우면 네발로 높이 뛰어오른다. 쫓아와도 소용없다고 알리는 것으로 보는 연구가 있고, 다르게 보는 사람도 있다 | 검색 [28] |
+| 경단쇠똥구리 | 머리를 아래로 하고 뒷다리로 경단을 밀며 뒤로 굴린다. 빼앗으려는 놈들을 피해 곧장 멀어진다. 경단이 구를수록 커지는 것은 우리 것이다 | 검색 [29] |
+| 투구깨기수리 | 수염수리는 삼키기에 큰 뼈를 물고 높이 올라가 바위에 떨어뜨려 깬다. 사람의 머리를 바위로 알고 떨어뜨렸다는 이야기는 **전설이다** | 검색 [30] |
+| 틈새살쾡이 | 살쾡이 무리는 숨어 다가가 가만히 멈췄다가 짧게 덮친다 | 검색 [31] |
+| 〃 | 인도에서 꿀을 따는 사람들이 뒤통수에 탈을 써서 호랑이를 막았지만, 얼마 뒤에는 통하지 않았다. 찾아낸 곳 「뒤통수에 쓰는 탈」과 의뢰 「뒤를 보는 두건」이 여기서 왔다 | 읽음 [32] |
+| 황소개구리 | 수컷이 턱 밑을 부풀려 소처럼 낮게 운다. 이름이 거기서 왔다. 암소가 제 새끼인 줄 알고 오는 것은 우리 것이다 | 검색 [33] |
+| 능청너구리 | 여러 동물이 잡히기 직전에 죽은 척한다. **너구리가 그런다는 것은 옛말에 남은 이야기이고**, 실험으로 확인한 글은 찾지 못했다 | 검색 [34] |
+| 눈썰미까치 | 둥지에 올라갔던 사람만 알아보고 덤볐다(서울대학교, 2011) | 검색 [35] |
+| 〃 | 새를 막는 쇠 가시로 둥지 지붕을 두른 까치가 있었다. 찾아낸 곳 「쇠 깃을 두른 둥지」가 여기서 왔다 | 읽음 [36] |
+| 뒷발질나귀 | 쫓기는 들나귀가 뒷발로 돌을 차 보내 사냥꾼을 다치게 한다고 로마의 역사책이 적었다. 돌을 쏘는 기계의 이름이 거기서 왔다 | 읽음 [37] |
+| 모래판 싸움소 | 소는 붉은빛보다 움직임을 보고 달려든다 | 검색 [38] |
+
+수치와, 그 버릇에 어떻게 맞서는지는 모두 우리 것이다. 트렘블링 옥스와 뿔몰이가 지나쳐 달려가는 것은 [필드 보스와 신화 자료](FIELD_BOSS_AND_MYTH_REFERENCES.md) 7절의 소에서 왔다.
+
+### 여기서 정한 것
+
+1. **서두르라는 것과 참으라는 것을 한 층에 함께 둔다.** 영양과 개구리는 아끼면 손해고, 살쾡이와 곰팡이는 쓰면 손해다. 한 가지 설정으로 다 맞출 수 없어야 종마다 정해 두는 일이 뜻을 가진다.
+2. **놓친 것은 벌이 아니다.** 얻지 못할 뿐, 가진 것을 잃지 않는다. 우두머리와 이름 있는 괴물은 달아나지 않는다.
+3. **속는 것은 한 번이면 된다.** 죽은 척은 알고 나면 다시 통하지 않는다. 이 세계에서 죽은 것은 부서져 사라지므로, 모르는 사람도 눈으로 보고 알아챌 수 있다.
+4. **까치가 읽는 것은 그 사람이 평생 가장 많이 쓴 기술 하나다.** 기술 전부를 읽으면 쓰지 말라는 말이 되고, 방금 쓴 것만 읽으면 전부터 있던 규칙(같은 기술을 되풀이하면 읽힌다)과 같아진다.
+
+## 7. 출처
 
 읽은 것:
 
@@ -76,6 +128,13 @@
 - [5] [How to Design Formidable and Unforgettable Video Game Enemies](https://www.gamedeveloper.com/design/how-to-design-formidable-and-unforgettable-video-game-enemies), Michel Sabbagh, 2015-10-21
 - [6] [With Exile's Reach, World of Warcraft has never been easier to get into](https://www.pcgamesn.com/world-of-warcraft/exiles-reach-review), PCGamesN
 - [7] [Training for Party Combat](https://na.finalfantasyxiv.com/uiguide/party/party-how/party_practice.html), 파이널 판타지 XIV 공식 안내
+- [19] [Enemy design and enemy AI for melee combat systems](https://www.gamedeveloper.com/design/enemy-design-and-enemy-ai-for-melee-combat-systems), Bart Vossen, 2015-05-04. 앞의 3분의 2
+- [20] [The Door Problem of Combat Design](https://www.gamedeveloper.com/design/the-door-problem-of-combat-design), Andrew Yoder, 2019-08-08
+- [21] [On Monster Design](https://www.gamedeveloper.com/design/on-monster-design), Emil Glans, 2020-01-11
+- [23] [Elden Ring dataminer explains why enemies smack you when you reach for a potion](https://pcgamer.com/elden-ring-dataminer-explains-why-enemies-smack-you-when-you-reach-for-a-potion), PC Gamer, 2022-08-26. 앞부분
+- [32] [Bangladesh honey-hunter braves man-eating tigers](https://www.dawn.com/news/195914), Dawn / AFP, 2006-06-08
+- [36] [Rebellious birds make nests from anti-bird spikes](https://www.universiteitleiden.nl/en/news/2023/07/rebellious-birds-make-nests-from-anti-bird-spikes), 레이던 대학교, 2023-07-13
+- [37] [암미아누스 마르켈리누스, 『업적록』 23권 4장](https://cts.perseids.org/read/latinLit/stoa0023/stoa001/perseus-eng2/23.4.5-23.4.8), John C. Rolfe의 영어 번역
 
 검색 결과의 요약만 본 것:
 
@@ -93,5 +152,18 @@
 - [16] [National Geographic](https://www.nationalgeographic.com/science/article/snakes-know-when-to-stop-squeezing-because-they-sense-the-heartbeats-of-their-prey), [고퍼뱀과 왕뱀의 조이기, Journal of Zoology 2000](https://cambridge.org/core/journals/journal-of-zoology/article/mechanics-and-muscular-control-of-constriction-in-gopher-snakes-pituophis-melanoleucus-and-a-king-snake-lampropeltis-getula/D30297092962AC1FE1C919BA9877335C)
 - [17] [Rossoni, Niven 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7280040/)
 - [18] [미국 국립공원관리청, 아카디아의 호저](https://home.nps.gov/articles/acadia-porcupines.htm), [Smithsonian Magazine](https://www.smithsonianmag.com/smart-news/porcupine-quills-can-kill-180947657/)
+- [22] [MCV의 소개 글](https://www.mcvuk.com/development/video-nintendos-level-design-secrets-in-four-steps)
+- [24] [Anatomy of an enemy attack in Dark Souls 3](https://www.gamedeveloper.com/game-platforms/anatomy-of-an-enemy-attack-in-dark-souls-3)
+- [25] [와일즈 시험판의 기사](https://www.videogameschronicle.com/news/monster-hunter-wilds-betas-frequently), 몬스터 헌터 4G의 공식 설명서
+- [26] [위키백과, 슬라임](https://en.wikipedia.org/wiki/Slime_(Dragon_Quest))
+- [27] [PC Gamer, 보물 고블린](https://www.pcgamer.com/crushing-diablo-3s-treasure-goblins)
+- [28] [FitzGibbon, Fanshawe 1988](https://link.springer.com/doi/10.1007/BF00299889)
+- [29] [National Geographic](https://www.nationalgeographic.com/science/article/dung-beetles-watch-the-galaxy-thats-how-they-roll), [Smithsonian Magazine](https://www.smithsonianmag.com/science-nature/how-dung-beetles-roll-their-food-straight-line-180976667/)
+- [30] [Audubon](https://www.audubon.org/magazine/lammergeier), [리드 대학교](https://reed.edu/biology/courses/BIO342/2012_syllabus/2012_WEBSITES/IvyH.BeardedVultures.2012)
+- [31] [National Geographic, 붉은스라소니](https://www.nationalgeographic.com/animals/mammals/facts/bobcat)
+- [33] [National Geographic, 황소개구리](https://www.nationalgeographic.com/animals/amphibians/facts/american-bullfrog), [일리노이 자연사조사소](https://herpetology.inhs.illinois.edu/resources/species-lists/ilspecies/American-Bullfrog/)
+- [34] [죽은 척에 관한 2018년의 검토](https://link.springer.com/article/10.1007/s00265-017-2436-8), [너구리의 것을 찾아본 블로그](https://vegcale.com/2026/09/02/tanuki-shindafuri-gizishi/)
+- [35] [Lee, Lee, Choe, Jablonski 2011](https://link.springer.com/article/10.1007/s10071-011-0415-4)
+- [38] [Live Science](https://www.livescience.com/33700-bulls-charge-red.html)
 
-열리지 않아 쓰지 않은 것: Melvor Idle의 공식 패치 기록, MassivelyOP의 기사, 소설의 견본 장 본문.
+열리지 않아 쓰지 않은 것: Melvor Idle의 공식 패치 기록, MassivelyOP의 기사, 소설의 견본 장 본문, 몬스터 헌터 4G 공식 설명서의 쪽, Science News의 쇠똥구리 기사.

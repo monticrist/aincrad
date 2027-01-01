@@ -20,10 +20,13 @@ export interface MoveTiming {
 }
 
 /**
- * A front nothing much gets through (A86): whoever the creature faces does little to it, except while it winds up a blow or has
- * been thrown off balance. Whoever stands at its side hits it as anything else. Learned by hitting it, or by watching it.
+ * Something that is so about a creature whatever it is doing, learned by running into it, or by watching it.
+ * - `front` (A86): nothing much gets through to it from before it, except while it winds up a blow or has been thrown off balance.
+ *   Whoever stands at its side hits it as anything else.
+ * - `keen` (A89): it knows whoever fights it, and hardly lets itself be caught by the Sword Skill they have used most. Any other, and
+ *   those of their companions, it has never seen.
  */
-export interface MonsterFront {
+export interface MonsterHabit {
   id: string;
   nameKo: string;
   factKo: string;
@@ -39,6 +42,8 @@ export interface MonsterAbility {
   blows?: number;
   /** done at most so often in one fight */
   limit?: number;
+  /** `packHowl`: who comes when it calls, where that is not another of its own kind (A89) */
+  calls?: string;
   /** what it looks like, where neither its manner nor the kind of its attack says so */
   seenAs?: FoeMotion;
   id: string;
@@ -118,7 +123,9 @@ export interface MonsterDef {
   /** the fact its hint waits for, as in `monster:<id>:<fact>`, where its role's (monsterRoles.ts) does not fit */
   hintAt?: string;
   /** the side it turns to whoever it fights is covered (A86) */
-  front?: MonsterFront;
+  front?: MonsterHabit;
+  /** it knows the Sword Skill its hunter uses most (A89) */
+  keen?: MonsterHabit;
   role: MonsterRoleId;
   stats: MonsterStats;
   /**
@@ -643,11 +650,12 @@ export function phaseNameKo(m: MonsterDef | undefined, phaseId: string): string 
   return m?.phases?.find((p) => p.id === phaseId)?.nameKo ?? m?.raidWaves?.waves.find((w) => w.id === phaseId)?.nameKo ?? '';
 }
 
-/** What it is known for besides its ordinary attack: a covered front (A86), then its moves. Each is a fact of its own, `ability:<id>`. */
-export const habitsOf = (m: MonsterDef): readonly (MonsterFront | MonsterAbility)[] => (m.front ? [m.front, ...m.abilities] : m.abilities);
+/** What it is known for besides its ordinary attack: what is always so about it, then its moves. Each is a fact of its own, `ability:<id>`. */
+export const habitsOf = (m: MonsterDef): readonly (MonsterHabit | MonsterAbility)[] => [m.front, m.keen, ...m.abilities].filter((h) => h !== undefined);
 
 /** Those manners that are seen on the stage as something else than the kind of the attack. */
-const SEEN_AS: Partial<Record<MoveManner, FoeMotion>> = { flurry: 'drum', grip: 'wrap', wide: 'whirl', late: 'hold', aloft: 'plunge', bristle: 'quills', thrown: 'throw' };
+const SEEN_AS: Partial<Record<MoveManner, FoeMotion>> = { flurry: 'drum', grip: 'wrap', wide: 'whirl', late: 'hold', aloft: 'plunge', bristle: 'quills', thrown: 'throw',
+  past: 'runby', lurk: 'pounce', grow: 'roll', flight: 'bound', feign: 'topple' };
 const shapeOf = (p: AttackPattern): FoeMotion => (p === 'charge' ? 'rush' : p);
 /** How an attack looks to whoever stands before it, whether or not there is a name for it: `null` for the ordinary one. */
 export function motionOf(m: MonsterDef, abilityId: string | null): FoeMotion {

@@ -12,8 +12,8 @@ const HOUR = 3600 / BALANCE.hunting.boutSeconds, LONGEST = 60 * HOUR;
 const length = (ms = 0) => (ms < BALANCE.hunting.readMinMs ? 'short' : ms < 800 ? 'medium' : 'long');
 /** what this kind asks of whoever fights it, without its name, its numbers or its looks */
 const fightOf = (m) => [`${m.attack.pattern}${m.attack.blows ? `×${m.attack.blows}` : ''}/${length(m.timing?.windupMs)}`,
-  ...m.abilities.map((a) => [a.attack?.pattern ?? 'call', length(a.timing?.windupMs), a.fieldEffect, a.manner, a.blows && `×${a.blows}`, a.unblockable && 'unblockable', a.timing?.breakable === false && 'steady', a.swordSkill && 'skill'].filter(Boolean).join('/')),
-  ...(m.front ? ['front'] : [])].join(' + ');
+  ...m.abilities.map((a) => [a.attack?.pattern ?? (a.kind === 'packHowl' ? 'call' : 'trick'), length(a.timing?.windupMs), a.fieldEffect, a.manner, a.calls && 'others', a.blows && `×${a.blows}`, a.unblockable && 'unblockable', a.timing?.breakable === false && 'steady', a.swordSkill && 'skill'].filter(Boolean).join('/')),
+  ...(m.front ? ['front'] : []), ...(m.keen ? ['keen'] : [])].join(' + ');
 
 const areas = Object.values(HUNTING_AREAS).filter((a) => a.floor === floor), homes = new Map();
 for (const a of areas) for (const s of a.spawns) homes.set(s.monsterId, [...(homes.get(s.monsterId) ?? []), a.id]);

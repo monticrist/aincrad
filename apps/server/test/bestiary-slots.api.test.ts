@@ -114,6 +114,21 @@ describe("a floor boss's ordinary swing", () => {
   });
 });
 
+describe('what knowing a habit is good for', () => {
+  const effect = (m: MonsterDef, ability: string) => monsterView(m, new Map(['sighted', `ability:${ability}`].map((rest) =>
+    [`monster:${m.id}:${rest}`, { observations: 20, confidence: 'verified' as const, changedAt: now, acquiredAt: now, source: 'battle' }])), null)
+    .slots.find((s) => s.key === 'ability-0')!.effectKo;
+
+  it('is getting out of its way where there is a blow to get out of, and nowhere else (A89)', () => {
+    const noBlow: string[] = [];
+    for (const m of Object.values(MONSTERS)) for (const a of m.abilities.filter((x) => x.telegraphed)) {
+      if (a.power > 0) expect(effect(m, a.id), a.nameKo).toBe('예고 동작을 더 잘 피합니다 (+12%)');
+      else { noBlow.push(a.id); expect(effect(m, a.id), a.nameKo).toBeNull(); }
+    }
+    expect(noBlow.sort()).toEqual(['cowCall', 'lookoutWhistle', 'playDead', 'springAway']);
+  });
+});
+
 describe('the keys of the slots', () => {
   it('depend on how many facts of a kind an account knows, never on which: nothing tells how many it does not', () => {
     for (const m of Object.values(MONSTERS)) {
