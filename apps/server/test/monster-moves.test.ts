@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HUNTING_AREAS, MONSTERS, habitsOf } from '@aincrad/game-data';
+import { HUNTING_AREAS, MONSTERS, habitsOf, type HuntingAreaDef, type MonsterDef } from '@aincrad/game-data';
 import type { TraceBout } from '@aincrad/game-engine';
 import type { KnownFact } from '../src/services/knowledge.ts';
 import { stageBout } from '../src/services/characters.ts';
@@ -7,6 +7,11 @@ import { areaViews, monsterMoves } from '../src/services/hunting.ts';
 
 const known: KnownFact = { observations: 1, confidence: 'observed', changedAt: new Date(0), acquiredAt: new Date(0), source: 'exploration' } as KnownFact;
 const at = (confidence: KnownFact['confidence']): KnownFact => ({ ...known, confidence });
+/** every ground of the first two floors, and how somebody sees a monster there who has been on it and knows so much of it */
+const GROUNDS = Object.values(HUNTING_AREAS).filter((a) => a.floor <= 2);
+const seenOn = (area: HuntingAreaDef, m: MonsterDef, ...facts: [string, KnownFact][]) =>
+  areaViews(new Map([[`map:${area.id}:visited`, known], [`monster:${m.id}:sighted`, known], ...facts.map(([f, k]) => [`monster:${m.id}:${f}`, k] as const)]), 1, area.floor, null, new Set())
+    .find((x) => x.id === area.id)!.knownMonsters.find((x) => x.id === m.id)!;
 
 describe('the moves of a monster one has seen', () => {
   it('are numbered among themselves: the last ability alone says nothing of those before it', () => {
@@ -39,11 +44,10 @@ describe('the moves of a monster one has seen', () => {
   });
 
   it('have a name once they were seen, and tell what they do from a guess on, on the page of the grounds too', () => {
-    for (const area of Object.values(HUNTING_AREAS).filter((a) => a.floor <= 2 && !a.trail)) for (const { monsterId } of area.spawns) {
+    for (const area of GROUNDS) for (const { monsterId } of area.spawns) {
       const m = MONSTERS[monsterId]!;
       for (const a of habitsOf(m)) {
-        const view = (c: KnownFact['confidence']) => areaViews(new Map([[`monster:${m.id}:sighted`, known], [`monster:${m.id}:ability:${a.id}`, at(c)]]), 1, area.floor, null, new Set())
-          .find((x) => x.id === area.id)!.knownMonsters.find((x) => x.id === m.id)!;
+        const view = (c: KnownFact['confidence']) => seenOn(area, m, [`ability:${a.id}`, at(c)]);
         expect(view('observed').abilities).toEqual([{ id: a.id, nameKo: a.nameKo }]);
         expect(JSON.stringify(view('observed')), a.nameKo).not.toContain(a.factKo);
         for (const c of ['inferred', 'verified'] as const) expect(view(c).abilities[0]!.factKo).toBe(a.factKo);
@@ -52,12 +56,10 @@ describe('the moves of a monster one has seen', () => {
   });
 
   it('hint at the answer only once the habit it speaks of is verified, and a covered front is no move (A86)', () => {
-    const taught = Object.values(HUNTING_AREAS).filter((a) => a.floor <= 2 && !a.trail).flatMap((a) => a.spawns.map((s) => ({ area: a, m: MONSTERS[s.monsterId]! }))).filter(({ m }) => m.hintAt);
-    expect(new Set(taught.map(({ m }) => m.id)).size).toBeGreaterThan(10);
+    const taught = GROUNDS.flatMap((a) => a.spawns.map((s) => ({ area: a, m: MONSTERS[s.monsterId]! }))).filter(({ m }) => m.hintAt);
+    expect(new Set(taught.map(({ m }) => m.id)).size).toBeGreaterThan(20);
     for (const { area, m } of taught) {
-      const view = (...facts: [string, KnownFact][]) => areaViews(new Map([[`monster:${m.id}:sighted`, known], ...facts.map(([f, k]) => [`monster:${m.id}:${f}`, k] as const)]), 1, area.floor, null, new Set())
-        .find((a) => a.id === area.id)!.knownMonsters.find((x) => x.id === m.id)!;
-      const habit = m.hintAt!;
+      const view = (...facts: [string, KnownFact][]) => seenOn(area, m, ...facts), habit = m.hintAt!;
       for (const facts of [[], [['attack', at('verified')]], [[habit, at('observed')]], [[habit, at('inferred')]]] as [string, KnownFact][][]) expect(view(...facts)).not.toHaveProperty('roleHint');
       expect(view([habit, at('verified')]).roleHint).toContain(m.hintKo);
       if ([m.front, m.keen].some((h) => h && habit === `ability:${h.id}`)) expect(view([habit, at('verified')]).moves).toEqual([]);
