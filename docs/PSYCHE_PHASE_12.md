@@ -18,19 +18,20 @@ Code: `packages/game-engine/src/psyche.ts` (pure rules), `hunting.ts` (danger ev
 Stress is separate from HP: full HP never resets it, and the inn heals HP at once while stress eases at
 `relief.townPerHour` (24/h).
 
-**Concentration (A48)** is what wears a hunter down: a fight costs 0.05 per second × how the opponent compares × how many
-there are, shared by everyone fighting.
+**Concentration (A48, A87)** is what wears a hunter down: a fight costs 0.2 for having been one, and 0.14 per second × how the opponent
+compares × how many there are, all of it shared by everyone fighting. Hunts begun before `hunt-4` keep 0 and 0.05 (`beforeHunt4`).
 
 - An opponent two levels stronger doubles the strain, one two levels weaker halves it (0.2 to 2.5). The level is something
   the character can see, so no hidden data is used.
 - Each enemy beyond one a hunter adds 35 %. A party shares the strain; every member pays by its own level.
-- Between equals it comes to about 15 an hour for a lone hunter who never rests: the limit after some six hours.
+- Alone at level 5 a break is due after an hour and a half in the west field, after an hour or less in the forest and the marsh, and
+  after twenty minutes on the labyrinth outskirts.
 
 **Other gains** (all from experienced events, small since A48, or a long hunt would fill up on scares alone): a shock
 (1 × severity/100), first fall below 20 % HP in an encounter (2), a party member knocked out (3), a failed escape (0.5), own
 Sword Skill cut off (0.1), a field bout with no potions while under half HP (0.1), an ambush (0.05), every field bout (0.01).
 At most 15 per encounter.
-**Relief**: time in town (server), safe arrival in town (−1), a bout of camping at a known camp spot (0.25) or in hiding (0.15),
+**Relief**: time in town (server), safe arrival in town (−1), a bout of camping at a known camp spot (0.75) or in hiding (0.5),
 a bout of resting wounds (0.03), a camp meal (10–40), a party member's aid (−1). The cooking skill takes 15–35 % off the
 strain of fighting, the fishing skill adds 40–100 % to the relief of a rest ([LIFE_SKILLS.md](LIFE_SKILLS.md)).
 
@@ -48,7 +49,13 @@ No hidden monster data, no future rolls, no RNG at all.
 **Composure**: tolerance = 45 + 3 × (composure − 8). Below tolerance → composed; within 25 above → shaken (4 s);
 beyond → panicked (6 s). A new shock can only worsen an active condition. Every judged shock is composure practice.
 
-## Effects (behaviour, not stat penalties)
+## What stress itself takes (A88)
+
+Every attribute, the attack and the armour are weaker by `strainPercent(stress)`: 0 % up to 15, 1 % at 30, 3 % at 45, 8 % at 60, 17 % at 75, 36 % at 90.
+Judgment and composure are attributes too, so a strained mind also decides later and is shaken sooner. Maximum HP stays. Rules:
+[GAME_DESIGN §5.1.0a](GAME_DESIGN.md#strain-weakens-a88).
+
+## Effects of a shock (behaviour, not stat penalties)
 
 | Condition | Effect |
 |---|---|

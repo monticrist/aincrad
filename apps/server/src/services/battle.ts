@@ -9,7 +9,7 @@ import {
   combatBonuses, bodyRadius, BOSS_RULES_VERSION, CALIBRATION_RULES_VERSION, COMBAT_RULES_VERSION, FLOW_RULES_VERSION, GUARD_RULES_VERSION, IMPACT_RULES_VERSION, OCCUPANCY_RULES_VERSION, WITHDRAW_RULES_VERSION, Rng, analyzeCombat, battlePractice, applyFloorXp, killXpMultiplier, fieldXpScale, maxHpFor, monsterCombatant, normalizePolicy, npcCombatant, playerCombatant,
   raidContributions, swordSkillEffect, battleTechniques, unlockedSwordSkills, type CombatEvent, type Confidence, type CombatInit, type CombatState, type CombatantInit, type Command,
   type DirectiveCommand, type Frame, type OrderCommand, OPERATION_RULES_VERSION, isOrder, gateTown, townFragment, townsAround,
-  grownBy, learningBy, raidFee,
+  currentStress, grownBy, learningBy, raidFee,
 } from '@aincrad/game-engine';
 import {
   OPERATION_ZONES, WAVE_ZONES, checkOrder, ko, type BattleEventView, type BattleFrame, type BattleUnitReport, type BattleView, type LiveOrder, type OperationPlan,
@@ -180,7 +180,7 @@ export async function launch(tx: Tx, accountId: string, ps: PartyRow[], enc: Enc
       combatants.push(playerCombatant({
         id: unitId, nameKo: c.name, role: mem.role, partyId: p.id, accountId: c.accountId, characterId: c.id, level: c.level, hp: c.hp, maxHp: c.maxHp,
         regeneration: c.familiarity.regeneration,
-        proficiency: skill && activeSkill(skill) ? skill.proficiency : 0, attributes: c.attributes, weapon, weaponId: weaponRow.id, spares, weaponDurability: Math.max(1, weaponRow.durability), armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
+        proficiency: skill && activeSkill(skill) ? skill.proficiency : 0, attributes: c.attributes, stress: currentStress(c.familiarity.psyche, now.getTime()), weapon, weaponId: weaponRow.id, spares, weaponDurability: Math.max(1, weaponRow.durability), armorDef: armor ? getItem(armor.itemId)?.armor?.def ?? 0 : 0,
         swordSkills: technique.skills.map((s) => ({ ...s, ...swordSkillEffect(c.familiarity, s) })), ...(technique.plan ? { plan: technique.plan } : {}),
         ...(mem.seeksLast && enc.boss ? { seeksLast: true } : {}),
         ...(c.ways.length ? { ways: c.ways.map((w) => w.id) } : {}),

@@ -1,5 +1,7 @@
-import { ABILITY_MAX, FEATURES, STATUS_GROUPS, STATUS_DEFINITIONS, spatialRating, type CharacterView } from '@aincrad/shared';
+import { ABILITY_MAX, FEATURES, STATUS_GROUPS, STATUS_DEFINITIONS, ko, spatialRating, type CharacterView } from '@aincrad/shared';
 import { BALANCE } from '@aincrad/game-data/public';
+import { strainPercent } from '@aincrad/game-engine/public';
+import { StatusLine } from '../ui/StatusLine.tsx';
 import './ability-catalog.css';
 
 const personal = new Set<string>(BALANCE.practice.personalAttributes);
@@ -10,8 +12,10 @@ const GROUPS = STATUS_GROUPS.map((g) => ({ ...g, ids: g.ids.filter((id) => STATU
 
 /** Only broad capacities are status rows. Actions, equipment and specific skills are separate. */
 export function AbilityCatalogTable({ c }: { c: CharacterView }) {
+  const stress = c.stress ?? 0, weaker = strainPercent(stress);
   return (
     <div className="ability-catalog">
+      {weaker > 0 && <StatusLine>{ko.stress.weakerNow(Math.round(stress), weaker)}</StatusLine>}
       <div className="ability-catalog-grid">
         {GROUPS.map(group => (
           <section key={group.id} className="attr-group">

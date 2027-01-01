@@ -158,6 +158,8 @@ canon items are marked **R** until someone records a citation. This is deliberat
 | A83 | A page that says what is kept of whoever plays, open to everybody, and the address somebody signed in from forgotten after 90 days. Nothing to do with the source. | docs/DEPLOYMENT.md, "개인정보처리방침". Original |
 | A84 | What a hired companion keeps of the Col of a kill: about a tenth, by what kind of person it is; players keep nothing of each other's. Not claimed of the source. | docs/COMPANIONS_AND_PARTIES.md. Original |
 | A85 | Works the towns ask everybody for: fifteen on floors 1 to 5, each to be done in one of two ways, standing for a week. The towns named are those of the entries above; every work, its place, its ways and its texts are ours, and none is claimed to be of the source. | docs/WORLD.md §9, `packages/game-data/src/townWorks.ts`. Original |
+| A87 | Every fight is a strain of its own, however weak the opponent, and a camp calms the nerves faster than before. Numbers ours; nothing is claimed of the source. (A86 is kept for the new creatures of floor 1.) | docs/GAME_DESIGN.md §5.1.0a. Original |
+| A88 | Stress makes a fighter weaker in every attribute, its attack and its armour, by a share that grows exponentially; maximum HP stays. Asked for by the user; the curve is ours and nothing is claimed of the source. | docs/GAME_DESIGN.md §5.1.0a, `strainPercent` in `packages/game-engine/src/restRules.ts`. Original |
 | A17 | Recall walks back to town (return time per area; superseded by A44's roads) and ambushes can occur on the way | Original rule to keep retreat meaningful |
 
 ## Process

@@ -229,6 +229,32 @@ Asked for by the owner: Google in the place of accounts without end, a game that
 - [ ] The owner's part: the new database before 2027-01-22.
 - [ ] What a raid being watched takes out of the database has not been weighed.
 
+## Every fight is a strain (A87, 2027-01-01)
+Why: the user found that stress rose too little for what fighting is. Rules: [GAME_DESIGN §5.1.0a](GAME_DESIGN.md); hunts under way keep `hunt-3`.
+- [x] Hunting rules `hunt-4`: a fight costs 0.2 as such and 0.14 a second instead of 0.05, and a camp calms about three times as fast. No migration.
+- [x] Measured with `scripts/stress-trials.mjs` against `RULES=hunt-3`: alone at level 5 in the west field the first break comes after 89 minutes instead of 375.
+      XP an hour alone −17 % on the two easiest meadows, −5 % in the forest, about as before in the marsh; companies lose less than a tenth.
+- [x] Deaths, old rules against new on the same dice: six of level 8 on the labyrinth outskirts 6 and 9 in 1,500 hours, three of level 5 there 58 and 62 in 1,000,
+      level 2 alone in the forest 11 and 3 in 400. **Level 5 alone on the labyrinth outskirts 10 and 26 in 1,400**: more dangerous than before, part of it because
+      the shorter camps leave a third more time for fighting (XP +15 to +20 %). Left so: it is the ground a lone hunter is told to keep away from.
+- [x] Floor 1, the camps, the food and the nights measured again ([FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md), [LIFE_SKILLS.md](LIFE_SKILLS.md)); the companions' own lives come out the same.
+- [x] The setting of a hunt and the workshop say that every fight costs something, even against the weak.
+
+## Stress weakens (A88, 2027-01-01)
+Why: the user wanted a reason to manage stress: an exponential penalty in percent on all abilities. Rules and curve: [GAME_DESIGN §5.1.0a](GAME_DESIGN.md#strain-weakens-a88).
+- [x] Attributes, attack and armour of hunters and companions, in hunts (`hunt-4`), matches and raids; maximum HP, what was learnt and old battles stay.
+- [x] Three curves measured against each other at lines of 45, 60 and 75 on two grounds, 150 hours a cell. The chosen one hardly touches whoever rests at 60
+      (XP −3 % against 45) and costs whoever holds out to 75 15 %; the milder one cost 6 %, the third took 4 to 9 % at 60 already.
+- [x] Deaths on the labyrinth outskirts in 1,000 hours: level 5 alone 25, 34 and 82 at lines of 45, 60 and 75; three of level 5 68 at 45 and 85 at 60;
+      six of level 8 6 at 60. A lone hunter there dies two to five times as often as before A87
+      (9 and 18 in 100 hours by `ground-trials`, 0.7 and 3.4 by `stress-trials`, where potions never run out): it is the ground they are told to keep away from.
+      Alone in the forest 5.5 and 7 in 100 hours, which is within chance at 600 hours each.
+- [x] The percentage stands beside stress everywhere it is shown, in the choice of the line for a camp break, and above the table of abilities.
+- [x] The status bar is as high with stress in it as without: the second line it used to take pushed the buttons of three pages out of sight.
+- [x] All four window sizes, whole suite. Three older tests had passed by their dice alone and now ask for what they mean: a repair is told apart from one made
+      on the doorstep (5 in 180 went wrong, the same ones under `hunt-3`), the quiet absence is that of somebody alone (six with companions of level 3 to 5 have
+      a close call in 22 absences of 100 under `hunt-3` and in 28 now), and a find is looked for in the whole record of the day.
+
 ## Where the Col goes (A84, A85, 2027-01-01)
 Why: only 2 to 16 % of what was made was ever spent ([ECONOMY_REFERENCES.md](ECONOMY_REFERENCES.md)). Both decided by the user.
 - [x] A84: a hired companion keeps about 10 % of the Col of every kill, and it is said before, during and after a hunt ([COMPANIONS_AND_PARTIES.md](COMPANIONS_AND_PARTIES.md)).

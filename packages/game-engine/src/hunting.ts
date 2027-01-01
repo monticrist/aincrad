@@ -41,7 +41,7 @@ import { emptyInterruptReport, perceiveCue, tallyCue, type CueStage, type Interr
 import { decideIntervention, emptyPartyPsycheReport, leaderCoordination, rallyShakenMs, type PartyPsycheReport } from './partyPsyche.ts';
 import { abilityRating } from './abilityPractice.ts';
 import { CAMP_FOOD, campDish, campFishing, canMake, carriedMeal, emptyCampReport, getRecipe, mealRelief, recipeBouts, type CampReason, type CampReport, type CampState } from './camp.ts';
-import { breaksAt, calmLine, restHp, restsBelow, sharedWatch } from './restRules.ts';
+import { breaksAt, calmLine, restHp, restsBelow, sharedWatch, strainPercent, weakened } from './restRules.ts';
 import { closestMoment } from './closest.ts';
 import { addStress, RECENT_SHOCKS, emptyPsycheReport, judgeShock, lethalRiskSeen, shockSeverity, shockStress, stressOf, worse, type PsycheReport, type PsychCondition } from './psyche.ts';
 import { decideDeviation, effectiveDoctrine, MAX_STEP_DELAYS, decideEmergency, emptyDecisionSummary, recordDecision, selectAutomaticAction, takeTimetableStep, type Decision, type DecisionSummary, type ReactiveAssessment, type TechniqueJudgment } from './decision.ts';
@@ -86,7 +86,13 @@ const OPENING_RULES_VERSION = 'hunt-2';
  * - another one is drawn from the pack if there is one and the policy allows it, otherwise the character makes for a town;
  * - at a durability the policy names, the character goes home for a repair before it comes to that.
  */
-export const HUNT_RULES_VERSION = 'hunt-3';
+const BREAKING_RULES_VERSION = 'hunt-3';
+/**
+ * Hunts from 2027-01-01 on (A87). Everything of 'hunt-3', and every fight is a strain of its own, however weak the opponent
+ * (`BALANCE.psyche.concentration.perFight`). Camp breaks come sooner for it and calm the nerves faster. And whoever is strained is weaker in
+ * everything for the length of the fight (A88, `strainPercent`), companions as well.
+ */
+export const HUNT_RULES_VERSION = 'hunt-4';
 
 /** Older stored policies used 'conservative' for "finishers only". */
 export function normalizePolicy(p: HuntingPolicy): HuntingPolicy {
@@ -192,7 +198,7 @@ export interface HuntState {
   /**
    * R1.6b Phase D: the shared combat foundations this hunt runs under (set when the hunt starts; absent for hunts
    * started earlier, which keep their own rules to the end). 'combat-1.4': impact and poise, Switch without a stagger,
-   * engagement room from bodies and weapons, cooperative defensive clashes. 'hunt-2', 'hunt-3': HUNT_RULES_VERSION.
+   * engagement room from bodies and weapons, cooperative defensive clashes. 'hunt-2' to 'hunt-4': HUNT_RULES_VERSION.
    */
   combatRules?: string;
   /** slotted skill matching the equipped weapon (null → no growth, no Sword Skills) */
@@ -642,6 +648,10 @@ class Pass {
   hunt2 = false;
   /** weapons break in this hunt (see HUNT_RULES_VERSION) */
   breakable = false;
+  /** what a fight costs in nerves and how fast a camp calms them, by the rules this hunt began with (see HUNT_RULES_VERSION) */
+  nerves: { readonly perFight: number; readonly perSecond: number; readonly campRestBout: number; readonly hiddenRestBout: number } = PSY.beforeHunt4;
+  /** stress makes weaker in this hunt (A88, see HUNT_RULES_VERSION) */
+  strained = false;
   /** whether this technique, begun now, should land in the enemy's wind-up and be heavy enough to stop the blow; null where that is no opening */
   strikesFirst: ((skill: SwordSkillDef, startupMs: number) => boolean) | null = null;
   /** Record a decision. Pure bookkeeping: never reads or spends RNG, never changes state. */
@@ -728,7 +738,10 @@ class Pass {
       this.s.weaponSkill = null;
     }
     this.rng = new Rng(rngState);
-    this.breakable = state.combatRules === HUNT_RULES_VERSION;
+    const newest = state.combatRules === HUNT_RULES_VERSION;
+    if (newest) this.nerves = { ...PSY.concentration, ...PSY.relief };
+    this.strained = newest && PSY.enabled;
+    this.breakable = newest || state.combatRules === BREAKING_RULES_VERSION;
     this.hunt2 = this.breakable || state.combatRules === OPENING_RULES_VERSION;
     this.shared = this.hunt2 || state.combatRules === GUARD_RULES_VERSION;
     this.r.minHpFraction = this.s.hp / this.s.maxHp;
@@ -839,8 +852,13 @@ class Pass {
     return this.s.knowledge?.[id];
   }
 
-  get a() {
-    return this.s.attributes;
+  /** the attributes as they work right now: stress takes its share of every one of them (A88) */
+  get a(): Attributes {
+    return weakened(this.s.attributes, this.weariness());
+  }
+  /** percent the character, or companion j, is short of in everything; nothing in hunts of older rules */
+  weariness(j?: number): number {
+    return this.strained ? strainPercent(j === undefined ? stressOf(this.s.familiarity.psyche) : this.allyStress[j]!) : 0;
   }
   get hpFrac() {
     return this.s.hp / this.s.maxHp;
@@ -1006,11 +1024,11 @@ class Pass {
   }
 
   /* ---- A48: concentration, the camp and the limit */
-  /** What a fight cost in concentration: how long, how the opponent compares, how many at once, shared among the fighters. */
+  /** What a fight cost in concentration: that it was one, how long, how the opponent compares, how many at once, shared among the fighters. */
   strain(mon: MonsterDef, ms: number, enemies: number, hunters: number, level: number): number {
     const C = PSY.concentration;
     const load = clamp(2 ** ((mon.level - level) / C.levelsToDouble), C.min, C.max);
-    return C.perSecond * ms / 1000 * load * (1 + C.perExtraEnemy * Math.max(0, enemies - hunters)) / hunters;
+    return (this.nerves.perFight + this.nerves.perSecond * ms / 1000 * load * (1 + C.perExtraEnemy * Math.max(0, enemies - hunters))) / hunters;
   }
   /** A hunter with a clear head sees a ring closing before it is closed. Rolled apart, so other fights keep their rolls. */
   noticesRing(): boolean {
@@ -1148,7 +1166,7 @@ class Pass {
     const rod = this.knowsPlace('W') ? campFishing(s.life) : undefined;
     if (settling) camp.setup--;
     else {
-      const pace = (camp.reason !== 'stress' ? PSY.relief.woundRestBout : known ? PSY.relief.campRestBout : PSY.relief.hiddenRestBout)
+      const pace = (camp.reason !== 'stress' ? PSY.relief.woundRestBout : known ? this.nerves.campRestBout : this.nerves.hiddenRestBout)
         * sharedWatch(this.allyHp.filter((hp) => hp > 0).length) * (this.area.shade ? CAMP.shade : 1);
       this.stress(-pace * (known || rod ? 1 + this.lifeBonus('fishing') : 1), false);
       (s.party?.allies ?? []).forEach((al, j) => {
@@ -1564,7 +1582,8 @@ class Pass {
    * over the blow aimed at the caller, the caller sheds hate and the monster's read of the technique resets (A31).
    */
   fight(first: MonsterDef, returning: boolean): 'won' | 'fled' | 'crystal' | 'dead' | 'reset' | 'avoided' {
-    const a = this.a;
+    // As strained as it comes into the fight it fights to the end of it (A88).
+    const a = this.a, might = 1 - this.weariness() / 100, plate = this.s.armorDef * might;
     const prepared = (m: MonsterDef) => this.shared ? { ...m, intervalMs: fieldInterval(m) } : m;
     /** the enemy in front; what depends on its species is read again when another one takes its place (`face`) */
     let mon = prepared(first);
@@ -1653,9 +1672,9 @@ class Pass {
     }
     if (!returning && (scouting || policy.groupSearch === 'cautious')) this.practice.addAbility('intuition');
     const settlePractice = () => {
-      const endurance = a.endurance;
-      this.practice!.apply(a, this.s.familiarity, this.area.floor, this.s.level);
-      if (endurance !== a.endurance) this.s.maxHp = maxHpFor(this.s.level, a);
+      const own = this.s.attributes, endurance = own.endurance;
+      this.practice!.apply(own, this.s.familiarity, this.area.floor, this.s.level);
+      if (endurance !== own.endurance) this.s.maxHp = maxHpFor(this.s.level, own);
       this.practice = undefined;
     };
     let t = 0;
@@ -1863,7 +1882,7 @@ class Pass {
       return { power, event: { ...(window ? { punish: base } : punish()), ...(shared && linked && { relay: power }) }, linked };
     };
     const strike = (power: number, hits: number, pattern: AttackPattern, roll: number, mult = 1, pierce = 0, exposure = exposedFoe()) =>
-      hits * Math.max(1, (baseDamage(this.s.weapon, a, this.s.weaponSkill?.proficiency) * roll * power * stance.damage * this.affinity(mon, pattern)
+      hits * Math.max(1, (baseDamage(this.s.weapon, a, this.s.weaponSkill?.proficiency) * might * roll * power * stance.damage * this.affinity(mon, pattern)
         * mult * opening * exposure * (scouting ? H.scouting.damageFactor : 1)) / hits - monDef(pierce));
     // Hitting with a pattern shows how the monster takes it: one observation per pattern per fight.
     const tried = new Set<string>();
@@ -2548,7 +2567,7 @@ class Pass {
         }
         const attack = ability ? ability.attack : mon.attack;
         if (attack) this.s.familiarity = learnAttack(this.s.familiarity, { side: 'face', attack }, a.observation, growth, familiarityLimit, mon.sprite, mon.stats);
-        const raw = mon.atk * (ability?.power ?? 1) * (0.85 + this.rng.next() * 0.3) - this.s.armorDef - H.baseDef;
+        const raw = mon.atk * (ability?.power ?? 1) * (0.85 + this.rng.next() * 0.3) - plate - H.baseDef;
         const dmg = Math.max(1, Math.round(raw * stance.taken * coverCut(0) * BALANCE.weapon.clashDamage * (1 - this.lifeBonus('smithing')) * softened(0)));
         const dead = this.damage(dmg, mon, ability);
         if (scouting) scoutRetryAt = t;
@@ -2620,7 +2639,7 @@ class Pass {
       let died = false;
       for (const o of ok) {
         groupMet.add(o.i);
-        const def = o.i ? allies[o.i - 1]!.a.def : this.s.armorDef;
+        const def = o.i ? allies[o.i - 1]!.a.def : plate;
         const dealt = Math.max(0, Math.round(base * (1 - mitigation) * (o.c / sumC) - (def + H.baseDef) * 0.5));
         this.r.guardMitigated = (this.r.guardMitigated ?? 0) + Math.max(0, Math.round(base * (o.c / sumC)) - dealt);
         if (!dealt) continue;
@@ -2768,7 +2787,7 @@ class Pass {
         wing.due = t + foe.intervalMs * H.field.flankInterval;
         const tgt = alive(wing.target) ? wing.target : (wing.target = top());
         const ally = tgt ? allies[tgt - 1]! : undefined;
-        const def = ally ? ally.a.def : this.s.armorDef;
+        const def = ally ? ally.a.def : plate;
         const preparing = ally ? !!ally.pending : !!pending;
         const locked = ally ? t < ally.stiff : t < stiffUntil;
         const vulnerable = preparing ? H.startupHitMult : locked ? counterOf(tgt) : 1;
@@ -3511,7 +3530,7 @@ class Pass {
         }
         let guarded = false;
         let dmg = mon.atk * (ability?.power ?? 1) * (0.85 + this.rng.next() * 0.3);
-        dmg -= this.s.armorDef + H.baseDef;
+        dmg -= plate + H.baseDef;
         dmg *= stance.taken * coverCut(0) * softened(0);
         if (!exposed) {
           const position = attack?.pattern === 'sweep' || attack?.pattern === 'spray' ? clamp(d8(awarenessRating(a)) * 0.015, 0, 0.1) : 0;
@@ -3614,7 +3633,7 @@ class Pass {
   allyRuns(): AllyRun[] {
     this.raiseFallen();
     return (this.s.party?.allies ?? []).map((ally, j) => ({
-      a: ally, hp: this.allyHp[j]!, down: false, next: ally.delayMs ?? 0, stiff: 0, pending: null,
+      a: weakenedAlly(ally, this.weariness(j)), hp: this.allyHp[j]!, down: false, next: ally.delayMs ?? 0, stiff: 0, pending: null,
       step: 0, aidAt: 0, supplies: this.allyRecovery[j]!.supplies, waitUntil: 0,
     }));
   }
@@ -3803,7 +3822,7 @@ class Pass {
 
     // Whoever has settled in to rest recovers faster (A48); while still preparing, no faster than on its feet.
     const walkingOut = s.phase === 'approach';
-    const restRate = s.camp?.setup === 0 ? H.rest.regenMult * selfCareMultiplier(this.a) : 1;
+    const restRate = s.camp?.setup === 0 ? H.rest.regenMult * selfCareMultiplier(s.attributes) : 1;
     const recover = (i: number, hp: number, max: number, rate: number) => {
       if (hp <= 0) return hp;
       const { factor } = regenerationEffect(i ? this.allyRecovery[i - 1]!.regeneration : s.familiarity.regeneration);
@@ -4139,6 +4158,18 @@ export function* huntInTurns(
 export { weaponSkillFor };
 
 /* ------------------------------------------------------------ companions */
+
+/** A companion as it fights while stress makes it weaker by this much (A88): in all that its own attributes, weapon and armour came to. */
+function weakenedAlly(al: HuntAlly, percent: number): HuntAlly {
+  if (!percent) return al;
+  const k = 1 - percent / 100, agility = al.agility === undefined ? undefined : al.agility * k;
+  return {
+    ...al, atk: al.atk * k, def: al.def * k, evade: al.evade * k, guard: al.guard * k, parry: al.parry * k, read: al.read * k,
+    ...(al.accuracy !== undefined && { accuracy: al.accuracy * k }),
+    ...(agility !== undefined && { agility, intervalMs: al.intervalMs * swingMs(1, agility) / swingMs(1, al.agility!) }),
+    ...(al.mind && { mind: { ...al.mind, composure: al.mind.composure * k, judgment: al.mind.judgment * k } }),
+  };
+}
 
 /** A Sword Skill as a companion uses it (timing from its own practice). */
 function allySkill(def: SwordSkillDef, timing?: { startupMs: number; postMotionDelayMs: number }): HuntAllySkill {

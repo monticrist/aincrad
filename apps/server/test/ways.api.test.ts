@@ -88,7 +88,11 @@ describe('ways of fighting (A67)', () => {
     const gained = grown(before.attributes, c.attributes);
     for (const k of getWay('again')!.trains) expect(gained[k]).toBeGreaterThanOrEqual(1);
     expect(c.activity!.report!.ways!.find((w) => w.id === 'again')!.n).toBeGreaterThan(10);
-    expect(c.activity!.stage!.bouts.flatMap((b) => b.ev).some((e) => e.k === 'hit' && e.way === 'again')).toBe(true);
+    // the stage shows the last few rounds: should the hunter be making camp just now (A87), it is seen once it fights on
+    const seen = async () => (await p.me()).activity!.stage!.bouts.flatMap((b) => b.ev).some((e) => e.k === 'hit' && e.way === 'again');
+    let shown = await seen();
+    for (let i = 0; i < 45 && !shown; i++) { t += 60_000; shown = await seen(); }
+    expect(shown).toBe(true);
   });
 
   it('are trained by what a story or a training ground teaches as well', async () => {

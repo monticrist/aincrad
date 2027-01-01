@@ -1,7 +1,7 @@
 import { BedSingle, CookingPot, Fish, Hourglass, Tent, Users, Utensils, type LucideIcon } from 'lucide-react';
 import { ko, restLine, type ActivityView, type CampReportView, type CampView, type CharacterView, type CountView, type HuntingPolicy } from '@aincrad/shared';
 import { BALANCE } from '@aincrad/game-data/public';
-import { breaksAt, calmLine, restForecast, restHp, restsBelow } from '@aincrad/game-engine/public';
+import { breaksAt, calmLine, restForecast, restHp, restsBelow, strainPercent } from '@aincrad/game-engine/public';
 import { recovery } from '../../lib/policy.ts';
 import { StatusLine } from '../ui/StatusLine.tsx';
 import { ChoiceRow, Now, Why } from './CombatDoctrine.tsx';
@@ -60,11 +60,12 @@ export function RestPolicy({ c, policy, onChange, potions, disabled }: {
       <div className="policy-row">
         <ChoiceRow label={R.camp} options={camps} labels={Object.fromEntries(camps.map((k) => [k, R.campAt(k === 'null' ? null : Number(k))]))}
           value={String(camp)} disabled={disabled} onChange={(k) => onChange({ ...policy, breakAt: k === 'null' ? null : Number(k) })} />
-        <Now>{camp === null ? R.campNever(PSY.limit, PSY.npcRestAbove) : R.campHint(camp, calmLine(camp))}</Now>
+        <Now>{camp === null ? R.campNever(PSY.limit, PSY.npcRestAbove, strainPercent(PSY.limit)) : R.campHint(camp, calmLine(camp), strainPercent(camp))}</Now>
       </div>
       <Why label={R.whyLabel}>
         <ul className="tac-explain-list">
-          {R.why(R.seconds(REST.setup * BALANCE.hunting.boutSeconds), String(REST.regenMult), REST.until, Math.round(PSY.camp.watch * 100)).map((l) => <li key={l}>{l}</li>)}
+          {R.why(R.seconds(REST.setup * BALANCE.hunting.boutSeconds), String(REST.regenMult), REST.until, Math.round(PSY.camp.watch * 100),
+            [...LINES.filter((s) => s !== null), PSY.limit].map((s) => R.weakerAt(s, strainPercent(s))).join(', ')).map((l) => <li key={l}>{l}</li>)}
         </ul>
       </Why>
     </fieldset>

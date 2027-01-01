@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { CharacterView } from '@aincrad/shared';
+import { strainPercent } from '../../packages/game-engine/src/restRules.ts';
 import { openSetting, openView, pinOrigin, sidewaysScroll, answerAlone } from './fixtures.ts';
 
 /**
@@ -154,9 +155,60 @@ test('a strained hunter makes camp, cooks, fishes and comes down', async ({ page
   await openView(page, '보고');
   const report = page.locator('.rest-report');
   await expect(report).toContainText(/야영 \d+회/);
-  await expect(report).toContainText('야영 식사 잔불 꼬치');
+  // which of the two dishes comes first is a matter of what was hunted and caught
+  await expect(report).toContainText(/야영 식사 [^낚]*잔불 꼬치/);
   await noOverflow(page);
   await shot('rest-camp-report');
+});
+
+test('what strain takes from every ability is told wherever strain is, and moves nothing (A88)', async ({ page }, info) => {
+  test.setTimeout(90_000);
+  const shot = (name: string) => page.screenshot({ path: `test-results/screens/${info.project.name}/${name}.png` });
+  const bar = page.locator('.abar'), height = async () => (await bar.boundingBox())!.height;
+  await enter(page, 'weary', 8, { healingPotion: 20 });
+  await post(page, '/api/activity/start', { type: 'hunting', areaId: 'f1-west-field', acknowledgeRisk: true,
+    policy: { potionAt: 50, disengageAt: 40, retreatAt: 25, crystalAt: null, swordSkills: 'balanced', restAt: 80, breakAt: null, recoverIn: 'field' } });
+  // a calm mind costs nothing, and nothing is said of it
+  await until(page, 'hunting', (c) => c.activity!.phase === 'hunting');
+  await page.goto('/hunting');
+  await expect(bar).toContainText('시작의 도시 서쪽 평원');
+  await expect(bar.locator('.stress')).toHaveCount(0);
+  const calm = await height();
+  await page.goto('/character');
+  await expect(page.locator('#abilities')).toBeVisible();
+  await expect(page.getByText('때문에 지금 싸우면')).toHaveCount(0);
+
+  await until(page, 'worn out', (c) => c.stress! >= 74, (c) => (c.stress ?? 0) < 62);
+  /** the number and the percentage beside it belong together, by the very rule the fights go by */
+  const fitting = (text: string, said: RegExp) => {
+    const [, n, pct] = said.exec(text) ?? [];
+    expect(n, text).toBeTruthy();
+    expect(Number(pct)).toBeGreaterThanOrEqual(strainPercent(Number(n) - 0.5));
+    expect(Number(pct)).toBeLessThanOrEqual(strainPercent(Number(n) + 0.5));
+    expect(Number(pct)).toBeGreaterThan(14);
+  };
+  await page.goto('/character');
+  const line = page.getByText('때문에 지금 싸우면');
+  await expect(line).toBeVisible();
+  fitting(await line.innerText(), /스트레스 (\d+) 때문에 지금 싸우면 모든 능력치가 (\d+)% 낮습니다/);
+  await noOverflow(page);
+  await shot('strain-abilities');
+  // the note is one line more: on the lowest window a PC is meant to have, the page still fits
+  const size = page.viewportSize()!;
+  if (info.project.name.startsWith('desktop')) {
+    await page.setViewportSize({ width: 1366, height: 608 });
+    expect(await page.evaluate(() => document.documentElement.scrollHeight / window.innerHeight)).toBeLessThanOrEqual(1.01);
+    await shot('strain-abilities-low');
+    await page.setViewportSize(size);
+  }
+  await page.goto('/hunting');
+  await expect(bar.locator('.stress')).toBeVisible();
+  fitting((await bar.locator('.stress').textContent())!, /(\d+)\D*−(\d+)%/);
+  expect(Math.abs(await height() - calm)).toBeLessThan(1);
+  const meter = page.locator('main').getByRole('meter', { name: '스트레스' }).first();
+  fitting((await meter.getAttribute('aria-valuetext'))!, /(\d+)\D*능력치 −(\d+)%/);
+  await noOverflow(page);
+  await shot('strain-hunting');
 });
 
 test('a party rests together, by its average', async ({ page }, info) => {

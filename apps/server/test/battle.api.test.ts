@@ -9,7 +9,7 @@ import { seedWorld } from '../src/db/seed.ts';
 import { inventoryItems, accountKnowledge, battles, characters, parties } from '../src/db/schema.ts';
 import { launch } from '../src/services/battle.ts';
 import { grantItem } from '../src/services/inventory.ts';
-import { DEFAULT_POLICY } from '@aincrad/game-engine';
+import { DEFAULT_POLICY, strainPercent } from '@aincrad/game-engine';
 import { getEncounter } from '@aincrad/game-data';
 
 const config = loadConfig({
@@ -130,6 +130,27 @@ describe('parties', () => {
     expect(evs.filter(e => e.k === 'guardClash')).toHaveLength(1);
     await p.get('/api/battles/' + id);
     expect((await p.dash()).character!.inventory.find(i => i.id === weapon.id)!.weapon?.durability).toBe(99);
+  });
+
+  it('a strained fighter comes to it weaker in everything, and one who has slept it off does not (A88)', async () => {
+    const p = await player('raidWeary');
+    await p.post('/api/party', { name: '지침', role: 'striker' });
+    const [team] = await handle.db.select().from(parties).where(eq(parties.leaderCharacterId, p.characterId));
+    const [row] = await handle.db.select().from(characters).where(eq(characters.id, p.characterId));
+    const fighter = async (psyche?: { stress: number; safeSince?: number }) => {
+      await handle.db.update(characters).set({ familiarity: { ...row!.familiarity, psyche } }).where(eq(characters.id, p.characterId));
+      const id = await handle.db.transaction((tx) => launch(tx, p.accountId, [team!], getEncounter('f1-e1')!, null, new Date(t)));
+      const [b] = await handle.db.select().from(battles).where(eq(battles.id, id));
+      await handle.db.delete(battles).where(eq(battles.id, id));
+      return b!.init.combatants[0]!;
+    };
+    const calm = await fighter(), worn = await fighter({ stress: 75 }), k = 1 - strainPercent(75) / 100;
+    expect(worn.atk).toBeCloseTo(calm.atk * k);
+    expect(worn.attributes!.agility).toBeCloseTo(calm.attributes!.agility * k);
+    expect(worn.maxHp).toBe(calm.maxHp);
+    expect((await fighter({ stress: 75, safeSince: t - 4 * 3_600_000 })).atk).toBe(calm.atk);
+    // it is the fight that is weaker, not the character
+    expect((await p.dash()).character!.attributes).toEqual(row!.attributes);
   });
 
   it('a weapon that breaks in battle is gone, and the one drawn is in hand afterwards (A58)', async () => {

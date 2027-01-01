@@ -624,16 +624,25 @@ export const BALANCE = {
     },
     /**
      * Concentration (A48): fighting is what wears a hunter down. A fight costs its length × how the opponent compares with
-     * the character (its level, which the character can see) × the enemies beyond one a hunter, shared by everyone fighting.
+     * the character (its level, which the character can see) × the enemies beyond one a hunter, and on top of it something for
+     * having been one at all (A87): no blade drawn in earnest is nothing, however weak the other is. Shared by everyone fighting.
      */
     concentration: {
-      perSecond: 0.05,
+      perFight: 0.2,
+      perSecond: 0.14,
       /** an opponent this many levels stronger doubles the strain, this many weaker halves it */
       levelsToDouble: 2,
       min: 0.2, max: 2.5,
       /** each enemy beyond one a hunter */
       perExtraEnemy: 0.35,
     },
+    /** What hunts that began under 'hunt-3' or before go by to their end: a fight as such cost nothing, its length a third, and a camp calmed a third as fast. */
+    beforeHunt4: { perFight: 0, perSecond: 0.05, campRestBout: 0.25, hiddenRestBout: 0.15 },
+    /**
+     * A strained fighter is weaker in everything (A88): every attribute, its attack and its armour, by a share that grows exponentially with stress.
+     * `most` at 100; `curve`: the higher, the longer it stays slight and the steeper it ends. In whole percent, as the player reads it.
+     */
+    weakness: { most: 0.6, curve: 5 },
     /** At this stress the character cannot go on and makes for a town by itself (A48). */
     limit: 90,
     /** Stress relieved. Full HP alone never relieves stress. */
@@ -642,10 +651,10 @@ export const BALANCE = {
       townPerHour: 24,
       /** arriving in town after a withdrawal or escape: in step with the smaller scares above, or every short hunt would end calm */
       safeReturn: 1,
-      /** a rest bout at a known camp spot (A48: a camp break brings 60 down to 25 in 35 minutes, with food and fishing in 10–25) */
-      campRestBout: 0.25,
+      /** a rest bout at a known camp spot (A48, A87: a camp break brings 60 down to 25 in 12 minutes, sooner with food and fishing) */
+      campRestBout: 0.75,
       /** the same, hidden somewhere, no camp spot known */
-      hiddenRestBout: 0.15,
+      hiddenRestBout: 0.5,
       /** a bout of resting for HP only: wounds are looked after, the mind hardly comes to rest */
       woundRestBout: 0.03,
       /** a party member's aid (potion, cover) while in the field */

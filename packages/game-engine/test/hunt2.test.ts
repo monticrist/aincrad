@@ -5,11 +5,15 @@ import { GUARD_RULES_VERSION, STARTING_POLICY, npcAlly, simulateHunting, type Hu
 import type { Confidence } from '../src/knowledge.ts';
 import { liveState } from './hunting-helpers.ts';
 
-/** What the hunts that start now changed about openings and the Switch (A50). `before`: the same hunt on the rules until then. */
+/**
+ * What 'hunt-2' changed about openings and the Switch (A50). `before`: the same hunt on the rules until then. Both by what a fight
+ * cost in nerves in those days: what it costs since 'hunt-4' (A87) is looked at in rest.test.ts.
+ */
 const RUINS = 'f1-labyrinth-outskirts', WEST = 'f1-west-field';
 const before = (s: HuntState): HuntState => ({ ...s, combatRules: GUARD_RULES_VERSION });
 const hunter = (o: { features?: FeatureId[]; interval?: Confidence; weapon?: string } = {}): HuntState => ({
   ...liveState({ level: 5, prof: 120, weapon: o.weapon ?? 'ironSword', armorDef: 3, potions: 5 }),
+  combatRules: 'hunt-3',
   ...(o.features && { features: o.features }),
   ...(o.interval && { told: Object.fromEntries(['ruinKoboldTrooper', 'frenzyBoar', 'dustElemental'].map((id) => [`monster:${id}:interval`, o.interval!])) }),
 });

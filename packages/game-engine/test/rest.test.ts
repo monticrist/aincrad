@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, HUNTING_AREAS, NPC_ADVENTURERS, shopWeapon, type HuntingAreaDef } from '@aincrad/game-data';
 import {
-  DEFAULT_POLICY, STARTING_POLICY, decideEmergency, fieldSuggestion, huntRules, mergeCampReport, npcAlly, restForecast, restsBelow, selfCareMultiplier, simulateHunting,
+  DEFAULT_POLICY, HUNT_RULES_VERSION, STARTING_POLICY, calmLine, decideEmergency, fieldSuggestion, huntRules, mergeCampReport, npcAlly, restForecast, restsBelow, selfCareMultiplier, simulateHunting,
   type CampReport, type HuntResult, type HuntState, type HuntingPolicy, type TraceBout,
 } from '../src/index.ts';
 import { area, makeState } from './hunting-helpers.ts';
@@ -160,8 +160,8 @@ describe('resting between fights (A48)', () => {
 
 describe('the strain of fighting (A48)', () => {
   /** stress per bout spent hunting, with nothing that relieves it */
-  const strain = (level: number, ground: HuntingAreaDef = west) => {
-    const h = hunts(12, 160, ground, rested({ breakAt: null }), () => ({ ...hunter(), ...pick(makeState({ level, weapon: shopWeapon('oneHandedSword', 1).id, prof: level * 24, armorDef: BALANCE.gear.firstArmor, potions: 5 })) }));
+  const strain = (level: number, ground: HuntingAreaDef = west, combatRules: string = HUNT_RULES_VERSION) => {
+    const h = hunts(12, 160, ground, rested({ breakAt: null }), () => ({ ...hunter(), ...pick(makeState({ level, weapon: shopWeapon('oneHandedSword', 1).id, prof: level * 24, armorDef: BALANCE.gear.firstArmor, potions: 5 })), combatRules }));
     return h.runs.reduce((a, r) => a + r.psyche.stressGained, 0) / h.camp.hunted;
   };
   const pick = ({ level, maxHp, hp, weapon, weaponSkill, armorDef, attributes }: HuntState) => ({ level, maxHp, hp, weapon, weaponSkill, armorDef, attributes });
@@ -173,13 +173,23 @@ describe('the strain of fighting (A48)', () => {
     expect(above).toBeLessThan(equal * 0.7);
   });
 
+  it('is there in every fight, however weak the opponent, and a camp calms faster for it (A87)', () => {
+    const was = (level: number, ground?: HuntingAreaDef) => strain(level, ground, 'hunt-3');
+    // far below the hunter's level it used to come to next to nothing
+    expect(strain(8)).toBeGreaterThan(was(8) * 3);
+    expect(strain(5)).toBeGreaterThan(was(5) * 2.5);
+    const camp = (combatRules: string) => simulateHunting(strained(62, { combatRules }), quiet(west), rested(), 480, 9).camp;
+    expect(camp('hunt-4').rested).toBeLessThan(camp('hunt-3').rested * 0.5);
+  });
+
   it('is relieved at camp once the line is reached, sooner with food and a rod', () => {
     const length = (extra: Partial<HuntState>) => {
       const r = simulateHunting(strained(62, extra), quiet(west), rested(), 480, 9, { traceBouts: 480 });
       expect(r.camp.breaks).toBe(1);
       const over = r.trace.findIndex((b) => campOf(b)?.over);
       expect(over).toBeGreaterThan(0);
-      expect(stress(r.state)).toBeLessThan(62 - PSY.camp.relief + 2);
+      // down to the calm line, and since then it has only walked about
+      expect(stress(r.state)).toBeLessThanOrEqual(calmLine(PSY.camp.defaultAt) + PSY.gain.perFieldBout * (480 - over) + 1e-6);
       return { bouts: over, r };
     };
     const plain = length({}), fed = length({ pantry: { saltTrout: 1 } });
@@ -197,9 +207,11 @@ describe('the strain of fighting (A48)', () => {
     expect(angler.r.camp.caught.riverTrout).toBeGreaterThan(0);
     expect(angler.r.drops.riverTrout).toBe(angler.r.camp.caught.riverTrout);
     // a better meal brought along is eaten when it is needed, even by a cook; what was made for home is never cooked out here (A52)
-    const packed = length({ life: { cooking: 60 }, pantry: { boarMeat: 4, creamBread: 1 }, combatRules: 'hunt-2' });
-    expect(packed.r.camp).toMatchObject({ eaten: { creamBread: 1 }, cooked: {} });
-    expect(packed.bouts).toBeLessThan(cook.bouts);
+    for (const combatRules of ['hunt-2', HUNT_RULES_VERSION]) {
+      const packed = length({ life: { cooking: 60 }, pantry: { boarMeat: 4, creamBread: 1 }, combatRules });
+      expect(packed.r.camp).toMatchObject({ eaten: { creamBread: 1 }, cooked: {} });
+      expect(packed.bouts).toBeLessThan(length({ life: { cooking: 60 }, pantry: { boarMeat: 4 }, combatRules }).bouts);
+    }
     const raw = length({ life: { cooking: 1000, fishing: 1000 }, pantry: { rye: 4, blackBread: 0, cream: 4, slimeCore: 4 }, knowledge: waterKnown });
     expect(raw.r.camp.cooked).toEqual({});
     expect(raw.r.camp.used).toEqual({});

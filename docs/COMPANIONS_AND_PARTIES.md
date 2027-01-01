@@ -101,6 +101,8 @@ hunting cells and eight of the raids were run again on the same seeds and came o
 2026-12-29 with the fuller floors 1 and 2 ([FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md)): floor 1 came out the same, floor 2 as below. The tables of hunting and raids are from before that.
 브람 alone died there, on his first day: three around him, three failed retreats, a fight that ended so in none of 20,000 other runs of the same
 moment. A life follows from its seed, so he would have been dead for everybody. He has another run of the dice now (`life`), and is who he was.
+Run once more on 2027-01-01 with `hunt-4` (A87 and A88, every fight is a strain and strain weakens): all fifty-six lived, close calls 0–5, and every level below is the same. Their trips last a dozen
+minutes and end in town, so the strain never adds up to a rest.
 Whoever dies later is gone for good, and nobody takes the place: for the user to decide. After 30 days:
 
 | Home | Level at the start → after 30 days (limit) |

@@ -202,8 +202,8 @@ describe('offline hunting', () => {
     const loaded = await loadHuntState(handle.db, current!, activity!);
     expect(loaded).not.toBeNull();
     // R1.6b Phase D: a hunt started now runs on the shared combat foundations, and its saved state says so
-    expect(activity!.state.combatRules).toBe('hunt-3');
-    expect(loaded!.state.combatRules).toBe('hunt-3');
+    expect(activity!.state.combatRules).toBe('hunt-4');
+    expect(loaded!.state.combatRules).toBe('hunt-4');
     const seed = singleClashSeed(loaded!.state, HUNTING_AREAS['f1-labyrinth-outskirts']!, activity!.params.policy!);
     await seedHunt(p, seed);
     t += 15000;
@@ -306,7 +306,8 @@ describe('offline hunting', () => {
     expect(c.inventory.find((i) => i.itemId === 'smallSword')!.weapon!.durability).toBe(100);
     expect(c.inventory.find((i) => i.id === s.weapon.id)!.weapon!.durability).toBeGreaterThan(50);
     expect(await s.feed('hunt_withdrawn')).toHaveLength(0);
-    // again, but now the player wants it back
+    // again, but now the player wants it back. Out on the ground first: worn on the doorstep, it would be repaired and gone again within the minute
+    await s.until(async () => (await s.me()).activity?.phase === 'hunting');
     await handle.db.update(inventoryItems).set({ durability: 51 }).where(eq(inventoryItems.id, s.weapon.id));
     await s.until(async () => (await s.me()).activity?.weaponCall === 'worn');
     expect((await s.p.post('/api/activity/stop', {})).statusCode).toBe(200);

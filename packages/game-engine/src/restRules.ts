@@ -1,5 +1,5 @@
 import { BALANCE } from '@aincrad/game-data/public';
-import { restLine, type HuntingPolicy } from '@aincrad/shared';
+import { restLine, type Attributes, type HuntingPolicy } from '@aincrad/shared';
 
 /**
  * What the player's settings mean for rests and camp breaks (A48). Pure and public: the hunt decides by it, and the screens
@@ -26,6 +26,18 @@ export const breaksAt = (p: Pick<HuntingPolicy, 'breakAt'>): number | null => (p
 export const calmLine = (line: number) => Math.max(CAMP.floor, line - CAMP.relief);
 /** How much faster strain eases for everyone at rest, with this many companions on their feet to share the watch. */
 export const sharedWatch = (companions: number) => 1 + CAMP.watch * companions;
+
+/**
+ * How much weaker stress makes a fighter in everything, in whole percent (A88): next to nothing while it is calm, and the more the steeper. What the
+ * page says is what the fight goes by.
+ */
+export function strainPercent(stress: number): number {
+  const { most, curve } = BALANCE.psyche.weakness, share = Math.max(0, Math.min(1, stress / BALANCE.psyche.max));
+  return Math.round(100 * most * Math.expm1(curve * share) / Math.expm1(curve));
+}
+/** Attributes as they work for somebody this much weaker. */
+export const weakened = (a: Attributes, percent: number): Attributes =>
+  percent ? Object.fromEntries(Object.entries(a).map(([key, v]) => [key, v * (1 - percent / 100)])) as Attributes : a;
 
 /**
  * What one rest takes that nothing interrupts: seconds of settling in, seconds of resting, and the HP % it ends at. `rate` is

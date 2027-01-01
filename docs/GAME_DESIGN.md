@@ -532,8 +532,20 @@ This is a survival game: what ends a hunt is wounds and nerves, not a clock. Rul
 - **Concentration is stress.** Every second of a fight costs nerves: more against stronger opponents (twice as much per two
   levels, down to a fifth against weak ones), more when outnumbered, less when shared. Scares add to it, waiting hardly.
   At 90 the character goes home by itself, whatever the orders say.
+- **Every fight is a strain of its own (A87, hunts from `hunt-4` on).** However weak the other is, a fight costs 0.2, shared by everyone in it, and its seconds
+  cost nearly three times what they did. Before, a level 5 hunter alone in the west field gained 0.09 a kill and hunted for more than six hours before a
+  break was due; now it is about 0.35 and an hour and a half. A camp calms three times as fast in return, so that breaks come oftener and are over sooner.
+  Measured with `scripts/stress-trials.mjs`, `RULES=hunt-3` for how it was ([FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md)).
+- <a id="strain-weakens-a88"></a>**A strained fighter is weaker in everything (A88, `hunt-4`).** Every attribute, the attack and the armour lose the same share, and it grows exponentially:
+  `60 % × (e^(5 × stress / 100) − 1) / (e^5 − 1)`, in whole percent (`BALANCE.psyche.weakness`, `strainPercent`): nothing up to 15, 1 % at 30, 3 % at 45,
+  8 % at 60, 17 % at 75, 36 % at the limit of 90, so about twice as much every fifteen points. What the page says is exactly what the fight goes by.
+  - **Maximum HP is left alone**: all safety lines are percentages of it. So is what a rest brings back, which the setting promises in seconds.
+  - It holds for a whole fight, by the stress one comes into it with; for companions by theirs; and in matches and raids for the whole battle
+    (the fighter is recorded as weakened, so old battles and replays stay as they were). Nothing learnt is ever lost: a rest brings all of it back.
+  - It is why the line for a camp break matters. Level 5 alone on the labyrinth outskirts, 1,000 hours each: 25 deaths and 118 XP an hour at a line of 45,
+    34 and 108 XP at 60, 82 and 83 XP at 75. In the forest and the marsh 75 earns 15 % less than 45, and 60 about 3 % less. Before, holding out cost nothing.
 - **The camp break** is what holds that off. At a line the player sets (45 / 60 / 75, or none) the character makes camp and
-  stays until it is 35 below: alone 37 minutes at a known camp spot, an hour in hiding. **Cooking** turns what the hunt
+  stays until it is 35 below: alone 13 minutes at a known camp spot, 19 in hiding. **Cooking** turns what the hunt
   brought in into a meal, **fishing** calms and catches the next one, and a meal cooked by anyone can be carried along.
   They shorten the break; nobody needs them to hunt ([LIFE_SKILLS.md](LIFE_SKILLS.md)).
 - **In company one rests sooner.** Companions rest and eat along, and take turns keeping watch: for each of them on its feet

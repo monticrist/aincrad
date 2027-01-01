@@ -589,6 +589,10 @@
 .stress[data-band='worn'] .stress-now svg, .stress[data-band='limit'] .stress-now svg { color: var(--c-caution); }
 .stress-track { position: relative; height: 8px; background: var(--c-plate-raised); border: 1px solid var(--c-rule-strong); }
 .stress-fill { position: absolute; inset: 0 auto 0 0; background: var(--stress-fill); transition: width var(--dur-base) var(--ease-out); }
+/* what it costs right now, in everything the character can do */
+.stress-cost { margin-left: var(--sp-2); font-size: var(--fs-xs); color: var(--c-ivory-2); white-space: nowrap; }
+.stress[data-band='worn'] .stress-cost, .stress[data-band='limit'] .stress-cost { color: var(--c-caution); }
+.stress[data-compact] .stress-cost { margin-left: var(--sp-1); font-size: inherit; font-weight: inherit; }
 /* in the status bar: one line, no bar of its own */
 .stress[data-compact] { display: inline-flex; align-items: center; font-size: var(--fs-sm); color: var(--c-ivory-2); white-space: nowrap; }
 .stress[data-compact] .num { color: var(--hud-text); font-weight: var(--fw-semibold); }

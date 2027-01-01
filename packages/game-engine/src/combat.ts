@@ -23,6 +23,8 @@ import { challengeFor, fieldGrowthScale, fieldLimits } from './practice.ts';
 import { atLeast, type Confidence } from './knowledge.ts';
 import { attackIntervalMs, baseDamage } from './hunting.ts';
 import { evadeRating, parryRating, guardActionRating } from './statusRules.ts';
+import { strainPercent, weakened } from './restRules.ts';
+import { stressOf } from './psyche.ts';
 import {
   allyBossTick, bossAllyDecide, bossApproach, bossHitRules, bossPatternAbility, chooseBossAction, isBossUnit, perceiveBossTelegraph,
   engagementValue, reservingSkill, resolveBossPattern, BOSS_RULES_VERSION, type BossPlan, type BossUnitState, type Cue, type ParryPlan,
@@ -598,6 +600,8 @@ export interface PlayerCombatInput {
   hp: number;
   maxHp: number;
   attributes: Attributes;
+  /** stress it comes with: it is weaker in everything for as long as the battle lasts (A88) */
+  stress?: number;
   weapon: WeaponStats;
   proficiency?: number;
   armorDef: number;
@@ -617,18 +621,18 @@ export interface PlayerCombatInput {
 
 /** `snapshot`: freeze the attributes into the init (combat-1.0 only, so older rules versions stay byte-identical). */
 export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot?: boolean; techniqueEffects?: boolean } = {}): CombatantInit {
-  const a = p.attributes;
+  const tired = strainPercent(p.stress ?? 0), might = 1 - tired / 100, a = weakened(p.attributes, tired);
   const parry = clamp(H.parryBase + H.perPointParry * d8(parryRating(a)), 0, 0.4);
   const masteryOf = (proficiency?: number) => opts.snapshot && proficiency !== undefined ? { weaponMastery: clamp(proficiency / BALANCE.combat.assault.masteryAt, 0, 1) } : {};
   const { bareHands } = BALANCE.weapon;
   const hands: Hand[] | undefined = p.spares && [
     ...p.spares.map((s): Hand => ({
       weaponId: s.weaponId, weaponDurability: s.weaponDurability, weaponType: s.weapon.type, ...masteryOf(s.proficiency),
-      atk: baseDamage(s.weapon, a, s.proficiency), intervalMs: attackIntervalMs(s.weapon, a), reach: C.reach[s.weapon.type], parry,
+      atk: baseDamage(s.weapon, a, s.proficiency) * might, intervalMs: attackIntervalMs(s.weapon, a), reach: C.reach[s.weapon.type], parry,
       pattern: playerAttack(s.weapon.type).pattern, skills: s.swordSkills.map((x) => combatSkill(s.weapon.type, x, opts.techniqueEffects)),
       ...(s.plan && { npcPlan: s.plan }),
     })),
-    { bare: true, atk: baseDamage({ type: p.weapon.type, ...handsOf(p.martial) }, a), intervalMs: attackIntervalMs({ type: p.weapon.type, ...handsOf(p.martial) }, a),
+    { bare: true, atk: baseDamage({ type: p.weapon.type, ...handsOf(p.martial) }, a) * might, intervalMs: attackIntervalMs({ type: p.weapon.type, ...handsOf(p.martial) }, a),
       reach: bareHands.reach, parry: 0, pattern: 'strike', skills: [], ...masteryOf(0) },
   ];
   return {
@@ -636,7 +640,7 @@ export function playerCombatant(p: PlayerCombatInput, pos: Vec, opts: { snapshot
     id: p.id, side: 'ally', kind: 'player', role: p.role, nameKo: p.nameKo, partyId: p.partyId, accountId: p.accountId,
     weaponId: p.weaponId, weaponDurability: p.weaponDurability,
     characterId: p.characterId, monsterId: null, level: p.level, hp: p.hp, maxHp: p.maxHp,
-    atk: baseDamage(p.weapon, a, p.proficiency), def: p.armorDef + H.baseDef,
+    atk: baseDamage(p.weapon, a, p.proficiency) * might, def: p.armorDef * might + H.baseDef,
     intervalMs: attackIntervalMs(p.weapon, a), reach: C.reach[p.weapon.type], speed: C.speed.player * clamp(1 + 0.02 * d8(a.agility), 0.8, 1.3),
     evade: clamp(H.evadeBase + H.perPointEvasion * d8(evadeRating(a)), 0, 0.5),
     parry: clamp(H.parryBase + H.perPointParry * d8(parryRating(a)), 0, 0.4),
@@ -668,7 +672,7 @@ export function npcCombatant(n: NpcAdventurerDef, id: string, partyId: string, p
   const a = adventurer(n,career);
   const base = playerCombatant({ id, partyId, nameKo: n.nameKo, role: a.role, level: a.level, proficiency: a.proficiency,
     weaponDurability:career?.hunt.weaponDurability,regeneration:career?.hunt.familiarity.regeneration,
-    hp: a.hp, maxHp: a.hp, weapon: a.weapon, armorDef: a.armorDef, attributes: a.attributes, swordSkills: a.skills,
+    hp: a.hp, maxHp: a.hp, weapon: a.weapon, armorDef: a.armorDef, attributes: a.attributes, stress: stressOf(career?.hunt.familiarity.psyche), swordSkills: a.skills,
     potions: 2, retreatAt: 0.2, characterId: '', accountId: '' }, pos, opts);
   return { ...base, kind: 'npc', accountId: null, characterId: null, supplies: n.supplies, npcPlan: plan ?? a.plan };
 }

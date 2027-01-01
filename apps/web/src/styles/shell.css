@@ -85,7 +85,12 @@
 .abar-who { max-width: 100%; display: flex; align-items: baseline; gap: var(--sp-2); }
 .abar-name { font-size: var(--fs-lg); }
 .abar-lv { flex: none; font-size: var(--fs-sm); color: var(--c-ivory-2); }
-.abar-hp { width: clamp(190px, 20vw, 320px); }
+.abar-hp { width: clamp(190px, 20vw, 320px); position: relative; }
+/* Stress stands in the row of the HP number, so that the bar is as high for a strained hunter as for a calm one and no page moves under it. The
+   face and its colour stand for the word, which is still read out; where it is narrow only the numbers are left. */
+.abar .stress[data-compact] { position: absolute; left: 0; bottom: 0; font-size: var(--fs-xs); }
+.abar .stress-band { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (min-width: 768px) and (max-width: 1359px) { .abar .stress-name, .abar .stress-word { display: none; } }
 .abar .hp[data-compact] { grid-template-columns: 1fr; gap: 0; }
 .abar .hp[data-compact] .hp-track { height: 14px; border: 2px solid var(--cloud); transform: skewX(-25deg); clip-path: none; }
 .abar .hp-compact-num {
@@ -273,7 +278,10 @@
   .content { padding: var(--sp-3); }
   .page-grid { gap: var(--sp-3); }
   .abar { padding: var(--sp-2) var(--sp-3); gap: var(--sp-1) var(--sp-3); min-height: 0; }
-  .abar-hp { width: 100%; order: 5; }
+  .abar-hp { width: 100%; order: 5; display: flex; align-items: center; gap: var(--sp-3); }
+  .abar-hp .hp { flex: 1; min-width: 0; }
+  .abar .stress[data-compact] { position: static; }
+  .abar .stress-word { display: none; }
   .abar-meta { gap: var(--sp-2); font-size: var(--fs-xs); }
   .abar-age { display: none; }
   .abar-act { order: 6; flex: 1 1 auto; justify-content: space-between; }

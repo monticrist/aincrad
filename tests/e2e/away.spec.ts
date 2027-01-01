@@ -58,10 +58,9 @@ test('the worst moment of an absence is played, told, and closed', async ({ page
 });
 
 test('where nothing came near to a death, the news is what was found', async ({ page }, info) => {
-  // six of them, strong for this ground, and it has not been walked yet
+  // one far too strong for this ground, which has not been walked yet. Alone: with companions of level 3 to 5 along, one of them has a close call in most absences
   await newcomer(page.request, 'quiet');
-  await post(page.request, '/api/dev/character', { level: 12, items: { healingPotion: 20 } });
-  await fullParty(page.request, '여섯이 함께');
+  await post(page.request, '/api/dev/character', { level: 20, items: { healingPotion: 20 } });
   await hunt(page.request, 'f1-west-field');
   await gone(page, 240);
   const { away } = await get(page.request, '/api/away');

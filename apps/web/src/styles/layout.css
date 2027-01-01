@@ -265,6 +265,7 @@
 
 /* ---------- Character ---------- */
 .board[data-solo] { grid-template-columns: minmax(0, 1fr); }
+.character .ability-catalog > .status-line { margin-bottom: var(--sp-3); }
 .character .ability-catalog-grid { display: block; columns: 3 200px; column-gap: var(--sp-5); }
 .character .ability-catalog-grid > .attr-group { break-inside: avoid; margin-bottom: var(--sp-3); }
 .character .ability-row { padding: 3px 0; font-size: var(--fs-sm); }

@@ -6,7 +6,8 @@
  * A shock is judged only at a meaningful danger event (a severe blow, HP first falling low, an ally knocked out),
  * never as a per-tick roll. Composure sets how much severity a character absorbs before hesitating or panicking.
  *
- * Effects (applied by hunting.ts) are behavioural, not stat penalties:
+ * Stress itself makes weaker in everything by a share that grows with it (A88, `strainPercent` in restRules.ts). The effects of a shock (applied by
+ * hunting.ts) are behavioural:
  * - shaken: decisions are slower (fewer effective judgment points in the latency rules), Sword Skills only in a
  *   safe opening, one hesitation before the next action;
  * - panicked: the combat plan is abandoned and the character tries to flee at once;
