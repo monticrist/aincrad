@@ -39,8 +39,10 @@ seed that holds now may not hold tonight. Never weaken the rules or the assertio
 ## Pages that depend on the hour
 
 The world turns every six hours (A55), and so do the goods of the travelling trader. `layout.spec.ts` can therefore fail at one hour and pass at the next:
-on a phone, with everybody out hunting, `/inventory?view=shop` is 3.03 screens high (the limit is 3) while the trader has both a one-handed sword and
-크림 바른 검은 빵, which is one step in four. Seen on 2027-01-02 between 0:00 and 6:00 Korean time, with A89 and without it, and not mended there.
+on a phone, with everybody out hunting, `/inventory?view=shop` is 3.03 screens high (the limit is 3) while the trader is in one's town and has both a
+one-handed sword and 크림 바른 검은 빵, which is one step in four. Every good says once more why it cannot be bought. Seen on 2027-01-02 between 0:00 and 6:00
+Korean time, with A89 and without it, and not mended there. Under the rules of A87 and A88 the party of this test has come down to another town by the time
+it looks, and the test passes; the page is as high as it was for whoever has not.
 The test stops at the first page that is too high and does not look at those after it. To see them, let the server's clock alone run a day ahead: a small
 module that replaces `Date` where `DATABASE_URL` is set, loaded through `NODE_OPTIONS="--import file:///…"`.
 
