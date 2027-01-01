@@ -1,6 +1,6 @@
-import { Eye, ShieldOff, Zap, ZapOff } from 'lucide-react';
+import { Eye, ShieldOff, Swords, Zap, ZapOff } from 'lucide-react';
 import { BALANCE } from '@aincrad/game-data/public';
-import { ko, type MonsterMoveView, type SwordMasteryView } from '@aincrad/shared';
+import { isToMeet, ko, type MonsterMoveView, type SwordMasteryView } from '@aincrad/shared';
 
 const M = ko.hunting.moves;
 const STATE = { observed: ko.knowledge.state.observed, inferred: ko.knowledge.state.inferred, verified: ko.knowledge.state.verified } as const;
@@ -21,6 +21,8 @@ function MoveBar({ m }: { m: MonsterMoveView }) {
 /** What to do about one move, from what is known only. */
 function advice(m: MonsterMoveView, techniques: SwordMasteryView[]): string[] {
   const out: string[] = [];
+  // How it comes stands first: it is what one prepares for (A86).
+  if (m.manner) out.push(M.manner[m.manner].advice);
   if (m.breakable === 'yes') {
     if (m.windupMs === null) out.push(M.advice.breakShort);
     else {
@@ -29,7 +31,8 @@ function advice(m: MonsterMoveView, techniques: SwordMasteryView[]): string[] {
     }
   } else if (m.breakable === 'no' && m.patternKo) out.push(M.advice.noBreak);
   else if (m.breakable === 'testing') out.push(M.advice.testing);
-  if (m.band === 'long' && m.patternKo) out.push(M.advice.readable);
+  // Seen once, a long wind-up tells nothing yet of what it is long for; and there is no stepping aside for those that are to be met.
+  if (m.band === 'long' && m.patternKo && m.state !== 'observed' && !isToMeet(m.manner)) out.push(M.advice.readable);
   if (m.recoverMs !== null && m.recoverMs >= 1000) out.push(M.advice.opening);
   if (m.unblockable) out.push(M.advice.unblockable);
   if (out.length === 0) out.push(M.advice.unknown);
@@ -67,6 +70,7 @@ export function MonsterMoves({ moves, techniques }: { moves: MonsterMoveView[]; 
                   {M.cols.break}: {m.breakable === 'yes' ? M.breakYes : m.breakable === 'no' ? M.breakNo : m.breakable === 'testing' ? M.breakTesting : M.breakUnknown}
                 </span>
                 {m.unblockable && <span className="move-break" data-v="no"><ShieldOff aria-hidden="true" strokeWidth={1.75} />{M.unblockable}</span>}
+                {m.manner && <span className="move-break" data-v="manner"><Swords aria-hidden="true" strokeWidth={1.75} />{M.manner[m.manner].name}</span>}
               </div>
               <ul className="move-advice">{advice(m, techniques).map((a) => <li key={a}>{a}</li>)}</ul>
             </li>

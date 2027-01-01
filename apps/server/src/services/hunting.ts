@@ -5,6 +5,7 @@ import { trailProgress, type Facts, type KnownFact } from './knowledge.ts';
 import { monsterView } from './knowledgeViews.ts';
 import { reachFrom } from './towns.ts';
 import type { Barred } from './barred.ts';
+import { habitsOf } from '@aincrad/game-data';
 
 /**
  * Risk shown to the player. Uses only (a) the area's public reputation and (b) what this account has actually
@@ -57,7 +58,7 @@ function intelligence(mon:MonsterDef,facts:Map<string,KnownFact>){
  */
 export function monsterMoves(m: MonsterDef, facts: Map<string, KnownFact>): MonsterMoveView[] {
   const out: MonsterMoveView[] = [];
-  const add = (key: string, fact: string, breakKey: string, nameKo: string, pattern: string | null, timing: MoveTiming, unblockable: boolean) => {
+  const add = (key: string, fact: string, breakKey: string, nameKo: string, pattern: string | null, timing: MoveTiming, unblockable: boolean, manner?: MonsterMoveView['manner']) => {
     const f = facts.get(`monster:${m.id}:${fact}`);
     if (!f) return;
     const w = timing.windupMs;
@@ -73,11 +74,13 @@ export function monsterMoves(m: MonsterDef, facts: Map<string, KnownFact>): Mons
       swordSkill:!!m.abilities.find(ab=>ab.id===breakKey)?.swordSkill,
       breakable: sure ? (timing.breakable ? 'yes' : 'no') : tried ? 'testing' : null,
       unblockable: f.confidence === 'verified' && unblockable,
+      // told with what the move does (`factKo`), and that is known from the same moment on
+      ...(manner && f.confidence !== 'observed' && { manner }),
     });
   };
   add('basic', 'attack', 'basic', ko.hunting.moves.basic, PATTERN_NAMES[m.attack.pattern], m.timing, false);
-  // numbered by what is sent, not by the species' full list: a gap would tell of a move not yet seen
-  for (const ab of m.abilities) add(`move-${out.filter((x) => x.key !== 'basic').length}`, `ability:${ab.id}`, ab.id, ab.nameKo, ab.attack ? PATTERN_NAMES[ab.attack.pattern] : null, ab.timing, Boolean(ab.unblockable));
+  // numbered by what is sent, not by the species' full list: a gap would tell of a move not yet seen. Playing dead is no move to time (A89).
+  for (const ab of m.abilities) if (ab.manner !== 'feign') add(`move-${out.filter((x) => x.key !== 'basic').length}`, `ability:${ab.id}`, ab.id, ab.nameKo, ab.attack ? PATTERN_NAMES[ab.attack.pattern] : null, ab.timing, Boolean(ab.unblockable), ab.manner);
   return out;
 }
 
@@ -94,7 +97,7 @@ function practiceHint(m: MonsterDef) {
 function roleHint(m: MonsterDef, facts: Map<string, KnownFact>) {
   if (m.id === 'forestWasp') return { roleHint: '수풀 매복 · 무리 탐색을 소극적으로 설정하거나 정보수집을 하면 위쪽을 살펴 기습을 줄입니다.' };
   const role = monsterRole(m.role);
-  return facts.get(`monster:${m.id}:${role.evidence}`)?.confidence === 'verified'
+  return facts.get(`monster:${m.id}:${m.hintAt ?? role.evidence}`)?.confidence === 'verified'
     ? { roleHint: `${role.nameKo} · ${m.hintKo ?? role.cueKo}` } : {};
 }
 
@@ -162,8 +165,9 @@ export function areaViews(
         })(),
         facts: monsterView(m, facts, seenAt).slots.filter((s) =>
           s.state !== 'unknown' && ['interval', 'attack', 'affinity', 'pursuit', 'ability', 'defense'].includes(s.category)),
-        abilities: m.abilities.filter((ab) => known.has(`monster:${m.id}:ability:${ab.id}`))
-          .map((ab) => ({ id: ab.id, nameKo: ab.nameKo, factKo: ab.factKo })),
+        // what it does is told from a guess on, as the encyclopedia does: whoever has only seen it has its name
+        abilities: habitsOf(m).filter((ab) => known.has(`monster:${m.id}:ability:${ab.id}`))
+          .map((ab) => ({ id: ab.id, nameKo: ab.nameKo, ...(atLeast(facts.get(`monster:${m.id}:ability:${ab.id}`)?.confidence, 'inferred') && { factKo: ab.factKo }) })),
         drops: m.drops.filter((d) => known.has(`monster:${m.id}:drop:${d.itemId}`)).map((d) => d.itemId),
       })),
     crystalAllowed: a.crystalAllowed,

@@ -70,12 +70,13 @@ export function FloorMaps({ data, seen, onFloor, reload }: { data: KnowledgeResp
       body: (
         <div className="kn-map-body kn-ground">
           {a.explored === 0 && !a.visited ? <p className="muted">{k.notVisited}</p> : <div className="kn-map-body">
-            <p className="num">{k.explored(a.explored, a.total)}</p>
+            {/* on a narrow page the line it opened from is right above, and says how much is explored and whether there is news */}
+            {wide && <p className="num">{k.explored(a.explored, a.total)}</p>}
             <MapKnowledgeGrid area={a} chests={a.chests} sights={a.sights} />
             <MapLegend chests={a.chests.length > 0} sights={a.sights.length > 0} />
           </div>}
           <div className="kn-map-body">
-            {a.newCount > 0 && <StatusLine tone="caution">{k.newCount(a.newCount)}</StatusLine>}
+            {wide && a.newCount > 0 && <StatusLine tone="caution">{k.newCount(a.newCount)}</StatusLine>}
             {a.effects.length > 0 && <ul className="kn-effects">{a.effects.map((e) => <li key={e}>{e}</li>)}</ul>}
             <Chests ground={a} onDecided={reload} />
             {met.length > 0 && (

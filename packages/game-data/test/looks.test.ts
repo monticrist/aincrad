@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MONSTER_BODIES, MONSTER_LOOKS } from '@aincrad/shared';
-import { HUNTING_AREAS, MONSTERS } from '../src/index.ts';
+import { HUNTING_AREAS, MONSTERS, habitsOf, motionOf } from '../src/index.ts';
 
 const look = (id: string) => MONSTERS[id]!.art ?? MONSTERS[id]!.sprite;
 const met = [...new Set(Object.values(HUNTING_AREAS).filter((a) => a.floor <= 2).flatMap((a) => a.spawns.map((s) => s.monsterId)))];
@@ -22,5 +22,10 @@ describe('what the foes look like (A79)', () => {
     for (const l of MONSTER_LOOKS) expect(bodies, l).not.toContain(l);
     const worn = new Set(Object.values(MONSTERS).map((m) => m.art));
     for (const l of MONSTER_LOOKS) expect(worn.has(l), l).toBe(true);
+  });
+
+  it('a motion, which everybody is sent, is never called as an ability or a creature is (A86)', () => {
+    const all = Object.values(MONSTERS), named = new Set(all.flatMap((m) => [m.id, ...habitsOf(m).map((a) => a.id)]));
+    for (const m of all) for (const id of [null, ...m.abilities.map((a) => a.id)]) expect(named, `${m.id} ${id}`).not.toContain(motionOf(m, id));
   });
 });

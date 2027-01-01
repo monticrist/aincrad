@@ -45,8 +45,10 @@ async function player(name: string) {
   const knowledge = async () => (await get('/api/knowledge')).json() as KnowledgeResponse;
   const sights = async (areaId: string): Promise<SightView[]> => (await knowledge()).areas.find((a) => a.id === areaId)?.sights ?? [];
   const hunt = async (areaId: string) => expect((await post('/api/activity/start', { type: 'hunting', areaId, policy: POLICY, acknowledgeRisk: true })).statusCode).toBe(200);
+  /** the server rolls the dice of a hunt, so how many hours it takes to come upon a place is never the same */
+  const huntUntil = async (areaId: string, done: (found: SightView[]) => boolean) => { for (let h = 0; h < 48 && !done(await sights(areaId)); h++) { t += HOUR; await dash(); } };
   const events = async (type = 'sight_found') => (await handle.db.select().from(characterEvents).where(and(eq(characterEvents.characterId, ch!.id), eq(characterEvents.type, type)))).map((e) => e.payload);
-  return { ch: ch!, get, post, learn, dash, knowledge, sights, hunt, events };
+  return { ch: ch!, get, post, learn, dash, knowledge, sights, hunt, huntUntil, events };
 }
 
 describe('places on the map (A77)', () => {
@@ -60,9 +62,10 @@ describe('places on the map (A77)', () => {
 
   it('are found on an ordinary hunt, told of once, and leave what one knows from there', async () => {
     const p = await player('SightFinder');
+    const all = sightsOn(PLAIN);
     await p.hunt(PLAIN);
-    for (let h = 0; h < 12; h++) { t += HOUR; await p.dash(); }
-    const all = sightsOn(PLAIN), found = await p.sights(PLAIN);
+    await p.huntUntil(PLAIN, (found) => found.length === all.length);
+    const found = await p.sights(PLAIN);
     expect(found.map((s) => s.id).sort()).toEqual(all.map(sightId).sort());
     expect(found.find((s) => s.id === sightId(all[0]!))).toMatchObject({ look: 'sign', nameKo: all[0]!.nameKo, noteKo: all[0]!.noteKo, gaveKo: ['톨바나 가는 길을 알았다'] });
     expect(found.find((s) => s.id === sightId(all[1]!))!.gaveKo).toEqual(['뿔딱정벌레의 버릇을 짐작했다 — 뿔 들어올리기']);
@@ -81,7 +84,7 @@ describe('places on the map (A77)', () => {
     const before = JSON.stringify([await quests(), await p.knowledge(), await p.dash()]);
     for (const word of ['f1-signpost', '이정표의 말다툼', 'f1-eighteen', '열여덟 번째 나무']) expect(before.includes(word), word).toBe(false);
     await p.hunt(PLAIN);
-    for (let h = 0; h < 12; h++) { t += HOUR; await p.dash(); }
+    await p.huntUntil(PLAIN, (found) => found.some((s) => s.id === SIGN));
     expect((await p.sights(PLAIN)).find((s) => s.id === SIGN)!.story).toEqual({ id: 'f1-signpost', nameKo: '이정표의 말다툼' });
     const told = (await quests()).find((q) => q.id === 'f1-signpost')!;
     expect(told).toMatchObject({ status: 'available', steps: [], story: { giver: null, awayKo: null } });

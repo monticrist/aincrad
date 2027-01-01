@@ -120,9 +120,9 @@ Rules, the fourteen stories and measurements: [QUESTS.md](QUESTS.md).
 - [x] Ten errands, two in each town, can be taken on once and filled again and again; they give a use to the ten materials only
       the shop would take (A49). One hears of them by coming into a town with something its people want. Hunts fill them while the
       player is away, handing over is all that waits, and nothing is lost by coming late.
-- [x] Measured on all twelve grounds: a lot takes a lone hunter of level 5 one to three hours where its material is common, and
-      errands add at most some 9 % to an hour's income ([table](QUESTS.md)). The ore shards are for a party that can hold out in
-      the labyrinth.
+- [x] Measured on all fourteen grounds, last on 2026-12-31: a lot takes a lone hunter of level 5 one to three hours where its
+      material is common, and errands add at most some 9 % to an hour's income ([table](QUESTS.md)). The ore shards are for a
+      party that can hold out in the labyrinth.
 - [x] Migration `0021_errands` adds `character_errands`.
 
 ## Survival in the field (2026-12-23)
@@ -212,6 +212,30 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] On a phone a group's tab leads back to the page and the view one was on, and an open monster among all of a floor keeps to three screens.
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
+
+## Creatures of its own for every ground of floor 1 (A86, 2027-01-01)
+Asked for by the owner: "지금 사냥터가 몬스터가 다 똑같잖아." Counted first, and so it was: 22 species, but the five grounds open from the start and the two next to them had none of their own, and most of them lowered themselves and charged or sprayed.
+- [x] Ten species on seven grounds, each teaching one thing, and a table of what one meets and learns where, with before and after ([FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md), 사냥터마다 다른 짐승). Up to level 5 somebody who moves about meets 14 kinds instead of 7.
+- [x] Seven manners a move can have and a hard front ([GAME_DESIGN.md](GAME_DESIGN.md) 5.1.1b), small and pure: no second kind of damage, no damage from a state. What a hunt comes to is the same however often it is settled, and what floors 2 to 5 do is as it was.
+- [x] What a manner is stays unsaid until the move has been made out; the advice comes when the habit is sure. How a creature moves is seen by everybody and is no name of anything.
+- [x] A picture and motions of its own for each ([UI_COMPONENTS.md](UI_COMPONENTS.md)): one sees the blow being wound up, and what has been kept off is said.
+- [x] Eight errands and a dish for what they leave ([QUESTS.md](QUESTS.md) §8, [LIFE_SKILLS.md](LIFE_SKILLS.md)); ten places that give a habit away ([WORLD.md](WORLD.md) §8).
+- [x] Levels 1 to 3 alone on the first three grounds are no more dangerous than they were (78 deaths in 9,000 hours before, 67 after); Col and XP moved by −8 to +10 %. Measured on the rules of A87 and A88, a thousand hours a cell.
+- [x] More to tell, and no longer pages on a phone: what a ground's creatures do opens at a touch, one at a time; 32 species stand two to a row in the encyclopedia; opened chests stand behind their heading. Every ground's map keeps to three screens with five floors known (eight of fourteen did not, two of those before this).
+- [x] The hunting page told what a move does after one sight of it, the encyclopedia only from a guess on. Both now do what the encyclopedia did, or a manner would have been given away.
+- [x] Tests: `manners.test.ts`, `looks.test.ts`, `foe-motion.test.ts`, `monster-moves.test.ts`, `hunting.api.test.ts`, `tests/e2e/creatures.spec.ts`. No migration.
+- [x] Floor 2 has been looked at in the same way: A89, below.
+
+## Creatures of its own for every ground of floor 2 (A89, 2027-01-02)
+The owner's word after floor 1: "2층도 하기." Counted first again: 19 species, but 14 different fights. Five pairs differed by name and picture alone, the savanna one comes up to had nothing of its own, and the jackal and the wasp each lived on three grounds.
+- [x] Eight species, one or two to a ground, and ten of the older ones fight in a way of their own now. 27 species, 27 different fights, and two or three creatures on every ground that are met nowhere else ([floors-2-5.md](floors-2-5.md), 사냥터마다 다른 짐승).
+- [x] Where floor 1 teaches how a blow is met, floor 2 asks when a Sword Skill is used. Five more manners (`past`, `lurk`, `grow`, `flight`, `feign`), an eye for the technique one uses most (`keen`) and a call that brings another kind ([GAME_DESIGN.md](GAME_DESIGN.md) 5.1.1b). Small and pure: nothing new is kept in the saved hunt, no roll is made for a creature without them, and what a hunt comes to is the same however often it is settled.
+- [x] Nothing is taken from anybody when something gets away, and neither leaders nor named ones do. Found on the way and mended: a hunter low on HP no longer runs from what lies there playing dead, and the encyclopedia no longer promises to get out of the way of what is no blow (a call, playing dead, what makes off).
+- [x] A picture for each of the eight (`secondFloorFoeArt.ts`), ten more motions (27 in all), eight places that give a habit away (70 on the two floors, [WORLD.md](WORLD.md) §8).
+- [x] Seven errands and a dish for what they leave ([QUESTS.md](QUESTS.md) §8, [LIFE_SKILLS.md](LIFE_SKILLS.md)).
+- [x] Col and XP moved by −4 to +8 % on the nine grounds; 44 deaths in 18,000 hours alone before, 52 after, which is chance. Measured on the rules of A87 and A88, a thousand hours a cell.
+- [x] Tests: `manners-floor2.test.ts`, `upperFloors.test.ts`, `monster-moves.test.ts`, `foe-art.test.ts` (every look and place is drawn on a canvas that writes down what it is told), `foe-motion.test.ts`, `tests/e2e/creatures.spec.ts`. No migration.
+- [ ] Floors 3 to 5 have not been looked at in this way, and their species are still drawn after their body plan. They open only after floor 2's boss, which is not built yet.
 
 ## So that the game goes on, and people can be called to it (A81, A82, 2026-12-31)
 Asked for by the owner: Google in the place of accounts without end, a game that is still there after the free database has ended, people who can be invited, and something to learn from those who come.

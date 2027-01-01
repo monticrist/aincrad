@@ -12,7 +12,7 @@ import { seedWorld } from '../src/db/seed.ts';
  * outcomes, these tests fail first and the e2e seeds must be re-chosen (search with the same route sequence).
  */
 export const DEATH_SEED = 9;
-const PANIC_SEED = 38;
+const PANIC_SEED = 95;
 const WITHDRAW_SEED = 7;
 
 const config = loadConfig({

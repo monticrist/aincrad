@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getMonster, MONSTERS, MONSTER_ROLES, monsterRole } from '@aincrad/game-data';
+import { getMonster, habitsOf, MONSTERS, MONSTER_ROLES, monsterRole } from '@aincrad/game-data';
 import { monsterCombatant } from '../src/combat.ts';
 import { monsterDefense, sidestep } from '../src/monsterDefense.ts';
 
@@ -8,8 +8,9 @@ describe('monster roles', () => {
     const species = Object.values(MONSTERS);
     expect(new Set(species.map(m => m.role))).toEqual(new Set(Object.keys(MONSTER_ROLES)));
     for (const m of species) {
-      const { evidence } = monsterRole(m.role);
-      expect(['defense', ...m.abilities.map(a => 'ability:' + a.id),
+      // A species whose role is known by something else names the fact itself (A86).
+      const evidence = m.hintAt ?? monsterRole(m.role).evidence;
+      expect(['defense', ...habitsOf(m).map(a => 'ability:' + a.id),
         ...Object.keys(m.affinity ?? {}).map(p => 'affinity:' + p)]).toContain(evidence);
     }
   });

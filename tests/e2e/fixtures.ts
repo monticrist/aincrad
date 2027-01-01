@@ -104,7 +104,8 @@ export async function openSpecies(page: Page, name: string) {
 /** Choose a hunting ground. On a narrow screen the grounds of a town further off stand behind a button of that town. */
 export async function pickGround(page: Page, name: string) {
   await openView(page, '사냥터');
-  const ground = page.locator('.hloc').filter({ hasText: name });
+  // by what the ground is called, not by what is said in its row: another may tell that it opens the way to this one
+  const ground = page.locator('.hloc').filter({ has: page.locator('.hloc-name', { hasText: name }) });
   await expect(ground).toHaveCount(1);
   if (!await ground.isVisible()) await page.locator('.htown').filter({ has: ground }).locator('.htown-fold').click();
   await page.getByRole('radio', { name }).check();

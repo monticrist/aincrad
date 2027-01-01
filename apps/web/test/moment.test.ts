@@ -53,6 +53,8 @@ describe('the worst moment of an absence, told', () => {
     expect(taleOf(bout([...down, { t: 1500, k: 'potion', h: 20 }, { t: 2000, k: 'flee', ok: true }]))!.turn).toMatchObject({ k: 'fled' });
     expect(taleOf(bout([...down, { t: 2000, k: 'flee', ok: false }, { t: 3000, k: 'crystal', done: true }]))!.turn).toMatchObject({ k: 'crystal' });
     expect(taleOf(bout([...down, { t: 2500, k: 'reset' }]))!.turn).toMatchObject({ k: 'parted' });
+    // what got away in the end has not been beaten, whatever was before it (A89)
+    expect(taleOf(bout([met(0), hit(500), kill(500, 100), met(500, '껑충영양', { continuing: true }), blow(1000, 80, 20), { t: 4000, k: 'gone' }]))!.turn).toMatchObject({ k: 'parted' });
     const dead = taleOf(bout([...down, blow(2000, 20, 0), { t: 2000, k: 'dead' }]))!;
     expect(dead).toMatchObject({ low: 0, turn: { k: 'dead', foe: '프렌지 보어', ability: null } });
     expect(dead.beats.map((x) => x.k)).toEqual(['met', 'hurt', 'dead']);

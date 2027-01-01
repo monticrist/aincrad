@@ -88,6 +88,8 @@ test('nor do the pages grow with the floors one knows', async ({ page }) => {
   await veteran(page.request, 'Budget');
   await climbed(page.request, 5);
   try {
+    // of the grounds those with the most to tell: kinds, chests, places, ways
+    await lookAt(page, [['/world#map-f1-north-plain'], ['/world#map-f1-labyrinth-outskirts'], ['/world#map-f1-dim-mine']]);
     await lookAt(page, [
       ['/'], ['/hunting', /^사냥 시작$/], ['/hunting?view=monsters'], ['/world'], ['/world#map-f1-horunka-forest'], ['/world?view=monsters'], ['/world#monster-frenzyBoar'], ['/world?view=known'], 
       ['/quests'], ['/quests?view=heard'], ['/quests?view=errands'], ['/climb'], ['/market#info'], works(page),

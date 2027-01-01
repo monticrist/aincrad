@@ -65,7 +65,7 @@ test('a leader is seen on the stage and told of afterwards; a quieter hunt can b
   // where another bout has come between finding it and opening the page, the next one is looked for
   let met = false;
   for (let i = 0; i < 240 && !met; i++) {
-    await post(page.request, '/api/dev/advance', { minutes: 1, ...(i === 0 && { rngState: 77 }) });
+    await post(page.request, '/api/dev/advance', { minutes: 1, ...(i === 0 && { rngState: 7 }) }); // with this one it comes within ten minutes, as a rule
     const c = await character(page);
     expect(c.activity, 'still out hunting').toBeTruthy();
     if (!c.activity!.stage?.bouts.at(-1)?.ev.some(leader)) continue;

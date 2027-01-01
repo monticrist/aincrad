@@ -36,6 +36,135 @@ const trunk = (c: Ctx) => {
   oval(c, '#c9ab7c', 43, -13, 12, 18); oval(c, '#3a2e26', 44, -12, 8, 13);
 };
 
+/* what the first floor's own foes leave behind (A86) */
+function track(c: Ctx, x: number, y: number, a: number, size: number) {
+  const u = Math.cos(a), v = Math.sin(a);
+  oval(c, '#64482f', x + v * size * 2.5, y - u * size * 2.5, 3.3 * size, 4.3 * size, a);
+  oval(c, '#745337', x - v * size * 2.6, y + u * size * 2.6, 2.6 * size, 2.2 * size, a);
+  oval(c, '#473626', x + v * size * 3, y - u * size * 3, 2.2 * size, 2.8 * size, a);
+}
+
+/* and the second floor's (A89) */
+type XY = [number, number];
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+function splitHoof(c: Ctx, x: number, y: number, a: number, s: number, deep = false) {
+  const u = Math.cos(a), v = Math.sin(a);
+  const p = (h: number, k: number): XY => [x + s * (h * u - k * v), y + s * (h * v + k * u) * 0.72];
+  if (deep) {
+    oval(c, '#8b603d', x, y + s * 0.5, 5.6 * s, 4.3 * s, a * 0.25);
+    oval(c, '#d6b077', x - s * 0.4, y - s * 0.4, 5.4 * s, 4.1 * s, a * 0.25);
+  }
+  for (const i of [-1, 1]) {
+    const half = (ink: string, h: number, k: number) => {
+      poly(c, ink, ...p(i * (0.5 + h), -5 + k), ...p(i * (3.2 + h), -2.8 + k), ...p(i * (4 + h), 0.5 + k), ...p(i * (3.4 + h), 3.7 + k), ...p(i * (1.6 + h), 4.5 + k), ...p(i * (0.65 + h), 2.3 + k), ...p(i * (1.1 + h), -1 + k));
+    };
+    if (deep) { half('#a4784e', 0.6, -1.1); half('#e1bb80', 0.35, 0.7); }
+    half(deep ? '#543a2b' : '#694c36', 0, 0);
+    poly(c, deep ? '#785036' : '#896545', ...p(i * 0.8, -3.8), ...p(i * 2.9, -1.8), ...p(i * 3.2, 1.4), ...p(i * 1.7, 2.8), ...p(i * 1.6, -0.4));
+  }
+}
+
+/** all four feet at once, and as often on the same spot as it is told */
+function hopCluster(c: Ctx, x: number, y: number, s: number, times = 1) {
+  for (let i = times - 1; i >= 0; i--) for (const [u, v, a] of [[-3, -5, 0.83], [7, -6, 0.95], [-8, 3, 0.82], [3, 3, 1.02]] as const) splitHoof(c, x + (u - 2.6 * i) * s, y + (v + 1.5 * (i % 2 ? i : -i)) * s, a - 0.16 * i, s, true);
+}
+
+function meadowGrass(c: Ctx, x: number, y: number, h: number, dry: boolean) {
+  poly(c, dry ? '#9b743c' : '#557541', x - 5, y, x - 8, y - h * 0.8, x - 2, y - h * 0.35, x - 1, y - h, x + 2, y - h * 0.3, x + 7, y - h * 0.8, x + 4, y);
+  poly(c, dry ? '#dfb65e' : '#94ad56', x - 4, y, x - 6, y - h, x, y - h * 0.35, x + 2, y - h * 1.12, x + 3, y - h * 0.22, x + 6, y - h * 0.55, x + 3, y);
+}
+
+function brokenClod(c: Ctx, x: number, y: number, d: number) {
+  const p = (u: number, v: number): XY => [x + u * d, y + v];
+  poly(c, '#543b28', ...p(0, -10), ...p(6, -9), ...p(10, -5), ...p(11, 0), ...p(8, 4), ...p(0, 5), ...p(2, 1), ...p(-1, -2), ...p(2, -6));
+  poly(c, '#8e6036', ...p(0, -10), ...p(6, -9), ...p(10, -5), ...p(10, -1), ...p(6, 1), ...p(2, 1), ...p(-1, -2), ...p(2, -6));
+  poly(c, '#b98b4d', ...p(0, -10), ...p(5, -9), ...p(8, -6), ...p(4, -5), ...p(2, -6));
+  poly(c, '#705037', ...p(0, -10), ...p(2, -6), ...p(-1, -2), ...p(2, 1), ...p(0, 5), ...p(-2, 1), ...p(-3, -3));
+  for (const [u, v] of [[4, -6], [7, -3], [4, 0]] as const) line(c, '#d2a862', 1.1, ...p(u - 1.2, v + 0.8), ...p(u + 1.2, v - 0.8));
+}
+
+function boneChip(c: Ctx, x: number, y: number, a: number, n: number) {
+  const u = Math.cos(a), v = Math.sin(a);
+  const p = (h: number, k: number): XY => [x + h * u - k * v, y + (h * v + k * u) * 0.73];
+  poly(c, '#b9a98a', ...p(-n, 0), ...p(-n * 0.6, -2.2), ...p(n, -0.5), ...p(n * 0.6, 2), ...p(-n * 0.5, 2.5));
+  poly(c, '#eee4c6', ...p(-n, 0), ...p(-n * 0.6, -2.2), ...p(n, -0.5), ...p(n * 0.4, 0.7), ...p(-n * 0.2, 0));
+}
+
+function crackedBone(c: Ctx, x: number, y: number, d: number) {
+  const p = (u: number, v: number): XY => [x + u * d, y + v + u * (d < 0 ? 0.12 : -0.18)];
+  poly(c, '#b3a181', ...p(0, -2), ...p(15, -2.6), ...p(16, 3), ...p(-1, 2.8), ...p(2, 1));
+  poly(c, '#eee2c1', ...p(0, -2.8), ...p(15, -3), ...p(16, 1), ...p(-1, 1.8), ...p(2, 0));
+  for (const i of [-1, 1]) {
+    oval(c, '#bdae8f', ...p(15, i * 2.1), 3.8, 2.8);
+    oval(c, '#f0e6ca', ...p(14.6, i * 2.1 - 0.7), 3.4, 2.2);
+  }
+}
+
+function dentedHelm(c: Ctx, x: number, y: number) {
+  const p = (u: number, v: number): XY => [x + u, y + v];
+  oval(c, '#39474a', x, y, 19, 5);
+  poly(c, '#38464b', ...p(-16, 0), ...p(-15, -13), ...p(-11, -21), ...p(-6, -24), ...p(0, -15), ...p(5, -14), ...p(10, -22), ...p(15, -16), ...p(17, 0));
+  poly(c, '#73868a', ...p(-15, -1), ...p(-14, -13), ...p(-10, -20), ...p(-6, -22), ...p(-1, -13), ...p(5, -11), ...p(10, -20), ...p(13, -14), ...p(14, -1));
+  poly(c, '#a7b5b0', ...p(-14, -3), ...p(-13, -14), ...p(-7, -22), ...p(-5, -12), ...p(-1, -8), ...p(-3, -2));
+  poly(c, '#303e44', ...p(-7, -23), ...p(-1, -16), ...p(4, -15), ...p(10, -22), ...p(7, -10), ...p(1, -7), ...p(-4, -12));
+  poly(c, '#58696d', ...p(-7, -23), ...p(0, -15), ...p(4, -15), ...p(1, -9), ...p(-4, -13));
+  line(c, '#c3ccc0', 1.6, ...p(-11, -19), ...p(-7, -23), ...p(-1, -15), ...p(4, -14));
+  line(c, '#49595c', 4.8, ...p(-18, -1), ...p(-9, 1), ...p(5, 2), ...p(18, -1));
+  line(c, '#9facaa', 1.8, ...p(-18, -2), ...p(-9, 0), ...p(5, 1), ...p(18, -2));
+  for (const i of [-11, 10]) oval(c, '#b8aa80', ...p(i, -3), 1.5, 1.4);
+}
+
+function ivyLeaf(c: Ctx, x: number, y: number, a: number) {
+  const u = Math.cos(a), v = Math.sin(a);
+  const p = (h: number, k: number): XY => [x + h * u - k * v, y + h * v + k * u];
+  poly(c, '#365739', ...p(0, -3), ...p(-5, -5), ...p(-6, 0), ...p(-3, 1), ...p(0, 7), ...p(3, 1), ...p(6, 0), ...p(5, -5));
+  poly(c, '#638747', ...p(0, -3), ...p(-5, -5), ...p(-5, 0), ...p(-2, 1), ...p(0, 6));
+  line(c, '#89a15d', 0.85, ...p(0, -2), ...p(0, 3));
+}
+
+function lilyLeaf(c: Ctx, x: number, y: number, w: number, d: number) {
+  oval(c, '#345b42', x, y + 1.3, w, w * 0.46); oval(c, '#7c9f51', x, y, w, w * 0.45);
+  oval(c, '#99b968', x - w * 0.17, y - w * 0.12, w * 0.7, w * 0.24);
+  poly(c, '#659a97', x, y, x + d * w, y - w * 0.15, x + d * w, y + w * 0.25);
+}
+
+function frogSeat(c: Ctx, x: number, y: number) {
+  oval(c, '#cfac77', x, y, 12, 5.3); oval(c, '#735638', x, y - 0.6, 10.7, 4.5);
+  oval(c, '#9a7449', x, y, 8.6, 3.1);
+  for (const d of [-1, 1]) {
+    const p = (u: number, v: number): XY => [x + u * d, y + v];
+    oval(c, '#785a3a', ...p(8.5, 0), 4.8, 2.9, -d * 0.3);
+    poly(c, '#654a32', ...p(9, 0), ...p(13, -2), ...p(14, -6), ...p(16, -3), ...p(20, -5), ...p(18, -1), ...p(22, 0), ...p(17, 2), ...p(12, 2));
+    line(c, '#bc9561', 1, ...p(11, 2.4), ...p(17, 2.8), ...p(21, 1));
+  }
+}
+
+function dustPaw(c: Ctx, x: number, y: number, s: number) {
+  oval(c, '#c2bfb1', x, y + 0.8 * s, 3.7 * s, 2.5 * s, -0.3);
+  oval(c, '#595957', x, y, 3.2 * s, 2.15 * s, -0.3);
+  for (const [u, v] of [[-2, -2.6], [0.8, -3.6], [3.3, -2.9], [4.2, -1]] as const)
+    oval(c, '#64625e', x + u * s, y + v * s, 1.1 * s, 0.95 * s, -0.5);
+}
+
+function bronzeQuill(c: Ctx, x: number, y: number, u: number, v: number) {
+  const n = Math.hypot(u - x, v - y), a = (y - v) / n, b = (u - x) / n;
+  poly(c, '#533c27', x - a * 2.7, y - b * 2.7, u, v, x + a * 2.7, y + b * 2.7);
+  poly(c, '#b47e3d', x - a * 2, y - b * 2, u, v, x + a * 0.8, y + b * 0.8);
+  line(c, '#e1b76d', 0.85, x - a, y - b, mix(x, u, 0.78), mix(y, v, 0.78));
+}
+
+function cliffDent(c: Ctx, x: number, y: number, r: number, stuck: boolean) {
+  const p = (u: number, v: number): XY => [x + u * r, y + v * r];
+  for (const [a, b, h, k, u, v] of [[-5, -4, -9, -8, -8, -14], [3, -6, 6, -11, 5, -16], [5, 1, 10, 4, 12, 9], [-3, 5, -6, 10, -5, 15]] as const) {
+    line(c, '#465354', 1.6 * r, ...p(a, b), ...p(h, k), ...p(u, v));
+    line(c, '#596667', 0.9 * r, ...p(h, k), ...p(h + (h < 0 ? -4 : 4), k - 1));
+  }
+  poly(c, '#c1c6b9', ...p(-9, -2), ...p(-6, -8), ...p(2, -9), ...p(8, -5), ...p(9, 3), ...p(4, 8), ...p(-4, 9), ...p(-9, 5));
+  poly(c, '#425053', ...p(-9, -3), ...p(-6, -8), ...p(2, -9), ...p(8, -5), ...p(7, 2), ...p(3, 6), ...p(-4, 6), ...p(-8, 3));
+  poly(c, '#29383d', ...p(-6, -3), ...p(-3, -6), ...p(3, -6), ...p(6, -2), ...p(2, 3), ...p(-4, 3));
+  if (stuck) stone(c, x + 1, y + 4 * r, 7.2 * r, 10 * r);
+}
+
 const DRAW: Record<SightLook, (c: Ctx) => void> = {
   hill(c) {
     shade(c, 62, 13);
@@ -263,6 +392,420 @@ const DRAW: Record<SightLook, (c: Ctx) => void> = {
     line(c, '#46535b', 5, 14, -44, 32, -76); poly(c, '#46535b', 20, -76, 28, -94, 50, -84, 43, -66); poly(c, '#8a9aa0', 20, -76, 28, -94, 36, -90, 30, -72);
     poly(c, '#657783', -14, -11, -18, -44, -10, -60, 12, -60, 19, -46, 15, -12); poly(c, '#b6c2c0', -14, -11, -18, -44, -10, -60, 1, -58, 0, -10);
     poly(c, '#657783', -11, -58, -10, -77, 10, -78, 11, -59, 5, -49, -4, -48); poly(c, '#b6c2c0', -11, -58, -10, -77, 0, -77, 0, -49); poly(c, '#e6e9da', -9, -75, -25, -84, -22, -71, -10, -67); poly(c, '#e6e9da', 9, -76, 22, -84, 20, -73, 10, -68); oval(c, '#46535b', -4, -66, 1.8, 2); oval(c, '#46535b', 5, -66, 1.8, 2);
+  },
+  // A86
+  /** A bed of grass trodden flat, and in it the same two forepaws three times over in three places. */
+  paws(c) {
+    shade(c, 49, 10);
+    oval(c, '#708849', 0, -5, 52, 19.5);
+
+    // Standing blades survive only along the far edge.
+    for (let i = 0; i <= 25; i++) {
+      const a = Math.PI + i / 25 * Math.PI;
+      const u = Math.cos(a), v = Math.sin(a);
+      const x = u * 48, y = -6 + v * 17;
+      const h = 5 + (i * 7 % 8), lean = u * 4 + Math.sin(i * 2.3) * 3;
+      poly(c, i % 3 ? '#698747' : '#819b51',
+        x - 2.5, y + 2, x + lean, y - h, x + 1, y - 1,
+        x + lean + 4, y - h * 0.65, x + 3.5, y + 2);
+    }
+
+    oval(c, '#aeb765', 0, -6, 50, 18.5);
+    oval(c, '#d6ce87', -1, -6.5, 47, 16.8);
+    oval(c, '#e0d691', -3, -7, 39, 13.5);
+
+    // Flat, tapering blades follow the bed's elliptical whorl.
+    for (let ring = 0; ring < 3; ring++) {
+      const n = 27 - ring * 6;
+      const rx = 45 - ring * 10, ry = 15.5 - ring * 3.8;
+      for (let i = 0; i < n; i++) {
+        const a = tau * i / n + ring * 0.37;
+        const u = Math.cos(a), v = Math.sin(a);
+        const x = -1 + u * rx, y = -6.5 + v * ry;
+        const l = 6 + (i * 5 % 7);
+        const dx = -v * l - u * 2.5, dy = u * l * 0.36 - v * 1.2;
+        const color = (i + ring) % 3 === 0 ? '#bbb66c' :
+          i % 2 ? '#ece09e' : '#cbc57c';
+        poly(c, color,
+          x - u * 1.6, y - v * 0.8,
+          x + dx * 0.45 + u * 1.2, y + dy * 0.45 + v * 0.65,
+          x + dx, y + dy,
+          x + dx * 0.4 - u * 1.5, y + dy * 0.4 - v * 0.75);
+      }
+    }
+
+    const print = (x: number, y: number, a: number, color: string) => {
+      c.save();
+      c.translate(x, y);
+      c.rotate(a);
+      oval(c, '#e6d991', 0, 0.65, 5.6, 2.8);
+      oval(c, color, 0, 0, 5, 2.4);
+      oval(c, '#715435', 0, -0.45, 4.2, 1.55);
+      for (const s of [-1, 1]) {
+        oval(c, '#e6d991', s * 2.35, -2.95, 2.2, 1.45);
+        oval(c, color, s * 2.35, -3.35, 1.9, 1.15, s * 0.09);
+      }
+      c.restore();
+    };
+
+    for (const [x, y, a] of [[-24, -10, -0.08], [0, 1.5, 0.05], [24, -11, 0.1]] as const) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(a);
+      print(-6.1, -0.7, -0.21, '#907044');
+      print(6.1, -0.7, 0.21, '#86643b');
+      print(0, 1.8, 0, '#674b30');
+      c.restore();
+    }
+  },
+
+  /** A scratched iron lid with a bite missing from its rim beside a pool. */
+  lid(c) {
+    c.save(); c.translate(-3, -5); c.scale(0.86, 0.83); water(c); c.restore();
+    curve(c, '#acd1c4', 1.8, -48, -5, -36, -1, -22, -5); curve(c, '#bcded1', 1.6, -42, 1, -30, 5, -16, 1);
+    poly(c, '#69543a', -13, -8, 21, -15, 47, -10, 55, -2, 42, 7, 11, 10, -16, 3);
+    oval(c, '#a58c5d', 22, -2, 32, 9); stone(c, 44, -4, 8, 8); stone(c, 35, 3, 5, 5);
+    poly(c, '#222a2c', -24, -5, -21, -14, -15, -21, -5, -26, 7, -28, 19, -26, 29, -20, 35, -13, 38, -5);
+    poly(c, '#414c4f', -22, -7, -19, -15, -12, -21, -4, -25, 7, -27, 18, -24, 26, -18, 29, -10, 17, -7);
+    poly(c, '#647276', -19, -12, -13, -20, -3, -25, 8, -26, 0, -22, -8, -17);
+    line(c, '#202729', 6, 7, -26, 7, -31); oval(c, '#242b2e', 7, -32, 7, 5); oval(c, '#566164', 6, -33, 5, 3); oval(c, '#87908b', 4, -34, 2.7, 1.2);
+    for (const [x, y, w] of [[-15, -12, 10], [-8, -11, 7], [3, -14, 11], [14, -11, 6]] as const) {
+      line(c, '#293235', 2.4, x, y + 1, x + w, y - 5);
+      line(c, '#a5b0ac', 1.3, x, y, x + w, y - 6);
+    }
+    poly(c, '#202628', -27, -9, -20, -9, -16, -4, -12, -9, 39, -9, 42, -5, 38, -2, -12, -2, -16, 1, -20, -2, -27, -3);
+    poly(c, '#111a1b', -22, -9, -18, -14, -14, -11, -12, -8, -16, 0, -20, -3);
+    line(c, '#727e7e', 2, -26, -8, -22, -8, -20, -5); line(c, '#727e7e', 2, -13, -7, 37, -7);
+    line(c, '#151c1e', 2.5, -11, -3, 37, -3); stone(c, -34, 2, 4, 4);
+  },
+
+  /** Three heaps of dug-out earth, each with a hole at its foot; two feet have worn the top of the biggest. */
+  mounds(c) {
+    const tuft = (x: number, y: number, s: number) => {
+      poly(c, '#587b42',
+        x - 4 * s, y, x - 6 * s, y - 7 * s,
+        x - s, y - 3 * s, x, y - 11 * s,
+        x + 2 * s, y - 3 * s, x + 6 * s, y - 8 * s,
+        x + 4 * s, y + s);
+      poly(c, '#83a452',
+        x - 2 * s, y, x - 3 * s, y - 6 * s,
+        x + s, y - 2 * s, x + 4 * s, y - 5 * s,
+        x + 2 * s, y + s);
+    };
+
+    const clod = (x: number, y: number, r: number) => {
+      oval(c, '#6e5036', x + r * 0.18, y + r * 0.35, r, r * 0.56);
+      poly(c, '#94663f',
+        x - r, y, x - r * 0.65, y - r * 0.72,
+        x + r * 0.22, y - r * 0.85, x + r, y - r * 0.18,
+        x + r * 0.65, y + r * 0.45, x - r * 0.55, y + r * 0.4);
+      poly(c, '#c0915c',
+        x - r, y, x - r * 0.65, y - r * 0.72,
+        x + r * 0.22, y - r * 0.85, x + r * 0.48, y - r * 0.36,
+        x - r * 0.35, y - r * 0.12);
+    };
+
+    const heap = (x: number, y: number, s: number, worn: boolean) => {
+      c.save();
+      c.translate(x, y);
+      c.scale(s, s);
+      oval(c, '#153d443b', 3, 0, 27, 5.5);
+
+      // Broken slopes rise behind the entrance.
+      poly(c, '#805737',
+        -25, -2, -23, -7, -20, -9, -19, -13,
+        -16, -16, -14, -21, -10, -25,
+        -6, worn ? -27 : -29, 0, worn ? -28 : -31,
+        6, -28, 11, -25, 14, -22, 16, -18,
+        19, -16, 20, -11, 23, -9, 25, -4,
+        24, -1, 16, 1, 5, 1.5, -9, 1, -19, 0);
+      poly(c, '#a97648',
+        -25, -2, -23, -7, -20, -9, -19, -13,
+        -16, -16, -14, -21, -10, -25,
+        -6, worn ? -27 : -29, 0, worn ? -28 : -31,
+        6, -28, 11, -25, 12, -20, 15, -16,
+        14, -12, 18, -8, 17, -4, 10, -1,
+        -8, 0, -18, -1);
+      poly(c, '#c08b54',
+        -23, -5, -20, -9, -19, -13, -16, -16,
+        -14, -21, -10, -25, -6, worn ? -27 : -29,
+        0, worn ? -28 : -31, 6, -28, 8, -24,
+        3, -21, 1, -17, -5, -15, -7, -11,
+        -13, -10, -17, -6);
+      poly(c, '#d3a36a',
+        -16, -17, -14, -21, -10, -25,
+        -6, worn ? -27 : -29, 0, worn ? -28 : -31,
+        3, -28, -2, -24, -8, -22, -11, -18);
+      poly(c, '#94643e',
+        6, -20, 11, -18, 12, -14, 16, -11,
+        14, -7, 8, -9, 5, -13, 2, -14);
+
+      for (const [dx, dy, r] of [
+        [-21, -7, 2.7], [-15, -12, 2.1], [-12, -17, 1.5],
+        [-7, -10, 1.4], [4, -15, 1.8], [12, -18, 2.2],
+        [17, -10, 2.6], [21, -6, 2], [23, -2, 3],
+        [-24, -1, 2.2], [-17, 0, 2.8], [16, 0.6, 2],
+      ] as const) clod(dx, dy, r);
+
+      if (worn) {
+        oval(c, '#d2a36b', -1, -24.5, 13.8, 5.6);
+        oval(c, '#e4c48d', -1.5, -25.2, 12.7, 4.8);
+        for (const side of [-1, 1]) {
+          c.save();
+          c.translate(-1.5 + side * 5.3, -24.5);
+          c.rotate(side * 0.1);
+          oval(c, '#966b43', 0, 0.4, 3.5, 1.85);
+          oval(c, '#67482f', 0, 0, 3.3, 1.65);
+          oval(c, '#67482f', -1.65, -2.15, 1.45, 0.95);
+          oval(c, '#67482f', 1.65, -2.15, 1.45, 0.95);
+          c.restore();
+        }
+      } else {
+        clod(-7, -25, 2.5);
+        clod(4, -27, 2);
+        clod(10, -21, 1.6);
+      }
+
+      // A shallow opening cut directly into the foot of the slope.
+      c.beginPath();
+      c.ellipse(-1, 0.8, 11.8, 6.2, 0, Math.PI, tau);
+      c.closePath();
+      c.fillStyle = '#30271f';
+      c.fill();
+
+      c.restore();
+    };
+
+    tuft(-49, -12, 0.85);
+    tuft(-10, -20, 0.75);
+    tuft(10, -22, 0.9);
+    tuft(48, -15, 0.8);
+    heap(-30, -13, 0.73, false);
+    heap(30, -16, 0.76, false);
+    tuft(-22, -7, 0.9);
+    tuft(23, -8, 0.8);
+    heap(0, 6, 1, true);
+    tuft(-32, 2, 0.7);
+    tuft(31, 1, 0.85);
+    clod(-29, 5, 2);
+    clod(27, 7, 1.7);
+  },
+
+  /** A broom-swept patch with a ring of gravel and two footprints in the middle. */
+  swept(c) {
+    mud(c, 48, 19); oval(c, '#be9a69', 0, -5, 45, 17); oval(c, '#d2b17e', -3, -6, 39, 14);
+    for (const [x, y, w, h] of [[-39, -8, 28, -14], [-36, -5, 26, -12], [-32, -2, 22, -10], [-29, 3, 23, 8], [7, -17, 31, 8], [13, -14, 27, 9], [17, -10, 22, 9]] as const) {
+      curve(c, '#a58053', 1.6, x, y, x + w * 0.45, y + h, x + w, y + h * 0.45);
+      curve(c, '#e1c292', 1.2, x, y + 1.8, x + w * 0.45, y + h + 1.8, x + w, y + h * 0.45 + 1.8);
+    }
+    curve(c, '#b38d5a', 1.7, -25, 3, 1, 15, 28, 1); curve(c, '#e2c292', 1.8, -19, 2, 2, 11, 23, 0);
+    for (let i = 0; i < 35; i++) {
+      const a = i / 35 * tau, r = 46 + i * 7 % 5, x = Math.cos(a) * r, y = -5 + Math.sin(a) * (17 + i % 3);
+      const w = 2.2 + i * 5 % 4;
+      if (i % 3 === 0) stone(c, x, y, w, w * 0.95);
+      else { oval(c, i % 2 ? '#766958' : '#8a806b', x, y, w, w * 0.64, a * 0.2); oval(c, '#b9ad91', x - 0.7, y - 0.8, w * 0.7, w * 0.32); }
+    }
+    track(c, -5.5, -4, -0.22, 1.25); track(c, 5.5, -6, 0.16, 1.25);
+  },
+
+  /** A coat torn at the nape above two broad wing marks in the dust. */
+  coat(c) {
+    shade(c, 50, 11); mud(c, 49, 13);
+    stone(c, 1, -13, 36, 38);
+    poly(c, '#42555e', -21, -43, -10, -51, 10, -51, 23, -43, 32, -18, 23, -14, 16, -29, 19, -10, 6, -7, -17, -10, -15, -29, -24, -15, -33, -19);
+    poly(c, '#657e8b', -20, -43, -10, -50, 8, -50, 18, -44, 15, -28, 17, -13, 5, -10, -15, -12, -13, -30, -22, -18, -30, -20);
+    poly(c, '#879da5', -20, -43, -10, -49, 7, -49, 15, -45, 8, -40, -9, -40, -16, -34, -23, -21, -29, -21);
+    poly(c, '#506875', 17, -43, 22, -41, 30, -20, 24, -17, 18, -29);
+    poly(c, '#354b57', -11, -49, -7, -55, 8, -55, 12, -49, 6, -44, -5, -44);
+    poly(c, '#99acb1', -11, -49, -7, -54, 7, -54, 10, -49, 4, -47, -5, -47);
+    line(c, '#4c626d', 1.7, 1, -31, 1, -13); line(c, '#9baeb1', 1.5, -13, -14, 3, -12, 15, -15);
+    for (const x of [-9, -2, 5]) {
+      poly(c, '#c0c5b8', x - 1, -45, x + 3, -44, x + 6, -32, x + 1, -35);
+      poly(c, '#26383e', x - 1, -45, x + 2, -44, x + 5, -33, x + 2, -36, x + 1, -34);
+    }
+    for (const i of [-1, 1]) {
+      poly(c, '#8b6743', i * 6, -5, i * 32, -14, i * 47, -11, i * 52, -4, i * 46, 5, i * 28, 10, i * 12, 8);
+      for (let j = 0; j < 7; j++) {
+        const a = -0.95 + j * 0.31, x = i * (13 + Math.cos(a) * 38), y = -2 + Math.sin(a) * 13;
+        curve(c, '#c9a876', 4.2, i * 8, -4, i * 25, y * 0.7 + 1, x, y);
+        curve(c, '#e0c18c', 1.5, i * 12, -4, i * 28, y * 0.7, x, y - 1);
+      }
+    }
+  },
+
+  /** A sapling with three evenly spaced spiral grooves, deeper towards the crown. */
+  coils(c) {
+    shade(c, 35, 8); oval(c, '#627a44', 0, 0, 32, 7); oval(c, '#8a9652', -4, -1, 24, 5);
+    for (const [x, tx, ty] of [[-12, -28, 3], [10, 27, 3], [-3, -9, 7], [5, 13, 6]] as const) {
+      curve(c, '#51402d', 5.5, 0, -12, x, -2, tx, ty); curve(c, '#96734b', 2.5, -1, -12, x, -4, tx, ty - 1);
+    }
+    post(c, 0, 0, 10, 49, '#725438');
+    poly(c, '#694e35', -10, 0, -8, -32, -12, -52, -6, -58, 3, -52, 7, -59, 12, -57, 8, -41, 11, -1, 1, 3);
+    poly(c, '#a57e50', -10, -1, -8, -32, -12, -52, -6, -57, -3, -45, -1, -16, -3, 2);
+    curve(c, '#684e33', 5, -4, -43, -12, -51, -24, -54); curve(c, '#76583a', 4.5, 5, -46, 12, -51, 23, -57);
+    for (const [x, y, w, h] of [[-19, -56, 13, 9], [15, -58, 15, 9], [-3, -63, 17, 10], [4, -55, 12, 7]] as const) oval(c, '#426c43', x, y, w, h);
+    for (const [x, y, w, h] of [[-21, -60, 10, 6], [-7, -67, 13, 7], [12, -63, 12, 6], [2, -60, 10, 5]] as const) oval(c, '#7e9c50', x, y, w, h);
+    oval(c, '#a7b964', -10, -69, 8, 3.8); oval(c, '#98af59', 11, -65, 6, 3);
+    for (const [y, color, w, lip] of [[-10, '#795a3c', 1.8, '#b08a5d'], [-24, '#543c2b', 3.4, '#c6a06a'], [-38, '#30271f', 5, '#d5b47d']] as const) {
+      curve(c, lip, w + 1.2, -9, y + 5, -2, y + 5, 9, y - 3);
+      curve(c, color, w, -9, y + 3, -2, y + 3, 9, y - 5);
+      curve(c, color, w * 0.65, 9, y - 5, 11, y - 6, 8, y - 8);
+    }
+    for (const x of [-31, -23, 20, 29]) poly(c, '#547940', x - 4, 2, x - 5, -6, x, -1, x + 4, -9, x + 3, 3);
+  },
+
+  /** A slanting swathe of cut grass where a line of footprints steps aside and stops. */
+  mown(c) {
+    shade(c, 50, 10); oval(c, '#687b43', 0, -5, 53, 16); oval(c, '#a29357', -3, -5, 49, 13);
+    const tuft = (x: number, y: number, h: number, light: boolean) => {
+      const dark = light ? '#6e8b46' : '#476b3d', coat = light ? '#a1b15a' : '#78964b';
+      poly(c, dark, x - 5, y, x - 9, y - h * 0.76, x - 3, y - h * 0.5, x - 2, y - h, x + 1, y - h * 0.52, x + 7, y - h * 0.88, x + 4, y - h * 0.34, x + 8, y - h * 0.48, x + 5, y);
+      poly(c, coat, x - 3, y, x - 6, y - h * 0.62, x, y - h * 0.25, x + 2, y - h * 0.9, x + 3, y - h * 0.24, x + 6, y - h * 0.45, x + 4, y);
+      line(c, '#bdc570', 1.2, x, y - 2, x + 2, y - h * 0.73);
+    };
+    for (let i = 0; i < 12; i++) {
+      const x = -44 + i * 8, y = -12 - (1 - Math.abs(x) / 48) * 5;
+      if (x < -7 || x > 19) tuft(x, y, 22 + i * 7 % 14, false);
+    }
+    for (const [x, y, h] of [[-43, -5, 23], [-33, -7, 31], [-23, -9, 29], [-14, -12, 27], [27, -8, 32], [37, -6, 27], [46, -3, 23], [21, 2, 26], [32, 4, 25], [43, 4, 21]] as const) tuft(x, y, h, true);
+    poly(c, '#9b914f', -27, 5, -8, -20, 15, -23, 24, -18, 5, 7, -10, 10);
+    poly(c, '#c2b66b', -24, 4, -6, -19, 15, -22, 21, -18, 3, 5, -10, 8);
+    for (let i = 0; i < 15; i++) {
+      const x = -23 + i * 1.8, y = 4 - i * 0.2, h = 17 + i * 5 % 8;
+      poly(c, i % 2 ? '#d4c47a' : '#a6a65b', x, y, x + 11, y - h * 0.62, x + 17, y - h, x + 14, y - h * 0.45, x + 3, y + 2);
+      line(c, '#e1d28c', 1.3, x + 2, y, x + 15, y - h * 0.85);
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = -24 + i * 2.4, y = 5 - i * 2.8;
+      poly(c, '#819149', x - 2, y + 2, x - 3, y - 4, x, y - 5, x + 2, y + 1);
+      line(c, '#efe0a0', 1.9, x - 3, y - 4, x, y - 5);
+    }
+    poly(c, '#b29a61', -51, 1, -38, -3, -26, -1, -18, -8, -9, -8, -14, 1, -25, 7, -44, 7);
+    for (const [x, y, a] of [[-45, 3, 1.42], [-36, 1, 1.28], [-27, 4, 1.08], [-21, -2, 0.48], [-14, -6, 0.68]] as const) track(c, x, y, a, 0.75);
+    tuft(12, 7, 20, true); tuft(23, 8, 18, true);
+  },
+  // A89
+  hops(c) {
+    oval(c, '#a88648', 0, -10, 55, 20);
+    for (let i = 0; i < 14; i++) {
+      const x = -48 + i * 7.3, y = -16 - 8 * Math.sin(i * 0.24);
+      meadowGrass(c, x, y, 7 + i * 5 % 8, true);
+    }
+    poly(c, '#b79862', -55, -7, -41, -18, -15, -19, 9, -23, 31, -30, 46, -29, 55, -20, 36, -11, 19, -4, -8, 9, -39, 9);
+    poly(c, '#caa36e', -51, -7, -37, -15, -11, -15, 17, -22, 41, -28, 51, -22, 22, -10, -7, 6, -38, 7);
+    oval(c, '#d4b07d', -25, -4, 23, 9);
+    hopCluster(c, 42, -24, 0.42); hopCluster(c, 16, -15, 0.66); hopCluster(c, -24, -4, 1.12, 3);
+    for (const [x, y, h] of [[-49, 3, 10], [-40, 8, 7], [-10, 10, 6], [1, 5, 7], [24, -4, 8], [47, -10, 9]] as const) meadowGrass(c, x, y, h, true);
+  },
+  groove(c) {
+    oval(c, '#537441', 0, -9, 56, 19); oval(c, '#77954b', -2, -11, 53, 17);
+    oval(c, '#96ab59', -8, -15, 43, 10, -0.08);
+    for (const [x, y, h] of [[-46, -18, 8], [-30, -21, 10], [-17, -22, 8], [4, -22, 9], [23, -18, 11], [42, -13, 9], [-45, -3, 7], [-23, 3, 7]] as const) meadowGrass(c, x, y, h, false);
+    // from the right: a line, a furrow, a rut; what made it lies there in two halves; and then a line again
+    poly(c, '#d0aa65', 52, -21, 38, -24, 18, -21, 4, -13, -4, -2, 16, 6, 21, -3, 32, -13, 52, -18.5);
+    poly(c, '#705035', 51, -20.4, 38, -22.6, 20, -18.6, 7, -11, 1, -2, 14, 3.4, 18, -4, 31, -14.4, 51, -19);
+    poly(c, '#49392b', 42, -20.8, 24, -17, 11, -9.6, 5, -2, 12, 1, 16, -5, 29, -14.6, 42, -19.2);
+    curve(c, '#d2b16d', 3.6, -17, 2, -34, 7, -52, -2); curve(c, '#674b32', 1.7, -17, 2, -34, 7, -52, -2);
+    brokenClod(c, -9, 3, -1); brokenClod(c, 1, 4, 1);
+    for (const [x, y] of [[-17, 8], [-6, 11], [9, 10], [-12, -6]] as const) oval(c, '#704a2c', x, y, 1.9, 1.3);
+    meadowGrass(c, 30, 4, 8, false); meadowGrass(c, 49, -8, 9, false);
+  },
+  bones(c) {
+    shade(c, 51, 10);
+    poly(c, '#526464', -47, -15, -39, -26, -17, -30, 25, -28, 45, -19, 48, -5, 32, 2, -28, 3, -46, -3);
+    poly(c, '#788b88', -47, -15, -26, -10, 18, -9, 45, -19, 48, -5, 31, 0, -28, 1, -45, -4);
+    poly(c, '#a2afa4', -47, -15, -40, -25, -17, -30, 24, -29, 45, -20, 36, -13, 12, -9, -26, -10);
+    poly(c, '#bdc6b4', -45, -16, -39, -24, -16, -29, 18, -28, 4, -24, -27, -18);
+    for (const [x, y, a, n] of [[-34, -22, 0.3, 7], [24, -23, -0.6, 8], [32, -18, 0.35, 6], [-30, -16, -0.5, 5], [-42, 2, 0.3, 8], [35, 3, -0.35, 7], [46, -3, 1, 6], [-21, 5, -0.15, 5]] as const) boneChip(c, x, y, a, n);
+    dentedHelm(c, -3, -18);
+    crackedBone(c, -6, -8, -1); crackedBone(c, -1, -7, 1);
+    boneChip(c, 22, -6, 0.55, 5); boneChip(c, -3, -2, -0.7, 3.4);
+  },
+  mask(c) {
+    shade(c, 30, 6); post(c, 0, 0, 7.6, 69);
+    line(c, '#382b23', 4.6, -19, -46, -5, -65, 4, -65, 19, -46);
+    line(c, '#a0794d', 2.1, -19, -47, -5, -66, 4, -66, 19, -47);
+    oval(c, '#3c342a', 0, -64, 2.6, 2.5); oval(c, '#9c9681', -0.6, -64.7, 1.5, 1.4);
+    poly(c, '#573a28', -23, -49, -13, -57, 10, -57, 24, -49, 23, -30, 14, -18, 2, -13, -12, -17, -22, -29);
+    poly(c, '#ba8755', -23, -50, -13, -57, 10, -57, 21, -49, 20, -31, 12, -20, 0, -15, -12, -19, -21, -30);
+    poly(c, '#d1a46c', -21, -49, -12, -55, 4, -55, -3, -43, -5, -22, -13, -23, -20, -33);
+    line(c, '#a23d2e', 2.9, -19, -48, -11, -53, 10, -53, 18, -47, 17, -32, 10, -23, 0, -19, -10, -23, -18, -32, -19, -48);
+    for (const i of [-1, 1]) {
+      oval(c, '#533525', i * 9, -39, 8.8, 10, i * 0.12);
+      oval(c, '#fffbee', i * 9, -39.4, 7.8, 8.9, i * 0.12);
+      oval(c, '#191c1b', i * 9, -39, 4.5, 5.8); oval(c, '#fffdf0', i * 9 - 1.3, -41, 1.3, 1.6);
+    }
+    poly(c, '#98603e', -2, -36, 2, -36, 4, -28, -3, -28);
+    line(c, '#71452e', 1.6, -5, -25, 0, -24, 5, -25);
+    curve(c, '#365637', 2.3, -24, 1, -3, 4, 3, -14); curve(c, '#365637', 2.5, 0, -6, 12, 3, 25, 0);
+    for (const [x, y, a] of [[-22, -2, 1], [-13, -4, 0.4], [-6, -1, -0.5], [3, -9, 0.4], [7, -2, -0.5], [16, -4, -0.7], [24, 0, -1.1]] as const) ivyLeaf(c, x, y, a);
+  },
+  pool(c) {
+    oval(c, '#886b47', 0, -11, 56, 24); oval(c, '#b69564', 0, -12, 54, 23);
+    oval(c, '#c6a575', -3, -11, 49, 20);
+    oval(c, '#715d3d', 0, -18, 32.5, 12.5); oval(c, '#385f58', 0, -18, 30.5, 11.5);
+    oval(c, '#659a97', 0, -17.2, 29.5, 10.2); oval(c, '#88b3aa', -6, -20, 21, 5.5);
+    curve(c, '#bad6c4', 1.2, -22, -17, -16, -15, -8, -16); curve(c, '#bad6c4', 1.1, 6, -23, 13, -24, 19, -21);
+    lilyLeaf(c, -12, -21, 7.7, 1); lilyLeaf(c, 13, -15, 8.8, -1);
+    for (const d of [-1, 1]) {
+      for (const [u, v, a] of [[50, -17, -1.65], [42, -19, -1.42], [35, -17, -1.18], [34, -11, -0.2], [41, -8, 1.24], [49, -6, 1.52]] as const)
+        splitHoof(c, d * u, v, d * a, 0.73);
+    }
+    for (const [x, y, a] of [[-11, 9, 0.25], [-8, 3, 0.2], [-4, 0, 0.65], [4, 0.5, 2.4], [8, 4, 2.85], [12, 10, 2.9]] as const) splitHoof(c, x, y, a, 0.78);
+    frogSeat(c, 0, -5);
+  },
+  hollow(c) {
+    poly(c, '#6c6b68', -55, -13, -46, -26, -23, -30, 6, -28, 35, -36, 53, -30, 56, -20, 41, -10, 17, 0, -15, 8, -43, 4);
+    poly(c, '#93918a', -54, -14, -44, -25, -21, -29, 7, -27, 35, -35, 52, -30, 55, -22, 39, -12, 13, -2, -15, 6, -42, 2);
+    poly(c, '#a9a69c', -50, -13, -37, -23, -14, -25, 8, -23, 36, -32, 50, -28, 43, -21, 16, -9, 2, -3, -28, 3, -44, -2);
+    oval(c, '#ccc7b8', -14, -10, 23.5, 12, -0.16); oval(c, '#c3bfb2', -38, -8, 11.6, 8.3, -0.1);
+    oval(c, '#62625f', -14, -11.5, 22, 11, -0.16); oval(c, '#62625f', -37.5, -9.3, 10.5, 7.5, -0.1);
+    oval(c, '#7c7b75', -13, -10, 19.5, 8.6, -0.16); oval(c, '#7c7b75', -37, -8, 8.8, 5.8, -0.1);
+    oval(c, '#87867f', -12, -8.5, 15, 5.7, -0.16);
+    curve(c, '#bcb8aa', 1.3, -44, -2, -39, 1, -32, -2);
+    curve(c, '#c6c2b3', 1.8, -26, 0, -10, 4, 5, -5);
+    for (const [x, y, s] of [[8, -12, 0.95], [12, -8, 0.95], [20, -17, 0.86], [24, -13, 0.86], [38, -26, 0.76], [43, -22, 0.76]] as const) dustPaw(c, x, y, s);
+  },
+  nest(c) {
+    shade(c, 45, 9); stone(c, 0, -3, 40, 25);
+    poly(c, '#7e8d84', -39, -5, -27, -16, 8, -19, 35, -14, 40, -4, 15, 1, -20, 0);
+    oval(c, '#4e3b29', 0, -21, 41, 13);
+    for (let i = 0; i < 13; i++) {
+      const a = Math.PI + i * Math.PI / 12, x = Math.cos(a), y = Math.sin(a);
+      bronzeQuill(c, 37 * x, -23 + 9 * y, 54 * x, -32 + 23 * y - i % 3 * 2);
+    }
+    oval(c, '#6b482b', 0, -24, 40, 12); oval(c, '#9c7041', 0, -25, 37.5, 11);
+    oval(c, '#483523', 0, -24, 34, 8.8); oval(c, '#604329', 0, -23, 31, 7);
+    for (let i = 0; i < 22; i++) {
+      const a = i * Math.PI / 11, x = Math.cos(a), y = Math.sin(a);
+      line(c, i % 2 ? '#bf9056' : '#8c5b33', 2.1, x * 38 + y * 8, -24 + y * 10 - x * 3, x * 39 - y * 8, -24 + y * 10 + x * 3);
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = -25 + i * 9.3;
+      oval(c, '#775126', x, -23, 4.2, 3.7); oval(c, '#c39443', x, -24.3, 4.1, 3.5);
+      oval(c, '#e3b95f', x - 0.6, -25, 3.2, 2.4);
+      for (const d of [-1, 1]) oval(c, '#72502e', x + d * 1.15, -24.5, 0.7, 0.8);
+    }
+    oval(c, '#8d642e', 23, -23.5, 6.6, 5.3); oval(c, '#e2b458', 23, -24.4, 6.5, 5.1);
+    oval(c, '#4b3523', 23, -24.4, 4.2, 3.1); curve(c, '#f3d58a', 1.3, 18, -26, 21, -30, 26, -28);
+    for (let i = 0; i < 9; i++) {
+      const x = (i - 4) / 4, y = Math.sqrt(1 - x * x);
+      bronzeQuill(c, x * 37, -19 + y * 8, x * 53, -27 + y * 12 - i % 2 * 3);
+    }
+    for (let i = 0; i < 10; i++) {
+      const x = -36 + i * 7.3, y = -11 - x * x * 0.006;
+      line(c, i % 2 ? '#79512e' : '#aa7843', 2.5, x - 4, y - 3, x + 3, y, x + 9, y - 2);
+    }
+  },
+  dents(c) {
+    wall(c);
+    cliffDent(c, -28, -36, 0.94, false); cliffDent(c, -2, -34, 1.07, false); cliffDent(c, 26, -36, 1, true);
+    poly(c, '#847456', -53, 1, -32, -5, -6, -4, 20, -6, 44, -3, 54, 4, 34, 10, 2, 13, -30, 11);
+    poly(c, '#b19a70', -45, 2, -30, -3, -5, -2, 23, -4, 44, 0, 47, 5, 15, 10, -25, 9);
+    splitHoof(c, -11, 3, Math.PI + 0.16, 1.25, true); splitHoof(c, 7, 4, Math.PI - 0.14, 1.25, true);
+    for (const [x, y, w, h] of [[-41, 2, 6, 7], [-31, 5, 4, 4], [-23, -2, 3, 5], [22, 3, 5, 6], [34, -1, 7, 9], [43, 5, 4, 5], [28, 8, 3, 3]] as const) stone(c, x, y, w, h);
+    poly(c, '#d1d4be', -35, 0, -29, -7, -30, 1, -32, 2); poly(c, '#677976', 13, -2, 18, -9, 21, -3, 17, 0);
+    poly(c, '#b7c4b7', 13, -2, 18, -9, 17, -2);
   },
 };
 

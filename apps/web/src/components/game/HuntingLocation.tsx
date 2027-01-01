@@ -1,4 +1,5 @@
-import { Footprints, Gem, Eye, EyeOff, Fish, Tent, Undo2 } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, Footprints, Gem, Eye, EyeOff, Fish, Tent, Undo2 } from 'lucide-react';
 import { ko, type HuntingAreaView } from '@aincrad/shared';
 import { walkMinutes } from '../../lib/format.ts';
 import { RiskBadge } from '../ui/RiskBadge.tsx';
@@ -38,13 +39,18 @@ export function HuntingLocation({ area, selected, onSelect, name, aside = false 
         {area.stories?.map((m) => <StoryMark key={m.questId} m={m} />)}
         <ErrandMarks marks={area.errands} on="ground" />
       </label>
-      {selected && !aside && <GroundDetail area={area} />}
+      {selected && !aside && <GroundDetail area={area} folds />}
     </li>
   );
 }
 
-/** What is known of the chosen ground: its repute, what a hunt there is worth, how one gets home, rests, and what lives there. */
-export function GroundDetail({ area }: { area: HuntingAreaView }) {
+/**
+ * What is known of the chosen ground: its repute, what a hunt there is worth, how one gets home, rests, and what lives there.
+ * `folds`: within its row, where all of it stands in one column, a creature is a line that says how to meet it, and what its moves
+ * are opens at a touch, one creature at a time.
+ */
+export function GroundDetail({ area, folds = false }: { area: HuntingAreaView; folds?: boolean }) {
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="ground">
       <p className="muted">{area.publicNoteKo}</p>
@@ -65,18 +71,30 @@ export function GroundDetail({ area }: { area: HuntingAreaView }) {
         <p className="faint">{ko.hunting.noKnownMonsters}</p>
       ) : (
         <ul className="hloc-monsters">
-          {area.knownMonsters.map((m) => (
-            <li key={m.id}>
-              <span className="hloc-mhead"><span className="hloc-mname">{m.nameKo}</span>{m.toldBy && <ToldBy name={m.toldBy} />}</span>
-              {m.roleHint && <p className="faint">{m.roleHint}</p>}
-              {m.practiceHint && <p className="faint hloc-trains">{ko.hunting.trains(m.practiceHint)}</p>}
-              {m.abilities.length > 0 && (
-                <ul className="hloc-abilities">
-                  {m.abilities.map((ab) => <li key={ab.id}><strong>{ab.nameKo}</strong> — {ab.factKo}</li>)}
-                </ul>
-              )}
-            </li>
-          ))}
+          {area.knownMonsters.map((m) => {
+            // somebody one has only seen has nothing to open
+            const more = !!m.roleHint || !!m.practiceHint || m.abilities.some((ab) => ab.factKo), on = !folds || !more || open === m.id;
+            const lead = m.roleHint ?? (m.abilities.map((ab) => ab.nameKo).join(' · ') || (m.practiceHint && ko.hunting.trains(m.practiceHint)));
+            const head = <span className="hloc-mhead"><span className="hloc-mname">{m.nameKo}</span>{m.toldBy && <ToldBy name={m.toldBy} />}</span>;
+            return (
+              <li key={m.id}>
+                {folds && more ? (
+                  <button type="button" className="hloc-mopen" aria-expanded={on} onClick={() => setOpen(on ? null : m.id)}>
+                    {head}
+                    {!on && <span className="hloc-mlead faint">{lead}</span>}
+                    <ChevronDown aria-hidden="true" strokeWidth={1.75} />
+                  </button>
+                ) : head}
+                {on && m.roleHint && <p className="faint">{m.roleHint}</p>}
+                {on && m.practiceHint && <p className="faint hloc-trains">{ko.hunting.trains(m.practiceHint)}</p>}
+                {on && m.abilities.length > 0 && (
+                  <ul className="hloc-abilities">
+                    {m.abilities.map((ab) => <li key={ab.id}><strong>{ab.nameKo}</strong>{ab.factKo && ` — ${ab.factKo}`}</li>)}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

@@ -1,5 +1,8 @@
 import type { MonsterSprite } from '@aincrad/shared';
 import { cattleHead, drawQuadruped, drawWasp, horn, line, oval, poly } from './fieldScene.ts';
+import { drawTellingLook } from './tellingFoeArt.ts';
+import { drawSecondFloorLook } from './secondFloorFoeArt.ts';
+import type { Bearing } from './foeMotion.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Coat = { coat: string; dark: string; lit: string };
@@ -21,8 +24,8 @@ function legs(c: Ctx, near: string, far: string, foot: string, step: number, hip
   }
 }
 /** An arm from the shoulder over the elbow to the hand. */
-const arm = (c: Ctx, color: string, width: number, ...xy: [number, number, number, number, number, number]) => { line(c, color, width, ...xy); oval(c, color, xy[4], xy[5], width * 0.62, width * 0.62); };
-function rope(c: Ctx, color: string, width: number, x: number, y: number, bx: number, by: number, tx: number, ty: number) {
+export const arm = (c: Ctx, color: string, width: number, ...xy: [number, number, number, number, number, number]) => { line(c, color, width, ...xy); oval(c, color, xy[4], xy[5], width * 0.62, width * 0.62); };
+export function rope(c: Ctx, color: string, width: number, x: number, y: number, bx: number, by: number, tx: number, ty: number) {
   c.beginPath(); c.lineWidth = width; c.lineCap = 'round'; c.strokeStyle = color; c.moveTo(x, y); c.quadraticCurveTo(bx, by, tx, ty); c.stroke();
 }
 function ring(c: Ctx, color: string, width: number, x: number, y: number, w: number, h: number, tilt = 0) {
@@ -64,15 +67,16 @@ function drawStriker(c: Ctx, step: number) {
   bullHead(c, STRIKER, '#b48a6c');
 }
 /** Lean for its kind; one ring turns over its head, the next hangs ready at the hip. */
-function drawHurler(c: Ctx, step: number, now: number) {
+function drawHurler(c: Ctx, step: number, now: number, tell: number, bare: boolean) {
   c.save(); c.scale(0.94, 0.96);
   bullBody(c, HURLER, step, '#3f5872');
   ring(c, '#8f7a45', 3, 13, -20, 6.5, 8, 0.2);
   line(c, '#30445a', 3, -13, -48, 12, -28);
   bullHead(c, HURLER, '#cda67c', 0.86);
-  arm(c, HURLER.coat, 6.6, 10, -49, 19, -61, 9, -74);
-  const tilt = Math.sin(now / 170) * 0.35;
-  ring(c, '#7b6632', 4.6, 0, -83, 17, 6.5, tilt); ring(c, '#d9bd6e', 2.2, 0, -84, 17, 6.5, tilt);
+  // wound up, the arm goes back and the ring stands on its edge; then the hand is empty
+  const u = 9 + 12 * tell, v = -74 + 6 * tell, tilt = Math.sin(now / 170) * 0.35 * (1 - tell) + 0.55 * tell;
+  arm(c, HURLER.coat, 6.6, 10, -49, 19 + 4 * tell, -61, u, v);
+  if (!bare) for (const [tone, width, y] of [['#7b6632', 4.6, 0], ['#d9bd6e', 2.2, -1]] as const) ring(c, tone, width, u - 9 + 11 * tell, v - 9 + y, 17, 6.5 + 8 * tell, tilt);
   c.restore();
 }
 /** Behind a plate of iron nobody has oiled in years. */
@@ -143,13 +147,16 @@ function drawNetFighter(c: Ctx, step: number, now: number) {
   c.restore();
 }
 /** Horns that are not its own, over a blade held up for rows that are empty. */
-function drawGladiator(c: Ctx, step: number) {
-  arm(c, SKIN.dark, 5.8, 9, -45, 17, -36, 9, -32);
+function drawGladiator(c: Ctx, step: number, tell: number) {
+  // both hands on it, and it stays up there longer than anybody thinks
+  arm(c, SKIN.dark, 5.8, 9, -45, 17 - 2 * tell, -36 - 20 * tell, 9 - 10 * tell, -32 - 46 * tell);
   fighter(c, step, '#6d3b33', '#a9834a');
   poly(c, '#7b573a', -13, -51, 1, -52, 2, -43, -9, -40); line(c, '#a9834a', 1.8, -12, -46, 1, -47);
   bullMask(c, '#6c4a37', '#8f6748', '#e4d8b8');
+  c.save(); c.translate(-25 + 22 * tell, -48 - 33 * tell); c.rotate(1.35 * tell); c.translate(25, 48);
   line(c, '#4b3a2c', 4, -24, -46, -28, -57); poly(c, '#7f8894', -33, -56, -23, -59, -27, -85, -40, -82); poly(c, '#b7bec6', -33, -56, -30, -57, -35, -83, -40, -82);
-  arm(c, SKIN.coat, 6.4, -9, -45, -17, -36, -25, -48);
+  c.restore();
+  arm(c, SKIN.coat, 6.4, -9, -45, -17 - 2 * tell, -36 - 24 * tell, -25 + 22 * tell, -48 - 33 * tell);
 }
 /** Whoever has won thirty-nine times: the mask worn bright, one horn left of two, and a tally cut into the shield. */
 function drawChampion(c: Ctx, step: number, now: number) {
@@ -201,11 +208,13 @@ function kobold(c: Ctx, step: number, { coat, dark, lit }: Coat, vest: string, h
   if (hood) { poly(c, hood, -10, -53, -2, -60, 9, -54, 11, -40, 4, -35, 0, -47); poly(c, coat, -4, -55, -3, -66, 3, -56); poly(c, coat, 4, -56, 11, -65, 9, -52); }
   else { poly(c, dark, 0, -50, 12, -63, 7, -45); poly(c, coat, -9, -51, -12, -64, 0, -53); }
 }
-function drawSlinger(c: Ctx, step: number, now: number) {
+function drawSlinger(c: Ctx, step: number, now: number, bare: boolean) {
   kobold(c, step, { coat: '#a8674a', dark: '#6d4034', lit: '#c98d66' }, '#7a7f55');
   // the bag of stones, and the sling at its turn
   oval(c, '#5e4a34', 10, -20, 6.5, 6); for (const [x, y] of [[7, -24], [11, -25], [14, -23]] as const) oval(c, '#9aa0a2', x, y, 2.4, 2);
   arm(c, '#a8674a', 5, 4, -35, 13, -45, 9, -58);
+  // the stone has left it
+  if (bare) { rope(c, '#d8c79c', 1.6, 9, -59, 2, -55, 1, -41); return; }
   const turn = now / 150, x = 9 + Math.cos(turn) * 23, y = -68 + Math.sin(turn) * 6;
   ring(c, '#e9dfc230', 2.4, 9, -68, 23, 6); line(c, '#d8c79c', 1.6, 9, -59, x, y); oval(c, '#7a6a52', x, y, 4.4, 3.2); oval(c, '#a9afb0', x, y - 1.4, 2.8, 2.4);
 }
@@ -225,10 +234,13 @@ function drawTrapper(c: Ctx, step: number, now: number, old: boolean) {
 /* ---------------------------------------------------------------- beasts and insects with a coat of their own */
 
 /** A low round shell, red with dark spots, whose head goes under its rim. */
-function drawSpotted(c: Ctx, step: number) {
+function drawSpotted(c: Ctx, step: number, tell: number) {
+  const back = 13 * tell, fold = 1 - 0.75 * tell;
   for (const [i, x] of [-13, 0, 13].entries()) for (const side of [-1, 1]) { const swing = side * (i % 2 ? -1 : 1) * step * 3; line(c, '#2b1f22', 3.4, x, -10, x + side * 5 + swing, -6, x + side * 7 + swing, -1); }
-  oval(c, '#2b1f22', -21, -13, 9, 7.5); line(c, '#2b1f22', 1.8, -25, -18, -33, -24, -37, -22); line(c, '#2b1f22', 1.8, -22, -19, -27, -28, -32, -29); oval(c, '#ffce6b', -25, -14, 1.9, 1.9);
-  oval(c, '#6d1f22', 4, -18, 24, 18); oval(c, '#b8352f', 3, -21, 21.5, 14.5, -0.06); poly(c, '#efe4cc', -19, -21, -12, -30, -10, -22, -17, -13);
+  // its head goes in under the shell before it runs, and there is nothing but shell to hit
+  oval(c, '#2b1f22', -21 + back, -13, 9, 7.5); oval(c, '#ffce6b', -25 + back, -14, 1.9, 1.9);
+  for (const [x, y, ax, ay, bx, by] of [[-25, -18, -8, -6, -12, -4], [-22, -19, -5, -9, -10, -10]] as const) line(c, '#2b1f22', 1.8, x + back, y, x + back + ax * fold, y + ay * fold, x + back + bx * fold, y + by * fold);
+  oval(c, '#6d1f22', 4, -18, 24, 18); oval(c, '#b8352f', 3, -21, 21.5, 14.5, -0.06); poly(c, '#efe4cc', -19 - 2 * tell, -21 + 4 * tell, -12, -30, -10 + 2 * tell, -22 + 8 * tell, -17, -13 + 8 * tell);
   line(c, '#5a181b', 1.8, 4, -35, 13, -5); for (const [x, y, r] of [[-3, -28, 4], [-1, -14, 4.4], [13, -30, 3.6], [17, -18, 4.4], [6, -20, 3]] as const) oval(c, '#2f1618', x, y, r, r * 0.86, -0.2);
   oval(c, '#eb8a72', -5, -32, 5, 1.8, -0.35);
 }
@@ -284,13 +296,16 @@ function drawBronzeBird(c: Ctx, step: number, now: number) {
   oval(c, '#8d6731', -14, -37, 8.6, 8); poly(c, '#b98f48', -12, -45, 2, -51, -6, -41); poly(c, '#c9ced0', -20, -41, -40, -35, -20, -34); oval(c, '#ff8a4c', -16, -39, 2, 2);
 }
 /** A rind that swells white and is soft underneath, with the caves' dark in its cracks. */
-function drawMould(c: Ctx, step: number, now: number) {
+function drawMould(c: Ctx, step: number, now: number, tell: number) {
   const sag = Math.sin(now / 360) * 2 + step * 3;
+  // it fills itself up with what it means to let go of
+  c.save(); c.scale(1 + 0.12 * tell, 1 + 0.34 * tell);
   c.beginPath(); c.moveTo(-28, 0); c.bezierCurveTo(-34, -20 + sag, -18, -40 + sag, 1, -39 + sag); c.bezierCurveTo(22, -38 + sag, 33, -18 + sag, 27, 0); c.quadraticCurveTo(22, 7, 0, 7); c.quadraticCurveTo(-24, 7, -28, 0); c.closePath(); c.fillStyle = '#a9a48f'; c.fill();
   for (const [x, y, w, h] of [[-13, -20, 12, 13], [7, -24, 14, 13], [17, -10, 10, 10], [-3, -7, 13, 9], [-20, -5, 8, 8]] as const) { oval(c, '#ded9c6', x, y + sag * 0.6, w, h); oval(c, '#f6f3e6', x - 2, y - 3 + sag * 0.6, w * 0.66, h * 0.55); }
   line(c, '#6c6a58', 1.8, 1, -33 + sag, 3, -22, -2, -14, 1, -4); line(c, '#6c6a58', 1.6, 15, -31 + sag, 14, -19, 19, -13);
-  for (const [x, y, r] of [[-17, -31, 2.4], [2, -40, 3], [21, -28, 2.4]] as const) { line(c, '#c9c3ab', 1.6, x, y + 7 + sag, x, y + sag); oval(c, '#7f9a78', x, y + sag, r, r); }
-  oval(c, '#2d2c24', -17, -13, 2.6, 3.4); oval(c, '#2d2c24', -8, -14, 2.6, 3.4);
+  for (const [x, y, r] of [[-17, -31, 2.4], [2, -40, 3], [21, -28, 2.4]] as const) { const k = r * (1 + 1.5 * tell); line(c, '#c9c3ab', 1.6, x, y + 7 + sag, x, y + sag); oval(c, '#7f9a78', x, y + sag, k, k * (1 - 0.2 * tell)); oval(c, '#b6cba6', x - k * 0.3, y + sag - k * 0.3, k * 0.45 * tell, k * 0.4 * tell); }
+  oval(c, '#2d2c24', -17, -13, 2.6, 3.4 - 1.7 * tell); oval(c, '#2d2c24', -8, -14, 2.6, 3.4 - 1.7 * tell);
+  c.restore();
 }
 
 /** Blind, with a stone grown into its forehead and hands like spades. */
@@ -389,30 +404,34 @@ function drawWolf(c: Ctx, look: keyof typeof WOLVES, step: number) {
 /** Where the head of the taller ones ends, over the ground: a name is written above it, not across it. Everybody else's is at 53. */
 const HEADS: Partial<Record<MonsterSprite, number>> = {
   bullman: 76, bullguard: 76, ringer: 74, drover: 68, netter: 66, gladiator: 72, champion: 82, sneak: 64, bat: 62, heron: 70, greatPlant: 74, boulders: 63, slinger: 60, oneHorn: 58,
+  antelope: 67, vulture: 57, lynx: 59, wildAss: 62,
 };
-export const headOf = (look: MonsterSprite) => HEADS[look] ?? 53;
+/** How much higher it stands when it is wound up for its own move. */
+const RISES: Partial<Record<MonsterSprite, number>> = { hare: 9, marmot: 15, broomTail: 6, stoneMonkey: 11, kite: 16, vineSnake: 3, mantis: 15, porcupine: 7,
+  antelope: -11, lynx: -24, wildAss: -11, magpie: 18, mould: 10, gladiator: 16 };
+export const headOf = (look: MonsterSprite, tell = 0) => (HEADS[look] ?? 53) + (RISES[look] ?? 0) * tell;
 
 /** Draws one of these; false for those drawn by the caller. `body` is the trunk and legs of the four-legged cattle. */
-export function drawOwnLook(c: Ctx, look: MonsterSprite, step: number, now: number, body: (coat: Coat, legs: string) => void): boolean {
+export function drawOwnLook(c: Ctx, look: MonsterSprite, step: number, now: number, bearing: Bearing, body: (coat: Coat, legs: string) => void): boolean {
   switch (look) {
     case 'bullman': drawStriker(c, step); return true;
     case 'bullguard': drawIronGuard(c, step); return true;
-    case 'ringer': drawHurler(c, step, now); return true;
+    case 'ringer': drawHurler(c, step, now, bearing.tell, bearing.bare); return true;
     case 'drover': drawDrover(c, step, now); return true;
     case 'netter': drawNetFighter(c, step, now); return true;
-    case 'gladiator': drawGladiator(c, step); return true;
+    case 'gladiator': drawGladiator(c, step, bearing.tell); return true;
     case 'champion': drawChampion(c, step, now); return true;
     case 'sneak': drawBackStepper(c, step); return true;
     case 'looter': case 'tagger': drawLooter(c, step, now, look === 'tagger'); return true;
-    case 'slinger': drawSlinger(c, step, now); return true;
+    case 'slinger': drawSlinger(c, step, now, bearing.bare); return true;
     case 'snarer': case 'greybeard': drawTrapper(c, step, now, look === 'greybeard'); return true;
-    case 'spotted': drawSpotted(c, step); return true;
+    case 'spotted': drawSpotted(c, step, bearing.tell); return true;
     case 'longhorn': drawLonghorn(c, step, now); return true;
     case 'gadfly': drawGadfly(c, now); return true;
     case 'buffalo': drawBuffalo(c, step, body); return true;
     case 'fightingBull': drawArenaBull(c, step, now, body); return true;
     case 'bronzeBird': drawBronzeBird(c, step, now); return true;
-    case 'mould': drawMould(c, step, now); return true;
+    case 'mould': drawMould(c, step, now, bearing.tell); return true;
     case 'mole': drawMole(c, step); return true;
     case 'newt': drawNewt(c, step, now); return true;
     case 'bat': drawBat(c, now); return true;
@@ -424,6 +443,6 @@ export function drawOwnLook(c: Ctx, look: MonsterSprite, step: number, now: numb
     case 'woodWolf': case 'jackal': case 'greyMuzzle': drawWolf(c, look, step); return true;
     case 'greenWasp': drawWasp(c, { body: '#26382c', band: '#7fae3f', near: '#d8ecc8', far: '#b4d6a4' }); return true;
     case 'paleWasp': drawWasp(c, { body: '#3a4660', band: '#dfeaf2', near: '#f3f8fb', far: '#c2dbe8' }); return true;
-    default: return false;
+    default: return drawTellingLook(c, look, step, now, bearing) || drawSecondFloorLook(c, look, step, now, bearing);
   }
 }

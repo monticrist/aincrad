@@ -25,6 +25,39 @@ export const WAY_IDS = ['again', 'heavy', 'finish', 'lead', 'riposte', 'slip', '
 export type WayId = (typeof WAY_IDS)[number];
 /** What can have its moment in a fight: a way of fighting, or the fists of somebody who has learnt to use them (A69). */
 export type MomentId = WayId | 'martialArts';
+/**
+ * How a move comes at whoever fights the creature in the field, where that asks for an answer of its own (A86). A move has one
+ * manner at most, and none asks for quick fingers: what changes is what one should have prepared. Whoever knows the move and
+ * fights in the one way that answers it, on guard against what is to be met (`isToMeet`) and light on its feet against a grip,
+ * can rely on that; against `late`, `aloft` and `bristle` it is the knowing itself that helps. The creatures of the first floor ask
+ * how a blow is met, those of the second when a Sword Skill is used (A89): `lurk`, `grow` and `flight` are answered by how often, and
+ * when, one reaches for them. Numbers: `BALANCE.hunting.manner`.
+ * - `flurry`: light blows in a row, each to be got out of the way of by itself; a guard that is up stays up. Stopping one of them
+ *   stops the rest.
+ * - `grip`: the first blow takes hold. Whoever gets out of its way is free of the others; whoever does not cannot, until it is
+ *   shaken off.
+ * - `wide`: sweeps the very place one would step aside to. It is to be met, not avoided.
+ * - `late`: comes later than it looks. Whoever does not know that yet moves too early.
+ * - `aloft`: out of reach until it comes down, and wide open once it has.
+ * - `bristle`: covered while it gets ready, when the others are open, and wide open once it is over.
+ * - `thrown`: caught on a weapon it flies back at whoever threw it.
+ * - `past`: runs on past whoever gets out of its way, and has its side to them until it has turned round. Met on a guard it just stops.
+ * - `lurk`: lies in wait for whoever it is after to be bound by a Sword Skill, and springs at once when they are. Otherwise it comes
+ *   late, and plain to see.
+ * - `grow`: harder each time it is done in a fight. Broken off, it has to begin again.
+ * - `flight`: badly hurt, it makes off, and nothing is left of it. Breaking it off holds it.
+ * - `feign`: what should have killed it has not. It lies as if dead, and is gone once whoever believes that has lowered the weapon.
+ */
+export const MOVE_MANNERS = ['flurry', 'grip', 'wide', 'late', 'aloft', 'bristle', 'thrown', 'past', 'lurk', 'grow', 'flight', 'feign'] as const;
+export type MoveManner = (typeof MOVE_MANNERS)[number];
+/** Those that are better met on a guard than got out of the way of. */
+export const isToMeet = (m: MoveManner | undefined): boolean => m === 'flurry' || m === 'wide' || m === 'thrown';
+/**
+ * How a foe's attack looks on the stage: its kind, or the manner it comes in where that has a motion of its own (A86). None is called
+ * as an ability is: whoever reads the record of a fight finds nothing there that they have not made out.
+ */
+export type FoeMotion = 'thrust' | 'slash' | 'strike' | 'sweep' | 'rush' | 'spray' | 'bite' | 'slam' | 'call' | 'drum' | 'wrap' | 'whirl' | 'hold' | 'plunge' | 'quills' | 'throw' | 'snap'
+  | 'runby' | 'pounce' | 'roll' | 'bound' | 'topple' | 'drop' | 'kick' | 'cling' | 'burst' | 'bide';
 /** Those that strike a blow of their own beside the usual order of attacks; it belongs to no attack that is under way. */
 export const WAY_ECHOES: readonly MomentId[] = ['again', 'riposte', 'link', 'martialArts'];
 

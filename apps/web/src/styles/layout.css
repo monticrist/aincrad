@@ -405,11 +405,19 @@
 @media (min-width: 1280px) {
   #kn-bestiary .fact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width: 1023px) {
+  /* a floor has some thirty kinds of monsters: two of them side by side, the open one across the page */
+  #kn-bestiary .split > .folds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; }
+  #kn-bestiary .split .fold { margin: -1px 0 0 -1px; border: solid var(--c-rule); border-width: 1px 0 0 1px; }
+  #kn-bestiary .split .fold[data-open] { grid-column: 1 / -1; }
+}
 @media (max-width: 767px) {
-  /* a monster has a short name, and so have most places: with what one knows of it in the same line, the list and an open entry keep to three screens */
-  :is(#kn-bestiary, #kn-world) .split .fold-title > button { grid-template-columns: minmax(0, 1fr) auto auto; min-height: var(--hit-min); padding-block: 0; }
-  :is(#kn-bestiary, #kn-world) .split .fold-now { grid-column: 2; grid-row: 1; }
-  :is(#kn-bestiary, #kn-world) .split .fold-title svg { grid-column: 3; grid-row: 1; }
+  #kn-bestiary .split .fold:not([data-open]) .fold-title > button { padding-block: var(--sp-1); }
+  #kn-bestiary .split .fold:not([data-open]) .fold-name { font-size: var(--fs-sm); }
+  /* most places have a short name, and so has a monster: with what one knows of it in the same line, the list and an open entry keep to three screens */
+  :is(#kn-world .split, #kn-bestiary .split .fold[data-open]) .fold-title > button { grid-template-columns: minmax(0, 1fr) auto auto; min-height: var(--hit-min); padding-block: 0; }
+  :is(#kn-world .split, #kn-bestiary .split .fold[data-open]) .fold-now { grid-column: 2; grid-row: 1; }
+  :is(#kn-world .split, #kn-bestiary .split .fold[data-open]) .fold-title svg { grid-column: 3; grid-row: 1; }
   /* nothing is known: the mark says so */
   #kn-bestiary .fact[data-state='unknown'] .fact-value { display: none; }
 }

@@ -55,7 +55,9 @@ test('a floor one knows all of: every place has room for its name, and opens', a
   await shot(page, 'map-town', info.project.name);
   await chart(page).getByRole('button', { name: /^풍차 골짜기/ }).click();
   const vale = page.getByRole('region', { name: '풍차 골짜기', exact: true });
-  await expect(vale).toContainText('칸 탐사');
+  // the map is drawn, and the line it opened from says in words how much of it one knows
+  await expect(vale.getByRole('img', { name: '풍차 골짜기 — 40칸 중 16칸 탐사', exact: true })).toBeVisible();
+  await expect(page.locator('#map-f1-windmill-vale .fold-title')).toContainText('16/40칸 탐사');
   // the list beside it has come along
   await expect(page.getByRole('heading', { name: /^풍차 골짜기/ }).first()).toBeInViewport();
   await shot(page, 'map-ground', info.project.name);

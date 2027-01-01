@@ -413,6 +413,18 @@ export const BALANCE = {
      */
     opening: { leadMs: 250, marginMs: 0, holdMaxMs: 1250, guessMs: 900, guessPerPoint: 30, guessMinMs: 600 },
     punish: { windup: 1.6, swordWindup: 2.4, accuracy: 0.2, technique: 2.35, interrupt: 2.8, combinedCap: 3.2 },
+    /**
+     * The manners of a creature's moves (A86, `MoveManner` in monsters.ts). `blowGapMs`: from one blow of a flurry or a grip to the
+     * next; `braced`: what a guard that has met one blow of a flurry keeps off of each that follows; `covered`: what is left of a
+     * blow against a covered front, or against quills that are up; `astray`: what is left of the chance to get out of the way of a
+     * move that sweeps wide, or of one that comes later than it looks; `returned`: what comes back at the thrower, in ordinary
+     * blows of whoever caught it.
+     * When a Sword Skill is used (A89): `springMs`: from the moment one is bound by a technique until what lay in wait is upon them;
+     * `grown`: what each time a move was done in a fight adds to its power, for the first `grownTimes` of them; `flightBelow`: the
+     * share of its HP below which a creature that flees thinks of it; `keen`: what a keen eye takes off the chance to be hit by the
+     * technique whoever fights it has used most.
+     */
+    manner: { blowGapMs: 500, braced: 0.85, covered: 0.5, astray: 0.5, returned: 1, springMs: 300, grown: 0.4, grownTimes: 4, flightBelow: 0.3, keen: 0.45 },
     /** a monster this many levels above the character counts as "strong" for the engage rule */
     strongLevelGap: 2,
     /** slipping past a monster before it engages is easier than fleeing mid-fight: flee chance × this, capped */
@@ -1497,6 +1509,15 @@ export const ERRAND_LOTS = {
   'f1-floats': { wants: { heronPlume: 6 }, gives: { col: 104, items: { saltTrout: 3 } } },
   'f1-bellows': { wants: { batWing: 6 }, gives: { col: 142 } },
   'f1-picks': { wants: { moleClaw: 5 }, gives: { col: 60, items: { healingPotion: 2 } } },
+  // what the creatures of A86 leave: one a town, but for the first, where the roads of all three first grounds come together
+  'f1-brooms': { wants: { broomTuft: 10 }, gives: { col: 125 } },
+  'f1-weights': { wants: { roundStone: 10 }, gives: { col: 85, items: { healingPotion: 1 } } },
+  'f1-wellrope': { wants: { snakeSkin: 6 }, gives: { col: 120 } },
+  'f1-sickles': { wants: { mantisScythe: 8 }, gives: { col: 110, items: { blackBread: 3 } } },
+  'f1-tents': { wants: { porcupineQuill: 6 }, gives: { col: 158 } },
+  'f1-lids': { wants: { turtleLid: 8 }, gives: { col: 105, items: { highlandStew: 5 } } },
+  'f1-telltales': { wants: { hareFur: 12 }, gives: { col: 120 } },
+  'f1-kites': { wants: { kiteFeather: 8 }, gives: { col: 140 } },
   // the second floor (A54): its materials bring 8 Col each
   'f2-wedges': { wants: { corkVineMaterial: 12 }, gives: { col: 125 } },
   'f2-brushes': { wants: { ledgeJackalMaterial: 12 }, gives: { col: 20, items: { healingPotion: 2 } } },
@@ -1509,6 +1530,14 @@ export const ERRAND_LOTS = {
   'f2-vanes': { wants: { bronzeQuillMaterial: 10 }, gives: { col: 105 } },
   'f2-curtains': { wants: { cattleGadflyMaterial: 12 }, gives: { col: 122 } },
   'f2-hammocks': { wants: { netFighterMaterial: 10 }, gives: { col: 60, items: { healingPotion: 1 } } },
+  // what the creatures of floor 2 that are met on one ground only leave (A89)
+  'f2-lost': { wants: { keenMagpieMaterial: 8 }, gives: { col: 84 } },
+  'f2-hoods': { wants: { creviceLynxMaterial: 10 }, gives: { col: 62, items: { healingPotion: 1 } } },
+  'f2-horns': { wants: { springAntelopeMaterial: 10 }, gives: { col: 105 } },
+  'f2-bottles': { wants: { bellowFrogMaterial: 10 }, gives: { col: 84, items: { cream: 5 } } },
+  'f2-drum': { wants: { slyRaccoonDogMaterial: 8 }, gives: { col: 84 } },
+  'f2-smoke': { wants: { dungRollerMaterial: 10 }, gives: { col: 80, items: { highlandStew: 3 } } },
+  'f2-cups': { wants: { stoneKickerMaterial: 10 }, gives: { col: 105 } },
   // the third floor (A59): its materials bring 10 Col each
   'f3-treads': { wants: { barkBulwarkMaterial: 10 }, gives: { col: 130 } },
   'f3-needles': { wants: { raftSpiderMaterial: 10 }, gives: { col: 25, items: { healingPotion: 2 } } },
@@ -1538,6 +1567,8 @@ export const ERRAND_LOTS = {
  */
 export const MONSTER_DEARER: Readonly<Record<string, number>> = { hornDrover: 1.5, lesserTaurusStriker: 1.7, taurusRingHurler: 1.5, taurusIronGuard: 1.7,
   backStepper: 1.25, rindMold: 1.25, bronzeQuill: 1.45, skyOx: 1.45, netFighter: 1.6, hornMask: 1.7, arenaBull: 1.6,
+  // some of these leave nothing at all (A89)
+  springAntelope: 1.1, slyRaccoonDog: 1.15, keenMagpie: 1.25, stoneKicker: 1.3,
   fogBellow: 1.1, kopisSpider: 1.1, mistRootGuard: 1.4, barkBulwark: 1.5, raftSpider: 1.35,
   scuttleCrab: 1.25, fallenElvenGuard: 1.25, currentOtter: 1.05, fordSkipper: 1.05, reedLurker: 1.1, weirBloom: 1.2, ichthyoidCultivator: 1.4, lockShell: 1.5, ruinGolem: 1.2, nicheStinger: 1.1, dustSprayer: 1.2, hallPillarGuard: 1.4, glyphBulwark: 1.5 };
 

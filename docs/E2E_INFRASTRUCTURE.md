@@ -25,13 +25,26 @@ Helpers: `tests/e2e/fixtures.ts` (`pinOrigin`, `advancePinned`). Seeds in use:
 | `familiarity.spec.ts` | 2 | survives the one-minute hunt, attacked by a fang |
 | `party-hunting.spec.ts` | 3 | the party survives the field hunts; later skips continue from the stored state |
 | `milestone3.spec.ts` | 3 | the ten-minute scouting trip reaches town safely |
-| `monster-rules.spec.ts` | 3 | the scout sights a Frenzy Boar |
+| `monster-rules.spec.ts` | 10 | a minute of scouting shows the boar and its charge, and the way home is survived (picked anew for A86: what lives on the west field decides it) |
 | `party-pack.spec.ts` | 3 | the six-member party meets a full pack |
+| `attitude.spec.ts` | 7 | a leader is on the stage within ten minutes and beaten five minutes later, and the hunt goes on (picked anew for A86) |
+| `away.spec.ts` | 31 | five hours for two in which one of them comes down to a good quarter, and the hunt goes on (picked anew for A86) |
 
 `apps/server/test/dev-fixture.api.test.ts` checks the death seed (identical death twice, real monster blow, retained
 knowledge), the guards, and that two fixed seeds leave the outskirts alive by panic flight / rational withdrawal with
 every threshold at 0. If a rule or balance change alters an outcome, that test or the e2e spec fails loudly; re-pick
-the seed with the same route sequence. Never weaken the rules or the assertions to keep a seed.
+the seed with the same route sequence, and try it at many hours over some days: the grounds change with the clock (A55), and a
+seed that holds now may not hold tonight. Never weaken the rules or the assertions to keep a seed.
+
+## Pages that depend on the hour
+
+The world turns every six hours (A55), and so do the goods of the travelling trader. `layout.spec.ts` can therefore fail at one hour and pass at the next:
+on a phone, with everybody out hunting, `/inventory?view=shop` is 3.03 screens high (the limit is 3) while the trader is in one's town and has both a
+one-handed sword and 크림 바른 검은 빵, which is one step in four. Every good says once more why it cannot be bought. Seen on 2027-01-02 between 0:00 and 6:00
+Korean time, with A89 and without it, and not mended there. Under the rules of A87 and A88 the party of this test has come down to another town by the time
+it looks, and the test passes; the page is as high as it was for whoever has not.
+The test stops at the first page that is too high and does not look at those after it. To see them, let the server's clock alone run a day ahead: a small
+module that replaces `Date` where `DATABASE_URL` is set, loaded through `NODE_OPTIONS="--import file:///…"`.
 
 ## Silent exit 127
 

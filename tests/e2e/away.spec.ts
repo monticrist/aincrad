@@ -8,7 +8,7 @@ import { born, fullParty, get, hunt, newcomer, post, veteran } from './people.ts
  */
 const shots = (page: Page, project: string) => (name: string) => page.screenshot({ path: `test-results/screens/${project}/${name}.png`, fullPage: true });
 const screens = async (page: Page) => page.evaluate(() => document.documentElement.scrollHeight / window.innerHeight);
-const gone = (page: Page, minutes: number, pinned = true) => post(page.request, '/api/dev/advance', { minutes, away: true, ...(pinned && { rngState: 4242 }) });
+const gone = (page: Page, minutes: number, pinned = true, rngState = 4242) => post(page.request, '/api/dev/advance', { minutes, away: true, ...(pinned && { rngState }) });
 
 test('the worst moment of an absence is played, told, and closed', async ({ page }, info) => {
   const shot = shots(page, info.project.name), wide = info.project.name.startsWith('desktop');
@@ -17,7 +17,7 @@ test('the worst moment of an absence is played, told, and closed', async ({ page
   await post(page.request, '/api/party', { name: '둘이서', role: 'striker' });
   await post(page.request, '/api/party/hire', { npcId: 'npc-support-1' });
   await hunt(page.request, 'f1-west-field');
-  await gone(page, 300);
+  await gone(page, 300, true, 31); // five hours in which one of them comes down to a good quarter, whatever the hour: the grounds change by the clock
 
   await page.goto('/');
   const scene = page.getByRole('region', { name: '자리를 비운 동안' });

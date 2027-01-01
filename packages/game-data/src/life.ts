@@ -25,6 +25,7 @@ export function lifePercent(id: LifeId, proficiency?: number): number {
 export const MEALS = [
   { id: 'blackBread', name: '검은 빵', relief: 6 },
   { id: 'emberSkewer', name: '잔불 꼬치', relief: 10 },
+  { id: 'roastBeans', name: '볶은 들콩', relief: 12 },
   { id: 'cloudJelly', name: '맑은 묵', relief: 14 },
   { id: 'saltTrout', name: '송어 소금구이', relief: 16 },
   { id: 'wingFritter', name: '바람날개 튀김', relief: 17 },
@@ -32,6 +33,7 @@ export const MEALS = [
   { id: 'highlandStew', name: '산길 스튜', relief: 21 },
   { id: 'hollowCheese', name: '하얀굴 치즈', relief: 22 },
   { id: 'creamBread', name: '크림 바른 검은 빵', relief: 24 },
+  { id: 'marrowSoup', name: '골수 수프', relief: 25 },
   { id: 'mistChowder', name: '안개 호수 차우더', relief: 26 },
   { id: 'leafTea', name: '달맞이 차', relief: 28 },
   { id: 'cheeseToast', name: '치즈 녹인 검은 빵', relief: 33 },
@@ -106,11 +108,13 @@ export const RECIPES: Recipe[] = [
   home(recipe('cooking','wingFritter','바람날개 튀김',150,6,{ windWaspMaterial: 2, rye: 1 },'wingFritter',2),2),
   home(recipe('cooking','hollowCheese','하얀굴 치즈',200,16,{ tremblingCowMaterial: 3 },'hollowCheese',2),2),
   home(recipe('cooking','cheeseToast','치즈 녹인 검은 빵',300,3,{ blackBread: 1, hollowCheese: 1, tremblingCowMaterial: 1 }),2),
+  home(recipe('cooking','marrowSoup','골수 수프',220,12,{ helmBreakerMaterial: 2, fieldPotato: 1 },'marrowSoup',2),2),
   home(recipe('cooking','leafTea','달맞이 차',250,4,{ calmLeaf: 1 })),
   home(recipe('cooking','crabSteam','게딱지 찜',450,10,{ scuttleCrabMaterial: 1, fieldPotato: 1 }),4),
   home(recipe('cooking','calyxTart','꽃받침 타르트',600,12,{ gaudyNepentMaterial: 1, rye: 1, cream: 1 }),4),
   crop('rye','흑맥',0,6), crop('fieldPotato','들감자',100,8), crop('calmLeaf','달맞이잎',300,10),
   recipe('cooking','emberSkewer','잔불 꼬치',0,3,{ boarMeat: 1 }),
+  recipe('cooking','roastBeans','볶은 들콩',0,3,{ hoardBeans: 1 }),
   recipe('cooking','saltTrout','송어 소금구이',0,4,{ riverTrout: 1 }),
   recipe('cooking','highlandStew','산길 스튜',50,6,{ goatMeat: 1 }),
   recipe('cooking','mistChowder','안개 호수 차우더',100,7,{ riverTrout: 2, tremblingCowMaterial: 1 }),
@@ -141,10 +145,10 @@ export function lifeGrowth(prof: number, r: Pick<Recipe, 'need' | 'minutes'>, un
 
 /** Only ingredients taught at the workshop. No field locations or drop rates. */
 export const MATERIAL_LABELS: Record<string, string> = {
-  boarMeat: '멧돼지 고기', goatMeat: '산양 고기', boarHide: '멧돼지 가죽', koboldScrap: '코볼트 쇳조각',
+  boarMeat: '멧돼지 고기', hoardBeans: '곳간 들콩', goatMeat: '산양 고기', boarHide: '멧돼지 가죽', koboldScrap: '코볼트 쇳조각',
   riverTrout: '강송어', silverChar: '은빛 곤들매기', tremblingCowMaterial: '사바나 우유',
   rye: '흑맥', fieldPotato: '들감자', calmLeaf: '달맞이잎', blackBread: '검은 빵', cream: '크림', hollowCheese: '하얀굴 치즈', slimeCore: '흐린 핵',
-  windWaspMaterial: '바람벌의 날개', scuttleCrabMaterial: '수몰 게딱지', gaudyNepentMaterial: '채색 꽃받침',
+  windWaspMaterial: '바람벌의 날개', helmBreakerMaterial: '골수 찬 뼈', scuttleCrabMaterial: '수몰 게딱지', gaudyNepentMaterial: '채색 꽃받침',
   tremblingOxMaterial: '질긴 황소 고기', thicketSpiderMaterial: '끈끈한 거미실',
   forestBearMaterial: '두꺼운 곰가죽', mournfulWraithMaterial: '잿빛 수의',
   redSpottedBeetleMaterial: '붉은 반점 갑각', elderTreantMaterial: '고목의 심재', fallenElvenGuardMaterial: '녹슨 방패 장식', ruinGolemMaterial: '각인 석편',

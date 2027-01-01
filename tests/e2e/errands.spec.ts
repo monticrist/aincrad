@@ -83,7 +83,11 @@ test('an errand is heard of, fills while one is away, is handed over and goes on
   await hunt(page, 'f1-west-field');
   await advancePinned(page, 480, 4242);
   await page.goto('/');
-  await expect(page.getByText('「첫 싸움에 입을 옷」에 건넬 것이 모임 · 시작의 도시')).toBeVisible();
+  // it is in the record of these eight hours; the front page shows the latest few lines of that, and the rest at a touch
+  const told = page.getByText('「첫 싸움에 입을 옷」에 건넬 것이 모임 · 시작의 도시'), rest = page.getByRole('button', { name: /^지난 기록 \d+개 더 보기$/ });
+  await expect(told.or(rest).first()).toBeVisible();
+  if (!await told.isVisible()) await rest.click();
+  await expect(told).toBeVisible();
   await expect(board).toContainText(/그린 웜의 실 \d+묶음/);
   await expect(board).toContainText('시작의 도시에서 건네줄 수 있음');
   await expect(page.locator('.abar')).not.toContainText('건네줄 의뢰');

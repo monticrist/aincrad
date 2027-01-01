@@ -1,7 +1,10 @@
 import { readBouts, type StageBoutView, type StageView } from '@aincrad/shared';
 import { buildMotion, type MotionPlan } from './combatMotion.ts';
+import { planMoves, type FoeMove } from './foeMotion.ts';
 /** `k`: playback ms per real ms */
-export interface Playing { bout: StageBoutView; start: number; times: number[]; durs: number[]; next: number; end: number; k: number; motion: MotionPlan }
+export interface Playing { bout: StageBoutView; start: number; times: number[]; durs: number[]; next: number; end: number; k: number; motion: MotionPlan;
+  /** what the foe in front does, one move after the other (A86) */
+  moves: FoeMove[] }
 /**
  * Playback speed of fights relative to simulation time.
  * Kept near 1× so Sword Skill Pre-Motion, impact spacing and Switch exchanges stay readable;
@@ -21,7 +24,7 @@ export const restRise = (b: StageBoutView, boutMs: number) => (isFight(b) ? REST
 
 /** Playback time of each event: near real-time with only the opening wait trimmed. */
 export function scheduleBout(b: StageBoutView, boutMs: number, start: number): Playing {
-  if (b.ev.length === 0) return { bout: b, start, times: [], durs: [], next: 0, end: start + 900, k: 1 / SPEED, motion: buildMotion([], [], 1+(b.party?.length??0), b.slots) };
+  if (b.ev.length === 0) return { bout: b, start, times: [], durs: [], next: 0, end: start + 900, k: 1 / SPEED, motion: buildMotion([], [], 1+(b.party?.length??0), b.slots), moves: [] };
   const t0 = Math.max(0, b.ev[0]!.t - 300);
   let k = 1 / SPEED;
   // Soft ceiling: prefer readable action over aggressive catch-up compression
@@ -38,10 +41,10 @@ export function scheduleBout(b: StageBoutView, boutMs: number, start: number): P
   // a wind-up lasts until its blow lands (or is broken off)
   const durs = b.ev.map((e, i) => {
     if (e.k !== 'wind') return 0;
-    const j = b.ev.findIndex((x, n) => n > i && (x.k === 'mon' || x.k === 'break' || x.k === 'kill' || x.k === 'flee'));
+    const j = b.ev.findIndex((x, n) => n > i && (x.k === 'mon' || x.k === 'howl' || x.k === 'gone' || x.k === 'break' || x.k === 'kill' || x.k === 'flee'));
     return j > 0 ? times[j]! - times[i]! : e.w * k;
   });
-  return { bout: b, start, times, durs, next: 0, end: start + (rest && met < 0 ? REST.seen : times.at(-1)! + AFTER), k, motion: buildMotion(b.ev,times,1+(b.party?.length??0), b.slots) };
+  return { bout: b, start, times, durs, next: 0, end: start + (rest && met < 0 ? REST.seen : times.at(-1)! + AFTER), k, motion: buildMotion(b.ev,times,1+(b.party?.length??0), b.slots), moves: planMoves(b.ev, times, k) };
 }
 
 function lastFight(bouts: StageBoutView[]): number {

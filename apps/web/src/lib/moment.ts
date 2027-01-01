@@ -146,7 +146,7 @@ export function taleOf(b: StageBoutView): Tale | null {
     if (e.k === 'dead') last = beat(i, { k: 'dead' as const, foe: final?.foe ?? front, ability: final?.ability ?? null });
     else if (e.k === 'crystal' && e.done) last = beat(i, { k: 'crystal' as const });
     else if (e.k === 'flee' && e.ok) last = beat(i, { k: 'fled' as const });
-    else if (e.k === 'reset') last = beat(i, { k: 'parted' as const });
+    else if (e.k === 'reset' || e.k === 'gone') last = beat(i, { k: 'parted' as const });
     else if (e.k === 'kill') {
       const struck = ev.slice(0, i).findLast((x) => (x.k === 'hit' || x.k === 'ally' || x.k === 'dot') && x.dmg > 0), foe = ev.slice(0, i).findLast((x) => x.k === 'enc');
       last = beat(i, { k: 'won' as const, by: name(struck && 'i' in struck ? struck.i ?? 0 : 0), skill: struck && 'skill' in struck ? struck.skill ?? null : null, foe: foe?.k === 'enc' ? foe.name : '', last: ev.some((x) => x.k === 'enc' && x.continuing) });
