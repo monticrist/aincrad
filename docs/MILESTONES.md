@@ -213,6 +213,19 @@ Why: [FUN_CRITIQUE.md](FUN_CRITIQUE.md), section 6. The map, the bestiary and th
 - [x] The climb and the raid stay two pages: a raid is to be a very special experience (user decision). Not to be suggested again.
 
 
+## Creatures of its own for every ground of floor 1 (A86, 2027-01-01)
+Asked for by the owner: "지금 사냥터가 몬스터가 다 똑같잖아." Counted first, and so it was: 22 species, but the five grounds open from the start and the two next to them had none of their own, and most of them lowered themselves and charged or sprayed.
+- [x] Ten species on seven grounds, each teaching one thing, and a table of what one meets and learns where, with before and after ([FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md), 사냥터마다 다른 짐승). Up to level 5 somebody who moves about meets 14 kinds instead of 7.
+- [x] Seven manners a move can have and a hard front ([GAME_DESIGN.md](GAME_DESIGN.md) 5.1.1b), small and pure: no second kind of damage, no damage from a state. What a hunt comes to is the same however often it is settled, and what floors 2 to 5 do is as it was.
+- [x] What a manner is stays unsaid until the move has been made out; the advice comes when the habit is sure. How a creature moves is seen by everybody and is no name of anything.
+- [x] A picture and motions of its own for each ([UI_COMPONENTS.md](UI_COMPONENTS.md)): one sees the blow being wound up, and what has been kept off is said.
+- [x] Eight errands and a dish for what they leave ([QUESTS.md](QUESTS.md) §8, [LIFE_SKILLS.md](LIFE_SKILLS.md)); ten places that give a habit away ([WORLD.md](WORLD.md) §8).
+- [x] Levels 1 to 3 alone on the first three grounds are no more dangerous than they were (78 deaths in 9,000 hours before, 67 after); Col and XP moved by −8 to +10 %. Measured on the rules of A87 and A88, a thousand hours a cell.
+- [x] More to tell, and no longer pages on a phone: what a ground's creatures do opens at a touch, one at a time; 32 species stand two to a row in the encyclopedia; opened chests stand behind their heading. Every ground's map keeps to three screens with five floors known (eight of fourteen did not, two of those before this).
+- [x] The hunting page told what a move does after one sight of it, the encyclopedia only from a guess on. Both now do what the encyclopedia did, or a manner would have been given away.
+- [x] Tests: `manners.test.ts`, `looks.test.ts`, `foe-motion.test.ts`, `monster-moves.test.ts`, `hunting.api.test.ts`, `tests/e2e/creatures.spec.ts`. No migration.
+- [ ] Floors 2 to 5 have not been looked at in this way. Floor 2 has five pairs of species that fight alike, one of its grounds has nothing of its own, and the species of floors 3 to 5 are still drawn after their body plan.
+
 ## So that the game goes on, and people can be called to it (A81, A82, 2026-12-31)
 Asked for by the owner: Google in the place of accounts without end, a game that is still there after the free database has ended, people who can be invited, and something to learn from those who come.
 - [x] Signing in with Google works from end to end but for the key, which only the owner can make ([DEPLOYMENT.md](DEPLOYMENT.md), 구글 로그인 켜기). With it new accounts are made with Google only; an old one signs in as before and is tied to Google on the new page 계정.

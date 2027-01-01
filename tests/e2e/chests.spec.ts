@@ -57,6 +57,10 @@ test('an open chest keeps what was written in it', async ({ page }, info) => {
   await page.goto('/world#map-f1-west-field');
   const ground = page.getByRole('region', { name: '시작의 도시 서쪽 평원', exact: true });
   const chest = ground.locator('.kn-chests').getByRole('listitem');
+  // beside the map it stands there; under it, on a narrow page, one line says that it is open
+  const line = ground.getByRole('button', { name: '상자 1개 · 모두 열었음' });
+  await expect(chest.or(line)).toBeVisible();
+  if (await line.isVisible()) { await expect(chest).toHaveCount(0); await line.click(); }
   await expect(chest).toContainText('홀로 선 나무 밑의 상자');
   await expect(chest).toContainText('열었음');
   await expect(chest).toContainText('뒤에 오는 사람은 이걸 마시고 걸어라');

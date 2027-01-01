@@ -1,5 +1,7 @@
 import type { MonsterSprite } from '@aincrad/shared';
 import { cattleHead, drawQuadruped, drawWasp, horn, line, oval, poly } from './fieldScene.ts';
+import { drawTellingLook } from './tellingFoeArt.ts';
+import type { Bearing } from './foeMotion.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Coat = { coat: string; dark: string; lit: string };
@@ -21,8 +23,8 @@ function legs(c: Ctx, near: string, far: string, foot: string, step: number, hip
   }
 }
 /** An arm from the shoulder over the elbow to the hand. */
-const arm = (c: Ctx, color: string, width: number, ...xy: [number, number, number, number, number, number]) => { line(c, color, width, ...xy); oval(c, color, xy[4], xy[5], width * 0.62, width * 0.62); };
-function rope(c: Ctx, color: string, width: number, x: number, y: number, bx: number, by: number, tx: number, ty: number) {
+export const arm = (c: Ctx, color: string, width: number, ...xy: [number, number, number, number, number, number]) => { line(c, color, width, ...xy); oval(c, color, xy[4], xy[5], width * 0.62, width * 0.62); };
+export function rope(c: Ctx, color: string, width: number, x: number, y: number, bx: number, by: number, tx: number, ty: number) {
   c.beginPath(); c.lineWidth = width; c.lineCap = 'round'; c.strokeStyle = color; c.moveTo(x, y); c.quadraticCurveTo(bx, by, tx, ty); c.stroke();
 }
 function ring(c: Ctx, color: string, width: number, x: number, y: number, w: number, h: number, tilt = 0) {
@@ -201,11 +203,13 @@ function kobold(c: Ctx, step: number, { coat, dark, lit }: Coat, vest: string, h
   if (hood) { poly(c, hood, -10, -53, -2, -60, 9, -54, 11, -40, 4, -35, 0, -47); poly(c, coat, -4, -55, -3, -66, 3, -56); poly(c, coat, 4, -56, 11, -65, 9, -52); }
   else { poly(c, dark, 0, -50, 12, -63, 7, -45); poly(c, coat, -9, -51, -12, -64, 0, -53); }
 }
-function drawSlinger(c: Ctx, step: number, now: number) {
+function drawSlinger(c: Ctx, step: number, now: number, bare: boolean) {
   kobold(c, step, { coat: '#a8674a', dark: '#6d4034', lit: '#c98d66' }, '#7a7f55');
   // the bag of stones, and the sling at its turn
   oval(c, '#5e4a34', 10, -20, 6.5, 6); for (const [x, y] of [[7, -24], [11, -25], [14, -23]] as const) oval(c, '#9aa0a2', x, y, 2.4, 2);
   arm(c, '#a8674a', 5, 4, -35, 13, -45, 9, -58);
+  // the stone has left it
+  if (bare) { rope(c, '#d8c79c', 1.6, 9, -59, 2, -55, 1, -41); return; }
   const turn = now / 150, x = 9 + Math.cos(turn) * 23, y = -68 + Math.sin(turn) * 6;
   ring(c, '#e9dfc230', 2.4, 9, -68, 23, 6); line(c, '#d8c79c', 1.6, 9, -59, x, y); oval(c, '#7a6a52', x, y, 4.4, 3.2); oval(c, '#a9afb0', x, y - 1.4, 2.8, 2.4);
 }
@@ -390,10 +394,12 @@ function drawWolf(c: Ctx, look: keyof typeof WOLVES, step: number) {
 const HEADS: Partial<Record<MonsterSprite, number>> = {
   bullman: 76, bullguard: 76, ringer: 74, drover: 68, netter: 66, gladiator: 72, champion: 82, sneak: 64, bat: 62, heron: 70, greatPlant: 74, boulders: 63, slinger: 60, oneHorn: 58,
 };
-export const headOf = (look: MonsterSprite) => HEADS[look] ?? 53;
+/** How much higher it stands when it is wound up for its own move. */
+const RISES: Partial<Record<MonsterSprite, number>> = { hare: 9, marmot: 15, broomTail: 6, stoneMonkey: 11, kite: 16, vineSnake: 3, mantis: 15, porcupine: 7 };
+export const headOf = (look: MonsterSprite, tell = 0) => (HEADS[look] ?? 53) + (RISES[look] ?? 0) * tell;
 
 /** Draws one of these; false for those drawn by the caller. `body` is the trunk and legs of the four-legged cattle. */
-export function drawOwnLook(c: Ctx, look: MonsterSprite, step: number, now: number, body: (coat: Coat, legs: string) => void): boolean {
+export function drawOwnLook(c: Ctx, look: MonsterSprite, step: number, now: number, bearing: Bearing, body: (coat: Coat, legs: string) => void): boolean {
   switch (look) {
     case 'bullman': drawStriker(c, step); return true;
     case 'bullguard': drawIronGuard(c, step); return true;
@@ -404,7 +410,7 @@ export function drawOwnLook(c: Ctx, look: MonsterSprite, step: number, now: numb
     case 'champion': drawChampion(c, step, now); return true;
     case 'sneak': drawBackStepper(c, step); return true;
     case 'looter': case 'tagger': drawLooter(c, step, now, look === 'tagger'); return true;
-    case 'slinger': drawSlinger(c, step, now); return true;
+    case 'slinger': drawSlinger(c, step, now, bearing.bare); return true;
     case 'snarer': case 'greybeard': drawTrapper(c, step, now, look === 'greybeard'); return true;
     case 'spotted': drawSpotted(c, step); return true;
     case 'longhorn': drawLonghorn(c, step, now); return true;
@@ -424,6 +430,6 @@ export function drawOwnLook(c: Ctx, look: MonsterSprite, step: number, now: numb
     case 'woodWolf': case 'jackal': case 'greyMuzzle': drawWolf(c, look, step); return true;
     case 'greenWasp': drawWasp(c, { body: '#26382c', band: '#7fae3f', near: '#d8ecc8', far: '#b4d6a4' }); return true;
     case 'paleWasp': drawWasp(c, { body: '#3a4660', band: '#dfeaf2', near: '#f3f8fb', far: '#c2dbe8' }); return true;
-    default: return false;
+    default: return drawTellingLook(c, look, step, now, bearing);
   }
 }

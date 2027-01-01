@@ -123,8 +123,10 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
     id: 'f1-west-field', floor: 1, nameKo: '시작의 도시 서쪽 평원', kind: 'field', safeZone: false, risk: 'low',
     encounterChance: 0.75, surroundChance: 0.025, scene: 'meadow', roads: [road(BEGINNINGS, 8)], crystalAllowed: true,
     spawns: [
-      { monsterId: 'frenzyBoar', weight: 0.75, with: [{ monsterId: 'greenWorm', chance: 0.25 }] },
-      { monsterId: 'greenWorm', weight: 0.25, with: [{ monsterId: 'frenzyBoar', chance: 0.35 }] },
+      { monsterId: 'frenzyBoar', weight: 0.54, with: [{ monsterId: 'greenWorm', chance: 0.25 }] },
+      { monsterId: 'greenWorm', weight: 0.15, with: [{ monsterId: 'frenzyBoar', chance: 0.35 }] },
+      { monsterId: 'drumHare', weight: 0.2, with: [{ monsterId: 'frenzyBoar', chance: 0.35 }] },
+      { monsterId: 'lidTurtle', weight: 0.11 },
     ],
     publicNoteKo: '시작의 도시 주민들이 처음 나서는 이에게 권하는 초원.', canon: true, canonRef: ['C06'],
     map: [
@@ -140,9 +142,10 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
     encounterChance: 0.72, surroundChance: 0.02, scene: 'meadow', crystalAllowed: true, canon: false, canonRef: ['C28'],
     roads: [road(BEGINNINGS, 7), road(TOLBANA, 19, 12)],
     spawns: [
-      { monsterId: 'hornBeetle', weight: 0.4, with: [{ monsterId: 'greenWorm', chance: 0.4 }] },
-      { monsterId: 'frenzyBoar', weight: 0.35 },
-      { monsterId: 'greenWorm', weight: 0.25, with: [{ monsterId: 'hornBeetle', chance: 0.4 }] },
+      { monsterId: 'hornBeetle', weight: 0.34, with: [{ monsterId: 'whistleMarmot', chance: 0.35 }] },
+      { monsterId: 'whistleMarmot', weight: 0.26, with: [{ monsterId: 'hornBeetle', chance: 0.3 }] },
+      { monsterId: 'broomTail', weight: 0.22 },
+      { monsterId: 'frenzyBoar', weight: 0.18 },
     ],
     publicNoteKo: '북문 밖으로 큰길 하나가 곧게 뻗어 있다. 끝까지 걸어 본 사람은 많지 않다.',
     map: [
@@ -158,9 +161,10 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
     encounterChance: 0.68, surroundChance: 0.02, scene: 'crag', crystalAllowed: true, canon: false, canonRef: ['C28'],
     roads: [road(MEDAI, 8, 4), road(BEGINNINGS, 9), road(LAMPS, 11, 9)],
     spawns: [
-      { monsterId: 'cragGoat', weight: 0.5 },
-      { monsterId: 'direWolf', weight: 0.3, with: [{ monsterId: 'cragGoat', chance: 0.2 }] },
-      { monsterId: 'hornBeetle', weight: 0.2 },
+      { monsterId: 'cragGoat', weight: 0.38 },
+      { monsterId: 'rockMonkey', weight: 0.25, with: [{ monsterId: 'cragGoat', chance: 0.25 }] },
+      { monsterId: 'direWolf', weight: 0.19, with: [{ monsterId: 'cragGoat', chance: 0.2 }] },
+      { monsterId: 'napeKite', weight: 0.18 },
     ],
     publicNoteKo: '동문을 나서면 길이 바로 가팔라진다. 돌 구르는 소리가 나면 위를 본다.',
     map: [
@@ -175,7 +179,11 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
     id: 'f1-horunka-forest', floor: 1, nameKo: '호른카 숲', kind: 'field', safeZone: false, risk: 'uncertain',
     encounterChance: 0.7, surroundChance: 0.025, scene: 'forest', crystalAllowed: true,
     roads: [road(HORUNKA, 4, 3), road(BEGINNINGS, 12)],
-    spawns: [{ monsterId: 'littleNepenthes', weight: 0.6 }, { monsterId: 'forestWolf', weight: 0.4 }],
+    spawns: [
+      { monsterId: 'littleNepenthes', weight: 0.54, with: [{ monsterId: 'vineSnake', chance: 0.2 }] },
+      { monsterId: 'forestWolf', weight: 0.26 },
+      { monsterId: 'vineSnake', weight: 0.2 },
+    ],
     publicNoteKo: '서쪽으로 이어지는 깊은 숲. 다녀온 사람마다 안쪽에는 혼자 들어가지 말라고 한다.', canon: true, canonRef: ['C04'],
     map: [
       'TTTDTTTT',
@@ -190,8 +198,9 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
     encounterChance: 0.65, surroundChance: 0.08, scene: 'ruins', crystalAllowed: true,
     roads: [road(TOLBANA, 8, 3), road(BEGINNINGS, 30)],
     spawns: [
-      { monsterId: 'ruinKoboldTrooper', weight: 0.75, with: [{ monsterId: 'koboldSlinger', chance: 0.45 }] },
-      { monsterId: 'koboldSlinger', weight: 0.25, with: [{ monsterId: 'ruinKoboldTrooper', chance: 0.6 }] },
+      { monsterId: 'ruinKoboldTrooper', weight: 0.58, with: [{ monsterId: 'koboldSlinger', chance: 0.3 }, { monsterId: 'koboldShieldbearer', chance: 0.15 }] },
+      { monsterId: 'koboldSlinger', weight: 0.2, with: [{ monsterId: 'ruinKoboldTrooper', chance: 0.4 }, { monsterId: 'koboldShieldbearer', chance: 0.2 }] },
+      { monsterId: 'koboldShieldbearer', weight: 0.22, with: [{ monsterId: 'koboldSlinger', chance: 0.6 }] },
     ],
     publicNoteKo: '평원 북쪽 끝, 최전선 공략조가 드나드는 탑 주변. 혼자 다니는 사람은 드물다.', canon: false,
     bossTraces: [
@@ -213,9 +222,10 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
     roads: [road(RAZEL, 7, 5), road(BEGINNINGS, 9)],
     encounterChance: 0.68, surroundChance: 0.01, canon: false,
     spawns: [
-      { monsterId: 'yellowWasp', weight: 0.55 },
-      { monsterId: 'direWolf', weight: 0.3 },
-      { monsterId: 'frenzyBoar', weight: 0.15, with: [{ monsterId: 'yellowWasp', chance: 0.5 }] },
+      { monsterId: 'yellowWasp', weight: 0.44 },
+      { monsterId: 'pauseMantis', weight: 0.22, with: [{ monsterId: 'yellowWasp', chance: 0.25 }] },
+      { monsterId: 'direWolf', weight: 0.22 },
+      { monsterId: 'frenzyBoar', weight: 0.12, with: [{ monsterId: 'yellowWasp', chance: 0.5 }] },
     ],
     publicNoteKo: '서쪽 평원 너머, 풀결 사이에서 날갯소리와 짐승의 발자국이 엇갈린다.',
     map: ['GGGGTGGD', 'GDGPPGGG', 'EPPPCPPG', 'GGWWGTPP', 'GTGGGDGG'],
@@ -226,9 +236,10 @@ export const HUNTING_AREAS: Record<string, HuntingAreaDef> = {
     roads: [road(RAZEL, 4, 3), road(HORUNKA, 9, 6), road(BEGINNINGS, 20)],
     encounterChance: 0.66, surroundChance: 0.02, canon: false, canonRef: ['C28'],
     spawns: [
-      { monsterId: 'dustElemental', weight: 0.45 },
-      { monsterId: 'cragGoat', weight: 0.3, with: [{ monsterId: 'dustElemental', chance: 0.3 }] },
-      { monsterId: 'forestWolf', weight: 0.25 },
+      { monsterId: 'dustElemental', weight: 0.36 },
+      { monsterId: 'burrPorcupine', weight: 0.24, with: [{ monsterId: 'dustElemental', chance: 0.3 }] },
+      { monsterId: 'cragGoat', weight: 0.22, with: [{ monsterId: 'dustElemental', chance: 0.3 }] },
+      { monsterId: 'forestWolf', weight: 0.18 },
     ],
     publicNoteKo: '숲이 끝나는 남서쪽부터는 풀이 드물다. 바람이 없는 날에도 흙먼지가 돈다.',
     map: ['RRRRGGRR', 'RDGPPPDR', 'EPPPRRPG', 'RGRCRGPR', 'RRDRRGGR'],

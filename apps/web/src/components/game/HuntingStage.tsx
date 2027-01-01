@@ -9,6 +9,8 @@ import { PlaybackBuffer, restRise, SPEED, scheduleBout, type Playing } from './p
 import { sampleHunterPrepVisual } from './swordSkillPrep.ts';
 import { drawRig } from './hunterArt.ts';
 import { axePose, isSentinel } from './sentinel.ts';
+import { foeAt } from './foeMotion.ts';
+import { drawFoeMove } from './foeTraces.ts';
 import { defaultOutfit, lookFor, type Outfit } from './hunterRig.ts';
 import { Crosshair } from 'lucide-react';
 import { isEcho, ko, type HuntPhase, type MonsterSprite, type StageEventView, type StageView, type MomentId, type WeaponType } from '@aincrad/shared';
@@ -354,6 +356,11 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
         float(bonus, pal.bronzeBright, mx, 32, 14);
         pushLog(who(e.k === 'ally' ? e.i : 0) + ' · ' + bonus);
       }
+      // a blow that met what the foe holds up, and one the foe brought on itself (A86)
+      if ((e.k === 'hit' || e.k === 'ally') && (e.shut || e.back)) {
+        if (e.shut) burst('spark', mx - 10, layout.enemy(0).y - 30, 7, pal.steelBright);
+        float(e.back ? S.sentBack : S.shut, e.back ? pal.bronzeBright : pal.ivory3, mx, 92, 13);
+      }
       switch (e.k) {
         case 'clash': {
           const p = hunterAt(e.i, now);
@@ -567,7 +574,8 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
           if (e.res === 'counter') pushLog(S.vulnerable(who(e.tgt ?? 0), !!e.startup, e.dmg));
           if (s.monster) s.monster.target = e.tgt ?? 0;
           if (s.monster) s.monster.lungeAt = now;
-          s.wind = null;
+          // the next blow of a row is on its way already
+          if (!s.wind || s.wind.start < now) s.wind = null;
           setHp(e.h);
           if (e.tgt) {
             // aimed at a companion
@@ -616,7 +624,8 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
           pushLog(S.sight(e.nameKo));
           break;
         case 'howl':
-          float(S.howl, pal.caution, mx, 46);
+          s.wind = null;
+          float(S.howl, pal.caution, mx, 64);
           shake(3);
           pushLog(S.howl);
           break;
@@ -754,6 +763,10 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
         ctx.fillStyle=color+'35'; ctx.fill(); ctx.lineWidth=1.7; ctx.strokeStyle=color; ctx.stroke();
       };
       const m = s.monster;
+      /** whom a grip has hold of: nobody is pushed out of it */
+      let gripped = -1;
+      /** where the hunters are, wherever their places may be */
+      const standing: { x: number; y: number }[] = [];
       if (m) {
         const age = now-m.enterAt;
         const entering = reduced ? 0 : 1-easeOut(age/340);
@@ -765,13 +778,23 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
             const wind = i === 0 ? s.wind : null;
             const stroke=activeStrike(s.playing?.motion.foes.get(i),relative);
             const pose=strikePose(stroke,relative);
-            const target = ground(stroke?.target ?? (i ? s.flankTargets[i] ?? 0 : m.target));
-            const lunge = reduced?0:pose.reach;
-            const at = contact(layout.enemy(i),target,lunge,CONTACT_CLEARANCE.monster!);
+            // each of its moves has a way of its own (A86); great beasts and sentinels keep theirs
+            const doing = i || m.great || isSentinel(m.name) ? null : foeAt(s.playing?.moves ?? [],relative,reduced);
+            const target = ground(doing?.move.target ?? stroke?.target ?? (i ? s.flankTargets[i] ?? 0 : m.target));
+            const lunge = doing ? doing.pose.reach : reduced?0:pose.reach;
+            const at = contact(layout.enemy(i),target,Math.min(1,lunge),CONTACT_CLEARANCE.monster!);
+            if (doing) {
+              const from=layout.enemy(i), d=Math.hypot(target.x-from.x,target.y-from.y)||1, past=Math.max(0,lunge-1), side=doing.pose.side*scale;
+              at.x += (target.x-at.x)*past + side*(target.y-from.y)/d;
+              at.y += (target.y-at.y)*past - side*(target.x-from.x)/d*0.6;
+            }
+            if (doing?.move.how === 'wrap' && doing.move.after !== undefined) gripped = doing.move.target;
+            const high = reduced ? 0 : doing ? doing.pose.lift : pose.lift*0.45;
             if(!i&&!reduced) { const r=recoil(now-m.knockAt); at.x+=m.knock*r*scale; at.y-=m.knock*r*scale*0.45; }
             at.x += (entering+leaving)*layout.rx*0.31;
             at.y -= (entering+leaving)*layout.ry*0.31;
-            if (wind) {
+            // a call is aimed at nobody
+            if (wind && doing?.move.how !== 'call') {
               const t = ground(wind.tgt);
               const progress = Math.min(1,(now-wind.start)/Math.max(1,wind.ms));
               ctx.save(); ctx.globalAlpha=0.16+progress*0.24; ctx.strokeStyle='#ff4c21';
@@ -781,19 +804,21 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
             jobs.push({ y:at.y, draw:() => {
               ctx.save(); ctx.globalAlpha = 1-Math.max(0,fade);
               ring(at, '#fe7455', 25);
-              const look = i ? m.others[i-1]?.sprite ?? m.sprite : m.sprite, head = headOf(look);
+              const look = i ? m.others[i-1]?.sprite ?? m.sprite : m.sprite, head = headOf(look,doing?.pose.tell);
               const tall = m.great && !i ? GREAT_TAG : head/53*(m.chief && !i && head>53 ? CHIEF_SIZE : 1);
-              drawFoe(ctx, at,i ? scale : m.great ? scale*GREAT_SIZE : m.chief ? scale*CHIEF_SIZE : scale, look,clock,!i && now-m.flashAt<110, entering>0 || lunge>0.15,
-                reduced?0:pose.lift*0.45, reduced?0:!i?recoil(now-m.knockAt):0,undefined,
+              drawFoe(ctx, at,i ? scale : m.great ? scale*GREAT_SIZE : m.chief ? scale*CHIEF_SIZE : scale, look,clock,!i && now-m.flashAt<110, entering>0 || (doing ? doing.pose.run : lunge>0.15),
+                high, reduced?0:!i?recoil(now-m.knockAt):0,undefined,
                 isSentinel(m.name) ? axePose(wind ? (now-wind.start)/Math.max(1,wind.ms) : 0,
-                  stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined, i ? undefined : m.variant);
-              label(at,i ? (crowded ? '' : m.others[i-1]?.name ?? '◆') : m.name, i ? 1 : m.frac,true,false,`foe${i}`,1-Math.max(0,fade),tall);
+                  stroke ? relative-stroke.at : undefined,!!stroke?.skill || !!wind?.long,reduced) : undefined, i ? undefined : m.variant, doing?.pose);
+              label({x:at.x,y:at.y-high*scale},i ? (crowded ? '' : m.others[i-1]?.name ?? '◆') : m.name, i ? 1 : m.frac,true,false,`foe${i}`,1-Math.max(0,fade),tall);
               if(wind) {
                 const k=Math.min(1,(now-wind.start)/Math.max(1,wind.ms));
-                ctx.fillStyle='#ffcd43'; ctx.fillRect(at.x-22*scale, at.y-(53*tall-6)*scale,44*scale*k,3);
+                ctx.fillStyle='#ffcd43'; ctx.fillRect(at.x-22*scale, at.y-(53*tall-6+high)*scale,44*scale*k,3);
               }
               ctx.restore();
             }});
+            // what leaves its body lies over both of them
+            if (doing) jobs.push({ y:Math.max(at.y,target.y)+0.5, draw:() => drawFoeMove(ctx,doing.move,relative,at,standing[doing.move.target] ?? target,scale,m.sprite,reduced) });
           }
         }
       }
@@ -827,11 +852,12 @@ export function HuntingStage({ stage, areaName, phase, trip = false, glance = fa
         const lunge = prep || reduced || !m || a?.down || (!i && s.dead) ? 0 : pose.reach;
         const at = contact(from,layout.enemy(0),lunge,clearanceFor(weapon));
         const lift = prep || reduced || !m || a?.down || (!i && s.dead) ? 0 : Math.max(pose.lift, ranks[i]?.lift ?? 0);
-        if(a&&!reduced) { const r=recoil(now-a.hurtAt); at.x-=HURT_RECOIL.back*r*scale; at.y+=HURT_RECOIL.down*r*scale; }
+        if(a&&!reduced&&gripped!==i) { const r=recoil(now-a.hurtAt); at.x-=HURT_RECOIL.back*r*scale; at.y+=HURT_RECOIL.down*r*scale; }
         if (!i) {
-          at.x -= (arc(now-s.dodgeAt)*DODGE_STEP.back + (reduced?0:recoil(now-s.knockAt))*17)*scale;
+          at.x -= (arc(now-s.dodgeAt)*DODGE_STEP.back + (reduced||!gripped?0:recoil(now-s.knockAt))*17)*scale;
           at.y += arc(now-s.dodgeAt)*DODGE_STEP.down*scale;
         }
+        standing[i] = at;
         const hp = a ? a.hp / Math.max(1,a.maxHp) : s.hp / Math.max(1,s.maxHp);
         const ringColor = prep && prep.glow > 0.05 ? prep.glowColor : charge ? '#8bf7ff' : i ? '#c6efff' : '#ffcc4b';
         jobs.push({ y:at.y, draw:() => {

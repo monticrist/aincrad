@@ -9,7 +9,7 @@ import type { FeatureId } from './features.ts';
 import type { StatusId } from './statuses.ts';
 import { PARTY_ORDERS, type PartyOrder } from './partyOrders.ts';
 import type { BattleOperationView, MissionKind, MissionState, RaidOperationView } from './raidOperation.ts';
-import type { ActivityType, CharacterStatus, FloorState, GrowthArchetype, MomentId, PositionId, RiskLevel, WayId, WeaponType } from './enums.ts';
+import type { ActivityType, CharacterStatus, FloorState, FoeMotion, GrowthArchetype, MomentId, MoveManner, PositionId, RiskLevel, WayId, WeaponType } from './enums.ts';
 
 /** kinds of Sword Skill side effects (A32), mirrored from game data */
 export type SwordSkillEffectKind =
@@ -509,7 +509,8 @@ export type MonsterBody = (typeof MONSTER_BODIES)[number];
 export const MONSTER_LOOKS = ['cattle', 'bullLord', 'bullLordHurt', 'boarLord', 'boarLordBare', 'boarLordRooted',
   'bullman', 'bullguard', 'ringer', 'drover', 'netter', 'gladiator', 'champion', 'sneak', 'looter', 'tagger', 'slinger', 'snarer', 'greybeard',
   'spotted', 'longhorn', 'gadfly', 'buffalo', 'fightingBull', 'bronzeBird', 'mould',
-  'mole', 'newt', 'bat', 'heron', 'cork', 'greatPlant', 'boulders', 'ox', 'oneHorn', 'woodWolf', 'jackal', 'greyMuzzle', 'greenWasp', 'paleWasp'] as const;
+  'mole', 'newt', 'bat', 'heron', 'cork', 'greatPlant', 'boulders', 'ox', 'oneHorn', 'woodWolf', 'jackal', 'greyMuzzle', 'greenWasp', 'paleWasp',
+  'hare', 'potTurtle', 'marmot', 'broomTail', 'stoneMonkey', 'kite', 'vineSnake', 'mantis', 'porcupine', 'shieldKobold'] as const;
 export type MonsterSprite = MonsterBody | (typeof MONSTER_LOOKS)[number];
 
 type StagePayload =
@@ -521,7 +522,8 @@ type StagePayload =
   | { t: number; k: 'clash'; i: number; durability: number }
   /** the character's weapon broke (A58); `next`: the one drawn from the pack, null when there is none */
   | { t: number; k: 'broke'; weaponKo: string; nextKo: string | null; weapon: WeaponType | null }
-  | { t: number; k: 'hit'; way?: MomentId; swarm?: number; dmg: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
+  /** `shut`: a covered front or raised quills let half of it through; `back`: what was thrown, come back at the thrower (A86) */
+  | { t: number; k: 'hit'; way?: MomentId; shut?: 1; back?: 1; swarm?: number; dmg: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; m: number; aff?: 1 | -1; fx?: SwordSkillEffectKind; sw?: 1 }
   /** bleeding damage over the last second (companion `i`; omitted = the character's) */
   | { t: number; k: 'dot'; dmg: number; m: number; i?: number }
   | { t: number; k: 'miss'; skill: string | null }
@@ -530,18 +532,18 @@ type StagePayload =
   /** `tgt`/`ah`: aimed at companion tgt (1-based), whose HP is now ah */
   /** a way of fighting reaches an enemy beside the front one (A67); `side` counts them from 1 */
   | { t: number; k: 'wing'; side: number; dmg: number; way: MomentId; i?: number }
-  | { t: number; k: 'mon'; way?: WayId; startup?: 1; res: 'hit' | 'counter' | 'evade' | 'parry' | 'guard' | 'dodge'; dmg: number; ability: string | null; h: number; tgt?: number; ah?: number }
+  | { t: number; k: 'mon'; way?: WayId; startup?: 1; /** how it looks (A86); a plain lunge where that is not told */ how?: FoeMotion; res: 'hit' | 'counter' | 'evade' | 'parry' | 'guard' | 'dodge'; dmg: number; ability: string | null; h: number; tgt?: number; ah?: number }
   /**
    * a hunter starts an action (companion `i`, omitted = the character): a technique (`skill` name, `s` ms startup), a
    * basic swing or a timeline hold; `d` = the time it commits
    */
   | { t: number; k: 'act'; a: 'skill' | 'basic' | 'wait'; d: number; s?: number; skill?: string; i?: number }
   /** the monster winds up for `w` ms, aimed at companion tgt (omitted = the character) */
-  | { t: number; k: 'wind'; ability: string | null; w: number; tgt?: number }
+  | { t: number; k: 'wind'; how?: FoeMotion; ability: string | null; w: number; tgt?: number }
   /** a Sword Skill broke the wind-up off (`by` = companion; omitted = the character) */
   | { t: number; k: 'break'; ability: string | null; by?: number }
   /** a companion's attack; dmg 0 = missed */
-  | { t: number; k: 'ally'; way?: MomentId; swarm?: number; i: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
+  | { t: number; k: 'ally'; way?: MomentId; shut?: 1; back?: 1; swarm?: number; i: number; patternKo?: string; punish?: number; relay?: number; skill: string | null; dmg: number; m: number; fx?: SwordSkillEffectKind }
   | { t: number; k: 'down'; i: number }
   | { t: number; k: 'aid'; i: number; h: number; tgt?: number }
   | { t: number; k: 'strain'; i: number; h: number }
@@ -825,6 +827,8 @@ export interface MonsterMoveView {
   recoverMs: number | null;
   breakable: 'yes' | 'no' | 'testing' | null;
   unblockable: boolean;
+  /** how it comes, once that is known (A86) */
+  manner?: MoveManner;
 }
 
 export interface KnownMonsterView {
@@ -843,7 +847,8 @@ export interface KnownMonsterView {
   toldBy?: string;
   /** the story for which the character does not fight it here, whatever its rule says (A46) */
   sparedFor?: string;
-  abilities: { id: string; nameKo: string; factKo: string }[];
+  /** `factKo`: what it does, from a guess on; until then it has a name and no more */
+  abilities: { id: string; nameKo: string; factKo?: string }[];
   drops: string[];
 }
 
@@ -1154,7 +1159,8 @@ export interface ChestView {
 export type SightLook =
   | 'hill' | 'bed' | 'tree' | 'stump' | 'reeds' | 'scarecrow' | 'sign' | 'posts' | 'tower' | 'ladder' | 'lamp' | 'hearth' | 'mill' | 'vent'
   | 'tracks' | 'stones' | 'swirl' | 'fruit' | 'hole' | 'glints' | 'heap' | 'ford' | 'log' | 'quills' | 'shield' | 'net'
-  | 'gate' | 'pillar' | 'seats' | 'marks' | 'plan' | 'stairs' | 'holds' | 'ring' | 'statue' | 'bull';
+  | 'gate' | 'pillar' | 'seats' | 'marks' | 'plan' | 'stairs' | 'holds' | 'ring' | 'statue' | 'bull'
+  | 'paws' | 'lid' | 'mounds' | 'swept' | 'coat' | 'coils' | 'mown';
 /** A place the account has stood at (A77), and what it knows from there. */
 export interface SightView {
   id: string;

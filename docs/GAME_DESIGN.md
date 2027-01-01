@@ -626,6 +626,33 @@ six nearly always. With two more instead of one, 57 to 74 % of the lone ones die
   rewards are split: each gets (1 + 0.3 × (n − 1)) / n.
 - The replay shows companions, the wind-up bar and its target, Switch / read / break markers and hate bars.
 
+#### 5.1.1b How a move wants to be met (A86)
+Floor 1 had 22 species and, counted by what they make one do, a handful of fights: lowering itself and charging, a spray nothing
+blocks, a long slam. Grounds differed by name. A move can now have a **manner** (`MonsterAbility.manner`) and a creature a covered
+**front** (`MonsterDef.front`); ten new species have them, one lesson each ([FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md)), and the
+older kobold slinger's volley. Everything else fights as before, without one roll more.
+
+| Manner | What is different | What answers it |
+|---|---|---|
+| `flurry` 잇달아 침 | Several light blows, half a second apart, each met by itself | A guard that has met one of them stays up: each that follows is met for certain and only 15 % of it comes through. A Sword Skill between two of them ends it |
+| `grip` 붙잡음 | Cannot be blocked. Whoever the first blow catches cannot evade the others | Getting out of the way of the first. Once caught, a Sword Skill shakes it off, and a partner who steps in front sets one free: what is left comes at the partner, who can still get out of its way |
+| `wide` 비켜도 닿음 | Half the usual chance to get out of its way | Guarding or parrying it |
+| `late` 늦게 옴 | Comes a beat later than it looks. Half the chance to evade it, until one has worked it out | Knowing it (inferred on): then it is read like any other long wind-up |
+| `aloft` 떠오름 | Nothing reaches it while it climbs, and it cannot be broken | Holding back, and striking in its long recovery on the ground |
+| `bristle` 몸을 가림 | Half of any blow while the quills are up, from every side | The same |
+| `thrown` 되돌아감 | Thrown from where no Sword Skill reaches | Guarding or parrying it sends it back: the thrower takes one ordinary blow |
+| a front | Half of any blow by whoever the creature faces, except while it winds up a blow or has lost its balance | Waiting for the opening, or a companion who draws it round: from the side everything counts |
+
+- **Knowing it and fighting in the one way that fits is certain.** On guard (`defenseStyle: guard`), whoever has worked a `flurry`, `wide` or `thrown` move out meets it
+  without a roll; light on its feet (`evade`), whoever knows a `grip` slips out of the first coil. Against `aloft` and `bristle` the knowing is enough:
+  nobody strikes at what is out of reach once they know it. Before that the styles work as they always do, so the first meeting is no trap.
+- **Settings of the player stay the player's.** Nothing changes style by itself. The page tells the answer once the move is inferred (`ko.hunting.moves.manner`), and the style can be set for each species.
+- **No second system of damage.** No ailments, no triangle of types: the guard, the evasion, the wind-up and the break that were there already count differently by species.
+- A creature may have a move so many times a fight (`limit`): a marmot that is never stopped calls two, not ten.
+- What a creature is seen to do is no secret, and the replay gives each kind of move a motion of its own (`motionOf`, sent as `how`). Its name, its manner and the hint are:
+  the name from the first sight, the manner from inferred on, the hint only once the habit it speaks of is verified.
+- Numbers: `BALANCE.hunting.manner`. What knowing each of them is worth is measured with `scripts/lesson-trials.mjs`, how many kinds a beginner sees with `scripts/variety-trials.mjs`.
+
 #### Styles, positions and technique effects (A32)
 - **One rule set.** Solo hunting is a party of one. Every hunter — the character, hired NPCs and party members joining
   as stand-ins — runs its own timeline as a strict timetable from its position's first-move time (+ an NPC's own

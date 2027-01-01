@@ -57,7 +57,7 @@ test('knowledge from hunting, information trading and auctions', async ({ page, 
   // the floor stands open around the town one is in: the ground is a press away on it
   await page.getByRole('group', { name: '제1층 지도' }).getByRole('button', { name: /^시작의 도시 서쪽 평원/ }).click();
   const field = page.getByRole('region', { name: '시작의 도시 서쪽 평원' });
-  await expect(field.getByText(/40칸 중 [1-9]\d*칸 탐사/)).toBeVisible();
+  await expect(field.getByRole('img', { name: /40칸 중 [1-9]\d*칸 탐사/ })).toBeVisible();
   await noHorizontalOverflow(page);
   await shot(page, 'm3-world-map', p);
 

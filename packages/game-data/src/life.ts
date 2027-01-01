@@ -25,6 +25,7 @@ export function lifePercent(id: LifeId, proficiency?: number): number {
 export const MEALS = [
   { id: 'blackBread', name: '검은 빵', relief: 6 },
   { id: 'emberSkewer', name: '잔불 꼬치', relief: 10 },
+  { id: 'roastBeans', name: '볶은 들콩', relief: 12 },
   { id: 'cloudJelly', name: '맑은 묵', relief: 14 },
   { id: 'saltTrout', name: '송어 소금구이', relief: 16 },
   { id: 'wingFritter', name: '바람날개 튀김', relief: 17 },
@@ -111,6 +112,7 @@ export const RECIPES: Recipe[] = [
   home(recipe('cooking','calyxTart','꽃받침 타르트',600,12,{ gaudyNepentMaterial: 1, rye: 1, cream: 1 }),4),
   crop('rye','흑맥',0,6), crop('fieldPotato','들감자',100,8), crop('calmLeaf','달맞이잎',300,10),
   recipe('cooking','emberSkewer','잔불 꼬치',0,3,{ boarMeat: 1 }),
+  recipe('cooking','roastBeans','볶은 들콩',0,3,{ hoardBeans: 1 }),
   recipe('cooking','saltTrout','송어 소금구이',0,4,{ riverTrout: 1 }),
   recipe('cooking','highlandStew','산길 스튜',50,6,{ goatMeat: 1 }),
   recipe('cooking','mistChowder','안개 호수 차우더',100,7,{ riverTrout: 2, tremblingCowMaterial: 1 }),
@@ -141,7 +143,7 @@ export function lifeGrowth(prof: number, r: Pick<Recipe, 'need' | 'minutes'>, un
 
 /** Only ingredients taught at the workshop. No field locations or drop rates. */
 export const MATERIAL_LABELS: Record<string, string> = {
-  boarMeat: '멧돼지 고기', goatMeat: '산양 고기', boarHide: '멧돼지 가죽', koboldScrap: '코볼트 쇳조각',
+  boarMeat: '멧돼지 고기', hoardBeans: '곳간 들콩', goatMeat: '산양 고기', boarHide: '멧돼지 가죽', koboldScrap: '코볼트 쇳조각',
   riverTrout: '강송어', silverChar: '은빛 곤들매기', tremblingCowMaterial: '사바나 우유',
   rye: '흑맥', fieldPotato: '들감자', calmLeaf: '달맞이잎', blackBread: '검은 빵', cream: '크림', hollowCheese: '하얀굴 치즈', slimeCore: '흐린 핵',
   windWaspMaterial: '바람벌의 날개', scuttleCrabMaterial: '수몰 게딱지', gaudyNepentMaterial: '채색 꽃받침',

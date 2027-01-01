@@ -1,4 +1,4 @@
-import { QUESTS, getMonster, getSight, sightId, sightsOn, type SightDef } from '@aincrad/game-data';
+import { QUESTS, getMonster, getSight, habitsOf, sightId, sightsOn, type SightDef } from '@aincrad/game-data';
 import { getTown, questFragment, sightFragment, type HuntSight } from '@aincrad/game-engine';
 import { ko, type SightView } from '@aincrad/shared';
 import type { Tx } from '../db/client.ts';
@@ -24,7 +24,7 @@ function gaveKo(s: SightDef, known: Facts): string[] {
     const [kind, id, what, which] = f.split(':') as [string, string, string, string?];
     if (kind !== 'monster') continue;
     const mon = getMonster(id)!, who = known.has(`monster:${id}:sighted`) ? mon.nameKo : G.stranger;
-    const what1 = what === 'ability' ? mon.abilities.find((a) => a.id === which)?.nameKo ?? G.fruit : G.facts[what as keyof typeof G.facts];
+    const what1 = what === 'ability' ? habitsOf(mon).find((a) => a.id === which)?.nameKo ?? G.fruit : G.facts[what as keyof typeof G.facts];
     moves.set(who, [...moves.get(who) ?? [], what1]);
   }
   return [

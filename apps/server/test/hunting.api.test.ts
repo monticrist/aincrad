@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { and, eq, sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
 import type { DashboardResponse, HuntingAreaView, HuntingPolicy, KnowledgeResponse, ShopItemView, ShopResponse } from '@aincrad/shared';
-import { BALANCE, HUNTING_AREAS, STARTER_WEAPON, getItem, getNpc } from '@aincrad/game-data';
+import { BALANCE, HUNTING_AREAS, MONSTERS, STARTER_WEAPON, getItem, getNpc } from '@aincrad/game-data';
 const NPC_NAME = (id: string) => getNpc(id)!.nameKo;
 import { createNpcCareer, Rng, maxHpFor, startingAttributes } from '@aincrad/game-engine';
 import { area, makeState, singleClashSeed } from '../../../packages/game-engine/test/hunting-helpers.ts';
@@ -537,8 +537,9 @@ describe('offline hunting', () => {
     expect(stage.scene).toBe('meadow');
     expect(stage.bouts.length).toBeGreaterThan(0);
     const enc = stage.bouts.flatMap((b) => b.ev).find((e) => e.k === 'enc');
-    if (enc && enc.k === 'enc') expect(enc.name).toBe('프렌지 보어');
-    expect(JSON.stringify(stage)).not.toContain('frenzyBoar');
+    const living = HUNTING_AREAS['f1-west-field']!.spawns.map((s) => MONSTERS[s.monsterId]!);
+    if (enc && enc.k === 'enc') expect(living.map((m) => m.nameKo)).toContain(enc.name);
+    for (const m of living) expect(JSON.stringify(stage)).not.toContain(m.id);
     // per-attack results: basic attacks first, every count consistent
     const atk = a.report!.attacks;
     expect(atk[0]!.id).toBeNull();

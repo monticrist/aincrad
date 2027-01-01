@@ -1,7 +1,7 @@
 import { and, eq, isNull, lt, or } from 'drizzle-orm';
 import {
   BOSS_BASICS, BOSS_PATTERNS, bossPhases, fieldInterval,
-  BALANCE, CHART, ENCOUNTERS, FLOORS, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterAbility, type MonsterDef,
+  BALANCE, CHART, ENCOUNTERS, FLOORS, HUNTING_AREAS, PATTERN_NAMES, affinityBand, getMonster, habitsOf, type AttackPattern, type HuntingAreaDef, type MapTerrain, type MonsterAbility, type MonsterDef,
 } from '@aincrad/game-data';
 import { cellFragment, getTown, townFragment, townKnown, townsAround, type Confidence } from '@aincrad/game-engine';
 import {
@@ -84,8 +84,8 @@ function slot(
 export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seenAt: Date | null): MonsterKnowledgeView {
   const f = (fact: string) => known.get(`monster:${mon.id}:${fact}`);
   /** An attack with a name of its own: the name, then what it does, then how it can be met. */
-  const named = (key: string, category: FactCategory, labelKo: string, a: Pick<MonsterAbility, 'id' | 'nameKo' | 'factKo' | 'telegraphed' | 'unblockable'>) => {
-    const notes = [a.telegraphed ? v.telegraphed : null, a.unblockable ? v.unblockable : null].filter(Boolean).join(' · ');
+  const named = (key: string, category: FactCategory, labelKo: string, a: Pick<MonsterAbility, 'id' | 'nameKo' | 'factKo' | 'telegraphed' | 'unblockable' | 'manner'>) => {
+    const notes = [a.telegraphed ? v.telegraphed : null, a.unblockable ? v.unblockable : null, a.manner ? ko.hunting.moves.manner[a.manner].name : null].filter(Boolean).join(' · ');
     return slot(key, category, labelKo, f(`ability:${a.id}`), (c) =>
       c === 'observed' ? a.nameKo : `${a.nameKo} — ${a.factKo}${c === 'verified' && notes ? ` (${notes})` : ''}`,
     seenAt, (c) => {
@@ -147,10 +147,10 @@ export function monsterView(mon: MonsterDef, known: Map<string, KnownFact>, seen
   slots.push(slot('pursuit', 'pursuit', k.slot.pursuit, f('pursuit'), (c) =>
     c === 'observed' ? v.pursuitObserved : c === 'inferred' ? v.pursuitBucket(v.pursuitBuckets[purB]) : v.pursuitExact(Math.round(mon.pursuit * 100)), seenAt));
 
-  // Its abilities, then the patterns a boss has beside them (R1.6): a slot exists only once this account has seen the attack
+  // Its habits, then the patterns a boss has beside them (R1.6): a slot exists only once this account has seen the attack
   const patterns = (BOSS_PATTERNS[mon.id] ?? []).filter((p) => !mon.abilities.some((ab) => ab.id === p.id))
     .map((p) => ({ ...p, telegraphed: true, unblockable: !p.guardable }));
-  [...mon.abilities, ...patterns].filter((a) => f(`ability:${a.id}`))
+  [...habitsOf(mon), ...patterns].filter((a) => f(`ability:${a.id}`))
     .forEach((a, i) => slots.push(named(`ability-${i}`, 'ability', k.slot.ability, a)));
   slots.push({ key: 'ability-more', category: 'ability', labelKo: k.slot.unknownAbility, state: 'unknown', valueKo: null, observations: 0, isNew: false, effectKo: null });
   // Boss phases, in the order they come: like the attacks, a slot exists only once this account has seen the change

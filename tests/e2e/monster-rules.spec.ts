@@ -5,7 +5,7 @@ import { advancePinned, openSetting, openSpecies, openView, pickGround, pinOrigi
  * Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. Under this
  * one a minute of scouting shows the boar and its charge, and the way home is survived however long the steps in between take.
  */
-const SCOUT_SEED = 51;
+const SCOUT_SEED = 10;
 
 test('scout first, then set, save and clear a discovered species exception', async ({ page }, info) => {
   test.setTimeout(90_000); // some forty steps on one page: more than half a minute on a busy machine

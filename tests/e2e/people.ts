@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test';
-import { ERRANDS, FLOORS, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, QUESTS, sightId, sightsOn } from '../../packages/game-data/src/index.ts';
+import { ERRANDS, FLOORS, habitsOf, HUNTING_AREAS, MONSTERS, NPC_ADVENTURERS, QUESTS, sightId, sightsOn } from '../../packages/game-data/src/index.ts';
 import { answerAlone } from './fixtures.ts';
 
 /**
@@ -58,7 +58,7 @@ function lore(top = 1): Record<string, number> {
     const often = 1 + ((i * 3) % 11);
     for (const fact of ['sighted', 'interval', 'defense', 'pursuit']) counts[`monster:${id}:${fact}`] = often;
     counts[`monster:${id}:attack`] = often * 3;
-    for (const a of m.abilities ?? []) counts[`monster:${id}:ability:${a.id}`] = often;
+    for (const a of habitsOf(m)) counts[`monster:${id}:ability:${a.id}`] = often;
     for (const d of m.drops ?? []) counts[`monster:${id}:drop:${d.itemId}`] = often;
   });
   for (const q of QUESTS) if (q.lead && q.floor <= top) counts[`quest:${q.id}:lead`] = 1;

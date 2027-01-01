@@ -33,6 +33,10 @@
 .hloc-monsters { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
 .hloc-mhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
 .hloc-mname { font-weight: var(--fw-semibold); }
+.hloc-mopen { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 var(--sp-2); width: 100%; min-height: var(--hit-min); padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.hloc-mopen > svg { grid-area: 1 / 2 / span 2; width: var(--icon-md); height: var(--icon-md); color: var(--c-steel); }
+.hloc-mopen[aria-expanded='true'] > svg { transform: rotate(180deg); }
+.hloc-mlead { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); }
 .hloc-abilities { margin: 2px 0 0; padding-left: var(--sp-5); font-size: var(--fs-xs); color: var(--c-ivory-2); }
 
 /* ---------- Towns and the grounds around them ---------- */
@@ -491,6 +495,7 @@
 .move-break[data-v='yes'] { color: var(--c-bronze-bright); font-weight: var(--fw-semibold); }
 .move-break[data-v='no'] { color: var(--c-caution); }
 .move-break[data-v='unknown'] { color: var(--c-ivory-3); }
+.move-break[data-v='manner'] { color: var(--c-ivory); font-weight: var(--fw-semibold); }
 .move-advice { margin: 0; padding-left: var(--sp-4); font-size: var(--fs-xs); color: var(--c-ivory-2); }
 
 /* ---- party timeline (A32): every member's timeline on one clock, Switches as connectors */

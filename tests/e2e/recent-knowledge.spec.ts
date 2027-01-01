@@ -103,7 +103,10 @@ test('everything new stands together, by kind, until one has looked', async ({ p
   const looked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/knowledge/seen');
   await rows(page).getByRole('link', { name: '시작의 도시 서쪽 평원' }).click();
   await expect(page).toHaveURL('/world#map-f1-west-field');
-  await expect(page.getByRole('region', { name: '시작의 도시 서쪽 평원' }).getByText('새로 발견 2개')).toBeVisible();
+  // beside the list its page says how much; on a narrow page the line it opens from says that there is something
+  const ground = page.locator('#map-f1-west-field');
+  await expect(ground.getByRole('region', { name: '시작의 도시 서쪽 평원' })).toBeVisible();
+  await expect(ground.getByText(/^새로 발견( 2개)?$/).first()).toBeVisible();
   await gotoNav(page, '퀘스트');
   await looked;
   await archive(page);

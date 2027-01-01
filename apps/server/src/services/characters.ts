@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, lte } from 'drizzle-orm';
 import { indexActions, FIELD_VERSION, type StageSubscription, ATTRIBUTE_KEYS, createCharacterSchema, ko, type CampReportView, type CharacterView, type MomentId, type StageBoutView, type StageEventView, type CreateCharacterRequest, type GrowthPackage, type OriginView, type WayId, type WayMomentsView } from '@aincrad/shared';
-import { skillSlotRule, BALANCE, CAKE_TOWN, getHuntingArea, getWay, getItem, getMonster, getSkill, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
+import { skillSlotRule, BALANCE, CAKE_TOWN, getHuntingArea, getWay, getItem, getMonster, getSkill, motionOf, PATTERN_NAMES, playerAttack, SKILLS, STARTING_UTILITY_SKILLS, TRAINING_LOCATION_ID, weaponSkillFor, type HuntingAreaDef } from '@aincrad/game-data';
 import {
   STARTING_POLICY, getRecipe, Rng, characterFeatures, normalizePolicy, applyGrowth, deriveSeed, fieldLimits, practiceBudget, generateGrowthOptions, maxHpFor, nextSwordSkill, skillSlotsFor,
   ORIGIN_VERSION, originProfile, strengthsAndWeaknesses, weaponGuide, weaponRecommendations,
@@ -464,6 +464,9 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
     const ab = getMonster(monId)?.abilities.find((x) => x.id === id);
     return known.has(`monster:${monId}:ability:${id}`) && ab ? ab.nameKo : '특수 공격';
   };
+  /** the motion of its attack, which anybody sees, whatever they know of it */
+  const how = (id: string | null) => motionOf(getMonster(monId)!, id);
+  const met = (e: { shut?: 1; back?: 1 }) => ({ ...(e.shut && { shut: e.shut }), ...(e.back && { back: e.back }) });
   const ev: StageEventView[] = b.ev.map((e): StageEventView => {
     switch (e.k) {
       case 'enc': {
@@ -473,7 +476,7 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
         return { t: e.t, k: 'enc', ...(others && { others }), ...(e.variant && { variant: e.variant }), ...(e.chief && { chief: 1 as const }), ...(e.great && { great: 1 as const }), ...(e.m !== undefined && { m: e.m }), name: (e.chief ? '우두머리 ' : '') + (e.variant === 'fruit' ? '열매 달린 ' : e.variant === 'flower' ? '꽃 핀 ' : '') + (m?.nameKo ?? '?'), sprite: m?.art ?? m?.sprite ?? 'beast', amb: e.amb, pack: e.pack, continuing: e.continuing, level: e.level, ...(e.scout && { scout: true }) };
       }
       case 'hit': return {
-        t: e.t, k: 'hit', ...(e.way && { way: e.way }), ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),
+        t: e.t, k: 'hit', ...(e.way && { way: e.way }), ...met(e), ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, dmg: e.dmg, skill: swordSkillName(e.ss), m: e.m, ...(e.aff ? { aff: e.aff } : {}), ...(e.fx ? { fx: e.fx } : {}), ...(e.sw ? { sw: e.sw } : {}),
       };
       case 'broke': return {
         t: e.t, k: 'broke', weaponKo: e.weapon ? itemName(e.weapon) : '무기', nextKo: e.next && itemName(e.next),
@@ -482,14 +485,14 @@ export function stageBout(b: TraceBout & { at: number }, known: Set<string>, id:
       case 'cut': return { t: e.t, k: 'cut', skill: swordSkillName(e.ss) ?? '', ...(e.i ? { i: e.i } : {}) };
       case 'miss': return { t: e.t, k: 'miss', skill: swordSkillName(e.ss) };
       case 'mon': return {
-        t: e.t, k: 'mon', ...(e.way && { way: e.way }), ...(e.startup && { startup: e.startup }), res: e.res, dmg: e.dmg, ability: abilityName(e.ab), h: e.h, ...(e.tgt ? { tgt: e.tgt, ah: e.ah } : {}),
+        t: e.t, k: 'mon', ...(e.way && { way: e.way }), ...(e.startup && { startup: e.startup }), how: how(e.ab), res: e.res, dmg: e.dmg, ability: abilityName(e.ab), h: e.h, ...(e.tgt ? { tgt: e.tgt, ah: e.ah } : {}),
       };
       case 'act': return {
         t: e.t, k: 'act', a: e.a, d: e.d, ...(e.s ? { s: e.s } : {}), ...(e.ss ? { skillId: e.ss, skill: swordSkillName(e.ss) ?? '' } : {}), ...(e.i ? { i: e.i } : {}),
       };
-      case 'wind': return { t: e.t, k: 'wind', ability: abilityName(e.ab), w: e.w, ...(e.tgt ? { tgt: e.tgt } : {}) };
+      case 'wind': return { t: e.t, k: 'wind', how: how(e.ab), ability: abilityName(e.ab), w: e.w, ...(e.tgt ? { tgt: e.tgt } : {}) };
       case 'break': return { t: e.t, k: 'break', ability: abilityName(e.ab), ...(e.by ? { by: e.by } : {}) };
-      case 'ally': return { t: e.t, k: 'ally', ...(e.way && { way: e.way }), ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, i: e.i, skill: swordSkillName(e.ss), dmg: e.dmg, m: e.m, ...(e.fx ? { fx: e.fx } : {}) };
+      case 'ally': return { t: e.t, k: 'ally', ...(e.way && { way: e.way }), ...met(e), ...(e.swarm && { swarm: e.swarm }), patternKo: e.pattern && PATTERN_NAMES[e.pattern], punish: e.punish, relay: e.relay, i: e.i, skill: swordSkillName(e.ss), dmg: e.dmg, m: e.m, ...(e.fx ? { fx: e.fx } : {}) };
       case 'read': return { t: e.t, k: 'read', who: e.who, skill: swordSkillName(e.ss) ?? '', n: e.n };
       case 'camp': return {
         t: e.t, k: 'camp', why: e.why, known: e.known, ...(e.setup && { setup: e.setup }), ...(e.fish && { fish: e.fish }),

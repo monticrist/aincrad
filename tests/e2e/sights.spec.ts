@@ -41,7 +41,9 @@ test('a place is found on a hunt, not on a map one was given', async ({ page }, 
   expect(await squeezedText(page)).toEqual([]);
   await shot(page, 'sights-field', info.project.name);
 
+  // it is in the record of these six hours; the front page shows the latest few lines of that, and the rest at a touch
   await page.goto('/');
+  await page.getByRole('button', { name: /^지난 기록 \d+개 더 보기$/ }).click();
   await expect(page.getByText('성벽이 보이는 둔덕').first()).toBeVisible();
   await shot(page, 'sights-dashboard', info.project.name);
 });

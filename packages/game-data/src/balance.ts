@@ -411,6 +411,14 @@ export const BALANCE = {
      */
     opening: { leadMs: 250, marginMs: 0, holdMaxMs: 1250, guessMs: 900, guessPerPoint: 30, guessMinMs: 600 },
     punish: { windup: 1.6, swordWindup: 2.4, accuracy: 0.2, technique: 2.35, interrupt: 2.8, combinedCap: 3.2 },
+    /**
+     * The manners of a creature's moves (A86, `MoveManner` in monsters.ts). `blowGapMs`: from one blow of a flurry or a grip to the
+     * next; `braced`: what a guard that has met one blow of a flurry keeps off of each that follows; `covered`: what is left of a
+     * blow against a covered front, or against quills that are up; `astray`: what is left of the chance to get out of the way of a
+     * move that sweeps wide, or of one that comes later than it looks; `returned`: what comes back at the thrower, in ordinary
+     * blows of whoever caught it.
+     */
+    manner: { blowGapMs: 500, braced: 0.85, covered: 0.5, astray: 0.5, returned: 1 },
     /** a monster this many levels above the character counts as "strong" for the engage rule */
     strongLevelGap: 2,
     /** slipping past a monster before it engages is easier than fleeing mid-fight: flee chance × this, capped */
@@ -1464,6 +1472,15 @@ export const ERRAND_LOTS = {
   'f1-floats': { wants: { heronPlume: 6 }, gives: { col: 104, items: { saltTrout: 3 } } },
   'f1-bellows': { wants: { batWing: 6 }, gives: { col: 142 } },
   'f1-picks': { wants: { moleClaw: 5 }, gives: { col: 60, items: { healingPotion: 2 } } },
+  // what the creatures of A86 leave: one a town, but for the first, where the roads of all three first grounds come together
+  'f1-brooms': { wants: { broomTuft: 10 }, gives: { col: 125 } },
+  'f1-weights': { wants: { roundStone: 10 }, gives: { col: 85, items: { healingPotion: 1 } } },
+  'f1-wellrope': { wants: { snakeSkin: 6 }, gives: { col: 120 } },
+  'f1-sickles': { wants: { mantisScythe: 8 }, gives: { col: 110, items: { blackBread: 3 } } },
+  'f1-tents': { wants: { porcupineQuill: 6 }, gives: { col: 158 } },
+  'f1-lids': { wants: { turtleLid: 8 }, gives: { col: 105, items: { highlandStew: 5 } } },
+  'f1-telltales': { wants: { hareFur: 12 }, gives: { col: 120 } },
+  'f1-kites': { wants: { kiteFeather: 8 }, gives: { col: 140 } },
   // the second floor (A54): its materials bring 8 Col each
   'f2-wedges': { wants: { corkVineMaterial: 12 }, gives: { col: 125 } },
   'f2-brushes': { wants: { ledgeJackalMaterial: 12 }, gives: { col: 20, items: { healingPotion: 2 } } },

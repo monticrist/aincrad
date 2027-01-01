@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { DashboardResponse, StageBoutView } from '../../packages/shared/src/index.ts';
 import { advancePinned, openSetting, openView, pickGround, pinOrigin, sidewaysScroll, goAlone } from './fixtures.ts';
 
 /** Pinned character and hunt (dev fixtures); later time skips continue from the activity's stored random state. */
@@ -83,10 +84,22 @@ test('a full party of six meets a full pack on the west field (A34 capacity)', a
   }
   await expect(mixed).toBeVisible();
   await scene.screenshot({ path: `test-results/screens/${project}/pack-mixed.png` });
-  // the end of a fight leaves everything below the stage where it was, the recall button too (six go from one group
-  // straight to the next while they are fresh, so the pause may be a few fights away)
+  // the end of a fight leaves everything below the stage where it was, the recall button too. Six go from one group straight to the
+  // next while they are fresh, so the page is told one of their fights once more, and after it a round in which they meet nobody
+  let told!: DashboardResponse, fight: StageBoutView | undefined;
+  for (let i = 0; i < 20 && !fight; i++) {
+    if (i) await post('/api/dev/advance', { minutes: 1 });
+    told = await (await page.request.get('/api/dashboard?interest=stage')).json() as DashboardResponse;
+    fight = told.character!.activity!.stage!.bouts.find((b) => b.phase === 'hunting' && b.ev[0]?.k === 'enc' && b.ev.at(-1)!.k === 'kill');
+  }
+  const stage = told.character!.activity!.stage!;
+  stage.bouts = [fight!, { ...fight!, at: new Date(Date.parse(fight!.at) + stage.boutMs).toISOString(), ev: [] }];
+  await page.route('**/api/dashboard*', (route) => route.fulfill({ json: told }));
+  await page.reload();
+  await openView(page, '전투');
   const depth = () => page.locator('.stage').evaluate((el) => Math.round(el.getBoundingClientRect().bottom - el.querySelector('canvas')!.getBoundingClientRect().bottom));
+  await expect(page.locator('.stage-log')).toContainText(/\S/, { timeout: 20_000 });
   const during = await depth();
-  await expect(page.locator('.stage-now')).toHaveText(/^(사냥감|쉴 자리)를 찾는 중$/, { timeout: 75_000 });
+  await expect(page.locator('.stage-now')).toHaveText('사냥감을 찾는 중', { timeout: 40_000 });
   expect(await depth()).toBe(during);
 });

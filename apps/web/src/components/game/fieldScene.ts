@@ -1,5 +1,6 @@
 import type { MonsterSprite, StageView, WeaponType } from '@aincrad/shared';
 import { drawOwnLook } from './foeArt.ts';
+import type { Bearing, FoePose } from './foeMotion.ts';
 import { drawSentinel, type axePose } from './sentinel.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -460,11 +461,12 @@ export const BODY_COLOR: Record<Species, string> = {
   spotted: '#b8352f', longhorn: '#35535a', gadfly: '#55525a', buffalo: '#4d4b50', fightingBull: '#5a2a26', bronzeBird: '#a87f3e', mould: '#ded9c6',
   mole: '#51474d', newt: '#5a919c', bat: '#4d3f4b', heron: '#7f93a6', cork: '#8d7255', greatPlant: '#8d2944', boulders: '#7a7f89', ox: '#5b3b2e', oneHorn: '#8f8a80',
   woodWolf: '#6f6353', jackal: '#c08a4e', greyMuzzle: '#6f7782', greenWasp: '#7fae3f', paleWasp: '#dfeaf2',
+  hare: '#b97846', potTurtle: '#475052', marmot: '#947e5e', broomTail: '#62594b', stoneMonkey: '#81715f', kite: '#a95f3a', vineSnake: '#747843', mantis: '#89954b', porcupine: '#48403b', shieldKobold: '#795239',
   cattle: '#7a4b34', bullLord: '#40363f', bullLordHurt: '#40363f', boarLord: '#834837', boarLordBare: '#834837', boarLordRooted: '#834837',
 };
 
 /** Draws one of the newer shapes; false for those drawn by the caller. */
-export function drawCreature(c: Ctx, sprite: Species, step: number, now: number): boolean {
+export function drawCreature(c: Ctx, sprite: Species, step: number, now: number, bearing: Bearing = { tell: 0, bare: false }): boolean {
   if (sprite === 'bird') drawBird(c, step, now);
   else if (sprite === 'beetle') drawBeetle(c, step);
   else if (sprite === 'worm') drawWorm(c, step, now);
@@ -473,7 +475,7 @@ export function drawCreature(c: Ctx, sprite: Species, step: number, now: number)
   else if (sprite === 'cattle') drawCattle(c, step);
   else if (sprite === 'bullLord' || sprite === 'bullLordHurt') drawBullLord(c, step, sprite === 'bullLordHurt');
   else if (sprite === 'boarLord' || sprite === 'boarLordBare' || sprite === 'boarLordRooted') drawBoarLord(c, step, now, sprite);
-  else return drawOwnLook(c, sprite, step, now, ({ coat, dark, lit }, shade) => { cattleLegs(c, shade, step); tail(c, shade, '#17100f', step); cattleBody(c, coat, dark, lit); });
+  else return drawOwnLook(c, sprite, step, now, bearing, ({ coat, dark, lit }, shade) => { cattleLegs(c, shade, step); tail(c, shade, '#17100f', step); cattleBody(c, coat, dark, lit); });
   return true;
 }
 
@@ -515,15 +517,15 @@ export function drawQuadruped(c: Ctx, sprite: 'beast' | 'canine' | 'goat', step:
 }
 
 export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: number, flash: boolean, moving: boolean, lift=0, recoil=0,
-  footprint?: { w: number; h: number }, sentinel?:ReturnType<typeof axePose>, variant?: 'fruit' | 'flower') {
+  footprint?: { w: number; h: number }, sentinel?:ReturnType<typeof axePose>, variant?: 'fruit' | 'flower', pose?: FoePose) {
   c.save(); c.translate(at.x,at.y); c.scale(scale,scale);
   // the ground shadow: the sprite's own size, or (combat stage) the body's real footprint in this figure's units
   if (footprint) oval(c,'#29334561',0,1,footprint.w,footprint.h);
   else oval(c,'#29334561',0,1,26-lift*0.3,7-lift*0.09);
   const step = moving ? Math.sin(now/58) : 0;
   c.translate(0,-Math.abs(step)*3 + Math.cos(now/245)-lift);
-  c.rotate(recoil*0.19);
-  c.scale(1+recoil*0.10,1-recoil*0.10);
+  c.rotate(recoil*0.19+(pose?.turn ?? 0));
+  c.scale((1+recoil*0.10)*(pose ? pose.long*pose.face : 1),(1-recoil*0.10)*(pose ? 2-pose.long : 1));
   if (sentinel) drawSentinel(c,sentinel,step,flash);
   else if (sprite === 'insect') {
     drawWasp(c);
@@ -559,7 +561,7 @@ export function drawFoe(c: Ctx, at: Point, scale: number, sprite: Species, now: 
     oval(c,'#a46444',-4,-42,12,12);
     poly(c,'#894936',-9,-48,-19,-59,2,-50,11,-61,7,-43);
     oval(c,'#ffd07f',-10,-43,2,1.5);
-  } else if (!drawCreature(c, sprite, step, now)) {
+  } else if (!drawCreature(c, sprite, step, now, pose)) {
     drawQuadruped(c, sprite === 'canine' || sprite === 'goat' ? sprite : 'beast', step);
   }
   if (flash) oval(c,'#ffefbf88',-1,-22,25,18);

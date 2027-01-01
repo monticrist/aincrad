@@ -25,13 +25,16 @@ Helpers: `tests/e2e/fixtures.ts` (`pinOrigin`, `advancePinned`). Seeds in use:
 | `familiarity.spec.ts` | 2 | survives the one-minute hunt, attacked by a fang |
 | `party-hunting.spec.ts` | 3 | the party survives the field hunts; later skips continue from the stored state |
 | `milestone3.spec.ts` | 3 | the ten-minute scouting trip reaches town safely |
-| `monster-rules.spec.ts` | 3 | the scout sights a Frenzy Boar |
+| `monster-rules.spec.ts` | 10 | a minute of scouting shows the boar and its charge, and the way home is survived (picked anew for A86: what lives on the west field decides it) |
 | `party-pack.spec.ts` | 3 | the six-member party meets a full pack |
+| `attitude.spec.ts` | 7 | a leader is on the stage within ten minutes and beaten five minutes later, and the hunt goes on (picked anew for A86) |
+| `away.spec.ts` | 31 | five hours for two in which one of them comes down to a good quarter, and the hunt goes on (picked anew for A86) |
 
 `apps/server/test/dev-fixture.api.test.ts` checks the death seed (identical death twice, real monster blow, retained
 knowledge), the guards, and that two fixed seeds leave the outskirts alive by panic flight / rational withdrawal with
 every threshold at 0. If a rule or balance change alters an outcome, that test or the e2e spec fails loudly; re-pick
-the seed with the same route sequence. Never weaken the rules or the assertions to keep a seed.
+the seed with the same route sequence, and try it at many hours over some days: the grounds change with the clock (A55), and a
+seed that holds now may not hold tonight. Never weaken the rules or the assertions to keep a seed.
 
 ## Silent exit 127
 

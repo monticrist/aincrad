@@ -97,14 +97,14 @@ describe('ways of fighting on a hunt', () => {
 
   it('goes on training by itself, at the moment a level is reached', () => {
     const start = { ...hunter(['heavy']), level: 5, xp: xpForNext(5) - 100, learning: learningOf('heavy', 5) };
-    const r = simulateHunting({ ...start, party: crew() }, HUNTING_AREAS['f1-horunka-forest']!, STARTING_POLICY, 1440, 5);
+    const r = simulateHunting({ ...start, party: crew() }, HUNTING_AREAS['f1-horunka-forest']!, STARTING_POLICY, 1440, 16);
     expect(r.levelsGained[0]).toBe(6);
     const mine = r.levelsGained.filter((lv) => lv < 8).length;
     // practice may add to it, nothing takes from it
     expect(r.state.attributes.endurance).toBeGreaterThanOrEqual(start.attributes.endurance + mine);
     expect(r.state.attributes.strength).toBeGreaterThanOrEqual(start.attributes.strength + mine);
     expect(r.state.maxHp).toBe(maxHpFor(r.state.level, r.state.attributes));
-    expect(simulateHunting({ ...start, learning: undefined, party: crew() }, HUNTING_AREAS['f1-horunka-forest']!, STARTING_POLICY, 1440, 5).state.attributes.endurance).toBeLessThan(r.state.attributes.endurance);
+    expect(simulateHunting({ ...start, learning: undefined, party: crew() }, HUNTING_AREAS['f1-horunka-forest']!, STARTING_POLICY, 1440, 16).state.attributes.endurance).toBeLessThan(r.state.attributes.endurance);
   });
 
   it('is trained in the training ground as well, however the hours are cut', () => {

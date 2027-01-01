@@ -2,7 +2,7 @@ import { BEAST_MONSTERS } from './fieldBeasts.ts';
 import { UPPER_MONSTERS } from './upperFloors.ts';
 import type { MonsterRoleId } from './monsterRoles.ts';
 import type { AttackPattern, AttackProfile } from './attacks.ts';
-import type { MonsterBody, MonsterSprite } from '@aincrad/shared';
+import type { FoeMotion, MonsterBody, MonsterSprite, MoveManner } from '@aincrad/shared';
 
 export type MonsterAbilityKind = 'charge' | 'acidSpit' | 'packHowl' | 'arcCut' | 'heavyCleave' | 'lordSweep' | 'lordLeap' | 'fieldMove';
 
@@ -19,8 +19,28 @@ export interface MoveTiming {
   breakable: boolean;
 }
 
+/**
+ * A front nothing much gets through (A86): whoever the creature faces does little to it, except while it winds up a blow or has
+ * been thrown off balance. Whoever stands at its side hits it as anything else. Learned by hitting it, or by watching it.
+ */
+export interface MonsterFront {
+  id: string;
+  nameKo: string;
+  factKo: string;
+  /** how likely it is noticed by whoever only watches */
+  chance: number;
+}
+
 export interface MonsterAbility {
   fieldEffect?: 'web' | 'foam' | 'lure' | 'snatch';
+  /** how it comes, where that asks for an answer of its own (A86) */
+  manner?: MoveManner;
+  /** `flurry` and `grip`: so many blows, each with the move's `power` */
+  blows?: number;
+  /** done at most so often in one fight */
+  limit?: number;
+  /** what it looks like, where neither its manner nor the kind of its attack says so */
+  seenAs?: FoeMotion;
   id: string;
   kind: MonsterAbilityKind;
   /** Weapon technique: exposed during preparation and recovery, interrupts other techniques. */
@@ -95,6 +115,10 @@ export interface MonsterDef {
   chief?: true;
   nativeFloor?: number;
   hintKo?: string;
+  /** the fact its hint waits for, as in `monster:<id>:<fact>`, where its role's (monsterRoles.ts) does not fit */
+  hintAt?: string;
+  /** the side it turns to whoever it fights is covered (A86) */
+  front?: MonsterFront;
   role: MonsterRoleId;
   stats: MonsterStats;
   /**
@@ -352,7 +376,7 @@ export const MONSTERS: Record<string, MonsterDef> = {
     attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 750, recoverMs: 700, breakable: true },
     affinity: { thrust: 1.3, charge: 1.3, slash: 1.05 },
     hintKo: '줄을 돌리기 시작하면 찌르기나 돌진으로 단숨에 거리를 지우세요.',
-    abilities: [{ id: 'stoneVolley', kind: 'fieldMove', attack: { pattern: 'strike', weapon: null }, nameKo: '연속 투석', factKo: '줄을 머리 위로 크게 돌린 뒤 돌을 잇달아 던진다. 도는 동안 소드 스킬로 끊을 수 있다.',
+    abilities: [{ id: 'stoneVolley', kind: 'fieldMove', manner: 'thrown', attack: { pattern: 'strike', weapon: null }, nameKo: '연속 투석', factKo: '줄을 머리 위로 크게 돌린 뒤 돌을 잇달아 던진다. 도는 동안 소드 스킬로 끊을 수 있다. 막거나 쳐낸 돌은 던진 쪽으로 되돌아간다.',
       chance: 0.24, power: 1.7, telegraphed: true, timing: { windupMs: 1200, recoverMs: 1000, breakable: true } }],
   },
   swampKoboldTrapper: {
@@ -389,6 +413,123 @@ export const MONSTERS: Record<string, MonsterDef> = {
     hintKo: '날붙이가 미끄러집니다. 타격과 내려찍기로 금을 내세요.',
     abilities: [{ id: 'heavyCleave', kind: 'heavyCleave', attack: { pattern: 'slam', weapon: null }, nameKo: '바위 주먹', factKo: '두 팔을 하나로 뭉쳐 내려찍는다. 준비는 길지만 끊기지 않는다. 내려찍은 뒤 팔을 푸는 동안 빈틈이 크다.',
       chance: 0.2, power: 2.2, telegraphed: true, timing: { windupMs: 1300, recoverMs: 1700, breakable: false } }],
+  },
+  /* ---- the ten that make the grounds of floor 1 differ (A86, C48): ours. Each teaches one thing, most by the manner of its move, and
+     is met on one ground only. The first of a pair teaches it where it costs little, and the second asks for it again: the turtle and
+     the shield, the monkey and the slinger, the marmot and the wolves of the forest, the kite and the porcupine. */
+  drumHare: {
+    role: 'skirmisher', id: 'drumHare', nameKo: '장단토끼', sprite: 'beast', art: 'hare', canon: false, canonRef: ['C48'],
+    stats: { quickness: 9, footwork: 8, precision: 3, deception: 2, poise: 2, pressure: 4 },
+    level: 1, hp: 42, atk: 6, def: 0, intervalMs: 2400, evasion: 0.05, pursuit: 0.08,
+    field: { hp: 42, atk: 19, intervalMs: 1800 }, xp: 10, col: [3, 7], drops: [{ itemId: 'hareFur', chance: 0.3 }],
+    attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 450, recoverMs: 550, breakable: true },
+    affinity: { sweep: 1.3, slash: 1.1, thrust: 0.85 },
+    hintKo: '하나를 피해도 다음이 옵니다. 방어 위주로 세 번을 다 받아 낸 뒤에 치세요.', hintAt: 'ability:drumRoll',
+    abilities: [{ id: 'drumRoll', kind: 'fieldMove', manner: 'flurry', blows: 3, attack: { pattern: 'strike', weapon: null }, nameKo: '앞발 북장단', factKo: '뒷발로 일어서서 앞발로 세 번을 잇달아 두드린다. 한 대는 가볍지만, 하나를 피해도 다음이 온다. 한 번 막아 내면 그대로 나머지도 막는다. 두드리는 도중에 소드 스킬로 끊으면 나머지는 오지 않는다.',
+      chance: 0.6, power: 0.65, telegraphed: true, timing: { windupMs: 700, recoverMs: 1100, breakable: true } }],
+  },
+  lidTurtle: {
+    role: 'bulwark', id: 'lidTurtle', nameKo: '솥뚜껑자라', sprite: 'beast', art: 'potTurtle', canon: false, canonRef: ['C48'],
+    stats: { quickness: 2, footwork: 1, precision: 9, deception: 4, poise: 13, pressure: 5 },
+    level: 2, hp: 70, atk: 9, def: 2, intervalMs: 3000, evasion: 0, pursuit: 0,
+    field: { hp: 44, atk: 27, intervalMs: 2600 }, xp: 15, col: [5, 10], drops: [{ itemId: 'turtleLid', chance: 0.3 }],
+    attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 900, recoverMs: 800, breakable: true },
+    front: { id: 'potLid', nameKo: '솥뚜껑 등딱지', chance: 0.5,
+      factKo: '등딱지를 앞세우고 있을 때 앞에서 치면 절반만 들어간다. 물려고 목을 내밀 때와 균형을 잃었을 때는 제대로 들어간다. 등딱지는 제가 보는 쪽만 막으므로, 곁에 선 사람은 막지 못한다.' },
+    affinity: { thrust: 1.25, strike: 1.1, slash: 0.85, sweep: 0.75 },
+    hintKo: '등딱지를 앞세우면 아무리 쳐도 반만 들어갑니다. 목을 내밀 때를 노리세요.', hintAt: 'ability:potLid',
+    abilities: [{ id: 'longNeck', seenAs: 'snap', kind: 'fieldMove', attack: { pattern: 'bite', weapon: 'fangs' }, nameKo: '목 길게 뻗기', factKo: '목을 등딱지 길이만큼 뽑아 깊이 문다. 준비가 아주 길고, 그동안 목이 다 드러난다. 소드 스킬로 끊을 수 있다.',
+      chance: 0.25, power: 1.7, telegraphed: true, timing: { windupMs: 1300, recoverMs: 1200, breakable: true } }],
+  },
+  whistleMarmot: {
+    role: 'commander', id: 'whistleMarmot', nameKo: '휘파람마멋', sprite: 'beast', art: 'marmot', canon: false, canonRef: ['C48'],
+    stats: { quickness: 7, footwork: 6, precision: 5, deception: 10, poise: 3, pressure: 3 },
+    level: 2, hp: 46, atk: 7, def: 0, intervalMs: 2150, evasion: 0.04, pursuit: 0.04,
+    field: { hp: 40, atk: 20, intervalMs: 1750 }, xp: 12, col: [4, 8], drops: [{ itemId: 'hoardBeans', chance: 0.4 }],
+    attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 450, recoverMs: 550, breakable: true },
+    affinity: { charge: 1.3, thrust: 1.2, strike: 1.1, sweep: 0.85 },
+    hintKo: '곧게 일어서면 동무를 부르려는 것입니다. 다 불기 전에 소드 스킬로 끊으세요.', hintAt: 'ability:lookoutWhistle',
+    abilities: [{ id: 'lookoutWhistle', kind: 'packHowl', limit: 2, attack: null, nameKo: '파수 휘파람', factKo: '두 발로 곧게 서서 길게 휘파람을 분다. 다 불고 나면 싸움 뒤에 동무가 하나 더 나온다. 부는 동안 소드 스킬을 맞히면 끊긴다.',
+      chance: 0.28, power: 0, telegraphed: true, timing: { windupMs: 1400, recoverMs: 900, breakable: true } }],
+  },
+  broomTail: {
+    role: 'skirmisher', id: 'broomTail', nameKo: '빗자루꼬리', sprite: 'beast', art: 'broomTail', canon: false, canonRef: ['C48'],
+    stats: { quickness: 5, footwork: 10, precision: 4, deception: 3, poise: 8, pressure: 6 },
+    level: 2, hp: 66, atk: 8, def: 2, intervalMs: 2300, evasion: 0.03, pursuit: 0.08,
+    field: { hp: 54, atk: 24, intervalMs: 1850 }, xp: 17, col: [6, 10], drops: [{ itemId: 'broomTuft', chance: 0.3 }],
+    attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 500, recoverMs: 600, breakable: true },
+    affinity: { thrust: 1.25, slam: 1.15, slash: 0.85 },
+    hintKo: '몸을 틀면 꼬리로 둘레를 씁니다. 비킬 자리가 없으니 방어 위주로 받아 내세요.', hintAt: 'ability:tailSweep',
+    abilities: [{ id: 'tailSweep', kind: 'fieldMove', manner: 'wide', attack: { pattern: 'sweep', weapon: null }, nameKo: '꼬리 비질', factKo: '몸을 반 바퀴 틀어 굵은 꼬리로 둘레를 쓸어 낸다. 옆으로 비켜도 꼬리가 닿으니 피하기 어렵다. 막거나 쳐내면 그 자리에서 멎는다.',
+      chance: 0.34, power: 1.5, telegraphed: true, timing: { windupMs: 950, recoverMs: 1050, breakable: true } }],
+  },
+  rockMonkey: {
+    role: 'stinger', id: 'rockMonkey', nameKo: '돌팔매원숭이', sprite: 'beast', art: 'stoneMonkey', canon: false, canonRef: ['C48'],
+    stats: { quickness: 7, footwork: 9, precision: 13, deception: 8, poise: 4, pressure: 5 },
+    level: 3, hp: 62, atk: 10, def: 1, intervalMs: 2200, evasion: 0.06, pursuit: 0.12,
+    field: { hp: 56, atk: 25, intervalMs: 1800 }, xp: 18, col: [5, 11], drops: [{ itemId: 'roundStone', chance: 0.32 }],
+    attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 500, recoverMs: 550, breakable: true },
+    affinity: { charge: 1.3, strike: 1.2, sweep: 0.85 },
+    hintKo: '던진 돌은 막거나 쳐내면 되돌아갑니다. 방어 위주로 서서 제 돌에 맞게 하세요.', hintAt: 'ability:stoneThrow',
+    abilities: [{ id: 'stoneThrow', kind: 'fieldMove', manner: 'thrown', attack: { pattern: 'strike', weapon: null }, nameKo: '돌팔매', factKo: '비탈로 물러나 돌을 주워 들고, 무게를 한 번 재어 본 뒤에 던진다. 멀찍이 서서 던지므로 끊을 수 없다. 막거나 쳐낸 돌은 되돌아가 제가 맞는다.',
+      chance: 0.45, power: 1.35, telegraphed: true, timing: { windupMs: 900, recoverMs: 900, breakable: false } }],
+  },
+  napeKite: {
+    role: 'stinger', id: 'napeKite', nameKo: '뒷덜미솔개', sprite: 'bird', art: 'kite', canon: false, canonRef: ['C48'],
+    stats: { quickness: 12, footwork: 11, precision: 9, deception: 7, poise: 2, pressure: 5 },
+    level: 3, hp: 52, atk: 9, def: 0, intervalMs: 2400, evasion: 0.06, pursuit: 0.16,
+    field: { hp: 46, atk: 25, intervalMs: 2000 }, xp: 16, col: [4, 9], drops: [{ itemId: 'kiteFeather', chance: 0.3 }],
+    attack: { pattern: 'thrust', weapon: null }, timing: { windupMs: 450, recoverMs: 550, breakable: true },
+    affinity: { thrust: 1.25, sweep: 1.15, slam: 0.75 },
+    hintKo: '떠오르면 헛치지 말고 기다렸다가, 내려앉아 날개를 접는 동안 치세요.', hintAt: 'ability:napeDive',
+    abilities: [{ id: 'napeDive', kind: 'fieldMove', manner: 'aloft', attack: { pattern: 'slam', weapon: null }, nameKo: '뒷덜미 덮치기', factKo: '소리 없이 높이 떠올랐다가 등 뒤에서 뒷덜미로 내리꽂는다. 떠 있는 동안은 무엇도 닿지 않는다. 내려앉으면 날개를 접을 때까지 크게 빈다.',
+      chance: 0.38, power: 1.5, telegraphed: true, timing: { windupMs: 1250, recoverMs: 1500, breakable: false } }],
+  },
+  vineSnake: {
+    role: 'skirmisher', id: 'vineSnake', nameKo: '덩굴뱀', sprite: 'worm', art: 'vineSnake', canon: false, canonRef: ['C48'],
+    stats: { quickness: 9, footwork: 7, precision: 8, deception: 13, poise: 5, pressure: 12 },
+    level: 4, hp: 84, atk: 11, def: 1, intervalMs: 2100, evasion: 0.05, pursuit: 0.08,
+    field: { hp: 66, atk: 24, intervalMs: 1700 }, xp: 29, col: [8, 16], drops: [{ itemId: 'snakeSkin', chance: 0.3 }],
+    attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 350, recoverMs: 500, breakable: true },
+    affinity: { slash: 1.3, sweep: 1.1, strike: 0.8 },
+    hintKo: '덩굴이 저 혼자 흔들리면 감으러 옵니다. 회피 위주로 빠져나오고, 감기면 소드 스킬로 끊으세요.', hintAt: 'ability:coil',
+    abilities: [{ id: 'coil', kind: 'fieldMove', manner: 'grip', blows: 3, attack: { pattern: 'strike', weapon: null }, nameKo: '똬리 조이기', factKo: '덩굴인 척 늘어져 있다가 몸을 감고 세 번 죈다. 막을 수 없고, 한번 감기면 남은 것도 피하지 못한다. 처음에 비켜서면 빈 똬리만 남는다. 감긴 뒤에는 소드 스킬로 끊으면 풀린다.',
+      chance: 0.3, power: 0.7, unblockable: true, telegraphed: true, timing: { windupMs: 850, recoverMs: 1000, breakable: true } }],
+  },
+  pauseMantis: {
+    role: 'bruiser', id: 'pauseMantis', nameKo: '뜸들이사마귀', sprite: 'insect', art: 'mantis', canon: false, canonRef: ['C48'],
+    stats: { quickness: 8, footwork: 5, precision: 10, deception: 16, poise: 4, pressure: 6 },
+    level: 3, hp: 58, atk: 10, def: 1, intervalMs: 2450, evasion: 0.04, pursuit: 0.06,
+    field: { hp: 46, atk: 24, intervalMs: 2050 }, xp: 19, col: [5, 11], drops: [{ itemId: 'mantisScythe', chance: 0.3 }],
+    attack: { pattern: 'slash', weapon: null }, timing: { windupMs: 500, recoverMs: 600, breakable: true },
+    affinity: { strike: 1.25, slam: 1.15, slash: 0.8 },
+    hintKo: '낫을 들고 멈추면 아직 아닙니다. 한 박자 더 기다렸다 움직이세요.', hintAt: 'ability:heldCut',
+    abilities: [{ id: 'heldCut', kind: 'fieldMove', manner: 'late', attack: { pattern: 'slash', weapon: null }, nameKo: '뜸 들인 낫질', factKo: '낫을 치켜든 채 멈춘다. 지금이다 싶을 때는 오지 않고, 한 박자 뒤에 벤다. 이 버릇을 추론하기 전에는 먼저 움직였다가 베이고, 알고 나면 보고 피할 수 있다.',
+      chance: 0.36, power: 1.8, telegraphed: true, timing: { windupMs: 1500, recoverMs: 1000, breakable: false } }],
+  },
+  burrPorcupine: {
+    role: 'bulwark', id: 'burrPorcupine', nameKo: '밤송이호저', sprite: 'beast', art: 'porcupine', canon: false, canonRef: ['C48'],
+    stats: { quickness: 4, footwork: 5, precision: 7, deception: 7, poise: 14, pressure: 15 },
+    level: 5, hp: 108, atk: 14, def: 2, intervalMs: 2500, evasion: 0.02, pursuit: 0.05,
+    field: { hp: 88, atk: 28, intervalMs: 2000 }, xp: 43, col: [12, 23], drops: [{ itemId: 'porcupineQuill', chance: 0.32 }],
+    attack: { pattern: 'bite', weapon: 'fangs' }, timing: { windupMs: 550, recoverMs: 650, breakable: true },
+    affinity: { strike: 1.25, thrust: 1.15, slash: 0.8, sweep: 0.85 },
+    hintKo: '가시를 세우면 손을 멈추고, 들이받은 뒤 가시를 눕히는 동안 치세요.', hintAt: 'ability:quillBack',
+    abilities: [{ id: 'quillBack', kind: 'fieldMove', manner: 'bristle', attack: { pattern: 'charge', weapon: null }, nameKo: '가시 등 들이받기', factKo: '등을 돌리고 가시를 세워 두 배로 부푼 뒤 뒷걸음으로 들이받는다. 가시를 세운 동안은 어디를 쳐도 절반만 들어간다. 들이받고 나면 가시를 눕히느라 크게 빈다.',
+      chance: 0.36, power: 1.6, telegraphed: true, timing: { windupMs: 1200, recoverMs: 1400, breakable: false } }],
+  },
+  koboldShieldbearer: {
+    role: 'bulwark', id: 'koboldShieldbearer', nameKo: '코볼트 방패잡이', sprite: 'humanoid', art: 'shieldKobold', canon: false, canonRef: ['C48'],
+    stats: { quickness: 5, footwork: 6, precision: 8, deception: 4, poise: 17, pressure: 12 },
+    level: 6, hp: 160, atk: 17, def: 4, intervalMs: 2500, evasion: 0.01, pursuit: 0.08,
+    field: { hp: 105, atk: 25, intervalMs: 1900 }, xp: 60, col: [20, 38], drops: [{ itemId: 'koboldScrap', chance: 0.35 }],
+    attack: { pattern: 'strike', weapon: null }, timing: { windupMs: 600, recoverMs: 700, breakable: true },
+    front: { id: 'shieldWall', nameKo: '앞세운 방패', chance: 0.5,
+      factKo: '방패가 보는 쪽에서 치면 절반만 들어간다. 밀치려고 방패를 내릴 때와 균형을 잃었을 때는 제대로 들어간다. 방패는 하나뿐이라, 곁에 선 사람은 막지 못한다.' },
+    affinity: { slam: 1.3, strike: 1.2, slash: 0.75 },
+    hintKo: '방패를 보고 치면 반만 들어갑니다. 동료에게 앞을 맡기고 옆에서 치거나, 방패를 내릴 때 치세요.', hintAt: 'ability:shieldWall',
+    abilities: [{ id: 'shieldShove', kind: 'fieldMove', attack: { pattern: 'strike', weapon: null }, nameKo: '방패째 밀치기', factKo: '방패를 한 뼘 내렸다가 몸무게를 실어 밀어붙인다. 내린 동안은 방패 위로 칼이 들어가고, 소드 스킬로 끊을 수 있다.',
+      chance: 0.26, power: 1.6, telegraphed: true, timing: { windupMs: 1000, recoverMs: 1100, breakable: true } }],
   },
   /* ---- the named ones of floor 1's stories (A47). They stand on no ground's table: only whoever is after them meets them. */
   greyMuzzle: {
@@ -500,6 +641,18 @@ export function bossPhases(m: MonsterDef): { id: string; atHp: number; nameKo: s
 /** A boss phase by id, including its raid waves (their names and facts). */
 export function phaseNameKo(m: MonsterDef | undefined, phaseId: string): string {
   return m?.phases?.find((p) => p.id === phaseId)?.nameKo ?? m?.raidWaves?.waves.find((w) => w.id === phaseId)?.nameKo ?? '';
+}
+
+/** What it is known for besides its ordinary attack: a covered front (A86), then its moves. Each is a fact of its own, `ability:<id>`. */
+export const habitsOf = (m: MonsterDef): readonly (MonsterFront | MonsterAbility)[] => (m.front ? [m.front, ...m.abilities] : m.abilities);
+
+/** Those manners that are seen on the stage as something else than the kind of the attack. */
+const SEEN_AS: Partial<Record<MoveManner, FoeMotion>> = { flurry: 'drum', grip: 'wrap', wide: 'whirl', late: 'hold', aloft: 'plunge', bristle: 'quills', thrown: 'throw' };
+const shapeOf = (p: AttackPattern): FoeMotion => (p === 'charge' ? 'rush' : p);
+/** How an attack looks to whoever stands before it, whether or not there is a name for it: `null` for the ordinary one. */
+export function motionOf(m: MonsterDef, abilityId: string | null): FoeMotion {
+  const move = m.abilities.find((a) => a.id === abilityId);
+  return move?.seenAs ?? (move?.manner && SEEN_AS[move.manner]) ?? (!move ? shapeOf(m.attack.pattern) : move.attack ? shapeOf(move.attack.pattern) : 'call');
 }
 
 /** Field cadence is independent of raid and duel presets. */
