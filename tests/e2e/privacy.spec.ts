@@ -31,4 +31,6 @@ test('the privacy page is there for everybody', async ({ page }, info) => {
   await expect(page.getByRole('heading', { level: 1, name: '개인정보처리방침' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: '개인정보처리방침' })).toBeVisible();
+  // the page shows before it has heard who is asking: an answer still on its way is nobody's fault
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
