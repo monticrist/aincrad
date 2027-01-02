@@ -10,6 +10,7 @@ import { buildApp } from '../src/app.ts';
 import { loadConfig } from '../src/config.ts';
 import { backUp, readBackup, restore, type Sql } from '../src/db/backup.ts';
 import { migrationsFolder, openDb } from '../src/db/client.ts';
+import { keepBefore, keptCopies } from '../src/db/beforehand.ts';
 import { seedWorld } from '../src/db/seed.ts';
 import { settleNpcCareers } from '../src/services/npcCareer.ts';
 
@@ -112,7 +113,8 @@ it('a file that is cut short, changed or somebody else\'s is refused, and leaves
   await target.leave();
 });
 
-it('a copy of an older version is put back as that one had it, and brought up to date by the server', async () => {
+/** the game as it was before there were letters between parties, with one account; and the last migration it had */
+async function older() {
   const history = readMigrationFiles({ migrationsFolder: migrationsFolder() }), then = history.findIndex((m) => m.sql.some((s) => s.includes('CREATE TABLE "party_letters"')));
   const old = await empty();
   await old.sql.query('create schema drizzle');
@@ -122,6 +124,21 @@ it('a copy of an older version is put back as that one had it, and brought up to
     await old.sql.query('insert into drizzle.__drizzle_migrations (hash, created_at) values ($1, $2)', [m.hash, m.folderMillis]);
   }
   await old.sql.query(`insert into accounts (display_name) values ('옛사람')`);
+  return { ...old, migration: history[then - 1]!.folderMillis };
+}
+/** a look into a database nobody has open just now */
+async function look<T>(url: string, at: (sql: Sql) => Promise<T>): Promise<T> {
+  if (process.env.TEST_DATABASE_URL) {
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    try { return await at({ query: (text, params) => client.query(text, params) }); } finally { await client.end(); }
+  }
+  const db = new PGlite(url.slice('pglite://'.length));
+  try { return await at({ query: async (text, params) => db.query<Record<string, unknown>>(text, params) }); } finally { await db.close(); }
+}
+
+it('a copy of an older version is put back as that one had it, and brought up to date by the server', async () => {
+  const old = await older();
   const at = join(folder, 'old.gz');
   await backUp(old.sql, at);
   await old.leave();
@@ -136,4 +153,50 @@ it('a copy of an older version is put back as that one had it, and brought up to
     expect((await target2.query('select count(*)::int as n from party_letters')).rows).toEqual([{ n: 0 }]);
     await target2.close();
   }
+});
+
+it('the server lays a copy beside the tables before it changes them, and the way back is the same as from a file', async () => {
+  const old = await older();
+  await old.leave();
+  await (await openDb(old.url)).close();
+  const at = join(folder, 'before.gz');
+  await look(old.url, async (sql) => {
+    const copies = await keptCopies(sql);
+    expect(copies).toMatchObject([{ migration: old.migration }]);
+    // the version after it does harm
+    await sql.query(`update accounts set display_name = '망가진 이름'`);
+    expect((await backUp(sql, at, copies[0])).accounts!.rows).toBe(1);
+  });
+  const target = await empty();
+  await restore(target.sql, at);
+  expect((await target.sql.query('select display_name from accounts')).rows).toEqual([{ display_name: '옛사람' }]);
+  await target.leave();
+  await (await openDb(target.url)).close();
+
+  // where nothing is to change no copy is made, and after two weeks it is let go
+  await (await openDb(old.url)).close();
+  await look(old.url, async (sql) => {
+    expect(await keptCopies(sql)).toHaveLength(1);
+    expect(await keepBefore(sql, migrationsFolder(), Date.now() + 13 * 86_400_000)).toBeNull();
+    expect(await keptCopies(sql)).toHaveLength(1);
+    await keepBefore(sql, migrationsFolder(), Date.now() + 15 * 86_400_000);
+    expect(await keptCopies(sql)).toEqual([]);
+  });
+});
+
+it('where no copy can be made nothing is changed, and of one version only the last copy stays', async () => {
+  const old = await older();
+  const full: Sql = { query: async (text, params) => { if (/^create table "before/.test(text)) throw new Error('disk full'); return old.sql.query(text, params); } };
+  await expect(keepBefore(full, migrationsFolder())).rejects.toThrow('disk full');
+  expect(await keptCopies(old.sql)).toEqual([]);
+  const first = await keepBefore(old.sql, migrationsFolder(), Date.now() - 60_000), second = await keepBefore(old.sql, migrationsFolder());
+  expect(second!.schema).not.toBe(first!.schema);
+  expect(await keptCopies(old.sql)).toEqual([second]);
+  await old.leave();
+  // and a new game has nothing to keep
+  const fresh = await empty();
+  expect(await keepBefore(fresh.sql, migrationsFolder())).toBeNull();
+  await fresh.leave();
+  await (await openDb(fresh.url)).close();
+  expect(await look(fresh.url, keptCopies)).toEqual([]);
 });

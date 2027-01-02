@@ -2,6 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import { keepBefore, type Kept } from './beforehand.ts';
 import * as schema from './schema.ts';
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -71,6 +72,8 @@ function startingOver(db: Db): Db {
   return db;
 }
 
+const told = (kept: Kept | null) => { if (kept) console.log(`the tables are about to change: a copy of them is kept in ${kept.schema}`); };
+
 /**
  * DATABASE_URL:
  *   postgres://… or postgresql://…   → node-postgres pool (production)
@@ -93,6 +96,7 @@ export async function openDb(url: string, opts: { migrate?: boolean; waitMs?: nu
     }
     const db = drizzle(client, { schema }) as unknown as Db;
     if (migrate) {
+      told(await keepBefore({ query: async (text, params) => client.query<Record<string, unknown>>(text, params) }, migrationsFolder()));
       const { migrate: run } = await import('drizzle-orm/pglite/migrator');
       await run(db as never, { migrationsFolder: migrationsFolder() });
     }
@@ -120,6 +124,13 @@ export async function openDb(url: string, opts: { migrate?: boolean; waitMs?: nu
     }
     const db = startingOver(drizzle(pool, { schema }) as unknown as Db);
     if (migrate) {
+      try {
+        const one = await pool.connect();
+        try { told(await keepBefore(one, migrationsFolder())); } finally { one.release(); }
+      } catch (err) {
+        await pool.end();
+        throw err;
+      }
       const { migrate: run } = await import('drizzle-orm/node-postgres/migrator');
       await run(db as never, { migrationsFolder: migrationsFolder() });
     }

@@ -264,6 +264,12 @@ Why: the user found that stress rose too little for what fighting is. Rules: [GA
 - [x] Floor 1, the camps, the food and the nights measured again ([FIRST_FLOOR_FIELD.md](FIRST_FLOOR_FIELD.md), [LIFE_SKILLS.md](LIFE_SKILLS.md)); the companions' own lives come out the same.
 - [x] The setting of a hunt and the workshop say that every fight costs something, even against the weak.
 
+## A copy before the tables change (2027-01-02)
+Why: a deployment should not hang on somebody pasting the database's address, and the free plan makes no backups.
+- [x] The server copies every table beside itself before it applies migrations, all of one moment, and does not start if it cannot ([DEPLOYMENT.md](DEPLOYMENT.md#backups)).
+- [x] `npm run db:backup -- before` takes the last copy out as a file, which is restored like any other; tested on the embedded database and, in the workflow, on PostgreSQL 17.
+- [x] Rehearsed on the live data of 2026-12-31: 35 tables and 694 rows kept, then migration 0040.
+
 ## Stress weakens (A88, 2027-01-01)
 Why: the user wanted a reason to manage stress: an exponential penalty in percent on all abilities. Rules and curve: [GAME_DESIGN §5.1.0a](GAME_DESIGN.md#strain-weakens-a88).
 - [x] Attributes, attack and armour of hunters and companions, in hunts (`hunt-4`), matches and raids; maximum HP, what was learnt and old battles stay.

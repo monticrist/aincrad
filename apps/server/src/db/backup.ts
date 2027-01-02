@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createGunzip, createGzip, type Gunzip } from 'node:zlib';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
 import { migrationsFolder } from './client.ts';
+import type { Kept } from './beforehand.ts';
 
 /**
  * A copy of the whole game in one file, without PostgreSQL's own tools: for a host that makes none (Render's free plan), and to
@@ -27,8 +28,8 @@ class Tally {
   get result() { return { rows: this.rows, sum: this.sum.toString(16) }; }
 }
 
-async function tablesOf(db: Sql): Promise<string[]> {
-  const { rows } = await db.query(`select tablename from pg_tables where schemaname = 'public' order by tablename`);
+async function tablesOf(db: Sql, schema = 'public'): Promise<string[]> {
+  const { rows } = await db.query('select tablename from pg_tables where schemaname = $1 order by tablename', [schema]);
   return rows.map((r) => String(r.tablename));
 }
 
@@ -49,10 +50,10 @@ async function* linesOf(text: AsyncIterable<string>): AsyncGenerator<string> {
 }
 
 /** Everything as it is at one moment, while the game goes on. Changes nothing. */
-async function* rowsOf(db: Sql, each: (table: string) => void): AsyncGenerator<[table: string, row: string]> {
-  for (const table of await tablesOf(db)) {
+async function* rowsOf(db: Sql, each: (table: string) => void, schema = 'public'): AsyncGenerator<[table: string, row: string]> {
+  for (const table of await tablesOf(db, schema)) {
     each(table);
-    await db.query(`declare lines no scroll cursor for select row_to_json(t)::text as line from public.${quote(table)} t`);
+    await db.query(`declare lines no scroll cursor for select row_to_json(t)::text as line from ${quote(schema)}.${quote(table)} t`);
     for (;;) {
       const { rows } = await db.query(`fetch ${LOTS} from lines`);
       for (const r of rows) yield [table, String(r.line)];
@@ -62,7 +63,8 @@ async function* rowsOf(db: Sql, each: (table: string) => void): AsyncGenerator<[
   }
 }
 
-export async function backUp(db: Sql, file: string): Promise<Counted> {
+/** `kept`: not the game as it is, but a copy the server made before it changed the tables (beforehand.ts). */
+export async function backUp(db: Sql, file: string, kept?: Kept): Promise<Counted> {
   const zip = createGzip(), out = createWriteStream(file, { flags: 'wx', mode: 0o600 });
   const failed = new Promise<never>((_, no) => { out.on('error', no); zip.on('error', no); });
   failed.catch(() => {});
@@ -73,8 +75,8 @@ export async function backUp(db: Sql, file: string): Promise<Counted> {
   await db.query('begin isolation level repeatable read read only');
   try {
     const { rows } = await db.query('select created_at::text as at from drizzle.__drizzle_migrations order by created_at desc limit 1');
-    await write(JSON.stringify({ aincrad: 1, migration: Number(rows[0]!.at) }));
-    for await (const [table, row] of rowsOf(db, (t) => { tally[t] = new Tally(); })) {
+    await write(JSON.stringify({ aincrad: 1, migration: kept?.migration ?? Number(rows[0]!.at) }));
+    for await (const [table, row] of rowsOf(db, (t) => { tally[t] = new Tally(); }, kept?.schema)) {
       tally[table]!.add(row);
       await write(`${table}\t${row}`);
     }

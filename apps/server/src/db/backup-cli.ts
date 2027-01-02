@@ -1,9 +1,11 @@
 import { mkdirSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { backUp, restore, type Sql } from './backup.ts';
+import { keptCopies } from './beforehand.ts';
 
 /**
  * npm run db:backup                     a copy of a database into data/backup of the project (git leaves it alone)
+ * npm run db:backup -- before           instead, the last copy the server made of it before it changed the tables (beforehand.ts)
  * npm run db:restore -- <file> [pglite://<folder>]   into an empty one
  * The address is asked for without being shown, and kept nowhere; BACKUP_DATABASE_URL instead for a script. Docs: DEPLOYMENT.md.
  */
@@ -52,7 +54,7 @@ async function connect(url: string): Promise<Sql & { close(): Promise<void> }> {
 }
 
 try {
-  if (what !== 'backup' && (what !== 'restore' || !file)) throw new Error('usage: backup | restore <file> [address]');
+  if (!(what === 'backup' && (!file || file === 'before')) && !(what === 'restore' && file)) throw new Error('usage: backup [before] | restore <file> [address]');
   const url = target ?? process.env.BACKUP_DATABASE_URL ?? await askHidden('데이터베이스 주소를 붙여 넣고 Enter (화면에 보이지 않습니다): ');
   const db = await connect(url);
   try {
@@ -60,7 +62,10 @@ try {
       const folder = resolve(import.meta.dirname, '../../../../data/backup');
       mkdirSync(folder, { recursive: true });
       const to = resolve(folder, `aincrad-${new Date().toISOString().slice(0, 19).replaceAll(':', '')}.gz`);
-      const got = await backUp(db, to);
+      const kept = file ? (await keptCopies(db))[0] : undefined;
+      if (file && !kept) throw new Error('서버가 만들어 둔 복사본이 없습니다.');
+      if (kept) console.log(`서버가 표를 바꾸기 전에 만든 복사본입니다: ${kept.at.toLocaleString('ko-KR')}`);
+      const got = await backUp(db, to, kept);
       const rows = Object.values(got).reduce((n, t) => n + t.rows, 0);
       console.log(`백업을 마쳤습니다: 표 ${Object.keys(got).length}개, ${rows.toLocaleString('ko-KR')}줄, ${(statSync(to).size / 1e6).toFixed(2)} MB (다시 읽어 확인함)`);
       console.log(`계정 ${got.accounts?.rows ?? 0} · 캐릭터 ${got.characters?.rows ?? 0}`);
